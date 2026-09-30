@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.24.0",
+  "schema_version": "1.25.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -1163,8 +1163,80 @@
       "readback_verification_required": true,
       "tamper_detection_required": true,
       "native_error": "MSC-RC-FORMAL-EOD-FREEZE-001",
-      "next_day_checkpoint_in_scope": false,
-      "next_day_checkpoint_owner": "transaction 67",
+      "next_day_checkpoint_in_scope": true,
+      "next_day_checkpoint_owner": "CheckpointBuilder",
+      "late_evidence_addendum_in_scope": false,
+      "late_evidence_addendum_owner": "transaction 68",
+      "next_day_checkpoint_transaction": 67
+    },
+    "next_day_boot_checkpoint": {
+      "schema": "MSC-RELATIONAL-NEXT-DAY-BOOT-CHECKPOINT-1.0",
+      "eod_state_schema": "MSC-RELATIONAL-EOD-1.4",
+      "owner": "CheckpointBuilder",
+      "source_schemas": [
+        "LT-GE-NEXT-DAY-BOOT-CHECKPOINT-1.0",
+        "LT-GE-NEXT-DAY-BOOT-CHECKPOINT-1.1"
+      ],
+      "source_evidence": "GE_EOD_Close_Schema and recovered next-day boot checkpoint artifacts",
+      "source_lifecycle": [
+        "PREPARED or READY after verified formal EOD",
+        "CONSUMED_PASS after successful next-day boot"
+      ],
+      "trigger": "verified immutable formal EOD close",
+      "work_type": "RUNTIME/STATE STORE",
+      "storage": "relational_next_day_boot_checkpoints",
+      "legacy_marker_storage": "relational_day_checkpoints",
+      "reads": [
+        "immutable formal EOD freeze",
+        "formal close and frozen source horizon",
+        "formal snapshot identity",
+        "canonical heads",
+        "weekly goal and calibration carry context",
+        "unresolved items and open cross-day branches"
+      ],
+      "writes": [
+        "one hash-verified READY checkpoint for the next local date",
+        "CONSUMED_PASS boot result with initialized native runtime ids",
+        "checkpoint consumption audit state"
+      ],
+      "source_date_alias": "date",
+      "native_date_key": "local_date",
+      "ready_status": "READY",
+      "consumed_status": "CONSUMED_PASS",
+      "prior_formal_eod_required": true,
+      "prior_formal_eod_must_precede_target_date": true,
+      "prior_formal_freeze_required": true,
+      "checkpoint_sha256_required": true,
+      "formal_snapshot_sha256_bound": true,
+      "formal_freeze_sha256_bound": true,
+      "required_boot_actions_persisted": true,
+      "open_cross_day_branches_persisted": true,
+      "unresolved_items_persisted": true,
+      "carry_forward_policy": {
+        "prior_day_observations_copied": false,
+        "frozen_prior_day_reopened": false,
+        "late_prior_day_noncontact_invented": false
+      },
+      "opening_instruction_required": true,
+      "boot_consumes_before_analytics": true,
+      "initialized_native_state": [
+        "runtime run",
+        "BOOT receipt",
+        "daily state",
+        "event register",
+        "formal EOD head",
+        "current timeline head or explicit NO_HEAD",
+        "current live-wall head or explicit NO_HEAD",
+        "weekly-goal head or explicit NO_HEAD",
+        "calibration head or explicit NO_HEAD"
+      ],
+      "consumption_is_one_shot": true,
+      "repeated_same_day_boot_reuses_consumed_checkpoint": true,
+      "boot_receipt_embeds_checkpoint_consumption": true,
+      "consistency_verifier_rechecks_consumed_checkpoint": true,
+      "tamper_or_mismatch_error": "MSC-RC-NEXT-DAY-CHECKPOINT-001",
+      "tamper_or_mismatch_head_status": "NEXT_DAY_CHECKPOINT_BLOCKED",
+      "tamper_or_mismatch_blocks_analytics": true,
       "late_evidence_addendum_in_scope": false,
       "late_evidence_addendum_owner": "transaction 68"
     }

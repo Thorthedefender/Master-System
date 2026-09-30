@@ -28,6 +28,30 @@ ORDERED_ANALYTIC_EXECUTION_SCHEMA = (
     "MSC-RELATIONAL-ORDERED-ANALYTIC-EXECUTION-1.0"
 )
 ORDERED_ANALYTIC_EXECUTION_ERROR = "MSC-RC-ANALYTIC-ORDER-001"
+PERSISTENCE_PREPARE_SCHEMA = "MSC-RELATIONAL-PERSISTENCE-PREPARE-1.0"
+PERSISTENCE_PREPARE_ERROR = "MSC-RC-PERSISTENCE-PREPARE-001"
+PERSISTENCE_SOURCE_SUBENGINE_SCHEMA = "LT-GE-SUBENGINE-CONFIG-1.2"
+PERSISTENCE_SOURCE_WRITEBACK_CONTRACT = (
+    "Growth Engine V2 — Runtime Writeback Contract v1.2"
+)
+PERSISTENCE_SOURCE_COMMIT_SEQUENCE = [
+    "PREPARE",
+    "VALIDATE_DATES_HORIZONS_FEATURE_OUTPUTS",
+    "COMMIT",
+    "READBACK_VERIFY",
+    "RECONCILE_HEALTH",
+    "WRITE_RECEIPT",
+]
+PERSISTENCE_PREPARE_REQUIRED_INPUTS = [
+    "staged_event_ledger",
+    "staged_event_register",
+    "staged_timeline_index",
+    "staged_temporal_learning",
+    "staged_feature_state",
+    "staged_daily_state",
+    "staged_runtime_state",
+    "staged_health_state",
+]
 COLD_START_SOURCE_CONTRACT = (
     "Learning Thor Growth Engine V2 Cold-Start Runtime Contract v1.1"
 )
@@ -236,6 +260,10 @@ ANALYTIC_STAGES = [
 BOOT_EXTENSION_STAGES = [
     "ENFORCE_ANALYTICS_BOOT_GATE",
     "LOAD_FEATURE_REGISTRY",
+]
+
+PERSISTENCE_STAGES = [
+    "PREPARE",
 ]
 
 POST_COMMIT_STAGES = [
@@ -583,6 +611,26 @@ class RelationalRuntimeController:
                     payload_json TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS relational_persistence_prepares (
+                    prepare_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    run_id TEXT NOT NULL UNIQUE,
+                    status TEXT NOT NULL,
+                    staged_writes_json TEXT NOT NULL,
+                    component_hashes_json TEXT NOT NULL,
+                    prepare_sha256 TEXT NOT NULL,
+                    validation_status TEXT NOT NULL,
+                    commit_decision TEXT NOT NULL,
+                    commit_applied INTEGER NOT NULL,
+                    readback_verified INTEGER NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_persistence_prepares
+                    ON relational_persistence_prepares(
+                        relation_id,created_at DESC
+                    );
 
                 CREATE TABLE IF NOT EXISTS relational_migration_runtime_checkpoints (
                     checkpoint_id TEXT PRIMARY KEY,
@@ -4046,6 +4094,276 @@ class RelationalRuntimeController:
             "transactional_prepare_started": False,
         }
         return state, pairs
+
+    def _build_persistence_staged_writes(
+        self,
+        *,
+        relation_id: str,
+        run_id: str,
+        local_date: str,
+        source_horizon: int,
+        source_horizon_stamp: dict[str, Any],
+        event_register: dict[str, Any],
+        heads: dict[str, Any],
+        daily_state: dict[str, Any],
+        feature_results: dict[str, Any],
+        dashboard: dict[str, Any],
+        no_data_report: dict[str, Any],
+        ordered_analytic_execution: dict[str, Any],
+    ) -> dict[str, dict[str, Any]]:
+        with self.store.connect() as c:
+            temporal_row = c.execute(
+                """
+                SELECT COUNT(*) AS sample_count,
+                       MAX(observed_at) AS newest_observed_at
+                FROM relational_temporal_samples
+                WHERE relation_id=? AND eligible=1
+                """,
+                (relation_id,),
+            ).fetchone()
+        temporal_model = self.temporal_model(relation_id)
+        current_timeline = (
+            heads.get("canonical_heads", {})
+            .get("heads", {})
+            .get("current_timeline", {})
+        )
+        feature_statuses = {
+            key: value.get("status")
+            for key, value in feature_results.items()
+        }
+        dashboard_statuses = {
+            key: value.get("status")
+            for key, value in dashboard.items()
+        }
+        return {
+            "staged_event_ledger": {
+                "component": "event_ledger",
+                "staged": True,
+                "operation": "ACK_PROCESSED_SOURCE_HORIZON",
+                "source_horizon_sequence": int(source_horizon),
+                "source_horizon": source_horizon_stamp,
+                "raw_evidence_mutation": False,
+                "source_owner": "MSC Ingest",
+            },
+            "staged_event_register": {
+                "component": "event_register",
+                "staged": True,
+                "operation": "ADVANCE_PROCESSED_HORIZON",
+                "event_register_id": event_register.get(
+                    "event_register_id"
+                ),
+                "local_date": local_date,
+                "packet_cursor_sequence": event_register.get(
+                    "packet_cursor_sequence"
+                ),
+                "current_processed_horizon_sequence":
+                    event_register.get(
+                        "processed_horizon_sequence"
+                    ),
+                "target_processed_horizon_sequence":
+                    int(source_horizon),
+            },
+            "staged_timeline_index": {
+                "component": "timeline_index",
+                "staged": True,
+                "operation": "ADVANCE_RUNTIME_HORIZON",
+                "head_id": current_timeline.get("head_id"),
+                "head_kind": current_timeline.get("head_kind"),
+                "source_origin": current_timeline.get(
+                    "source_origin"
+                ),
+                "target_horizon_sequence": int(source_horizon),
+            },
+            "staged_temporal_learning": {
+                "component": "temporal_learning",
+                "staged": True,
+                "operation": "APPEND_OR_REJECT_ELIGIBLE_OBSERVATIONS",
+                "eligible_sample_count": int(
+                    temporal_row["sample_count"] or 0
+                ),
+                "newest_eligible_observed_at":
+                    temporal_row["newest_observed_at"],
+                "model": temporal_model,
+            },
+            "staged_feature_state": {
+                "component": "feature_state",
+                "staged": True,
+                "operation": "PERSIST_FEATURE_OUTPUT_STATE",
+                "feature_count": len(feature_results),
+                "feature_statuses": feature_statuses,
+                "feature_results": feature_results,
+            },
+            "staged_daily_state": {
+                "component": "daily_state",
+                "staged": True,
+                "operation": "PERSIST_CURRENT_DAY_STATE",
+                "daily_state_id": daily_state.get("daily_state_id"),
+                "local_date": local_date,
+                "daily_state": daily_state,
+            },
+            "staged_runtime_state": {
+                "component": "runtime_state",
+                "staged": True,
+                "operation": "PERSIST_RUNTIME_HEADS_AND_HORIZONS",
+                "relation_id": relation_id,
+                "run_id": run_id,
+                "local_date": local_date,
+                "source_horizon_sequence": int(source_horizon),
+                "canonical_heads": heads.get("canonical_heads"),
+                "ordered_analytic_execution": {
+                    "schema": ordered_analytic_execution.get(
+                        "schema"
+                    ),
+                    "status": ordered_analytic_execution.get(
+                        "status"
+                    ),
+                    "completed_native_stages":
+                        ordered_analytic_execution.get(
+                            "completed_native_stages"
+                        ),
+                    "ordered_execution_complete":
+                        ordered_analytic_execution.get(
+                            "ordered_execution_complete"
+                        ),
+                },
+            },
+            "staged_health_state": {
+                "component": "health_state",
+                "staged": True,
+                "operation": "PERSIST_PRECOMMIT_HEALTH_STATE",
+                "ordered_analytics_status":
+                    ordered_analytic_execution.get("status"),
+                "feature_statuses": feature_statuses,
+                "dashboard_statuses": dashboard_statuses,
+                "no_data_feature_missing_count":
+                    no_data_report.get("feature_missing_count"),
+                "no_data_dashboard_missing_count":
+                    no_data_report.get("dashboard_missing_count"),
+                "pending_live_validation_preserved": True,
+            },
+        }
+
+    def _prepare_persistence_transaction(
+        self,
+        *,
+        relation_id: str,
+        run_id: str,
+        local_date: str,
+        source_horizon: int,
+        source_horizon_stamp: dict[str, Any],
+        event_register: dict[str, Any],
+        heads: dict[str, Any],
+        daily_state: dict[str, Any],
+        feature_results: dict[str, Any],
+        dashboard: dict[str, Any],
+        no_data_report: dict[str, Any],
+        ordered_analytic_execution: dict[str, Any],
+    ) -> dict[str, Any]:
+        staged_writes = self._build_persistence_staged_writes(
+            relation_id=relation_id,
+            run_id=run_id,
+            local_date=local_date,
+            source_horizon=source_horizon,
+            source_horizon_stamp=source_horizon_stamp,
+            event_register=event_register,
+            heads=heads,
+            daily_state=daily_state,
+            feature_results=feature_results,
+            dashboard=dashboard,
+            no_data_report=no_data_report,
+            ordered_analytic_execution=ordered_analytic_execution,
+        )
+        if (
+            list(staged_writes) != PERSISTENCE_PREPARE_REQUIRED_INPUTS
+            or any(
+                not isinstance(staged_writes.get(key), dict)
+                or staged_writes[key].get("staged") is not True
+                for key in PERSISTENCE_PREPARE_REQUIRED_INPUTS
+            )
+        ):
+            raise RuntimeError(
+                PERSISTENCE_PREPARE_ERROR
+                + ": required staged write set is incomplete"
+            )
+
+        component_hashes = {
+            key: hashlib.sha256(
+                _json(staged_writes[key]).encode("utf-8")
+            ).hexdigest()
+            for key in PERSISTENCE_PREPARE_REQUIRED_INPUTS
+        }
+        prepare_id = "rel-prepare-" + uuid.uuid4().hex
+        prepare_core = {
+            "schema": PERSISTENCE_PREPARE_SCHEMA,
+            "owner": "RuntimePersistenceManager",
+            "prepare_id": prepare_id,
+            "relation_id": relation_id,
+            "run_id": run_id,
+            "local_date": local_date,
+            "source_horizon_sequence": int(source_horizon),
+            "required_inputs": list(
+                PERSISTENCE_PREPARE_REQUIRED_INPUTS
+            ),
+            "staged_writes": staged_writes,
+            "component_hashes": component_hashes,
+        }
+        prepare_sha256 = hashlib.sha256(
+            _json(prepare_core).encode("utf-8")
+        ).hexdigest()
+        metadata = {
+            "source_subengine_schema":
+                PERSISTENCE_SOURCE_SUBENGINE_SCHEMA,
+            "source_writeback_contract":
+                PERSISTENCE_SOURCE_WRITEBACK_CONTRACT,
+            "source_commit_sequence":
+                list(PERSISTENCE_SOURCE_COMMIT_SEQUENCE),
+            "sole_runtime_commit_authority_declared": True,
+            "sole_runtime_commit_authority_activated": False,
+            "legacy_post_commit_path_still_active": True,
+            "commit_invariant_validation_performed": False,
+            "atomic_commit_or_abort_performed": False,
+            "post_commit_readback_performed": False,
+            "health_reconciliation_performed": False,
+            "commit_receipt_written_by_transaction": False,
+        }
+        prepared = {
+            **prepare_core,
+            "status": "PREPARED",
+            "prepare_sha256": prepare_sha256,
+            "validation_status": "NOT_RUN",
+            "commit_decision": "UNDECIDED",
+            "commit_applied": False,
+            "readback_verified": False,
+            "metadata": metadata,
+        }
+        with self.store.connect() as c:
+            c.execute(
+                """
+                INSERT INTO relational_persistence_prepares(
+                    prepare_id,relation_id,run_id,status,
+                    staged_writes_json,component_hashes_json,
+                    prepare_sha256,validation_status,commit_decision,
+                    commit_applied,readback_verified,metadata_json,
+                    created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    prepare_id,
+                    relation_id,
+                    run_id,
+                    "PREPARED",
+                    _json(staged_writes),
+                    _json(component_hashes),
+                    prepare_sha256,
+                    "NOT_RUN",
+                    "UNDECIDED",
+                    0,
+                    0,
+                    _json(metadata),
+                    utcnow(),
+                ),
+            )
+        return prepared
 
     def _write_receipt(
         self,

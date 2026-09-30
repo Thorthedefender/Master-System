@@ -497,6 +497,23 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - execution validation: four expected implementation/test/contract/source-plan files changed before this receipt; route contract JSON parsed successfully at v1.10.0; the execution-plan loader performs no stage execution and no feature-registry load/dispatch; PR remained mergeable; zero GitHub Actions runs were created across all five commits because each used `[skip ci]`. Executable checkout validation remains deferred in this connector-only environment.
 
 
+
+- [x] **Transaction 51 / LT-AUDIT-MIG-029 / CAP-029 — Feature registry loading**
+  - source contract: recovered `GE_Feature_Registry.json` is `LT-GE-FEATURE-REGISTRY-1.0`, status `ACTIVE`, with nine enabled features and a policy requiring explicit enabled-feature status, forbidding silent omission, allowing `UNKNOWN/NO_OP/NOT_APPLICABLE/PARTIAL`, and preventing feature output from becoming independent evidence.
+  - byte/hash provenance: `services/relational/msc_relational_feature_registry.json` is the exact recovered 2,637-byte artifact with SHA-256 `45d06d971debf60ed6610f09968566dc3d9cfbb1933b2b002573c6b906087256`; size and hash are loader invariants.
+  - native loader schema: `MSC-RELATIONAL-FEATURE-REGISTRY-1.0` owned by `FeatureRuntimeManager`, resolved from boot-manifest reference `Config/GE_Feature_Registry.json`.
+  - load ordering: source boot ordering is preserved by loading the registry only after the verified BOOT receipt and before the analytic sequence. Native stage `LOAD_FEATURE_REGISTRY` is recorded in a dedicated `boot_extension` phase rather than being inserted into the recovered 14-step pre-analytic hard gate.
+  - feature parity: all nine recovered feature keys are required and enabled; source owner names are mapped explicitly to native owner aliases and stateful/dashboard-section parity is validated. Source-role and guardrail definitions are preserved by the hash-locked registry payload.
+  - policy parity: explicit-status requirement, silent-omission prohibition, four allowed no-data statuses, and non-evidence feature-output rule are retained in runtime metadata.
+  - persistence/readback: loaded registry, canonical registry hash, exact source hash/size, enabled set, policy, and native-compatibility map persist in runtime metadata and the final writeback receipt; consistency verification revalidates them.
+  - receipt boundary: because the source sequence loads the registry after BOOT verification, the BOOT receipt intentionally does not contain feature-registry state. The writeback receipt does.
+  - fail-closed behavior: missing/corrupt/hash-mismatched/schema-invalid/native-incompatible registry emits `MSC-RC-FEATURE-REGISTRY-001`; the already-written BOOT receipt remains durable, runtime head status becomes `FEATURE_REGISTRY_BLOCKED`, and the run stops before analytic stages, feature-result rows, or writeback receipt.
+  - authority boundary: transaction 51 loads and validates the registry only. It explicitly keeps `registry_is_dispatch_authority=false`; the loader does not dispatch features and does not emit missing-data feature statuses. Loaded-registry dispatch authority remains transaction 52 and missing-data status behavior remains transaction 53.
+  - representative fixtures: exact recovered source hash/size; nine enabled features; policy/no-data-status parity; post-BOOT/pre-analytics stage ordering; metadata/writeback/readback round-trip; corrupt registry preserves BOOT receipt but yields zero analytic stages and zero feature outputs.
+  - implementation/test/contract chain: `be43046`, `d794c95`, `f86262b`, `e2e2714`, `c7d6cab`.
+  - execution validation: four expected implementation/test/contract/source-registry files changed before this receipt; route contract JSON parsed successfully at v1.11.0; registry loader contains no feature dispatch path; analytic dispatch still uses the pre-existing static registry rather than the loaded registry; PR remained mergeable; zero GitHub Actions runs were created across all five commits because each used `[skip ci]`. Executable checkout validation remains deferred in this connector-only environment.
+
+
 ## B — Runtime, heads, persistence, EOD lifecycle
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

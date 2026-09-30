@@ -937,11 +937,13 @@ Transactions **253–274**. Exact source evidence, MSC destination, foundation h
 ### Migration-phase exit gate
 
 - [ ] **297 — forensic source/artifact/capability coverage closure**
-  - reconcile the surviving 494-entry manifest, conversation-derived supplements, all 261 forensic capabilities, prior PR33 receipts, and explicit experimental/superseded/unknown states
+  - reconcile the live Sweep-02 569-file source inventory/hash lock, conversation-derived supplements, all **340** forensic capabilities, prior PR33 receipts, Sweep-02 reconciliation receipts, and explicit experimental/superseded/unknown states
   - no known shape/capability may remain generic discovered/pending-owner-review with no route
-  - this transaction closes migration only when the companion coverage ledger has an explicit disposition for every unit and gap
+  - this transaction closes migration only when the companion coverage ledger has an explicit disposition for every Audit-1 unit, Sweep-02 unit, reconciliation overlay row, and retained forensic gap
 
 ### Destination parity acceptance
+
+Transactions 298–309 must cover the **current 340-capability Sweep-02 surface**, not only the original 261 rows. A PAT domain cannot close while a mapped Sweep-02 capability in that domain remains undispositioned.
 
 - [ ] **298 — PAT A — Source / Provenance — 10 source-project parity fixtures**
 - [ ] **299 — PAT B — Telegram / Decoder — 10 source-project parity fixtures**
@@ -966,38 +968,505 @@ Transactions **253–274**. Exact source evidence, MSC destination, foundation h
 - [ ] **312 — native V2.2 boot from migrated state**
   - require boot receipt, complete 28-section dashboard contract, feature statuses, verified writeback, health/receipt coherence, and retryable failure
 - [ ] **313 — real corpus end-to-end acceptance**
-  - stage the real Learning Thor corpus on Unraid and run Ingest -> native owners -> runtime -> receipts
+  - stage the current Sweep-02 hash-locked Learning Thor corpus on Unraid and run Ingest -> native owners -> runtime -> receipts
+  - baseline is the refreshed live source inventory from transaction 317 (569 files at Sweep-02 cutoff unless a later hash-lock supersedes it)
   - reconcile counts against transaction 297; no GitHub Actions
 - [ ] **314 — source-project behavioral parallel-run acceptance**
-  - exercise shorthand/context reuse and automatic multi-engine chains; capture newly exposed raw-chat-gap misses as evidence-backed additions
+  - exercise shorthand/context reuse and automatic multi-engine chains across Audit-1 + Sweep-02 capability families
+  - capture newly exposed raw-chat-gap misses as evidence-backed additions under the next independent sweep rather than silently folding them into existing rows
 - [ ] **315 — adaptive high-power / scheduled resource mode**
   - owner controls for worker concurrency and scheduled/high-power CPU/RAM/GPU execution without hard-coding the current gaming rig
 - [ ] **316 — transaction 01 executable validation debt + PR33 release gate**
   - close transaction 01 validation debt and verify every final blocking/required release condition, PR mergeability, ledger coherence and final receipts
+  - require completed/dispositioned Sweep-02 transactions 317–400 and current-source acceptance receipts before release
+
+
+### Sweep 02 integration — independent forensic rediscovery and reconciliation
+
+Sweep source: `LT-FORENSIC-SWEEP-02`, cutoff **2026-09-30**. Sweep 02 independently rediscovered **340 capabilities**: **238 fully captured**, **44 pre-existing capabilities missed by Audit #1**, **35 capabilities added after Audit #1**, plus **23 prior rows that are partial/misclassified/outdated**. The current source inventory is **569 files**: **373 screenshots + 196 non-image artifacts / 194 unique non-image hashes**.
+
+This section does **not** invalidate prior completed transactions. It rebases the migration surface. Closed transactions remain historical implementation receipts; any Sweep-02 contradiction or expansion is handled by an explicit reconciliation/retest transaction rather than silently rewriting history.
+
+#### Sweep 02 reconciliation overlay on existing transactions
+
+- transaction 256 / CAP-004 — **`Run Naughty Test` command**: Sweep 02 = `OUTDATED` / `MIGRATION_GAP`; Later source version/correction supersedes the version represented in Audit #1.
+- transaction 257 / CAP-005 — **`Run that back again` contextual rerun**: Sweep 02 = `PARTIALLY_CAPTURED` / `MIGRATION_GAP`; Core function existed in Audit #1, but Sweep 02 split additional hidden/edge semantics into separate capabilities.
+- transaction 69 / CAP-073 — **Sent→reply latency**: Sweep 02 = `PARTIALLY_CAPTURED` / `PARTIALLY_MIGRATED`; Core function existed in Audit #1, but Sweep 02 split additional hidden/edge semantics into separate capabilities.
+- transaction 70 / CAP-074 — **Seen→reply latency**: Sweep 02 = `PARTIALLY_CAPTURED` / `PARTIALLY_MIGRATED`; Core function existed in Audit #1, but Sweep 02 split additional hidden/edge semantics into separate capabilities.
+- transaction 71 / CAP-075 — **Availability censoring**: Sweep 02 = `PARTIALLY_CAPTURED` / `PARTIALLY_MIGRATED`; Core function existed in Audit #1, but Sweep 02 split additional hidden/edge semantics into separate capabilities.
+- transaction 72 / CAP-076 — **Sleep-window handling**: Sweep 02 = `PARTIALLY_CAPTURED` / `PARTIALLY_MIGRATED`; Core function existed in Audit #1, but Sweep 02 split additional hidden/edge semantics into separate capabilities.
+- transaction 73 / CAP-077 — **Work/training regime handling**: Sweep 02 = `PARTIALLY_CAPTURED` / `PARTIALLY_MIGRATED`; Core function existed in Audit #1, but Sweep 02 split additional hidden/edge semantics into separate capabilities.
+- transaction 74 / CAP-078 — **Travel regime handling**: Sweep 02 = `PARTIALLY_CAPTURED` / `PARTIALLY_MIGRATED`; Core function existed in Audit #1, but Sweep 02 split additional hidden/edge semantics into separate capabilities.
+- transaction 75 / CAP-079 — **Cross-day branch persistence**: Sweep 02 = `PARTIALLY_CAPTURED` / `PARTIALLY_MIGRATED`; Core function existed in Audit #1, but Sweep 02 split additional hidden/edge semantics into separate capabilities.
+- transaction 76 / CAP-080 — **Branch resolution**: Sweep 02 = `PARTIALLY_CAPTURED` / `PARTIALLY_MIGRATED`; Core function existed in Audit #1, but Sweep 02 split additional hidden/edge semantics into separate capabilities.
+- transaction 77 / CAP-081 — **Calendar-locked cross-era alignment**: Sweep 02 = `PARTIALLY_CAPTURED` / `PARTIALLY_MIGRATED`; Core function existed in Audit #1, but Sweep 02 split additional hidden/edge semantics into separate capabilities.
+- transaction 100 / CAP-130 — **Receive frontier**: Sweep 02 = `PARTIALLY_CAPTURED` / `PARTIALLY_MIGRATED`; Core function existed in Audit #1, but Sweep 02 split additional hidden/edge semantics into separate capabilities.
+- transaction 102 / CAP-132 — **Horizontal agency progression**: Sweep 02 = `PARTIALLY_CAPTURED` / `PARTIALLY_MIGRATED`; Core function existed in Audit #1, but Sweep 02 split additional hidden/edge semantics into separate capabilities.
+- transaction 165 / CAP-133 — **R/S threshold calibration**: Sweep 02 = `OUTDATED` / `PARTIALLY_MIGRATED`; Later source version/correction supersedes the version represented in Audit #1.
+- transaction 116 / CAP-157 — **Context/manual engine**: Sweep 02 = `PARTIALLY_CAPTURED` / `PARTIALLY_MIGRATED`; Core function existed in Audit #1, but Sweep 02 split additional hidden/edge semantics into separate capabilities.
+- transaction 117 / CAP-158 — **Communication-style prior**: Sweep 02 = `MISCLASSIFIED` / `PARTIALLY_MIGRATED`; Primary evidence shows authority or semantic class differs from the earlier collapsed description.
+- transaction 209 / CAP-200 — **Naughty Test dependency resolver**: Sweep 02 = `OUTDATED` / `PARTIALLY_MIGRATED`; Later source version/correction supersedes the version represented in Audit #1.
+- transaction 210 / CAP-201 — **Naughty Test seeded Monte Carlo**: Sweep 02 = `OUTDATED` / `PARTIALLY_MIGRATED`; Later source version/correction supersedes the version represented in Audit #1.
+- transaction 212 / CAP-203 — **Full-band S lattice**: Sweep 02 = `OUTDATED` / `PARTIALLY_MIGRATED`; Later source version/correction supersedes the version represented in Audit #1.
+- transaction 215 / CAP-206 — **Controller/initiator simulation metrics**: Sweep 02 = `MISCLASSIFIED` / `PARTIALLY_MIGRATED`; Primary evidence shows authority or semantic class differs from the earlier collapsed description.
+- transaction 225 / CAP-216 — **Current Heads panel**: Sweep 02 = `OUTDATED` / `MIGRATION_GAP`; Later source version/correction supersedes the version represented in Audit #1.
+- transaction 234 / CAP-225 — **Calibration Overlay panel**: Sweep 02 = `OUTDATED` / `MIGRATION_GAP`; Later source version/correction supersedes the version represented in Audit #1.
+- transaction 40 / CAP-261 — **Conversation-derived supplement preservation**: Sweep 02 = `MISCLASSIFIED` / `PARITY_VERIFIED_NEEDS_FRESH_RETEST`; Primary evidence shows authority or semantic class differs from the earlier collapsed description. Transaction 40 remains closed for its original scope; fresh Sweep-02 retest is transaction 319.
+
+#### Sweep 02 source-integrity / destination-rebase transactions
+
+- [ ] **317 — LT-FS02-REBASE-001 — refresh live Learning Thor source inventory + hash lock**
+  - establish the current 569-file source surface (373 screenshots + 196 non-image artifacts / 194 unique non-image hashes) as the migration completeness baseline
+  - preserve duplicate/source-identity semantics and do not use the older package manifest as the current completeness boundary
+  - retain unresolved raw-chat enumeration and historical-pixel limitations as visible uncertainty
+- [ ] **318 — LT-FS02-REBASE-002 — rebase Sweep-02 migration statuses against the current PR33 head**
+  - Sweep 02 inspected PR33 before transactions 28–40 were closed; compare all 340 rows against the actual current branch before building/reopening anything
+  - convert stale `MIGRATION_GAP` / `PARTIALLY_MIGRATED` labels to evidence-backed current dispositions without assuming adapter-name parity
+- [ ] **319 — LT-FS02-REBASE-003 — fresh conversation-derived/literal-source preservation retest**
+  - reconcile transaction 40 against Sweep-02's current conversation-derived maintenance findings
+  - verify recovered conversation material remains labeled, literal source remains separable from interpretation, and no derived recovery is promoted into direct evidence
+- [ ] **320 — LT-FS02-REBASE-004 — Historical Reconstruction current-head reconciliation**
+  - reconcile stale `Historical Reconstruction Current Head.json` against the actual `CURRENT.md` reconstruction cursor
+  - preserve historical source/cursor uncertainty; no guessed promotion
+- [ ] **321 — LT-FS02-REBASE-005 — GE Current Heads vs V3.1 simulator/calibration head reconciliation**
+  - resolve or formally namespace the Sept.29 GE runtime head separately from the Sept.30 V3.1 Naughty Test / dual-timeline calibration controlling lineage
+  - no subsystem may silently overwrite another subsystem's authoritative head
+
+#### Sweep 02 capability additions — 44 pre-existing Audit-1 omissions
+
+- [ ] **322 — LT-FS02-CAP-262 — Telegram Story availability state**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Evidence / Telegram Decoder
+  - source: Telegram Decoder.md
+  - destination/work: MSC Evidence / Ingest / Provenance / DECODER
+  - parity fixture: Run a representative Learning Thor fixture for **Telegram Story availability state** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **323 — LT-FS02-CAP-263 — Story available ≠ Story viewed**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Evidence / Telegram Decoder
+  - source: Telegram Decoder.md
+  - destination/work: MSC Evidence / Ingest / Provenance / SAFETY
+  - parity fixture: Run a representative Learning Thor fixture for **Story available ≠ Story viewed** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **324 — LT-FS02-CAP-264 — Telegram Story viewer telemetry**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Evidence / Telegram Decoder
+  - source: Telegram Decoder.md
+  - destination/work: MSC Evidence / Ingest / Provenance / DECODER
+  - parity fixture: Run a representative Learning Thor fixture for **Telegram Story viewer telemetry** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **325 — LT-FS02-CAP-265 — Telegram Story reaction telemetry**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Evidence / Telegram Decoder
+  - source: Telegram Decoder.md
+  - destination/work: MSC Evidence / Ingest / Provenance / DECODER
+  - parity fixture: Run a representative Learning Thor fixture for **Telegram Story reaction telemetry** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **326 — LT-FS02-CAP-266 — Story account post-count navigation**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Evidence / Telegram Decoder
+  - source: Telegram Decoder.md
+  - destination/work: MSC Evidence / Ingest / Provenance / DECODER
+  - parity fixture: Run a representative Learning Thor fixture for **Story account post-count navigation** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **327 — LT-FS02-CAP-267 — Chat-folder membership decode**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Evidence / Telegram Decoder
+  - source: Telegram Decoder.md
+  - destination/work: MSC Evidence / Ingest / Provenance / DECODER
+  - parity fixture: Run a representative Learning Thor fixture for **Chat-folder membership decode** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **328 — LT-FS02-CAP-268 — Pinned-chat UI decode**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Evidence / Telegram Decoder
+  - source: Telegram Decoder.md
+  - destination/work: MSC Evidence / Ingest / Provenance / DECODER
+  - parity fixture: Run a representative Learning Thor fixture for **Pinned-chat UI decode** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **329 — LT-FS02-CAP-269 — Unread-counter UI semantics**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Evidence / Telegram Decoder
+  - source: Telegram Decoder.md
+  - destination/work: MSC Evidence / Ingest / Provenance / DECODER
+  - parity fixture: Run a representative Learning Thor fixture for **Unread-counter UI semantics** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **330 — LT-FS02-CAP-270 — Folder/pin/unread non-relational guard**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Evidence / Telegram Decoder
+  - source: Telegram Decoder.md
+  - destination/work: MSC Evidence / Ingest / Provenance / SAFETY
+  - parity fixture: Run a representative Learning Thor fixture for **Folder/pin/unread non-relational guard** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **331 — LT-FS02-CAP-271 — Presence ONLINE_NOW state**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Evidence / Telegram Decoder
+  - source: Telegram Decoder.md
+  - destination/work: MSC Evidence / Ingest / Provenance / DECODER
+  - parity fixture: Run a representative Learning Thor fixture for **Presence ONLINE_NOW state** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **332 — LT-FS02-CAP-272 — Presence LAST_SEEN_EXACT state**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Evidence / Telegram Decoder
+  - source: Telegram Decoder.md
+  - destination/work: MSC Evidence / Ingest / Provenance / DECODER
+  - parity fixture: Run a representative Learning Thor fixture for **Presence LAST_SEEN_EXACT state** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **333 — LT-FS02-CAP-273 — Presence precision model**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Evidence / Telegram Decoder
+  - source: Telegram Decoder.md
+  - destination/work: MSC Evidence / Ingest / Provenance / STATE
+  - parity fixture: Run a representative Learning Thor fixture for **Presence precision model** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **334 — LT-FS02-CAP-274 — RawStatusText/custom-localization preservation**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Evidence / Telegram Decoder
+  - source: Telegram Decoder.md
+  - destination/work: MSC Evidence / Ingest / Provenance / DECODER
+  - parity fixture: Run a representative Learning Thor fixture for **RawStatusText/custom-localization preservation** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **335 — LT-FS02-CAP-275 — Availability × Willingness decoder**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Action Sensor / Context
+  - source: Telegram Decoder.md
+  - destination/work: MSC Relational State / Action Sensor / DECODER
+  - parity fixture: Run a representative Learning Thor fixture for **Availability × Willingness decoder** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **336 — LT-FS02-CAP-276 — DEFERRED YES / TEMPORARILY BLOCKED class**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Action Sensor / Context
+  - source: Telegram Decoder.md
+  - destination/work: MSC Relational State / Action Sensor / STATE
+  - parity fixture: Run a representative Learning Thor fixture for **DEFERRED YES / TEMPORARILY BLOCKED class** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **337 — LT-FS02-CAP-277 — NO / UNWILLING explicit class**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Action Sensor / Context
+  - source: Telegram Decoder.md
+  - destination/work: MSC Relational State / Action Sensor / STATE
+  - parity fixture: Run a representative Learning Thor fixture for **NO / UNWILLING explicit class** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **338 — LT-FS02-CAP-278 — Later follow-through reclassification**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Action Sensor / Temporal
+  - source: Telegram Decoder.md
+  - destination/work: MSC Relational Historian/Temporal / HISTORIAN
+  - parity fixture: Run a representative Learning Thor fixture for **Later follow-through reclassification** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **339 — LT-FS02-CAP-279 — External-constraint attribution split**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Context / Manual
+  - source: Telegram Decoder.md
+  - destination/work: MSC Learning Thor Project Runtime / native owner / SAFETY
+  - parity fixture: Run a representative Learning Thor fixture for **External-constraint attribution split** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **340 — LT-FS02-CAP-280 — Els message-morphology intensity prior**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Context / Manual
+  - source: Telegram Decoder.md
+  - destination/work: MSC Learning Thor Project Runtime / native owner / CALIBRATION
+  - parity fixture: Run a representative Learning Thor fixture for **Els message-morphology intensity prior** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **341 — LT-FS02-CAP-281 — Intensity ≠ polarity invariant**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Action Sensor / Context
+  - source: Telegram Decoder.md
+  - destination/work: MSC Relational State / Action Sensor / SAFETY
+  - parity fixture: Run a representative Learning Thor fixture for **Intensity ≠ polarity invariant** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **342 — LT-FS02-CAP-282 — Morphology cannot move R/S alone**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Relationship State / Action Sensor
+  - source: Telegram Decoder.md
+  - destination/work: MSC Relational State / Action Sensor / SAFETY
+  - parity fixture: Run a representative Learning Thor fixture for **Morphology cannot move R/S alone** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **343 — LT-FS02-CAP-283 — Cross-chat merged chronological event graph**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Historian / Temporal
+  - source: Telegram Decoder.md
+  - destination/work: MSC Relational Historian/Temporal / HISTORIAN
+  - parity fixture: Run a representative Learning Thor fixture for **Cross-chat merged chronological event graph** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **344 — LT-FS02-CAP-284 — Cross-chat derived referent ≠ formal reply**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Evidence / Telegram Decoder
+  - source: Telegram Decoder.md
+  - destination/work: MSC Evidence / Ingest / Provenance / SAFETY
+  - parity fixture: Run a representative Learning Thor fixture for **Cross-chat derived referent ≠ formal reply** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **345 — LT-FS02-CAP-285 — Cross-chat interpretation versioning**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Historian / Evidence
+  - source: Telegram Decoder.md
+  - destination/work: MSC Evidence / Ingest / Provenance / HISTORIAN
+  - parity fixture: Run a representative Learning Thor fixture for **Cross-chat interpretation versioning** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **346 — LT-FS02-CAP-286 — PostViewLatency metric**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Temporal Engine
+  - source: Telegram Decoder.md
+  - destination/work: MSC Relational Historian/Temporal / CALIBRATION
+  - parity fixture: Run a representative Learning Thor fixture for **PostViewLatency metric** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **347 — LT-FS02-CAP-287 — SendToReply vs PostViewLatency distinction**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Temporal Engine
+  - source: Telegram Decoder.md
+  - destination/work: MSC Relational Historian/Temporal / SAFETY
+  - parity fixture: Run a representative Learning Thor fixture for **SendToReply vs PostViewLatency distinction** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **348 — LT-FS02-CAP-288 — Unseen elapsed time has no response-latency meaning**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Temporal Engine
+  - source: Telegram Decoder.md
+  - destination/work: MSC Relational Historian/Temporal / SAFETY
+  - parity fixture: Run a representative Learning Thor fixture for **Unseen elapsed time has no response-latency meaning** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **349 — LT-FS02-CAP-289 — Seen-without-reply intent remains unresolved**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Temporal Engine / Context
+  - source: Telegram Decoder.md
+  - destination/work: MSC Relational Historian/Temporal / SAFETY
+  - parity fixture: Run a representative Learning Thor fixture for **Seen-without-reply intent remains unresolved** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **350 — LT-FS02-CAP-290 — CHAT-SWITCH / ATTENTION-SWITCH CANDIDATE**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Context / Temporal
+  - source: Telegram Decoder.md
+  - destination/work: MSC Relational Historian/Temporal / STATE
+  - parity fixture: Run a representative Learning Thor fixture for **CHAT-SWITCH / ATTENTION-SWITCH CANDIDATE** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **351 — LT-FS02-CAP-291 — Mirrored-content one-event credit**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Evidence Governor
+  - source: Telegram Decoder.md
+  - destination/work: MSC Evidence / Ingest / Provenance / DATA
+  - parity fixture: Run a representative Learning Thor fixture for **Mirrored-content one-event credit** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **352 — LT-FS02-CAP-292 — Private repost inclusion ≠ exclusivity**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Evidence / Relationship
+  - source: Telegram Decoder.md
+  - destination/work: MSC Evidence / Ingest / Provenance / SAFETY
+  - parity fixture: Run a representative Learning Thor fixture for **Private repost inclusion ≠ exclusivity** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **353 — LT-FS02-CAP-293 — Multi-chat sustain weighting**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Action Sensor
+  - source: Telegram Decoder.md
+  - destination/work: MSC Relational State / Action Sensor / CALIBRATION
+  - parity fixture: Run a representative Learning Thor fixture for **Multi-chat sustain weighting** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **354 — LT-FS02-CAP-294 — Halo-specificity correction**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Action Sensor / Calibration
+  - source: Telegram Decoder.md
+  - destination/work: MSC Relational Calibration Registry/Overlay / CALIBRATION
+  - parity fixture: Run a representative Learning Thor fixture for **Halo-specificity correction** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **355 — LT-FS02-CAP-295 — Interaction-priority / attention-allocation candidate prior**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Context / Manual
+  - source: Telegram Decoder.md
+  - destination/work: MSC Learning Thor Project Runtime / native owner / CALIBRATION
+  - parity fixture: Run a representative Learning Thor fixture for **Interaction-priority / attention-allocation candidate prior** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **356 — LT-FS02-CAP-296 — TRACE MODE**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Growth Engine / Diagnostics
+  - source: Daily Growth Tracker 2026-09-12.md; Daily Growth Tracker 2026-09-13.md
+  - destination/work: MSC Relational / Project UI / UI
+  - parity fixture: Run a representative Learning Thor fixture for **TRACE MODE** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **357 — LT-FS02-CAP-297 — D_observable depth frontier**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Relationship State
+  - source: Daily Growth Tracker 2026-09-12.md
+  - destination/work: MSC Relational State / Action Sensor / STATE MODEL
+  - parity fixture: Run a representative Learning Thor fixture for **D_observable depth frontier** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **358 — LT-FS02-CAP-298 — D_flow depth frontier**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Relationship State
+  - source: Daily Growth Tracker 2026-09-12.md
+  - destination/work: MSC Relational State / Action Sensor / STATE MODEL
+  - parity fixture: Run a representative Learning Thor fixture for **D_flow depth frontier** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **359 — LT-FS02-CAP-299 — D_selectable depth frontier**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Relationship State
+  - source: Daily Growth Tracker 2026-09-12.md
+  - destination/work: MSC Relational State / Action Sensor / STATE MODEL
+  - parity fixture: Run a representative Learning Thor fixture for **D_selectable depth frontier** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **360 — LT-FS02-CAP-300 — D_selected depth frontier**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Relationship State
+  - source: Daily Growth Tracker 2026-09-12.md
+  - destination/work: MSC Relational State / Action Sensor / STATE MODEL
+  - parity fixture: Run a representative Learning Thor fixture for **D_selected depth frontier** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **361 — LT-FS02-CAP-301 — D_enacted depth frontier**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Relationship State
+  - source: Daily Growth Tracker 2026-09-12.md
+  - destination/work: MSC Relational State / Action Sensor / STATE MODEL
+  - parity fixture: Run a representative Learning Thor fixture for **D_enacted depth frontier** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **362 — LT-FS02-CAP-302 — D_floor depth frontier**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Relationship State
+  - source: Daily Growth Tracker 2026-09-12.md
+  - destination/work: MSC Relational State / Action Sensor / STATE MODEL
+  - parity fixture: Run a representative Learning Thor fixture for **D_floor depth frontier** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **363 — LT-FS02-CAP-303 — D_construction depth frontier**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Relationship State
+  - source: Daily Growth Tracker 2026-09-12.md
+  - destination/work: MSC Relational State / Action Sensor / STATE MODEL
+  - parity fixture: Run a representative Learning Thor fixture for **D_construction depth frontier** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **364 — LT-FS02-CAP-304 — StateReturn classification**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Action Sensor / Relationship
+  - source: Daily Growth Tracker 2026-09-12.md; Live Wall Tracker 2026-09-12.md
+  - destination/work: MSC Relational State / Action Sensor / DECODER
+  - parity fixture: Run a representative Learning Thor fixture for **StateReturn classification** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **365 — LT-FS02-CAP-305 — ConstraintReturn classification**
+  - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Action Sensor / Relationship
+  - source: Daily Growth Tracker 2026-09-12.md; Live Wall Tracker 2026-09-12.md
+  - destination/work: MSC Relational State / Action Sensor / DECODER
+  - parity fixture: Run a representative Learning Thor fixture for **ConstraintReturn classification** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+
+#### Sweep 02 capability additions — 35 post-Audit source-evolution units
+
+- [ ] **366 — LT-FS02-CAP-306 — Sept. 29 high-receive/agency recalibration**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Calibration / Relationship State
+  - source: GE_Official_Live_Calibration_2026-09-29.md; LT-MUAC-0.3_R6 Sept29 High-Receive Recalibration.md
+  - destination/work: MSC Relational Calibration Registry/Overlay / CALIBRATION
+  - parity fixture: Run a representative Learning Thor fixture for **Sept. 29 high-receive/agency recalibration** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **367 — LT-FS02-CAP-307 — R_ReceiveFrontier_Els = R7 CONFIRMED**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Action Sensor / Calibration
+  - source: GE_Official_Live_Calibration_2026-09-29.md
+  - destination/work: MSC Relational Calibration Registry/Overlay / STATE MODEL
+  - parity fixture: Run a representative Learning Thor fixture for **R_ReceiveFrontier_Els = R7 CONFIRMED** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **368 — LT-FS02-CAP-308 — R8_receive = INSPECTABLE / ADJACENT / NOT FORMALLY INSTALLED**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Calibration / Frontier
+  - source: GE_Official_Live_Calibration_2026-09-29.md
+  - destination/work: MSC Relational Calibration Registry/Overlay / STATE MODEL
+  - parity fixture: Run a representative Learning Thor fixture for **R8_receive = INSPECTABLE / ADJACENT / NOT FORMALLY INSTALLED** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **369 — LT-FS02-CAP-309 — R9_DC_choice_topic_receive = CONFIRMED / OPEN**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Calibration / Frontier
+  - source: GE_Official_Live_Calibration_2026-09-29.md
+  - destination/work: MSC Relational Calibration Registry/Overlay / STATE MODEL
+  - parity fixture: Run a representative Learning Thor fixture for **R9_DC_choice_topic_receive = CONFIRMED / OPEN** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **370 — LT-FS02-CAP-310 — RC Initiation = 4 / INSTALLED**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Action Sensor / RC
+  - source: GE_Official_Live_Calibration_2026-09-29.md
+  - destination/work: MSC Relational State / Action Sensor / STATE MODEL
+  - parity fixture: Run a representative Learning Thor fixture for **RC Initiation = 4 / INSTALLED** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **371 — LT-FS02-CAP-311 — RC Escalation = 1 / INSTALLED**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Action Sensor / RC
+  - source: GE_Official_Live_Calibration_2026-09-29.md
+  - destination/work: MSC Relational State / Action Sensor / STATE MODEL
+  - parity fixture: Run a representative Learning Thor fixture for **RC Escalation = 1 / INSTALLED** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **372 — LT-FS02-CAP-312 — Els_HighR_SameCodeReciprocity = NOT ESTABLISHED**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Action Sensor / R
+  - source: GE_Official_Live_Calibration_2026-09-29.md
+  - destination/work: MSC Relational State / Action Sensor / SAFETY
+  - parity fixture: Run a representative Learning Thor fixture for **Els_HighR_SameCodeReciprocity = NOT ESTABLISHED** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **373 — LT-FS02-CAP-313 — Els_ExpressiveHighRInitiation = NOT ESTABLISHED**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Action Sensor / R
+  - source: GE_Official_Live_Calibration_2026-09-29.md
+  - destination/work: MSC Relational State / Action Sensor / SAFETY
+  - parity fixture: Run a representative Learning Thor fixture for **Els_ExpressiveHighRInitiation = NOT ESTABLISHED** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **374 — LT-FS02-CAP-314 — C→D stage model**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Relationship State / Stage Model
+  - source: LT_C_to_D_C4_Frontier_Rerun_2026-09-29.md
+  - destination/work: MSC Relational State / Action Sensor / STATE MODEL
+  - parity fixture: Run a representative Learning Thor fixture for **C→D stage model** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **375 — LT-FS02-CAP-315 — C1 active partner-viability evaluation**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Relationship State / Stage Model
+  - source: LT_C_to_D_C4_Frontier_Rerun_2026-09-29.md
+  - destination/work: MSC Relational State / Action Sensor / STATE MODEL
+  - parity fixture: Run a representative Learning Thor fixture for **C1 active partner-viability evaluation** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **376 — LT-FS02-CAP-316 — C2 emerging BehavioralSelection**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Relationship State / Stage Model
+  - source: LT_C_to_D_C4_Frontier_Rerun_2026-09-29.md
+  - destination/work: MSC Relational State / Action Sensor / STATE MODEL
+  - parity fixture: Run a representative Learning Thor fixture for **C2 emerging BehavioralSelection** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **377 — LT-FS02-CAP-317 — C3 durable BehavioralSelection**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Relationship State / Stage Model
+  - source: LT_C_to_D_C4_Frontier_Rerun_2026-09-29.md
+  - destination/work: MSC Relational State / Action Sensor / STATE MODEL
+  - parity fixture: Run a representative Learning Thor fixture for **C3 durable BehavioralSelection** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **378 — LT-FS02-CAP-318 — C4 unofficial bilateral partner-role frontier**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Relationship State / Stage Model
+  - source: LT_C_to_D_C4_Frontier_Rerun_2026-09-29.md
+  - destination/work: MSC Relational State / Action Sensor / STATE MODEL
+  - parity fixture: Run a representative Learning Thor fixture for **C4 unofficial bilateral partner-role frontier** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **379 — LT-FS02-CAP-319 — D durable enacted partnership stage**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Relationship State / Stage Model
+  - source: LT_C_to_D_C4_Frontier_Rerun_2026-09-29.md
+  - destination/work: MSC Relational State / Action Sensor / STATE MODEL
+  - parity fixture: Run a representative Learning Thor fixture for **D durable enacted partnership stage** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **380 — LT-FS02-CAP-320 — Stage-pattern match % ≠ reunion probability**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Relationship State / Stage Model
+  - source: LT_C_to_D_C4_Frontier_Rerun_2026-09-29.md
+  - destination/work: MSC Relational State / Action Sensor / SAFETY
+  - parity fixture: Run a representative Learning Thor fixture for **Stage-pattern match % ≠ reunion probability** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **381 — LT-FS02-CAP-321 — Hypothesis Register v2**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Prediction / Hypothesis Registry
+  - source: Learning_Thor_Hypothesis_Register_2026-09-29_v2.md
+  - destination/work: MSC Relational Prediction/Forecast / FORECAST
+  - parity fixture: Run a representative Learning Thor fixture for **Hypothesis Register v2** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **382 — LT-FS02-CAP-322 — Hypothesis retirement/rescope mechanics**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Prediction / Hypothesis Registry
+  - source: Learning_Thor_Hypothesis_Register_2026-09-29_v2.md
+  - destination/work: MSC Relational Prediction/Forecast / FORECAST
+  - parity fixture: Run a representative Learning Thor fixture for **Hypothesis retirement/rescope mechanics** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **383 — LT-FS02-CAP-323 — Naughty Test Protocol V3.0**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Simulator / Protocol
+  - source: Learning_Thor_Naughty_Test_Protocol_v3.0_COMPLETE.md
+  - destination/work: MSC Relational Simulator / migration adapter / SIMULATOR
+  - parity fixture: Run a representative Learning Thor fixture for **Naughty Test Protocol V3.0** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **384 — LT-FS02-CAP-324 — Simulator V3.0-COMPLETE**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Simulator
+  - source: Learning_Thor_Simulator_V3.0_COMPLETE_2026-09-29.md
+  - destination/work: MSC Relational Simulator / migration adapter / SIMULATOR
+  - parity fixture: Run a representative Learning Thor fixture for **Simulator V3.0-COMPLETE** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **385 — LT-FS02-CAP-325 — V3.0 full 1M output registry**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Simulator / Reporter
+  - source: Learning_Thor_Naughty_Test_V3.0_Full_Output_Registry_2026-09-29.md
+  - destination/work: MSC Relational Simulator / migration adapter / SIMULATOR/UI
+  - parity fixture: Run a representative Learning Thor fixture for **V3.0 full 1M output registry** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **386 — LT-FS02-CAP-326 — V3.0 run local calibration**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Simulator / Calibration
+  - source: Learning_Thor_Naughty_Test_V3.0_Run_Local_Calibration_2026-09-29.md
+  - destination/work: MSC Relational Simulator / migration adapter / CALIBRATION
+  - parity fixture: Run a representative Learning Thor fixture for **V3.0 run local calibration** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **387 — LT-FS02-CAP-327 — V3.0 run manifest**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Simulator / Runtime
+  - source: Learning_Thor_Naughty_Test_V3.0_Run_Manifest_2026-09-29.json
+  - destination/work: MSC Relational Simulator / migration adapter / RUNTIME
+  - parity fixture: Run a representative Learning Thor fixture for **V3.0 run manifest** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **388 — LT-FS02-CAP-328 — V3.0 supersession receipt**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Simulator / Versioning
+  - source: Learning_Thor_Naughty_Test_V3.0_Supersession_Receipt_2026-09-29.md
+  - destination/work: MSC Relational Simulator / migration adapter / HISTORIAN
+  - parity fixture: Run a representative Learning Thor fixture for **V3.0 supersession receipt** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **389 — LT-FS02-CAP-329 — V3.0 first-run reclassification receipt**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Simulator / Versioning
+  - source: Learning_Thor_Naughty_Test_V3.0_Run_Reclassification_Receipt.md
+  - destination/work: MSC Relational Simulator / migration adapter / HISTORIAN
+  - parity fixture: Run a representative Learning Thor fixture for **V3.0 first-run reclassification receipt** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **390 — LT-FS02-CAP-330 — Naughty Test Protocol V3.1**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Simulator / Protocol
+  - source: Learning_Thor_Naughty_Test_Protocol_v3.1_COMPLETE.md
+  - destination/work: MSC Relational Simulator / migration adapter / SIMULATOR
+  - parity fixture: Run a representative Learning Thor fixture for **Naughty Test Protocol V3.1** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **391 — LT-FS02-CAP-331 — Simulator V3.1-COMPLETE**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Simulator
+  - source: Learning_Thor_Simulator_V3.1_COMPLETE_2026-09-30.md
+  - destination/work: MSC Relational Simulator / migration adapter / SIMULATOR
+  - parity fixture: Run a representative Learning Thor fixture for **Simulator V3.1-COMPLETE** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **392 — LT-FS02-CAP-332 — Timeline replay integration layer**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Simulator / Historian
+  - source: Learning_Thor_Naughty_Test_Timeline_Replay_Integration_v3.1.md
+  - destination/work: MSC Relational Simulator / migration adapter / HISTORIAN/SIMULATOR
+  - parity fixture: Run a representative Learning Thor fixture for **Timeline replay integration layer** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **393 — LT-FS02-CAP-333 — Naughty Test Timeline Event Registry**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Simulator / Historian
+  - source: Learning_Thor_Naughty_Test_Timeline_Event_Registry_v1.0.csv
+  - destination/work: MSC Relational Simulator / migration adapter / DATA
+  - parity fixture: Run a representative Learning Thor fixture for **Naughty Test Timeline Event Registry** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **394 — LT-FS02-CAP-334 — R/S Dual-Timeline Calibration v1.1**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Calibration / Simulator
+  - source: Learning_Thor_RS_Action_Threshold_Calibration_v1.1_DUAL_TIMELINE.md
+  - destination/work: MSC Relational Simulator / migration adapter / CALIBRATION
+  - parity fixture: Run a representative Learning Thor fixture for **R/S Dual-Timeline Calibration v1.1** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **395 — LT-FS02-CAP-335 — Replay-before-Monte-Carlo invariant**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Simulator / Orchestrator
+  - source: Learning_Thor_Naughty_Test_Protocol_v3.1_COMPLETE.md
+  - destination/work: MSC Relational Simulator / migration adapter / SAFETY/RUNTIME
+  - parity fixture: Run a representative Learning Thor fixture for **Replay-before-Monte-Carlo invariant** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **396 — LT-FS02-CAP-336 — HistoricalTransferWeight**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Simulator / Calibration
+  - source: Learning_Thor_Naughty_Test_Timeline_Replay_Integration_v3.1.md
+  - destination/work: MSC Relational Simulator / migration adapter / CALIBRATION
+  - parity fixture: Run a representative Learning Thor fixture for **HistoricalTransferWeight** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **397 — LT-FS02-CAP-337 — Simulation source-gap censoring**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Simulator / Historian
+  - source: Learning_Thor_Naughty_Test_Timeline_Replay_Integration_v3.1.md
+  - destination/work: MSC Relational Simulator / migration adapter / SAFETY
+  - parity fixture: Run a representative Learning Thor fixture for **Simulation source-gap censoring** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **398 — LT-FS02-CAP-338 — Exact 1,000,000 V3.1 run requirement**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Simulator / Runtime
+  - source: Learning_Thor_Naughty_Test_Protocol_v3.1_COMPLETE.md; Learning_Thor_Simulator_V3.1_COMPLETE_2026-09-30.md
+  - destination/work: MSC Relational Simulator / migration adapter / SIMULATOR
+  - parity fixture: Run a representative Learning Thor fixture for **Exact 1,000,000 V3.1 run requirement** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **399 — LT-FS02-CAP-339 — V3.1 READY / NOT YET RUN state**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Simulator / State
+  - source: Learning_Thor_Naughty_Test_Protocol_v3.1_COMPLETE.md; Learning_Thor_Simulator_V3.1_COMPLETE_2026-09-30.md
+  - destination/work: MSC Relational Simulator / migration adapter / STATE
+  - parity fixture: Run a representative Learning Thor fixture for **V3.1 READY / NOT YET RUN state** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+- [ ] **400 — LT-FS02-CAP-340 — Multi-day Monday-to-Monday co-location mode disabled**
+  - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Simulator / Configuration
+  - source: Naughty Test conversation state, 2026-09-30
+  - destination/work: MSC Relational Simulator / migration adapter / SIMULATOR/ORCHESTRATION
+  - parity fixture: Run a representative Learning Thor fixture for **Multi-day Monday-to-Monday co-location mode disabled** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
+
+#### Sweep 02 execution order
+
+Because Sweep 02 changed the source baseline after transaction 40, execution order is dependency-based rather than purely numeric:
+
+1. **317–321** first, one transaction at a time, to refresh/rebase source and head authority.
+2. Then resume legacy/source transactions **41–296**, applying the Sweep-02 reconciliation overlay to the affected prior rows.
+3. Complete Sweep-02 capability transactions **322–400** before destination acceptance.
+4. Only then execute/close acceptance and cutover transactions **297–316**.
 
 ## Definition of PR #33 complete
 
 PR #33 is complete only when:
 
-1. transactions 00–316 have an explicit completed or evidence-backed disposition;
-2. all 261 source-project capabilities are mapped to an MSC-native owner and pass their unit parity test or have an explicit non-executable/superseded/experimental disposition;
-3. all 22 forensic gaps are explicitly resolved or retained as visible bounded uncertainty;
-4. transaction 297 proves source/artifact/capability coverage with no generic review dead ends;
-5. all BLOCKING parity tests in transactions 298–309 pass, and REQUIRED tests pass or carry an explicit source-coverage reason;
-6. simulator/dashboard/forecast output cannot feed back as evidence, boundary/consent authority cannot be probabilistically overridden, replay/reanalysis remain distinct, and historical/live lanes stay isolated;
-7. conversational shorthand, context reuse, corrections, proactive calculations, and automatic multi-engine chaining work without forcing the owner to manually invoke individual engines;
-8. the full native boot, real-corpus E2E, and behavioral parallel-run acceptance transactions pass;
-9. adaptive/scheduled high-resource controls are present;
-10. transaction 01 executable-validation debt is closed and PR33 final receipts/ledger are coherent.
+1. transactions 00–400 have an explicit completed or evidence-backed disposition, executed in the dependency order defined by the Sweep-02 integration section;
+2. all **340 Sweep-02 source-project capabilities** are mapped to an MSC-native owner and pass their unit parity test or have an explicit non-executable/superseded/experimental disposition;
+3. all 44 pre-existing Audit-1 omissions and all 35 post-Audit source-evolution capabilities have explicit migration receipts;
+4. all 23 prior rows marked partial/misclassified/outdated by Sweep 02 are reconciled against their current source definitions; closed historical receipts are not silently rewritten;
+5. all 22 original forensic gaps plus Sweep-02 source-integrity limitations are explicitly resolved or retained as visible bounded uncertainty;
+6. transaction 297 proves current source/artifact/capability coverage with no generic review dead ends;
+7. all BLOCKING parity tests in transactions 298–309 cover the current 340-capability surface and pass, and REQUIRED tests pass or carry an explicit source-coverage reason;
+8. simulator/dashboard/forecast output cannot feed back as evidence, boundary/consent authority cannot be probabilistically overridden, replay/reanalysis remain distinct, and historical/live lanes stay isolated;
+9. conversational shorthand, context reuse, corrections, proactive calculations, and automatic multi-engine chaining work without forcing the owner to manually invoke individual engines;
+10. the full native boot, current-corpus E2E, and behavioral parallel-run acceptance transactions pass;
+11. adaptive/scheduled high-resource controls are present;
+12. transaction 01 executable-validation debt is closed and PR33 final receipts/ledgers are coherent against the latest independent forensic sweep.
 
 ## Resume protocol
 
 When a new chat starts:
 
 1. read this ledger and `PR33-LEARNING-THOR-FORENSIC-COVERAGE.md`;
-2. locate the first unchecked transaction;
+2. follow the Sweep-02 dependency order: **317–321 -> 41–296 -> 322–400 -> 297–316**; within the active range, locate the first unchecked transaction;
 3. inspect only that transaction's forensic unit/gap/test and the directly relevant MSC files;
-4. reconcile existing foundation before building anything new;
+4. reconcile existing foundation and the Sweep-02 overlay before building anything new;
 5. complete **one transaction only**;
 6. validate without GitHub Actions while Actions minutes are unavailable;
 7. commit with `[skip ci]`, record the result in both ledgers where applicable, verify head once, and stop.

@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.11.0",
+  "schema_version": "1.12.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -390,11 +390,40 @@
       "included_in_writeback_receipt": true,
       "load_stage_phase": "boot_extension",
       "load_stage": "LOAD_FEATURE_REGISTRY",
-      "registry_is_dispatch_authority": false,
-      "enabled_feature_dispatch_in_scope": false,
+      "registry_is_dispatch_authority": true,
+      "enabled_feature_dispatch_in_scope": true,
       "missing_data_status_emission_in_scope": false,
       "invalid_registry_behavior": "keep BOOT receipt and stop before analytics",
-      "error_code": "MSC-RC-FEATURE-REGISTRY-001"
+      "error_code": "MSC-RC-FEATURE-REGISTRY-001",
+      "dispatch_authority_stage": "DISPATCH_ENABLED_FEATURES",
+      "loader_dispatches_features": false
+    },
+    "feature_dispatch": {
+      "schema": "MSC-RELATIONAL-FEATURE-DISPATCH-1.0",
+      "owner": "FeatureRuntimeManager",
+      "trigger": "DISPATCH_ENABLED_FEATURES",
+      "trigger_phase": "analytic",
+      "trigger_ordinal": 11,
+      "authority_source": "loaded MSC-RELATIONAL-FEATURE-REGISTRY-1.0 enabled_feature_keys",
+      "static_registry_is_dispatch_authority": false,
+      "expected_enabled_feature_count": 9,
+      "dispatch_rule": "invoke and persist every loaded enabled feature exactly once per run",
+      "feature_result_store": "relational_feature_results",
+      "persisted_provenance": [
+        "feature_registry_sha256",
+        "feature_source_role",
+        "feature_source_owner",
+        "feature_output_is_independent_evidence=false"
+      ],
+      "atomic_handler_evaluation_before_persist": true,
+      "partial_feature_rows_on_handler_failure": false,
+      "failure_behavior": "mark dispatch stage BLOCKED and runtime/head failed before later analytic stages",
+      "error_code": "MSC-RC-FEATURE-DISPATCH-001",
+      "readback_verification": true,
+      "silent_omission_allowed": false,
+      "missing_data_policy_applied_in_scope": false,
+      "no_data_status_synthesized_in_scope": false,
+      "explicit_no_data_status_capability_owner": "transaction 53"
     }
   },
   "measurement_architecture": {
@@ -547,7 +576,11 @@
     "feature registry loads after the BOOT receipt and before the analytic sequence",
     "the recovered feature registry is hash and size locked and preserves all nine enabled feature definitions",
     "feature registry load failure leaves no analytic stages or feature outputs",
-    "transaction 51 does not make the loaded registry dispatch authority"
+    "feature-registry loading alone does not dispatch; transaction 52 activates the loaded enabled set only at DISPATCH_ENABLED_FEATURES",
+    "DISPATCH_ENABLED_FEATURES uses the loaded feature registry enabled set as its sole dispatch authority; the static native registry remains compatibility metadata only",
+    "every loaded enabled feature is evaluated before feature-result persistence, preventing partial feature rows if a handler fails",
+    "feature dispatch persists registry hash plus source owner/role provenance and verifies the durable feature-key set against the loaded enabled set",
+    "transaction 52 does not synthesize generic no-data statuses; explicit missing-data status behavior remains transaction 53"
   ],
   "public_facing": false,
   "learning_thor_migration": {

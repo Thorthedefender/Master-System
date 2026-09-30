@@ -652,8 +652,20 @@ Transactions **69–91**. Exact source evidence, MSC destination, foundation hin
   - regression fixtures: explicit Sept. 15 bedtime overlap; pre/post AvailableToEngineAt cutoff; generic offline/CLOSED rejection; `AWAKE_BY` upper-bound semantics with Tier1→Tier2 conservative tier; immutable source evidence; window/assessment dedupe; contradictory end evidence preserved as UNKNOWN.
   - implementation/test/contract chain: `80e47d9`, `c5680c3`, `9962fcd`, `dd7dce3`, `0bc991d`, `2a50ca3` (all `[skip ci]`); forensic close receipt `c0c7744`.
   - verification: route-contract JSON parsed at v1.30.0 with all four sleep-window API routes; branch surfaces were re-read for explicit-sleep-only classification, knowledge-cutoff gating, awake-by upper-bound semantics, no silence/offline promotion, source immutability, conservative source-tier handling, contradiction/idempotency, and transaction-73–76 deferral; all six implementation/test/contract commits have zero associated PR workflow runs. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
-- [ ] **73 — LT-AUDIT-MIG-077 — Work/training regime handling**
-  - foundation to reconcile, not auto-close: transaction(s) 06
+- [x] **73 — LT-AUDIT-MIG-077 — Work/training regime handling**
+  - foundation reconciled: transaction 06 supplied bitemporal evidence placement and the temporal stack already carried free-form context-regime labels, but Sweep 02 correctly marked CAP-077 partially migrated because MSC lacked a governed first-class Regime Model for explicit work/training schedule context.
+  - **2026-09-30 result:** added `MSC-RELATIONAL-WORK-TRAINING-REGIME-1.0` / `MSC-RC-WORK-TRAINING-REGIME-001`, with durable `relational_work_training_regimes` and `relational_work_training_regime_assessments`.
+  - source reconciliation: the primary temporal JSON does not hard-code a work schedule, so MSC does not invent one. Governed source evidence supplies explicit schedule edges; the representative Sept. 14 fixture uses Thor's 07:04 first-day-of-training announcement and 16:59 return-home/end-of-training report.
+  - explicit classification rule: WORK/TRAINING/WORK_TRAINING regimes require a matching explicit start classification and governed evidence event. Message text, silence, ordinary work mentions, or missing context cannot silently create a regime.
+  - bitemporal rule: EventTime places start/end edges while each edge's AvailableToEngineAt independently controls knowledge. A reconstructed CLOSED interval still appears active in an earlier knowledge view when the start was known but its later end was not; future end evidence cannot leak backward.
+  - context semantics: explicit overlap yields `WORK_TRAINING_REGIME_CONTEXT` plus normalized `work`, `training`, or `work_training`; no explicit overlap remains `UNKNOWN_REGIME_CONTEXT`. Contradictory explicit end evidence remains UNKNOWN.
+  - timing/availability guardrail: work/training context preserves raw timing observations but does not prove unavailability, create an availability boundary, run availability censoring, or turn elapsed silence into negative nonresponse. Cross-regime baseline comparison is blocked unless later model logic explicitly governs it.
+  - provenance/source tier: raw evidence remains immutable; refs, revisions, evidence units, EventTime, AvailableToEngineAt, origins, runtime eligibility, and source tiers are preserved. Derived authority is conservative and deterministic fingerprints provide idempotent regime/assessment replay.
+  - authority boundary: travel regime remains transaction 74; cross-day branch persistence 75; branch resolution 76. Transaction 73 does not infer those states, mutate branch state, infer intent/relational contraction, or change Boundary/Consent gates.
+  - API/visibility: added `GET/POST /api/relational/temporal/work-training-regimes` and `GET/POST /api/relational/temporal/work-training-regime-assessments`. Relational route contract advances to v1.31.0.
+  - regression fixtures: Sept. 14 explicit training interval; start knowledge pre/post cutoff; closed historical reconstruction without future-end leakage; mismatched classification rejection; open→closed version/dedupe behavior; contradictory end evidence UNKNOWN; immutable source evidence and no availability-boundary side effect.
+  - implementation/test/contract chain: `52aaf87`, `809eb3d`, `5b89c3b`, `daa87c9`, `ac9c649`, `44c7295`, `6a91d3f` (all `[skip ci]`); forensic close receipt `0c7bd05`.
+  - verification: route-contract JSON parsed at v1.31.0 with all four work/training regime API routes; branch surfaces were re-read for explicit schedule classification, independent start/end knowledge gating, no future-end leakage, raw-evidence immutability, conservative source-tier handling, no automatic unavailability/censoring, contradiction/idempotency, and transaction-74–76 deferral; all seven implementation/test/contract commits have zero associated PR workflow runs. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 - [ ] **74 — LT-AUDIT-MIG-078 — Travel regime handling**
   - foundation to reconcile, not auto-close: transaction(s) 06
 - [ ] **75 — LT-AUDIT-MIG-079 — Cross-day branch persistence**
@@ -1622,18 +1634,18 @@ This section does **not** invalidate prior completed transactions. It rebases th
 
 Sweep 02 expands the migration surface but does **not** move the active migration cursor ahead of the original sequential work.
 
-1. Resume the original migration sequence at **transaction 73** and continue **73–296**, one transaction at a time, applying the Sweep-02 reconciliation overlay when an affected legacy capability is reached.
+1. Resume the original migration sequence at **transaction 74** and continue **74–296**, one transaction at a time, applying the Sweep-02 reconciliation overlay when an affected legacy capability is reached.
 2. Transaction **317 was completed early/out of sequence on 2026-09-30 due to a ledger-ordering mistake**. Its source-inventory lock remains a valid receipt, but it does not advance or redefine the active cursor.
 3. After transaction 296, complete the remaining Sweep-02 reconciliation/capability units **318–400**. Transaction 317 is already satisfied at that point unless later source drift requires a fresh lock.
 4. Only after the expanded source/capability work is complete may acceptance/cutover transactions **297–316** close.
 
-**Active cursor after transaction 72 closeout: transaction 73.**
+**Active cursor after transaction 73 closeout: transaction 74.**
 
 ## Definition of PR #33 complete
 
 PR #33 is complete only when:
 
-1. transactions 00–400 have an explicit completed or evidence-backed disposition; active migration execution resumes from transaction 73 after the sequential completion of transaction 72, with the already-completed transaction 317 retained as an out-of-order source-lock receipt;
+1. transactions 00–400 have an explicit completed or evidence-backed disposition; active migration execution resumes from transaction 74 after the sequential completion of transaction 73, with the already-completed transaction 317 retained as an out-of-order source-lock receipt;
 2. all **340 Sweep-02 source-project capabilities** are mapped to an MSC-native owner and pass their unit parity test or have an explicit non-executable/superseded/experimental disposition;
 3. all 44 pre-existing Audit-1 omissions and all 35 post-Audit source-evolution capabilities have explicit migration receipts;
 4. all 23 prior rows marked partial/misclassified/outdated by Sweep 02 are reconciled against their current source definitions; closed historical receipts are not silently rewritten;
@@ -1651,7 +1663,7 @@ PR #33 is complete only when:
 When a new chat starts:
 
 1. read this ledger and `PR33-LEARNING-THOR-FORENSIC-COVERAGE.md`;
-2. resume the active migration cursor at the next sequential legacy transaction after the last sequentially completed unit; **after transaction 72, that cursor is transaction 73**. Ignore transaction 317's checked state when determining this cursor because 317 was completed early during Sweep-02 integration.
+2. resume the active migration cursor at the next sequential legacy transaction after the last sequentially completed unit; **after transaction 73, that cursor is transaction 74**. Ignore transaction 317's checked state when determining this cursor because 317 was completed early during Sweep-02 integration.
 3. inspect only that transaction's forensic unit/gap/test and the directly relevant MSC files;
 4. reconcile existing foundation and any Sweep-02 overlay attached to that capability before building anything new;
 5. complete **one transaction only**;

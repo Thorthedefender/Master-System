@@ -175,7 +175,21 @@
         "per-file size"
       ],
       "reuses_trusted_package_pipeline": true,
-      "arbitrary_job_merging": false
+      "arbitrary_job_merging": false,
+      "conversation_recovery": {
+        "schema": "MSC-LT-CONVERSATION-RECOVERY-1.0",
+        "recognized_supplements": [
+          "05_Growth_Fix_Repair_Conversation_Supplement.md",
+          "06_Cross_Era_Conversation_Supplement.md"
+        ],
+        "artifact_class": "CONVERSATION_DERIVED_SUPPLEMENT",
+        "source_tier": "tier3",
+        "evidence_credit": "none",
+        "source_identity_scope": "supplement_bytes_only",
+        "original_standalone_artifact_identity_established": false,
+        "system_definition_promotion_suppressed": true,
+        "training_candidate_creation_suppressed": true
+      }
     }
   },
   "interactions": [
@@ -223,6 +237,7 @@
     "trusted replacement provenance can supersede stale unresolved copies without deleting audit history",
     "one artifact projection failure is isolated and does not stop later artifacts in the same job",
     "Markdown/plain-text artifacts may produce bounded secret-filtered document-text Learning candidates for owner review",
+    "conversation-derived Learning Thor repair supplements retain MSC-LT-CONVERSATION-RECOVERY-1.0 provenance through Evidence, World, Learning source, and document/structure review candidates",
     "owner-approved Learning observations materialize idempotently into differentiated Memory; generic candidates do not fabricate World or Identity truth"
   ],
   "safety_boundary": [
@@ -253,6 +268,10 @@
     "One malformed artifact cannot truncate native projection of later artifacts in the same ingest job",
     "Approved Learning materialization is idempotent and preserves source observation provenance",
     "Split-package repair requires manifest/summary/path/hash/size verification before rebuilding a trusted package",
+    "Learning Thor conversation-derived supplements are explicitly labeled as derived recovery artifacts; their source identity/hash applies only to supplement bytes and never claims the missing original standalone artifact",
+    "conversation-derived supplements receive no direct evidence credit and are capped at Tier 3 derived provenance even when carried inside a trusted repaired package",
+    "architecture-like text recovered from conversation supplements cannot create System Registry definition candidates or training-dataset candidates merely by textual resemblance",
+    "downstream World, Learning, Memory, and presentation layers must preserve the conversation-recovery label and may not relabel a supplement as an original source artifact",
     "Learning Thor package README is descriptive rather than authoritative; manifest + summary + artifact hashes remain the trust boundary"
   ]
 }

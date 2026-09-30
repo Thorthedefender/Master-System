@@ -230,6 +230,8 @@ class RelationalRuntimeController:
                     local_date TEXT NOT NULL,
                     status TEXT NOT NULL,
                     prior_formal_eod_close_id TEXT,
+                    prior_formal_eod_close_date TEXT,
+                    prior_formal_eod_source_origin TEXT,
                     morning_telemetry_json TEXT NOT NULL,
                     objectives_json TEXT NOT NULL,
                     observations_json TEXT NOT NULL,
@@ -486,14 +488,27 @@ class RelationalRuntimeController:
                 if isinstance(prior_formal_eod, dict)
                 else ""
             ) or None
+            prior_close_date = (
+                str(prior_formal_eod.get("close_date") or "").strip()
+                if isinstance(prior_formal_eod, dict)
+                else ""
+            ) or None
+            prior_source_origin = (
+                str(prior_formal_eod.get("source_origin") or "").strip()
+                if isinstance(prior_formal_eod, dict)
+                else ""
+            ) or None
             c.execute(
                 """
                 INSERT INTO relational_daily_states(
                     daily_state_id,relation_id,local_date,status,
-                    prior_formal_eod_close_id,morning_telemetry_json,
-                    objectives_json,observations_json,unknowns_json,
+                    prior_formal_eod_close_id,
+                    prior_formal_eod_close_date,
+                    prior_formal_eod_source_origin,
+                    morning_telemetry_json,objectives_json,
+                    observations_json,unknowns_json,
                     created_by_run_id,created_at,updated_at
-                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 (
                     daily_state_id,
@@ -501,6 +516,8 @@ class RelationalRuntimeController:
                     local_date,
                     "OPEN",
                     prior_close_id,
+                    prior_close_date,
+                    prior_source_origin,
                     _json({}),
                     _json([]),
                     _json([]),

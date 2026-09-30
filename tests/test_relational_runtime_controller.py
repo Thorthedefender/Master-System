@@ -581,9 +581,25 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertTrue(
             run["contracts"]["missing_canonical_heads_are_explicit"]
         )
-        self.assertTrue(
+        self.assertFalse(
             run["contracts"][
                 "head_supersession_tracking_owned_by_later_transaction"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"]["head_supersession_history_append_only"]
+        )
+        self.assertTrue(
+            run["contracts"]["head_initial_assignment_is_not_supersession"]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "head_same_id_reboot_does_not_duplicate_history"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "head_no_head_result_does_not_erase_prior_lineage"
             ]
         )
         self.assertTrue(
@@ -707,7 +723,19 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             set(registry["missing_head_keys"]),
             {"formal_eod", "weekly_goal", "simulator"},
         )
-        self.assertFalse(registry["supersession_history_included"])
+        self.assertTrue(registry["supersession_history_included"])
+        self.assertEqual(
+            registry["supersession_tracking"]["schema"],
+            "MSC-RELATIONAL-HEAD-SUPERSESSION-1.0",
+        )
+        self.assertEqual(
+            len(registry["supersession_tracking"]["initial_assignments"]),
+            5,
+        )
+        self.assertEqual(
+            registry["supersession_tracking"]["supersessions"],
+            [],
+        )
         self.assertFalse(registry["anti_staleness_repair_performed"])
         self.assertFalse(
             registry["stale_runtime_head_self_heal_performed"]
@@ -729,6 +757,381 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
                 second_heads[key]["head_id"],
                 heads[key]["head_id"],
             )
+
+    def test_head_supersession_tracking_records_replacements_and_dedupes_same_head_boot(self):
+        first_event = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="telegram",
+            source_ref="head-supersession-first",
+            source_revision_id="1" * 64,
+            evidence_unit_id="head-supersession-first-message",
+            event_time="2026-09-15T08:00:00-05:00",
+            available_to_engine_at="2026-09-15T08:01:00-05:00",
+            source_tier="tier1",
+            modality="text",
+            summary="First canonical head fixture",
+        )
+        baseline = self.store.create_snapshot(
+            relation_id=self.relation_id,
+            snapshot_kind="baseline",
+            as_of_time="2026-09-15T07:30:00-05:00",
+            coordinates=[
+                {
+                    "node_key": "Aff",
+                    "coordinate_key": "value",
+                    "value": 1,
+                    "live_value": 1,
+                    "floor_value": 1,
+                    "confidence": 1,
+                    "observability": "observed",
+                    "source_type": "test",
+                }
+            ],
+        )
+        first_live = self.store.create_snapshot(
+            relation_id=self.relation_id,
+            snapshot_kind="live",
+            as_of_time="2026-09-15T08:05:00-05:00",
+            parent_snapshot_id=baseline["snapshot_id"],
+            event_id=first_event["event_id"],
+            coordinates=[
+                {
+                    "node_key": "Aff",
+                    "coordinate_key": "value",
+                    "value": 2,
+                    "live_value": 2,
+                    "floor_value": 1,
+                    "confidence": 1,
+                    "observability": "observed",
+                    "source_type": "test",
+                }
+            ],
+        )
+        first_calibration = self.store.record_calibration(
+            relation_id=self.relation_id,
+            pre_snapshot_id=baseline["snapshot_id"],
+            post_snapshot_id=first_live["snapshot_id"],
+            node_key="Aff",
+            coordinate_key="value",
+            before=1,
+            delta=1,
+            after=2,
+            confidence=1,
+            rationale="First supersession calibration fixture.",
+            model_epoch="epoch-supersession-1",
+            event_id=first_event["event_id"],
+        )
+        first_action = self.store.record_action_observation(
+            relation_id=self.relation_id,
+            event_id=first_event["event_id"],
+            domain="aff",
+            observed_or_received="observed",
+            confidence=1,
+        )
+
+        first = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        first_tracking = first["run"]["metadata"]["canonical_heads"][
+            "supersession_tracking"
+        ]
+        self.assertEqual(first_tracking["supersessions"], [])
+        self.assertEqual(
+            {
+                item["head_key"]
+                for item in first_tracking["initial_assignments"]
+            },
+            {
+                "current_timeline",
+                "current_live_wall",
+                "master_wall_overlay",
+                "calibration",
+                "action",
+            },
+        )
+
+        second_event = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="telegram",
+            source_ref="head-supersession-second",
+            source_revision_id="2" * 64,
+            evidence_unit_id="head-supersession-second-message",
+            event_time="2026-09-15T09:00:00-05:00",
+            available_to_engine_at="2026-09-15T09:01:00-05:00",
+            source_tier="tier1",
+            modality="text",
+            summary="Second canonical head fixture",
+        )
+        second_live = self.store.create_snapshot(
+            relation_id=self.relation_id,
+            snapshot_kind="live",
+            as_of_time="2026-09-15T09:05:00-05:00",
+            parent_snapshot_id=first_live["snapshot_id"],
+            event_id=second_event["event_id"],
+            coordinates=[
+                {
+                    "node_key": "Aff",
+                    "coordinate_key": "value",
+                    "value": 3,
+                    "live_value": 3,
+                    "floor_value": 1,
+                    "confidence": 1,
+                    "observability": "observed",
+                    "source_type": "test",
+                }
+            ],
+        )
+        second_calibration = self.store.record_calibration(
+            relation_id=self.relation_id,
+            pre_snapshot_id=first_live["snapshot_id"],
+            post_snapshot_id=second_live["snapshot_id"],
+            node_key="Aff",
+            coordinate_key="value",
+            before=2,
+            delta=1,
+            after=3,
+            confidence=1,
+            rationale="Second supersession calibration fixture.",
+            model_epoch="epoch-supersession-2",
+            event_id=second_event["event_id"],
+        )
+        second_action = self.store.record_action_observation(
+            relation_id=self.relation_id,
+            event_id=second_event["event_id"],
+            domain="aff",
+            observed_or_received="observed",
+            confidence=1,
+        )
+
+        second = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        tracking = second["run"]["metadata"]["canonical_heads"][
+            "supersession_tracking"
+        ]
+        by_key = {
+            item["head_key"]: item
+            for item in tracking["supersessions"]
+        }
+        self.assertEqual(
+            set(by_key),
+            {
+                "current_timeline",
+                "current_live_wall",
+                "master_wall_overlay",
+                "calibration",
+                "action",
+            },
+        )
+        self.assertEqual(
+            by_key["current_timeline"]["superseded_head_id"],
+            first_event["event_id"],
+        )
+        self.assertEqual(
+            by_key["current_timeline"]["superseding_head_id"],
+            second_event["event_id"],
+        )
+        self.assertEqual(
+            by_key["current_live_wall"]["superseded_head_id"],
+            first_live["snapshot_id"],
+        )
+        self.assertEqual(
+            by_key["current_live_wall"]["superseding_head_id"],
+            second_live["snapshot_id"],
+        )
+        self.assertEqual(
+            by_key["master_wall_overlay"]["superseded_head_id"],
+            first_live["snapshot_id"],
+        )
+        self.assertEqual(
+            by_key["master_wall_overlay"]["superseding_head_id"],
+            second_live["snapshot_id"],
+        )
+        self.assertEqual(
+            by_key["calibration"]["superseded_head_id"],
+            first_calibration["calibration_id"],
+        )
+        self.assertEqual(
+            by_key["calibration"]["superseding_head_id"],
+            second_calibration["calibration_id"],
+        )
+        self.assertEqual(
+            by_key["action"]["superseded_head_id"],
+            first_action["action_id"],
+        )
+        self.assertEqual(
+            by_key["action"]["superseding_head_id"],
+            second_action["action_id"],
+        )
+        self.assertTrue(tracking["append_only_history"])
+        self.assertFalse(tracking["anti_staleness_repair_performed"])
+        self.assertFalse(
+            tracking["stale_runtime_head_self_heal_performed"]
+        )
+        self.assertEqual(
+            second["verification"]["checks"]["head_supersession_count"],
+            5,
+        )
+
+        with self.store.connect() as con:
+            history_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_head_supersessions
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()[0]
+        self.assertEqual(history_count, 5)
+
+        third = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        third_tracking = third["run"]["metadata"]["canonical_heads"][
+            "supersession_tracking"
+        ]
+        self.assertEqual(third_tracking["supersessions"], [])
+        self.assertEqual(
+            set(third_tracking["unchanged_head_keys"]),
+            {
+                "current_timeline",
+                "current_live_wall",
+                "master_wall_overlay",
+                "calibration",
+                "action",
+            },
+        )
+        with self.store.connect() as con:
+            history_count_after = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_head_supersessions
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()[0]
+        self.assertEqual(history_count_after, 5)
+
+        historical_verification = self.runtime.verify_consistency(
+            self.relation_id,
+            run_id=first["run"]["run_id"],
+        )
+        self.assertNotIn(
+            "MSC-RC-HEAD-SUPERSESSION-001",
+            historical_verification["errors"],
+        )
+
+    def test_no_head_result_preserves_prior_resolved_head_lineage(self):
+        event = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="telegram",
+            source_ref="head-no-head-preserve",
+            source_revision_id="3" * 64,
+            evidence_unit_id="head-no-head-preserve-message",
+            event_time="2026-09-15T10:00:00-05:00",
+            available_to_engine_at="2026-09-15T10:01:00-05:00",
+            source_tier="tier1",
+            modality="text",
+            summary="Head disappearance fixture",
+        )
+        action = self.store.record_action_observation(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            domain="aff",
+            observed_or_received="observed",
+            confidence=1,
+        )
+        self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        with self.store.connect() as con:
+            con.execute(
+                "DELETE FROM action_observations WHERE action_id=?",
+                (action["action_id"],),
+            )
+
+        second = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        registry = second["run"]["metadata"]["canonical_heads"]
+        self.assertEqual(
+            registry["heads"]["action"]["status"],
+            "NO_HEAD",
+        )
+        tracking = registry["supersession_tracking"]
+        action_no_head = next(
+            item
+            for item in tracking["no_head_results"]
+            if item["head_key"] == "action"
+        )
+        self.assertEqual(
+            action_no_head["prior_resolved_head_preserved"],
+            action["action_id"],
+        )
+        self.assertFalse(action_no_head["state_mutated"])
+        self.assertNotIn(
+            "action",
+            {
+                item["head_key"]
+                for item in tracking["supersessions"]
+            },
+        )
+        with self.store.connect() as con:
+            persisted = con.execute(
+                """
+                SELECT head_id
+                FROM relational_canonical_head_state
+                WHERE relation_id=? AND head_key='action'
+                """,
+                (self.relation_id,),
+            ).fetchone()
+        self.assertEqual(persisted["head_id"], action["action_id"])
+        self.assertTrue(second["verification"]["ok"])
+
+    def test_head_supersession_state_corruption_fails_readback(self):
+        event = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="telegram",
+            source_ref="head-supersession-corruption",
+            source_revision_id="4" * 64,
+            evidence_unit_id="head-supersession-corruption-message",
+            event_time="2026-09-15T11:00:00-05:00",
+            available_to_engine_at="2026-09-15T11:01:00-05:00",
+            source_tier="tier1",
+            modality="text",
+            summary="Head supersession state corruption fixture",
+        )
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        self.assertEqual(
+            run["run"]["metadata"]["canonical_heads"]["heads"][
+                "current_timeline"
+            ]["head_id"],
+            event["event_id"],
+        )
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_canonical_head_state
+                SET head_id='corrupt-head'
+                WHERE relation_id=? AND head_key='current_timeline'
+                """,
+                (self.relation_id,),
+            )
+        verification = self.runtime.verify_consistency(
+            self.relation_id,
+            run_id=run["run"]["run_id"],
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "MSC-RC-HEAD-SUPERSESSION-001",
+            verification["errors"],
+        )
 
     def test_canonical_head_pointer_disagreement_fails_readback(self):
         event = self.store.record_event(

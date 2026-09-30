@@ -25,6 +25,7 @@ PRIOR_FORMAL_EOD_SCHEMA = "MSC-RELATIONAL-PRIOR-FORMAL-EOD-1.0"
 DAILY_STATE_SCHEMA = "MSC-RELATIONAL-DAILY-STATE-1.0"
 EVENT_REGISTER_SCHEMA = "MSC-RELATIONAL-CURRENT-DAY-EVENT-REGISTER-1.0"
 CURRENT_HEADS_SCHEMA = "MSC-RELATIONAL-CURRENT-HEADS-1.0"
+HEAD_SUPERSESSION_SCHEMA = "MSC-RELATIONAL-HEAD-SUPERSESSION-1.0"
 
 ALLOWED_STAGE_STATUSES = {
     "PASS",
@@ -264,6 +265,45 @@ class RelationalRuntimeController:
                 CREATE INDEX IF NOT EXISTS idx_rel_current_day_event_register
                     ON relational_current_day_event_registers(
                         relation_id,local_date DESC,status
+                    );
+
+                CREATE TABLE IF NOT EXISTS relational_canonical_head_state (
+                    relation_id TEXT NOT NULL,
+                    head_key TEXT NOT NULL,
+                    head_id TEXT NOT NULL,
+                    head_kind TEXT NOT NULL,
+                    as_of TEXT,
+                    source_origin TEXT,
+                    first_seen_run_id TEXT NOT NULL,
+                    last_seen_run_id TEXT NOT NULL,
+                    first_seen_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY(relation_id,head_key)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_canonical_head_state
+                    ON relational_canonical_head_state(
+                        relation_id,head_key,updated_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS relational_head_supersessions (
+                    supersession_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    head_key TEXT NOT NULL,
+                    superseded_head_id TEXT NOT NULL,
+                    superseding_head_id TEXT NOT NULL,
+                    superseded_head_kind TEXT NOT NULL,
+                    superseding_head_kind TEXT NOT NULL,
+                    superseded_as_of TEXT,
+                    superseding_as_of TEXT,
+                    superseded_source_origin TEXT,
+                    superseding_source_origin TEXT,
+                    trigger_run_id TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_head_supersession
+                    ON relational_head_supersessions(
+                        relation_id,head_key,created_at DESC
                     );
 
                 CREATE TABLE IF NOT EXISTS relational_runtime_runs (
@@ -1606,9 +1646,212 @@ class RelationalRuntimeController:
             "resolution_complete": True,
             "missing_heads_are_explicit": True,
             "supersession_history_included": False,
+            "supersession_tracking": None,
             "anti_staleness_repair_performed": False,
             "stale_runtime_head_self_heal_performed": False,
         }
+
+    def _track_head_supersessions(
+        self,
+        relation_id: str,
+        run_id: str,
+        canonical_heads: dict[str, Any],
+    ) -> dict[str, Any]:
+        if canonical_heads.get("schema") != CURRENT_HEADS_SCHEMA:
+            raise ValueError(
+                "MSC-RC-HEAD-SUPERSESSION-001: invalid current-head registry"
+            )
+        registry_heads = canonical_heads.get("heads") or {}
+        initial_assignments: list[dict[str, Any]] = []
+        supersessions: list[dict[str, Any]] = []
+        unchanged: list[str] = []
+        no_head: list[dict[str, Any]] = []
+        now_value = utcnow()
+
+        with self.store.connect() as c:
+            for head_key in canonical_heads.get("required_head_keys") or []:
+                resolved = registry_heads.get(head_key) or {}
+                status = resolved.get("status")
+                current = c.execute(
+                    """
+                    SELECT * FROM relational_canonical_head_state
+                    WHERE relation_id=? AND head_key=?
+                    """,
+                    (relation_id, head_key),
+                ).fetchone()
+
+                if status == "NO_HEAD":
+                    no_head.append(
+                        {
+                            "head_key": head_key,
+                            "prior_resolved_head_preserved": (
+                                str(current["head_id"])
+                                if current is not None
+                                else None
+                            ),
+                            "state_mutated": False,
+                        }
+                    )
+                    continue
+                if status != "RESOLVED":
+                    raise RuntimeError(
+                        "MSC-RC-HEAD-SUPERSESSION-001: "
+                        "unsupported canonical head status"
+                    )
+
+                new_head_id = str(resolved.get("head_id") or "").strip()
+                if not new_head_id:
+                    raise RuntimeError(
+                        "MSC-RC-HEAD-SUPERSESSION-001: "
+                        "resolved head is missing identity"
+                    )
+                new_kind = str(resolved.get("head_kind") or "").strip()
+                new_as_of = (
+                    str(resolved.get("as_of") or "").strip() or None
+                )
+                new_origin = (
+                    str(resolved.get("source_origin") or "").strip()
+                    or None
+                )
+
+                if current is None:
+                    c.execute(
+                        """
+                        INSERT INTO relational_canonical_head_state(
+                            relation_id,head_key,head_id,head_kind,as_of,
+                            source_origin,first_seen_run_id,last_seen_run_id,
+                            first_seen_at,updated_at
+                        ) VALUES(?,?,?,?,?,?,?,?,?,?)
+                        """,
+                        (
+                            relation_id,
+                            head_key,
+                            new_head_id,
+                            new_kind,
+                            new_as_of,
+                            new_origin,
+                            run_id,
+                            run_id,
+                            now_value,
+                            now_value,
+                        ),
+                    )
+                    initial_assignments.append(
+                        {
+                            "head_key": head_key,
+                            "head_id": new_head_id,
+                            "head_kind": new_kind,
+                            "as_of": new_as_of,
+                            "source_origin": new_origin,
+                        }
+                    )
+                    continue
+
+                old_head_id = str(current["head_id"] or "")
+                if old_head_id == new_head_id:
+                    c.execute(
+                        """
+                        UPDATE relational_canonical_head_state
+                        SET last_seen_run_id=?,updated_at=?
+                        WHERE relation_id=? AND head_key=?
+                        """,
+                        (
+                            run_id,
+                            now_value,
+                            relation_id,
+                            head_key,
+                        ),
+                    )
+                    unchanged.append(head_key)
+                    continue
+
+                supersession_id = "rel-head-sup-" + uuid.uuid4().hex
+                c.execute(
+                    """
+                    INSERT INTO relational_head_supersessions(
+                        supersession_id,relation_id,head_key,
+                        superseded_head_id,superseding_head_id,
+                        superseded_head_kind,superseding_head_kind,
+                        superseded_as_of,superseding_as_of,
+                        superseded_source_origin,superseding_source_origin,
+                        trigger_run_id,reason,created_at
+                    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    """,
+                    (
+                        supersession_id,
+                        relation_id,
+                        head_key,
+                        old_head_id,
+                        new_head_id,
+                        str(current["head_kind"] or ""),
+                        new_kind,
+                        current["as_of"],
+                        new_as_of,
+                        current["source_origin"],
+                        new_origin,
+                        run_id,
+                        "new_resolved_canonical_head",
+                        now_value,
+                    ),
+                )
+                c.execute(
+                    """
+                    UPDATE relational_canonical_head_state
+                    SET head_id=?,head_kind=?,as_of=?,source_origin=?,
+                        last_seen_run_id=?,updated_at=?
+                    WHERE relation_id=? AND head_key=?
+                    """,
+                    (
+                        new_head_id,
+                        new_kind,
+                        new_as_of,
+                        new_origin,
+                        run_id,
+                        now_value,
+                        relation_id,
+                        head_key,
+                    ),
+                )
+                supersessions.append(
+                    {
+                        "supersession_id": supersession_id,
+                        "head_key": head_key,
+                        "superseded_head_id": old_head_id,
+                        "superseding_head_id": new_head_id,
+                        "superseded_head_kind": str(
+                            current["head_kind"] or ""
+                        ),
+                        "superseding_head_kind": new_kind,
+                        "superseded_as_of": current["as_of"],
+                        "superseding_as_of": new_as_of,
+                        "superseded_source_origin": current[
+                            "source_origin"
+                        ],
+                        "superseding_source_origin": new_origin,
+                        "trigger_run_id": run_id,
+                        "reason": "new_resolved_canonical_head",
+                    }
+                )
+
+        tracking = {
+            "schema": HEAD_SUPERSESSION_SCHEMA,
+            "owner": "CurrentHeadResolver",
+            "relation_id": relation_id,
+            "run_id": run_id,
+            "initial_assignments": initial_assignments,
+            "supersessions": supersessions,
+            "unchanged_head_keys": unchanged,
+            "no_head_results": no_head,
+            "initial_assignment_is_not_supersession": True,
+            "same_head_reboot_creates_supersession": False,
+            "no_head_erases_prior_resolved_lineage": False,
+            "append_only_history": True,
+            "anti_staleness_repair_performed": False,
+            "stale_runtime_head_self_heal_performed": False,
+        }
+        canonical_heads["supersession_history_included"] = True
+        canonical_heads["supersession_tracking"] = tracking
+        return tracking
 
     def _write_receipt(
         self,
@@ -1898,6 +2141,15 @@ class RelationalRuntimeController:
             if isinstance(run_metadata.get("canonical_heads"), dict)
             else None
         )
+        head_supersession_meta = (
+            canonical_heads_meta.get("supersession_tracking")
+            if isinstance(canonical_heads_meta, dict)
+            and isinstance(
+                canonical_heads_meta.get("supersession_tracking"),
+                dict,
+            )
+            else None
+        )
         event_register_meta = (
             run_metadata.get("event_register")
             if isinstance(run_metadata.get("event_register"), dict)
@@ -2037,6 +2289,8 @@ class RelationalRuntimeController:
             or canonical_heads_meta.get("resolution_complete") is not True
             or canonical_heads_meta.get("missing_heads_are_explicit")
             is not True
+            or canonical_heads_meta.get("supersession_history_included")
+            is not True
         ):
             errors.append("MSC-RC-CURRENT-HEADS-001")
         else:
@@ -2063,6 +2317,78 @@ class RelationalRuntimeController:
                 != str(persisted_overlay.get("head_id") or "")
             ):
                 errors.append("MSC-RC-CURRENT-HEADS-001")
+
+        if (
+            head_supersession_meta is None
+            or head_supersession_meta.get("schema")
+            != HEAD_SUPERSESSION_SCHEMA
+            or head_supersession_meta.get("owner")
+            != "CurrentHeadResolver"
+            or head_supersession_meta.get("relation_id") != relation_id
+            or head_supersession_meta.get("run_id") != target_run
+            or head_supersession_meta.get("append_only_history")
+            is not True
+            or head_supersession_meta.get(
+                "initial_assignment_is_not_supersession"
+            )
+            is not True
+            or head_supersession_meta.get(
+                "same_head_reboot_creates_supersession"
+            )
+            is not False
+            or head_supersession_meta.get(
+                "no_head_erases_prior_resolved_lineage"
+            )
+            is not False
+        ):
+            errors.append("MSC-RC-HEAD-SUPERSESSION-001")
+        else:
+            with self.store.connect() as c:
+                state_rows = c.execute(
+                    """
+                    SELECT * FROM relational_canonical_head_state
+                    WHERE relation_id=?
+                    """,
+                    (relation_id,),
+                ).fetchall()
+                state_by_key = {
+                    str(row["head_key"]): dict(row)
+                    for row in state_rows
+                }
+                run_supersessions = c.execute(
+                    """
+                    SELECT * FROM relational_head_supersessions
+                    WHERE relation_id=? AND trigger_run_id=?
+                    ORDER BY created_at,supersession_id
+                    """,
+                    (relation_id, target_run),
+                ).fetchall()
+            for head_key, resolved in (
+                canonical_heads_meta.get("heads") or {}
+            ).items():
+                if resolved.get("status") != "RESOLVED":
+                    continue
+                persisted = state_by_key.get(head_key)
+                if (
+                    persisted is None
+                    or str(persisted.get("head_id") or "")
+                    != str(resolved.get("head_id") or "")
+                ):
+                    errors.append("MSC-RC-HEAD-SUPERSESSION-001")
+                    break
+            expected_supersession_ids = {
+                str(item.get("supersession_id") or "")
+                for item in (
+                    head_supersession_meta.get("supersessions") or []
+                )
+                if str(item.get("supersession_id") or "")
+            }
+            actual_supersession_ids = {
+                str(row["supersession_id"])
+                for row in run_supersessions
+            }
+            if expected_supersession_ids != actual_supersession_ids:
+                errors.append("MSC-RC-HEAD-SUPERSESSION-001")
 
         resolved_heads = self._latest_heads(
             relation_id,
@@ -2201,6 +2527,33 @@ class RelationalRuntimeController:
                     if canonical_heads_meta
                     else None
                 ),
+                "head_initial_assignment_count": (
+                    len(
+                        head_supersession_meta.get(
+                            "initial_assignments"
+                        )
+                        or []
+                    )
+                    if head_supersession_meta
+                    else None
+                ),
+                "head_supersession_count": (
+                    len(
+                        head_supersession_meta.get("supersessions") or []
+                    )
+                    if head_supersession_meta
+                    else None
+                ),
+                "head_unchanged_count": (
+                    len(
+                        head_supersession_meta.get(
+                            "unchanged_head_keys"
+                        )
+                        or []
+                    )
+                    if head_supersession_meta
+                    else None
+                ),
                 "feature_count": feature_count,
                 "expected_feature_count": len(FEATURE_REGISTRY),
                 "dashboard_section_count": dashboard_count,
@@ -2250,6 +2603,11 @@ class RelationalRuntimeController:
             run_id=run_id,
             source_horizon_sequence=source_horizon,
             day_status=daily_state["status"],
+        )
+        head_supersession_tracking = self._track_head_supersessions(
+            relation_id,
+            run_id,
+            heads["canonical_heads"],
         )
         run_metadata = dict(metadata or {})
         run_metadata["source_horizon"] = source_horizon_stamp
@@ -2886,7 +3244,11 @@ class RelationalRuntimeController:
                 "event_register_closed_day_not_reopened": True,
                 "canonical_head_resolution_complete_before_analytics": True,
                 "missing_canonical_heads_are_explicit": True,
-                "head_supersession_tracking_owned_by_later_transaction": True,
+                "head_supersession_tracking_owned_by_later_transaction": False,
+                "head_supersession_history_append_only": True,
+                "head_initial_assignment_is_not_supersession": True,
+                "head_same_id_reboot_does_not_duplicate_history": True,
+                "head_no_head_result_does_not_erase_prior_lineage": True,
                 "artifact_anti_staleness_owned_by_later_transaction": True,
                 "stale_runtime_head_self_heal_owned_by_later_transaction": True,
                 "prior_formal_eod_must_precede_local_day": True,

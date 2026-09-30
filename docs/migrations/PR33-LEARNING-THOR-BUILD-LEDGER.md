@@ -1015,10 +1015,16 @@ This section does **not** invalidate prior completed transactions. It rebases th
 
 #### Sweep 02 source-integrity / destination-rebase transactions
 
-- [ ] **317 — LT-FS02-REBASE-001 — refresh live Learning Thor source inventory + hash lock**
-  - establish the current 569-file source surface (373 screenshots + 196 non-image artifacts / 194 unique non-image hashes) as the migration completeness baseline
-  - preserve duplicate/source-identity semantics and do not use the older package manifest as the current completeness boundary
-  - retain unresolved raw-chat enumeration and historical-pixel limitations as visible uncertainty
+- [x] **317 — LT-FS02-REBASE-001 — refresh live Learning Thor source inventory + hash lock**
+  - **2026-09-30 result:** directly re-enumerated the current `/Learning Thor` Library recursively and locked **569 files = 373 images + 196 non-image artifacts** with zero duplicate paths. The live enumeration exactly matched Sweep 02's current source-surface counts.
+  - source lock: added `MSC-LT-SOURCE-INVENTORY-LOCK-2.0` at `docs/migrations/source-audit/LT_FORENSIC_SWEEP_02_SOURCE_INVENTORY_LOCK.json` with all 569 current Library path/file-id/size/version records.
+  - identity lock: canonical SHA-256 `9c01da28d91d1e1e4e469dcddbe86ee5fad7785425622737c1cd58dde428e1e9` over the sorted Library identity/path/size/version snapshot. A second live enumeration at close produced the identical digest with **0 missing, 0 extra, and 0 changed metadata records**.
+  - byte-hash boundary: Sweep 02's independently materialized non-image corpus remains **196 artifacts / 194 unique byte hashes**, including two exact-content duplicate pairs with zero additional evidence credit. Transaction 317 does **not** falsely claim per-screenshot content SHA-256 because the current Library enumeration interface does not expose those hashes and the sweep did not pixel-redecode all 373 images.
+  - completeness boundary: the older Learning Thor ingest ZIP/manifest remains a preserved historical migration source and package-local trust boundary, but is explicitly **not** the current project-completeness boundary.
+  - bounded uncertainty retained: exhaustive raw Project-chat enumeration remains unavailable and original 2025 historical screenshot pixels remain unverified as members of the current Library.
+  - machine validation: added `services/migrations/msc_learning_thor_source_inventory.py`, `tests/test_learning_thor_source_inventory.py`, preflight coverage in `deploy/unraid/learning-thor-corpus-preflight.sh`, and Ingest route-contract binding.
+  - implementation chain: `be8295e`, `44bc7a3`, `6b7db7f`, `f42a0bc`, `a8e557f`, `f8c48cf`, `3410659`, `9b28737` (all `[skip ci]`).
+  - verification: exact six-file implementation/test/contract delta; Ingest contract parses as valid JSON; live 569-entry source snapshot matches the committed lock exactly; PR mergeable; zero Actions runs across all eight commits. Executable checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 - [ ] **318 — LT-FS02-REBASE-002 — rebase Sweep-02 migration statuses against the current PR33 head**
   - Sweep 02 inspected PR33 before transactions 28–40 were closed; compare all 340 rows against the actual current branch before building/reopening anything
   - convert stale `MIGRATION_GAP` / `PARTIALLY_MIGRATED` labels to evidence-backed current dispositions without assuming adapter-name parity

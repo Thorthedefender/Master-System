@@ -4398,6 +4398,14 @@ class RelationalRuntimeController:
             )
             else None
         )
+        ordered_analytic_execution_meta = (
+            run_metadata.get("ordered_analytic_execution")
+            if isinstance(
+                run_metadata.get("ordered_analytic_execution"),
+                dict,
+            )
+            else None
+        )
         no_data_report_meta = (
             run_metadata.get("no_data_status_emission")
             if isinstance(
@@ -4714,6 +4722,172 @@ class RelationalRuntimeController:
                 > str(first_analytic_stage["created_at"])
             ):
                 errors.append(ANALYTICS_BOOT_GATE_ERROR)
+
+        analytic_stage_rows = sorted(
+            (
+                row
+                for row in stage_rows
+                if str(row["phase"]) == "analytic"
+            ),
+            key=lambda row: int(row["ordinal"]),
+        )
+        durable_native_sequence = [
+            str(row["stage"]) for row in analytic_stage_rows
+        ]
+        durable_stage_statuses = {
+            str(row["stage"]): str(row["status"])
+            for row in analytic_stage_rows
+        }
+        if ordered_analytic_execution_meta is None:
+            errors.append(ORDERED_ANALYTIC_EXECUTION_ERROR)
+        else:
+            source_sequence = list(
+                ordered_analytic_execution_meta.get(
+                    "source_analytic_sequence"
+                )
+                or []
+            )
+            native_sequence = list(
+                ordered_analytic_execution_meta.get(
+                    "native_analytic_sequence"
+                )
+                or []
+            )
+            stage_pairs = list(
+                ordered_analytic_execution_meta.get("stage_pairs")
+                or []
+            )
+            completed_source = list(
+                ordered_analytic_execution_meta.get(
+                    "completed_source_stages"
+                )
+                or []
+            )
+            completed_native = list(
+                ordered_analytic_execution_meta.get(
+                    "completed_native_stages"
+                )
+                or []
+            )
+            state_statuses = (
+                ordered_analytic_execution_meta.get(
+                    "stage_statuses"
+                )
+                or {}
+            )
+            expected_stage_pairs = [
+                {
+                    "ordinal": ordinal,
+                    "source_stage": source_stage,
+                    "native_stage":
+                        EXECUTION_PLAN_NATIVE_STAGE_ALIASES.get(
+                            source_stage,
+                            source_stage,
+                        ),
+                }
+                for ordinal, source_stage in enumerate(
+                    EXECUTION_PLAN_ANALYTIC_SEQUENCE,
+                    start=1,
+                )
+            ]
+            state_native_statuses = {
+                str(item.get("native_stage") or ""): str(
+                    item.get("status") or ""
+                )
+                for item in state_statuses.values()
+                if isinstance(item, dict)
+            }
+            if (
+                ordered_analytic_execution_meta.get("schema")
+                != ORDERED_ANALYTIC_EXECUTION_SCHEMA
+                or ordered_analytic_execution_meta.get("owner")
+                != "Orchestrator"
+                or ordered_analytic_execution_meta.get("status")
+                != "PASS"
+                or ordered_analytic_execution_meta.get("error_code")
+                is not None
+                or ordered_analytic_execution_meta.get("relation_id")
+                != relation_id
+                or ordered_analytic_execution_meta.get("run_id")
+                != target_run
+                or ordered_analytic_execution_meta.get(
+                    "execution_plan_schema"
+                )
+                != (execution_plan_meta or {}).get("schema")
+                or ordered_analytic_execution_meta.get(
+                    "execution_plan_source_schema"
+                )
+                != (execution_plan_meta or {}).get("source_schema")
+                or ordered_analytic_execution_meta.get(
+                    "execution_plan_sha256"
+                )
+                != (execution_plan_meta or {}).get("plan_sha256")
+                or ordered_analytic_execution_meta.get(
+                    "execution_plan_is_order_authority"
+                )
+                is not True
+                or ordered_analytic_execution_meta.get(
+                    "execution_plan_loader_performed_execution"
+                )
+                is not False
+                or ordered_analytic_execution_meta.get(
+                    "static_analytic_stages_is_validation_reference"
+                )
+                is not True
+                or source_sequence
+                != EXECUTION_PLAN_ANALYTIC_SEQUENCE
+                or native_sequence != ANALYTIC_STAGES
+                or stage_pairs != expected_stage_pairs
+                or int(
+                    ordered_analytic_execution_meta.get(
+                        "expected_stage_count"
+                    )
+                    or 0
+                )
+                != len(EXECUTION_PLAN_ANALYTIC_SEQUENCE)
+                or not all(
+                    bool(value)
+                    for value in (
+                        ordered_analytic_execution_meta.get(
+                            "checks"
+                        )
+                        or {}
+                    ).values()
+                )
+                or completed_source != source_sequence
+                or completed_native != native_sequence
+                or int(
+                    ordered_analytic_execution_meta.get(
+                        "last_completed_ordinal"
+                    )
+                    or 0
+                )
+                != len(native_sequence)
+                or ordered_analytic_execution_meta.get(
+                    "all_stages_executed"
+                )
+                is not True
+                or ordered_analytic_execution_meta.get(
+                    "ordered_execution_complete"
+                )
+                is not True
+                or ordered_analytic_execution_meta.get(
+                    "post_commit_sequence_executed"
+                )
+                is not False
+                or ordered_analytic_execution_meta.get(
+                    "transactional_prepare_started"
+                )
+                is not False
+                or durable_native_sequence != native_sequence
+                or [
+                    int(row["ordinal"])
+                    for row in analytic_stage_rows
+                ]
+                != list(range(1, len(native_sequence) + 1))
+                or state_native_statuses != durable_stage_statuses
+            ):
+                errors.append(ORDERED_ANALYTIC_EXECUTION_ERROR)
 
         if boot_manifest_meta is None:
             errors.append("MSC-RC-BOOT-MANIFEST-001")
@@ -5744,6 +5918,33 @@ class RelationalRuntimeController:
                 "analytics_boot_gate_stage_ordinal": (
                     int(gate_stage["ordinal"])
                     if gate_stage is not None
+                    else None
+                ),
+                "ordered_analytic_execution_schema": (
+                    ordered_analytic_execution_meta.get("schema")
+                    if ordered_analytic_execution_meta
+                    else None
+                ),
+                "ordered_analytic_execution_status": (
+                    ordered_analytic_execution_meta.get("status")
+                    if ordered_analytic_execution_meta
+                    else None
+                ),
+                "ordered_analytic_execution_completed_count": (
+                    len(
+                        ordered_analytic_execution_meta.get(
+                            "completed_native_stages"
+                        )
+                        or []
+                    )
+                    if ordered_analytic_execution_meta
+                    else 0
+                ),
+                "ordered_analytic_execution_plan_authority": (
+                    ordered_analytic_execution_meta.get(
+                        "execution_plan_is_order_authority"
+                    )
+                    if ordered_analytic_execution_meta
                     else None
                 ),
                 "boot_manifest_schema": (

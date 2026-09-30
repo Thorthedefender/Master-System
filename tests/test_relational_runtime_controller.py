@@ -322,7 +322,18 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             relation_id=self.relation_id,
             snapshot_kind="eod",
             as_of_time="2026-09-15T20:00:00-05:00",
-            coordinates=[],
+            coordinates=[
+                {
+                    "node_key": "Aff",
+                    "coordinate_key": "value",
+                    "value": 1,
+                    "live_value": 1,
+                    "floor_value": 1,
+                    "confidence": 1,
+                    "observability": "observed",
+                    "source_type": "test",
+                }
+            ],
         )
         with self.store.connect() as con:
             con.execute(

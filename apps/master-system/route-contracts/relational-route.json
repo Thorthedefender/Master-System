@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.26.0",
+  "schema_version": "1.27.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -555,7 +555,9 @@
       "POST /api/relational/temporal-samples",
       "POST /api/relational/eod",
       "GET /api/relational/historian/addenda",
-      "POST /api/relational/historian/addenda"
+      "POST /api/relational/historian/addenda",
+      "GET /api/relational/temporal/sent-reply",
+      "POST /api/relational/temporal/sent-reply"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -1301,6 +1303,92 @@
         "POST /api/relational/historian/addenda"
       ],
       "native_error": "MSC-RC-LATE-EVIDENCE-ADDENDUM-001"
+    },
+    "sent_reply_latency": {
+      "schema": "MSC-RELATIONAL-SENT-REPLY-LATENCY-1.0",
+      "owner": "Temporal Engine / Latency Model",
+      "source_schema": "LT-GE-TEMPORAL-LEARNING-1.2",
+      "source_artifact": "GE_Temporal_Learning.json",
+      "source_capability": "CAP-073",
+      "sweep02_status": "PARTIALLY_CAPTURED -> RECONCILED",
+      "trigger": "explicitly paired sent and reply evidence events",
+      "work_type": "ANALYTICS",
+      "storage": [
+        "relational_sent_reply_latency_samples",
+        "relational_temporal_samples projection"
+      ],
+      "reads": [
+        "immutable sent evidence EventTime / AvailableToEngineAt / source tier / direction",
+        "immutable reply evidence EventTime / AvailableToEngineAt / source tier / direction",
+        "explicit pairing status and basis",
+        "channel and context regime"
+      ],
+      "writes": [
+        "provenance-bearing sent-to-reply latency sample",
+        "generic temporal-learning persistence projection",
+        "temporal audit event"
+      ],
+      "source_examples_minutes": [
+        35,
+        5,
+        1,
+        2,
+        3,
+        2,
+        14,
+        25,
+        20,
+        2
+      ],
+      "source_cross_day_guardrail": "gross elapsed is not relational latency when the sample is explicitly context-censored",
+      "derivation": {
+        "elapsed_from_event_time": true,
+        "reply_must_not_precede_send": true,
+        "explicit_pairing_required": true,
+        "adjacency_alone_may_remain_ambiguous": true,
+        "ambiguous_pair_status": "UNKNOWN",
+        "ambiguous_pair_latency": null,
+        "explicit_exclusion_preserves_gross_elapsed_but_not_latency": true
+      },
+      "model": {
+        "sample_kind": "sent_to_reply_latency",
+        "source_status": "GROWING_CONTEXTUAL_SAMPLE_SET_DO_NOT_MERGE_WITH_POST_VIEW",
+        "stable_window": "UNRESOLVED",
+        "provisional": true,
+        "descriptive_median_and_observed_range_allowed": true,
+        "post_view_samples_merged": false,
+        "seen_timestamp_consumed": false
+      },
+      "provenance": {
+        "sent_and_reply_source_tiers_preserved": true,
+        "derived_source_tier_policy": "conservative weakest governed tier; unknown if either tier is unrecognized",
+        "source_tier_upgrade_allowed": false,
+        "event_origin_preserved": true,
+        "source_refs_and_revision_ids_preserved": true,
+        "available_to_engine_at_preserved": true
+      },
+      "authority": {
+        "raw_evidence_mutated": false,
+        "source_tier_upgraded": false,
+        "intent_inferred_from_latency": false,
+        "timing_overrides_gates": false,
+        "seen_reply_latency_in_scope": false,
+        "seen_reply_latency_owner": "transaction 70",
+        "availability_censoring_automation_in_scope": false,
+        "availability_censoring_owner": "transaction 71",
+        "sleep_window_inference_in_scope": false,
+        "sleep_window_owner": "transaction 72",
+        "work_training_regime_in_scope": false,
+        "work_training_regime_owner": "transaction 73",
+        "travel_regime_in_scope": false,
+        "travel_regime_owner": "transaction 74"
+      },
+      "api": [
+        "GET /api/relational/temporal/sent-reply",
+        "POST /api/relational/temporal/sent-reply",
+        "GET /api/relational/runtime/temporal-model?sample_kind=sent_to_reply_latency"
+      ],
+      "native_error": "MSC-RC-SENT-REPLY-LATENCY-001"
     }
   },
   "measurement_architecture": {
@@ -1331,7 +1419,7 @@
     "Relationship State Engine": "versioned snapshots, R6 coordinates, formal/process state",
     "Action Sensor Engine": "action observations + deterministic interaction decoder",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
-    "Temporal Engine": "bitemporal events + context-regime temporal learning",
+    "Temporal Engine": "bitemporal events + context-regime temporal learning + first-class sent-to-reply latency samples",
     "Historian / Pattern Engine": "independence-aware episodes, controls, contradictions, sampling bias, and versioned late-evidence addenda without frozen-history rewrite",
     "Context / Manual Engine": "context records",
     "Thor Engine": "actor telemetry isolated from counterpart state",
@@ -1488,7 +1576,8 @@
     "date or horizon invariant failure maps to GE2-WRITEBACK-001 and native MSC-RC-PERSISTENCE-VALIDATE-001, marks PREPARE VALIDATION_BLOCKED, and stops before all post-commit stages and WRITEBACK receipt creation",
     "successful validation advances PREPARE to VALIDATED/PASS but leaves commit decision UNDECIDED, commit_applied false, and readback_verified false",
     "transaction 58 validates only; atomic COMMIT/ABORT remains transaction 59, post-commit readback transaction 60, health verified/pending reconciliation transaction 61, and receipt coherence transaction 62",
-    "late evidence for an already-frozen local date is versioned in Historian addenda only when its ingest sequence exceeds the frozen source horizon; the formal close, source horizon, source evidence, and runtime eligibility remain unchanged"
+    "late evidence for an already-frozen local date is versioned in Historian addenda only when its ingest sequence exceeds the frozen source horizon; the formal close, source horizon, source evidence, and runtime eligibility remain unchanged",
+    "sent-to-reply latency is derived only from explicitly paired immutable sent/reply evidence, preserves both source tiers and provenance, remains separate from seen-to-reply/post-view timing, and cannot infer intent or override gates"
   ],
   "public_facing": false,
   "learning_thor_migration": {

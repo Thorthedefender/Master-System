@@ -9236,11 +9236,10 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             resolution_condition={"verified_seen_event": True},
         )
         state = self.store.state(self.relation_id, limit=100)
-        heads = self.runtime._load_heads(self.relation_id)
         status, detail = self.runtime._feature_status(
             "CROSS_DAY_PENDING_BRANCH",
             state,
-            heads,
+            {},
         )
         self.assertEqual(status, "PASS")
         self.assertEqual(detail["open_branch_count"], 1)

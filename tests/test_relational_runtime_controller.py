@@ -2234,10 +2234,10 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             journal["source_write_receipt_error"],
             "GE2-WRITE-RECEIPT-001",
         )
-        self.assertFalse(journal["retry_semantics_activated"])
+        self.assertTrue(journal["retry_semantics_activated"])
         self.assertEqual(
             journal["retry_semantics_owner"],
-            "transaction 64",
+            "Recovery",
         )
 
         commit_entry, verification_entry = journal["entries"]
@@ -2553,6 +2553,427 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertIn(
             "MSC-RC-PERSISTENCE-JOURNAL-001",
             verification["errors"],
+        )
+
+    def test_idempotent_retry_replays_committed_decision_without_double_apply(self):
+        runtime = RelationalRuntimeController(self.store)
+        original = runtime._insert_persistence_journal_record
+        calls = {"count": 0}
+
+        def fail_second_record(**kwargs):
+            calls["count"] += 1
+            if calls["count"] == 2:
+                raise RuntimeError(
+                    "forced journal verification append failure"
+                )
+            return original(**kwargs)
+
+        runtime._insert_persistence_journal_record = fail_second_record
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "MSC-RC-PERSISTENCE-JOURNAL-001",
+        ):
+            runtime.cold_start(
+                self.relation_id,
+                local_date="2026-09-15",
+            )
+
+        with self.store.connect() as con:
+            failed = con.execute(
+                """
+                SELECT * FROM relational_runtime_runs
+                WHERE relation_id=?
+                ORDER BY started_at DESC LIMIT 1
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            tx = con.execute(
+                """
+                SELECT * FROM relational_persistence_transactions
+                WHERE run_id=?
+                """,
+                (failed["run_id"],),
+            ).fetchone()
+            identity = con.execute(
+                """
+                SELECT * FROM relational_persistence_idempotency
+                WHERE run_id=?
+                """,
+                (failed["run_id"],),
+            ).fetchone()
+            transaction_count_before = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_persistence_transactions
+                WHERE run_id=?
+                """,
+                (failed["run_id"],),
+            ).fetchone()[0]
+            journal_count_before = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_persistence_journal
+                WHERE run_id=?
+                """,
+                (failed["run_id"],),
+            ).fetchone()[0]
+            committed_count_before = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_committed_component_state
+                WHERE relation_id=? AND transaction_id=?
+                """,
+                (self.relation_id, tx["transaction_id"]),
+            ).fetchone()[0]
+
+        self.assertEqual(failed["status"], "FAIL")
+        self.assertEqual(tx["decision"], "COMMIT")
+        self.assertIsNotNone(identity)
+        self.assertEqual(
+            identity["durable_decision"],
+            "COMMIT",
+        )
+        self.assertEqual(journal_count_before, 1)
+        self.assertEqual(committed_count_before, 8)
+
+        first_retry = runtime.retry_persistence(
+            run_id=failed["run_id"],
+            idempotency_key=identity["idempotency_key"],
+        )
+        second_retry = runtime.retry_persistence(
+            run_id=failed["run_id"],
+            idempotency_key=identity["idempotency_key"],
+        )
+
+        self.assertEqual(first_retry, second_retry)
+        self.assertEqual(
+            first_retry["schema"],
+            "MSC-RELATIONAL-PERSISTENCE-RETRY-1.0",
+        )
+        self.assertEqual(first_retry["owner"], "Recovery")
+        self.assertEqual(
+            first_retry["durable_decision"],
+            "COMMIT",
+        )
+        self.assertEqual(
+            first_retry["outcome"],
+            "IDEMPOTENT_COMMIT_REPLAY_RECOVERY_PENDING",
+        )
+        self.assertFalse(first_retry["transaction_reapplied"])
+        self.assertFalse(
+            first_retry["component_mutation_applied"]
+        )
+        self.assertFalse(
+            first_retry["participant_notifications_replayed"]
+        )
+        self.assertEqual(first_retry["transaction_rows_added"], 0)
+        self.assertEqual(first_retry["journal_entries_added"], 0)
+        self.assertEqual(
+            first_retry["journal_entry_count_observed"],
+            1,
+        )
+        self.assertTrue(first_retry["journal_transaction_match"])
+        self.assertEqual(
+            first_retry["committed_components_currently_bound"],
+            8,
+        )
+        self.assertFalse(
+            first_retry["crash_recovery_completed"]
+        )
+        self.assertEqual(
+            first_retry["crash_recovery_owner"],
+            "transaction 65",
+        )
+        self.assertEqual(len(first_retry["result_sha256"]), 64)
+
+        with self.store.connect() as con:
+            transaction_count_after = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_persistence_transactions
+                WHERE run_id=?
+                """,
+                (failed["run_id"],),
+            ).fetchone()[0]
+            journal_count_after = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_persistence_journal
+                WHERE run_id=?
+                """,
+                (failed["run_id"],),
+            ).fetchone()[0]
+            committed_count_after = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_committed_component_state
+                WHERE relation_id=? AND transaction_id=?
+                """,
+                (self.relation_id, tx["transaction_id"]),
+            ).fetchone()[0]
+            retry_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_persistence_retries
+                WHERE run_id=?
+                """,
+                (failed["run_id"],),
+            ).fetchone()[0]
+
+        self.assertEqual(
+            transaction_count_after,
+            transaction_count_before,
+        )
+        self.assertEqual(
+            journal_count_after,
+            journal_count_before,
+        )
+        self.assertEqual(
+            committed_count_after,
+            committed_count_before,
+        )
+        self.assertEqual(retry_count, 1)
+
+    def test_idempotent_retry_replays_abort_without_reapplying_transaction(self):
+        runtime = RelationalRuntimeController(self.store)
+        original = runtime._upsert_committed_component_state
+        calls = []
+
+        def fail_after_write(connection, **kwargs):
+            original(connection, **kwargs)
+            calls.append(kwargs["component_key"])
+            if len(calls) == 2:
+                raise RuntimeError("forced atomic persistence fault")
+
+        runtime._upsert_committed_component_state = fail_after_write
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "MSC-RC-PERSISTENCE-COMMIT-001",
+        ):
+            runtime.cold_start(
+                self.relation_id,
+                local_date="2026-09-15",
+            )
+
+        with self.store.connect() as con:
+            failed = con.execute(
+                """
+                SELECT * FROM relational_runtime_runs
+                WHERE relation_id=?
+                ORDER BY started_at DESC LIMIT 1
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            identity = con.execute(
+                """
+                SELECT * FROM relational_persistence_idempotency
+                WHERE run_id=?
+                """,
+                (failed["run_id"],),
+            ).fetchone()
+            journal_count_before = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_persistence_journal
+                WHERE run_id=?
+                """,
+                (failed["run_id"],),
+            ).fetchone()[0]
+            committed_count_before = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_committed_component_state
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()[0]
+
+        self.assertIsNotNone(identity)
+        self.assertEqual(
+            identity["durable_decision"],
+            "ABORT",
+        )
+        retry = runtime.retry_persistence(
+            run_id=failed["run_id"],
+            idempotency_key=identity["idempotency_key"],
+        )
+        self.assertEqual(
+            retry["outcome"],
+            "IDEMPOTENT_ABORT_REPLAY",
+        )
+        self.assertEqual(retry["durable_decision"], "ABORT")
+        self.assertFalse(retry["transaction_reapplied"])
+        self.assertFalse(retry["component_mutation_applied"])
+        self.assertEqual(retry["transaction_rows_added"], 0)
+        self.assertEqual(retry["journal_entries_added"], 0)
+        self.assertEqual(
+            retry["journal_entry_count_observed"],
+            0,
+        )
+        self.assertFalse(retry["crash_recovery_completed"])
+
+        with self.store.connect() as con:
+            journal_count_after = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_persistence_journal
+                WHERE run_id=?
+                """,
+                (failed["run_id"],),
+            ).fetchone()[0]
+            committed_count_after = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_committed_component_state
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()[0]
+
+        self.assertEqual(journal_count_after, journal_count_before)
+        self.assertEqual(
+            committed_count_after,
+            committed_count_before,
+        )
+
+    def test_idempotent_retry_rejects_wrong_key_without_side_effects(self):
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        run_id = run["run"]["run_id"]
+        with self.store.connect() as con:
+            retry_count_before = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_persistence_retries
+                WHERE run_id=?
+                """,
+                (run_id,),
+            ).fetchone()[0]
+            tx_count_before = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_persistence_transactions
+                WHERE run_id=?
+                """,
+                (run_id,),
+            ).fetchone()[0]
+            journal_count_before = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_persistence_journal
+                WHERE run_id=?
+                """,
+                (run_id,),
+            ).fetchone()[0]
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "MSC-RC-PERSISTENCE-RETRY-001",
+        ):
+            self.runtime.retry_persistence(
+                run_id=run_id,
+                idempotency_key="wrong-idempotency-key",
+            )
+
+        with self.store.connect() as con:
+            retry_count_after = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_persistence_retries
+                WHERE run_id=?
+                """,
+                (run_id,),
+            ).fetchone()[0]
+            tx_count_after = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_persistence_transactions
+                WHERE run_id=?
+                """,
+                (run_id,),
+            ).fetchone()[0]
+            journal_count_after = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_persistence_journal
+                WHERE run_id=?
+                """,
+                (run_id,),
+            ).fetchone()[0]
+
+        self.assertEqual(retry_count_after, retry_count_before)
+        self.assertEqual(tx_count_after, tx_count_before)
+        self.assertEqual(
+            journal_count_after,
+            journal_count_before,
+        )
+
+    def test_successful_run_registers_retry_identity_without_performing_retry(self):
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        tx = run["run"]["metadata"]["persistence_transaction"]
+        with self.store.connect() as con:
+            identity = con.execute(
+                """
+                SELECT * FROM relational_persistence_idempotency
+                WHERE run_id=?
+                """,
+                (run["run"]["run_id"],),
+            ).fetchone()
+            retry_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_persistence_retries
+                WHERE run_id=?
+                """,
+                (run["run"]["run_id"],),
+            ).fetchone()[0]
+
+        self.assertIsNotNone(identity)
+        self.assertEqual(
+            identity["idempotency_key"],
+            tx["idempotency_key"],
+        )
+        self.assertEqual(
+            identity["transaction_id"],
+            tx["transaction_id"],
+        )
+        self.assertEqual(identity["durable_decision"], "COMMIT")
+        self.assertEqual(retry_count, 0)
+        self.assertEqual(
+            tx["retry_schema"],
+            "MSC-RELATIONAL-PERSISTENCE-RETRY-1.0",
+        )
+        self.assertTrue(
+            tx["metadata"]["retry_semantics_activated"]
+        )
+        self.assertEqual(
+            tx["metadata"]["retry_owner"],
+            "Recovery",
+        )
+        self.assertEqual(
+            run["verification"]["checks"][
+                "persistence_retry_schema"
+            ],
+            "MSC-RELATIONAL-PERSISTENCE-RETRY-1.0",
+        )
+        self.assertTrue(
+            run["verification"]["checks"][
+                "persistence_idempotency_key_registered"
+            ]
+        )
+        self.assertEqual(
+            run["verification"]["checks"][
+                "persistence_idempotency_decision"
+            ],
+            "COMMIT",
+        )
+        self.assertFalse(
+            run["contracts"][
+                "persistence_journal_retry_owned_by_transaction_64"
+            ]
+        )
+        self.assertEqual(
+            run["contracts"]["persistence_retry_owner"],
+            "Recovery",
+        )
+        self.assertTrue(
+            run["contracts"][
+                "persistence_retry_never_reapplies_transaction"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "persistence_retry_duplicate_request_returns_same_result"
+            ]
         )
 
     def test_atomic_persistence_abort_rolls_back_component_state(self):

@@ -3147,6 +3147,13 @@ class RelationalRuntimeController:
                 """,
                 (relation_id, local_date),
             ).fetchone()
+            next_day_checkpoint = c.execute(
+                """
+                SELECT * FROM relational_next_day_boot_checkpoints
+                WHERE relation_id=? AND local_date=?
+                """,
+                (relation_id, local_date),
+            ).fetchone()
             event = c.execute(
                 """
                 SELECT ingest_sequence,event_id,event_time,available_to_engine_at
@@ -3328,6 +3335,13 @@ class RelationalRuntimeController:
             if migrated_day_checkpoint is not None
             else None
         )
+        next_day_checkpoint_item = (
+            self._next_day_checkpoint_row(
+                next_day_checkpoint
+            )
+            if next_day_checkpoint is not None
+            else None
+        )
         migration_seed_item = dict(migration_seed) if migration_seed else None
         if migration_seed_item is not None:
             migration_seed_item["seed"] = _decode(
@@ -3362,6 +3376,8 @@ class RelationalRuntimeController:
             "prior_formal_eod_resolution": prior_resolution,
             "formal_eod": formal_item,
             "migration_day_checkpoint": migration_day_checkpoint_item,
+            "next_day_boot_checkpoint":
+                next_day_checkpoint_item,
             "latest_event": dict(event) if event else None,
             "latest_snapshot": dict(snapshot) if snapshot else None,
             "latest_live_snapshot": (
@@ -12825,6 +12841,9 @@ class RelationalRuntimeController:
                     "prior_formal_eod": heads["prior_formal_eod"],
                     "migration_day_checkpoint": heads.get(
                         "migration_day_checkpoint"
+                    ),
+                    "next_day_boot_checkpoint": heads.get(
+                        "next_day_boot_checkpoint"
                     ),
                 }
             elif stage == "PROMOTE_FORMAL_EOD_HEAD":

@@ -2626,11 +2626,6 @@ class RelationalRuntimeController:
             source_horizon_sequence=source_horizon,
             day_status=daily_state["status"],
         )
-        self._track_head_supersessions(
-            relation_id,
-            run_id,
-            heads["canonical_heads"],
-        )
         run_metadata = dict(metadata or {})
         run_metadata["source_horizon"] = source_horizon_stamp
         run_metadata["day_rollover"] = day_rollover
@@ -2749,6 +2744,23 @@ class RelationalRuntimeController:
                 )
                 detail = overlay_head
             elif stage == "WRITE_CURRENT_HEADS":
+                self._track_head_supersessions(
+                    relation_id,
+                    run_id,
+                    heads["canonical_heads"],
+                )
+                run_metadata["canonical_heads"] = heads[
+                    "canonical_heads"
+                ]
+                with self.store.connect() as c:
+                    c.execute(
+                        """
+                        UPDATE relational_runtime_runs
+                        SET metadata_json=?
+                        WHERE run_id=?
+                        """,
+                        (_json(run_metadata), run_id),
+                    )
                 status = "PASS"
                 detail = heads["canonical_heads"]
             else:

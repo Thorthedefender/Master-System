@@ -44,6 +44,28 @@ EXECUTION_PLAN_SOURCE_BYTES = 1723
 DEFAULT_EXECUTION_PLAN_PATH = Path(__file__).with_name(
     "msc_relational_execution_plan.json"
 )
+FEATURE_REGISTRY_SCHEMA = "MSC-RELATIONAL-FEATURE-REGISTRY-1.0"
+FEATURE_REGISTRY_SOURCE_SCHEMA = "LT-GE-FEATURE-REGISTRY-1.0"
+FEATURE_REGISTRY_SOURCE_SHA256 = (
+    "45d06d971debf60ed6610f09968566dc3d9cfbb1933b2b002573c6b906087256"
+)
+FEATURE_REGISTRY_SOURCE_BYTES = 2637
+DEFAULT_FEATURE_REGISTRY_PATH = Path(__file__).with_name(
+    "msc_relational_feature_registry.json"
+)
+FEATURE_REGISTRY_ALLOWED_NO_DATA_STATUSES = [
+    "UNKNOWN",
+    "NO_OP",
+    "NOT_APPLICABLE",
+    "PARTIAL",
+]
+FEATURE_REGISTRY_OWNER_ALIASES = {
+    "GrowthLearningEngine": "growth_learning",
+    "ActionSensor": "action_sensor",
+    "CalibrationEngine": "calibration",
+    "RelationshipStateEngine": "relationship_state",
+    "TemporalEngine": "temporal",
+}
 
 EXECUTION_PLAN_HARD_GATE_STEPS = [
     "RESOLVE_LOCAL_DATE",
@@ -189,6 +211,10 @@ ANALYTIC_STAGES = [
     "RENDER_MORNING_OPERATING_BRIEF",
 ]
 
+BOOT_EXTENSION_STAGES = [
+    "LOAD_FEATURE_REGISTRY",
+]
+
 POST_COMMIT_STAGES = [
     "COMMIT_EVENT_LEDGER",
     "COMMIT_EVENT_REGISTER_CURSOR",
@@ -319,6 +345,7 @@ class RelationalRuntimeController:
         overlay: Any | None = None,
         boot_manifest_path: str | Path | None = None,
         execution_plan_path: str | Path | None = None,
+        feature_registry_path: str | Path | None = None,
     ):
         self.store = store
         self.historian = historian
@@ -329,6 +356,9 @@ class RelationalRuntimeController:
         )
         self.execution_plan_path = Path(
             execution_plan_path or DEFAULT_EXECUTION_PLAN_PATH
+        )
+        self.feature_registry_path = Path(
+            feature_registry_path or DEFAULT_FEATURE_REGISTRY_PATH
         )
         self._init_tables()
 
@@ -820,6 +850,137 @@ class RelationalRuntimeController:
             "ordered_analytic_execution_performed_by_loader": False,
             "feature_registry_loaded": False,
             "features_dispatched": False,
+        }
+
+    def _load_feature_registry(
+        self,
+        boot_manifest: dict[str, Any],
+    ) -> dict[str, Any]:
+        reference = str(
+            (
+                boot_manifest.get("required_runtime_files") or {}
+            ).get("feature_registry")
+            or ""
+        ).strip()
+        if reference != "Config/GE_Feature_Registry.json":
+            raise RuntimeError(
+                "MSC-RC-FEATURE-REGISTRY-001: manifest feature-registry "
+                "reference mismatch"
+            )
+
+        path = self.feature_registry_path
+        try:
+            raw = path.read_text(encoding="utf-8")
+        except OSError as exc:
+            raise RuntimeError(
+                "MSC-RC-FEATURE-REGISTRY-001: feature registry is unavailable"
+            ) from exc
+        source_bytes = raw.encode("utf-8")
+        source_file_sha256 = hashlib.sha256(source_bytes).hexdigest()
+        if (
+            source_file_sha256 != FEATURE_REGISTRY_SOURCE_SHA256
+            or len(source_bytes) != FEATURE_REGISTRY_SOURCE_BYTES
+        ):
+            raise RuntimeError(
+                "MSC-RC-FEATURE-REGISTRY-001: feature registry "
+                "source hash/size mismatch"
+            )
+        try:
+            registry = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(
+                "MSC-RC-FEATURE-REGISTRY-001: feature registry is invalid JSON"
+            ) from exc
+        if not isinstance(registry, dict):
+            raise RuntimeError(
+                "MSC-RC-FEATURE-REGISTRY-001: feature registry must be an object"
+            )
+
+        policy = registry.get("policy")
+        features = registry.get("features")
+        if (
+            registry.get("schema") != FEATURE_REGISTRY_SOURCE_SCHEMA
+            or registry.get("status") != "ACTIVE"
+            or not isinstance(policy, dict)
+            or policy.get("enabled_feature_must_emit_status") is not True
+            or policy.get("silent_feature_omission_forbidden") is not True
+            or policy.get("allowed_no_data_statuses")
+            != FEATURE_REGISTRY_ALLOWED_NO_DATA_STATUSES
+            or policy.get("feature_output_is_not_independent_evidence")
+            is not True
+            or not isinstance(features, dict)
+            or set(features) != set(FEATURE_REGISTRY)
+        ):
+            raise RuntimeError(
+                "MSC-RC-FEATURE-REGISTRY-001: feature registry contract mismatch"
+            )
+
+        compatibility: dict[str, dict[str, Any]] = {}
+        for key, source_spec in features.items():
+            native_spec = FEATURE_REGISTRY.get(key)
+            source_owner = str(source_spec.get("owner") or "")
+            native_owner = FEATURE_REGISTRY_OWNER_ALIASES.get(source_owner)
+            if (
+                source_spec.get("enabled") is not True
+                or native_spec is None
+                or native_owner != native_spec.get("owner")
+                or bool(source_spec.get("stateful"))
+                != bool(native_spec.get("stateful"))
+                or str(source_spec.get("dashboard_section") or "")
+                != str(native_spec.get("dashboard_section") or "")
+                or not str(source_spec.get("source_role") or "").strip()
+            ):
+                raise RuntimeError(
+                    "MSC-RC-FEATURE-REGISTRY-001: feature registry "
+                    f"native compatibility mismatch for {key}"
+                )
+            compatibility[key] = {
+                "source_owner": source_owner,
+                "native_owner": native_owner,
+                "source_role": source_spec["source_role"],
+                "stateful": bool(source_spec["stateful"]),
+                "dashboard_section": source_spec["dashboard_section"],
+                "guardrail": source_spec.get("guardrail"),
+                "enabled": True,
+            }
+
+        canonical = _json(registry)
+        return {
+            "schema": FEATURE_REGISTRY_SCHEMA,
+            "owner": "FeatureRuntimeManager",
+            "status": "PASS",
+            "source_schema": FEATURE_REGISTRY_SOURCE_SCHEMA,
+            "source_reference": reference,
+            "source_path": str(path),
+            "source_file_sha256": source_file_sha256,
+            "source_file_bytes": len(source_bytes),
+            "recovered_source_sha256": FEATURE_REGISTRY_SOURCE_SHA256,
+            "recovered_source_bytes": FEATURE_REGISTRY_SOURCE_BYTES,
+            "registry_sha256": hashlib.sha256(
+                canonical.encode("utf-8")
+            ).hexdigest(),
+            "registry_status": registry["status"],
+            "policy": dict(policy),
+            "features": dict(features),
+            "registry": registry,
+            "feature_count": len(features),
+            "enabled_feature_count": sum(
+                1 for spec in features.values()
+                if spec.get("enabled") is True
+            ),
+            "enabled_feature_keys": [
+                key
+                for key, spec in features.items()
+                if spec.get("enabled") is True
+            ],
+            "native_compatibility": compatibility,
+            "native_runtime_compatible": True,
+            "loaded_after_boot_receipt": True,
+            "loaded_before_analytic_sequence": True,
+            "registry_loaded": True,
+            "registry_is_dispatch_authority": False,
+            "features_dispatched_by_loader": False,
+            "missing_data_status_emission_performed_by_loader": False,
         }
 
     def register_runtime_artifact(

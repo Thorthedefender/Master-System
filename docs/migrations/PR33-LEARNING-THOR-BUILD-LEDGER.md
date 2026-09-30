@@ -624,8 +624,20 @@ Transactions **69–91**. Exact source evidence, MSC destination, foundation hin
   - regression fixtures: exact 60/0-second source pair; presence/checkmark/timezone-unresolved rejection; immutable Tier2 evidence plus generic persistence projection and duplicate dedupe; SeenAt-after-reply chronology rejection.
   - implementation/test/contract chain: `cf3e15c`, `edb9f29`, `da1d766`, `ef6ba29`, `2fc2029`, `50faa47` (all `[skip ci]`); forensic close receipt `6aff0fd`.
   - verification: route-contract JSON parsed at v1.28.0; branch surfaces were re-read for exact SeenAt gating, source 1/0-minute parity, chronology, provenance, no sent→reply merge, no-reply exclusion, persistence compatibility, and transaction-71–74 deferral; all six implementation/test/contract commits have zero associated PR workflow runs. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
-- [ ] **71 — LT-AUDIT-MIG-075 — Availability censoring**
-  - foundation to reconcile, not auto-close: transaction(s) 06
+- [x] **71 — LT-AUDIT-MIG-075 — Availability censoring**
+  - foundation reconciled: transaction 06 supplied bitemporal evidence placement and transactions 69–70 supplied first-class latency lanes, but Sweep 02 correctly marked CAP-075 partially migrated because MSC had no persistent Availability Model to turn explicit availability evidence into a bitemporally valid censoring state.
+  - **2026-09-30 result:** added `MSC-RELATIONAL-AVAILABILITY-CENSORING-1.0` / `MSC-RC-AVAILABILITY-CENSORING-001`, with durable `relational_availability_boundaries` and `relational_availability_censoring`.
+  - explicit-boundary rule: availability state is created only from governed source evidence plus explicit `OPEN`/`CLOSED` classification. Boundary time comes from source EventTime; text and silence are not auto-classified.
+  - bitemporal knowledge rule: every assessment requires a knowledge cutoff. EventTime places the boundary historically; AvailableToEngineAt controls whether the boundary is visible to that knowledge view. Later-known availability evidence cannot retroactively enter an earlier assessment.
+  - source parity: the Sept. 15 16:45 explicit availability closure, known by the 16:46 source horizon, censors the 16:45→19:59 interval. The same interval viewed at 16:45:30 remains UNKNOWN because the closure was not yet engine-available.
+  - state semantics: CLOSED overlap => `CENSORED` / latency-ineligible; explicitly OPEN full interval => `UNCENSORED_EXPLICITLY_AVAILABLE`; missing explicit context => `UNKNOWN`; contradictory simultaneous availability boundaries => `UNKNOWN`.
+  - uncertainty guardrails: silence alone never creates unavailability or sleep. Availability does not prove willingness, relational contraction, intent, consent, or hidden state.
+  - provenance/source tier: raw evidence remains immutable; source refs/revisions/evidence units, origin, runtime eligibility, EventTime, AvailableToEngineAt, and tiers are preserved. Assessment tier is conservative across applicable boundaries; deterministic boundary-horizon fingerprints provide idempotent replay.
+  - authority boundary: sleep-window logic remains transaction 72; work/training regime 73; travel regime 74; cross-day branch persistence 75. Transaction 71 does not perform those classifications.
+  - API/visibility: added `GET/POST /api/relational/temporal/availability-boundaries` and `GET/POST /api/relational/temporal/availability-censoring`. Relational route contract advances to v1.29.0.
+  - regression fixtures: Sept. 15 explicit closure; AvailableToEngineAt pre/post-cutoff behavior; silence/no-boundary UNKNOWN; OPEN→CLOSED interval behavior; contradictory boundary preservation; immutable source evidence; boundary and assessment idempotency.
+  - implementation/test/contract chain: `edbbecb`, `af2847a`, `cebbb70`, `3c4c024`, `b9956d6`, `46638c3`, `3a2eb03` (all `[skip ci]`); forensic close receipt `a95b246`.
+  - verification: route-contract JSON parsed at v1.29.0; branch surfaces were re-read for explicit-boundary-only state, knowledge-cutoff gating, silence/contradiction uncertainty, source immutability, conservative source-tier handling, idempotency, and transaction-72–75 deferral; all seven implementation/test/contract commits have zero associated PR workflow runs. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 - [ ] **72 — LT-AUDIT-MIG-076 — Sleep-window handling**
   - foundation to reconcile, not auto-close: transaction(s) 06
 - [ ] **73 — LT-AUDIT-MIG-077 — Work/training regime handling**
@@ -1598,18 +1610,18 @@ This section does **not** invalidate prior completed transactions. It rebases th
 
 Sweep 02 expands the migration surface but does **not** move the active migration cursor ahead of the original sequential work.
 
-1. Resume the original migration sequence at **transaction 71** and continue **71–296**, one transaction at a time, applying the Sweep-02 reconciliation overlay when an affected legacy capability is reached.
+1. Resume the original migration sequence at **transaction 72** and continue **72–296**, one transaction at a time, applying the Sweep-02 reconciliation overlay when an affected legacy capability is reached.
 2. Transaction **317 was completed early/out of sequence on 2026-09-30 due to a ledger-ordering mistake**. Its source-inventory lock remains a valid receipt, but it does not advance or redefine the active cursor.
 3. After transaction 296, complete the remaining Sweep-02 reconciliation/capability units **318–400**. Transaction 317 is already satisfied at that point unless later source drift requires a fresh lock.
 4. Only after the expanded source/capability work is complete may acceptance/cutover transactions **297–316** close.
 
-**Active cursor after transaction 70 closeout: transaction 71.**
+**Active cursor after transaction 71 closeout: transaction 72.**
 
 ## Definition of PR #33 complete
 
 PR #33 is complete only when:
 
-1. transactions 00–400 have an explicit completed or evidence-backed disposition; active migration execution resumes from transaction 71 after the sequential completion of transaction 70, with the already-completed transaction 317 retained as an out-of-order source-lock receipt;
+1. transactions 00–400 have an explicit completed or evidence-backed disposition; active migration execution resumes from transaction 72 after the sequential completion of transaction 71, with the already-completed transaction 317 retained as an out-of-order source-lock receipt;
 2. all **340 Sweep-02 source-project capabilities** are mapped to an MSC-native owner and pass their unit parity test or have an explicit non-executable/superseded/experimental disposition;
 3. all 44 pre-existing Audit-1 omissions and all 35 post-Audit source-evolution capabilities have explicit migration receipts;
 4. all 23 prior rows marked partial/misclassified/outdated by Sweep 02 are reconciled against their current source definitions; closed historical receipts are not silently rewritten;
@@ -1627,7 +1639,7 @@ PR #33 is complete only when:
 When a new chat starts:
 
 1. read this ledger and `PR33-LEARNING-THOR-FORENSIC-COVERAGE.md`;
-2. resume the active migration cursor at the next sequential legacy transaction after the last sequentially completed unit; **after transaction 70, that cursor is transaction 71**. Ignore transaction 317's checked state when determining this cursor because 317 was completed early during Sweep-02 integration.
+2. resume the active migration cursor at the next sequential legacy transaction after the last sequentially completed unit; **after transaction 71, that cursor is transaction 72**. Ignore transaction 317's checked state when determining this cursor because 317 was completed early during Sweep-02 integration.
 3. inspect only that transaction's forensic unit/gap/test and the directly relevant MSC files;
 4. reconcile existing foundation and any Sweep-02 overlay attached to that capability before building anything new;
 5. complete **one transaction only**;

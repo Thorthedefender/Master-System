@@ -405,5 +405,22 @@ class LearningThorNativeAdapterTests(unittest.TestCase):
         )
 
 
+    def test_explicit_longitudinal_report_matches_manual_context_adapter(self):
+        artifact, analysis = self.artifact("PERSONAL_GROWTH_RUNTIME")
+        artifact["relative_path"] = "Daily Growth Tracker 2026-09-13.md"
+        analysis["learning_thor_longitudinal_report_candidate"] = {
+            "schema": "MSC-LT-LONGITUDINAL-REPORT-CANDIDATE-1.0",
+            "status": "candidate_ready",
+            "source_tier": "tier2",
+            "report_text": "User-reported longitudinal context.",
+        }
+        matched = matching_artifact_adapters(
+            {"source_project": "Learning Thor"},
+            artifact,
+            analysis,
+        )
+        self.assertIn("lt-longitudinal-manual-report", matched)
+
+
 if __name__ == "__main__":
     unittest.main()

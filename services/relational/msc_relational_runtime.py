@@ -38,6 +38,8 @@ PERSISTENCE_TRANSACTION_SCHEMA = "MSC-RELATIONAL-PERSISTENCE-TRANSACTION-1.0"
 PERSISTENCE_TRANSACTION_ERROR = "MSC-RC-PERSISTENCE-COMMIT-001"
 PERSISTENCE_READBACK_SCHEMA = "MSC-RELATIONAL-PERSISTENCE-READBACK-1.0"
 PERSISTENCE_READBACK_ERROR = "MSC-RC-PERSISTENCE-READBACK-001"
+HEALTH_RECONCILIATION_SCHEMA = "MSC-RELATIONAL-HEALTH-RECONCILIATION-1.0"
+HEALTH_RECONCILIATION_ERROR = "GE2-STATE-RECONCILE-001"
 PERSISTENCE_SOURCE_WRITEBACK_MISMATCH = "GE2-WRITEBACK-001"
 PERSISTENCE_SOURCE_SUBENGINE_SCHEMA = "LT-GE-SUBENGINE-CONFIG-1.2"
 PERSISTENCE_SOURCE_WRITEBACK_CONTRACT = (
@@ -702,6 +704,27 @@ class RelationalRuntimeController:
                 );
                 CREATE INDEX IF NOT EXISTS idx_rel_persistence_readbacks
                     ON relational_persistence_readbacks(
+                        relation_id,created_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS relational_health_reconciliations (
+                    reconciliation_id TEXT PRIMARY KEY,
+                    readback_id TEXT NOT NULL UNIQUE,
+                    transaction_id TEXT NOT NULL UNIQUE,
+                    relation_id TEXT NOT NULL,
+                    run_id TEXT NOT NULL UNIQUE,
+                    status TEXT NOT NULL,
+                    component_statuses_json TEXT NOT NULL,
+                    pending_live_validation_json TEXT NOT NULL,
+                    checks_json TEXT NOT NULL,
+                    failures_json TEXT NOT NULL,
+                    reconciliation_sha256 TEXT NOT NULL,
+                    error_code TEXT,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_health_reconciliations
+                    ON relational_health_reconciliations(
                         relation_id,created_at DESC
                     );
 
@@ -6061,6 +6084,344 @@ class RelationalRuntimeController:
             readback,
         )
 
+    def _post_commit_health_statuses(
+        self,
+        verified_components: list[str],
+    ) -> tuple[dict[str, str], dict[str, str]]:
+        component_statuses = {
+            component: "PASS_VERIFIED_READBACK"
+            for component in verified_components
+        }
+        pending_live_validation = {
+            "automatic_next_day_rollover":
+                "PENDING_LIVE_VALIDATION",
+            "automatic_new_event_writeback":
+                "PENDING_LIVE_VALIDATION",
+            "automatic_eod_head_promotion_readback":
+                "PENDING_LIVE_VALIDATION",
+        }
+        return component_statuses, pending_live_validation
+
+    def _reconcile_post_commit_health(
+        self,
+        *,
+        persistence_readback: dict[str, Any],
+        persistence_transaction: dict[str, Any],
+    ) -> dict[str, Any]:
+        relation_id = str(
+            persistence_readback.get("relation_id") or ""
+        )
+        run_id = str(persistence_readback.get("run_id") or "")
+        readback_id = str(
+            persistence_readback.get("readback_id") or ""
+        )
+        transaction_id = str(
+            persistence_transaction.get("transaction_id") or ""
+        )
+        reconciliation_id = (
+            "rel-health-reconcile-" + uuid.uuid4().hex
+        )
+        verified_components = list(
+            persistence_transaction.get("applied_components") or []
+        )
+        (
+            component_statuses,
+            pending_live_validation,
+        ) = self._post_commit_health_statuses(
+            verified_components
+        )
+        contradictory_components = [
+            component
+            for component, health_status in (
+                component_statuses.items()
+            )
+            if health_status in {
+                "PENDING_VALIDATION",
+                "PATCHED_PENDING_VALIDATION",
+            }
+        ]
+
+        with self.store.connect() as c:
+            head_row = c.execute(
+                """
+                SELECT latest_run_id,status
+                FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (relation_id,),
+            ).fetchone()
+
+            checks = {
+                "readback_passed": (
+                    persistence_readback.get("status") == "PASS"
+                    and persistence_readback.get(
+                        "readback_verified"
+                    )
+                    is True
+                ),
+                "verified_component_set_exact": (
+                    verified_components
+                    == PERSISTENCE_PREPARE_REQUIRED_INPUTS
+                    and set(
+                        persistence_readback.get(
+                            "component_hashes"
+                        )
+                        or {}
+                    )
+                    == set(PERSISTENCE_PREPARE_REQUIRED_INPUTS)
+                ),
+                "all_verified_components_pass_verified_readback":
+                    (
+                        list(component_statuses)
+                        == PERSISTENCE_PREPARE_REQUIRED_INPUTS
+                        and all(
+                            status
+                            == "PASS_VERIFIED_READBACK"
+                            for status in component_statuses.values()
+                        )
+                    ),
+                "no_verified_pending_contradiction": (
+                    not contradictory_components
+                ),
+                "pending_live_validation_separate": (
+                    bool(pending_live_validation)
+                    and all(
+                        status == "PENDING_LIVE_VALIDATION"
+                        for status in (
+                            pending_live_validation.values()
+                        )
+                    )
+                    and not (
+                        set(component_statuses)
+                        & set(pending_live_validation)
+                    )
+                ),
+                "runtime_head_ready_for_reconciliation": (
+                    head_row is not None
+                    and str(head_row["latest_run_id"] or "")
+                    == run_id
+                    and str(head_row["status"])
+                    == (
+                        "PERSISTENCE_READBACK_VERIFIED_"
+                        "PENDING_HEALTH"
+                    )
+                ),
+            }
+            failures = [
+                key for key, value in checks.items() if not value
+            ]
+            status = "PASS" if not failures else "BLOCKED"
+            metadata = {
+                "source_contract":
+                    "Growth Engine V2 — Runtime Writeback Contract v1.1",
+                "source_regression":
+                    "GE_Targeted_Regression_Run_03_2026-09-14",
+                "source_commit_step": "RECONCILE_HEALTH",
+                "verified_status": "PASS_VERIFIED_READBACK",
+                "forbidden_verified_status":
+                    "PENDING_VALIDATION",
+                "pending_live_validation_status":
+                    "PENDING_LIVE_VALIDATION",
+                "receipt_coherence_reconciled": False,
+                "receipt_coherence_owner": "transaction 62",
+                "full_persistence_journal_written": False,
+                "full_persistence_journal_owner": "transaction 63",
+            }
+            preliminary_core = {
+                "schema": HEALTH_RECONCILIATION_SCHEMA,
+                "owner": "HealthReconciler",
+                "reconciliation_id": reconciliation_id,
+                "readback_id": readback_id,
+                "transaction_id": transaction_id,
+                "relation_id": relation_id,
+                "run_id": run_id,
+                "status": status,
+                "component_statuses": component_statuses,
+                "pending_live_validation":
+                    pending_live_validation,
+                "checks": checks,
+                "failures": failures,
+                "error_code": (
+                    None
+                    if status == "PASS"
+                    else HEALTH_RECONCILIATION_ERROR
+                ),
+            }
+            preliminary_hash = hashlib.sha256(
+                _json(preliminary_core).encode("utf-8")
+            ).hexdigest()
+            c.execute(
+                """
+                INSERT INTO relational_health_reconciliations(
+                    reconciliation_id,readback_id,transaction_id,
+                    relation_id,run_id,status,component_statuses_json,
+                    pending_live_validation_json,checks_json,
+                    failures_json,reconciliation_sha256,error_code,
+                    metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    reconciliation_id,
+                    readback_id,
+                    transaction_id,
+                    relation_id,
+                    run_id,
+                    status,
+                    _json(component_statuses),
+                    _json(pending_live_validation),
+                    _json(checks),
+                    _json(failures),
+                    preliminary_hash,
+                    (
+                        None
+                        if status == "PASS"
+                        else HEALTH_RECONCILIATION_ERROR
+                    ),
+                    _json(metadata),
+                    utcnow(),
+                ),
+            )
+            c.execute(
+                """
+                UPDATE relational_runtime_heads
+                SET status=?,updated_at=?
+                WHERE relation_id=? AND latest_run_id=?
+                """,
+                (
+                    (
+                        "HEALTH_RECONCILED_PENDING_RECEIPT"
+                        if status == "PASS"
+                        else "HEALTH_RECONCILIATION_BLOCKED"
+                    ),
+                    utcnow(),
+                    relation_id,
+                    run_id,
+                ),
+            )
+
+            persisted = c.execute(
+                """
+                SELECT * FROM relational_health_reconciliations
+                WHERE reconciliation_id=? AND run_id=?
+                """,
+                (reconciliation_id, run_id),
+            ).fetchone()
+            reread_head = c.execute(
+                """
+                SELECT latest_run_id,status
+                FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (relation_id,),
+            ).fetchone()
+
+            checks["health_state_reread_matches_written_state"] = (
+                persisted is not None
+                and _decode(
+                    persisted["component_statuses_json"],
+                    {},
+                )
+                == component_statuses
+                and _decode(
+                    persisted["pending_live_validation_json"],
+                    {},
+                )
+                == pending_live_validation
+                and _decode(persisted["checks_json"], {})
+                == {
+                    key: value
+                    for key, value in checks.items()
+                    if key
+                    != "health_state_reread_matches_written_state"
+                    and key
+                    != "runtime_state_reread_matches_health_state"
+                }
+            )
+            checks["runtime_state_reread_matches_health_state"] = (
+                reread_head is not None
+                and str(reread_head["latest_run_id"] or "")
+                == run_id
+                and str(reread_head["status"])
+                == (
+                    "HEALTH_RECONCILED_PENDING_RECEIPT"
+                    if status == "PASS"
+                    else "HEALTH_RECONCILIATION_BLOCKED"
+                )
+            )
+            failures = [
+                key for key, value in checks.items() if not value
+            ]
+            status = "PASS" if not failures else "BLOCKED"
+            error_code = (
+                None
+                if status == "PASS"
+                else HEALTH_RECONCILIATION_ERROR
+            )
+            reconciliation_core = {
+                "schema": HEALTH_RECONCILIATION_SCHEMA,
+                "owner": "HealthReconciler",
+                "reconciliation_id": reconciliation_id,
+                "readback_id": readback_id,
+                "transaction_id": transaction_id,
+                "relation_id": relation_id,
+                "run_id": run_id,
+                "status": status,
+                "component_statuses": component_statuses,
+                "pending_live_validation":
+                    pending_live_validation,
+                "checks": checks,
+                "failures": failures,
+                "error_code": error_code,
+            }
+            reconciliation_sha256 = hashlib.sha256(
+                _json(reconciliation_core).encode("utf-8")
+            ).hexdigest()
+            metadata["health_state_reread_performed"] = True
+            metadata["runtime_state_reread_performed"] = True
+            c.execute(
+                """
+                UPDATE relational_health_reconciliations
+                SET status=?,checks_json=?,failures_json=?,
+                    reconciliation_sha256=?,error_code=?,
+                    metadata_json=?
+                WHERE reconciliation_id=? AND run_id=?
+                """,
+                (
+                    status,
+                    _json(checks),
+                    _json(failures),
+                    reconciliation_sha256,
+                    error_code,
+                    _json(metadata),
+                    reconciliation_id,
+                    run_id,
+                ),
+            )
+            c.execute(
+                """
+                UPDATE relational_runtime_heads
+                SET status=?,updated_at=?
+                WHERE relation_id=? AND latest_run_id=?
+                """,
+                (
+                    (
+                        "HEALTH_RECONCILED_PENDING_RECEIPT"
+                        if status == "PASS"
+                        else "HEALTH_RECONCILIATION_BLOCKED"
+                    ),
+                    utcnow(),
+                    relation_id,
+                    run_id,
+                ),
+            )
+
+        return {
+            **reconciliation_core,
+            "reconciliation_sha256": reconciliation_sha256,
+            "health_reconciled": status == "PASS",
+            "metadata": metadata,
+        }
+
     def _write_receipt(
         self,
         relation_id: str,
@@ -6384,6 +6745,13 @@ class RelationalRuntimeController:
                 """,
                 (target_run, relation_id),
             ).fetchone()
+            health_reconciliation_row = c.execute(
+                """
+                SELECT * FROM relational_health_reconciliations
+                WHERE run_id=? AND relation_id=?
+                """,
+                (target_run, relation_id),
+            ).fetchone()
             committed_component_rows = c.execute(
                 """
                 SELECT * FROM relational_committed_component_state
@@ -6485,6 +6853,14 @@ class RelationalRuntimeController:
             run_metadata.get("persistence_readback")
             if isinstance(
                 run_metadata.get("persistence_readback"),
+                dict,
+            )
+            else None
+        )
+        health_reconciliation_meta = (
+            run_metadata.get("health_reconciliation")
+            if isinstance(
+                run_metadata.get("health_reconciliation"),
                 dict,
             )
             else None
@@ -7027,6 +7403,8 @@ class RelationalRuntimeController:
             or persistence_transaction_meta is None
             or persistence_readback_row is None
             or persistence_readback_meta is None
+            or health_reconciliation_row is None
+            or health_reconciliation_meta is None
             or prepare_stage is None
             or validation_stage is None
             or transaction_stage is None
@@ -7664,6 +8042,192 @@ class RelationalRuntimeController:
                 or readback_stage_detail != persistence_readback_meta
             ):
                 errors.append(PERSISTENCE_READBACK_ERROR)
+
+
+            health_component_statuses = _decode(
+                health_reconciliation_row[
+                    "component_statuses_json"
+                ],
+                {},
+            )
+            health_pending_live = _decode(
+                health_reconciliation_row[
+                    "pending_live_validation_json"
+                ],
+                {},
+            )
+            health_checks = _decode(
+                health_reconciliation_row["checks_json"],
+                {},
+            )
+            health_failures = _decode(
+                health_reconciliation_row["failures_json"],
+                [],
+            )
+            health_metadata = _decode(
+                health_reconciliation_row["metadata_json"],
+                {},
+            )
+            health_core = {
+                "schema":
+                    health_reconciliation_meta.get("schema"),
+                "owner":
+                    health_reconciliation_meta.get("owner"),
+                "reconciliation_id":
+                    health_reconciliation_meta.get(
+                        "reconciliation_id"
+                    ),
+                "readback_id":
+                    health_reconciliation_meta.get("readback_id"),
+                "transaction_id":
+                    health_reconciliation_meta.get(
+                        "transaction_id"
+                    ),
+                "relation_id":
+                    health_reconciliation_meta.get("relation_id"),
+                "run_id":
+                    health_reconciliation_meta.get("run_id"),
+                "status":
+                    health_reconciliation_meta.get("status"),
+                "component_statuses":
+                    health_reconciliation_meta.get(
+                        "component_statuses"
+                    ),
+                "pending_live_validation":
+                    health_reconciliation_meta.get(
+                        "pending_live_validation"
+                    ),
+                "checks":
+                    health_reconciliation_meta.get("checks"),
+                "failures":
+                    health_reconciliation_meta.get("failures"),
+                "error_code":
+                    health_reconciliation_meta.get("error_code"),
+            }
+            expected_health_hash = hashlib.sha256(
+                _json(health_core).encode("utf-8")
+            ).hexdigest()
+            health_stage = next(
+                (
+                    row
+                    for row in stage_rows
+                    if str(row["phase"]) == "post_commit"
+                    and str(row["stage"]) == "RECONCILE_HEALTH"
+                ),
+                None,
+            )
+            health_stage_detail = (
+                _decode(health_stage["detail_json"], {})
+                if health_stage is not None
+                else {}
+            )
+            if (
+                health_reconciliation_meta.get("schema")
+                != HEALTH_RECONCILIATION_SCHEMA
+                or health_reconciliation_meta.get("owner")
+                != "HealthReconciler"
+                or health_reconciliation_meta.get("status")
+                != "PASS"
+                or health_reconciliation_meta.get(
+                    "health_reconciled"
+                )
+                is not True
+                or health_reconciliation_meta.get("readback_id")
+                != persistence_readback_meta.get("readback_id")
+                or health_reconciliation_meta.get(
+                    "transaction_id"
+                )
+                != persistence_transaction_meta.get(
+                    "transaction_id"
+                )
+                or health_reconciliation_meta.get("relation_id")
+                != relation_id
+                or health_reconciliation_meta.get("run_id")
+                != target_run
+                or health_reconciliation_meta.get(
+                    "component_statuses"
+                )
+                != {
+                    key: "PASS_VERIFIED_READBACK"
+                    for key in PERSISTENCE_PREPARE_REQUIRED_INPUTS
+                }
+                or set(
+                    health_reconciliation_meta.get(
+                        "pending_live_validation"
+                    )
+                    or {}
+                )
+                & set(PERSISTENCE_PREPARE_REQUIRED_INPUTS)
+                or not all(
+                    status == "PENDING_LIVE_VALIDATION"
+                    for status in (
+                        health_reconciliation_meta.get(
+                            "pending_live_validation"
+                        )
+                        or {}
+                    ).values()
+                )
+                or not all(
+                    bool(value)
+                    for value in (
+                        health_reconciliation_meta.get("checks")
+                        or {}
+                    ).values()
+                )
+                or health_reconciliation_meta.get("failures") != []
+                or health_reconciliation_meta.get("error_code")
+                is not None
+                or health_reconciliation_meta.get(
+                    "reconciliation_sha256"
+                )
+                != expected_health_hash
+                or str(
+                    health_reconciliation_row[
+                        "reconciliation_sha256"
+                    ]
+                )
+                != expected_health_hash
+                or str(
+                    health_reconciliation_row["status"]
+                )
+                != "PASS"
+                or health_reconciliation_row["error_code"]
+                is not None
+                or health_component_statuses
+                != health_reconciliation_meta.get(
+                    "component_statuses"
+                )
+                or health_pending_live
+                != health_reconciliation_meta.get(
+                    "pending_live_validation"
+                )
+                or health_checks
+                != health_reconciliation_meta.get("checks")
+                or health_failures != []
+                or health_metadata
+                != health_reconciliation_meta.get("metadata")
+                or health_reconciliation_meta.get(
+                    "metadata", {}
+                ).get("receipt_coherence_reconciled")
+                is not False
+                or health_reconciliation_meta.get(
+                    "metadata", {}
+                ).get("health_state_reread_performed")
+                is not True
+                or health_reconciliation_meta.get(
+                    "metadata", {}
+                ).get("runtime_state_reread_performed")
+                is not True
+                or health_stage is None
+                or str(health_stage["status"]) != "PASS"
+                or int(health_stage["ordinal"]) != 10
+                or health_stage_detail
+                != health_reconciliation_meta
+                or readback_stage is None
+                or str(readback_stage["created_at"])
+                > str(health_stage["created_at"])
+            ):
+                errors.append(HEALTH_RECONCILIATION_ERROR)
 
 
         if boot_manifest_meta is None:
@@ -8848,6 +9412,34 @@ class RelationalRuntimeController:
                         or []
                     )
                     if persistence_readback_meta
+                    else None
+                ),
+                "health_reconciliation_schema": (
+                    health_reconciliation_meta.get("schema")
+                    if health_reconciliation_meta
+                    else None
+                ),
+                "health_reconciliation_status": (
+                    health_reconciliation_meta.get("status")
+                    if health_reconciliation_meta
+                    else None
+                ),
+                "health_reconciliation_failure_count": (
+                    len(
+                        health_reconciliation_meta.get("failures")
+                        or []
+                    )
+                    if health_reconciliation_meta
+                    else None
+                ),
+                "health_no_verified_pending_contradiction": (
+                    (
+                        health_reconciliation_meta.get("checks")
+                        or {}
+                    ).get(
+                        "no_verified_pending_contradiction"
+                    )
+                    if health_reconciliation_meta
                     else None
                 ),
                 "boot_manifest_schema": (
@@ -10402,6 +10994,7 @@ class RelationalRuntimeController:
 
         post_results: list[StageResult] = []
         persistence_readback: dict[str, Any] | None = None
+        health_reconciliation: dict[str, Any] | None = None
         for ordinal, stage in enumerate(POST_COMMIT_STAGES, start=1):
             if stage == "COMMIT_TEMPORAL_LEARNING":
                 model = self.temporal_model(relation_id)
@@ -10448,10 +11041,35 @@ class RelationalRuntimeController:
                 )
                 detail = persistence_readback
             elif stage == "RECONCILE_HEALTH":
-                status, detail = "PASS", {
-                    "silent_feature_omission": False,
-                    "silent_dashboard_omission": False,
-                }
+                if persistence_readback is None:
+                    raise RuntimeError(
+                        HEALTH_RECONCILIATION_ERROR
+                        + ": health reconciliation requires verified readback"
+                    )
+                health_reconciliation = (
+                    self._reconcile_post_commit_health(
+                        persistence_readback=persistence_readback,
+                        persistence_transaction=persistence_transaction,
+                    )
+                )
+                run_metadata["health_reconciliation"] = (
+                    health_reconciliation
+                )
+                with self.store.connect() as c:
+                    c.execute(
+                        """
+                        UPDATE relational_runtime_runs
+                        SET metadata_json=?
+                        WHERE run_id=?
+                        """,
+                        (_json(run_metadata), run_id),
+                    )
+                status = (
+                    "PASS"
+                    if health_reconciliation["status"] == "PASS"
+                    else "BLOCKED"
+                )
+                detail = health_reconciliation
             elif stage == "WRITE_FINAL_RUN_RECEIPT":
                 status, detail = "PASS", {"pending_receipt_write": True}
             else:
@@ -10481,6 +11099,28 @@ class RelationalRuntimeController:
                     PERSISTENCE_READBACK_ERROR
                     + ": committed persistence readback diverged"
                 )
+            if (
+                stage == "RECONCILE_HEALTH"
+                and health_reconciliation is not None
+                and health_reconciliation["status"] != "PASS"
+            ):
+                with self.store.connect() as c:
+                    c.execute(
+                        """
+                        UPDATE relational_runtime_runs
+                        SET status='FAIL',error_code=?,completed_at=?
+                        WHERE run_id=?
+                        """,
+                        (
+                            HEALTH_RECONCILIATION_ERROR,
+                            utcnow(),
+                            run_id,
+                        ),
+                    )
+                raise RuntimeError(
+                    HEALTH_RECONCILIATION_ERROR
+                    + ": verified persistence conflicts with health state"
+                )
 
         receipt_payload = {
             "schema": WRITEBACK_SCHEMA,
@@ -10498,6 +11138,7 @@ class RelationalRuntimeController:
             "persistence_validation": persistence_validation,
             "persistence_transaction": persistence_transaction,
             "persistence_readback": persistence_readback,
+            "health_reconciliation": health_reconciliation,
             "feature_registry": feature_registry,
             "feature_dispatch": feature_dispatch,
             "no_data_status_emission": no_data_report,
@@ -10738,8 +11379,14 @@ class RelationalRuntimeController:
                 "persistence_readback_schema": PERSISTENCE_READBACK_SCHEMA,
                 "persistence_readback_all_committed_state_reread": True,
                 "persistence_readback_fail_closed": True,
-                "persistence_readback_health_reconciliation_owned_by_transaction_61": True,
-                "persistence_transaction_health_reconciliation_owned_by_transaction_61": True,
+                "persistence_readback_health_reconciliation_owned_by_transaction_61": False,
+                "persistence_transaction_health_reconciliation_owned_by_transaction_61": False,
+                "health_reconciliation_schema": HEALTH_RECONCILIATION_SCHEMA,
+                "health_reconciliation_owner": "HealthReconciler",
+                "health_reconciliation_verified_status": "PASS_VERIFIED_READBACK",
+                "health_reconciliation_pending_live_status": "PENDING_LIVE_VALIDATION",
+                "health_reconciliation_forbids_verified_pending_contradiction": True,
+                "health_reconciliation_error": HEALTH_RECONCILIATION_ERROR,
                 "persistence_transaction_receipt_coherence_owned_by_transaction_62": True,
                 "persistence_transaction_full_journal_owned_by_transaction_63": True,
                 "persistence_transaction_retry_owned_by_transaction_64": True,

@@ -929,6 +929,50 @@ class RelationalEODCoordinator:
             is not False
         ):
             errors.append("carry_forward_policy_mismatch")
+
+        governed_checkpoint_branches = [
+            item
+            for item in (
+                checkpoint.get("open_cross_day_branches") or []
+            )
+            if isinstance(item, dict)
+            and bool(item.get("branch_fingerprint"))
+        ]
+        if governed_checkpoint_branches:
+            with self.store.connect() as c:
+                for item in governed_checkpoint_branches:
+                    durable_branch = c.execute(
+                        """
+                        SELECT branch_id,source_event_id,
+                               branch_fingerprint
+                        FROM relational_pending_branches
+                        WHERE relation_id=? AND branch_id=?
+                        """,
+                        (
+                            relation_id,
+                            str(item.get("branch_id") or ""),
+                        ),
+                    ).fetchone()
+                    if durable_branch is None:
+                        errors.append(
+                            "cross_day_branch_store_missing"
+                        )
+                        continue
+                    if (
+                        str(durable_branch["branch_fingerprint"])
+                        != str(item.get("branch_fingerprint") or "")
+                    ):
+                        errors.append(
+                            "cross_day_branch_fingerprint_mismatch"
+                        )
+                    if (
+                        str(durable_branch["source_event_id"])
+                        != str(item.get("source_event_id") or "")
+                    ):
+                        errors.append(
+                            "cross_day_branch_source_mismatch"
+                        )
+
         if legacy is None:
             errors.append("legacy_checkpoint_marker_missing")
         elif checkpoint["status"] == "READY" and str(

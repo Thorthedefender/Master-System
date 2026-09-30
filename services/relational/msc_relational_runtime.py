@@ -2148,10 +2148,18 @@ class RelationalRuntimeController:
                 "migrated_legacy_source",
             }
         ):
-            raise RuntimeError(
-                "MSC-RC-STALE-RUNTIME-HEAD-001: authoritative formal "
-                "candidate is not validated/frozen"
-            )
+            result = {
+                **base,
+                "status": "BLOCKED",
+                "performed": False,
+                "repair_id": None,
+                "pointer_before": persisted["formal_eod_close_id"],
+                "pointer_after": persisted["formal_eod_close_id"],
+                "reason": "authoritative formal candidate is not validated/frozen",
+            }
+            canonical_heads["stale_runtime_head_self_heal_performed"] = False
+            canonical_heads["stale_runtime_head_self_heal"] = result
+            return result
 
         stale_id = str(
             persisted["formal_eod_close_id"] or ""
@@ -2185,10 +2193,22 @@ class RelationalRuntimeController:
             else ""
         )
         if stale_date and stale_date > authoritative_date:
-            raise RuntimeError(
-                "MSC-RC-STALE-RUNTIME-HEAD-001: refusing formal-head "
-                "downgrade from newer persisted pointer"
-            )
+            result = {
+                **base,
+                "status": "BLOCKED",
+                "performed": False,
+                "repair_id": None,
+                "pointer_before": stale_id,
+                "pointer_before_date": stale_date,
+                "pointer_after": stale_id,
+                "pointer_after_date": stale_date,
+                "authoritative_candidate_id": authoritative_id,
+                "authoritative_candidate_date": authoritative_date,
+                "reason": "refusing formal-head downgrade from newer persisted pointer",
+            }
+            canonical_heads["stale_runtime_head_self_heal_performed"] = False
+            canonical_heads["stale_runtime_head_self_heal"] = result
+            return result
 
         repair_id = "rel-head-repair-" + uuid.uuid4().hex
         created_at = utcnow()
@@ -3483,7 +3503,11 @@ class RelationalRuntimeController:
                 status = (
                     "PASS"
                     if detail["status"] == "HEALED"
-                    else "NO_OP"
+                    else (
+                        "BLOCKED"
+                        if detail["status"] == "BLOCKED"
+                        else "NO_OP"
+                    )
                 )
                 run_metadata["stale_runtime_head_self_heal"] = detail
                 run_metadata["canonical_heads"] = heads[
@@ -3587,10 +3611,16 @@ class RelationalRuntimeController:
                     detail,
                 )
             )
-            if (
-                stage == "RUN_ARTIFACT_RESOLVER_ANTI_STALENESS_CHECK"
-                and status == "BLOCKED"
-            ):
+            if status == "BLOCKED" and stage in {
+                "RUN_ARTIFACT_RESOLVER_ANTI_STALENESS_CHECK",
+                "SELF_HEAL_STALE_RUNTIME_HEAD",
+            }:
+                error_code = (
+                    "MSC-RC-ARTIFACT-STALE-001"
+                    if stage
+                    == "RUN_ARTIFACT_RESOLVER_ANTI_STALENESS_CHECK"
+                    else "MSC-RC-STALE-RUNTIME-HEAD-001"
+                )
                 with self.store.connect() as c:
                     c.execute(
                         """
@@ -3599,14 +3629,13 @@ class RelationalRuntimeController:
                         WHERE run_id=?
                         """,
                         (
-                            "MSC-RC-ARTIFACT-STALE-001",
+                            error_code,
                             utcnow(),
                             run_id,
                         ),
                     )
                 raise RuntimeError(
-                    "MSC-RC-ARTIFACT-STALE-001: required runtime "
-                    "artifact has no compatible promoted/current version"
+                    error_code + ": pre-analytic boot reconciliation blocked"
                 )
 
         with self.store.connect() as c:

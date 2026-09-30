@@ -713,6 +713,8 @@ class RelationalEODTests(unittest.TestCase):
                     "status": "OPEN",
                     "branch":
                         "deeper independent initiation / same-code return",
+                    "branch_fingerprint":
+                        "legacy-shape-does-not-imply-governed",
                 }
             ],
         )
@@ -757,6 +759,11 @@ class RelationalEODTests(unittest.TestCase):
                 "branch_id"
             ],
             "branch-next-day",
+        )
+        self.assertFalse(
+            checkpoint["open_cross_day_branches"][0][
+                "governed_branch_store"
+            ]
         )
         self.assertFalse(
             checkpoint["carry_forward"][

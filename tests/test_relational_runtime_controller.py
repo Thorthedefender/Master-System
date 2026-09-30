@@ -8672,6 +8672,343 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertFalse(result["availability_censoring_performed"])
 
 
+    def _travel_event(
+        self,
+        tag,
+        event_time,
+        available_to_engine_at=None,
+        *,
+        actor_person_id="person-b",
+        source_tier="tier1",
+        channel="DM",
+        summary="explicit travel context",
+    ):
+        return self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="learning_thor_interaction",
+            source_ref=f"travel-{tag}",
+            source_revision_id="travel-regime-v1",
+            evidence_unit_id=tag,
+            event_time=event_time,
+            available_to_engine_at=(
+                available_to_engine_at or event_time
+            ),
+            source_tier=source_tier,
+            modality="message",
+            channel=channel,
+            actor_person_id=actor_person_id,
+            target_person_id="person-a",
+            summary=summary,
+        )
+
+    def test_travel_regime_matches_sept13_ferry_fixture(self):
+        start = self._travel_event(
+            "sept13-ferry-start",
+            "2026-09-13T03:25:00-05:00",
+            summary=(
+                "Agh, finally on the ferry, just about 12 hours "
+                "and i will get my hesburger finally!!!!!"
+            ),
+        )
+        with self.store.connect() as con:
+            source_before = dict(
+                con.execute(
+                    "SELECT * FROM evidence_events WHERE event_id=?",
+                    (start["event_id"],),
+                ).fetchone()
+            )
+            availability_before = int(
+                con.execute(
+                    "SELECT COUNT(*) AS n FROM relational_availability_boundaries"
+                ).fetchone()["n"]
+            )
+
+        regime = self.runtime.record_travel_regime(
+            relation_id=self.relation_id,
+            start_event_id=start["event_id"],
+            travel_kind="FERRY",
+            start_kind="EXPLICIT_FERRY_START",
+            subject_person_id="person-b",
+        )
+        result = self.runtime.assess_travel_regime(
+            relation_id=self.relation_id,
+            subject_person_id="person-b",
+            interval_start="2026-09-13T10:32:00-05:00",
+            interval_end="2026-09-13T10:47:00-05:00",
+            knowledge_cutoff="2026-09-13T10:51:00-05:00",
+            channel="DM",
+        )
+        repeat = self.runtime.assess_travel_regime(
+            relation_id=self.relation_id,
+            subject_person_id="person-b",
+            interval_start="2026-09-13T10:32:00-05:00",
+            interval_end="2026-09-13T10:47:00-05:00",
+            knowledge_cutoff="2026-09-13T10:51:00-05:00",
+            channel="DM",
+        )
+
+        self.assertEqual(regime["status"], "OPEN")
+        self.assertEqual(regime["travel_kind"], "FERRY")
+        self.assertEqual(result["status"], "TRAVEL_REGIME_CONTEXT")
+        self.assertTrue(result["regime_context_known"])
+        self.assertEqual(result["context_regime"], "travel_ferry")
+        self.assertFalse(
+            result["cross_regime_latency_comparison_eligible"]
+        )
+        self.assertFalse(
+            result["negative_nonresponse_from_timing_eligible"]
+        )
+        self.assertFalse(result["availability_censoring_performed"])
+        self.assertTrue(
+            result["metadata"]["messaging_during_travel_allowed"]
+        )
+        self.assertFalse(
+            result["metadata"]["travel_implies_unavailable"]
+        )
+        self.assertFalse(
+            result["metadata"]["timezone_shift_inferred"]
+        )
+        self.assertFalse(
+            result["metadata"]["destination_timezone_inferred"]
+        )
+        self.assertIn(regime["regime_id"], result["regime_ids"])
+        self.assertEqual(
+            repeat["assessment_id"],
+            result["assessment_id"],
+        )
+        self.assertTrue(repeat["deduplicated"])
+
+        with self.store.connect() as con:
+            source_after = dict(
+                con.execute(
+                    "SELECT * FROM evidence_events WHERE event_id=?",
+                    (start["event_id"],),
+                ).fetchone()
+            )
+            availability_after = int(
+                con.execute(
+                    "SELECT COUNT(*) AS n FROM relational_availability_boundaries"
+                ).fetchone()["n"]
+            )
+        self.assertEqual(source_before, source_after)
+        self.assertEqual(availability_before, availability_after)
+
+    def test_travel_regime_respects_start_knowledge_horizon(self):
+        start = self._travel_event(
+            "late-known-ferry-start",
+            "2026-09-19T13:14:00-05:00",
+            "2026-09-19T13:20:00-05:00",
+            summary="Big boat :D uhh stena baltica",
+        )
+        self.runtime.record_travel_regime(
+            relation_id=self.relation_id,
+            start_event_id=start["event_id"],
+            travel_kind="FERRY",
+            start_kind="EXPLICIT_FERRY_START",
+        )
+        before_known = self.runtime.assess_travel_regime(
+            relation_id=self.relation_id,
+            subject_person_id="person-b",
+            interval_start="2026-09-19T13:15:00-05:00",
+            interval_end="2026-09-19T13:30:00-05:00",
+            knowledge_cutoff="2026-09-19T13:19:00-05:00",
+            channel="The Squad",
+        )
+        after_known = self.runtime.assess_travel_regime(
+            relation_id=self.relation_id,
+            subject_person_id="person-b",
+            interval_start="2026-09-19T13:15:00-05:00",
+            interval_end="2026-09-19T13:30:00-05:00",
+            knowledge_cutoff="2026-09-19T13:20:00-05:00",
+            channel="The Squad",
+        )
+
+        self.assertEqual(before_known["status"], "UNKNOWN_TRAVEL_CONTEXT")
+        self.assertFalse(before_known["regime_context_known"])
+        self.assertEqual(before_known["regime_ids"], [])
+        self.assertEqual(after_known["status"], "TRAVEL_REGIME_CONTEXT")
+        self.assertTrue(after_known["regime_context_known"])
+
+    def test_travel_regime_requires_explicit_matching_classification(self):
+        start = self._travel_event(
+            "generic-travel-text",
+            "2026-09-12T11:05:00-05:00",
+            summary="Andd yettt i have to drive today 7,5h",
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "explicit start_kind does not match travel_kind",
+        ):
+            self.runtime.record_travel_regime(
+                relation_id=self.relation_id,
+                start_event_id=start["event_id"],
+                travel_kind="DRIVE",
+                start_kind="EXPLICIT_FERRY_START",
+            )
+        result = self.runtime.assess_travel_regime(
+            relation_id=self.relation_id,
+            subject_person_id="person-b",
+            interval_start="2026-09-12T11:05:00-05:00",
+            interval_end="2026-09-12T12:00:00-05:00",
+            knowledge_cutoff="2026-09-12T12:00:00-05:00",
+            channel="DM",
+        )
+        self.assertEqual(result["status"], "UNKNOWN_TRAVEL_CONTEXT")
+        self.assertFalse(result["regime_context_known"])
+        self.assertFalse(
+            result["metadata"]["message_text_auto_classified"]
+        )
+        self.assertFalse(result["metadata"]["silence_inferred_travel"])
+        self.assertFalse(
+            result["metadata"]["availability_state_inferred"]
+        )
+
+    def test_travel_closed_reconstruction_does_not_leak_future_end(self):
+        start = self._travel_event(
+            "reconstructed-ferry-start",
+            "2026-09-13T03:25:00-05:00",
+            "2026-09-13T03:25:00-05:00",
+        )
+        end = self._travel_event(
+            "reconstructed-ferry-end",
+            "2026-09-13T14:40:00-05:00",
+            "2026-09-13T14:40:00-05:00",
+            source_tier="tier2",
+            summary="explicit source-backed ferry exit",
+        )
+        regime = self.runtime.record_travel_regime(
+            relation_id=self.relation_id,
+            start_event_id=start["event_id"],
+            travel_kind="FERRY",
+            start_kind="EXPLICIT_FERRY_START",
+            end_event_id=end["event_id"],
+            end_kind="EXPLICIT_FERRY_END",
+        )
+        during_travel = self.runtime.assess_travel_regime(
+            relation_id=self.relation_id,
+            subject_person_id="person-b",
+            interval_start="2026-09-13T10:00:00-05:00",
+            interval_end="2026-09-13T10:30:00-05:00",
+            knowledge_cutoff="2026-09-13T10:30:00-05:00",
+        )
+        after_end_known = self.runtime.assess_travel_regime(
+            relation_id=self.relation_id,
+            subject_person_id="person-b",
+            interval_start="2026-09-13T15:00:00-05:00",
+            interval_end="2026-09-13T15:30:00-05:00",
+            knowledge_cutoff="2026-09-13T15:30:00-05:00",
+        )
+
+        self.assertEqual(regime["derived_source_tier"], "tier2")
+        self.assertEqual(
+            during_travel["status"],
+            "TRAVEL_REGIME_CONTEXT",
+        )
+        self.assertTrue(during_travel["regime_context_known"])
+        self.assertTrue(
+            during_travel["metadata"][
+                "start_and_end_knowledge_gated_independently"
+            ]
+        )
+        self.assertTrue(
+            during_travel["metadata"][
+                "future_end_does_not_leak_into_earlier_view"
+            ]
+        )
+        self.assertEqual(
+            after_end_known["status"],
+            "UNKNOWN_TRAVEL_CONTEXT",
+        )
+        self.assertFalse(after_end_known["regime_context_known"])
+
+    def test_travel_open_to_closed_version_is_idempotent(self):
+        start = self._travel_event(
+            "versioned-drive-start",
+            "2026-09-12T11:05:00-05:00",
+            source_tier="tier1",
+        )
+        end = self._travel_event(
+            "versioned-drive-end",
+            "2026-09-12T18:35:00-05:00",
+            source_tier="tier2",
+        )
+        opened = self.runtime.record_travel_regime(
+            relation_id=self.relation_id,
+            start_event_id=start["event_id"],
+            travel_kind="DRIVE",
+            start_kind="EXPLICIT_DRIVE_START",
+        )
+        closed = self.runtime.record_travel_regime(
+            relation_id=self.relation_id,
+            start_event_id=start["event_id"],
+            travel_kind="DRIVE",
+            start_kind="EXPLICIT_DRIVE_START",
+            end_event_id=end["event_id"],
+            end_kind="EXPLICIT_DRIVE_END",
+        )
+        repeat = self.runtime.record_travel_regime(
+            relation_id=self.relation_id,
+            start_event_id=start["event_id"],
+            travel_kind="DRIVE",
+            start_kind="EXPLICIT_DRIVE_START",
+            end_event_id=end["event_id"],
+            end_kind="EXPLICIT_DRIVE_END",
+        )
+        result = self.runtime.assess_travel_regime(
+            relation_id=self.relation_id,
+            subject_person_id="person-b",
+            interval_start="2026-09-12T12:00:00-05:00",
+            interval_end="2026-09-12T12:30:00-05:00",
+            knowledge_cutoff="2026-09-12T19:00:00-05:00",
+        )
+
+        self.assertEqual(opened["status"], "OPEN")
+        self.assertEqual(closed["status"], "CLOSED")
+        self.assertEqual(closed["derived_source_tier"], "tier2")
+        self.assertEqual(repeat["regime_id"], closed["regime_id"])
+        self.assertTrue(repeat["deduplicated"])
+        self.assertIn(closed["regime_id"], result["regime_ids"])
+        self.assertNotIn(opened["regime_id"], result["regime_ids"])
+
+    def test_travel_contradictory_end_evidence_stays_unknown(self):
+        start = self._travel_event(
+            "contradictory-ferry-start",
+            "2026-09-13T03:25:00-05:00",
+        )
+        for tag, at in (
+            ("ferry-end-a", "2026-09-13T14:30:00-05:00"),
+            ("ferry-end-b", "2026-09-13T14:45:00-05:00"),
+        ):
+            end = self._travel_event(tag, at)
+            self.runtime.record_travel_regime(
+                relation_id=self.relation_id,
+                start_event_id=start["event_id"],
+                travel_kind="FERRY",
+                start_kind="EXPLICIT_FERRY_START",
+                end_event_id=end["event_id"],
+                end_kind="EXPLICIT_FERRY_END",
+            )
+
+        result = self.runtime.assess_travel_regime(
+            relation_id=self.relation_id,
+            subject_person_id="person-b",
+            interval_start="2026-09-13T10:00:00-05:00",
+            interval_end="2026-09-13T10:30:00-05:00",
+            knowledge_cutoff="2026-09-13T15:00:00-05:00",
+        )
+        self.assertEqual(result["status"], "UNKNOWN_TRAVEL_CONTEXT")
+        self.assertFalse(result["regime_context_known"])
+        self.assertEqual(
+            result["reason"],
+            "contradictory_explicit_travel_regime_evidence",
+        )
+        self.assertEqual(len(result["regime_ids"]), 2)
+        self.assertFalse(
+            result["negative_nonresponse_from_timing_eligible"]
+        )
+        self.assertFalse(result["availability_censoring_performed"])
+
+
 
 if __name__ == "__main__":
     unittest.main()

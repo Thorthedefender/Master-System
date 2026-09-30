@@ -313,10 +313,11 @@
       "health_verified_pending_contradiction_owner": "transaction 61",
       "receipt_coherence_in_scope": false,
       "receipt_coherence_owner": "transaction 62",
-      "atomic_commit_abort_in_scope": false,
-      "atomic_commit_abort_owner": "transaction 59",
+      "atomic_commit_abort_in_scope": true,
+      "atomic_commit_abort_owner": "RuntimePersistenceManager",
       "post_commit_readback_in_scope": false,
-      "post_commit_readback_owner": "transaction 60"
+      "post_commit_readback_owner": "transaction 60",
+      "atomic_commit_abort_transaction": 59
     },
     "prior_formal_eod": {
       "schema": "MSC-RELATIONAL-PRIOR-FORMAL-EOD-1.0",
@@ -723,6 +724,65 @@
       "atomic_commit_abort_in_scope": false,
       "atomic_commit_abort_owner": "transaction 59",
       "post_commit_readback_in_scope": false
+    },
+    "persistence_transaction": {
+      "schema": "MSC-RELATIONAL-PERSISTENCE-TRANSACTION-1.0",
+      "owner": "RuntimePersistenceManager",
+      "source_architecture": "RC7 runtime architecture",
+      "source_step": "COMMIT",
+      "trigger": "successful persistence validation",
+      "trigger_phase": "persistence",
+      "trigger_ordinal": 3,
+      "reads": [
+        "durable validated persistence PREPARE",
+        "durable PASS persistence validation",
+        "exact prepared component hashes",
+        "current-day Event Register",
+        "current runtime run/head"
+      ],
+      "writes": [
+        "relational_persistence_transactions",
+        "relational_committed_component_state",
+        "relational_current_day_event_registers.processed_horizon_sequence",
+        "relational_runtime_heads.latest_event_sequence/status",
+        "persistence PREPARE commit state",
+        "persistence validation commit metadata"
+      ],
+      "decisions": [
+        "COMMIT",
+        "ABORT"
+      ],
+      "sole_runtime_commit_authority": true,
+      "exact_prepared_component_set_required": true,
+      "prepared_component_count": 8,
+      "component_hash_reverification_required": true,
+      "prepare_hash_reverification_required": true,
+      "validation_hash_reverification_required": true,
+      "sqlite_savepoint_atomicity": true,
+      "partial_component_commit_allowed": false,
+      "abort_rolls_back_component_state": true,
+      "abort_prevents_post_commit_sequence": true,
+      "abort_prevents_writeback_receipt": true,
+      "raw_evidence_mutated": false,
+      "event_register_cursor_committed_atomically": true,
+      "runtime_source_horizon_committed_atomically": true,
+      "success_prepare_status": "COMMITTED_PENDING_READBACK",
+      "success_transaction_status": "COMMITTED",
+      "success_runtime_head_status": "PERSISTENCE_COMMITTED_PENDING_READBACK",
+      "failure_prepare_status": "ABORTED",
+      "failure_transaction_status": "ABORTED",
+      "failure_runtime_head_status": "PERSISTENCE_ABORTED",
+      "error_code": "MSC-RC-PERSISTENCE-COMMIT-001",
+      "post_commit_readback_in_scope": false,
+      "post_commit_readback_owner": "transaction 60",
+      "health_reconciliation_in_scope": false,
+      "health_reconciliation_owner": "transaction 61",
+      "receipt_coherence_in_scope": false,
+      "receipt_coherence_owner": "transaction 62",
+      "full_persistence_journal_in_scope": false,
+      "full_persistence_journal_owner": "transaction 63",
+      "idempotent_retry_in_scope": false,
+      "idempotent_retry_owner": "transaction 64"
     }
   },
   "measurement_architecture": {

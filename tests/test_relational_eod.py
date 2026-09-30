@@ -644,6 +644,64 @@ class RelationalEODTests(unittest.TestCase):
             [branch["branch_id"]],
         )
 
+    def test_next_day_checkpoint_detects_branch_store_tamper(self):
+        source = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="learning_thor_interaction",
+            source_ref="tamper-pending-dm",
+            source_revision_id="branch-tamper-v1",
+            evidence_unit_id="tamper-branch-source",
+            event_time="2026-09-15T18:30:00-05:00",
+            available_to_engine_at="2026-09-15T18:30:00-05:00",
+            source_tier="tier1",
+            modality="message",
+            channel="DM",
+            actor_person_id="person-a",
+            target_person_id="person-b",
+            summary="pending branch for checkpoint integrity test",
+        )
+        branch = self.runtime.register_pending_branch(
+            relation_id=self.relation_id,
+            source_event_id=source["event_id"],
+            branch_kind="MESSAGE_RETURN",
+            pending_basis="UNSEEN_PENDING",
+            resolution_condition={"direct_reply_event": True},
+        )
+        self.run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        record = self.close()
+        checkpoint = record["next_day_boot_checkpoint"]
+        verified = self.eod.verify_next_day_boot_checkpoint(
+            relation_id=self.relation_id,
+            local_date="2026-09-16",
+        )
+        self.assertTrue(verified["ok"])
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_pending_branches
+                SET branch_fingerprint='tampered'
+                WHERE branch_id=?
+                """,
+                (branch["branch_id"],),
+            )
+        tampered = self.eod.verify_next_day_boot_checkpoint(
+            relation_id=self.relation_id,
+            local_date="2026-09-16",
+        )
+        self.assertFalse(tampered["ok"])
+        self.assertIn(
+            "cross_day_branch_fingerprint_mismatch",
+            tampered["errors"],
+        )
+        self.assertEqual(
+            checkpoint["open_cross_day_branches"][0]["branch_id"],
+            branch["branch_id"],
+        )
+
     def test_next_day_checkpoint_is_consumed_before_analytics(self):
         record = self.close(
             unresolved_items=[

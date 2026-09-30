@@ -10714,7 +10714,7 @@ class RelationalRuntimeController:
                 "transactional_prepare_is_unvalidated": False,
                 "transactional_prepare_commit_decision_is_undecided": False,
                 "transactional_prepare_does_not_apply_commit": True,
-                "transactional_prepare_readback_not_yet_performed": True,
+                "transactional_prepare_readback_not_yet_performed": False,
                 "transactional_prepare_commit_invariant_validation_owned_by_later_transaction": False,
                 "persistence_validation_schema": PERSISTENCE_VALIDATION_SCHEMA,
                 "persistence_validation_checks_dates": True,

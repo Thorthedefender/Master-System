@@ -7969,6 +7969,299 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertIn(closed["boundary_id"], result["boundary_ids"])
 
 
+    def _sleep_pending_event(
+        self,
+        tag,
+        event_time,
+        *,
+        source_tier="tier1",
+    ):
+        return self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="learning_thor_interaction",
+            source_ref=f"sleep-pending-{tag}",
+            source_revision_id="sleep-window-v1",
+            evidence_unit_id=tag,
+            event_time=event_time,
+            available_to_engine_at=event_time,
+            source_tier=source_tier,
+            modality="message",
+            channel="DM",
+            actor_person_id="person-a",
+            target_person_id="person-b",
+            summary="pending outbound branch fixture",
+        )
+
+    def test_sleep_window_explicit_bedtime_censors_pending_branch(self):
+        pending = self._sleep_pending_event(
+            "before-bedtime",
+            "2026-09-15T16:40:00-05:00",
+        )
+        bedtime = self._availability_event(
+            "explicit-sleep-start",
+            "2026-09-15T16:45:00-05:00",
+            "2026-09-15T16:46:00-05:00",
+            summary="I'm home, sleepy time / Bai",
+        )
+        with self.store.connect() as con:
+            pending_before = dict(
+                con.execute(
+                    "SELECT * FROM evidence_events WHERE event_id=?",
+                    (pending["event_id"],),
+                ).fetchone()
+            )
+            bedtime_before = dict(
+                con.execute(
+                    "SELECT * FROM evidence_events WHERE event_id=?",
+                    (bedtime["event_id"],),
+                ).fetchone()
+            )
+        boundary = self.runtime.record_availability_boundary(
+            relation_id=self.relation_id,
+            evidence_event_id=bedtime["event_id"],
+            availability_state="CLOSED",
+            subject_person_id="person-b",
+            boundary_kind="EXPLICIT_BEDTIME_AVAILABILITY_CLOSURE",
+            source_use="CENSOR_LATER_LATENCY_INTERPRETATION",
+        )
+        window = self.runtime.record_sleep_window(
+            relation_id=self.relation_id,
+            start_boundary_id=boundary["boundary_id"],
+            subject_person_id="person-b",
+        )
+        result = self.runtime.assess_sleep_window_for_pending_branch(
+            relation_id=self.relation_id,
+            subject_person_id="person-b",
+            pending_event_id=pending["event_id"],
+            observation_end="2026-09-15T19:00:00-05:00",
+            knowledge_cutoff="2026-09-15T19:00:00-05:00",
+        )
+        repeat = self.runtime.assess_sleep_window_for_pending_branch(
+            relation_id=self.relation_id,
+            subject_person_id="person-b",
+            pending_event_id=pending["event_id"],
+            observation_end="2026-09-15T19:00:00-05:00",
+            knowledge_cutoff="2026-09-15T19:00:00-05:00",
+        )
+
+        self.assertEqual(window["status"], "OPEN")
+        self.assertEqual(
+            result["status"],
+            "CENSORED_BY_EXPLICIT_SLEEP_WINDOW",
+        )
+        self.assertTrue(result["sleep_context_known"])
+        self.assertFalse(result["gross_elapsed_latency_eligible"])
+        self.assertFalse(result["negative_nonresponse_eligible"])
+        self.assertFalse(result["branch_resolution_performed"])
+        self.assertIn(
+            window["sleep_window_id"],
+            result["sleep_window_ids"],
+        )
+        self.assertTrue(
+            result["metadata"]["sleep_overlap_explains_silence"]
+        )
+        self.assertFalse(
+            result["metadata"]["cross_day_branch_persistence_performed"]
+        )
+        self.assertEqual(
+            repeat["assessment_id"],
+            result["assessment_id"],
+        )
+        self.assertTrue(repeat["deduplicated"])
+        with self.store.connect() as con:
+            pending_after = dict(
+                con.execute(
+                    "SELECT * FROM evidence_events WHERE event_id=?",
+                    (pending["event_id"],),
+                ).fetchone()
+            )
+            bedtime_after = dict(
+                con.execute(
+                    "SELECT * FROM evidence_events WHERE event_id=?",
+                    (bedtime["event_id"],),
+                ).fetchone()
+            )
+        self.assertEqual(pending_before, pending_after)
+        self.assertEqual(bedtime_before, bedtime_after)
+
+    def test_sleep_window_respects_start_knowledge_horizon(self):
+        pending = self._sleep_pending_event(
+            "late-known-bedtime-pending",
+            "2026-09-15T16:40:00-05:00",
+        )
+        bedtime = self._availability_event(
+            "late-known-sleep-start",
+            "2026-09-15T16:45:00-05:00",
+            "2026-09-15T16:46:00-05:00",
+        )
+        boundary = self.runtime.record_availability_boundary(
+            relation_id=self.relation_id,
+            evidence_event_id=bedtime["event_id"],
+            availability_state="CLOSED",
+            subject_person_id="person-b",
+            boundary_kind="EXPLICIT_SLEEP_START",
+        )
+        self.runtime.record_sleep_window(
+            relation_id=self.relation_id,
+            start_boundary_id=boundary["boundary_id"],
+        )
+        before_known = self.runtime.assess_sleep_window_for_pending_branch(
+            relation_id=self.relation_id,
+            subject_person_id="person-b",
+            pending_event_id=pending["event_id"],
+            observation_end="2026-09-15T17:00:00-05:00",
+            knowledge_cutoff="2026-09-15T16:45:30-05:00",
+        )
+        after_known = self.runtime.assess_sleep_window_for_pending_branch(
+            relation_id=self.relation_id,
+            subject_person_id="person-b",
+            pending_event_id=pending["event_id"],
+            observation_end="2026-09-15T17:00:00-05:00",
+            knowledge_cutoff="2026-09-15T16:46:00-05:00",
+        )
+
+        self.assertEqual(before_known["status"], "UNKNOWN_SLEEP_CONTEXT")
+        self.assertFalse(before_known["sleep_context_known"])
+        self.assertEqual(before_known["sleep_window_ids"], [])
+        self.assertEqual(
+            after_known["status"],
+            "CENSORED_BY_EXPLICIT_SLEEP_WINDOW",
+        )
+        self.assertTrue(after_known["sleep_context_known"])
+
+    def test_sleep_window_does_not_promote_generic_availability_or_silence(self):
+        pending = self._sleep_pending_event(
+            "generic-closed-pending",
+            "2026-09-14T19:07:00-05:00",
+        )
+        generic_closed = self._availability_event(
+            "generic-offline",
+            "2026-09-14T19:30:00-05:00",
+            "2026-09-14T19:30:00-05:00",
+            summary="offline availability context only",
+        )
+        boundary = self.runtime.record_availability_boundary(
+            relation_id=self.relation_id,
+            evidence_event_id=generic_closed["event_id"],
+            availability_state="CLOSED",
+            subject_person_id="person-b",
+            boundary_kind="EXPLICIT_AVAILABILITY_CLOSURE",
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "generic availability closure cannot be reclassified as sleep",
+        ):
+            self.runtime.record_sleep_window(
+                relation_id=self.relation_id,
+                start_boundary_id=boundary["boundary_id"],
+            )
+
+        result = self.runtime.assess_sleep_window_for_pending_branch(
+            relation_id=self.relation_id,
+            subject_person_id="person-b",
+            pending_event_id=pending["event_id"],
+            observation_end="2026-09-15T02:32:00-05:00",
+            knowledge_cutoff="2026-09-15T02:32:00-05:00",
+        )
+        self.assertEqual(result["status"], "UNKNOWN_SLEEP_CONTEXT")
+        self.assertFalse(result["sleep_context_known"])
+        self.assertFalse(result["negative_nonresponse_eligible"])
+        self.assertFalse(
+            result["metadata"]["silence_alone_inferred_sleep"]
+        )
+        self.assertFalse(
+            result["metadata"]["offline_status_alone_inferred_sleep"]
+        )
+
+    def test_sleep_window_awake_by_event_is_upper_bound_not_branch_resolution(self):
+        pending = self._sleep_pending_event(
+            "cross-window-pending",
+            "2026-09-15T16:40:00-05:00",
+            source_tier="tier1",
+        )
+        bedtime = self._availability_event(
+            "bedtime-start-versioned",
+            "2026-09-15T16:45:00-05:00",
+            "2026-09-15T16:46:00-05:00",
+            source_tier="tier1",
+        )
+        boundary = self.runtime.record_availability_boundary(
+            relation_id=self.relation_id,
+            evidence_event_id=bedtime["event_id"],
+            availability_state="CLOSED",
+            subject_person_id="person-b",
+            boundary_kind="EXPLICIT_BEDTIME_AVAILABILITY_CLOSURE",
+        )
+        open_window = self.runtime.record_sleep_window(
+            relation_id=self.relation_id,
+            start_boundary_id=boundary["boundary_id"],
+        )
+        awake_by = self._availability_event(
+            "awake-by-return",
+            "2026-09-16T02:32:00-05:00",
+            "2026-09-16T02:32:00-05:00",
+            actor_person_id="person-b",
+            source_tier="tier2",
+            summary="subject-originated return confirms awake by this event",
+        )
+        closed_window = self.runtime.record_sleep_window(
+            relation_id=self.relation_id,
+            start_boundary_id=boundary["boundary_id"],
+            end_event_id=awake_by["event_id"],
+            sleep_end_kind="EXPLICIT_AWAKE_BY_EVENT",
+        )
+        closed_repeat = self.runtime.record_sleep_window(
+            relation_id=self.relation_id,
+            start_boundary_id=boundary["boundary_id"],
+            end_event_id=awake_by["event_id"],
+            sleep_end_kind="EXPLICIT_AWAKE_BY_EVENT",
+        )
+        result = self.runtime.assess_sleep_window_for_pending_branch(
+            relation_id=self.relation_id,
+            subject_person_id="person-b",
+            pending_event_id=pending["event_id"],
+            observation_end="2026-09-16T03:00:00-05:00",
+            knowledge_cutoff="2026-09-16T03:00:00-05:00",
+        )
+
+        self.assertEqual(open_window["status"], "OPEN")
+        self.assertEqual(closed_window["status"], "CLOSED")
+        self.assertTrue(
+            closed_window["metadata"]["awake_by_event_is_upper_bound_only"]
+        )
+        self.assertFalse(
+            closed_window["metadata"]["end_time_is_exact_wake_time"]
+        )
+        self.assertEqual(
+            closed_window["derived_source_tier"],
+            "tier2",
+        )
+        self.assertEqual(
+            closed_repeat["sleep_window_id"],
+            closed_window["sleep_window_id"],
+        )
+        self.assertTrue(closed_repeat["deduplicated"])
+        self.assertEqual(
+            result["status"],
+            "CENSORED_BY_EXPLICIT_SLEEP_WINDOW",
+        )
+        self.assertIn(
+            closed_window["sleep_window_id"],
+            result["sleep_window_ids"],
+        )
+        self.assertNotIn(
+            open_window["sleep_window_id"],
+            result["sleep_window_ids"],
+        )
+        self.assertFalse(result["branch_resolution_performed"])
+        self.assertFalse(
+            result["metadata"]["branch_state_mutated"]
+        )
+        self.assertFalse(
+            result["metadata"]["negative_nonresponse_inferred"]
+        )
+
+
 
 if __name__ == "__main__":
     unittest.main()

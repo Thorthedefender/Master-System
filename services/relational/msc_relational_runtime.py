@@ -6769,6 +6769,7 @@ class RelationalRuntimeController:
             "source_horizon": source_horizon_stamp,
             "boot_manifest": boot_manifest,
             "execution_plan": execution_plan,
+            "analytics_boot_gate": analytics_boot_gate,
             "feature_registry": feature_registry,
             "feature_dispatch": feature_dispatch,
             "no_data_status_emission": no_data_report,

@@ -3761,7 +3761,8 @@ class RelationalRuntimeController:
                     or 0
                 )
                 != len(enabled_keys)
-                or persisted_feature_keys != sorted(enabled_keys)
+                or set(persisted_feature_keys) != set(enabled_keys)
+                or len(persisted_feature_keys) != len(enabled_keys)
             ):
                 errors.append("MSC-RC-FEATURE-DISPATCH-001")
             else:

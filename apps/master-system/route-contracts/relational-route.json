@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.9.0",
+  "schema_version": "1.10.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -60,6 +60,49 @@
       "analytic_state_mutation": false,
       "invalid_manifest_behavior": "fail closed before runtime-state mutation",
       "error_code": "MSC-RC-BOOT-MANIFEST-001"
+    },
+    "execution_plan": {
+      "schema": "MSC-RELATIONAL-EXECUTION-PLAN-1.0",
+      "owner": "BootLoader",
+      "source_schema": "LT-GE-EXECUTION-PLAN-1.0",
+      "source_file": "services/relational/msc_relational_execution_plan.json",
+      "source_reference": "Config/GE_Execution_Plan.json",
+      "recovered_source_bytes": 1723,
+      "recovered_source_sha256": "1409a079c2e04ff0dac2f1c0b5780f91ee69958503390b9a67ea8a56168eed56",
+      "resolution_phase": "second cold-start operation after boot manifest",
+      "mode": "RUNTIME_TEMPLATE",
+      "template_date": "2026-09-15",
+      "template_date_is_runtime_date": false,
+      "hard_gate": {
+        "name": "PRE_ANALYTIC_BOOT_COMMIT",
+        "analytics_blocked_until_pass": true,
+        "failure_behavior": "STOP_BEFORE_ANALYTICS_AND_REPORT_FAIL",
+        "required_step_count": 14
+      },
+      "analytic_stage_count": 16,
+      "post_commit_stage_count": 11,
+      "native_aliases": {
+        "BUILD_THOR_RUNTIME": "BUILD_ACTOR_RUNTIME",
+        "BUILD_ELLIE_OBSERVABLE_CONTEXT": "BUILD_COUNTERPART_OBSERVABLE_CONTEXT"
+      },
+      "native_pre_analytic_extensions": [
+        "LOAD_BOOT_MANIFEST",
+        "LOAD_EXECUTION_PLAN",
+        "RUN_ARTIFACT_RESOLVER_ANTI_STALENESS_CHECK",
+        "SELF_HEAL_STALE_RUNTIME_HEAD"
+      ],
+      "source_hash_locked": true,
+      "native_runtime_compatibility_validated": true,
+      "persisted_in_run_metadata": true,
+      "included_in_boot_receipt": true,
+      "included_in_writeback_receipt": true,
+      "plan_is_execution_authority": false,
+      "analytics_gate_enforced_by_loader": false,
+      "ordered_analytic_execution_performed_by_loader": false,
+      "feature_registry_loaded_in_scope": false,
+      "enabled_feature_dispatch_in_scope": false,
+      "invalid_plan_behavior": "fail closed before runtime-state mutation",
+      "error_code": "MSC-RC-EXECUTION-PLAN-001"
     },
     "prior_formal_eod": {
       "schema": "MSC-RELATIONAL-PRIOR-FORMAL-EOD-1.0",
@@ -465,7 +508,11 @@
     "cold start loads and validates the file-backed boot manifest before local-day resolution or any other pre-analytic stage",
     "the boot manifest preserves the recovered LT-GE-BOOT-MANIFEST-1.4 service, dependency-role, timezone, preflight-gate, and declared-sequence contract and is hash-stamped into runtime metadata and receipts",
     "boot-manifest loading treats execution plan and feature registry as references only; loading or executing those artifacts remains outside transaction 49",
-    "invalid or missing boot manifest fails closed before runtime state, daily state, or runtime-head mutation"
+    "invalid or missing boot manifest fails closed before runtime state, daily state, or runtime-head mutation",
+    "cold start loads the hash-locked LT-GE-EXECUTION-PLAN-1.0 immediately after the boot manifest and before local-day or runtime-state mutation",
+    "execution-plan loading preserves the recovered 14-step hard gate, 16-step analytic sequence, and 11-step post-commit sequence while validating compatibility with MSC-native stage aliases/extensions",
+    "the recovered execution-plan date is template provenance, not a runtime-date pin",
+    "transaction 50 loads and validates the plan but does not yet make it the analytics-gate or ordered-execution authority and does not load or dispatch the feature registry"
   ],
   "public_facing": false,
   "learning_thor_migration": {

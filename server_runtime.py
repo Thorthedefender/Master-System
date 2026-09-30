@@ -8856,6 +8856,38 @@ class H(cognitive.H):
                 )
                 return self.json(201, item)
 
+            if route == "/api/relational/temporal/travel-regimes":
+                item = RELATIONAL_RUNTIME.record_travel_regime(
+                    relation_id=body.get("relation_id"),
+                    start_event_id=body.get("start_event_id"),
+                    travel_kind=body.get("travel_kind"),
+                    start_kind=body.get("start_kind"),
+                    subject_person_id=body.get("subject_person_id"),
+                    end_event_id=body.get("end_event_id"),
+                    end_kind=body.get("end_kind"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {"ok": True, "regime": item},
+                )
+
+            if route == "/api/relational/temporal/travel-regime-assessments":
+                item = RELATIONAL_RUNTIME.assess_travel_regime(
+                    relation_id=body.get("relation_id"),
+                    subject_person_id=body.get("subject_person_id"),
+                    interval_start=body.get("interval_start"),
+                    interval_end=body.get("interval_end"),
+                    knowledge_cutoff=body.get("knowledge_cutoff"),
+                    channel=body.get("channel"),
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {"ok": True, "assessment": item},
+                )
+
             if route == "/api/relational/temporal/work-training-regimes":
                 item = RELATIONAL_RUNTIME.record_work_training_regime(
                     relation_id=body.get("relation_id"),
@@ -10719,6 +10751,97 @@ class H(cognitive.H):
                 return self.json(200, RELATIONAL_STORE.state(relation_id, limit=limit))
             except KeyError:
                 return self.json(404, {"ok": False, "error": "relational_entity_not_found"})
+        if parsed.path == "/api/relational/temporal/travel-regimes":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            subject_person_id = str(
+                (query.get("subject_person_id") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["500"])[0])
+                regimes = RELATIONAL_RUNTIME.list_travel_regimes(
+                    relation_id,
+                    subject_person_id=subject_person_id,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-RELATIONAL-TRAVEL-REGIME-1.0",
+                        "relation_id": relation_id,
+                        "regimes": regimes,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_relational_travel_regime_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/temporal/travel-regime-assessments":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            subject_person_id = str(
+                (query.get("subject_person_id") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["500"])[0])
+                assessments = (
+                    RELATIONAL_RUNTIME.list_travel_regime_assessments(
+                        relation_id,
+                        subject_person_id=subject_person_id,
+                        limit=limit,
+                    )
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-RELATIONAL-TRAVEL-REGIME-1.0",
+                        "relation_id": relation_id,
+                        "assessments": assessments,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error":
+                            "invalid_relational_travel_regime_assessment_query",
+                        "detail": str(exc),
+                    },
+                )
+
         if parsed.path == "/api/relational/temporal/work-training-regimes":
             query = urllib.parse.parse_qs(parsed.query)
             relation_id = str(

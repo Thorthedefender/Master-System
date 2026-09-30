@@ -8262,6 +8262,59 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         )
 
 
+    def test_sleep_window_contradictory_end_evidence_stays_unknown(self):
+        pending = self._sleep_pending_event(
+            "contradictory-sleep-end-pending",
+            "2026-09-15T16:40:00-05:00",
+        )
+        bedtime = self._availability_event(
+            "contradictory-sleep-start",
+            "2026-09-15T16:45:00-05:00",
+            "2026-09-15T16:46:00-05:00",
+        )
+        boundary = self.runtime.record_availability_boundary(
+            relation_id=self.relation_id,
+            evidence_event_id=bedtime["event_id"],
+            availability_state="CLOSED",
+            subject_person_id="person-b",
+            boundary_kind="EXPLICIT_SLEEP_START",
+        )
+        for tag, at in (
+            ("awake-candidate-a", "2026-09-16T02:30:00-05:00"),
+            ("awake-candidate-b", "2026-09-16T02:45:00-05:00"),
+        ):
+            awake = self._availability_event(
+                tag,
+                at,
+                at,
+                actor_person_id="person-b",
+                summary="conflicting awake-by candidate",
+            )
+            self.runtime.record_sleep_window(
+                relation_id=self.relation_id,
+                start_boundary_id=boundary["boundary_id"],
+                end_event_id=awake["event_id"],
+                sleep_end_kind="EXPLICIT_AWAKE_BY_EVENT",
+            )
+
+        result = self.runtime.assess_sleep_window_for_pending_branch(
+            relation_id=self.relation_id,
+            subject_person_id="person-b",
+            pending_event_id=pending["event_id"],
+            observation_end="2026-09-16T03:00:00-05:00",
+            knowledge_cutoff="2026-09-16T03:00:00-05:00",
+        )
+        self.assertEqual(result["status"], "UNKNOWN_SLEEP_CONTEXT")
+        self.assertFalse(result["sleep_context_known"])
+        self.assertEqual(
+            result["reason"],
+            "contradictory_explicit_sleep_window_evidence",
+        )
+        self.assertEqual(len(result["sleep_window_ids"]), 2)
+        self.assertFalse(result["negative_nonresponse_eligible"])
+        self.assertFalse(result["branch_resolution_performed"])
+
+
 
 if __name__ == "__main__":
     unittest.main()

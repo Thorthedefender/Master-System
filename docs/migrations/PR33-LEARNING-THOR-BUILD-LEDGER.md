@@ -530,8 +530,17 @@ Transactions **41–68**. Exact source evidence, MSC destination, foundation hin
   - scope boundary: idempotent retry remains transaction 64 and crash recovery remains transaction 65; journal metadata explicitly keeps retry semantics inactive.
   - implementation/test/contract chain: `c59b75d`, `d1a8e7a`, `56c0408`, `b114ce8` (all `[skip ci]`).
   - verification: Relational route contract JSON parsed successfully at v1.21.0; branch implementation/test/contract surfaces were re-read for append-only journal semantics, hash-chain continuity, partial failure, tamper detection, and transaction-64 deferral; all four implementation commits have zero associated PR workflow runs. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
-- [ ] **64 — LT-AUDIT-MIG-042 — Idempotent retry**
-  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [x] **64 — LT-AUDIT-MIG-042 — Idempotent retry**
+  - foundation reconciled: transaction 59 supplied the durable global COMMIT/ABORT decision, transaction 63 supplied the append-only persistence journal, and recovered RC7 architecture requires transaction idempotency keys with idempotent retries. Transaction 64 installs Recovery-owned decision replay.
+  - **2026-09-30 result:** added `MSC-RELATIONAL-PERSISTENCE-RETRY-1.0` plus durable `relational_persistence_idempotency` and `relational_persistence_retries` state. Every atomic persistence decision now registers a stable key bound to relation/run/PREPARE identity, PREPARE SHA-256, transaction id/hash, and COMMIT/ABORT decision.
+  - retry semantics: Recovery reads the caller key, durable decision registry, original persistence transaction, and original journal. It replays the already-durable decision rather than invoking RuntimePersistenceManager COMMIT again.
+  - no-double-apply boundary: retry produces zero new persistence transactions, zero component mutation, zero journal records, and zero replayed participant notifications. Repeating the same retry returns the same persisted retry result.
+  - outcomes: complete committed runs return `IDEMPOTENT_COMMIT_REPLAY_COMPLETE`; committed runs with incomplete downstream recovery return `IDEMPOTENT_COMMIT_REPLAY_RECOVERY_PENDING`; durable aborts return `IDEMPOTENT_ABORT_REPLAY`.
+  - invalid-key behavior: unbound/wrong keys fail with `MSC-RC-PERSISTENCE-RETRY-001` before any retry/transaction/component/journal mutation.
+  - regression fixtures: forced post-commit journal failure + two identical retries proving unchanged transaction/component/journal counts and one persisted retry result; forced atomic ABORT replay with zero apply; wrong-key zero-side-effect rejection; successful-run key registration without performing a retry.
+  - scope boundary: transaction 64 does not complete interrupted transaction work. Retry results explicitly retain `crash_recovery_completed=false`; Recovery Coordinator crash completion remains transaction 65.
+  - implementation/test/contract chain: `c54c274`, `800f178`, `e2e5194`, `0d6dfa4` (all `[skip ci]`).
+  - verification: Relational route contract JSON parsed successfully at v1.22.0; branch implementation/test/contract surfaces were re-read for stable identity registration, durable-decision replay, duplicate retry deduplication, no-double-apply semantics, invalid-key rejection, and transaction-65 deferral; all four implementation commits have zero associated PR workflow runs. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 - [ ] **65 — LT-AUDIT-MIG-043 — Crash recovery completion**
   - foundation to reconcile, not auto-close: transaction(s) 02–05
 - [ ] **66 — LT-AUDIT-MIG-044 — Formal EOD freeze**
@@ -1528,13 +1537,13 @@ Sweep 02 expands the migration surface but does **not** move the active migratio
 3. After transaction 296, complete the remaining Sweep-02 reconciliation/capability units **318–400**. Transaction 317 is already satisfied at that point unless later source drift requires a fresh lock.
 4. Only after the expanded source/capability work is complete may acceptance/cutover transactions **297–316** close.
 
-**Active cursor after transaction 63 closeout: transaction 64.**
+**Active cursor after transaction 64 closeout: transaction 65.**
 
 ## Definition of PR #33 complete
 
 PR #33 is complete only when:
 
-1. transactions 00–400 have an explicit completed or evidence-backed disposition; active migration execution resumes from transaction 64 after the sequential completion of transaction 63, with the already-completed transaction 317 retained as an out-of-order source-lock receipt;
+1. transactions 00–400 have an explicit completed or evidence-backed disposition; active migration execution resumes from transaction 65 after the sequential completion of transaction 64, with the already-completed transaction 317 retained as an out-of-order source-lock receipt;
 2. all **340 Sweep-02 source-project capabilities** are mapped to an MSC-native owner and pass their unit parity test or have an explicit non-executable/superseded/experimental disposition;
 3. all 44 pre-existing Audit-1 omissions and all 35 post-Audit source-evolution capabilities have explicit migration receipts;
 4. all 23 prior rows marked partial/misclassified/outdated by Sweep 02 are reconciled against their current source definitions; closed historical receipts are not silently rewritten;
@@ -1552,7 +1561,7 @@ PR #33 is complete only when:
 When a new chat starts:
 
 1. read this ledger and `PR33-LEARNING-THOR-FORENSIC-COVERAGE.md`;
-2. resume the active migration cursor at the next sequential legacy transaction after the last sequentially completed unit; **after transaction 63, that cursor is transaction 64**. Ignore transaction 317's checked state when determining this cursor because 317 was completed early during Sweep-02 integration.
+2. resume the active migration cursor at the next sequential legacy transaction after the last sequentially completed unit; **after transaction 64, that cursor is transaction 65**. Ignore transaction 317's checked state when determining this cursor because 317 was completed early during Sweep-02 integration.
 3. inspect only that transaction's forensic unit/gap/test and the directly relevant MSC files;
 4. reconcile existing foundation and any Sweep-02 overlay attached to that capability before building anything new;
 5. complete **one transaction only**;

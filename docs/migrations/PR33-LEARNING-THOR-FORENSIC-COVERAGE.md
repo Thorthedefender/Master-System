@@ -478,6 +478,25 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - execution validation: four expected files changed before this receipt, including the new Relational-owned manifest; route contract JSON parsed successfully at v1.9.0; no `LOAD_EXECUTION_PLAN` or `LOAD_FEATURE_REGISTRY` runtime stage/loader exists; PR remained mergeable; zero GitHub Actions runs were created across all four commits because each used `[skip ci]`. Executable checkout validation remains deferred in this connector-only environment.
 
 
+
+- [x] **Transaction 50 / LT-AUDIT-MIG-028 / CAP-028 — Execution plan loading**
+  - source contract: recovered `GE_Execution_Plan.json` is `LT-GE-EXECUTION-PLAN-1.0`, a `RUNTIME_TEMPLATE` declaring the `PRE_ANALYTIC_BOOT_COMMIT` hard gate, ordered analytic sequence, and post-commit sequence.
+  - byte/hash provenance: `services/relational/msc_relational_execution_plan.json` is the recovered 1,723-byte source artifact with SHA-256 `1409a079c2e04ff0dac2f1c0b5780f91ee69958503390b9a67ea8a56168eed56`; both size and hash are loader invariants.
+  - native loader schema: `MSC-RELATIONAL-EXECUTION-PLAN-1.0` owned by `BootLoader`, resolved from the boot-manifest reference `Config/GE_Execution_Plan.json`.
+  - load ordering: `LOAD_EXECUTION_PLAN` is pre-analytic ordinal 2, immediately after `LOAD_BOOT_MANIFEST` and before local-date resolution or runtime-state mutation.
+  - hard-gate parity: all fourteen recovered required steps are preserved in order from `RESOLVE_LOCAL_DATE` through `WRITE_BOOT_RECEIPT`; `analytics_blocked_until_pass=true` and `STOP_BEFORE_ANALYTICS_AND_REPORT_FAIL` are preserved as loaded plan semantics.
+  - analytic parity: all sixteen recovered analytic stages are preserved. Source names `BUILD_THOR_RUNTIME` and `BUILD_ELLIE_OBSERVABLE_CONTEXT` are explicitly mapped to native generic aliases `BUILD_ACTOR_RUNTIME` and `BUILD_COUNTERPART_OBSERVABLE_CONTEXT` for compatibility validation only.
+  - post-commit parity: all eleven recovered post-commit stages are preserved exactly through `WRITE_FINAL_RUN_RECEIPT`.
+  - native extensions: manifest loading, execution-plan loading, artifact anti-staleness, and stale formal-head self-heal are recorded as MSC pre-analytic extensions rather than silently rewriting the recovered source plan.
+  - template-date semantics: recovered `date=2026-09-15` is provenance for the runtime template and is explicitly not treated as the current runtime date.
+  - integrity/persistence: plan canonical hash, exact recovered source hash/size, source schema/reference, sequences, aliases, and compatibility result persist in runtime metadata, boot receipt, writeback receipt, and consistency verification.
+  - fail-closed behavior: unavailable plan, source hash/size mismatch, schema/mode/gate/sequence mismatch, manifest-reference mismatch, or native-stage incompatibility emit `MSC-RC-EXECUTION-PLAN-001` before runtime run/head/daily-state mutation.
+  - authority boundary: transaction 50 loads and validates the plan only. It explicitly keeps `plan_is_execution_authority=false`, `analytics_gate_enforced_by_loader=false`, and `ordered_analytic_execution_performed_by_loader=false`; analytics-gate enforcement and ordered execution remain transactions 55–56. Feature-registry loading/dispatch remain transactions 51–52.
+  - representative fixtures: exact recovered source hash/size; ordinal-2 load; 14/16/11 sequence parity; alias/native-extension compatibility; metadata/receipt/readback round-trip; corrupted plan fails before runtime mutation.
+  - implementation/test/contract chain: `160b44c`, `0a5f8ee`, `14fd2bd`, `a8f12f5`, `2475c24`.
+  - execution validation: four expected implementation/test/contract/source-plan files changed before this receipt; route contract JSON parsed successfully at v1.10.0; the execution-plan loader performs no stage execution and no feature-registry load/dispatch; PR remained mergeable; zero GitHub Actions runs were created across all five commits because each used `[skip ci]`. Executable checkout validation remains deferred in this connector-only environment.
+
+
 ## B — Runtime, heads, persistence, EOD lifecycle
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

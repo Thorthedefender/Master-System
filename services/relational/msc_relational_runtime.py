@@ -45,6 +45,7 @@ DEFAULT_EXECUTION_PLAN_PATH = Path(__file__).with_name(
     "msc_relational_execution_plan.json"
 )
 FEATURE_REGISTRY_SCHEMA = "MSC-RELATIONAL-FEATURE-REGISTRY-1.0"
+FEATURE_DISPATCH_SCHEMA = "MSC-RELATIONAL-FEATURE-DISPATCH-1.0"
 FEATURE_REGISTRY_SOURCE_SCHEMA = "LT-GE-FEATURE-REGISTRY-1.0"
 FEATURE_REGISTRY_SOURCE_SHA256 = (
     "45d06d971debf60ed6610f09968566dc3d9cfbb1933b2b002573c6b906087256"
@@ -978,10 +979,182 @@ class RelationalRuntimeController:
             "loaded_after_boot_receipt": True,
             "loaded_before_analytic_sequence": True,
             "registry_loaded": True,
-            "registry_is_dispatch_authority": False,
+            "registry_is_dispatch_authority": True,
+            "dispatch_authority_stage": "DISPATCH_ENABLED_FEATURES",
             "features_dispatched_by_loader": False,
             "missing_data_status_emission_performed_by_loader": False,
         }
+
+    def _dispatch_enabled_features(
+        self,
+        *,
+        run_id: str,
+        feature_registry: dict[str, Any],
+        relation_state: dict[str, Any],
+        heads: dict[str, Any],
+        source_horizon_stamp: dict[str, Any],
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        enabled_keys = list(
+            feature_registry.get("enabled_feature_keys") or []
+        )
+        source_features = feature_registry.get("features") or {}
+        compatibility = (
+            feature_registry.get("native_compatibility") or {}
+        )
+        base = {
+            "schema": FEATURE_DISPATCH_SCHEMA,
+            "owner": "FeatureRuntimeManager",
+            "run_id": run_id,
+            "registry_schema": feature_registry.get("schema"),
+            "registry_source_schema": feature_registry.get(
+                "source_schema"
+            ),
+            "registry_sha256": feature_registry.get("registry_sha256"),
+            "enabled_feature_keys": enabled_keys,
+            "enabled_feature_count": len(enabled_keys),
+            "registry_is_dispatch_authority": True,
+            "static_registry_used_as_dispatch_authority": False,
+            "dispatch_occurs_at_analytic_stage": "DISPATCH_ENABLED_FEATURES",
+            "missing_data_policy_applied_by_dispatch": False,
+            "no_data_status_synthesized_by_dispatch": False,
+            "silent_omission": False,
+        }
+        if (
+            feature_registry.get("status") != "PASS"
+            or feature_registry.get("native_runtime_compatible")
+            is not True
+            or not enabled_keys
+            or set(enabled_keys)
+            != {
+                key
+                for key, spec in source_features.items()
+                if spec.get("enabled") is True
+            }
+        ):
+            return {}, {
+                **base,
+                "status": "BLOCKED",
+                "completed_feature_keys": [],
+                "feature_statuses": {},
+                "error_code": "MSC-RC-FEATURE-DISPATCH-001",
+                "reason": "loaded feature registry is not dispatchable",
+            }
+
+        pending: dict[str, dict[str, Any]] = {}
+        try:
+            for key in enabled_keys:
+                source_spec = source_features.get(key) or {}
+                native_spec = compatibility.get(key) or {}
+                if (
+                    source_spec.get("enabled") is not True
+                    or native_spec.get("enabled") is not True
+                    or not str(native_spec.get("native_owner") or "")
+                    or not str(
+                        native_spec.get("dashboard_section") or ""
+                    )
+                ):
+                    raise RuntimeError(
+                        f"invalid loaded feature definition for {key}"
+                    )
+                status, output = self._feature_status(
+                    key,
+                    relation_state,
+                    heads,
+                )
+                if status not in ALLOWED_STAGE_STATUSES:
+                    raise RuntimeError(
+                        f"feature {key} emitted invalid status {status}"
+                    )
+                output = (
+                    dict(output)
+                    if isinstance(output, dict)
+                    else {"value": output}
+                )
+                output.update(
+                    {
+                        "source_horizon": source_horizon_stamp,
+                        "feature_registry_sha256": feature_registry.get(
+                            "registry_sha256"
+                        ),
+                        "feature_source_role": source_spec.get(
+                            "source_role"
+                        ),
+                        "feature_source_owner": source_spec.get("owner"),
+                        "feature_output_is_independent_evidence": False,
+                    }
+                )
+                pending[key] = {
+                    "status": status,
+                    "output": output,
+                    "owner": native_spec["native_owner"],
+                    "source_owner": source_spec.get("owner"),
+                    "source_role": source_spec.get("source_role"),
+                    "stateful": bool(native_spec.get("stateful")),
+                    "dashboard_section": native_spec[
+                        "dashboard_section"
+                    ],
+                    "guardrail": source_spec.get("guardrail"),
+                    "enabled": True,
+                }
+        except Exception as exc:
+            return {}, {
+                **base,
+                "status": "BLOCKED",
+                "completed_feature_keys": [],
+                "feature_statuses": {},
+                "error_code": "MSC-RC-FEATURE-DISPATCH-001",
+                "reason": str(exc),
+            }
+
+        if set(pending) != set(enabled_keys):
+            return {}, {
+                **base,
+                "status": "BLOCKED",
+                "completed_feature_keys": sorted(pending),
+                "feature_statuses": {
+                    key: value["status"]
+                    for key, value in pending.items()
+                },
+                "error_code": "MSC-RC-FEATURE-DISPATCH-001",
+                "reason": "enabled feature dispatch was incomplete",
+            }
+
+        with self.store.connect() as c:
+            for key, value in pending.items():
+                c.execute(
+                    """
+                    INSERT OR REPLACE INTO relational_feature_results(
+                        run_id,feature_key,owner,status,output_json,
+                        dashboard_section,created_at
+                    ) VALUES(?,?,?,?,?,?,?)
+                    """,
+                    (
+                        run_id,
+                        key,
+                        value["owner"],
+                        value["status"],
+                        _json(value["output"]),
+                        value["dashboard_section"],
+                        utcnow(),
+                    ),
+                )
+
+        dispatch = {
+            **base,
+            "status": "PASS",
+            "completed_feature_keys": list(enabled_keys),
+            "completed_feature_count": len(pending),
+            "feature_statuses": {
+                key: value["status"]
+                for key, value in pending.items()
+            },
+            "persisted_feature_keys": list(enabled_keys),
+            "all_enabled_features_invoked": True,
+            "all_enabled_features_persisted": True,
+            "error_code": None,
+            "reason": None,
+        }
+        return pending, dispatch
 
     def register_runtime_artifact(
         self,
@@ -4599,6 +4772,8 @@ class RelationalRuntimeController:
         )
         generated_growth = None
         selected_growth = None
+        feature_results: dict[str, Any] = {}
+        feature_dispatch: dict[str, Any] | None = None
         analytic_results: list[StageResult] = []
         for ordinal, stage in enumerate(ANALYTIC_STAGES, start=1):
             if stage == "INGEST_NEW_OR_DIRTY_SOURCE":
@@ -4656,8 +4831,28 @@ class RelationalRuntimeController:
                 status = "NO_OP"
                 detail = {"reason": "numeric movement requires explicit calibration decision"}
             elif stage == "DISPATCH_ENABLED_FEATURES":
-                status = "PASS"
-                detail = {"feature_count": len(FEATURE_REGISTRY)}
+                feature_results, feature_dispatch = (
+                    self._dispatch_enabled_features(
+                        run_id=run_id,
+                        feature_registry=feature_registry,
+                        relation_state=relation_state,
+                        heads=heads,
+                        source_horizon_stamp=source_horizon_stamp,
+                    )
+                )
+                status = feature_dispatch["status"]
+                detail = feature_dispatch
+                run_metadata["feature_dispatch"] = feature_dispatch
+                run_metadata["feature_registry"] = feature_registry
+                with self.store.connect() as c:
+                    c.execute(
+                        """
+                        UPDATE relational_runtime_runs
+                        SET metadata_json=?
+                        WHERE run_id=?
+                        """,
+                        (_json(run_metadata), run_id),
+                    )
             elif stage == "RUN_SIRIUS_SUSTAINABILITY":
                 status = "PASS" if growth_state is not None else "PARTIAL"
                 detail = {
@@ -4725,37 +4920,44 @@ class RelationalRuntimeController:
                 status = "PASS"
                 detail = {}
             analytic_results.append(
-                self._record_stage(run_id, "analytic", ordinal, stage, status, detail)
+                self._record_stage(
+                    run_id,
+                    "analytic",
+                    ordinal,
+                    stage,
+                    status,
+                    detail,
+                )
             )
-
-        feature_results = {}
-        with self.store.connect() as c:
-            for key, spec in FEATURE_REGISTRY.items():
-                status, output = self._feature_status(key, relation_state, heads)
-                output = (
-                    dict(output)
-                    if isinstance(output, dict)
-                    else {"value": output}
+            if (
+                stage == "DISPATCH_ENABLED_FEATURES"
+                and status == "BLOCKED"
+            ):
+                with self.store.connect() as c:
+                    c.execute(
+                        """
+                        UPDATE relational_runtime_runs
+                        SET status='FAIL',error_code=?,completed_at=?
+                        WHERE run_id=?
+                        """,
+                        (
+                            "MSC-RC-FEATURE-DISPATCH-001",
+                            utcnow(),
+                            run_id,
+                        ),
+                    )
+                    c.execute(
+                        """
+                        UPDATE relational_runtime_heads
+                        SET status='FEATURE_DISPATCH_BLOCKED',updated_at=?
+                        WHERE relation_id=?
+                        """,
+                        (utcnow(), relation_id),
+                    )
+                raise RuntimeError(
+                    "MSC-RC-FEATURE-DISPATCH-001: enabled feature "
+                    "dispatch blocked"
                 )
-                output["source_horizon"] = source_horizon_stamp
-                c.execute(
-                    """
-                    INSERT OR REPLACE INTO relational_feature_results(
-                        run_id,feature_key,owner,status,output_json,
-                        dashboard_section,created_at
-                    ) VALUES(?,?,?,?,?,?,?)
-                    """,
-                    (
-                        run_id,
-                        key,
-                        spec["owner"],
-                        status,
-                        _json(output),
-                        spec["dashboard_section"],
-                        utcnow(),
-                    ),
-                )
-                feature_results[key] = {"status": status, "output": output, **spec}
 
         dashboard = {}
         with self.store.connect() as c:
@@ -4774,7 +4976,8 @@ class RelationalRuntimeController:
                         "active_gates": relation_state.get("active_gates") or []
                     }
                 elif section in {
-                    spec["dashboard_section"] for spec in FEATURE_REGISTRY.values()
+                    value["dashboard_section"]
+                    for value in feature_results.values()
                 }:
                     attached = [
                         {"feature": key, **value}
@@ -4845,6 +5048,7 @@ class RelationalRuntimeController:
             "boot_manifest": boot_manifest,
             "execution_plan": execution_plan,
             "feature_registry": feature_registry,
+            "feature_dispatch": feature_dispatch,
             "day_rollover": day_rollover,
             "prior_formal_eod_resolution": heads[
                 "prior_formal_eod_resolution"
@@ -4857,7 +5061,10 @@ class RelationalRuntimeController:
             "canonical_heads": heads["canonical_heads"],
             "feature_count": len(feature_results),
             "dashboard_section_count": len(dashboard),
-            "all_features_emitted": set(feature_results) == set(FEATURE_REGISTRY),
+            "all_features_emitted": (
+                set(feature_results)
+                == set(feature_registry["enabled_feature_keys"])
+            ),
             "all_dashboard_sections_audited": set(dashboard) == set(DASHBOARD_SECTIONS),
         }
         final_receipt = self._write_receipt(
@@ -5063,7 +5270,12 @@ class RelationalRuntimeController:
                 "feature_registry_loads_before_analytic_sequence": True,
                 "feature_registry_native_compatibility_validated": True,
                 "feature_registry_policy_preserved": True,
-                "feature_registry_dispatch_authority_owned_by_later_transaction": True,
+                "feature_registry_dispatch_authority_owned_by_later_transaction": False,
+                "loaded_feature_registry_is_dispatch_authority": True,
+                "enabled_feature_dispatch_occurs_at_declared_analytic_stage": True,
+                "enabled_feature_dispatch_persists_exact_enabled_set": True,
+                "enabled_feature_dispatch_static_registry_not_authority": True,
+                "enabled_feature_dispatch_missing_data_policy_owned_by_later_transaction": True,
                 "feature_registry_loader_does_not_dispatch_features": True,
                 "feature_registry_loader_does_not_emit_missing_data_statuses": True,
                 "prior_formal_eod_must_precede_local_day": True,

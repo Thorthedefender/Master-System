@@ -310,6 +310,74 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             ).fetchone()[0]
         self.assertEqual(count, 1)
 
+    def test_daily_state_baseline_does_not_rebind_on_same_day_load(self):
+        first = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-16",
+        )
+        first_state = first["run"]["metadata"]["daily_state"]
+        self.assertIsNone(first_state["prior_formal_eod_close_id"])
+
+        snapshot = self.store.create_snapshot(
+            relation_id=self.relation_id,
+            snapshot_kind="eod",
+            as_of_time="2026-09-15T20:00:00-05:00",
+            coordinates=[],
+        )
+        with self.store.connect() as con:
+            con.execute(
+                """
+                INSERT INTO eod_closes(
+                    close_id,relation_id,close_date,snapshot_id,
+                    prior_close_id,source_horizon,architecture_version,
+                    measurement_architecture,summary,frozen,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    "late-prior-close",
+                    self.relation_id,
+                    "2026-09-15",
+                    snapshot["snapshot_id"],
+                    None,
+                    "2026-09-15T20:00:00-05:00",
+                    "test",
+                    "test",
+                    "Late-arriving frozen prior close.",
+                    1,
+                    "2026-09-16T10:00:00-05:00",
+                ),
+            )
+
+        second = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-16",
+        )
+        resolution = next(
+            item for item in second["stages"]
+            if item["stage"] == "RESOLVE_PREVIOUS_FORMAL_EOD"
+        )["detail"]["resolution"]
+        self.assertEqual(
+            resolution["selected_close_id"],
+            "late-prior-close",
+        )
+
+        second_state = second["run"]["metadata"]["daily_state"]
+        self.assertEqual(
+            second_state["daily_state_id"],
+            first_state["daily_state_id"],
+        )
+        self.assertIsNone(second_state["prior_formal_eod_close_id"])
+        self.assertIsNone(second_state["prior_formal_eod_close_date"])
+        self.assertIsNone(second_state["prior_formal_eod_source_origin"])
+        self.assertFalse(
+            second_state["prior_baseline_rebound_on_load"]
+        )
+        self.assertTrue(
+            second["contracts"][
+                "daily_state_baseline_lineage_frozen_at_creation"
+            ]
+        )
+
     def test_closed_daily_state_is_loaded_without_reopening(self):
         first = self.runtime.cold_start(
             self.relation_id,

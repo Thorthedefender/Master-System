@@ -2368,14 +2368,36 @@ class RelationalRuntimeController:
             ).items():
                 if resolved.get("status") != "RESOLVED":
                     continue
+                resolved_head_id = str(
+                    resolved.get("head_id") or ""
+                )
                 persisted = state_by_key.get(head_key)
-                if (
-                    persisted is None
-                    or str(persisted.get("head_id") or "")
-                    != str(resolved.get("head_id") or "")
-                ):
-                    errors.append("MSC-RC-HEAD-SUPERSESSION-001")
-                    break
+                is_current = (
+                    persisted is not None
+                    and str(persisted.get("head_id") or "")
+                    == resolved_head_id
+                )
+                if not is_current:
+                    with self.store.connect() as c:
+                        historical = c.execute(
+                            """
+                            SELECT 1
+                            FROM relational_head_supersessions
+                            WHERE relation_id=? AND head_key=?
+                              AND superseded_head_id=?
+                            LIMIT 1
+                            """,
+                            (
+                                relation_id,
+                                head_key,
+                                resolved_head_id,
+                            ),
+                        ).fetchone()
+                    if historical is None:
+                        errors.append(
+                            "MSC-RC-HEAD-SUPERSESSION-001"
+                        )
+                        break
             expected_supersession_ids = {
                 str(item.get("supersession_id") or "")
                 for item in (
@@ -2604,7 +2626,7 @@ class RelationalRuntimeController:
             source_horizon_sequence=source_horizon,
             day_status=daily_state["status"],
         )
-        head_supersession_tracking = self._track_head_supersessions(
+        self._track_head_supersessions(
             relation_id,
             run_id,
             heads["canonical_heads"],

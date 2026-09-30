@@ -22,6 +22,8 @@ SCHEMA = "MSC-RELATIONAL-RUNTIME-1.0"
 BOOT_SCHEMA = "MSC-RELATIONAL-BOOT-RECEIPT-1.0"
 BOOT_RUNTIME_STATE_SCHEMA = "MSC-RELATIONAL-BOOT-RUNTIME-STATE-1.0"
 BOOT_READBACK_SCHEMA = "MSC-RELATIONAL-BOOT-READBACK-1.0"
+ANALYTICS_BOOT_GATE_SCHEMA = "MSC-RELATIONAL-ANALYTICS-BOOT-GATE-1.0"
+ANALYTICS_BOOT_GATE_ERROR = "MSC-RC-ANALYTICS-BOOT-GATE-001"
 COLD_START_SOURCE_CONTRACT = (
     "Learning Thor Growth Engine V2 Cold-Start Runtime Contract v1.1"
 )
@@ -228,6 +230,7 @@ ANALYTIC_STAGES = [
 ]
 
 BOOT_EXTENSION_STAGES = [
+    "ENFORCE_ANALYTICS_BOOT_GATE",
     "LOAD_FEATURE_REGISTRY",
 ]
 
@@ -3682,6 +3685,199 @@ class RelationalRuntimeController:
         item = dict(row)
         item["payload"] = _decode(item.pop("payload_json"), {})
         return item
+
+    def _evaluate_analytics_boot_gate(
+        self,
+        *,
+        relation_id: str,
+        run_id: str,
+        boot_receipt_id: str,
+        execution_plan: dict[str, Any],
+        boot_receipt_verification: dict[str, Any],
+    ) -> dict[str, Any]:
+        durable_receipt = self._read_receipt(
+            receipt_id=boot_receipt_id,
+            relation_id=relation_id,
+            run_id=run_id,
+        )
+        with self.store.connect() as c:
+            run = c.execute(
+                """
+                SELECT * FROM relational_runtime_runs
+                WHERE run_id=? AND relation_id=?
+                """,
+                (run_id, relation_id),
+            ).fetchone()
+            head = c.execute(
+                """
+                SELECT * FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (relation_id,),
+            ).fetchone()
+            preflight_rows = c.execute(
+                """
+                SELECT ordinal,stage,status
+                FROM relational_stage_results
+                WHERE run_id=? AND phase='pre_analytic'
+                ORDER BY ordinal
+                """,
+                (run_id,),
+            ).fetchall()
+            analytic_count = int(
+                c.execute(
+                    """
+                    SELECT COUNT(*) FROM relational_stage_results
+                    WHERE run_id=? AND phase='analytic'
+                    """,
+                    (run_id,),
+                ).fetchone()[0]
+            )
+            feature_count = int(
+                c.execute(
+                    """
+                    SELECT COUNT(*) FROM relational_feature_results
+                    WHERE run_id=?
+                    """,
+                    (run_id,),
+                ).fetchone()[0]
+            )
+
+        hard_gate = execution_plan.get("hard_gate") or {}
+        required_steps = list(
+            hard_gate.get("required_steps") or []
+        )
+        source_rows = [
+            row
+            for row in preflight_rows
+            if str(row["stage"]) in set(required_steps)
+        ]
+        source_step_order = [
+            str(row["stage"]) for row in source_rows
+        ]
+        source_step_statuses = {
+            str(row["stage"]): str(row["status"])
+            for row in source_rows
+        }
+        source_steps_nonblocking = all(
+            status not in {"BLOCKED", "FAIL"}
+            for status in source_step_statuses.values()
+        )
+
+        receipt_payload = (
+            durable_receipt.get("payload")
+            if durable_receipt is not None
+            else None
+        )
+        checks = {
+            "execution_plan_loaded": (
+                execution_plan.get("status") == "PASS"
+                and execution_plan.get("plan_loaded") is True
+            ),
+            "hard_gate_name_matches": (
+                hard_gate.get("name")
+                == "PRE_ANALYTIC_BOOT_COMMIT"
+            ),
+            "hard_gate_blocks_until_pass": (
+                hard_gate.get("analytics_blocked_until_pass")
+                is True
+            ),
+            "hard_gate_failure_behavior_matches": (
+                hard_gate.get("failure_behavior")
+                == "STOP_BEFORE_ANALYTICS_AND_REPORT_FAIL"
+            ),
+            "source_required_steps_complete": (
+                source_step_order == required_steps
+            ),
+            "source_required_steps_nonblocking": (
+                source_steps_nonblocking
+            ),
+            "durable_boot_receipt_exists": (
+                durable_receipt is not None
+            ),
+            "durable_boot_receipt_pass": (
+                durable_receipt is not None
+                and durable_receipt.get("receipt_kind") == "BOOT"
+                and durable_receipt.get("status") == "PASS"
+                and isinstance(receipt_payload, dict)
+                and receipt_payload.get("schema") == BOOT_SCHEMA
+                and receipt_payload.get("status") == "PASS"
+            ),
+            "durable_boot_receipt_matches_run": (
+                isinstance(receipt_payload, dict)
+                and receipt_payload.get("receipt_id")
+                == boot_receipt_id
+                and receipt_payload.get("run_id") == run_id
+                and receipt_payload.get("relation_id")
+                == relation_id
+            ),
+            "receipt_proves_no_preboot_analytics": (
+                isinstance(receipt_payload, dict)
+                and receipt_payload.get(
+                    "analytics_started_before_receipt"
+                )
+                is False
+            ),
+            "receipt_durable_readback_verified": (
+                boot_receipt_verification.get("status") == "PASS"
+                and boot_receipt_verification.get("receipt_id")
+                == boot_receipt_id
+                and boot_receipt_verification.get(
+                    "receipt_readback_verified"
+                )
+                is True
+            ),
+            "run_is_current_and_running": (
+                run is not None
+                and str(run["status"]) == "RUNNING"
+                and str(run["boot_receipt_id"] or "")
+                == boot_receipt_id
+            ),
+            "runtime_head_is_boot_verified": (
+                head is not None
+                and str(head["latest_run_id"] or "") == run_id
+                and str(head["latest_boot_receipt_id"] or "")
+                == boot_receipt_id
+                and str(head["status"]) == "BOOT_VERIFIED"
+            ),
+            "analytics_not_started": analytic_count == 0,
+            "feature_outputs_not_started": feature_count == 0,
+        }
+        status = "PASS" if all(checks.values()) else "BLOCKED"
+        return {
+            "schema": ANALYTICS_BOOT_GATE_SCHEMA,
+            "owner": "ExecutionGate",
+            "status": status,
+            "error_code": (
+                None if status == "PASS" else ANALYTICS_BOOT_GATE_ERROR
+            ),
+            "relation_id": relation_id,
+            "run_id": run_id,
+            "boot_receipt_id": boot_receipt_id,
+            "execution_plan_schema": execution_plan.get("schema"),
+            "execution_plan_source_schema": execution_plan.get(
+                "source_schema"
+            ),
+            "hard_gate": {
+                "name": hard_gate.get("name"),
+                "analytics_blocked_until_pass": hard_gate.get(
+                    "analytics_blocked_until_pass"
+                ),
+                "failure_behavior": hard_gate.get(
+                    "failure_behavior"
+                ),
+                "required_steps": required_steps,
+            },
+            "source_required_step_statuses": source_step_statuses,
+            "checks": checks,
+            "analytics_allowed": status == "PASS",
+            "gate_enforced": True,
+            "evaluated_before_feature_registry_load": True,
+            "evaluated_before_analytics": True,
+            "feature_registry_loaded": False,
+            "analytics_started": False,
+            "ordered_analytic_execution_performed": False,
+        }
 
     def _write_receipt(
         self,

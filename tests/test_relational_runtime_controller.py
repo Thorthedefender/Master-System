@@ -516,6 +516,280 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             verification["errors"],
         )
 
+    def test_canonical_head_resolution_emits_explicit_registry_when_sources_missing(self):
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        registry = run["run"]["metadata"]["canonical_heads"]
+        self.assertEqual(
+            registry["schema"],
+            "MSC-RELATIONAL-CURRENT-HEADS-1.0",
+        )
+        self.assertEqual(registry["owner"], "CurrentHeadResolver")
+        self.assertEqual(
+            set(registry["required_head_keys"]),
+            {
+                "formal_eod",
+                "current_timeline",
+                "current_live_wall",
+                "master_wall_overlay",
+                "weekly_goal",
+                "calibration",
+                "simulator",
+                "action",
+            },
+        )
+        self.assertTrue(registry["resolution_complete"])
+        self.assertTrue(registry["missing_heads_are_explicit"])
+        self.assertEqual(
+            set(registry["missing_head_keys"]),
+            set(registry["required_head_keys"]),
+        )
+        self.assertTrue(
+            all(
+                item["status"] == "NO_HEAD"
+                and item["head_id"] is None
+                for item in registry["heads"].values()
+            )
+        )
+
+        write_heads = next(
+            item for item in run["stages"]
+            if item["stage"] == "WRITE_CURRENT_HEADS"
+        )
+        self.assertEqual(write_heads["status"], "PASS")
+        self.assertEqual(write_heads["detail"], registry)
+
+        dashboard = next(
+            item for item in run["dashboard_audit"]
+            if item["section_key"] == "CURRENT_HEADS"
+        )
+        self.assertEqual(
+            dashboard["payload"]["canonical_heads"],
+            registry,
+        )
+        self.assertEqual(
+            run["verification"]["checks"]["canonical_heads_schema"],
+            "MSC-RELATIONAL-CURRENT-HEADS-1.0",
+        )
+        self.assertTrue(
+            run["contracts"][
+                "canonical_head_resolution_complete_before_analytics"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"]["missing_canonical_heads_are_explicit"]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "head_supersession_tracking_owned_by_later_transaction"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "artifact_anti_staleness_owned_by_later_transaction"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "stale_runtime_head_self_heal_owned_by_later_transaction"
+            ]
+        )
+
+    def test_canonical_head_resolution_selects_available_native_heads(self):
+        event = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="telegram",
+            source_ref="canonical-head-source",
+            source_revision_id="7" * 64,
+            evidence_unit_id="canonical-head-message",
+            event_time="2026-09-15T08:00:00-05:00",
+            available_to_engine_at="2026-09-15T08:01:00-05:00",
+            source_tier="tier1",
+            modality="text",
+            summary="Canonical head fixture",
+        )
+        baseline = self.store.create_snapshot(
+            relation_id=self.relation_id,
+            snapshot_kind="baseline",
+            as_of_time="2026-09-15T07:00:00-05:00",
+            coordinates=[
+                {
+                    "node_key": "Aff",
+                    "coordinate_key": "value",
+                    "value": 1,
+                    "live_value": 1,
+                    "floor_value": 1,
+                    "confidence": 1,
+                    "observability": "observed",
+                    "source_type": "test",
+                }
+            ],
+        )
+        live = self.store.create_snapshot(
+            relation_id=self.relation_id,
+            snapshot_kind="live",
+            as_of_time="2026-09-15T08:30:00-05:00",
+            parent_snapshot_id=baseline["snapshot_id"],
+            event_id=event["event_id"],
+            coordinates=[
+                {
+                    "node_key": "Aff",
+                    "coordinate_key": "value",
+                    "value": 2,
+                    "live_value": 2,
+                    "floor_value": 1,
+                    "confidence": 1,
+                    "observability": "observed",
+                    "source_type": "test",
+                }
+            ],
+        )
+        calibration = self.store.record_calibration(
+            relation_id=self.relation_id,
+            pre_snapshot_id=baseline["snapshot_id"],
+            post_snapshot_id=live["snapshot_id"],
+            node_key="Aff",
+            coordinate_key="value",
+            before=1,
+            delta=1,
+            after=2,
+            confidence=1,
+            rationale="Canonical head test fixture.",
+            model_epoch="epoch-test",
+            event_id=event["event_id"],
+        )
+        action = self.store.record_action_observation(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            domain="aff",
+            observed_or_received="observed",
+            confidence=1,
+        )
+
+        first = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        registry = first["run"]["metadata"]["canonical_heads"]
+        heads = registry["heads"]
+
+        self.assertEqual(
+            heads["current_timeline"]["head_id"],
+            event["event_id"],
+        )
+        self.assertEqual(
+            heads["current_timeline"]["detail"]["ingest_sequence"],
+            event["ingest_sequence"],
+        )
+        self.assertEqual(
+            heads["current_live_wall"]["head_id"],
+            live["snapshot_id"],
+        )
+        self.assertEqual(
+            heads["master_wall_overlay"]["head_id"],
+            live["snapshot_id"],
+        )
+        self.assertEqual(
+            heads["calibration"]["head_id"],
+            calibration["calibration_id"],
+        )
+        self.assertEqual(
+            heads["action"]["head_id"],
+            action["action_id"],
+        )
+        self.assertEqual(heads["formal_eod"]["status"], "NO_HEAD")
+        self.assertEqual(heads["weekly_goal"]["status"], "NO_HEAD")
+        self.assertEqual(heads["simulator"]["status"], "NO_HEAD")
+        self.assertEqual(registry["resolved_head_count"], 5)
+        self.assertEqual(
+            set(registry["missing_head_keys"]),
+            {"formal_eod", "weekly_goal", "simulator"},
+        )
+        self.assertFalse(registry["supersession_history_included"])
+        self.assertFalse(registry["anti_staleness_repair_performed"])
+        self.assertFalse(
+            registry["stale_runtime_head_self_heal_performed"]
+        )
+
+        second = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        second_heads = second["run"]["metadata"]["canonical_heads"]["heads"]
+        for key in (
+            "current_timeline",
+            "current_live_wall",
+            "master_wall_overlay",
+            "calibration",
+            "action",
+        ):
+            self.assertEqual(
+                second_heads[key]["head_id"],
+                heads[key]["head_id"],
+            )
+
+    def test_canonical_head_pointer_disagreement_fails_readback(self):
+        event = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="telegram",
+            source_ref="canonical-head-mismatch",
+            source_revision_id="8" * 64,
+            evidence_unit_id="canonical-head-mismatch-message",
+            event_time="2026-09-15T09:00:00-05:00",
+            available_to_engine_at="2026-09-15T09:01:00-05:00",
+            source_tier="tier1",
+            modality="text",
+            summary="Canonical head mismatch fixture",
+        )
+        live = self.store.create_snapshot(
+            relation_id=self.relation_id,
+            snapshot_kind="live",
+            as_of_time="2026-09-15T09:05:00-05:00",
+            event_id=event["event_id"],
+            coordinates=[
+                {
+                    "node_key": "Aff",
+                    "coordinate_key": "value",
+                    "value": 1,
+                    "live_value": 1,
+                    "floor_value": 1,
+                    "confidence": 1,
+                    "observability": "observed",
+                    "source_type": "test",
+                }
+            ],
+        )
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        self.assertEqual(
+            run["run"]["metadata"]["canonical_heads"]["heads"][
+                "master_wall_overlay"
+            ]["head_id"],
+            live["snapshot_id"],
+        )
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_runtime_heads
+                SET latest_snapshot_id='stale-head'
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            )
+        verification = self.runtime.verify_consistency(
+            self.relation_id,
+            run_id=run["run"]["run_id"],
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "MSC-RC-CURRENT-HEADS-001",
+            verification["errors"],
+        )
+
     def test_daily_state_baseline_does_not_rebind_on_same_day_load(self):
         first = self.runtime.cold_start(
             self.relation_id,

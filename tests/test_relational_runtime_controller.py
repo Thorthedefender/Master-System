@@ -8954,7 +8954,14 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             end_event_id=end["event_id"],
             end_kind="EXPLICIT_DRIVE_END",
         )
-        result = self.runtime.assess_travel_regime(
+        before_end_known = self.runtime.assess_travel_regime(
+            relation_id=self.relation_id,
+            subject_person_id="person-b",
+            interval_start="2026-09-12T12:00:00-05:00",
+            interval_end="2026-09-12T12:30:00-05:00",
+            knowledge_cutoff="2026-09-12T12:30:00-05:00",
+        )
+        after_end_known = self.runtime.assess_travel_regime(
             relation_id=self.relation_id,
             subject_person_id="person-b",
             interval_start="2026-09-12T12:00:00-05:00",
@@ -8967,8 +8974,27 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertEqual(closed["derived_source_tier"], "tier2")
         self.assertEqual(repeat["regime_id"], closed["regime_id"])
         self.assertTrue(repeat["deduplicated"])
-        self.assertIn(closed["regime_id"], result["regime_ids"])
-        self.assertNotIn(opened["regime_id"], result["regime_ids"])
+        self.assertIn(
+            opened["regime_id"],
+            before_end_known["regime_ids"],
+        )
+        self.assertNotIn(
+            closed["regime_id"],
+            before_end_known["regime_ids"],
+        )
+        self.assertTrue(
+            before_end_known["metadata"][
+                "open_version_preferred_before_end_known"
+            ]
+        )
+        self.assertIn(
+            closed["regime_id"],
+            after_end_known["regime_ids"],
+        )
+        self.assertNotIn(
+            opened["regime_id"],
+            after_end_known["regime_ids"],
+        )
 
     def test_travel_contradictory_end_evidence_stays_unknown(self):
         start = self._travel_event(

@@ -118,6 +118,18 @@ def interaction_candidate_from_raw_screenshot(
         linked_names = list(
             section.get("linked_screenshot_names") or []
         )[:100]
+        archive_links = [
+            dict(item)
+            for item in (
+                section.get("linked_screenshot_archive_refs")
+                if isinstance(
+                    section.get("linked_screenshot_archive_refs"),
+                    list,
+                )
+                else []
+            )[:100]
+            if isinstance(item, dict)
+        ]
         messages = (
             section.get("messages")
             if isinstance(section.get("messages"), list)
@@ -279,6 +291,7 @@ def interaction_candidate_from_raw_screenshot(
                     "canonical_reference_path": reference_path,
                     "canonical_group_id": group_id,
                     "linked_screenshot_names": linked_names,
+                    "linked_screenshot_archive_refs": archive_links,
                     "content_origin": (
                         "package_canonical_reference_text"
                     ),
@@ -322,6 +335,7 @@ def interaction_candidate_from_raw_screenshot(
                     "canonical_reference_path": reference_path,
                     "channel": channel,
                     "linked_screenshot_names": linked_names,
+                    "linked_screenshot_archive_refs": archive_links,
                     "member_count": member_count,
                     "event_time_start": (
                         event_times[0] if event_times else None
@@ -812,6 +826,9 @@ def materialize_learning_thor_interaction_candidate(
                     "linked_screenshot_names": (
                         source.get("linked_screenshot_names") or []
                     ),
+                    "linked_screenshot_archive_refs": (
+                        source.get("linked_screenshot_archive_refs") or []
+                    ),
                     "cross_day_replication_required_for_new_anchor": True,
                     "turns_in_same_episode_are_independent_anchors": False,
                 },
@@ -853,6 +870,9 @@ def materialize_learning_thor_interaction_candidate(
                 ),
                 "telegram_exposure": decoded.get("exposure"),
                 "telegram_presence": decoded.get("presence"),
+                "screenshot_archive_links": source.get(
+                    "linked_screenshot_archive_refs"
+                ) or [],
                 "telegram_reply_target": decoded.get("reply_target"),
                 "telegram_ambiguous_adjacency": decoded.get(
                     "adjacency"
@@ -962,6 +982,9 @@ def materialize_learning_thor_interaction_candidate(
                 "linked_screenshot_names": source.get(
                     "linked_screenshot_names"
                 ) or [],
+                "linked_screenshot_archive_refs": source.get(
+                    "linked_screenshot_archive_refs"
+                ) or [],
                 "episode_id": episode_id,
                 "longitudinal_anchor_id": longitudinal_anchor_id,
                 "longitudinal_replication_unit": "episode",
@@ -1047,6 +1070,9 @@ def materialize_learning_thor_interaction_candidate(
                 "canonical_group_id": source.get("canonical_group_id"),
                 "linked_screenshot_names": source.get(
                     "linked_screenshot_names"
+                ) or [],
+                "linked_screenshot_archive_refs": source.get(
+                    "linked_screenshot_archive_refs"
                 ) or [],
                 "episode_id": episode_id,
                 "episode_member_index": source.get(

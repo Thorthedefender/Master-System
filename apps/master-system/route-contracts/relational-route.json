@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.20.0",
+  "schema_version": "1.21.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -781,9 +781,10 @@
       "receipt_coherence_in_scope": false,
       "receipt_coherence_owner": "ReceiptReconciler",
       "full_persistence_journal_in_scope": false,
-      "full_persistence_journal_owner": "transaction 63",
+      "full_persistence_journal_owner": "Journal",
       "idempotent_retry_in_scope": false,
-      "idempotent_retry_owner": "transaction 64"
+      "idempotent_retry_owner": "transaction 64",
+      "full_persistence_journal_transaction": 63
     },
     "persistence_readback": {
       "schema": "MSC-RELATIONAL-PERSISTENCE-READBACK-1.0",
@@ -832,9 +833,10 @@
       "receipt_coherence_in_scope": false,
       "receipt_coherence_owner": "ReceiptReconciler",
       "full_persistence_journal_in_scope": false,
-      "full_persistence_journal_owner": "transaction 63",
+      "full_persistence_journal_owner": "Journal",
       "idempotent_retry_in_scope": false,
-      "idempotent_retry_owner": "transaction 64"
+      "idempotent_retry_owner": "transaction 64",
+      "full_persistence_journal_transaction": 63
     },
     "health_reconciliation": {
       "schema": "MSC-RELATIONAL-HEALTH-RECONCILIATION-1.0",
@@ -884,10 +886,11 @@
       "receipt_coherence_in_scope": false,
       "receipt_coherence_owner": "ReceiptReconciler",
       "full_persistence_journal_in_scope": false,
-      "full_persistence_journal_owner": "transaction 63",
+      "full_persistence_journal_owner": "Journal",
       "idempotent_retry_in_scope": false,
       "idempotent_retry_owner": "transaction 64",
-      "owned_by_later_transaction": false
+      "owned_by_later_transaction": false,
+      "full_persistence_journal_transaction": 63
     },
     "receipt_coherence": {
       "schema": "MSC-RELATIONAL-RECEIPT-COHERENCE-1.0",
@@ -928,9 +931,75 @@
       "blocked_receipt_retained_for_forensics": true,
       "final_receipt_embeds_coherence_receipt": true,
       "persistence_journal_in_scope": false,
-      "persistence_journal_owner": "transaction 63",
+      "persistence_journal_owner": "Journal",
       "idempotent_retry_in_scope": false,
-      "idempotent_retry_owner": "transaction 64"
+      "idempotent_retry_owner": "transaction 64",
+      "persistence_journal_transaction": 63
+    },
+    "persistence_journal": {
+      "schema": "MSC-RELATIONAL-PERSISTENCE-JOURNAL-1.0",
+      "owner": "Journal",
+      "source_log": "GE_Persistence_Journal.jsonl",
+      "source_control_plane": "GE_Runtime_ControlPlane_Patch2_2026-09-14",
+      "source_error": "GE2-WRITE-RECEIPT-001",
+      "trigger": "successful durable WRITEBACK receipt coherence",
+      "storage": "relational_persistence_journal",
+      "work_type": "STATE STORE",
+      "reads": [
+        "durable persistence transaction metadata",
+        "verified persistence readback",
+        "health reconciliation",
+        "receipt coherence",
+        "final durable WRITEBACK receipt identity",
+        "source horizon and boot receipt identity"
+      ],
+      "writes": [
+        "append-only COMMIT_RECEIPT journal record",
+        "append-only READBACK_VERIFICATION journal record",
+        "relational_runtime_runs.metadata_json.persistence_journal"
+      ],
+      "append_only": true,
+      "relation_scoped_monotonic_sequence": true,
+      "previous_entry_hash_chain": true,
+      "record_types": [
+        "COMMIT_RECEIPT",
+        "READBACK_VERIFICATION"
+      ],
+      "commit_record_fields": [
+        "commit_receipt_id",
+        "date",
+        "type",
+        "source_horizon_sequence",
+        "source_horizon",
+        "boot_receipt_id",
+        "transaction_id",
+        "writes",
+        "readback_status",
+        "transaction_sha256",
+        "readback_sha256",
+        "reconciliation_sha256",
+        "coherence_sha256",
+        "remaining_live_gates"
+      ],
+      "verification_record_fields": [
+        "record_type",
+        "date",
+        "verifies_commit_receipt_id",
+        "status",
+        "checks",
+        "remaining_live_gates",
+        "commit_entry_id",
+        "commit_entry_sha256"
+      ],
+      "expected_records_per_successful_run": 2,
+      "journal_required_before_run_pass": true,
+      "partial_append_retained_for_forensics": true,
+      "missing_or_failed_journal_error": "MSC-RC-PERSISTENCE-JOURNAL-001",
+      "source_missing_receipt_or_journal_error": "GE2-WRITE-RECEIPT-001",
+      "retry_semantics_in_scope": false,
+      "retry_semantics_owner": "transaction 64",
+      "crash_recovery_in_scope": false,
+      "crash_recovery_owner": "transaction 65"
     }
   },
   "measurement_architecture": {

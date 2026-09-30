@@ -428,8 +428,19 @@ Transactions **41–68**. Exact source evidence, MSC destination, foundation hin
   - regression fixtures: missing-prior `NO_OP`, native next-day resolution, same-day formal-close exclusion, and migrated next-day resolution in `tests/test_relational_runtime_controller.py`, `tests/test_relational_eod.py`, and `tests/test_learning_thor_eod_close.py`.
   - implementation chain: `e8cd9a5`, `1e8c49f`, `4a0f20f`, `95373c1`, `92c5fca`, `dff9e6c` (all `[skip ci]`).
   - verification: exact five-file implementation/test/contract delta; Relational route contract parses as valid JSON; PR mergeable; zero Actions runs across all six commits. Executable checkout validation remains deferred in this connector-only environment rather than falsely claimed.
-- [ ] **43 — LT-AUDIT-MIG-021 — Current Daily State load/create**
-  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [x] **43 — LT-AUDIT-MIG-021 — Current Daily State load/create**
+  - foundation reconciled: transactions 02–05 supplied the runtime/head/EOD lineage, transaction 41 made local-day rollover explicit, and transaction 42 made prior formal EOD authority explicit. Transaction 43 replaces the previously deferred Daily State pre-analytic stage with a durable native store.
+  - **2026-09-30 result:** added `MSC-RELATIONAL-DAILY-STATE-1.0` backed by `relational_daily_states`, unique per `relation_id + local_date`.
+  - state shape: `OPEN/CLOSED` status plus durable `morning_telemetry`, `objectives`, `observations`, and `unknowns`; new days initialize these current-day fields empty rather than copying yesterday.
+  - create/load semantics: a missing current-day state is created `OPEN`; repeated same-day boots load the same state id and preserve existing contents; a persisted `CLOSED` state is loaded without silently reopening it.
+  - baseline lineage: Daily State captures the selected prior formal EOD id/date/origin once at creation as baseline-only lineage. Same-day loads never silently rebind that starting baseline even if a prior close appears later.
+  - rollover coherence: `day_rollover.current_day_status` is rebound to the authoritative persisted Daily State status after load/create, and consistency verification fails with `MSC-RC-DAILY-STATE-001` if the two disagree.
+  - persistence hardening: `_init_tables()` upgrades already-created Daily State tables with the added prior-close date/origin columns, avoiding stale SQLite schema after an incremental deploy.
+  - runtime visibility: Daily State is persisted before analytics, carried in runtime metadata and boot/writeback receipts, emitted as `PASS` by `CREATE_OR_LOAD_CURRENT_DAY_DAILY_STATE`, and verified during readback.
+  - scope boundary: Current-Day Event Register remains explicitly deferred/`PARTIAL` and owned by transaction 44; transaction 43 does not implement event-register persistence or EOD Daily State closure/update behavior.
+  - regression fixtures: first/new-day create, same-day reuse without reset, CLOSED-state load without reopen, next-day prior-EOD baseline provenance, no prior-day observation carryover, baseline non-rebinding after late prior-close appearance, Daily State/rollover status coherence, and transaction-44 Event Register deferral.
+  - implementation chain: `1d1bf13`, `6d5ed91`, `23dcfcd`, `69a4bbb`, `28cfddf`, `2494dfb`, `d5c19ae`, `d7b5a2d`, `01ca9af`, `47619ae`, `1377e37`, `8175e71`, `df71cc4`, `2b53402` (all `[skip ci]`).
+  - verification: exact four-file implementation/test/contract delta; no stale Daily-State-deferred assertions remain; Relational route contract parses as valid JSON; PR mergeable; zero Actions runs across all fourteen commits. Executable checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 - [ ] **44 — LT-AUDIT-MIG-022 — Current-Day Event Register load/create**
   - foundation to reconcile, not auto-close: transaction(s) 02–05
 - [ ] **45 — LT-AUDIT-MIG-023 — Canonical head resolution**

@@ -9145,6 +9145,9 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             snapshot["branches"][0]["opened_at"],
             "2026-09-14T19:07:00-05:00",
         )
+        self.assertTrue(
+            snapshot["branches"][0]["governed_branch_store"]
+        )
         self.assertFalse(snapshot["negative_nonresponse_inferred"])
         self.assertFalse(snapshot["branch_resolution_performed"])
 

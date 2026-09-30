@@ -5,6 +5,7 @@ from pathlib import Path
 from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
 from services.relational.msc_relational_runtime import (
     ANALYTIC_STAGES,
+    BOOT_EXTENSION_STAGES,
     DASHBOARD_SECTIONS,
     FEATURE_REGISTRY,
     POST_COMMIT_STAGES,
@@ -42,6 +43,9 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         stages = {(item["phase"], item["stage"]) for item in run["stages"]}
         expected = {
             ("pre_analytic", name) for name in PRE_ANALYTIC_STAGES
+        } | {
+            ("boot_extension", name)
+            for name in BOOT_EXTENSION_STAGES
         } | {
             ("analytic", name) for name in ANALYTIC_STAGES
         } | {
@@ -446,6 +450,320 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertEqual(run_count, 0)
         self.assertEqual(head_count, 0)
         self.assertEqual(daily_count, 0)
+
+    def test_feature_registry_loads_after_boot_receipt_before_analytics(self):
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        registry = run["run"]["metadata"]["feature_registry"]
+
+        self.assertEqual(
+            registry["schema"],
+            "MSC-RELATIONAL-FEATURE-REGISTRY-1.0",
+        )
+        self.assertEqual(
+            registry["owner"],
+            "FeatureRuntimeManager",
+        )
+        self.assertEqual(registry["status"], "PASS")
+        self.assertEqual(
+            registry["source_schema"],
+            "LT-GE-FEATURE-REGISTRY-1.0",
+        )
+        self.assertEqual(
+            registry["source_reference"],
+            "Config/GE_Feature_Registry.json",
+        )
+        self.assertEqual(
+            registry["source_file_sha256"],
+            "45d06d971debf60ed6610f09968566dc3d9cfbb1933b2b002573c6b906087256",
+        )
+        self.assertEqual(
+            registry["recovered_source_sha256"],
+            registry["source_file_sha256"],
+        )
+        self.assertEqual(registry["source_file_bytes"], 2637)
+        self.assertEqual(registry["recovered_source_bytes"], 2637)
+        self.assertTrue(
+            registry["source_path"].endswith(
+                "msc_relational_feature_registry.json"
+            )
+        )
+
+        self.assertEqual(registry["registry_status"], "ACTIVE")
+        self.assertEqual(registry["feature_count"], 9)
+        self.assertEqual(registry["enabled_feature_count"], 9)
+        self.assertEqual(
+            set(registry["enabled_feature_keys"]),
+            set(FEATURE_REGISTRY),
+        )
+        self.assertEqual(
+            registry["policy"]["allowed_no_data_statuses"],
+            ["UNKNOWN", "NO_OP", "NOT_APPLICABLE", "PARTIAL"],
+        )
+        self.assertTrue(
+            registry["policy"]["enabled_feature_must_emit_status"]
+        )
+        self.assertTrue(
+            registry["policy"]["silent_feature_omission_forbidden"]
+        )
+        self.assertTrue(
+            registry["policy"][
+                "feature_output_is_not_independent_evidence"
+            ]
+        )
+
+        self.assertEqual(
+            registry["native_compatibility"][
+                "WEEKLY_BAND_CONSOLIDATION"
+            ]["native_owner"],
+            "growth_learning",
+        )
+        self.assertEqual(
+            registry["native_compatibility"][
+                "AFF_LOCAL_ESCALATION"
+            ]["source_owner"],
+            "ActionSensor",
+        )
+        self.assertEqual(
+            registry["native_compatibility"]["ETA_R_GIVEN_AFF"][
+                "source_role"
+            ],
+            "weekly_goals_head",
+        )
+        self.assertEqual(
+            registry["native_compatibility"]["DC_OBS10"][
+                "dashboard_section"
+            ],
+            "DC_DIAGNOSTIC_AND_RC_CONTROLLER",
+        )
+        self.assertFalse(
+            registry["native_compatibility"][
+                "RC_NESTED_CONTROLLER_VIEW"
+            ]["stateful"]
+        )
+
+        self.assertTrue(registry["native_runtime_compatible"])
+        self.assertTrue(registry["loaded_after_boot_receipt"])
+        self.assertTrue(registry["loaded_before_analytic_sequence"])
+        self.assertTrue(registry["registry_loaded"])
+        self.assertFalse(registry["registry_is_dispatch_authority"])
+        self.assertFalse(registry["features_dispatched_by_loader"])
+        self.assertFalse(
+            registry[
+                "missing_data_status_emission_performed_by_loader"
+            ]
+        )
+
+        load_stage = next(
+            item
+            for item in run["stages"]
+            if item["phase"] == "boot_extension"
+            and item["stage"] == "LOAD_FEATURE_REGISTRY"
+        )
+        self.assertEqual(load_stage["ordinal"], 1)
+        self.assertEqual(load_stage["status"], "PASS")
+        self.assertEqual(load_stage["detail"], registry)
+
+        ordered = [
+            (item["phase"], item["stage"])
+            for item in run["stages"]
+        ]
+        load_index = ordered.index(
+            ("boot_extension", "LOAD_FEATURE_REGISTRY")
+        )
+        first_analytic_index = next(
+            index
+            for index, item in enumerate(ordered)
+            if item[0] == "analytic"
+        )
+        self.assertLess(load_index, first_analytic_index)
+        self.assertIsNotNone(run["run"]["boot_receipt_id"])
+
+        self.assertNotIn(
+            "feature_registry",
+            run["receipts"][0]["payload"],
+        )
+        self.assertEqual(
+            run["receipts"][1]["payload"]["feature_registry"],
+            registry,
+        )
+        self.assertEqual(
+            run["verification"]["checks"]["feature_registry_schema"],
+            "MSC-RELATIONAL-FEATURE-REGISTRY-1.0",
+        )
+        self.assertEqual(
+            run["verification"]["checks"][
+                "feature_registry_source_schema"
+            ],
+            "LT-GE-FEATURE-REGISTRY-1.0",
+        )
+        self.assertEqual(
+            run["verification"]["checks"]["feature_registry_sha256"],
+            registry["registry_sha256"],
+        )
+        self.assertEqual(
+            run["verification"]["checks"][
+                "feature_registry_enabled_count"
+            ],
+            9,
+        )
+
+        self.assertFalse(
+            run["contracts"][
+                "feature_registry_loading_owned_by_later_transaction"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"]["feature_registry_is_file_backed"]
+        )
+        self.assertTrue(
+            run["contracts"]["feature_registry_source_hash_locked"]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "feature_registry_loads_after_boot_receipt"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "feature_registry_loads_before_analytic_sequence"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "feature_registry_native_compatibility_validated"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"]["feature_registry_policy_preserved"]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "feature_registry_dispatch_authority_owned_by_later_transaction"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "feature_registry_loader_does_not_dispatch_features"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "feature_registry_loader_does_not_emit_missing_data_statuses"
+            ]
+        )
+
+    def test_invalid_feature_registry_blocks_after_boot_before_analytics(self):
+        valid = self.runtime._load_feature_registry(
+            self.runtime._load_boot_manifest()
+        )["registry"]
+        invalid = dict(valid)
+        invalid["status"] = "BROKEN"
+        registry_path = (
+            Path(self.temp.name) / "broken-feature-registry.json"
+        )
+        registry_path.write_text(
+            __import__("json").dumps(invalid, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        runtime = RelationalRuntimeController(
+            self.store,
+            feature_registry_path=registry_path,
+        )
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "MSC-RC-FEATURE-REGISTRY-001",
+        ):
+            runtime.cold_start(
+                self.relation_id,
+                local_date="2026-09-15",
+            )
+
+        with self.store.connect() as con:
+            failed = con.execute(
+                """
+                SELECT * FROM relational_runtime_runs
+                WHERE relation_id=?
+                ORDER BY started_at DESC LIMIT 1
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            head = con.execute(
+                """
+                SELECT * FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            stages = con.execute(
+                """
+                SELECT phase,stage,status,detail_json
+                FROM relational_stage_results
+                WHERE run_id=?
+                ORDER BY
+                    CASE phase
+                      WHEN 'pre_analytic' THEN 1
+                      WHEN 'boot_extension' THEN 2
+                      WHEN 'analytic' THEN 3
+                      WHEN 'post_commit' THEN 4
+                      ELSE 5
+                    END,
+                    ordinal
+                """,
+                (failed["run_id"],),
+            ).fetchall()
+            feature_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_feature_results
+                WHERE run_id=?
+                """,
+                (failed["run_id"],),
+            ).fetchone()[0]
+            analytic_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_stage_results
+                WHERE run_id=? AND phase='analytic'
+                """,
+                (failed["run_id"],),
+            ).fetchone()[0]
+
+        self.assertEqual(failed["status"], "FAIL")
+        self.assertEqual(
+            failed["error_code"],
+            "MSC-RC-FEATURE-REGISTRY-001",
+        )
+        self.assertIsNotNone(failed["boot_receipt_id"])
+        self.assertIsNone(failed["writeback_receipt_id"])
+        self.assertEqual(
+            head["latest_boot_receipt_id"],
+            failed["boot_receipt_id"],
+        )
+        self.assertEqual(head["status"], "FEATURE_REGISTRY_BLOCKED")
+        self.assertEqual(feature_count, 0)
+        self.assertEqual(analytic_count, 0)
+
+        blocked = [
+            row
+            for row in stages
+            if row["phase"] == "boot_extension"
+            and row["stage"] == "LOAD_FEATURE_REGISTRY"
+        ]
+        self.assertEqual(len(blocked), 1)
+        self.assertEqual(blocked[0]["status"], "BLOCKED")
+        detail = __import__("json").loads(blocked[0]["detail_json"])
+        self.assertEqual(
+            detail["error_code"],
+            "MSC-RC-FEATURE-REGISTRY-001",
+        )
+        self.assertEqual(
+            detail["boot_receipt_id"],
+            failed["boot_receipt_id"],
+        )
+        self.assertFalse(detail["analytics_started"])
+        self.assertFalse(detail["features_dispatched"])
 
     def test_invalid_boot_manifest_fails_closed_before_runtime_mutation(self):
         valid = self.runtime._load_boot_manifest()["manifest"]

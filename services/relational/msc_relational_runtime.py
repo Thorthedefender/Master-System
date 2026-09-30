@@ -6474,6 +6474,29 @@ class RelationalRuntimeController:
                 run_id=run_id,
             )
             if not verification["ok"]:
+                with self.store.connect() as c:
+                    c.execute(
+                        """
+                        UPDATE relational_runtime_runs
+                        SET status='FAIL',error_code=?,completed_at=?
+                        WHERE run_id=? AND relation_id=?
+                        """,
+                        (
+                            PERSISTENCE_RECOVERY_ERROR,
+                            utcnow(),
+                            run_id,
+                            relation_id,
+                        ),
+                    )
+                    c.execute(
+                        """
+                        UPDATE relational_runtime_heads
+                        SET status='PERSISTENCE_RECOVERY_BLOCKED',
+                            updated_at=?
+                        WHERE relation_id=? AND latest_run_id=?
+                        """,
+                        (utcnow(), relation_id, run_id),
+                    )
                 raise RuntimeError(
                     PERSISTENCE_RECOVERY_ERROR
                     + ": recovered run failed consistency: "

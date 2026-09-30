@@ -6496,6 +6496,15 @@ class RelationalRuntimeController:
             ),
             None,
         )
+        transaction_stage = next(
+            (
+                row
+                for row in stage_rows
+                if str(row["phase"]) == "persistence"
+                and str(row["stage"]) == "COMMIT_OR_ABORT"
+            ),
+            None,
+        )
         first_post_commit_stage = min(
             (
                 row
@@ -6515,8 +6524,11 @@ class RelationalRuntimeController:
             or persistence_prepare_meta is None
             or persistence_validation_meta is None
             or validation_row is None
+            or persistence_transaction_row is None
+            or persistence_transaction_meta is None
             or prepare_stage is None
             or validation_stage is None
+            or transaction_stage is None
         ):
             errors.append(PERSISTENCE_VALIDATION_ERROR)
         else:
@@ -6614,7 +6626,7 @@ class RelationalRuntimeController:
                 or persistence_prepare_meta.get("owner")
                 != "RuntimePersistenceManager"
                 or persistence_prepare_meta.get("status")
-                != "VALIDATED"
+                != "COMMITTED_PENDING_READBACK"
                 or persistence_prepare_meta.get("relation_id")
                 != relation_id
                 or persistence_prepare_meta.get("run_id")
@@ -6644,17 +6656,18 @@ class RelationalRuntimeController:
                 != expected_prepare_hash
                 or str(prepare_row["prepare_id"])
                 != str(persistence_prepare_meta.get("prepare_id") or "")
-                or str(prepare_row["status"]) != "VALIDATED"
+                or str(prepare_row["status"])
+                != "COMMITTED_PENDING_READBACK"
                 or str(prepare_row["validation_status"]) != "PASS"
-                or str(prepare_row["commit_decision"]) != "UNDECIDED"
-                or bool(prepare_row["commit_applied"])
+                or str(prepare_row["commit_decision"]) != "COMMIT"
+                or not bool(prepare_row["commit_applied"])
                 or bool(prepare_row["readback_verified"])
                 or persistence_prepare_meta.get("validation_status")
                 != "PASS"
                 or persistence_prepare_meta.get("commit_decision")
-                != "UNDECIDED"
+                != "COMMIT"
                 or persistence_prepare_meta.get("commit_applied")
-                is not False
+                is not True
                 or persistence_prepare_meta.get("readback_verified")
                 is not False
                 or persistence_prepare_meta.get("metadata")
@@ -6676,7 +6689,7 @@ class RelationalRuntimeController:
                 or durable_metadata.get(
                     "sole_runtime_commit_authority_activated"
                 )
-                is not False
+                is not True
                 or durable_metadata.get(
                     "legacy_post_commit_path_still_active"
                 )
@@ -6688,7 +6701,7 @@ class RelationalRuntimeController:
                 or durable_metadata.get(
                     "atomic_commit_or_abort_performed"
                 )
-                is not False
+                is not True
                 or durable_metadata.get(
                     "post_commit_readback_performed"
                 )
@@ -6699,8 +6712,13 @@ class RelationalRuntimeController:
                 != persistence_prepare_meta.get("prepare_id")
                 or str(validation_stage["status"]) != "PASS"
                 or int(validation_stage["ordinal"]) != 2
-                or validation_stage_detail
-                != persistence_validation_meta
+                or validation_stage_detail.get("validation_id")
+                != persistence_validation_meta.get("validation_id")
+                or validation_stage_detail.get("status") != "PASS"
+                or validation_stage_detail.get("commit_decision")
+                != "UNDECIDED"
+                or validation_stage_detail.get("commit_applied")
+                is not False
                 or persistence_validation_meta.get("schema")
                 != PERSISTENCE_VALIDATION_SCHEMA
                 or persistence_validation_meta.get("owner")
@@ -6754,9 +6772,9 @@ class RelationalRuntimeController:
                 or persistence_validation_meta.get(
                     "commit_decision"
                 )
-                != "UNDECIDED"
+                != "COMMIT"
                 or persistence_validation_meta.get("commit_applied")
-                is not False
+                is not True
                 or persistence_validation_meta.get(
                     "readback_verified"
                 )
@@ -6764,7 +6782,11 @@ class RelationalRuntimeController:
                 or persistence_validation_meta.get(
                     "metadata", {}
                 ).get("staged_writes_applied")
-                is not False
+                is not True
+                or persistence_validation_meta.get(
+                    "metadata", {}
+                ).get("atomic_commit_or_abort_performed")
+                is not True
                 or last_analytic_stage is None
                 or first_post_commit_stage is None
                 or str(last_analytic_stage["created_at"])
@@ -6772,6 +6794,8 @@ class RelationalRuntimeController:
                 or str(prepare_stage["created_at"])
                 > str(validation_stage["created_at"])
                 or str(validation_stage["created_at"])
+                > str(transaction_stage["created_at"])
+                or str(transaction_stage["created_at"])
                 > str(first_post_commit_stage["created_at"])
             ):
                 errors.append(PERSISTENCE_VALIDATION_ERROR)

@@ -6600,8 +6600,71 @@ class RelationalRuntimeController:
             )
         )
 
+        ordered_analytic_execution, ordered_analytic_pairs = (
+            self._prepare_ordered_analytic_execution(
+                relation_id=relation_id,
+                run_id=run_id,
+                execution_plan=execution_plan,
+                analytics_boot_gate=analytics_boot_gate,
+                feature_registry=feature_registry,
+            )
+        )
+        run_metadata["ordered_analytic_execution"] = (
+            ordered_analytic_execution
+        )
+        with self.store.connect() as c:
+            c.execute(
+                """
+                UPDATE relational_runtime_runs
+                SET metadata_json=?
+                WHERE run_id=?
+                """,
+                (_json(run_metadata), run_id),
+            )
+        if ordered_analytic_execution["status"] != "READY":
+            with self.store.connect() as c:
+                c.execute(
+                    """
+                    UPDATE relational_runtime_runs
+                    SET status='FAIL',error_code=?,completed_at=?
+                    WHERE run_id=?
+                    """,
+                    (
+                        ORDERED_ANALYTIC_EXECUTION_ERROR,
+                        utcnow(),
+                        run_id,
+                    ),
+                )
+                c.execute(
+                    """
+                    UPDATE relational_runtime_heads
+                    SET status='ANALYTIC_ORDER_BLOCKED',
+                        updated_at=?
+                    WHERE relation_id=? AND latest_run_id=?
+                    """,
+                    (utcnow(), relation_id, run_id),
+                )
+            raise RuntimeError(
+                ORDERED_ANALYTIC_EXECUTION_ERROR
+                + ": execution-plan analytic order is not runnable"
+            )
+        ordered_analytic_execution["status"] = "RUNNING"
+        run_metadata["ordered_analytic_execution"] = (
+            ordered_analytic_execution
+        )
+        with self.store.connect() as c:
+            c.execute(
+                """
+                UPDATE relational_runtime_runs
+                SET metadata_json=?
+                WHERE run_id=?
+                """,
+                (_json(run_metadata), run_id),
+            )
+
         # Analytics are permitted only after the durable BOOT receipt has
-        # passed the execution-plan gate and the feature registry has loaded.
+        # passed the execution-plan gate, the feature registry has loaded,
+        # and the Orchestrator has activated the plan-defined stage order.
         relation_state = self.store.state(relation_id, limit=500)
         historian_state = (
             self.historian.query_patterns(
@@ -6622,7 +6685,10 @@ class RelationalRuntimeController:
         feature_results: dict[str, Any] = {}
         feature_dispatch: dict[str, Any] | None = None
         analytic_results: list[StageResult] = []
-        for ordinal, stage in enumerate(ANALYTIC_STAGES, start=1):
+        for ordinal, (
+            source_stage,
+            stage,
+        ) in enumerate(ordered_analytic_pairs, start=1):
             if stage == "INGEST_NEW_OR_DIRTY_SOURCE":
                 status = "NO_OP"
                 detail = {
@@ -6776,19 +6842,51 @@ class RelationalRuntimeController:
                     detail,
                 )
             )
-            if (
-                stage == "DISPATCH_ENABLED_FEATURES"
-                and status == "BLOCKED"
-            ):
+            ordered_analytic_execution[
+                "completed_source_stages"
+            ].append(source_stage)
+            ordered_analytic_execution[
+                "completed_native_stages"
+            ].append(stage)
+            ordered_analytic_execution["stage_statuses"][
+                source_stage
+            ] = {
+                "ordinal": ordinal,
+                "source_stage": source_stage,
+                "native_stage": stage,
+                "status": status,
+            }
+            ordered_analytic_execution[
+                "last_completed_ordinal"
+            ] = ordinal
+
+            if status in {"BLOCKED", "FAIL"}:
+                ordered_analytic_execution["status"] = "BLOCKED"
+                ordered_analytic_execution["error_code"] = (
+                    "MSC-RC-FEATURE-DISPATCH-001"
+                    if stage == "DISPATCH_ENABLED_FEATURES"
+                    else ORDERED_ANALYTIC_EXECUTION_ERROR
+                )
+                ordered_analytic_execution[
+                    "failed_source_stage"
+                ] = source_stage
+                ordered_analytic_execution[
+                    "failed_native_stage"
+                ] = stage
+                run_metadata["ordered_analytic_execution"] = (
+                    ordered_analytic_execution
+                )
                 with self.store.connect() as c:
                     c.execute(
                         """
                         UPDATE relational_runtime_runs
-                        SET status='FAIL',error_code=?,completed_at=?
+                        SET metadata_json=?,status='FAIL',
+                            error_code=?,completed_at=?
                         WHERE run_id=?
                         """,
                         (
-                            "MSC-RC-FEATURE-DISPATCH-001",
+                            _json(run_metadata),
+                            ordered_analytic_execution["error_code"],
                             utcnow(),
                             run_id,
                         ),
@@ -6796,15 +6894,98 @@ class RelationalRuntimeController:
                     c.execute(
                         """
                         UPDATE relational_runtime_heads
-                        SET status='FEATURE_DISPATCH_BLOCKED',updated_at=?
-                        WHERE relation_id=?
+                        SET status=?,updated_at=?
+                        WHERE relation_id=? AND latest_run_id=?
                         """,
-                        (utcnow(), relation_id),
+                        (
+                            "FEATURE_DISPATCH_BLOCKED"
+                            if stage == "DISPATCH_ENABLED_FEATURES"
+                            else "ANALYTIC_ORDER_BLOCKED",
+                            utcnow(),
+                            relation_id,
+                            run_id,
+                        ),
                     )
                 raise RuntimeError(
-                    "MSC-RC-FEATURE-DISPATCH-001: enabled feature "
-                    "dispatch blocked"
+                    ordered_analytic_execution["error_code"]
+                    + ": ordered analytic execution blocked at "
+                    + source_stage
                 )
+
+            run_metadata["ordered_analytic_execution"] = (
+                ordered_analytic_execution
+            )
+            with self.store.connect() as c:
+                c.execute(
+                    """
+                    UPDATE relational_runtime_runs
+                    SET metadata_json=?
+                    WHERE run_id=?
+                    """,
+                    (_json(run_metadata), run_id),
+                )
+
+        ordered_analytic_execution["status"] = "PASS"
+        ordered_analytic_execution["error_code"] = None
+        ordered_analytic_execution["all_stages_executed"] = (
+            ordered_analytic_execution["completed_source_stages"]
+            == ordered_analytic_execution["source_analytic_sequence"]
+            and ordered_analytic_execution["completed_native_stages"]
+            == ordered_analytic_execution["native_analytic_sequence"]
+        )
+        ordered_analytic_execution["ordered_execution_complete"] = (
+            ordered_analytic_execution["all_stages_executed"]
+            and ordered_analytic_execution["last_completed_ordinal"]
+            == ordered_analytic_execution["expected_stage_count"]
+        )
+        if not ordered_analytic_execution["ordered_execution_complete"]:
+            ordered_analytic_execution["status"] = "BLOCKED"
+            ordered_analytic_execution["error_code"] = (
+                ORDERED_ANALYTIC_EXECUTION_ERROR
+            )
+            run_metadata["ordered_analytic_execution"] = (
+                ordered_analytic_execution
+            )
+            with self.store.connect() as c:
+                c.execute(
+                    """
+                    UPDATE relational_runtime_runs
+                    SET metadata_json=?,status='FAIL',
+                        error_code=?,completed_at=?
+                    WHERE run_id=?
+                    """,
+                    (
+                        _json(run_metadata),
+                        ORDERED_ANALYTIC_EXECUTION_ERROR,
+                        utcnow(),
+                        run_id,
+                    ),
+                )
+                c.execute(
+                    """
+                    UPDATE relational_runtime_heads
+                    SET status='ANALYTIC_ORDER_BLOCKED',
+                        updated_at=?
+                    WHERE relation_id=? AND latest_run_id=?
+                    """,
+                    (utcnow(), relation_id, run_id),
+                )
+            raise RuntimeError(
+                ORDERED_ANALYTIC_EXECUTION_ERROR
+                + ": analytic sequence did not complete in plan order"
+            )
+        run_metadata["ordered_analytic_execution"] = (
+            ordered_analytic_execution
+        )
+        with self.store.connect() as c:
+            c.execute(
+                """
+                UPDATE relational_runtime_runs
+                SET metadata_json=?
+                WHERE run_id=?
+                """,
+                (_json(run_metadata), run_id),
+            )
 
         dashboard = {}
         with self.store.connect() as c:
@@ -6937,6 +7118,7 @@ class RelationalRuntimeController:
             "boot_manifest": boot_manifest,
             "execution_plan": execution_plan,
             "analytics_boot_gate": analytics_boot_gate,
+            "ordered_analytic_execution": ordered_analytic_execution,
             "feature_registry": feature_registry,
             "feature_dispatch": feature_dispatch,
             "no_data_status_emission": no_data_report,
@@ -7134,7 +7316,16 @@ class RelationalRuntimeController:
                 "analytics_boot_gate_runs_before_feature_registry": True,
                 "analytics_boot_gate_runs_before_analytics": True,
                 "analytics_boot_gate_fail_closed": True,
-                "analytics_boot_gate_ordered_execution_owned_by_later_transaction": True,
+                "analytics_boot_gate_ordered_execution_owned_by_later_transaction": False,
+                "ordered_analytic_execution_schema": ORDERED_ANALYTIC_EXECUTION_SCHEMA,
+                "ordered_analytic_execution_plan_is_order_authority": True,
+                "ordered_analytic_execution_uses_source_to_native_aliases": True,
+                "ordered_analytic_execution_requires_gate_pass": True,
+                "ordered_analytic_execution_requires_runtime_state": True,
+                "ordered_analytic_execution_checkpoints_each_stage": True,
+                "ordered_analytic_execution_fail_closed": True,
+                "ordered_analytic_execution_postcommit_owned_by_later_transaction": True,
+                "transactional_prepare_owned_by_later_transaction": True,
                 "silent_feature_omission_forbidden": True,
                 "silent_dashboard_omission_forbidden": True,
                 "writeback_readback_required": True,

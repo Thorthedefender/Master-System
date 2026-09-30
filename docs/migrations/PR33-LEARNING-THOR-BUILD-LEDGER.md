@@ -554,8 +554,19 @@ Transactions **41–68**. Exact source evidence, MSC destination, foundation hin
   - scope boundary: Formal EOD freeze remains transaction 66 and is not mutated by Recovery Coordinator.
   - implementation/test/contract chain: `9156222`, `bd8c7a5`, `d9f1e32`, `6633ec6`, `c876c82`, `066921a` (all `[skip ci]`).
   - verification: Relational route contract JSON parsed successfully at v1.23.0; branch implementation/test/contract surfaces were re-read for durable-decision authority, missing-participant-only recovery, partial-journal completion, ABORT no-apply behavior, wrong-identity rejection, fail-closed consistency validation, and transaction-66 deferral; all six implementation/contract commits have zero associated PR workflow runs. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
-- [ ] **66 — LT-AUDIT-MIG-044 — Formal EOD freeze**
-  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [x] **66 — LT-AUDIT-MIG-044 — Formal EOD freeze**
+  - foundation reconciled: existing EOD reconciliation already produced primitive frozen closes, immutable snapshots, formal-head promotion, and close readback; transaction 66 adds the missing first-class immutable formal-freeze receipt required by the recovered Master Wall formal EOD artifacts.
+  - **2026-09-30 result:** added `MSC-RELATIONAL-FORMAL-EOD-FREEZE-1.0` owned by `FormalClose`, backed by `relational_formal_eod_freezes`; EOD coordinator state advances to `MSC-RELATIONAL-EOD-1.3`.
+  - freeze identity: exact relation/date, primitive close id, immutable snapshot id, verified runtime run id, source-horizon sequence/stamp, snapshot SHA-256, formal freeze policy, and canonical freeze SHA-256 are durable and read back.
+  - source parity: formal chronology is explicitly `FROZEN / FORMAL EOD CHRONOLOGY`; later same-day evidence is `HISTORICAL_ADDENDUM_ONLY`; silent same-day rewrite is forbidden; unsourced remainder is not treated as negative non-contact evidence.
+  - readback semantics: the coordinator re-reads the primitive frozen close, immutable snapshot, full formal EOD record, and freeze receipt; both snapshot/freeze hashes are recomputed and all identities must agree.
+  - immutability behavior: exact duplicate close calls deduplicate to the same verified freeze; conflicting same-day reclose with a different snapshot/source horizon is rejected before mutation.
+  - late evidence behavior: later-recovered same-day non-live historical evidence does not change the formal close id, frozen source horizon, snapshot hash, or freeze hash.
+  - tamper behavior: freeze-hash corruption is detected by `verify_formal_freeze` and prevents silent acceptance on a later close invocation.
+  - scope boundary: transaction 66 owns only Formal EOD freeze semantics. Next-day boot checkpoint remains transaction 67; late-evidence versioned addendum remains transaction 68.
+  - regression fixtures: immutable freeze/readback, late-evidence no-rewrite, conflicting-reclose rejection, and freeze-tamper detection.
+  - implementation/test/contract chain: `769ad75`, `1196b8f`, `f818cb2`, `6c1980b`, `882c01d`, `832bf30` (all `[skip ci]`).
+  - verification: Relational route contract JSON parsed successfully at v1.24.0; branch implementation/test/contract surfaces were re-read for freeze identity hashing, immutable snapshot/formal-record readback, no silent rewrite, and transaction-67/68 deferral; all six implementation/contract commits have zero associated PR workflow runs. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 - [ ] **67 — LT-AUDIT-MIG-045 — Next-day boot checkpoint**
   - foundation to reconcile, not auto-close: transaction(s) 02–05
 - [ ] **68 — LT-AUDIT-MIG-046 — Late-evidence versioned addendum**
@@ -1548,13 +1559,13 @@ Sweep 02 expands the migration surface but does **not** move the active migratio
 3. After transaction 296, complete the remaining Sweep-02 reconciliation/capability units **318–400**. Transaction 317 is already satisfied at that point unless later source drift requires a fresh lock.
 4. Only after the expanded source/capability work is complete may acceptance/cutover transactions **297–316** close.
 
-**Active cursor after transaction 65 closeout: transaction 66.**
+**Active cursor after transaction 66 closeout: transaction 67.**
 
 ## Definition of PR #33 complete
 
 PR #33 is complete only when:
 
-1. transactions 00–400 have an explicit completed or evidence-backed disposition; active migration execution resumes from transaction 66 after the sequential completion of transaction 65, with the already-completed transaction 317 retained as an out-of-order source-lock receipt;
+1. transactions 00–400 have an explicit completed or evidence-backed disposition; active migration execution resumes from transaction 67 after the sequential completion of transaction 66, with the already-completed transaction 317 retained as an out-of-order source-lock receipt;
 2. all **340 Sweep-02 source-project capabilities** are mapped to an MSC-native owner and pass their unit parity test or have an explicit non-executable/superseded/experimental disposition;
 3. all 44 pre-existing Audit-1 omissions and all 35 post-Audit source-evolution capabilities have explicit migration receipts;
 4. all 23 prior rows marked partial/misclassified/outdated by Sweep 02 are reconciled against their current source definitions; closed historical receipts are not silently rewritten;
@@ -1572,7 +1583,7 @@ PR #33 is complete only when:
 When a new chat starts:
 
 1. read this ledger and `PR33-LEARNING-THOR-FORENSIC-COVERAGE.md`;
-2. resume the active migration cursor at the next sequential legacy transaction after the last sequentially completed unit; **after transaction 65, that cursor is transaction 66**. Ignore transaction 317's checked state when determining this cursor because 317 was completed early during Sweep-02 integration.
+2. resume the active migration cursor at the next sequential legacy transaction after the last sequentially completed unit; **after transaction 66, that cursor is transaction 67**. Ignore transaction 317's checked state when determining this cursor because 317 was completed early during Sweep-02 integration.
 3. inspect only that transaction's forensic unit/gap/test and the directly relevant MSC files;
 4. reconcile existing foundation and any Sweep-02 overlay attached to that capability before building anything new;
 5. complete **one transaction only**;

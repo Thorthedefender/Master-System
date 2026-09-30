@@ -27,6 +27,7 @@ EVENT_REGISTER_SCHEMA = "MSC-RELATIONAL-CURRENT-DAY-EVENT-REGISTER-1.0"
 CURRENT_HEADS_SCHEMA = "MSC-RELATIONAL-CURRENT-HEADS-1.0"
 HEAD_SUPERSESSION_SCHEMA = "MSC-RELATIONAL-HEAD-SUPERSESSION-1.0"
 ARTIFACT_RESOLVER_SCHEMA = "MSC-RELATIONAL-ARTIFACT-RESOLVER-1.0"
+STALE_HEAD_SELF_HEAL_SCHEMA = "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0"
 
 ALLOWED_STAGE_STATUSES = {
     "PASS",
@@ -43,6 +44,7 @@ PRE_ANALYTIC_STAGES = [
     "RUN_ARTIFACT_RESOLVER_ANTI_STALENESS_CHECK",
     "RESOLVE_PREVIOUS_FORMAL_EOD",
     "PROMOTE_FORMAL_EOD_HEAD",
+    "SELF_HEAL_STALE_RUNTIME_HEAD",
     "CREATE_OR_LOAD_CURRENT_DAY_DAILY_STATE",
     "CREATE_OR_LOAD_CURRENT_DAY_EVENT_REGISTER",
     "INITIALIZE_OR_RESOLVE_CURRENT_TIMELINE_HEAD",
@@ -306,6 +308,25 @@ class RelationalRuntimeController:
                 CREATE INDEX IF NOT EXISTS idx_rel_head_supersession
                     ON relational_head_supersessions(
                         relation_id,head_key,created_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS relational_runtime_head_repairs (
+                    repair_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    pointer_key TEXT NOT NULL,
+                    stale_head_id TEXT,
+                    stale_head_date TEXT,
+                    authoritative_head_id TEXT NOT NULL,
+                    authoritative_head_date TEXT NOT NULL,
+                    authoritative_source_origin TEXT NOT NULL,
+                    trigger_run_id TEXT NOT NULL,
+                    repair_reason TEXT NOT NULL,
+                    source_error_code TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_runtime_head_repairs
+                    ON relational_runtime_head_repairs(
+                        relation_id,pointer_key,created_at DESC
                     );
 
                 CREATE TABLE IF NOT EXISTS relational_runtime_artifact_catalog (
@@ -2002,6 +2023,235 @@ class RelationalRuntimeController:
             "anti_staleness_repair_performed": False,
             "stale_runtime_head_self_heal_performed": False,
         }
+
+    def _runtime_formal_pointer(
+        self,
+        relation_id: str,
+        close_id: str | None,
+    ) -> dict[str, Any] | None:
+        pointer = str(close_id or "").strip()
+        if not pointer:
+            return None
+        with self.store.connect() as c:
+            native = c.execute(
+                """
+                SELECT close_id,close_date,frozen
+                FROM eod_closes
+                WHERE relation_id=? AND close_id=?
+                """,
+                (relation_id, pointer),
+            ).fetchone()
+            if native is not None:
+                return {
+                    "head_id": str(native["close_id"]),
+                    "head_date": str(native["close_date"]),
+                    "source_origin": "native_verified_formal_close",
+                    "validated": bool(native["frozen"]),
+                }
+            migrated = c.execute(
+                """
+                SELECT migration_close_id,close_date
+                FROM relational_migration_eod_closes
+                WHERE relation_id=? AND migration_close_id=?
+                """,
+                (relation_id, pointer),
+            ).fetchone()
+            if migrated is not None:
+                return {
+                    "head_id": str(migrated["migration_close_id"]),
+                    "head_date": str(migrated["close_date"]),
+                    "source_origin": "migrated_legacy_source",
+                    "validated": True,
+                }
+        return {
+            "head_id": pointer,
+            "head_date": None,
+            "source_origin": "unresolved_runtime_pointer",
+            "validated": False,
+        }
+
+    def _self_heal_stale_runtime_head(
+        self,
+        relation_id: str,
+        run_id: str,
+        canonical_heads: dict[str, Any],
+    ) -> dict[str, Any]:
+        formal = (canonical_heads.get("heads") or {}).get("formal_eod") or {}
+        with self.store.connect() as c:
+            persisted = c.execute(
+                """
+                SELECT formal_eod_close_id,local_date,status
+                FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (relation_id,),
+            ).fetchone()
+
+        base = {
+            "schema": STALE_HEAD_SELF_HEAL_SCHEMA,
+            "owner": "CurrentHeadResolver",
+            "relation_id": relation_id,
+            "run_id": run_id,
+            "pointer_key": "formal_eod_close_id",
+            "source_error_code": "AUDIT-STALE-RUNTIME-HEAD-002",
+            "native_error_code": "MSC-RC-STALE-RUNTIME-HEAD-001",
+            "authoritative_frozen_formal_overrides_stale_pointer": True,
+            "absence_inferred_from_stale_pointer": False,
+            "local_date_rewritten": False,
+            "timeline_pointer_rewritten": False,
+            "live_wall_pointer_rewritten": False,
+            "master_wall_pointer_rewritten": False,
+        }
+
+        if persisted is None:
+            result = {
+                **base,
+                "status": "NO_OP_INITIALIZE",
+                "performed": False,
+                "repair_id": None,
+                "pointer_before": None,
+                "pointer_after": formal.get("head_id"),
+                "reason": "no persisted runtime head exists yet",
+            }
+            canonical_heads["stale_runtime_head_self_heal_performed"] = False
+            canonical_heads["stale_runtime_head_self_heal"] = result
+            return result
+
+        if formal.get("status") != "RESOLVED":
+            result = {
+                **base,
+                "status": "NO_OP_NO_AUTHORITATIVE_FORMAL",
+                "performed": False,
+                "repair_id": None,
+                "pointer_before": persisted["formal_eod_close_id"],
+                "pointer_after": persisted["formal_eod_close_id"],
+                "reason": "no authoritative frozen formal head resolved",
+            }
+            canonical_heads["stale_runtime_head_self_heal_performed"] = False
+            canonical_heads["stale_runtime_head_self_heal"] = result
+            return result
+
+        authoritative_id = str(formal.get("head_id") or "").strip()
+        authoritative_date = str(formal.get("as_of") or "").strip()
+        authoritative_origin = str(
+            formal.get("source_origin") or ""
+        ).strip()
+        frozen_reference = bool(
+            (formal.get("detail") or {}).get("frozen_formal_reference")
+        )
+        if (
+            not authoritative_id
+            or not authoritative_date
+            or not frozen_reference
+            or authoritative_origin not in {
+                "native_verified_formal_close",
+                "migrated_legacy_source",
+            }
+        ):
+            raise RuntimeError(
+                "MSC-RC-STALE-RUNTIME-HEAD-001: authoritative formal "
+                "candidate is not validated/frozen"
+            )
+
+        stale_id = str(
+            persisted["formal_eod_close_id"] or ""
+        ).strip() or None
+        stale_item = self._runtime_formal_pointer(
+            relation_id,
+            stale_id,
+        )
+        if stale_id == authoritative_id:
+            result = {
+                **base,
+                "status": "CURRENT",
+                "performed": False,
+                "repair_id": None,
+                "pointer_before": stale_id,
+                "pointer_before_date": (
+                    stale_item.get("head_date") if stale_item else None
+                ),
+                "pointer_after": authoritative_id,
+                "pointer_after_date": authoritative_date,
+                "authoritative_source_origin": authoritative_origin,
+                "reason": "persisted formal pointer is already canonical",
+            }
+            canonical_heads["stale_runtime_head_self_heal_performed"] = False
+            canonical_heads["stale_runtime_head_self_heal"] = result
+            return result
+
+        stale_date = (
+            str(stale_item.get("head_date") or "").strip()
+            if stale_item is not None
+            else ""
+        )
+        if stale_date and stale_date > authoritative_date:
+            raise RuntimeError(
+                "MSC-RC-STALE-RUNTIME-HEAD-001: refusing formal-head "
+                "downgrade from newer persisted pointer"
+            )
+
+        repair_id = "rel-head-repair-" + uuid.uuid4().hex
+        created_at = utcnow()
+        with self.store.connect() as c:
+            c.execute(
+                """
+                UPDATE relational_runtime_heads
+                SET formal_eod_close_id=?,status='HEAD_SELF_HEALED',
+                    updated_at=?
+                WHERE relation_id=?
+                """,
+                (
+                    authoritative_id,
+                    created_at,
+                    relation_id,
+                ),
+            )
+            c.execute(
+                """
+                INSERT INTO relational_runtime_head_repairs(
+                    repair_id,relation_id,pointer_key,stale_head_id,
+                    stale_head_date,authoritative_head_id,
+                    authoritative_head_date,authoritative_source_origin,
+                    trigger_run_id,repair_reason,source_error_code,
+                    created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    repair_id,
+                    relation_id,
+                    "formal_eod_close_id",
+                    stale_id,
+                    stale_date or None,
+                    authoritative_id,
+                    authoritative_date,
+                    authoritative_origin,
+                    run_id,
+                    "newer_authoritative_frozen_formal_artifact",
+                    "AUDIT-STALE-RUNTIME-HEAD-002",
+                    created_at,
+                ),
+            )
+
+        result = {
+            **base,
+            "status": "HEALED",
+            "performed": True,
+            "repair_id": repair_id,
+            "pointer_before": stale_id,
+            "pointer_before_date": stale_date or None,
+            "pointer_before_validated": (
+                bool(stale_item.get("validated"))
+                if stale_item is not None
+                else False
+            ),
+            "pointer_after": authoritative_id,
+            "pointer_after_date": authoritative_date,
+            "authoritative_source_origin": authoritative_origin,
+            "reason": "newer_authoritative_frozen_formal_artifact",
+        }
+        canonical_heads["stale_runtime_head_self_heal_performed"] = True
+        canonical_heads["stale_runtime_head_self_heal"] = result
+        return result
 
     def _track_head_supersessions(
         self,

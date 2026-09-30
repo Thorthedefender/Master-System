@@ -4041,7 +4041,8 @@ class RelationalRuntimeController:
             "last_completed_ordinal": 0,
             "all_stages_executed": False,
             "ordered_execution_complete": False,
-            "post_commit_sequence_executed": False,
+            "post_commit_sequence_executed_by_orchestrator": False,
+            "legacy_post_commit_loop_outside_orchestrator_scope": True,
             "transactional_prepare_started": False,
         }
         return state, pairs
@@ -4872,9 +4873,13 @@ class RelationalRuntimeController:
                 )
                 is not True
                 or ordered_analytic_execution_meta.get(
-                    "post_commit_sequence_executed"
+                    "post_commit_sequence_executed_by_orchestrator"
                 )
                 is not False
+                or ordered_analytic_execution_meta.get(
+                    "legacy_post_commit_loop_outside_orchestrator_scope"
+                )
+                is not True
                 or ordered_analytic_execution_meta.get(
                     "transactional_prepare_started"
                 )

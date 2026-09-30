@@ -462,6 +462,22 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - execution validation: three implementation/test/contract files changed before this receipt; route contract JSON parsed successfully at v1.8.0; repair method updates only `formal_eod_close_id`; no local-date/timeline/snapshot/forecast mutation path exists in self-heal; stale-head ownership marker is no longer deferred; PR remained mergeable; zero GitHub Actions runs were created across all seven commits because each used `[skip ci]`. Executable checkout validation remains deferred in this connector-only environment.
 
 
+
+- [x] **Transaction 49 / LT-AUDIT-MIG-027 / CAP-027 — Boot manifest loading**
+  - source contract: recovered `GE_Boot_Manifest.json` / `LT-GE-BOOT-MANIFEST-1.4` is the first mandatory cold-start artifact and declares deterministic mode, `America/Chicago`, the preflight/boot-receipt gate, runtime services, dependency-role references, and the boot-sequence contract.
+  - native file/schema: `services/relational/msc_relational_boot_manifest.json` preserves the recovered manifest; the loader emits `MSC-RELATIONAL-BOOT-MANIFEST-1.0` owned by `BootLoader`.
+  - service parity: the manifest requires exactly `DayRolloverManager`, `CurrentHeadResolver`, `FeatureRuntimeManager`, and `RuntimePersistenceManager`.
+  - dependency-role parity: all sixteen recovered runtime-file roles are required and non-empty: artifact resolver, feature registry, execution plan, subengine config, dashboard/EOD schemas, current heads, runtime state, timeline/event ledger, temporal/calibration state, weekly/daily/register templates, and writeback state.
+  - sequence parity: all fourteen recovered boot-sequence declarations are preserved in order, beginning with `LOAD_BOOT_MANIFEST` and ending with `VERIFY_FINAL_RUNTIME_CONSISTENCY`.
+  - load ordering: native `cold_start` loads/validates the manifest before local-day rollover and records `LOAD_BOOT_MANIFEST` as pre-analytic stage ordinal 1.
+  - integrity/persistence: each successful load carries canonical-manifest SHA-256 plus source-file SHA-256 and is persisted in runtime metadata, boot receipt, writeback receipt, and consistency checks.
+  - fail-closed behavior: missing, invalid JSON, schema/field/service/file-role/sequence mismatch, or invalid preflight semantics emit `MSC-RC-BOOT-MANIFEST-001`; validation occurs before runtime run/head/daily-state mutation.
+  - authority boundary: transaction 49 loads and validates the boot manifest only. `execution_plan` and `feature_registry` remain reference strings with `execution_plan_loaded=false`, `feature_registry_loaded=false`, and dependency verification/declared-sequence execution remain outside this transaction. Transactions 50–51 are not implemented here.
+  - representative fixtures: recovered manifest loads as stage 1 and survives metadata/receipt/readback round-trip; exact four-service/sixteen-role/fourteen-sequence contract asserted; corrupted source schema fails before runtime state mutation.
+  - implementation/test/contract chain: `63cdb04`, `9b68a44`, `105f9c9`, `1fb6ec1`.
+  - execution validation: four expected files changed before this receipt, including the new Relational-owned manifest; route contract JSON parsed successfully at v1.9.0; no `LOAD_EXECUTION_PLAN` or `LOAD_FEATURE_REGISTRY` runtime stage/loader exists; PR remained mergeable; zero GitHub Actions runs were created across all four commits because each used `[skip ci]`. Executable checkout validation remains deferred in this connector-only environment.
+
+
 ## B — Runtime, heads, persistence, EOD lifecycle
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

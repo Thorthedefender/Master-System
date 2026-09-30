@@ -178,6 +178,68 @@ class RelationalEODTests(unittest.TestCase):
         self.assertTrue(repeated["deduplicated"])
         self.assertEqual(repeated["eod_record_id"], record["eod_record_id"])
 
+    def test_next_day_boot_resolves_latest_native_prior_formal_close(self):
+        record = self.close()
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-16",
+        )
+        stage = next(
+            item for item in run["stages"]
+            if item["stage"] == "RESOLVE_PREVIOUS_FORMAL_EOD"
+        )
+        self.assertEqual(stage["status"], "PASS")
+        resolution = stage["detail"]["resolution"]
+        self.assertEqual(resolution["status"], "RESOLVED")
+        self.assertEqual(
+            resolution["selected_close_id"],
+            record["close_id"],
+        )
+        self.assertEqual(
+            resolution["selected_close_date"],
+            "2026-09-15",
+        )
+        self.assertEqual(
+            resolution["selected_source_origin"],
+            "native_verified_formal_close",
+        )
+        self.assertTrue(resolution["native_candidate_present"])
+        self.assertFalse(resolution["migrated_candidate_present"])
+        self.assertTrue(resolution["current_day_close_excluded"])
+        self.assertFalse(
+            resolution["late_evidence_rewrites_formal_close"]
+        )
+        prior = stage["detail"]["prior_formal_eod"]
+        self.assertTrue(prior["native_eod_close"])
+        self.assertTrue(prior["frozen_formal_reference"])
+        self.assertLess(prior["close_date"], run["run"]["local_date"])
+        self.assertTrue(
+            run["contracts"]["prior_formal_eod_must_precede_local_day"]
+        )
+        self.assertTrue(
+            run["contracts"]["prior_formal_eod_is_frozen_reference"]
+        )
+        self.assertTrue(
+            run["contracts"]["late_evidence_cannot_rewrite_prior_formal_eod"]
+        )
+
+    def test_same_day_formal_close_is_not_used_as_prior_formal_eod(self):
+        self.close()
+        heads = self.runtime._latest_heads(
+            self.relation_id,
+            "2026-09-15",
+        )
+        self.assertIsNone(heads["prior_formal_eod"])
+        self.assertEqual(
+            heads["prior_formal_eod_resolution"]["status"],
+            "NO_PRIOR_FORMAL_EOD",
+        )
+        self.assertTrue(
+            heads["prior_formal_eod_resolution"][
+                "current_day_close_excluded"
+            ]
+        )
+
     def test_nonlive_historical_event_does_not_advance_live_eod_horizon(self):
         historical = self.store.record_event(
             relation_id=self.relation_id,

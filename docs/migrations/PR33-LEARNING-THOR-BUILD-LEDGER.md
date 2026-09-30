@@ -371,8 +371,16 @@ Transactions **14–40**. Exact source evidence, MSC destination, foundation hin
   - implementation chain: `42f64cf`, `81ac9db`, `9f8278d`, `c054b40`, `964b22c` (all `[skip ci]`).
   - regression fixtures: `tests/ingest/test_screenshot_archive_linkage.py` and `tests/test_learning_thor_interaction.py`.
   - verification: exact five-file implementation/test/contract diff; PR mergeable; zero Actions runs across all five commits. Executable checkout validation remains deferred in this connector-only environment rather than falsely claimed.
-- [ ] **38 — LT-AUDIT-MIG-071 — Contextual telemetry low-weight lane**
-  - foundation to reconcile, not auto-close: transaction(s) 08
+- [x] **38 — LT-AUDIT-MIG-071 — Contextual telemetry low-weight lane**
+  - foundation reconciled: transaction 08 already preserved raw screenshot/context provenance and later Evidence Governor work separated source tier, duplicate credit, presence, exposure, and channel semantics. The missing capability was a durable governor decision that keeps weak contextual telemetry low-authority even when its provenance is direct.
+  - **2026-09-30 result:** added `MSC-EVIDENCE-CONTEXTUAL-TELEMETRY-1.0`. Explicit music/Spotify, presence/online/last-seen, and social-hint telemetry is routed to `low_weight_contextual` with `weight_class=low` while preserving its independent source-tier decision.
+  - source-tier separation: a direct UI observation may remain Tier 1 provenance while still being context-only semantically. Tier 1 therefore cannot promote presence/music/social hints into stronger behavioral evidence.
+  - numeric discipline: the source project defines this lane qualitatively, not with a canonical numeric coefficient. MSC stores `numeric_weight=null` and `numeric_weight_invented=false` rather than fabricating a coefficient.
+  - authority boundary: contextual telemetry may corroborate context but cannot independently establish specific message viewing, reply, intent, consent, selection, enactment, relational movement, wall movement, gate movement, or calibration movement; derived/presentation layers cannot promote the lane.
+  - persistence: Ingest stores the governor descriptor for explicitly classified contextual telemetry, and Learning Thor interaction materialization persists the same decision through Evidence coverage/event metadata and Action Sensor metadata. Existing presence separation remains intact.
+  - implementation chain: `4cf3f83`, `a9ac7b7`, `0266249`, `7825687`, `ee87e11`, `b3583af`, `3cffabd` (all `[skip ci]`).
+  - regression fixtures: `tests/ingest/test_contextual_telemetry_governance.py`, `tests/ingest/test_source_tier_assignment.py`, and `tests/test_learning_thor_interaction.py`.
+  - verification: exact seven-file implementation/test/contract diff; PR mergeable; zero Actions runs across all seven commits. Executable checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 - [ ] **39 — LT-AUDIT-MIG-072 — Tier-2 longitudinal report lane**
   - foundation to reconcile, not auto-close: transaction(s) 08
 - [ ] **40 — LT-AUDIT-MIG-261 — Conversation-derived supplement preservation**

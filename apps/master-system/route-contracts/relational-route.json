@@ -37,6 +37,7 @@
       "same_day_load_reuses_existing_record": true,
       "same_day_load_resets_contents": false,
       "same_day_load_reopens_closed_state": false,
+      "rollover_current_day_status_matches_persisted_state": true,
       "fields": [
         "morning_telemetry",
         "objectives",

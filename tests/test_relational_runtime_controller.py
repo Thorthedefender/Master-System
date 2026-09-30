@@ -7146,5 +7146,263 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertTrue(travel["provisional"])
 
 
+    def test_sent_reply_latency_matches_learning_thor_context_samples(self):
+        def event(tag, when, *, tier="tier1"):
+            return self.store.record_event(
+                relation_id=self.relation_id,
+                source_kind="learning_thor_interaction",
+                source_ref="ge-temporal-learning-sept15",
+                source_revision_id="temporal-v1",
+                evidence_unit_id=tag,
+                event_time=when,
+                available_to_engine_at=when,
+                source_tier=tier,
+                modality="message",
+                channel="DM",
+                actor_person_id=(
+                    "person-a" if tag.startswith("sent") else "person-b"
+                ),
+                target_person_id=(
+                    "person-b" if tag.startswith("sent") else "person-a"
+                ),
+                summary=tag,
+            )
+
+        fixtures = [
+            ("09:09:00", "09:14:00", 300.0),
+            ("09:16:00", "09:17:00", 60.0),
+            ("09:39:00", "09:41:00", 120.0),
+            ("10:33:00", "10:36:00", 180.0),
+            ("14:28:00", "14:30:00", 120.0),
+        ]
+        samples = []
+        for index, (sent_clock, reply_clock, expected) in enumerate(
+            fixtures, start=1
+        ):
+            sent = event(
+                f"sent-{index}",
+                f"2026-09-15T{sent_clock}-05:00",
+            )
+            reply = event(
+                f"reply-{index}",
+                f"2026-09-15T{reply_clock}-05:00",
+            )
+            sample = self.runtime.record_sent_reply_latency(
+                relation_id=self.relation_id,
+                sent_event_id=sent["event_id"],
+                reply_event_id=reply["event_id"],
+                context_regime="normal",
+                source_use="CONTEXTUAL_REPLY_NO_EXACT_SEEN",
+            )
+            self.assertEqual(sample["latency_seconds"], expected)
+            self.assertEqual(sample["gross_elapsed_seconds"], expected)
+            self.assertEqual(sample["status"], "ELIGIBLE")
+            self.assertTrue(sample["eligible"])
+            self.assertFalse(sample["metadata"]["seen_timestamp_consumed"])
+
+        model = self.runtime.temporal_model(
+            self.relation_id,
+            channel="DM",
+            context_regime="normal",
+            sample_kind="sent_to_reply_latency",
+        )
+        self.assertEqual(model["n"], 5)
+        self.assertEqual(model["status"], "PARTIAL")
+        self.assertEqual(model["median_seconds"], 120.0)
+        self.assertEqual(
+            model["observed_range_seconds"],
+            [60.0, 300.0],
+        )
+        self.assertEqual(model["stable_window"], "UNRESOLVED")
+        self.assertTrue(model["provisional"])
+        self.assertEqual(
+            model["source_status"],
+            "GROWING_CONTEXTUAL_SAMPLE_SET_DO_NOT_MERGE_WITH_POST_VIEW",
+        )
+        self.assertFalse(model["post_view_samples_merged"])
+        self.assertFalse(model["seen_timestamp_consumed"])
+        self.assertFalse(model["intent_inferred_from_latency"])
+
+    def test_sent_reply_latency_preserves_source_tier_and_raw_evidence(self):
+        sent = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="tiered-temporal-source",
+            source_revision_id="v1",
+            evidence_unit_id="sent-tier1",
+            event_time="2026-09-15T11:10:00-05:00",
+            available_to_engine_at="2026-09-15T11:10:30-05:00",
+            source_tier="tier1",
+            modality="message",
+            channel="DM",
+            actor_person_id="person-a",
+            target_person_id="person-b",
+            summary="sent",
+        )
+        reply = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="tiered-temporal-source",
+            source_revision_id="v1",
+            evidence_unit_id="reply-tier2",
+            event_time="2026-09-15T11:12:00-05:00",
+            available_to_engine_at="2026-09-15T11:12:30-05:00",
+            source_tier="tier2",
+            modality="message",
+            channel="DM",
+            actor_person_id="person-b",
+            target_person_id="person-a",
+            summary="reply",
+        )
+        with self.store.connect() as con:
+            before = [
+                dict(row)
+                for row in con.execute(
+                    """
+                    SELECT * FROM evidence_events
+                    WHERE event_id IN (?,?)
+                    ORDER BY ingest_sequence
+                    """,
+                    (sent["event_id"], reply["event_id"]),
+                ).fetchall()
+            ]
+
+        sample = self.runtime.record_sent_reply_latency(
+            relation_id=self.relation_id,
+            sent_event_id=sent["event_id"],
+            reply_event_id=reply["event_id"],
+            context_regime="normal",
+            source_use="R_TRANSMISSION_CONTEXT_SAMPLE_NO_EXACT_SEEN",
+        )
+        repeated = self.runtime.record_sent_reply_latency(
+            relation_id=self.relation_id,
+            sent_event_id=sent["event_id"],
+            reply_event_id=reply["event_id"],
+            context_regime="normal",
+            source_use="R_TRANSMISSION_CONTEXT_SAMPLE_NO_EXACT_SEEN",
+        )
+        with self.store.connect() as con:
+            after = [
+                dict(row)
+                for row in con.execute(
+                    """
+                    SELECT * FROM evidence_events
+                    WHERE event_id IN (?,?)
+                    ORDER BY ingest_sequence
+                    """,
+                    (sent["event_id"], reply["event_id"]),
+                ).fetchall()
+            ]
+
+        self.assertEqual(sample["sent_source_tier"], "tier1")
+        self.assertEqual(sample["reply_source_tier"], "tier2")
+        self.assertEqual(sample["derived_source_tier"], "tier2")
+        self.assertFalse(sample["metadata"]["source_tier_upgraded"])
+        self.assertFalse(sample["metadata"]["raw_evidence_mutated"])
+        self.assertEqual(before, after)
+        self.assertEqual(repeated["sample_id"], sample["sample_id"])
+        self.assertTrue(repeated["deduplicated"])
+
+    def test_sent_reply_latency_ambiguous_pair_stays_unknown(self):
+        sent = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="learning_thor_interaction",
+            source_ref="ambiguous-temporal",
+            source_revision_id="v1",
+            evidence_unit_id="sent",
+            event_time="2026-09-15T12:00:00-05:00",
+            available_to_engine_at="2026-09-15T12:00:00-05:00",
+            source_tier="tier1",
+            modality="message",
+            channel="DM",
+            summary="sent",
+        )
+        reply = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="learning_thor_interaction",
+            source_ref="ambiguous-temporal",
+            source_revision_id="v1",
+            evidence_unit_id="possible-reply",
+            event_time="2026-09-15T12:03:00-05:00",
+            available_to_engine_at="2026-09-15T12:03:00-05:00",
+            source_tier="tier1",
+            modality="message",
+            channel="DM",
+            summary="possible reply",
+        )
+        sample = self.runtime.record_sent_reply_latency(
+            relation_id=self.relation_id,
+            sent_event_id=sent["event_id"],
+            reply_event_id=reply["event_id"],
+            context_regime="normal",
+            pairing_status="AMBIGUOUS",
+            pairing_basis="adjacency_without_reply_target",
+        )
+        self.assertEqual(sample["status"], "UNKNOWN")
+        self.assertFalse(sample["eligible"])
+        self.assertIsNone(sample["latency_seconds"])
+        self.assertEqual(
+            sample["exclusion_reason"],
+            "ambiguous_reply_pair",
+        )
+        model = self.runtime.sent_reply_latency_model(
+            self.relation_id,
+            channel="DM",
+            context_regime="normal",
+        )
+        self.assertEqual(model["n"], 0)
+        self.assertEqual(model["status"], "UNKNOWN")
+
+    def test_sent_reply_latency_explicit_censored_cross_day_is_not_latency(self):
+        sent = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="learning_thor_interaction",
+            source_ref="cross-day-temporal",
+            source_revision_id="v1",
+            evidence_unit_id="sent-cross-day",
+            event_time="2026-09-14T19:07:00-05:00",
+            available_to_engine_at="2026-09-14T19:07:00-05:00",
+            source_tier="tier1",
+            modality="message",
+            channel="DM",
+            summary="sent before offline interval",
+        )
+        reply = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="learning_thor_interaction",
+            source_ref="cross-day-temporal",
+            source_revision_id="v1",
+            evidence_unit_id="reply-cross-day",
+            event_time="2026-09-15T02:32:00-05:00",
+            available_to_engine_at="2026-09-15T02:32:00-05:00",
+            source_tier="tier1",
+            modality="message",
+            channel="DM",
+            summary="return after offline interval",
+        )
+        sample = self.runtime.record_sent_reply_latency(
+            relation_id=self.relation_id,
+            sent_event_id=sent["event_id"],
+            reply_event_id=reply["event_id"],
+            context_regime="unknown",
+            eligible=False,
+            exclusion_reason="context_censored_offline_interval",
+            source_use="CROSS_DAY_OFFLINE_SLEEP_CENSORED_RETURN",
+        )
+        self.assertEqual(sample["gross_elapsed_seconds"], 26700.0)
+        self.assertIsNone(sample["latency_seconds"])
+        self.assertEqual(sample["status"], "EXCLUDED")
+        self.assertFalse(sample["eligible"])
+        model = self.runtime.sent_reply_latency_model(
+            self.relation_id,
+            channel="DM",
+        )
+        self.assertEqual(model["n"], 0)
+        self.assertFalse(
+            model["gross_elapsed_without_eligibility_is_latency"]
+        )
+
+
+
 if __name__ == "__main__":
     unittest.main()

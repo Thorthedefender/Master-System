@@ -11335,7 +11335,8 @@ class RelationalRuntimeController:
                     if item["sleep_end"]
                 }
                 if len(distinct_closed_ends) > 1:
-                    contradiction = True
+                    for item in closed:
+                        item["_contradictory"] = True
                     effective.extend(closed)
                     continue
                 if closed:
@@ -11369,6 +11370,10 @@ class RelationalRuntimeController:
                     continue
                 overlapping.append(item)
 
+            contradiction = any(
+                bool(item.get("_contradictory"))
+                for item in overlapping
+            )
             status = "UNKNOWN_SLEEP_CONTEXT"
             sleep_context_known = False
             reason = "no_explicit_sleep_window_overlaps_pending_interval"
@@ -11382,9 +11387,13 @@ class RelationalRuntimeController:
                 reason = "contradictory_explicit_sleep_window_evidence"
                 selected_ids = [
                     str(item["sleep_window_id"])
-                    for item in effective
+                    for item in overlapping
+                    if bool(item.get("_contradictory"))
                 ]
-                selected_for_tier = effective
+                selected_for_tier = [
+                    item for item in overlapping
+                    if bool(item.get("_contradictory"))
+                ]
             elif overlapping:
                 status = "CENSORED_BY_EXPLICIT_SLEEP_WINDOW"
                 sleep_context_known = True

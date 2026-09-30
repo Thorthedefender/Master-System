@@ -1579,6 +1579,7 @@ class RelationalRuntimeController:
             run_id=run_id,
             prior_formal_eod=heads.get("prior_formal_eod"),
         )
+        day_rollover["current_day_status"] = daily_state["status"]
         source_horizon = int(
             ((heads.get("latest_event") or {}).get("ingest_sequence") or 0)
         )

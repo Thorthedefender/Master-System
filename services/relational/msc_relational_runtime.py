@@ -85,6 +85,8 @@ AVAILABILITY_CENSORING_SCHEMA = "MSC-RELATIONAL-AVAILABILITY-CENSORING-1.0"
 AVAILABILITY_CENSORING_ERROR = "MSC-RC-AVAILABILITY-CENSORING-001"
 SLEEP_WINDOW_SCHEMA = "MSC-RELATIONAL-SLEEP-WINDOW-1.0"
 SLEEP_WINDOW_ERROR = "MSC-RC-SLEEP-WINDOW-001"
+WORK_TRAINING_REGIME_SCHEMA = "MSC-RELATIONAL-WORK-TRAINING-REGIME-1.0"
+WORK_TRAINING_REGIME_ERROR = "MSC-RC-WORK-TRAINING-REGIME-001"
 DAY_ROLLOVER_SCHEMA = "MSC-RELATIONAL-DAY-ROLLOVER-1.0"
 PRIOR_FORMAL_EOD_SCHEMA = "MSC-RELATIONAL-PRIOR-FORMAL-EOD-1.0"
 DAILY_STATE_SCHEMA = "MSC-RELATIONAL-DAILY-STATE-1.0"
@@ -1105,6 +1107,68 @@ class RelationalRuntimeController:
                     ON relational_sleep_window_assessments(
                         relation_id,subject_person_id,pending_event_id,
                         observation_end,created_at
+                    );
+
+
+                CREATE TABLE IF NOT EXISTS relational_work_training_regimes (
+                    regime_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    subject_person_id TEXT NOT NULL,
+                    start_event_id TEXT NOT NULL,
+                    regime_kind TEXT NOT NULL,
+                    start_kind TEXT NOT NULL,
+                    regime_start TEXT NOT NULL,
+                    end_event_id TEXT NOT NULL,
+                    regime_end TEXT,
+                    end_kind TEXT,
+                    status TEXT NOT NULL,
+                    start_source_tier TEXT NOT NULL,
+                    end_source_tier TEXT,
+                    derived_source_tier TEXT NOT NULL,
+                    knowledge_available_at TEXT NOT NULL,
+                    regime_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_work_training_regimes
+                    ON relational_work_training_regimes(
+                        relation_id,subject_person_id,regime_start,
+                        knowledge_available_at
+                    );
+
+                CREATE TABLE IF NOT EXISTS relational_work_training_regime_assessments (
+                    assessment_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    subject_person_id TEXT NOT NULL,
+                    channel TEXT NOT NULL,
+                    interval_start TEXT NOT NULL,
+                    interval_end TEXT NOT NULL,
+                    knowledge_cutoff TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    regime_context_known INTEGER NOT NULL,
+                    context_regime TEXT NOT NULL,
+                    cross_regime_latency_comparison_eligible INTEGER NOT NULL,
+                    negative_nonresponse_from_timing_eligible INTEGER NOT NULL,
+                    availability_censoring_performed INTEGER NOT NULL,
+                    overlap_start TEXT,
+                    overlap_end TEXT,
+                    reason TEXT NOT NULL,
+                    regime_ids_json TEXT NOT NULL,
+                    regime_fingerprint TEXT NOT NULL,
+                    derived_source_tier TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(
+                        relation_id,subject_person_id,channel,
+                        interval_start,interval_end,knowledge_cutoff,
+                        regime_fingerprint
+                    )
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_work_training_regime_assessments
+                    ON relational_work_training_regime_assessments(
+                        relation_id,subject_person_id,interval_start,
+                        interval_end,created_at
                     );
                 """
             )
@@ -11609,6 +11673,749 @@ class RelationalRuntimeController:
             ).fetchall()
         return [
             self._sleep_window_assessment_item(row)
+            for row in rows
+        ]
+
+    @staticmethod
+    def _work_training_regime_item(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["schema"] = WORK_TRAINING_REGIME_SCHEMA
+        item["owner"] = "TemporalEngine/RegimeModel"
+        return item
+
+    @staticmethod
+    def _work_training_assessment_item(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        item["regime_context_known"] = bool(
+            item["regime_context_known"]
+        )
+        item["cross_regime_latency_comparison_eligible"] = bool(
+            item["cross_regime_latency_comparison_eligible"]
+        )
+        item["negative_nonresponse_from_timing_eligible"] = bool(
+            item["negative_nonresponse_from_timing_eligible"]
+        )
+        item["availability_censoring_performed"] = bool(
+            item["availability_censoring_performed"]
+        )
+        item["regime_ids"] = _decode(item.pop("regime_ids_json"), [])
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["schema"] = WORK_TRAINING_REGIME_SCHEMA
+        item["owner"] = "TemporalEngine/RegimeModel"
+        return item
+
+    def record_work_training_regime(
+        self,
+        *,
+        relation_id: str,
+        start_event_id: str,
+        regime_kind: str,
+        start_kind: str,
+        subject_person_id: str | None = None,
+        end_event_id: str | None = None,
+        end_kind: str | None = None,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = str(relation_id or "").strip()
+        start_event_id = str(start_event_id or "").strip()
+        regime_kind = str(regime_kind or "").strip().upper()
+        start_kind = str(start_kind or "").strip().upper()
+        requested_end_event_id = str(end_event_id or "").strip()
+        requested_end_kind = str(end_kind or "").strip().upper()
+        allowed_kinds = {"WORK", "TRAINING", "WORK_TRAINING"}
+        allowed_starts = {
+            "WORK": {"EXPLICIT_WORK_START"},
+            "TRAINING": {"EXPLICIT_TRAINING_START"},
+            "WORK_TRAINING": {"EXPLICIT_WORK_TRAINING_START"},
+        }
+        allowed_ends = {
+            "WORK": {"EXPLICIT_WORK_END"},
+            "TRAINING": {"EXPLICIT_TRAINING_END"},
+            "WORK_TRAINING": {"EXPLICIT_WORK_TRAINING_END"},
+        }
+        if not relation_id or not start_event_id:
+            raise ValueError(
+                WORK_TRAINING_REGIME_ERROR
+                + ": relation_id and start_event_id are required"
+            )
+        if regime_kind not in allowed_kinds:
+            raise ValueError(
+                WORK_TRAINING_REGIME_ERROR
+                + ": regime_kind must be WORK, TRAINING, or WORK_TRAINING"
+            )
+        if start_kind not in allowed_starts[regime_kind]:
+            raise ValueError(
+                WORK_TRAINING_REGIME_ERROR
+                + ": explicit start_kind does not match regime_kind"
+            )
+
+        relation = self.store.get_relation(relation_id)
+        with self.store.connect() as c:
+            start = c.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE event_id=? AND relation_id=?
+                """,
+                (start_event_id, relation_id),
+            ).fetchone()
+            if start is None:
+                raise KeyError(start_event_id)
+            start_item = dict(start)
+            subject = str(
+                subject_person_id
+                or start_item["actor_person_id"]
+                or ""
+            ).strip()
+            if not subject:
+                raise ValueError(
+                    WORK_TRAINING_REGIME_ERROR
+                    + ": explicit regime subject is required"
+                )
+            if subject not in {
+                str(relation.get("person_a_id") or ""),
+                str(relation.get("person_b_id") or ""),
+            }:
+                raise ValueError(
+                    WORK_TRAINING_REGIME_ERROR
+                    + ": regime subject is outside the relation"
+                )
+            start_actor = str(
+                start_item["actor_person_id"] or ""
+            ).strip()
+            if start_actor and start_actor != subject:
+                raise ValueError(
+                    WORK_TRAINING_REGIME_ERROR
+                    + ": regime start evidence actor conflicts with subject"
+                )
+
+            regime_start = str(start_item["event_time"])
+            start_utc = self._temporal_instant(
+                regime_start,
+                "work/training start EventTime",
+                WORK_TRAINING_REGIME_ERROR,
+            )
+            start_observed = str(start_item["available_to_engine_at"])
+            start_observed_utc = self._temporal_instant(
+                start_observed,
+                "work/training start AvailableToEngineAt",
+                WORK_TRAINING_REGIME_ERROR,
+            )
+            start_tier = str(
+                start_item["source_tier"] or "unknown"
+            ).strip().lower()
+
+            regime_end: str | None = None
+            end_tier: str | None = None
+            status = "OPEN"
+            knowledge_available_at = start_observed
+            end_metadata: dict[str, Any] = {
+                "end_source_kind": None,
+                "end_source_ref": None,
+                "end_source_revision_id": None,
+                "end_evidence_unit_id": None,
+                "end_event_origin": None,
+                "end_runtime_eligible": None,
+            }
+            if requested_end_event_id:
+                if requested_end_kind not in allowed_ends[regime_kind]:
+                    raise ValueError(
+                        WORK_TRAINING_REGIME_ERROR
+                        + ": explicit end_kind does not match regime_kind"
+                    )
+                end = c.execute(
+                    """
+                    SELECT * FROM evidence_events
+                    WHERE event_id=? AND relation_id=?
+                    """,
+                    (requested_end_event_id, relation_id),
+                ).fetchone()
+                if end is None:
+                    raise KeyError(requested_end_event_id)
+                end_item = dict(end)
+                end_actor = str(
+                    end_item["actor_person_id"] or ""
+                ).strip()
+                if end_actor and end_actor != subject:
+                    raise ValueError(
+                        WORK_TRAINING_REGIME_ERROR
+                        + ": regime end evidence actor conflicts with subject"
+                    )
+                regime_end = str(end_item["event_time"])
+                end_utc = self._temporal_instant(
+                    regime_end,
+                    "work/training end EventTime",
+                    WORK_TRAINING_REGIME_ERROR,
+                )
+                if end_utc < start_utc:
+                    raise ValueError(
+                        WORK_TRAINING_REGIME_ERROR
+                        + ": regime end precedes regime start"
+                    )
+                end_observed = str(end_item["available_to_engine_at"])
+                end_observed_utc = self._temporal_instant(
+                    end_observed,
+                    "work/training end AvailableToEngineAt",
+                    WORK_TRAINING_REGIME_ERROR,
+                )
+                if end_observed_utc >= start_observed_utc:
+                    knowledge_available_at = end_observed
+                end_tier = str(
+                    end_item["source_tier"] or "unknown"
+                ).strip().lower()
+                status = "CLOSED"
+                end_metadata = {
+                    "end_source_kind": str(end_item["source_kind"]),
+                    "end_source_ref": str(end_item["source_ref"]),
+                    "end_source_revision_id": str(
+                        end_item["source_revision_id"]
+                    ),
+                    "end_evidence_unit_id": str(
+                        end_item["evidence_unit_id"]
+                    ),
+                    "end_event_origin": str(end_item["event_origin"]),
+                    "end_runtime_eligible": bool(
+                        end_item["runtime_eligible"]
+                    ),
+                }
+            elif requested_end_kind:
+                raise ValueError(
+                    WORK_TRAINING_REGIME_ERROR
+                    + ": end_kind requires end_event_id"
+                )
+
+            derived_tier = self._conservative_source_tier(
+                *(
+                    [start_tier, end_tier]
+                    if end_tier is not None
+                    else [start_tier]
+                )
+            )
+            fingerprint_payload = {
+                "relation_id": relation_id,
+                "subject_person_id": subject,
+                "start_event_id": start_event_id,
+                "regime_kind": regime_kind,
+                "start_kind": start_kind,
+                "regime_start": regime_start,
+                "end_event_id": requested_end_event_id,
+                "regime_end": regime_end,
+                "end_kind": requested_end_kind or None,
+            }
+            regime_fingerprint = hashlib.sha256(
+                _json(fingerprint_payload).encode("utf-8")
+            ).hexdigest()
+            existing = c.execute(
+                """
+                SELECT * FROM relational_work_training_regimes
+                WHERE regime_fingerprint=?
+                """,
+                (regime_fingerprint,),
+            ).fetchone()
+            if existing is not None:
+                item = self._work_training_regime_item(existing)
+                item["deduplicated"] = True
+                return item
+
+            regime_id = "rel-work-training-" + uuid.uuid4().hex
+            metadata = {
+                "source_schema": "LT-GE-TEMPORAL-LEARNING-1.2",
+                "source_artifact": "GE_Temporal_Learning.json",
+                "source_capability": "CAP-077",
+                "start_source_kind": str(start_item["source_kind"]),
+                "start_source_ref": str(start_item["source_ref"]),
+                "start_source_revision_id": str(
+                    start_item["source_revision_id"]
+                ),
+                "start_evidence_unit_id": str(
+                    start_item["evidence_unit_id"]
+                ),
+                "start_event_origin": str(start_item["event_origin"]),
+                "start_runtime_eligible": bool(
+                    start_item["runtime_eligible"]
+                ),
+                **end_metadata,
+                "classification_requires_explicit_schedule_context": True,
+                "message_text_auto_classified": False,
+                "silence_inferred_work_training": False,
+                "work_training_implies_unavailable": False,
+                "availability_boundary_created": False,
+                "raw_evidence_mutated": False,
+                "source_tier_upgraded": False,
+                "travel_regime_inferred": False,
+                "sleep_window_inferred": False,
+                "branch_state_mutated": False,
+                "branch_resolution_performed": False,
+                "timing_overrides_gates": False,
+            }
+            c.execute(
+                """
+                INSERT INTO relational_work_training_regimes(
+                    regime_id,relation_id,subject_person_id,start_event_id,
+                    regime_kind,start_kind,regime_start,end_event_id,
+                    regime_end,end_kind,status,start_source_tier,
+                    end_source_tier,derived_source_tier,
+                    knowledge_available_at,regime_fingerprint,note,
+                    metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    regime_id,
+                    relation_id,
+                    subject,
+                    start_event_id,
+                    regime_kind,
+                    start_kind,
+                    regime_start,
+                    requested_end_event_id,
+                    regime_end,
+                    requested_end_kind or None,
+                    status,
+                    start_tier,
+                    end_tier,
+                    derived_tier,
+                    knowledge_available_at,
+                    regime_fingerprint,
+                    str(note or "").strip()[:8000],
+                    _json(metadata),
+                    utcnow(),
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "WORK_TRAINING_REGIME_RECORDED",
+                "temporal_work_training_regime",
+                regime_id,
+                actor=actor,
+                payload={
+                    "subject_person_id": subject,
+                    "regime_kind": regime_kind,
+                    "status": status,
+                    "regime_start": regime_start,
+                    "regime_end": regime_end,
+                    "availability_boundary_created": False,
+                    "branch_resolution_performed": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT * FROM relational_work_training_regimes
+                WHERE regime_id=?
+                """,
+                (regime_id,),
+            ).fetchone()
+        item = self._work_training_regime_item(row)
+        item["deduplicated"] = False
+        return item
+
+    def list_work_training_regimes(
+        self,
+        relation_id: str,
+        *,
+        subject_person_id: str | None = None,
+        limit: int = 500,
+    ) -> list[dict[str, Any]]:
+        self.store.get_relation(relation_id)
+        where = ["relation_id=?"]
+        params: list[Any] = [str(relation_id).strip()]
+        if subject_person_id:
+            where.append("subject_person_id=?")
+            params.append(str(subject_person_id).strip())
+        params.append(max(1, min(5000, int(limit))))
+        with self.store.connect() as c:
+            rows = c.execute(
+                f"""
+                SELECT * FROM relational_work_training_regimes
+                WHERE {" AND ".join(where)}
+                ORDER BY regime_start,knowledge_available_at,created_at
+                LIMIT ?
+                """,
+                tuple(params),
+            ).fetchall()
+        return [
+            self._work_training_regime_item(row)
+            for row in rows
+        ]
+
+    def assess_work_training_regime(
+        self,
+        *,
+        relation_id: str,
+        subject_person_id: str,
+        interval_start: str,
+        interval_end: str,
+        knowledge_cutoff: str,
+        channel: str | None = None,
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = str(relation_id or "").strip()
+        subject = str(subject_person_id or "").strip()
+        resolved_channel = str(channel or "").strip()
+        if not relation_id or not subject:
+            raise ValueError(
+                WORK_TRAINING_REGIME_ERROR
+                + ": relation_id and subject_person_id are required"
+            )
+        relation = self.store.get_relation(relation_id)
+        if subject not in {
+            str(relation.get("person_a_id") or ""),
+            str(relation.get("person_b_id") or ""),
+        }:
+            raise ValueError(
+                WORK_TRAINING_REGIME_ERROR
+                + ": regime subject is outside the relation"
+            )
+
+        start_utc = self._temporal_instant(
+            interval_start,
+            "interval_start",
+            WORK_TRAINING_REGIME_ERROR,
+        )
+        end_utc = self._temporal_instant(
+            interval_end,
+            "interval_end",
+            WORK_TRAINING_REGIME_ERROR,
+        )
+        cutoff_utc = self._temporal_instant(
+            knowledge_cutoff,
+            "knowledge_cutoff",
+            WORK_TRAINING_REGIME_ERROR,
+        )
+        if end_utc < start_utc:
+            raise ValueError(
+                WORK_TRAINING_REGIME_ERROR
+                + ": interval_end precedes interval_start"
+            )
+
+        with self.store.connect() as c:
+            rows = c.execute(
+                """
+                SELECT * FROM relational_work_training_regimes
+                WHERE relation_id=? AND subject_person_id=?
+                ORDER BY regime_start,knowledge_available_at,created_at
+                """,
+                (relation_id, subject),
+            ).fetchall()
+            known: list[dict[str, Any]] = []
+            for row in rows:
+                item = dict(row)
+                known_at = self._temporal_instant(
+                    str(item["knowledge_available_at"]),
+                    "regime knowledge horizon",
+                    WORK_TRAINING_REGIME_ERROR,
+                )
+                if known_at > cutoff_utc:
+                    continue
+                regime_start_utc = self._temporal_instant(
+                    str(item["regime_start"]),
+                    "regime start",
+                    WORK_TRAINING_REGIME_ERROR,
+                )
+                if regime_start_utc > end_utc:
+                    continue
+                item["_regime_start_utc"] = regime_start_utc
+                item["_regime_end_utc"] = (
+                    self._temporal_instant(
+                        str(item["regime_end"]),
+                        "regime end",
+                        WORK_TRAINING_REGIME_ERROR,
+                    )
+                    if item["regime_end"]
+                    else None
+                )
+                known.append(item)
+
+            grouped: dict[str, list[dict[str, Any]]] = {}
+            for item in known:
+                grouped.setdefault(
+                    str(item["start_event_id"]), []
+                ).append(item)
+
+            effective: list[dict[str, Any]] = []
+            for group in grouped.values():
+                closed = [
+                    item for item in group
+                    if str(item["status"]) == "CLOSED"
+                ]
+                distinct_closed_ends = {
+                    str(item["regime_end"])
+                    for item in closed
+                    if item["regime_end"]
+                }
+                if len(distinct_closed_ends) > 1:
+                    for item in closed:
+                        item["_contradictory"] = True
+                    effective.extend(closed)
+                    continue
+                if closed:
+                    effective.append(
+                        sorted(
+                            closed,
+                            key=lambda item: (
+                                str(item["knowledge_available_at"]),
+                                str(item["created_at"]),
+                            ),
+                        )[-1]
+                    )
+                else:
+                    effective.append(
+                        sorted(
+                            group,
+                            key=lambda item: (
+                                str(item["knowledge_available_at"]),
+                                str(item["created_at"]),
+                            ),
+                        )[-1]
+                    )
+
+            overlapping: list[dict[str, Any]] = []
+            for item in effective:
+                regime_start_utc = item["_regime_start_utc"]
+                regime_end_utc = item["_regime_end_utc"]
+                if regime_start_utc > end_utc:
+                    continue
+                if (
+                    regime_end_utc is not None
+                    and regime_end_utc < start_utc
+                ):
+                    continue
+                overlapping.append(item)
+
+            contradiction = any(
+                bool(item.get("_contradictory"))
+                for item in overlapping
+            )
+            status = "UNKNOWN_REGIME_CONTEXT"
+            regime_context_known = False
+            context_regime = "unknown"
+            reason = "no_explicit_work_training_regime_overlaps_interval"
+            overlap_start: str | None = None
+            overlap_end: str | None = None
+            selected: list[dict[str, Any]] = []
+
+            if contradiction:
+                reason = "contradictory_explicit_work_training_regime_evidence"
+                selected = [
+                    item for item in overlapping
+                    if bool(item.get("_contradictory"))
+                ]
+            elif overlapping:
+                status = "WORK_TRAINING_REGIME_CONTEXT"
+                regime_context_known = True
+                selected = overlapping
+                kinds = {
+                    str(item["regime_kind"])
+                    for item in overlapping
+                }
+                if kinds == {"WORK"}:
+                    context_regime = "work"
+                elif kinds == {"TRAINING"}:
+                    context_regime = "training"
+                else:
+                    context_regime = "work_training"
+                reason = "interval_overlaps_explicit_work_training_regime"
+                overlap_start_dt = min(
+                    max(start_utc, item["_regime_start_utc"])
+                    for item in overlapping
+                )
+                overlap_end_dt = max(
+                    min(
+                        end_utc,
+                        item["_regime_end_utc"]
+                        if item["_regime_end_utc"] is not None
+                        else end_utc,
+                    )
+                    for item in overlapping
+                )
+                overlap_start = overlap_start_dt.isoformat()
+                overlap_end = overlap_end_dt.isoformat()
+
+            selected_ids = [
+                str(item["regime_id"])
+                for item in selected
+            ]
+            derived_tier = (
+                self._conservative_source_tier(
+                    *[
+                        str(item["derived_source_tier"])
+                        for item in selected
+                    ]
+                )
+                if selected
+                else "unknown"
+            )
+            fingerprint_payload = {
+                "relation_id": relation_id,
+                "subject_person_id": subject,
+                "channel": resolved_channel,
+                "interval_start": str(interval_start),
+                "interval_end": str(interval_end),
+                "knowledge_cutoff": str(knowledge_cutoff),
+                "selected_regimes": [
+                    {
+                        "regime_id": str(item["regime_id"]),
+                        "regime_kind": str(item["regime_kind"]),
+                        "regime_start": str(item["regime_start"]),
+                        "regime_end": (
+                            str(item["regime_end"])
+                            if item["regime_end"] is not None
+                            else None
+                        ),
+                        "knowledge_available_at": str(
+                            item["knowledge_available_at"]
+                        ),
+                    }
+                    for item in selected
+                ],
+                "contradiction": contradiction,
+            }
+            regime_fingerprint = hashlib.sha256(
+                _json(fingerprint_payload).encode("utf-8")
+            ).hexdigest()
+            existing = c.execute(
+                """
+                SELECT * FROM relational_work_training_regime_assessments
+                WHERE relation_id=? AND subject_person_id=?
+                  AND channel=? AND interval_start=? AND interval_end=?
+                  AND knowledge_cutoff=? AND regime_fingerprint=?
+                """,
+                (
+                    relation_id,
+                    subject,
+                    resolved_channel,
+                    str(interval_start),
+                    str(interval_end),
+                    str(knowledge_cutoff),
+                    regime_fingerprint,
+                ),
+            ).fetchone()
+            if existing is not None:
+                item = self._work_training_assessment_item(existing)
+                item["deduplicated"] = True
+                return item
+
+            assessment_id = (
+                "rel-work-training-assessment-" + uuid.uuid4().hex
+            )
+            metadata = {
+                "source_schema": "LT-GE-TEMPORAL-LEARNING-1.2",
+                "source_artifact": "GE_Temporal_Learning.json",
+                "source_capability": "CAP-077",
+                "knowledge_cutoff_enforced": True,
+                "schedule_context_required": True,
+                "silence_inferred_work_training": False,
+                "message_text_auto_classified": False,
+                "work_training_implies_unavailable": False,
+                "availability_state_inferred": False,
+                "availability_boundary_created": False,
+                "availability_censoring_performed": False,
+                "raw_timing_observation_preserved": True,
+                "cross_regime_baseline_comparison_allowed": False,
+                "same_regime_analysis_allowed": regime_context_known,
+                "negative_nonresponse_inferred_from_timing": False,
+                "sleep_window_inferred": False,
+                "travel_regime_inferred": False,
+                "branch_state_mutated": False,
+                "branch_resolution_performed": False,
+                "intent_inferred": False,
+                "relational_contraction_inferred": False,
+                "boundary_or_consent_gate_changed": False,
+                "raw_evidence_mutated": False,
+                "source_tier_upgraded": False,
+            }
+            c.execute(
+                """
+                INSERT INTO relational_work_training_regime_assessments(
+                    assessment_id,relation_id,subject_person_id,channel,
+                    interval_start,interval_end,knowledge_cutoff,status,
+                    regime_context_known,context_regime,
+                    cross_regime_latency_comparison_eligible,
+                    negative_nonresponse_from_timing_eligible,
+                    availability_censoring_performed,
+                    overlap_start,overlap_end,reason,regime_ids_json,
+                    regime_fingerprint,derived_source_tier,
+                    metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    assessment_id,
+                    relation_id,
+                    subject,
+                    resolved_channel,
+                    str(interval_start),
+                    str(interval_end),
+                    str(knowledge_cutoff),
+                    status,
+                    1 if regime_context_known else 0,
+                    context_regime,
+                    0,
+                    0,
+                    0,
+                    overlap_start,
+                    overlap_end,
+                    reason,
+                    _json(selected_ids),
+                    regime_fingerprint,
+                    derived_tier,
+                    _json(metadata),
+                    utcnow(),
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "WORK_TRAINING_REGIME_ASSESSED",
+                "temporal_work_training_regime_assessment",
+                assessment_id,
+                actor=actor,
+                payload={
+                    "subject_person_id": subject,
+                    "status": status,
+                    "context_regime": context_regime,
+                    "regime_ids": selected_ids,
+                    "availability_censoring_performed": False,
+                    "negative_nonresponse_inferred": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT * FROM relational_work_training_regime_assessments
+                WHERE assessment_id=?
+                """,
+                (assessment_id,),
+            ).fetchone()
+        item = self._work_training_assessment_item(row)
+        item["deduplicated"] = False
+        return item
+
+    def list_work_training_regime_assessments(
+        self,
+        relation_id: str,
+        *,
+        subject_person_id: str | None = None,
+        limit: int = 500,
+    ) -> list[dict[str, Any]]:
+        self.store.get_relation(relation_id)
+        where = ["relation_id=?"]
+        params: list[Any] = [str(relation_id).strip()]
+        if subject_person_id:
+            where.append("subject_person_id=?")
+            params.append(str(subject_person_id).strip())
+        params.append(max(1, min(5000, int(limit))))
+        with self.store.connect() as c:
+            rows = c.execute(
+                f"""
+                SELECT * FROM relational_work_training_regime_assessments
+                WHERE {" AND ".join(where)}
+                ORDER BY created_at,assessment_id
+                LIMIT ?
+                """,
+                tuple(params),
+            ).fetchall()
+        return [
+            self._work_training_assessment_item(row)
             for row in rows
         ]
 

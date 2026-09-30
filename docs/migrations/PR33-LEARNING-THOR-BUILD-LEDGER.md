@@ -666,8 +666,21 @@ Transactions **69–91**. Exact source evidence, MSC destination, foundation hin
   - regression fixtures: Sept. 14 explicit training interval; start knowledge pre/post cutoff; closed historical reconstruction without future-end leakage; mismatched classification rejection; open→closed version/dedupe behavior; contradictory end evidence UNKNOWN; immutable source evidence and no availability-boundary side effect.
   - implementation/test/contract chain: `52aaf87`, `809eb3d`, `5b89c3b`, `daa87c9`, `ac9c649`, `44c7295`, `6a91d3f` (all `[skip ci]`); forensic close receipt `0c7bd05`.
   - verification: route-contract JSON parsed at v1.31.0 with all four work/training regime API routes; branch surfaces were re-read for explicit schedule classification, independent start/end knowledge gating, no future-end leakage, raw-evidence immutability, conservative source-tier handling, no automatic unavailability/censoring, contradiction/idempotency, and transaction-74–76 deferral; all seven implementation/test/contract commits have zero associated PR workflow runs. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
-- [ ] **74 — LT-AUDIT-MIG-078 — Travel regime handling**
-  - foundation to reconcile, not auto-close: transaction(s) 06
+- [x] **74 — LT-AUDIT-MIG-078 — Travel regime handling**
+  - foundation reconciled: transaction 06 supplied bitemporal evidence placement and transaction 73 established the first-class Temporal Regime Model pattern, but Sweep 02 correctly marked CAP-078 partially migrated because MSC still lacked governed travel-mode state and travel-specific timing/availability boundaries.
+  - **2026-09-30 result:** added `MSC-RELATIONAL-TRAVEL-REGIME-1.0` / `MSC-RC-TRAVEL-REGIME-001`, with durable `relational_travel_regimes` and `relational_travel_regime_assessments`.
+  - source reconciliation: the primary temporal JSON does not hard-code a travel itinerary, so MSC does not invent one. Governed timeline evidence supplies explicit travel context; the representative Sept. 13 fixture has Els on the ferry by 03:25 and still actively messaging in DM at 10:32–10:47 while travel continues. Sept. 19 independently repeats active cross-channel ferry context.
+  - explicit mode rule: TRAVEL/DRIVE/FERRY/FLIGHT/RAIL/BUS/TRANSIT require governed evidence plus a matching explicit start classification. Message text, silence, location names, or destination references do not silently create travel state.
+  - bitemporal/version rule: EventTime places travel edges while each edge's AvailableToEngineAt independently gates knowledge. Open/closed versions are preserved, and earlier views prefer the open version until end evidence is known so future end state/version identity cannot leak backward.
+  - context semantics: explicit overlap yields `TRAVEL_REGIME_CONTEXT` with `travel_<mode>` or `travel_multimodal`; no explicit overlap remains `UNKNOWN_TRAVEL_CONTEXT`. Contradictory explicit end evidence remains UNKNOWN.
+  - timing/availability guardrail: travel preserves raw timing observations and permits active messaging during travel. It does not prove unavailability, create an availability boundary, run availability censoring, or turn elapsed silence into negative nonresponse. Unsupported cross-regime baseline comparison remains blocked.
+  - timezone guardrail: supplied timestamp offsets remain authoritative. Travel handling does not infer destination timezone, rewrite offsets, or create a timezone transition from a place/travel-mode mention.
+  - provenance/source tier: raw evidence remains immutable; refs, revisions, evidence units, EventTime, AvailableToEngineAt, origins, runtime eligibility, and source tiers are preserved. Derived authority is conservative and deterministic fingerprints provide idempotent regime/assessment replay.
+  - authority boundary: cross-day branch persistence remains transaction 75 and branch resolution transaction 76. Transaction 74 does not perform either, infer intent/relational contraction, or change Boundary/Consent gates.
+  - API/visibility: added `GET/POST /api/relational/temporal/travel-regimes` and `GET/POST /api/relational/temporal/travel-regime-assessments`. Relational route contract advances to v1.32.0.
+  - regression fixtures: Sept. 13 ferry-open regime with active DM and no availability side effect; Sept. 19 delayed-knowledge ferry start; mismatched mode rejection; closed historical reconstruction without future-end leakage; open→closed version/dedupe with earlier-view open preference; contradictory end evidence UNKNOWN; Tier1→Tier2 conservative authority.
+  - implementation/test/contract chain: `f06ca19`, `eb2845a`, `3f63adc`, `e91de55`, `3b86e7f`, `4e80e54`, `d24a6a2` (all `[skip ci]`); forensic close receipt `a060963`.
+  - verification: route-contract JSON parsed at v1.32.0 with all four travel regime API routes; branch surfaces were re-read for explicit mode classification, active messaging during travel, independent start/end knowledge gating, open-version preference, no automatic unavailability/censoring, timestamp-offset preservation/no timezone inference, conservative source-tier handling, contradiction/idempotency, and transaction-75–76 deferral; all seven implementation/test/contract commits have zero associated PR workflow runs. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 - [ ] **75 — LT-AUDIT-MIG-079 — Cross-day branch persistence**
   - foundation to reconcile, not auto-close: transaction(s) 06
 - [ ] **76 — LT-AUDIT-MIG-080 — Branch resolution**
@@ -1634,18 +1647,18 @@ This section does **not** invalidate prior completed transactions. It rebases th
 
 Sweep 02 expands the migration surface but does **not** move the active migration cursor ahead of the original sequential work.
 
-1. Resume the original migration sequence at **transaction 74** and continue **74–296**, one transaction at a time, applying the Sweep-02 reconciliation overlay when an affected legacy capability is reached.
+1. Resume the original migration sequence at **transaction 75** and continue **75–296**, one transaction at a time, applying the Sweep-02 reconciliation overlay when an affected legacy capability is reached.
 2. Transaction **317 was completed early/out of sequence on 2026-09-30 due to a ledger-ordering mistake**. Its source-inventory lock remains a valid receipt, but it does not advance or redefine the active cursor.
 3. After transaction 296, complete the remaining Sweep-02 reconciliation/capability units **318–400**. Transaction 317 is already satisfied at that point unless later source drift requires a fresh lock.
 4. Only after the expanded source/capability work is complete may acceptance/cutover transactions **297–316** close.
 
-**Active cursor after transaction 73 closeout: transaction 74.**
+**Active cursor after transaction 74 closeout: transaction 75.**
 
 ## Definition of PR #33 complete
 
 PR #33 is complete only when:
 
-1. transactions 00–400 have an explicit completed or evidence-backed disposition; active migration execution resumes from transaction 74 after the sequential completion of transaction 73, with the already-completed transaction 317 retained as an out-of-order source-lock receipt;
+1. transactions 00–400 have an explicit completed or evidence-backed disposition; active migration execution resumes from transaction 75 after the sequential completion of transaction 74, with the already-completed transaction 317 retained as an out-of-order source-lock receipt;
 2. all **340 Sweep-02 source-project capabilities** are mapped to an MSC-native owner and pass their unit parity test or have an explicit non-executable/superseded/experimental disposition;
 3. all 44 pre-existing Audit-1 omissions and all 35 post-Audit source-evolution capabilities have explicit migration receipts;
 4. all 23 prior rows marked partial/misclassified/outdated by Sweep 02 are reconciled against their current source definitions; closed historical receipts are not silently rewritten;
@@ -1663,7 +1676,7 @@ PR #33 is complete only when:
 When a new chat starts:
 
 1. read this ledger and `PR33-LEARNING-THOR-FORENSIC-COVERAGE.md`;
-2. resume the active migration cursor at the next sequential legacy transaction after the last sequentially completed unit; **after transaction 73, that cursor is transaction 74**. Ignore transaction 317's checked state when determining this cursor because 317 was completed early during Sweep-02 integration.
+2. resume the active migration cursor at the next sequential legacy transaction after the last sequentially completed unit; **after transaction 74, that cursor is transaction 75**. Ignore transaction 317's checked state when determining this cursor because 317 was completed early during Sweep-02 integration.
 3. inspect only that transaction's forensic unit/gap/test and the directly relevant MSC files;
 4. reconcile existing foundation and any Sweep-02 overlay attached to that capability before building anything new;
 5. complete **one transaction only**;

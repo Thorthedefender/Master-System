@@ -8856,6 +8856,28 @@ class H(cognitive.H):
                 )
                 return self.json(201, item)
 
+            if route == "/api/relational/temporal/sent-reply":
+                item = RELATIONAL_RUNTIME.record_sent_reply_latency(
+                    relation_id=body.get("relation_id"),
+                    sent_event_id=body.get("sent_event_id"),
+                    reply_event_id=body.get("reply_event_id"),
+                    channel=body.get("channel"),
+                    context_regime=body.get("context_regime") or "unknown",
+                    pairing_status=body.get("pairing_status")
+                    or "OBSERVED_REPLY_PAIR",
+                    pairing_basis=body.get("pairing_basis")
+                    or "explicit_sent_reply_pair",
+                    eligible=bool(body.get("eligible", True)),
+                    exclusion_reason=body.get("exclusion_reason") or "",
+                    source_use=body.get("source_use"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {"ok": True, "sample": item},
+                )
+
             if route == "/api/relational/temporal-samples":
                 item = RELATIONAL_RUNTIME.record_temporal_sample(
                     relation_id=body.get("relation_id"),
@@ -10582,6 +10604,69 @@ class H(cognitive.H):
                 return self.json(200, RELATIONAL_STORE.state(relation_id, limit=limit))
             except KeyError:
                 return self.json(404, {"ok": False, "error": "relational_entity_not_found"})
+        if parsed.path == "/api/relational/temporal/sent-reply":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            channel = str(
+                (query.get("channel") or [""])[0]
+            ).strip() or None
+            context_regime = str(
+                (query.get("context_regime") or [""])[0]
+            ).strip() or None
+            eligible_raw = str(
+                (query.get("eligible_only") or ["false"])[0]
+            ).strip().lower()
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                samples = (
+                    RELATIONAL_RUNTIME.list_sent_reply_latency_samples(
+                        relation_id,
+                        channel=channel,
+                        context_regime=context_regime,
+                        eligible_only=eligible_raw
+                        in {"1", "true", "yes", "on"},
+                        limit=limit,
+                    )
+                )
+                model = RELATIONAL_RUNTIME.sent_reply_latency_model(
+                    relation_id,
+                    channel=channel,
+                    context_regime=context_regime,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema":
+                            "MSC-RELATIONAL-SENT-REPLY-LATENCY-1.0",
+                        "relation_id": relation_id,
+                        "samples": samples,
+                        "model": model,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error":
+                            "invalid_relational_sent_reply_latency_query",
+                        "detail": str(exc),
+                    },
+                )
+
         if parsed.path == "/api/relational/runtime/temporal-model":
             query = urllib.parse.parse_qs(parsed.query)
             relation_id = str((query.get("relation_id") or [""])[0]).strip()

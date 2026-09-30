@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.12.0",
+  "schema_version": "1.13.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -392,7 +392,7 @@
       "load_stage": "LOAD_FEATURE_REGISTRY",
       "registry_is_dispatch_authority": true,
       "enabled_feature_dispatch_in_scope": true,
-      "missing_data_status_emission_in_scope": false,
+      "missing_data_status_emission_in_scope": true,
       "invalid_registry_behavior": "keep BOOT receipt and stop before analytics",
       "error_code": "MSC-RC-FEATURE-REGISTRY-001",
       "dispatch_authority_stage": "DISPATCH_ENABLED_FEATURES",
@@ -421,9 +421,43 @@
       "error_code": "MSC-RC-FEATURE-DISPATCH-001",
       "readback_verification": true,
       "silent_omission_allowed": false,
-      "missing_data_policy_applied_in_scope": false,
-      "no_data_status_synthesized_in_scope": false,
-      "explicit_no_data_status_capability_owner": "transaction 53"
+      "missing_data_policy_applied_in_scope": true,
+      "no_data_status_synthesized_in_scope": true,
+      "explicit_no_data_status_capability_owner": "transaction 53 complete"
+    },
+    "missing_data_policy": {
+      "status_schema": "MSC-RELATIONAL-NO-DATA-STATUS-1.0",
+      "report_schema": "MSC-RELATIONAL-NO-DATA-REPORT-1.0",
+      "owner": "MissingDataPolicy",
+      "source_schema": "LT-GE-DASHBOARD-SCHEMA-1.2",
+      "source_silent_omission_error": "FAIL_GE2_DASH_CONTRACT_015",
+      "native_error": "MSC-RC-NO-DATA-001",
+      "native_dashboard_omission_error": "MSC-RC-DASH-CONTRACT-015",
+      "trigger": "required feature or dashboard value unavailable",
+      "allowed_statuses": [
+        "UNKNOWN",
+        "NO_OP",
+        "NOT_APPLICABLE",
+        "PARTIAL"
+      ],
+      "every_dashboard_section_required": true,
+      "silent_omission_forbidden": true,
+      "prose_only_substitution_forbidden": true,
+      "feature_sections_derived_from_loaded_registry": true,
+      "persisted_feature_output_envelope": "missing_data_status",
+      "persisted_dashboard_payload_envelope": "missing_data_status",
+      "persisted_run_report": "no_data_status_emission",
+      "report_excludes_lifecycle_deferred_final_receipt": true,
+      "final_receipt_row_must_end_pass": true,
+      "legitimate_no_op_is_not_forced_to_missing_data": true,
+      "unavailable_required_value_must_be_explicit": true,
+      "readback_verification_required": true,
+      "field_by_field_semantic_audit_execution_in_scope": false,
+      "source_field_by_field_audit_requirement_preserved": true,
+      "source_section_aliases": {
+        "THOR_RUNTIME": "ACTOR_RUNTIME",
+        "ELLIE_OBSERVABLE_CONTEXT": "COUNTERPART_OBSERVABLE_CONTEXT"
+      }
     }
   },
   "measurement_architecture": {
@@ -580,7 +614,12 @@
     "DISPATCH_ENABLED_FEATURES uses the loaded feature registry enabled set as its sole dispatch authority; the static native registry remains compatibility metadata only",
     "every loaded enabled feature is evaluated before feature-result persistence, preventing partial feature rows if a handler fails",
     "feature dispatch persists registry hash plus source owner/role provenance and verifies the durable feature-key set against the loaded enabled set",
-    "transaction 52 does not synthesize generic no-data statuses; explicit missing-data status behavior remains transaction 53"
+    "transaction 52 does not synthesize generic no-data statuses; explicit missing-data status behavior remains transaction 53",
+    "every required dashboard section is durably present; missing required values render through UNKNOWN, NO_OP, NOT_APPLICABLE, or PARTIAL rather than silent omission",
+    "feature and dashboard non-PASS outputs carry machine-readable missing-data status envelopes with source-schema provenance, required-value availability, reason, and explicit no-silent-omission markers",
+    "legitimate NO_OP results are distinguishable from unavailable-data statuses and are not automatically labeled missing",
+    "the run-level no-data report reconciles durable feature/dashboard envelopes; FINAL_RUN_RECEIPT is lifecycle-deferred in the report but must finish as a persisted PASS row",
+    "transaction 53 enforces explicit no-data status/coverage semantics but does not claim the broader dashboard field-by-field semantic audit as completed"
   ],
   "public_facing": false,
   "learning_thor_migration": {

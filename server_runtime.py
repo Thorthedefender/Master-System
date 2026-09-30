@@ -8856,6 +8856,40 @@ class H(cognitive.H):
                 )
                 return self.json(201, item)
 
+            if route == "/api/relational/temporal/availability-boundaries":
+                item = RELATIONAL_RUNTIME.record_availability_boundary(
+                    relation_id=body.get("relation_id"),
+                    evidence_event_id=body.get("evidence_event_id"),
+                    availability_state=body.get("availability_state"),
+                    subject_person_id=body.get("subject_person_id"),
+                    channel=body.get("channel"),
+                    boundary_kind=body.get("boundary_kind")
+                    or "EXPLICIT_AVAILABILITY_BOUNDARY",
+                    source_use=body.get("source_use"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {"ok": True, "boundary": item},
+                )
+
+            if route == "/api/relational/temporal/availability-censoring":
+                item = RELATIONAL_RUNTIME.assess_availability_censoring(
+                    relation_id=body.get("relation_id"),
+                    subject_person_id=body.get("subject_person_id"),
+                    interval_start=body.get("interval_start"),
+                    interval_end=body.get("interval_end"),
+                    knowledge_cutoff=body.get("knowledge_cutoff"),
+                    channel=body.get("channel"),
+                    context_regime=body.get("context_regime") or "unknown",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {"ok": True, "assessment": item},
+                )
+
             if route == "/api/relational/temporal/seen-reply":
                 item = RELATIONAL_RUNTIME.record_seen_reply_latency(
                     relation_id=body.get("relation_id"),
@@ -10620,6 +10654,107 @@ class H(cognitive.H):
                 return self.json(200, RELATIONAL_STORE.state(relation_id, limit=limit))
             except KeyError:
                 return self.json(404, {"ok": False, "error": "relational_entity_not_found"})
+        if parsed.path == "/api/relational/temporal/availability-boundaries":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            subject_person_id = str(
+                (query.get("subject_person_id") or [""])[0]
+            ).strip() or None
+            channel_values = query.get("channel")
+            channel = (
+                str(channel_values[0]).strip()
+                if channel_values
+                else None
+            )
+            try:
+                limit = int((query.get("limit") or ["500"])[0])
+                boundaries = RELATIONAL_RUNTIME.list_availability_boundaries(
+                    relation_id,
+                    subject_person_id=subject_person_id,
+                    channel=channel,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema":
+                            "MSC-RELATIONAL-AVAILABILITY-CENSORING-1.0",
+                        "relation_id": relation_id,
+                        "boundaries": boundaries,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error":
+                            "invalid_relational_availability_boundary_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/temporal/availability-censoring":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            subject_person_id = str(
+                (query.get("subject_person_id") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["500"])[0])
+                assessments = (
+                    RELATIONAL_RUNTIME.list_availability_censoring_assessments(
+                        relation_id,
+                        subject_person_id=subject_person_id,
+                        limit=limit,
+                    )
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema":
+                            "MSC-RELATIONAL-AVAILABILITY-CENSORING-1.0",
+                        "relation_id": relation_id,
+                        "assessments": assessments,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error":
+                            "invalid_relational_availability_censoring_query",
+                        "detail": str(exc),
+                    },
+                )
+
         if parsed.path == "/api/relational/temporal/seen-reply":
             query = urllib.parse.parse_qs(parsed.query)
             relation_id = str(

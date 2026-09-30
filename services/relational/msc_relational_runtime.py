@@ -10187,11 +10187,13 @@ class RelationalRuntimeController:
         sample_kind: str = "post_view_latency",
     ) -> dict[str, Any]:
         if sample_kind == "post_view_latency":
-            return self.seen_reply_latency_model(
+            first_class = self.seen_reply_latency_model(
                 relation_id,
                 channel=channel,
                 context_regime=context_regime,
             )
+            if int(first_class.get("n") or 0) > 0:
+                return first_class
         if sample_kind == "sent_to_reply_latency":
             return self.sent_reply_latency_model(
                 relation_id,

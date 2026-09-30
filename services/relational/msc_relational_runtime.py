@@ -20,6 +20,10 @@ from services.relational.msc_relational_calibration_store import RelationalCalib
 
 SCHEMA = "MSC-RELATIONAL-RUNTIME-1.0"
 BOOT_SCHEMA = "MSC-RELATIONAL-BOOT-RECEIPT-1.0"
+BOOT_READBACK_SCHEMA = "MSC-RELATIONAL-BOOT-READBACK-1.0"
+COLD_START_SOURCE_CONTRACT = (
+    "Learning Thor Growth Engine V2 Cold-Start Runtime Contract v1.1"
+)
 WRITEBACK_SCHEMA = "MSC-RELATIONAL-WRITEBACK-RECEIPT-1.0"
 SOURCE_HORIZON_SCHEMA = "MSC-SOURCE-HORIZON-1.0"
 DAY_ROLLOVER_SCHEMA = "MSC-RELATIONAL-DAY-ROLLOVER-1.0"
@@ -3405,6 +3409,280 @@ class RelationalRuntimeController:
         canonical_heads["supersession_tracking"] = tracking
         return tracking
 
+    def _persist_runtime_boot_state(
+        self,
+        *,
+        relation_id: str,
+        local_date: str,
+        run_id: str,
+        source_horizon: int,
+        heads: dict[str, Any],
+    ) -> dict[str, Any]:
+        prior_id = (heads.get("prior_formal_eod") or {}).get(
+            "close_id"
+        )
+        formal_id = (heads.get("formal_eod") or {}).get("close_id")
+        snapshot_id = (heads.get("latest_snapshot") or {}).get(
+            "snapshot_id"
+        )
+        forecast_id = (heads.get("latest_forecast") or {}).get(
+            "forecast_id"
+        )
+        with self.store.connect() as c:
+            c.execute(
+                """
+                INSERT INTO relational_runtime_heads(
+                    relation_id,local_date,prior_formal_eod_close_id,
+                    formal_eod_close_id,latest_event_sequence,
+                    latest_snapshot_id,latest_forecast_id,
+                    latest_boot_receipt_id,
+                    latest_writeback_receipt_id,latest_run_id,
+                    status,updated_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(relation_id) DO UPDATE SET
+                    local_date=excluded.local_date,
+                    prior_formal_eod_close_id=
+                        excluded.prior_formal_eod_close_id,
+                    formal_eod_close_id=
+                        excluded.formal_eod_close_id,
+                    latest_event_sequence=
+                        excluded.latest_event_sequence,
+                    latest_snapshot_id=excluded.latest_snapshot_id,
+                    latest_forecast_id=excluded.latest_forecast_id,
+                    latest_run_id=excluded.latest_run_id,
+                    status=excluded.status,
+                    updated_at=excluded.updated_at
+                """,
+                (
+                    relation_id,
+                    local_date,
+                    prior_id,
+                    formal_id,
+                    int(source_horizon),
+                    snapshot_id,
+                    forecast_id,
+                    None,
+                    None,
+                    run_id,
+                    "BOOT_PREPARED",
+                    utcnow(),
+                ),
+            )
+            row = c.execute(
+                """
+                SELECT * FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (relation_id,),
+            ).fetchone()
+        return dict(row)
+
+    def _readback_boot_state(
+        self,
+        *,
+        relation_id: str,
+        local_date: str,
+        run_id: str,
+        source_horizon: int,
+        heads: dict[str, Any],
+        daily_state: dict[str, Any],
+        event_register: dict[str, Any],
+    ) -> dict[str, Any]:
+        with self.store.connect() as c:
+            runtime_head = c.execute(
+                """
+                SELECT * FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (relation_id,),
+            ).fetchone()
+            run = c.execute(
+                """
+                SELECT * FROM relational_runtime_runs
+                WHERE run_id=? AND relation_id=?
+                """,
+                (run_id, relation_id),
+            ).fetchone()
+            daily = c.execute(
+                """
+                SELECT * FROM relational_daily_states
+                WHERE relation_id=? AND local_date=?
+                """,
+                (relation_id, local_date),
+            ).fetchone()
+            register = c.execute(
+                """
+                SELECT * FROM relational_current_day_event_registers
+                WHERE relation_id=? AND local_date=?
+                """,
+                (relation_id, local_date),
+            ).fetchone()
+            prior_stages = c.execute(
+                """
+                SELECT stage,status FROM relational_stage_results
+                WHERE run_id=? AND phase='pre_analytic'
+                ORDER BY ordinal
+                """,
+                (run_id,),
+            ).fetchall()
+
+        expected_prior = [
+            stage
+            for stage in PRE_ANALYTIC_STAGES
+            if stage not in {
+                "READBACK_VERIFY_BOOT_STATE",
+                "WRITE_BOOT_RECEIPT",
+            }
+        ]
+        actual_prior = [str(row["stage"]) for row in prior_stages]
+        stage_statuses = {
+            str(row["stage"]): str(row["status"])
+            for row in prior_stages
+        }
+        prior_statuses_valid = all(
+            status not in {"BLOCKED", "FAIL"}
+            for status in stage_statuses.values()
+        )
+        expected_prior_id = (
+            (heads.get("prior_formal_eod") or {}).get("close_id")
+        )
+        expected_formal_id = (
+            (heads.get("formal_eod") or {}).get("close_id")
+        )
+        expected_snapshot_id = (
+            (heads.get("latest_snapshot") or {}).get("snapshot_id")
+        )
+        expected_forecast_id = (
+            (heads.get("latest_forecast") or {}).get("forecast_id")
+        )
+
+        checks = {
+            "runtime_head_exists": runtime_head is not None,
+            "run_exists": run is not None,
+            "daily_state_exists": daily is not None,
+            "event_register_exists": register is not None,
+            "runtime_date_matches": (
+                runtime_head is not None
+                and str(runtime_head["local_date"]) == local_date
+            ),
+            "runtime_run_matches": (
+                runtime_head is not None
+                and str(runtime_head["latest_run_id"] or "") == run_id
+            ),
+            "runtime_status_boot_prepared": (
+                runtime_head is not None
+                and str(runtime_head["status"]) == "BOOT_PREPARED"
+            ),
+            "source_horizon_matches": (
+                runtime_head is not None
+                and int(runtime_head["latest_event_sequence"] or 0)
+                == int(source_horizon)
+            ),
+            "prior_formal_head_matches": (
+                runtime_head is not None
+                and str(
+                    runtime_head["prior_formal_eod_close_id"] or ""
+                )
+                == str(expected_prior_id or "")
+            ),
+            "formal_head_matches": (
+                runtime_head is not None
+                and str(runtime_head["formal_eod_close_id"] or "")
+                == str(expected_formal_id or "")
+            ),
+            "snapshot_head_matches": (
+                runtime_head is not None
+                and str(runtime_head["latest_snapshot_id"] or "")
+                == str(expected_snapshot_id or "")
+            ),
+            "forecast_head_matches": (
+                runtime_head is not None
+                and str(runtime_head["latest_forecast_id"] or "")
+                == str(expected_forecast_id or "")
+            ),
+            "run_date_matches": (
+                run is not None
+                and str(run["local_date"]) == local_date
+            ),
+            "run_status_running": (
+                run is not None
+                and str(run["status"]) == "RUNNING"
+            ),
+            "run_source_horizon_matches": (
+                run is not None
+                and int(run["source_horizon_sequence"] or 0)
+                == int(source_horizon)
+            ),
+            "boot_receipt_not_yet_linked": (
+                run is not None
+                and not str(run["boot_receipt_id"] or "")
+                and runtime_head is not None
+                and not str(
+                    runtime_head["latest_boot_receipt_id"] or ""
+                )
+            ),
+            "daily_state_id_matches": (
+                daily is not None
+                and str(daily["daily_state_id"])
+                == str(daily_state.get("daily_state_id") or "")
+            ),
+            "event_register_id_matches": (
+                register is not None
+                and str(register["event_register_id"])
+                == str(
+                    event_register.get("event_register_id") or ""
+                )
+            ),
+            "preflight_prior_stage_order_matches": (
+                actual_prior == expected_prior
+            ),
+            "preflight_prior_stage_statuses_valid": (
+                prior_statuses_valid
+            ),
+        }
+        status = "PASS" if all(checks.values()) else "BLOCKED"
+        return {
+            "schema": BOOT_READBACK_SCHEMA,
+            "owner": "BootGate",
+            "source_contract": COLD_START_SOURCE_CONTRACT,
+            "relation_id": relation_id,
+            "run_id": run_id,
+            "local_date": local_date,
+            "status": status,
+            "checks": checks,
+            "prior_stage_statuses": stage_statuses,
+            "prior_stage_count": len(actual_prior),
+            "expected_prior_stage_count": len(expected_prior),
+            "analytics_started": False,
+            "receipt_written": False,
+            "error_code": (
+                None
+                if status == "PASS"
+                else "MSC-RC-BOOT-RECEIPT-001"
+            ),
+        }
+
+    def _read_receipt(
+        self,
+        *,
+        receipt_id: str,
+        relation_id: str,
+        run_id: str,
+    ) -> dict[str, Any] | None:
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT * FROM relational_runtime_receipts
+                WHERE receipt_id=? AND relation_id=? AND run_id=?
+                """,
+                (receipt_id, relation_id, run_id),
+            ).fetchone()
+        if row is None:
+            return None
+        item = dict(row)
+        item["payload"] = _decode(item.pop("payload_json"), {})
+        return item
+
     def _write_receipt(
         self,
         relation_id: str,
@@ -3412,8 +3690,12 @@ class RelationalRuntimeController:
         kind: str,
         status: str,
         payload: dict[str, Any],
+        *,
+        receipt_id: str | None = None,
     ) -> str:
-        receipt_id = f"rel-{kind.lower()}-{uuid.uuid4().hex}"
+        receipt_id = receipt_id or (
+            f"rel-{kind.lower()}-{uuid.uuid4().hex}"
+        )
         with self.store.connect() as c:
             c.execute(
                 """

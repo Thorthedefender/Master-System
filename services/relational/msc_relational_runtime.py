@@ -13020,9 +13020,14 @@ class RelationalRuntimeController:
                         )[-1]
                     )
                 else:
+                    open_versions = [
+                        item for item in group
+                        if not str(item["end_event_id"] or "").strip()
+                    ]
+                    candidates = open_versions or group
                     effective.append(
                         sorted(
-                            group,
+                            candidates,
                             key=lambda item: (
                                 str(item["start_known_at"]),
                                 str(item["created_at"]),
@@ -13171,6 +13176,7 @@ class RelationalRuntimeController:
                 "knowledge_cutoff_enforced": True,
                 "start_and_end_knowledge_gated_independently": True,
                 "future_end_does_not_leak_into_earlier_view": True,
+                "open_version_preferred_before_end_known": True,
                 "travel_context_required": True,
                 "message_text_auto_classified": False,
                 "silence_inferred_travel": False,

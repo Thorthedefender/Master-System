@@ -30,6 +30,11 @@ ORDERED_ANALYTIC_EXECUTION_SCHEMA = (
 ORDERED_ANALYTIC_EXECUTION_ERROR = "MSC-RC-ANALYTIC-ORDER-001"
 PERSISTENCE_PREPARE_SCHEMA = "MSC-RELATIONAL-PERSISTENCE-PREPARE-1.0"
 PERSISTENCE_PREPARE_ERROR = "MSC-RC-PERSISTENCE-PREPARE-001"
+PERSISTENCE_VALIDATION_SCHEMA = (
+    "MSC-RELATIONAL-PERSISTENCE-VALIDATION-1.0"
+)
+PERSISTENCE_VALIDATION_ERROR = "MSC-RC-PERSISTENCE-VALIDATE-001"
+PERSISTENCE_SOURCE_WRITEBACK_MISMATCH = "GE2-WRITEBACK-001"
 PERSISTENCE_SOURCE_SUBENGINE_SCHEMA = "LT-GE-SUBENGINE-CONFIG-1.2"
 PERSISTENCE_SOURCE_WRITEBACK_CONTRACT = (
     "Growth Engine V2 — Runtime Writeback Contract v1.2"
@@ -629,6 +634,23 @@ class RelationalRuntimeController:
                 );
                 CREATE INDEX IF NOT EXISTS idx_rel_persistence_prepares
                     ON relational_persistence_prepares(
+                        relation_id,created_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS relational_persistence_validations (
+                    validation_id TEXT PRIMARY KEY,
+                    prepare_id TEXT NOT NULL UNIQUE,
+                    relation_id TEXT NOT NULL,
+                    run_id TEXT NOT NULL UNIQUE,
+                    status TEXT NOT NULL,
+                    checks_json TEXT NOT NULL,
+                    failures_json TEXT NOT NULL,
+                    validation_sha256 TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_persistence_validations
+                    ON relational_persistence_validations(
                         relation_id,created_at DESC
                     );
 
@@ -4183,6 +4205,8 @@ class RelationalRuntimeController:
                 ),
                 "newest_eligible_observed_at":
                     temporal_row["newest_observed_at"],
+                "target_horizon_observed_at":
+                    temporal_row["newest_observed_at"],
                 "model": temporal_model,
             },
             "staged_feature_state": {
@@ -4364,6 +4388,456 @@ class RelationalRuntimeController:
                 ),
             )
         return prepared
+
+    def _validate_persistence_prepare(
+        self,
+        *,
+        persistence_prepare: dict[str, Any],
+        feature_registry: dict[str, Any],
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        staged = persistence_prepare.get("staged_writes") or {}
+        component_hashes = (
+            persistence_prepare.get("component_hashes") or {}
+        )
+        relation_id = str(
+            persistence_prepare.get("relation_id") or ""
+        )
+        run_id = str(persistence_prepare.get("run_id") or "")
+        local_date = str(
+            persistence_prepare.get("local_date") or ""
+        )
+        source_horizon = int(
+            persistence_prepare.get("source_horizon_sequence") or 0
+        )
+
+        with self.store.connect() as c:
+            runtime_head = c.execute(
+                """
+                SELECT * FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (relation_id,),
+            ).fetchone()
+            temporal = c.execute(
+                """
+                SELECT COUNT(*) AS sample_count,
+                       MAX(observed_at) AS newest_observed_at
+                FROM relational_temporal_samples
+                WHERE relation_id=? AND eligible=1
+                """,
+                (relation_id,),
+            ).fetchone()
+
+        expected_operations = {
+            "staged_event_ledger":
+                ("event_ledger", "ACK_PROCESSED_SOURCE_HORIZON"),
+            "staged_event_register":
+                ("event_register", "ADVANCE_PROCESSED_HORIZON"),
+            "staged_timeline_index":
+                ("timeline_index", "ADVANCE_RUNTIME_HORIZON"),
+            "staged_temporal_learning":
+                (
+                    "temporal_learning",
+                    "APPEND_OR_REJECT_ELIGIBLE_OBSERVATIONS",
+                ),
+            "staged_feature_state":
+                ("feature_state", "PERSIST_FEATURE_OUTPUT_STATE"),
+            "staged_daily_state":
+                ("daily_state", "PERSIST_CURRENT_DAY_STATE"),
+            "staged_runtime_state":
+                (
+                    "runtime_state",
+                    "PERSIST_RUNTIME_HEADS_AND_HORIZONS",
+                ),
+            "staged_health_state":
+                ("health_state", "PERSIST_PRECOMMIT_HEALTH_STATE"),
+        }
+        recomputed_component_hashes = {
+            key: hashlib.sha256(
+                _json(staged.get(key)).encode("utf-8")
+            ).hexdigest()
+            for key in PERSISTENCE_PREPARE_REQUIRED_INPUTS
+            if key in staged
+        }
+        prepare_core = {
+            "schema": persistence_prepare.get("schema"),
+            "owner": persistence_prepare.get("owner"),
+            "prepare_id": persistence_prepare.get("prepare_id"),
+            "relation_id": relation_id,
+            "run_id": run_id,
+            "local_date": local_date,
+            "source_horizon_sequence": source_horizon,
+            "required_inputs":
+                persistence_prepare.get("required_inputs"),
+            "staged_writes": staged,
+            "component_hashes": component_hashes,
+        }
+        expected_prepare_hash = hashlib.sha256(
+            _json(prepare_core).encode("utf-8")
+        ).hexdigest()
+
+        event_ledger = staged.get("staged_event_ledger") or {}
+        event_register = staged.get("staged_event_register") or {}
+        timeline = staged.get("staged_timeline_index") or {}
+        temporal_learning = (
+            staged.get("staged_temporal_learning") or {}
+        )
+        feature_state = staged.get("staged_feature_state") or {}
+        daily_state = staged.get("staged_daily_state") or {}
+        runtime_state = staged.get("staged_runtime_state") or {}
+        health_state = staged.get("staged_health_state") or {}
+
+        canonical_heads = runtime_state.get("canonical_heads") or {}
+        formal_head = (
+            (canonical_heads.get("heads") or {}).get("formal_eod")
+            or {}
+        )
+        formal_head_id = str(
+            formal_head.get("head_id") or ""
+        )
+        durable_formal_head_id = (
+            str(runtime_head["formal_eod_close_id"] or "")
+            if runtime_head is not None
+            else ""
+        )
+        expected_features = list(
+            feature_registry.get("enabled_feature_keys") or []
+        )
+        feature_statuses = feature_state.get("feature_statuses") or {}
+        feature_results = feature_state.get("feature_results") or {}
+        temporal_newest = (
+            str(temporal["newest_observed_at"] or "")
+            if temporal is not None
+            else ""
+        )
+        staged_temporal_target = str(
+            temporal_learning.get("target_horizon_observed_at") or ""
+        )
+
+        checks = {
+            "prepare_schema": (
+                persistence_prepare.get("schema")
+                == PERSISTENCE_PREPARE_SCHEMA
+            ),
+            "prepare_owner": (
+                persistence_prepare.get("owner")
+                == "RuntimePersistenceManager"
+            ),
+            "prepare_status": (
+                persistence_prepare.get("status") == "PREPARED"
+                and persistence_prepare.get("validation_status")
+                == "NOT_RUN"
+                and persistence_prepare.get("commit_decision")
+                == "UNDECIDED"
+                and persistence_prepare.get("commit_applied")
+                is False
+                and persistence_prepare.get("readback_verified")
+                is False
+            ),
+            "required_input_set": (
+                list(staged)
+                == PERSISTENCE_PREPARE_REQUIRED_INPUTS
+            ),
+            "component_operations": all(
+                isinstance(staged.get(key), dict)
+                and staged[key].get("staged") is True
+                and staged[key].get("component")
+                == expected_operations[key][0]
+                and staged[key].get("operation")
+                == expected_operations[key][1]
+                for key in PERSISTENCE_PREPARE_REQUIRED_INPUTS
+            ),
+            "component_hashes": (
+                component_hashes == recomputed_component_hashes
+            ),
+            "prepare_hash": (
+                persistence_prepare.get("prepare_sha256")
+                == expected_prepare_hash
+            ),
+            "runtime_date_matches_local_date": (
+                runtime_state.get("local_date") == local_date
+                and daily_state.get("local_date") == local_date
+                and (
+                    (daily_state.get("daily_state") or {}).get(
+                        "local_date"
+                    )
+                    == local_date
+                )
+                and runtime_head is not None
+                and str(runtime_head["local_date"]) == local_date
+            ),
+            "runtime_formal_head_matches_current_heads": (
+                formal_head.get("status") in {"RESOLVED", "NO_HEAD"}
+                and formal_head_id == durable_formal_head_id
+            ),
+            "event_ledger_horizon_covers_processed_source": (
+                int(
+                    event_ledger.get("source_horizon_sequence")
+                    or 0
+                )
+                >= source_horizon
+            ),
+            "event_register_horizon_covers_processed_source": (
+                int(
+                    event_register.get(
+                        "target_processed_horizon_sequence"
+                    )
+                    or 0
+                )
+                >= source_horizon
+                and int(
+                    event_register.get(
+                        "target_processed_horizon_sequence"
+                    )
+                    or 0
+                )
+                >= int(
+                    event_register.get(
+                        "current_processed_horizon_sequence"
+                    )
+                    or 0
+                )
+            ),
+            "timeline_horizon_covers_processed_source": (
+                int(
+                    timeline.get("target_horizon_sequence")
+                    or 0
+                )
+                >= source_horizon
+            ),
+            "temporal_horizon_covers_newest_eligible_observation": (
+                (
+                    not temporal_newest
+                    and not staged_temporal_target
+                    and int(
+                        temporal_learning.get(
+                            "eligible_sample_count"
+                        )
+                        or 0
+                    )
+                    == 0
+                )
+                or (
+                    bool(temporal_newest)
+                    and staged_temporal_target >= temporal_newest
+                    and str(
+                        temporal_learning.get(
+                            "newest_eligible_observed_at"
+                        )
+                        or ""
+                    )
+                    == temporal_newest
+                    and int(
+                        temporal_learning.get(
+                            "eligible_sample_count"
+                        )
+                        or 0
+                    )
+                    == int(
+                        temporal["sample_count"] or 0
+                    )
+                )
+            ),
+            "runtime_state_schema_coherence": (
+                canonical_heads.get("schema")
+                == CURRENT_HEADS_SCHEMA
+                and (
+                    runtime_state.get(
+                        "ordered_analytic_execution"
+                    )
+                    or {}
+                ).get("schema")
+                == ORDERED_ANALYTIC_EXECUTION_SCHEMA
+                and (
+                    runtime_state.get(
+                        "ordered_analytic_execution"
+                    )
+                    or {}
+                ).get("status")
+                == "PASS"
+                and (
+                    runtime_state.get(
+                        "ordered_analytic_execution"
+                    )
+                    or {}
+                ).get("ordered_execution_complete")
+                is True
+            ),
+            "feature_registry_schema_coherence": (
+                feature_registry.get("schema")
+                == FEATURE_REGISTRY_SCHEMA
+                and feature_registry.get("status") == "PASS"
+                and feature_registry.get(
+                    "registry_is_dispatch_authority"
+                )
+                is True
+            ),
+            "feature_outputs_complete": (
+                int(feature_state.get("feature_count") or 0)
+                == len(expected_features)
+                and list(feature_results) == expected_features
+                and list(feature_statuses) == expected_features
+                and all(
+                    str(feature_statuses.get(key) or "")
+                    in ALLOWED_STAGE_STATUSES
+                    and isinstance(feature_results.get(key), dict)
+                    and feature_results[key].get("status")
+                    == feature_statuses.get(key)
+                    and (
+                        feature_results[key].get("output") or {}
+                    ).get("missing_data_status", {}).get("schema")
+                    == NO_DATA_STATUS_SCHEMA
+                    for key in expected_features
+                )
+            ),
+            "feature_output_status_not_silent": (
+                set(feature_results) == set(expected_features)
+                and all(
+                    str(feature_statuses.get(key) or "").strip()
+                    for key in expected_features
+                )
+            ),
+            "health_stage_preserves_live_validation_boundary": (
+                health_state.get(
+                    "pending_live_validation_preserved"
+                )
+                is True
+            ),
+        }
+
+        date_horizon_check_names = {
+            "runtime_date_matches_local_date",
+            "runtime_formal_head_matches_current_heads",
+            "event_ledger_horizon_covers_processed_source",
+            "event_register_horizon_covers_processed_source",
+            "timeline_horizon_covers_processed_source",
+            "temporal_horizon_covers_newest_eligible_observation",
+        }
+        failures = [
+            name for name, value in checks.items() if not value
+        ]
+        source_errors = []
+        if any(
+            name in date_horizon_check_names
+            for name in failures
+        ):
+            source_errors.append(
+                PERSISTENCE_SOURCE_WRITEBACK_MISMATCH
+            )
+        status = "PASS" if not failures else "BLOCKED"
+        validation_id = "rel-validate-" + uuid.uuid4().hex
+        validation_core = {
+            "schema": PERSISTENCE_VALIDATION_SCHEMA,
+            "owner": "RuntimePersistenceManager",
+            "validation_id": validation_id,
+            "prepare_id": persistence_prepare.get("prepare_id"),
+            "relation_id": relation_id,
+            "run_id": run_id,
+            "status": status,
+            "checks": checks,
+            "failures": failures,
+            "source_errors": source_errors,
+        }
+        validation_sha256 = hashlib.sha256(
+            _json(validation_core).encode("utf-8")
+        ).hexdigest()
+        metadata = {
+            "source_writeback_contract":
+                PERSISTENCE_SOURCE_WRITEBACK_CONTRACT,
+            "source_validation_step":
+                "VALIDATE_DATES_HORIZONS_FEATURE_OUTPUTS",
+            "source_writeback_mismatch_error":
+                PERSISTENCE_SOURCE_WRITEBACK_MISMATCH,
+            "health_reconciliation_error_deferred":
+                "GE2-STATE-RECONCILE-001",
+            "receipt_coherence_error_deferred":
+                "GE2-RECEIPT-COHERENCE-001",
+            "health_reconciliation_deferred_to_transaction_61":
+                True,
+            "receipt_coherence_deferred_to_transaction_62":
+                True,
+            "atomic_commit_or_abort_performed": False,
+            "post_commit_readback_performed": False,
+            "staged_writes_applied": False,
+        }
+        validation = {
+            **validation_core,
+            "validation_sha256": validation_sha256,
+            "metadata": metadata,
+            "commit_decision": "UNDECIDED",
+            "commit_applied": False,
+            "readback_verified": False,
+        }
+
+        updated_prepare = dict(persistence_prepare)
+        updated_prepare["status"] = (
+            "VALIDATED" if status == "PASS"
+            else "VALIDATION_BLOCKED"
+        )
+        updated_prepare["validation_status"] = status
+        updated_prepare["commit_decision"] = "UNDECIDED"
+        updated_prepare["commit_applied"] = False
+        updated_prepare["readback_verified"] = False
+        updated_metadata = dict(
+            persistence_prepare.get("metadata") or {}
+        )
+        updated_metadata[
+            "commit_invariant_validation_performed"
+        ] = True
+        updated_metadata["validation_id"] = validation_id
+        updated_metadata[
+            "validation_sha256"
+        ] = validation_sha256
+        updated_metadata[
+            "validation_source_errors"
+        ] = source_errors
+        updated_prepare["metadata"] = updated_metadata
+
+        with self.store.connect() as c:
+            c.execute(
+                """
+                INSERT INTO relational_persistence_validations(
+                    validation_id,prepare_id,relation_id,run_id,status,
+                    checks_json,failures_json,validation_sha256,
+                    metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    validation_id,
+                    str(
+                        persistence_prepare.get("prepare_id") or ""
+                    ),
+                    relation_id,
+                    run_id,
+                    status,
+                    _json(checks),
+                    _json({
+                        "failures": failures,
+                        "source_errors": source_errors,
+                    }),
+                    validation_sha256,
+                    _json(metadata),
+                    utcnow(),
+                ),
+            )
+            c.execute(
+                """
+                UPDATE relational_persistence_prepares
+                SET status=?,validation_status=?,metadata_json=?
+                WHERE prepare_id=? AND relation_id=? AND run_id=?
+                """,
+                (
+                    updated_prepare["status"],
+                    status,
+                    _json(updated_metadata),
+                    str(
+                        persistence_prepare.get("prepare_id") or ""
+                    ),
+                    relation_id,
+                    run_id,
+                ),
+            )
+        return updated_prepare, validation
 
     def _write_receipt(
         self,

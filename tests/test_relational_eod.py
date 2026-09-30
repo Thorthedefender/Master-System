@@ -504,6 +504,146 @@ class RelationalEODTests(unittest.TestCase):
             daily_state["prior_baseline_rebound_on_load"]
         )
 
+    def test_eod_auto_carries_governed_pending_branch(self):
+        source = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="learning_thor_interaction",
+            source_ref="sept15-pending-dm",
+            source_revision_id="branch-eod-v1",
+            evidence_unit_id="sept15-1907",
+            event_time="2026-09-15T19:07:00-05:00",
+            available_to_engine_at="2026-09-15T19:07:00-05:00",
+            source_tier="tier1",
+            modality="message",
+            channel="DM",
+            actor_person_id="person-a",
+            target_person_id="person-b",
+            summary="Aff-heavy check-in pending unseen at close",
+        )
+        with self.store.connect() as con:
+            source_before = dict(
+                con.execute(
+                    "SELECT * FROM evidence_events WHERE event_id=?",
+                    (source["event_id"],),
+                ).fetchone()
+            )
+        branch = self.runtime.register_pending_branch(
+            relation_id=self.relation_id,
+            source_event_id=source["event_id"],
+            branch_kind="MESSAGE_RETURN",
+            pending_basis="UNSEEN_PENDING",
+            resolution_condition={
+                "any_of": [
+                    "verified_seen_event",
+                    "direct_reply_event",
+                ]
+            },
+        )
+        self.run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+
+        record = self.close(open_cross_day_branches=[])
+        checkpoint = record["next_day_boot_checkpoint"]
+        persistence = record["cross_day_branch_persistence"]
+
+        self.assertEqual(
+            record["open_cross_day_branches"][0]["branch_id"],
+            branch["branch_id"],
+        )
+        self.assertEqual(
+            checkpoint["open_cross_day_branches"][0]["branch_id"],
+            branch["branch_id"],
+        )
+        self.assertEqual(
+            checkpoint["open_cross_day_branches"][0]["opened_at"],
+            "2026-09-15T19:07:00-05:00",
+        )
+        self.assertTrue(persistence["verified"])
+        self.assertEqual(persistence["carry_count"], 1)
+        self.assertEqual(
+            persistence["branch_ids"],
+            [branch["branch_id"]],
+        )
+        self.assertFalse(persistence["branch_resolution_performed"])
+        self.assertTrue(
+            record["close_rules"]["governed_cross_day_branch_store"]
+        )
+        self.assertEqual(
+            record["close_rules"]["governed_open_branch_count"],
+            1,
+        )
+        self.assertEqual(
+            record["close_rules"]["compatibility_open_branch_count"],
+            0,
+        )
+        self.assertFalse(
+            record["close_rules"]["branch_resolution_performed"]
+        )
+        self.assertFalse(
+            record["close_rules"]["pending_branch_is_negative_evidence"]
+        )
+
+        durable_branch = self.runtime.list_pending_branches(
+            self.relation_id,
+            status="OPEN",
+        )
+        self.assertEqual(len(durable_branch), 1)
+        self.assertEqual(
+            durable_branch[0]["branch_id"],
+            branch["branch_id"],
+        )
+        carries = self.runtime.list_cross_day_branch_carries(
+            self.relation_id,
+            close_id=record["close_id"],
+        )
+        self.assertEqual(len(carries), 1)
+        self.assertEqual(carries[0]["status"], "CARRIED_OPEN")
+        self.assertEqual(
+            carries[0]["checkpoint_id"],
+            checkpoint["checkpoint_id"],
+        )
+        self.assertFalse(
+            carries[0]["metadata"]["branch_status_mutated"]
+        )
+        self.assertFalse(
+            carries[0]["metadata"]["branch_resolution_performed"]
+        )
+
+        with self.store.connect() as con:
+            source_after = dict(
+                con.execute(
+                    "SELECT * FROM evidence_events WHERE event_id=?",
+                    (source["event_id"],),
+                ).fetchone()
+            )
+        self.assertEqual(source_before, source_after)
+
+        next_run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-16",
+        )
+        consumption = next_run["run"]["metadata"][
+            "next_day_boot_checkpoint_consumption"
+        ]
+        self.assertEqual(
+            consumption["open_cross_day_branches"][0]["branch_id"],
+            branch["branch_id"],
+        )
+        self.assertFalse(
+            consumption["late_prior_day_noncontact_invented"]
+        )
+        self.assertFalse(consumption["frozen_prior_day_reopened"])
+        still_open = self.runtime.list_pending_branches(
+            self.relation_id,
+            status="OPEN",
+        )
+        self.assertEqual(
+            [item["branch_id"] for item in still_open],
+            [branch["branch_id"]],
+        )
+
     def test_next_day_checkpoint_is_consumed_before_analytics(self):
         record = self.close(
             unresolved_items=[

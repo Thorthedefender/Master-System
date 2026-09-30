@@ -672,6 +672,22 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
 
 Sweep 02 is a source rediscovery/reconciliation layer, not a rewrite of prior receipts. Historical completed transactions remain evidence of what PR33 implemented at that time. A later source expansion is represented as an explicit retest/reconciliation unit.
 
+### Completed Sweep 02 reconciliation transactions
+
+- [x] **Transaction 317 / LT-FS02-REBASE-001 — live Learning Thor source inventory + hash lock**
+  - live source enumeration: `/Learning Thor` recursively resolved to **569 files = 373 images + 196 non-image artifacts**, with zero duplicate paths
+  - source lock artifact: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_02_SOURCE_INVENTORY_LOCK.json`
+  - lock schema: `MSC-LT-SOURCE-INVENTORY-LOCK-2.0`
+  - identity snapshot SHA-256: `9c01da28d91d1e1e4e469dcddbe86ee5fad7785425622737c1cd58dde428e1e9`
+  - lock scope: sorted Library path + file identity + size + version/modified metadata; this metadata digest is **not** mislabeled as a per-file content SHA-256 lock
+  - close re-enumeration: **0 missing / 0 extra / 0 changed metadata**, and the live snapshot reproduced the committed digest exactly
+  - byte-hash evidence retained from Sweep 02: **196 non-image artifacts / 194 unique byte hashes**, two exact-content duplicate pairs, duplicate representations receive zero additional evidence credit
+  - screenshot boundary: transaction 317 did not recompute unavailable per-image content hashes or claim pixel-by-pixel redecoding of all 373 screenshots
+  - completeness boundary: the older ingest ZIP/manifest remains a historical package-local trust source but is not the current project-completeness boundary
+  - visible uncertainty retained: exhaustive raw Project-chat enumeration remains unavailable; original 2025 historical screenshot pixels remain unverified in the current Library tree
+  - implementation/test chain: `be8295e`, `44bc7a3`, `6b7db7f`, `f42a0bc`, `a8e557f`, `f8c48cf`, `3410659`, `9b28737`
+  - verification: six implementation/test/contract files; route-contract JSON valid; PR mergeable; zero Actions runs across all eight commits. Executable checkout validation remains deferred in this connector-only environment.
+
 ### Sweep 02 overlay on prior capability transactions
 
 | Legacy txn | Prior cap | Sweep-02 row | Capability | Audit-1 coverage | Sweep-02 migration state | Required handling |
@@ -704,7 +720,7 @@ Sweep 02 is a source rediscovery/reconciliation layer, not a rewrite of prior re
 
 | Txn | Unit | Forensic purpose | Required evidence/result |
 |---:|---|---|---|
-| 317 | LT-FS02-REBASE-001 | Live source inventory + hash lock | Reconcile 569 current files; preserve 373 screenshot identities, 196 non-image artifacts / 194 unique hashes, duplicate credit, missing historical pixels, and raw-chat enumeration limitation. |
+| 317 | LT-FS02-REBASE-001 | Live source inventory + hash lock | **COMPLETED 2026-09-30** — 569-entry live Library snapshot locked at `9c01da28d91d1e1e4e469dcddbe86ee5fad7785425622737c1cd58dde428e1e9`; 373 images + 196 non-images; Sweep-02 194 unique non-image hashes retained; 0 live drift at close; raw-chat and historical-pixel limits remain visible. |
 | 318 | LT-FS02-REBASE-002 | Current-PR33 destination rebase | Sweep 02 observed an older PR33 checklist state; compare all 340 rows against the actual branch after transaction 40 before deciding build/reopen status. |
 | 319 | LT-FS02-REBASE-003 | Conversation-derived/literal-source retest | Fresh-test transaction 40 semantics plus Sept.30 retrieval/literal-source maintenance findings; conversation recovery remains labeled and cannot become direct evidence. |
 | 320 | LT-FS02-REBASE-004 | Historical Reconstruction head reconciliation | Resolve stale Current Head pointer vs CURRENT.md cursor without inventing unseen historical evidence. |

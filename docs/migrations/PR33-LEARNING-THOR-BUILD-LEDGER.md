@@ -611,8 +611,19 @@ Transactions **69–91**. Exact source evidence, MSC destination, foundation hin
   - regression fixtures: source-style 5/1/2/3/2 minute DM series => median 120 seconds while still provisional; Tier1+Tier2 => derived Tier2 with unchanged evidence rows; ambiguous pair => UNKNOWN/no latency; explicit cross-day 7h25 censored return => gross elapsed only; duplicate pair dedupe; generic temporal persistence projection verified.
   - implementation/test/contract chain: `46cea64`, `83ce356`, `4b80c23`, `c439a4b`, `700057f`, `d7d1fce` (all `[skip ci]`); forensic close receipt `320ced3`.
   - verification: route-contract JSON parsed at v1.27.0; branch surfaces were re-read for first-class derivation, provenance, conservative source-tier handling, ambiguity/censoring, post-view separation, persistence integration, and transaction-70–74 deferral; all six implementation/test/contract commits have zero associated PR workflow runs. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
-- [ ] **70 — LT-AUDIT-MIG-074 — Seen→reply latency**
-  - foundation to reconcile, not auto-close: transaction(s) 06
+- [x] **70 — LT-AUDIT-MIG-074 — Seen→reply latency**
+  - foundation reconciled: transaction 06 supplied bitemporal evidence and earlier work supplied Telegram read-receipt decoding plus generic `post_view_latency` storage, but Sweep 02 correctly marked CAP-074 partially migrated because there was no first-class proof that a runtime sample came from exact message-specific SeenAt telemetry.
+  - **2026-09-30 result:** added `MSC-RELATIONAL-SEEN-REPLY-LATENCY-1.0` / `MSC-RC-SEEN-REPLY-LATENCY-001`, with `relational_seen_reply_latency_samples` and an idempotent `post_view_latency` projection into normal temporal persistence.
+  - exact SeenAt authority: samples require source evidence carrying `telegram_read_receipts` with exact message-specific read telemetry. Presence-derived, checkmark-derived, inferred, or timezone-unresolved SeenAt is rejected.
+  - source parity: exact 1-minute and 0-minute samples remain `PROVISIONAL_LOW_N`, `stable_window=UNRESOLVED`, and separate from sent→reply timing. With those two source samples, median is 30 seconds and observed range 0–60 seconds.
+  - chronology/direction: SeenAt cannot precede send; reply cannot precede SeenAt; known participant direction must form a reverse reply pair; channel ambiguity is not guessed.
+  - no-reply boundary: SeenAt without a reply is not converted into completed latency; availability/censoring interpretation remains transaction 71.
+  - provenance/source tier: read-receipt bundle and sent/reply evidence remain immutable; refs, revisions, timing clocks, origins, AvailableToEngineAt, and tiers are preserved. Derived tier uses the weaker governed tier and never upgrades authority.
+  - authority boundary: read timing does not move relational state, infer intent, or override gates. Availability censoring remains 71; sleep 72; work/training 73; travel 74.
+  - compatibility/API: legacy generic post-view modeling remains fallback when no first-class exact SeenAt sample exists. Added `GET/POST /api/relational/temporal/seen-reply`; post-view temporal-model GET resolves first-class samples when available. Route contract advances to v1.28.0.
+  - regression fixtures: exact 60/0-second source pair; presence/checkmark/timezone-unresolved rejection; immutable Tier2 evidence plus generic persistence projection and duplicate dedupe; SeenAt-after-reply chronology rejection.
+  - implementation/test/contract chain: `cf3e15c`, `edb9f29`, `da1d766`, `ef6ba29`, `2fc2029`, `50faa47` (all `[skip ci]`); forensic close receipt `6aff0fd`.
+  - verification: route-contract JSON parsed at v1.28.0; branch surfaces were re-read for exact SeenAt gating, source 1/0-minute parity, chronology, provenance, no sent→reply merge, no-reply exclusion, persistence compatibility, and transaction-71–74 deferral; all six implementation/test/contract commits have zero associated PR workflow runs. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 - [ ] **71 — LT-AUDIT-MIG-075 — Availability censoring**
   - foundation to reconcile, not auto-close: transaction(s) 06
 - [ ] **72 — LT-AUDIT-MIG-076 — Sleep-window handling**
@@ -1587,18 +1598,18 @@ This section does **not** invalidate prior completed transactions. It rebases th
 
 Sweep 02 expands the migration surface but does **not** move the active migration cursor ahead of the original sequential work.
 
-1. Resume the original migration sequence at **transaction 70** and continue **70–296**, one transaction at a time, applying the Sweep-02 reconciliation overlay when an affected legacy capability is reached.
+1. Resume the original migration sequence at **transaction 71** and continue **71–296**, one transaction at a time, applying the Sweep-02 reconciliation overlay when an affected legacy capability is reached.
 2. Transaction **317 was completed early/out of sequence on 2026-09-30 due to a ledger-ordering mistake**. Its source-inventory lock remains a valid receipt, but it does not advance or redefine the active cursor.
 3. After transaction 296, complete the remaining Sweep-02 reconciliation/capability units **318–400**. Transaction 317 is already satisfied at that point unless later source drift requires a fresh lock.
 4. Only after the expanded source/capability work is complete may acceptance/cutover transactions **297–316** close.
 
-**Active cursor after transaction 69 closeout: transaction 70.**
+**Active cursor after transaction 70 closeout: transaction 71.**
 
 ## Definition of PR #33 complete
 
 PR #33 is complete only when:
 
-1. transactions 00–400 have an explicit completed or evidence-backed disposition; active migration execution resumes from transaction 70 after the sequential completion of transaction 69, with the already-completed transaction 317 retained as an out-of-order source-lock receipt;
+1. transactions 00–400 have an explicit completed or evidence-backed disposition; active migration execution resumes from transaction 71 after the sequential completion of transaction 70, with the already-completed transaction 317 retained as an out-of-order source-lock receipt;
 2. all **340 Sweep-02 source-project capabilities** are mapped to an MSC-native owner and pass their unit parity test or have an explicit non-executable/superseded/experimental disposition;
 3. all 44 pre-existing Audit-1 omissions and all 35 post-Audit source-evolution capabilities have explicit migration receipts;
 4. all 23 prior rows marked partial/misclassified/outdated by Sweep 02 are reconciled against their current source definitions; closed historical receipts are not silently rewritten;
@@ -1616,7 +1627,7 @@ PR #33 is complete only when:
 When a new chat starts:
 
 1. read this ledger and `PR33-LEARNING-THOR-FORENSIC-COVERAGE.md`;
-2. resume the active migration cursor at the next sequential legacy transaction after the last sequentially completed unit; **after transaction 69, that cursor is transaction 70**. Ignore transaction 317's checked state when determining this cursor because 317 was completed early during Sweep-02 integration.
+2. resume the active migration cursor at the next sequential legacy transaction after the last sequentially completed unit; **after transaction 70, that cursor is transaction 71**. Ignore transaction 317's checked state when determining this cursor because 317 was completed early during Sweep-02 integration.
 3. inspect only that transaction's forensic unit/gap/test and the directly relevant MSC files;
 4. reconcile existing foundation and any Sweep-02 overlay attached to that capability before building anything new;
 5. complete **one transaction only**;

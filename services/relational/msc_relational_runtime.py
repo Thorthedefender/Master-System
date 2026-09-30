@@ -3406,12 +3406,17 @@ class RelationalRuntimeController:
             ).fetchone()
             if run is None:
                 raise RuntimeError("MSC-RC-RUNTIME-HEAD-001: run head does not resolve")
-            feature_count = int(
-                c.execute(
-                    "SELECT COUNT(*) FROM relational_feature_results WHERE run_id=?",
-                    (target_run,),
-                ).fetchone()[0]
-            )
+            feature_rows = c.execute(
+                """
+                SELECT feature_key,owner,status,output_json,
+                       dashboard_section
+                FROM relational_feature_results
+                WHERE run_id=?
+                ORDER BY feature_key
+                """,
+                (target_run,),
+            ).fetchall()
+            feature_count = len(feature_rows)
             dashboard_count = int(
                 c.execute(
                     "SELECT COUNT(*) FROM relational_dashboard_audit WHERE run_id=?",
@@ -3438,6 +3443,11 @@ class RelationalRuntimeController:
         feature_registry_meta = (
             run_metadata.get("feature_registry")
             if isinstance(run_metadata.get("feature_registry"), dict)
+            else None
+        )
+        feature_dispatch_meta = (
+            run_metadata.get("feature_dispatch")
+            if isinstance(run_metadata.get("feature_dispatch"), dict)
             else None
         )
         rollover = (
@@ -3662,7 +3672,11 @@ class RelationalRuntimeController:
                 or feature_registry_meta.get(
                     "registry_is_dispatch_authority"
                 )
-                is not False
+                is not True
+                or feature_registry_meta.get(
+                    "dispatch_authority_stage"
+                )
+                != "DISPATCH_ENABLED_FEATURES"
                 or feature_registry_meta.get(
                     "features_dispatched_by_loader"
                 )
@@ -3673,6 +3687,116 @@ class RelationalRuntimeController:
                 is not False
             ):
                 errors.append("MSC-RC-FEATURE-REGISTRY-001")
+
+        if feature_dispatch_meta is None:
+            errors.append("MSC-RC-FEATURE-DISPATCH-001")
+        else:
+            enabled_keys = list(
+                (feature_registry_meta or {}).get(
+                    "enabled_feature_keys"
+                )
+                or []
+            )
+            persisted_feature_keys = [
+                str(row["feature_key"])
+                for row in feature_rows
+            ]
+            if (
+                feature_dispatch_meta.get("schema")
+                != FEATURE_DISPATCH_SCHEMA
+                or feature_dispatch_meta.get("owner")
+                != "FeatureRuntimeManager"
+                or feature_dispatch_meta.get("run_id") != target_run
+                or feature_dispatch_meta.get("status") != "PASS"
+                or feature_dispatch_meta.get("registry_sha256")
+                != (feature_registry_meta or {}).get(
+                    "registry_sha256"
+                )
+                or feature_dispatch_meta.get(
+                    "registry_is_dispatch_authority"
+                )
+                is not True
+                or feature_dispatch_meta.get(
+                    "static_registry_used_as_dispatch_authority"
+                )
+                is not False
+                or feature_dispatch_meta.get(
+                    "dispatch_occurs_at_analytic_stage"
+                )
+                != "DISPATCH_ENABLED_FEATURES"
+                or feature_dispatch_meta.get(
+                    "missing_data_policy_applied_by_dispatch"
+                )
+                is not False
+                or feature_dispatch_meta.get(
+                    "no_data_status_synthesized_by_dispatch"
+                )
+                is not False
+                or feature_dispatch_meta.get("silent_omission")
+                is not False
+                or feature_dispatch_meta.get(
+                    "all_enabled_features_invoked"
+                )
+                is not True
+                or feature_dispatch_meta.get(
+                    "all_enabled_features_persisted"
+                )
+                is not True
+                or feature_dispatch_meta.get(
+                    "enabled_feature_keys"
+                )
+                != enabled_keys
+                or feature_dispatch_meta.get(
+                    "completed_feature_keys"
+                )
+                != enabled_keys
+                or feature_dispatch_meta.get(
+                    "persisted_feature_keys"
+                )
+                != enabled_keys
+                or int(
+                    feature_dispatch_meta.get(
+                        "completed_feature_count"
+                    )
+                    or 0
+                )
+                != len(enabled_keys)
+                or persisted_feature_keys != sorted(enabled_keys)
+            ):
+                errors.append("MSC-RC-FEATURE-DISPATCH-001")
+            else:
+                compatibility = (
+                    feature_registry_meta.get(
+                        "native_compatibility"
+                    )
+                    or {}
+                )
+                for row in feature_rows:
+                    key = str(row["feature_key"])
+                    spec = compatibility.get(key) or {}
+                    output = _decode(row["output_json"], {})
+                    if (
+                        str(row["owner"])
+                        != str(spec.get("native_owner") or "")
+                        or str(row["dashboard_section"])
+                        != str(spec.get("dashboard_section") or "")
+                        or output.get("feature_registry_sha256")
+                        != feature_registry_meta.get(
+                            "registry_sha256"
+                        )
+                        or output.get(
+                            "feature_output_is_independent_evidence"
+                        )
+                        is not False
+                        or output.get("feature_source_role")
+                        != spec.get("source_role")
+                        or output.get("feature_source_owner")
+                        != spec.get("source_owner")
+                    ):
+                        errors.append(
+                            "MSC-RC-FEATURE-DISPATCH-001"
+                        )
+                        break
 
         with self.store.connect() as c:
             daily_state_row = c.execute(
@@ -4107,7 +4231,13 @@ class RelationalRuntimeController:
             errors.append("MSC-RC-RUNTIME-HEAD-001")
         if str(heads["local_date"] or "") != str(run["local_date"] or ""):
             errors.append("MSC-RC-DAY-ROLLOVER-001")
-        if feature_count != len(FEATURE_REGISTRY):
+        expected_enabled_feature_count = len(
+            (feature_registry_meta or {}).get(
+                "enabled_feature_keys"
+            )
+            or []
+        )
+        if feature_count != expected_enabled_feature_count:
             errors.append("MSC-RC-FEATURE-OMISSION-001")
         if dashboard_count != len(DASHBOARD_SECTIONS):
             errors.append("MSC-RC-DASH-CONTRACT-015")
@@ -4242,6 +4372,28 @@ class RelationalRuntimeController:
                 "feature_registry_enabled_count": (
                     feature_registry_meta.get("enabled_feature_count")
                     if feature_registry_meta
+                    else None
+                ),
+                "feature_dispatch_schema": (
+                    feature_dispatch_meta.get("schema")
+                    if feature_dispatch_meta
+                    else None
+                ),
+                "feature_dispatch_status": (
+                    feature_dispatch_meta.get("status")
+                    if feature_dispatch_meta
+                    else None
+                ),
+                "feature_dispatch_completed_count": (
+                    feature_dispatch_meta.get(
+                        "completed_feature_count"
+                    )
+                    if feature_dispatch_meta
+                    else None
+                ),
+                "feature_dispatch_silent_omission": (
+                    feature_dispatch_meta.get("silent_omission")
+                    if feature_dispatch_meta
                     else None
                 ),
                 "stale_runtime_head_self_heal_status": (

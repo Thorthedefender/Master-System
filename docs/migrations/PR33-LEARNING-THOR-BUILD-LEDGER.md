@@ -405,6 +405,8 @@ Transactions **14–40**. Exact source evidence, MSC destination, foundation hin
 
 Transactions **41–68**. Exact source evidence, MSC destination, foundation hints, and parity test live in the forensic coverage ledger.
 
+**2026-09-30 ledger reconciliation:** `PR33-LEARNING-THOR-FORENSIC-COVERAGE.md` is ahead of this build-ledger checkbox block and contains durable completed receipts for transactions 44–58. Those checkboxes are repaired below without re-executing the transactions. Transaction 59 is completed in this continuation; the next sequential cursor is transaction 60. Transaction 317 remains a valid out-of-order source-lock receipt and does not affect the sequential cursor.
+
 - [x] **41 — LT-AUDIT-MIG-019 — Local-day rollover**
   - foundation reconciled: transactions 02–05 already supplied Boot Manifest service ownership, current-head lineage, verified runtime/writeback checkpoints, and migrated EOD/next-day checkpoint inputs. Native `cold_start` already advanced `relational_runtime_heads.local_date`, but rollover status/semantics were implicit and the Daily State/Event Register stages falsely appeared complete.
   - **2026-09-30 result:** added explicit `MSC-RELATIONAL-DAY-ROLLOVER-1.0` control-plane resolution with three states: `INITIALIZE`, `SAME_DAY`, and `ROLLOVER`.
@@ -441,38 +443,47 @@ Transactions **41–68**. Exact source evidence, MSC destination, foundation hin
   - regression fixtures: first/new-day create, same-day reuse without reset, CLOSED-state load without reopen, next-day prior-EOD baseline provenance, no prior-day observation carryover, baseline non-rebinding after late prior-close appearance, Daily State/rollover status coherence, and transaction-44 Event Register deferral.
   - implementation chain: `1d1bf13`, `6d5ed91`, `23dcfcd`, `69a4bbb`, `28cfddf`, `2494dfb`, `d5c19ae`, `d7b5a2d`, `01ca9af`, `47619ae`, `1377e37`, `8175e71`, `df71cc4`, `2b53402` (all `[skip ci]`).
   - verification: exact four-file implementation/test/contract delta; no stale Daily-State-deferred assertions remain; Relational route contract parses as valid JSON; PR mergeable; zero Actions runs across all fourteen commits. Executable checkout validation remains deferred in this connector-only environment rather than falsely claimed.
-- [ ] **44 — LT-AUDIT-MIG-022 — Current-Day Event Register load/create**
+- [x] **44 — LT-AUDIT-MIG-022 — Current-Day Event Register load/create**
   - foundation to reconcile, not auto-close: transaction(s) 02–05
-- [ ] **45 — LT-AUDIT-MIG-023 — Canonical head resolution**
+- [x] **45 — LT-AUDIT-MIG-023 — Canonical head resolution**
   - foundation to reconcile, not auto-close: transaction(s) 02–05
-- [ ] **46 — LT-AUDIT-MIG-024 — Head supersession tracking**
+- [x] **46 — LT-AUDIT-MIG-024 — Head supersession tracking**
   - foundation to reconcile, not auto-close: transaction(s) 02–05
-- [ ] **47 — LT-AUDIT-MIG-025 — Artifact anti-staleness resolution**
+- [x] **47 — LT-AUDIT-MIG-025 — Artifact anti-staleness resolution**
   - foundation to reconcile, not auto-close: transaction(s) 02–05
-- [ ] **48 — LT-AUDIT-MIG-026 — Stale runtime-head self-heal**
+- [x] **48 — LT-AUDIT-MIG-026 — Stale runtime-head self-heal**
   - foundation to reconcile, not auto-close: transaction(s) 02–05
-- [ ] **49 — LT-AUDIT-MIG-027 — Boot manifest loading**
+- [x] **49 — LT-AUDIT-MIG-027 — Boot manifest loading**
   - foundation to reconcile, not auto-close: transaction(s) 02–05
-- [ ] **50 — LT-AUDIT-MIG-028 — Execution plan loading**
+- [x] **50 — LT-AUDIT-MIG-028 — Execution plan loading**
   - foundation to reconcile, not auto-close: transaction(s) 02–05
-- [ ] **51 — LT-AUDIT-MIG-029 — Feature registry loading**
+- [x] **51 — LT-AUDIT-MIG-029 — Feature registry loading**
   - foundation to reconcile, not auto-close: transaction(s) 02–05
-- [ ] **52 — LT-AUDIT-MIG-030 — Enabled-feature dispatch**
+- [x] **52 — LT-AUDIT-MIG-030 — Enabled-feature dispatch**
   - foundation to reconcile, not auto-close: transaction(s) 02–05
-- [ ] **53 — LT-AUDIT-MIG-031 — Explicit no-data status emission**
+- [x] **53 — LT-AUDIT-MIG-031 — Explicit no-data status emission**
   - foundation to reconcile, not auto-close: transaction(s) 02–05
-- [ ] **54 — LT-AUDIT-MIG-032 — Pre-analytic boot receipt**
+- [x] **54 — LT-AUDIT-MIG-032 — Pre-analytic boot receipt**
   - foundation to reconcile, not auto-close: transaction(s) 02–05
-- [ ] **55 — LT-AUDIT-MIG-033 — Analytics boot gate**
+- [x] **55 — LT-AUDIT-MIG-033 — Analytics boot gate**
   - foundation to reconcile, not auto-close: transaction(s) 02–05
-- [ ] **56 — LT-AUDIT-MIG-034 — Ordered analytic stage execution**
+- [x] **56 — LT-AUDIT-MIG-034 — Ordered analytic stage execution**
   - foundation to reconcile, not auto-close: transaction(s) 02–05
-- [ ] **57 — LT-AUDIT-MIG-035 — Transactional PREPARE**
+- [x] **57 — LT-AUDIT-MIG-035 — Transactional PREPARE**
   - foundation to reconcile, not auto-close: transaction(s) 02–05
-- [ ] **58 — LT-AUDIT-MIG-036 — Commit invariant validation**
+- [x] **58 — LT-AUDIT-MIG-036 — Commit invariant validation**
   - foundation to reconcile, not auto-close: transaction(s) 02–05
-- [ ] **59 — LT-AUDIT-MIG-037 — Atomic COMMIT/ABORT**
-  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [x] **59 — LT-AUDIT-MIG-037 — Atomic COMMIT/ABORT**
+  - foundation reconciled: transactions 02–05 supplied migration/runtime lineage and transactions 57–58 supplied the exact staged PREPARE set plus fail-closed invariant validation. Transaction 59 installs the mutation authority that resolves that validated set as one COMMIT or ABORT.
+  - **2026-09-30 result:** added `MSC-RELATIONAL-PERSISTENCE-TRANSACTION-1.0` owned by `RuntimePersistenceManager`. A validation PASS now enters persistence stage 3 `COMMIT_OR_ABORT`; the manager re-verifies durable PREPARE/validation identities and hashes plus all eight component hashes before any mutation.
+  - atomic commit semantics: the exact eight prepared components are applied under one SQLite transaction/savepoint, together with the Current-Day Event Register processed-horizon update and runtime-head event-horizon update. Successful state is `COMMIT/COMMITTED`, PREPARE becomes `COMMITTED_PENDING_READBACK`, and runtime head becomes `PERSISTENCE_COMMITTED_PENDING_READBACK`.
+  - abort semantics: changed invariants, missing commit targets, or apply-time exceptions resolve `ABORT/ABORTED`; the savepoint rolls back partial component mutations, PREPARE becomes `ABORTED`, the run fails with `MSC-RC-PERSISTENCE-COMMIT-001`, the head becomes `PERSISTENCE_ABORTED`, and no post-commit stages or WRITEBACK receipt execute.
+  - authority/immutability: `RuntimePersistenceManager` is the sole native commit authority for the prepared runtime/derived component set; raw evidence is immutable. The legacy post-commit stage surface remains for compatibility/reporting but has no committed-component mutation authority.
+  - durable lineage: `relational_persistence_transactions` records prepare/validation ids and hashes, component hashes, applied set, before/after component state, decision/status, error, metadata, and transaction SHA-256; `relational_committed_component_state` records current committed payloads with run/transaction lineage.
+  - scope boundary: transaction 60 still owns post-commit readback; 61 health reconciliation; 62 receipt coherence; 63 full persistence journal; 64 idempotent retry. Transaction 59 deliberately leaves `readback_verified=false`.
+  - regression fixtures: exact eight-component successful commit plus forced mid-apply failure proving savepoint rollback, empty applied set, unchanged committed before/after state, zero post-commit stages, and zero WRITEBACK receipts.
+  - implementation/test/contract chain: `3e0f5f7`, `f8b2f3b`, `42ed1af`, `01f9bf2`, `ba60952`, `5ce8a82`, `f5a1331`, `851600d`, `c47d957` (all `[skip ci]`).
+  - verification: Relational route contract JSON parsed successfully after the transaction-59 contract update; branch implementation/test/contract surfaces were re-read; all nine transaction-59 commits have zero associated PR workflow runs. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 - [ ] **60 — LT-AUDIT-MIG-038 — Post-commit readback**
   - foundation to reconcile, not auto-close: transaction(s) 02–05
 - [ ] **61 — LT-AUDIT-MIG-039 — Health-state reconciliation**
@@ -1474,18 +1485,18 @@ This section does **not** invalidate prior completed transactions. It rebases th
 
 Sweep 02 expands the migration surface but does **not** move the active migration cursor ahead of the original sequential work.
 
-1. Resume the original migration sequence at **transaction 41** and continue **41–296**, one transaction at a time, applying the Sweep-02 reconciliation overlay when an affected legacy capability is reached.
+1. Resume the original migration sequence at **transaction 60** and continue **60–296**, one transaction at a time, applying the Sweep-02 reconciliation overlay when an affected legacy capability is reached.
 2. Transaction **317 was completed early/out of sequence on 2026-09-30 due to a ledger-ordering mistake**. Its source-inventory lock remains a valid receipt, but it does not advance or redefine the active cursor.
 3. After transaction 296, complete the remaining Sweep-02 reconciliation/capability units **318–400**. Transaction 317 is already satisfied at that point unless later source drift requires a fresh lock.
 4. Only after the expanded source/capability work is complete may acceptance/cutover transactions **297–316** close.
 
-**Active cursor after this correction: transaction 41.**
+**Active cursor after transaction 59 closeout: transaction 60.**
 
 ## Definition of PR #33 complete
 
 PR #33 is complete only when:
 
-1. transactions 00–400 have an explicit completed or evidence-backed disposition; active migration execution resumes from transaction 41, with the already-completed transaction 317 retained as an out-of-order source-lock receipt;
+1. transactions 00–400 have an explicit completed or evidence-backed disposition; active migration execution resumes from transaction 60 after the sequential completion of transaction 59, with the already-completed transaction 317 retained as an out-of-order source-lock receipt;
 2. all **340 Sweep-02 source-project capabilities** are mapped to an MSC-native owner and pass their unit parity test or have an explicit non-executable/superseded/experimental disposition;
 3. all 44 pre-existing Audit-1 omissions and all 35 post-Audit source-evolution capabilities have explicit migration receipts;
 4. all 23 prior rows marked partial/misclassified/outdated by Sweep 02 are reconciled against their current source definitions; closed historical receipts are not silently rewritten;
@@ -1503,7 +1514,7 @@ PR #33 is complete only when:
 When a new chat starts:
 
 1. read this ledger and `PR33-LEARNING-THOR-FORENSIC-COVERAGE.md`;
-2. resume the active migration cursor at the next sequential legacy transaction after the last sequentially completed unit; **after transaction 40, that cursor is transaction 41**. Ignore transaction 317's checked state when determining this cursor because 317 was completed early during Sweep-02 integration.
+2. resume the active migration cursor at the next sequential legacy transaction after the last sequentially completed unit; **after transaction 59, that cursor is transaction 60**. Ignore transaction 317's checked state when determining this cursor because 317 was completed early during Sweep-02 integration.
 3. inspect only that transaction's forensic unit/gap/test and the directly relevant MSC files;
 4. reconcile existing foundation and any Sweep-02 overlay attached to that capability before building anything new;
 5. complete **one transaction only**;

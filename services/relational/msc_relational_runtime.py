@@ -6800,6 +6800,242 @@ class RelationalRuntimeController:
             ):
                 errors.append(PERSISTENCE_VALIDATION_ERROR)
 
+            transaction_component_hashes = _decode(
+                persistence_transaction_row[
+                    "component_hashes_json"
+                ],
+                {},
+            )
+            transaction_applied_components = _decode(
+                persistence_transaction_row[
+                    "applied_components_json"
+                ],
+                [],
+            )
+            transaction_before_state = _decode(
+                persistence_transaction_row[
+                    "before_state_json"
+                ],
+                {},
+            )
+            transaction_after_state = _decode(
+                persistence_transaction_row[
+                    "after_state_json"
+                ],
+                {},
+            )
+            transaction_metadata = _decode(
+                persistence_transaction_row["metadata_json"],
+                {},
+            )
+            transaction_stage_detail = _decode(
+                transaction_stage["detail_json"],
+                {},
+            )
+            transaction_core = {
+                "schema":
+                    persistence_transaction_meta.get("schema"),
+                "owner":
+                    persistence_transaction_meta.get("owner"),
+                "transaction_id":
+                    persistence_transaction_meta.get(
+                        "transaction_id"
+                    ),
+                "prepare_id":
+                    persistence_transaction_meta.get("prepare_id"),
+                "validation_id":
+                    persistence_transaction_meta.get(
+                        "validation_id"
+                    ),
+                "relation_id":
+                    persistence_transaction_meta.get(
+                        "relation_id"
+                    ),
+                "run_id":
+                    persistence_transaction_meta.get("run_id"),
+                "decision":
+                    persistence_transaction_meta.get("decision"),
+                "status":
+                    persistence_transaction_meta.get("status"),
+                "prepare_sha256":
+                    persistence_transaction_meta.get(
+                        "prepare_sha256"
+                    ),
+                "validation_sha256":
+                    persistence_transaction_meta.get(
+                        "validation_sha256"
+                    ),
+                "component_hashes":
+                    persistence_transaction_meta.get(
+                        "component_hashes"
+                    ),
+                "applied_components":
+                    persistence_transaction_meta.get(
+                        "applied_components"
+                    ),
+                "before_state":
+                    persistence_transaction_meta.get(
+                        "before_state"
+                    ),
+                "after_state":
+                    persistence_transaction_meta.get(
+                        "after_state"
+                    ),
+                "error_code":
+                    persistence_transaction_meta.get(
+                        "error_code"
+                    ),
+            }
+            expected_transaction_hash = hashlib.sha256(
+                _json(transaction_core).encode("utf-8")
+            ).hexdigest()
+            current_component_state = {
+                str(row["component_key"]): {
+                    "run_id": str(row["run_id"]),
+                    "transaction_id": str(
+                        row["transaction_id"]
+                    ),
+                    "component_sha256": str(
+                        row["component_sha256"]
+                    ),
+                    "state": _decode(row["state_json"], {}),
+                }
+                for row in committed_component_rows
+            }
+            latest_run_is_target = (
+                str(heads["latest_run_id"] or "")
+                == target_run
+            )
+            if (
+                persistence_transaction_meta.get("schema")
+                != PERSISTENCE_TRANSACTION_SCHEMA
+                or persistence_transaction_meta.get("owner")
+                != "RuntimePersistenceManager"
+                or persistence_transaction_meta.get("decision")
+                != "COMMIT"
+                or persistence_transaction_meta.get("status")
+                != "COMMITTED"
+                or persistence_transaction_meta.get(
+                    "commit_applied"
+                )
+                is not True
+                or persistence_transaction_meta.get(
+                    "readback_verified"
+                )
+                is not False
+                or persistence_transaction_meta.get("relation_id")
+                != relation_id
+                or persistence_transaction_meta.get("run_id")
+                != target_run
+                or persistence_transaction_meta.get("prepare_id")
+                != persistence_prepare_meta.get("prepare_id")
+                or persistence_transaction_meta.get(
+                    "validation_id"
+                )
+                != persistence_validation_meta.get("validation_id")
+                or persistence_transaction_meta.get(
+                    "prepare_sha256"
+                )
+                != persistence_prepare_meta.get("prepare_sha256")
+                or persistence_transaction_meta.get(
+                    "validation_sha256"
+                )
+                != persistence_validation_meta.get(
+                    "validation_sha256"
+                )
+                or persistence_transaction_meta.get(
+                    "component_hashes"
+                )
+                != durable_component_hashes
+                or persistence_transaction_meta.get(
+                    "applied_components"
+                )
+                != PERSISTENCE_PREPARE_REQUIRED_INPUTS
+                or persistence_transaction_meta.get(
+                    "transaction_sha256"
+                )
+                != expected_transaction_hash
+                or str(
+                    persistence_transaction_row[
+                        "transaction_sha256"
+                    ]
+                )
+                != expected_transaction_hash
+                or str(
+                    persistence_transaction_row[
+                        "transaction_id"
+                    ]
+                )
+                != str(
+                    persistence_transaction_meta.get(
+                        "transaction_id"
+                    )
+                    or ""
+                )
+                or str(
+                    persistence_transaction_row["decision"]
+                )
+                != "COMMIT"
+                or str(
+                    persistence_transaction_row["status"]
+                )
+                != "COMMITTED"
+                or persistence_transaction_row["error_code"]
+                is not None
+                or transaction_component_hashes
+                != durable_component_hashes
+                or transaction_applied_components
+                != PERSISTENCE_PREPARE_REQUIRED_INPUTS
+                or transaction_before_state
+                != persistence_transaction_meta.get(
+                    "before_state"
+                )
+                or transaction_after_state
+                != persistence_transaction_meta.get(
+                    "after_state"
+                )
+                or transaction_metadata
+                != persistence_transaction_meta.get(
+                    "metadata"
+                )
+                or persistence_transaction_meta.get(
+                    "metadata", {}
+                ).get("source_architecture")
+                != "RC7 runtime architecture"
+                or persistence_transaction_meta.get(
+                    "metadata", {}
+                ).get("sole_runtime_commit_authority")
+                is not True
+                or persistence_transaction_meta.get(
+                    "metadata", {}
+                ).get("raw_evidence_mutated")
+                is not False
+                or persistence_transaction_meta.get(
+                    "metadata", {}
+                ).get("full_persistence_journal_written")
+                is not False
+                or persistence_transaction_meta.get(
+                    "metadata", {}
+                ).get("post_commit_readback_performed")
+                is not False
+                or persistence_transaction_meta.get(
+                    "metadata", {}
+                ).get("retry_semantics_activated")
+                is not False
+                or str(transaction_stage["status"]) != "PASS"
+                or int(transaction_stage["ordinal"]) != 3
+                or transaction_stage_detail
+                != persistence_transaction_meta
+                or (
+                    latest_run_is_target
+                    and current_component_state
+                    != persistence_transaction_meta.get(
+                        "after_state"
+                    )
+                )
+            ):
+                errors.append(PERSISTENCE_TRANSACTION_ERROR)
+
 
         if boot_manifest_meta is None:
             errors.append("MSC-RC-BOOT-MANIFEST-001")
@@ -7923,6 +8159,38 @@ class RelationalRuntimeController:
                         "metadata", {}
                     ).get("staged_writes_applied")
                     if persistence_validation_meta
+                    else None
+                ),
+                "persistence_transaction_schema": (
+                    persistence_transaction_meta.get("schema")
+                    if persistence_transaction_meta
+                    else None
+                ),
+                "persistence_transaction_status": (
+                    persistence_transaction_meta.get("status")
+                    if persistence_transaction_meta
+                    else None
+                ),
+                "persistence_transaction_decision": (
+                    persistence_transaction_meta.get("decision")
+                    if persistence_transaction_meta
+                    else None
+                ),
+                "persistence_transaction_applied_count": (
+                    len(
+                        persistence_transaction_meta.get(
+                            "applied_components"
+                        )
+                        or []
+                    )
+                    if persistence_transaction_meta
+                    else 0
+                ),
+                "persistence_transaction_readback_verified": (
+                    persistence_transaction_meta.get(
+                        "readback_verified"
+                    )
+                    if persistence_transaction_meta
                     else None
                 ),
                 "boot_manifest_schema": (

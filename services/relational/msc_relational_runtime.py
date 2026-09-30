@@ -47,6 +47,8 @@ PERSISTENCE_JOURNAL_ERROR = "MSC-RC-PERSISTENCE-JOURNAL-001"
 PERSISTENCE_JOURNAL_SOURCE_ERROR = "GE2-WRITE-RECEIPT-001"
 PERSISTENCE_RETRY_SCHEMA = "MSC-RELATIONAL-PERSISTENCE-RETRY-1.0"
 PERSISTENCE_RETRY_ERROR = "MSC-RC-PERSISTENCE-RETRY-001"
+PERSISTENCE_RECOVERY_SCHEMA = "MSC-RELATIONAL-PERSISTENCE-RECOVERY-1.0"
+PERSISTENCE_RECOVERY_ERROR = "MSC-RC-PERSISTENCE-RECOVERY-001"
 PERSISTENCE_SOURCE_WRITEBACK_MISMATCH = "GE2-WRITEBACK-001"
 PERSISTENCE_SOURCE_SUBENGINE_SCHEMA = "LT-GE-SUBENGINE-CONFIG-1.2"
 PERSISTENCE_SOURCE_WRITEBACK_CONTRACT = (
@@ -808,6 +810,24 @@ class RelationalRuntimeController:
                 );
                 CREATE INDEX IF NOT EXISTS idx_rel_persistence_retries
                     ON relational_persistence_retries(
+                        relation_id,created_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS relational_persistence_recoveries (
+                    recovery_id TEXT PRIMARY KEY,
+                    idempotency_key TEXT NOT NULL UNIQUE,
+                    relation_id TEXT NOT NULL,
+                    run_id TEXT NOT NULL UNIQUE,
+                    transaction_id TEXT NOT NULL UNIQUE,
+                    durable_decision TEXT NOT NULL,
+                    outcome TEXT NOT NULL,
+                    completed INTEGER NOT NULL,
+                    result_json TEXT NOT NULL,
+                    result_sha256 TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_persistence_recoveries
+                    ON relational_persistence_recoveries(
                         relation_id,created_at DESC
                     );
 
@@ -5395,6 +5415,1158 @@ class RelationalRuntimeController:
                     utcnow(),
                 ),
             )
+        return result
+
+    def _persistence_recovery_state(
+        self,
+        *,
+        run_id: str,
+        idempotency_key: str,
+    ) -> dict[str, Any]:
+        with self.store.connect() as c:
+            run = c.execute(
+                """
+                SELECT * FROM relational_runtime_runs
+                WHERE run_id=?
+                """,
+                (run_id,),
+            ).fetchone()
+            identity = c.execute(
+                """
+                SELECT * FROM relational_persistence_idempotency
+                WHERE run_id=? AND idempotency_key=?
+                """,
+                (run_id, idempotency_key),
+            ).fetchone()
+            existing_recovery = c.execute(
+                """
+                SELECT * FROM relational_persistence_recoveries
+                WHERE run_id=? AND idempotency_key=?
+                """,
+                (run_id, idempotency_key),
+            ).fetchone()
+            if run is None or identity is None:
+                raise RuntimeError(
+                    PERSISTENCE_RECOVERY_ERROR
+                    + ": durable recovery identity is missing"
+                )
+            transaction = c.execute(
+                """
+                SELECT * FROM relational_persistence_transactions
+                WHERE run_id=? AND transaction_id=?
+                """,
+                (run_id, str(identity["transaction_id"])),
+            ).fetchone()
+            if transaction is None:
+                raise RuntimeError(
+                    PERSISTENCE_RECOVERY_ERROR
+                    + ": durable COMMIT/ABORT decision is missing"
+                )
+            prepare = c.execute(
+                """
+                SELECT * FROM relational_persistence_prepares
+                WHERE run_id=? AND prepare_id=?
+                """,
+                (run_id, str(transaction["prepare_id"])),
+            ).fetchone()
+            validation = c.execute(
+                """
+                SELECT * FROM relational_persistence_validations
+                WHERE run_id=? AND validation_id=?
+                """,
+                (run_id, str(transaction["validation_id"])),
+            ).fetchone()
+            readback = c.execute(
+                """
+                SELECT * FROM relational_persistence_readbacks
+                WHERE run_id=?
+                """,
+                (run_id,),
+            ).fetchone()
+            health = c.execute(
+                """
+                SELECT * FROM relational_health_reconciliations
+                WHERE run_id=?
+                """,
+                (run_id,),
+            ).fetchone()
+            coherence = c.execute(
+                """
+                SELECT * FROM relational_receipt_coherences
+                WHERE run_id=?
+                """,
+                (run_id,),
+            ).fetchone()
+            receipt = c.execute(
+                """
+                SELECT * FROM relational_runtime_receipts
+                WHERE run_id=? AND receipt_kind='WRITEBACK'
+                ORDER BY created_at DESC LIMIT 1
+                """,
+                (run_id,),
+            ).fetchone()
+            journal = c.execute(
+                """
+                SELECT * FROM relational_persistence_journal
+                WHERE run_id=?
+                ORDER BY sequence
+                """,
+                (run_id,),
+            ).fetchall()
+            feature_count = c.execute(
+                """
+                SELECT COUNT(*) FROM relational_feature_results
+                WHERE run_id=?
+                """,
+                (run_id,),
+            ).fetchone()[0]
+            dashboard_rows = c.execute(
+                """
+                SELECT section_key FROM relational_dashboard_audit
+                WHERE run_id=?
+                """,
+                (run_id,),
+            ).fetchall()
+
+        return {
+            "run": run,
+            "identity": identity,
+            "existing_recovery": existing_recovery,
+            "transaction": transaction,
+            "prepare": prepare,
+            "validation": validation,
+            "readback": readback,
+            "health": health,
+            "coherence": coherence,
+            "receipt": receipt,
+            "journal": journal,
+            "feature_count": int(feature_count),
+            "dashboard_sections": {
+                str(row["section_key"]) for row in dashboard_rows
+            },
+        }
+
+    def _recovery_transaction_objects(
+        self,
+        state: dict[str, Any],
+    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+        run = state["run"]
+        prepare = state["prepare"]
+        validation = state["validation"]
+        transaction = state["transaction"]
+        if prepare is None or validation is None:
+            raise RuntimeError(
+                PERSISTENCE_RECOVERY_ERROR
+                + ": durable PREPARE/validation state is missing"
+            )
+        validation_failures = _decode(
+            validation["failures_json"], {}
+        )
+        if not isinstance(validation_failures, dict):
+            validation_failures = {
+                "failures": validation_failures,
+                "source_errors": [],
+            }
+        prepare_obj = {
+            "schema": PERSISTENCE_PREPARE_SCHEMA,
+            "owner": "RuntimePersistenceManager",
+            "prepare_id": str(prepare["prepare_id"]),
+            "relation_id": str(prepare["relation_id"]),
+            "run_id": str(prepare["run_id"]),
+            "local_date": str(run["local_date"]),
+            "source_horizon_sequence": int(
+                run["source_horizon_sequence"]
+            ),
+            "required_inputs": list(
+                PERSISTENCE_PREPARE_REQUIRED_INPUTS
+            ),
+            "staged_writes": _decode(
+                prepare["staged_writes_json"], {}
+            ),
+            "component_hashes": _decode(
+                prepare["component_hashes_json"], {}
+            ),
+            "prepare_sha256": str(prepare["prepare_sha256"]),
+            "status": str(prepare["status"]),
+            "validation_status":
+                str(prepare["validation_status"]),
+            "commit_decision": str(prepare["commit_decision"]),
+            "commit_applied": bool(prepare["commit_applied"]),
+            "readback_verified":
+                bool(prepare["readback_verified"]),
+            "metadata": _decode(prepare["metadata_json"], {}),
+        }
+        validation_obj = {
+            "schema": PERSISTENCE_VALIDATION_SCHEMA,
+            "owner": "RuntimePersistenceManager",
+            "validation_id": str(validation["validation_id"]),
+            "prepare_id": str(validation["prepare_id"]),
+            "relation_id": str(validation["relation_id"]),
+            "run_id": str(validation["run_id"]),
+            "status": str(validation["status"]),
+            "checks": _decode(validation["checks_json"], {}),
+            "failures": list(
+                validation_failures.get("failures") or []
+            ),
+            "source_errors": list(
+                validation_failures.get("source_errors") or []
+            ),
+            "validation_sha256":
+                str(validation["validation_sha256"]),
+            "commit_decision": str(transaction["decision"]),
+            "commit_applied":
+                str(transaction["decision"]) == "COMMIT",
+            "readback_verified": bool(
+                state["readback"] is not None
+                and str(state["readback"]["status"]) == "PASS"
+            ),
+            "metadata": _decode(
+                validation["metadata_json"], {}
+            ),
+        }
+        transaction_obj = {
+            "schema": PERSISTENCE_TRANSACTION_SCHEMA,
+            "owner": "RuntimePersistenceManager",
+            "transaction_id": str(
+                transaction["transaction_id"]
+            ),
+            "prepare_id": str(transaction["prepare_id"]),
+            "validation_id": str(
+                transaction["validation_id"]
+            ),
+            "relation_id": str(transaction["relation_id"]),
+            "run_id": str(transaction["run_id"]),
+            "decision": str(transaction["decision"]),
+            "status": str(transaction["status"]),
+            "prepare_sha256": str(
+                transaction["prepare_sha256"]
+            ),
+            "validation_sha256": str(
+                transaction["validation_sha256"]
+            ),
+            "component_hashes": _decode(
+                transaction["component_hashes_json"], {}
+            ),
+            "applied_components": _decode(
+                transaction["applied_components_json"], []
+            ),
+            "before_state": _decode(
+                transaction["before_state_json"], {}
+            ),
+            "after_state": _decode(
+                transaction["after_state_json"], {}
+            ),
+            "error_code": transaction["error_code"],
+            "transaction_sha256": str(
+                transaction["transaction_sha256"]
+            ),
+            "commit_applied":
+                str(transaction["decision"]) == "COMMIT",
+            "readback_verified": bool(
+                state["readback"] is not None
+                and str(state["readback"]["status"]) == "PASS"
+            ),
+            "idempotency_key": str(
+                state["identity"]["idempotency_key"]
+            ),
+            "retry_schema": PERSISTENCE_RETRY_SCHEMA,
+            "metadata": _decode(
+                transaction["metadata_json"], {}
+            ),
+        }
+        return prepare_obj, validation_obj, transaction_obj
+
+    def _recovery_readback_object(
+        self,
+        row: Any,
+    ) -> dict[str, Any]:
+        return {
+            "schema": PERSISTENCE_READBACK_SCHEMA,
+            "owner": "RuntimePersistenceManager",
+            "readback_id": str(row["readback_id"]),
+            "transaction_id": str(row["transaction_id"]),
+            "prepare_id": str(row["prepare_id"]),
+            "validation_id": str(row["validation_id"]),
+            "relation_id": str(row["relation_id"]),
+            "run_id": str(row["run_id"]),
+            "status": str(row["status"]),
+            "checks": _decode(row["checks_json"], {}),
+            "failures": _decode(row["failures_json"], []),
+            "source_errors": _decode(
+                row["source_errors_json"], []
+            ),
+            "component_hashes": _decode(
+                row["component_hashes_json"], {}
+            ),
+            "readback_sha256": str(row["readback_sha256"]),
+            "readback_verified": str(row["status"]) == "PASS",
+            "metadata": _decode(row["metadata_json"], {}),
+        }
+
+    def _recovery_health_object(
+        self,
+        row: Any,
+    ) -> dict[str, Any]:
+        return {
+            "schema": HEALTH_RECONCILIATION_SCHEMA,
+            "owner": "HealthReconciler",
+            "reconciliation_id":
+                str(row["reconciliation_id"]),
+            "readback_id": str(row["readback_id"]),
+            "transaction_id": str(row["transaction_id"]),
+            "relation_id": str(row["relation_id"]),
+            "run_id": str(row["run_id"]),
+            "status": str(row["status"]),
+            "component_statuses": _decode(
+                row["component_statuses_json"], {}
+            ),
+            "pending_live_validation": _decode(
+                row["pending_live_validation_json"], {}
+            ),
+            "checks": _decode(row["checks_json"], {}),
+            "failures": _decode(row["failures_json"], []),
+            "error_code": row["error_code"],
+            "reconciliation_sha256":
+                str(row["reconciliation_sha256"]),
+            "health_reconciled": str(row["status"]) == "PASS",
+            "metadata": _decode(row["metadata_json"], {}),
+        }
+
+    def _recovery_coherence_object(
+        self,
+        row: Any,
+    ) -> dict[str, Any]:
+        return {
+            "schema": RECEIPT_COHERENCE_SCHEMA,
+            "owner": "ReceiptReconciler",
+            "coherence_id": str(row["coherence_id"]),
+            "receipt_id": str(row["receipt_id"]),
+            "relation_id": str(row["relation_id"]),
+            "run_id": str(row["run_id"]),
+            "status": str(row["status"]),
+            "runtime_latest_verified_receipt": str(
+                row["runtime_latest_verified_receipt"] or ""
+            ),
+            "writeback_latest_commit_receipt_id": str(
+                row["writeback_latest_commit_receipt_id"] or ""
+            ),
+            "checks": _decode(row["checks_json"], {}),
+            "failures": _decode(row["failures_json"], []),
+            "error_code": row["error_code"],
+            "coherence_sha256": str(row["coherence_sha256"]),
+            "coherent": str(row["status"]) == "PASS",
+            "metadata": _decode(row["metadata_json"], {}),
+        }
+
+    def _recovery_ensure_stage(
+        self,
+        *,
+        run_id: str,
+        ordinal: int,
+        stage: str,
+        status: str,
+        detail: dict[str, Any],
+    ) -> None:
+        with self.store.connect() as c:
+            existing = c.execute(
+                """
+                SELECT 1 FROM relational_stage_results
+                WHERE run_id=? AND phase='post_commit' AND stage=?
+                """,
+                (run_id, stage),
+            ).fetchone()
+            if existing is None:
+                c.execute(
+                    """
+                    INSERT INTO relational_stage_results(
+                        run_id,phase,ordinal,stage,status,
+                        detail_json,created_at
+                    ) VALUES(?,?,?,?,?,?,?)
+                    """,
+                    (
+                        run_id,
+                        "post_commit",
+                        ordinal,
+                        stage,
+                        status,
+                        _json(detail),
+                        utcnow(),
+                    ),
+                )
+            else:
+                c.execute(
+                    """
+                    UPDATE relational_stage_results
+                    SET ordinal=?,status=?,detail_json=?,created_at=?
+                    WHERE run_id=? AND phase='post_commit' AND stage=?
+                    """,
+                    (
+                        ordinal,
+                        status,
+                        _json(detail),
+                        utcnow(),
+                        run_id,
+                        stage,
+                    ),
+                )
+
+    def _recovery_journal_state(
+        self,
+        *,
+        relation_id: str,
+        run_id: str,
+        receipt_id: str,
+        transaction_id: str,
+    ) -> dict[str, Any]:
+        with self.store.connect() as c:
+            rows = c.execute(
+                """
+                SELECT * FROM relational_persistence_journal
+                WHERE run_id=? AND relation_id=?
+                ORDER BY sequence
+                """,
+                (run_id, relation_id),
+            ).fetchall()
+        entries = [
+            {
+                "schema": PERSISTENCE_JOURNAL_SCHEMA,
+                "owner": "Journal",
+                "entry_id": str(row["entry_id"]),
+                "relation_id": str(row["relation_id"]),
+                "run_id": str(row["run_id"]),
+                "sequence": int(row["sequence"]),
+                "record_type": str(row["record_type"]),
+                "receipt_id": str(row["receipt_id"] or ""),
+                "transaction_id":
+                    str(row["transaction_id"] or ""),
+                "status": str(row["status"]),
+                "record": _decode(row["record_json"], {}),
+                "previous_entry_sha256": (
+                    str(row["previous_entry_sha256"])
+                    if row["previous_entry_sha256"] is not None
+                    else None
+                ),
+                "entry_sha256": str(row["entry_sha256"]),
+                "created_at": str(row["created_at"]),
+            }
+            for row in rows
+        ]
+        return {
+            "schema": PERSISTENCE_JOURNAL_SCHEMA,
+            "owner": "Journal",
+            "status": "PASS",
+            "relation_id": relation_id,
+            "run_id": run_id,
+            "receipt_id": receipt_id,
+            "transaction_id": transaction_id,
+            "append_only": True,
+            "record_types": [
+                "COMMIT_RECEIPT",
+                "READBACK_VERIFICATION",
+            ],
+            "entries": entries,
+            "entry_count": len(entries),
+            "latest_sequence": (
+                entries[-1]["sequence"] if entries else 0
+            ),
+            "latest_entry_sha256": (
+                entries[-1]["entry_sha256"] if entries else None
+            ),
+            "source_log": "GE_Persistence_Journal.jsonl",
+            "source_write_receipt_error":
+                PERSISTENCE_JOURNAL_SOURCE_ERROR,
+            "retry_semantics_activated": True,
+            "retry_semantics_owner": "Recovery",
+        }
+
+    def recover_persistence(
+        self,
+        *,
+        run_id: str,
+        idempotency_key: str,
+    ) -> dict[str, Any]:
+        run_id = str(run_id or "").strip()
+        idempotency_key = str(idempotency_key or "").strip()
+        if not run_id or not idempotency_key:
+            raise RuntimeError(
+                PERSISTENCE_RECOVERY_ERROR
+                + ": run_id and idempotency_key are required"
+            )
+        state = self._persistence_recovery_state(
+            run_id=run_id,
+            idempotency_key=idempotency_key,
+        )
+        if state["existing_recovery"] is not None:
+            stored = _decode(
+                state["existing_recovery"]["result_json"], {}
+            )
+            core = dict(stored)
+            stored_hash = core.pop("result_sha256", None)
+            expected_hash = hashlib.sha256(
+                _json(core).encode("utf-8")
+            ).hexdigest()
+            if (
+                stored_hash != expected_hash
+                or str(
+                    state["existing_recovery"]["result_sha256"]
+                )
+                != expected_hash
+            ):
+                raise RuntimeError(
+                    PERSISTENCE_RECOVERY_ERROR
+                    + ": persisted recovery result hash mismatch"
+                )
+            return stored
+
+        run = state["run"]
+        identity = state["identity"]
+        transaction = state["transaction"]
+        relation_id = str(run["relation_id"])
+        decision = str(transaction["decision"])
+        if (
+            decision not in {"COMMIT", "ABORT"}
+            or str(identity["durable_decision"]) != decision
+            or str(identity["transaction_sha256"])
+            != str(transaction["transaction_sha256"])
+        ):
+            raise RuntimeError(
+                PERSISTENCE_RECOVERY_ERROR
+                + ": durable COMMIT/ABORT decision is incoherent"
+            )
+
+        recovery_id = "rel-persist-recovery-" + uuid.uuid4().hex
+        recovery_steps: list[str] = []
+
+        if decision == "ABORT":
+            if (
+                str(transaction["status"]) != "ABORTED"
+                or _decode(
+                    transaction["applied_components_json"], []
+                )
+                != []
+            ):
+                raise RuntimeError(
+                    PERSISTENCE_RECOVERY_ERROR
+                    + ": ABORT decision has applied participants"
+                )
+            with self.store.connect() as c:
+                c.execute(
+                    """
+                    UPDATE relational_runtime_runs
+                    SET status='FAIL',error_code=?,completed_at=?
+                    WHERE run_id=? AND relation_id=?
+                    """,
+                    (
+                        PERSISTENCE_TRANSACTION_ERROR,
+                        utcnow(),
+                        run_id,
+                        relation_id,
+                    ),
+                )
+                c.execute(
+                    """
+                    UPDATE relational_runtime_heads
+                    SET status='PERSISTENCE_ABORTED',updated_at=?
+                    WHERE relation_id=? AND latest_run_id=?
+                    """,
+                    (utcnow(), relation_id, run_id),
+                )
+            recovery_steps.append(
+                "FINALIZE_DURABLE_ABORT_WITHOUT_PARTICIPANT_APPLY"
+            )
+            outcome = "CRASH_RECOVERY_ABORT_COMPLETED"
+            final_run_status = "FAIL"
+            final_head_status = "PERSISTENCE_ABORTED"
+        else:
+            (
+                persistence_prepare,
+                persistence_validation,
+                persistence_transaction,
+            ) = self._recovery_transaction_objects(state)
+            run_metadata = _decode(run["metadata_json"], {})
+
+            if state["readback"] is None:
+                (
+                    persistence_prepare,
+                    persistence_validation,
+                    persistence_transaction,
+                    persistence_readback,
+                ) = self._verify_persistence_readback(
+                    persistence_prepare=persistence_prepare,
+                    persistence_validation=persistence_validation,
+                    persistence_transaction=persistence_transaction,
+                )
+                recovery_steps.append("READBACK_VERIFY")
+            else:
+                persistence_readback = (
+                    self._recovery_readback_object(
+                        state["readback"]
+                    )
+                )
+            if persistence_readback["status"] != "PASS":
+                raise RuntimeError(
+                    PERSISTENCE_RECOVERY_ERROR
+                    + ": recovery readback did not verify"
+                )
+            self._recovery_ensure_stage(
+                run_id=run_id,
+                ordinal=9,
+                stage="READBACK_VERIFY_ALL",
+                status="PASS",
+                detail=persistence_readback,
+            )
+
+            refreshed = self._persistence_recovery_state(
+                run_id=run_id,
+                idempotency_key=idempotency_key,
+            )
+            if refreshed["health"] is None:
+                health_reconciliation = (
+                    self._reconcile_post_commit_health(
+                        persistence_readback=persistence_readback,
+                        persistence_transaction=persistence_transaction,
+                    )
+                )
+                recovery_steps.append("RECONCILE_HEALTH")
+            else:
+                health_reconciliation = (
+                    self._recovery_health_object(
+                        refreshed["health"]
+                    )
+                )
+            if health_reconciliation["status"] != "PASS":
+                raise RuntimeError(
+                    PERSISTENCE_RECOVERY_ERROR
+                    + ": health reconciliation did not pass"
+                )
+            self._recovery_ensure_stage(
+                run_id=run_id,
+                ordinal=10,
+                stage="RECONCILE_HEALTH",
+                status="PASS",
+                detail=health_reconciliation,
+            )
+
+            refreshed = self._persistence_recovery_state(
+                run_id=run_id,
+                idempotency_key=idempotency_key,
+            )
+            receipt = refreshed["receipt"]
+            if receipt is None:
+                heads = self._latest_heads(
+                    relation_id,
+                    str(run["local_date"]),
+                )
+                feature_registry = (
+                    run_metadata.get("feature_registry") or {}
+                )
+                receipt_payload = {
+                    "schema": WRITEBACK_SCHEMA,
+                    "relation_id": relation_id,
+                    "run_id": run_id,
+                    "local_date": str(run["local_date"]),
+                    "boot_receipt_id":
+                        str(run["boot_receipt_id"] or ""),
+                    "source_horizon_sequence": int(
+                        run["source_horizon_sequence"]
+                    ),
+                    "source_horizon":
+                        run_metadata.get("source_horizon") or {},
+                    "boot_manifest":
+                        run_metadata.get("boot_manifest"),
+                    "execution_plan":
+                        run_metadata.get("execution_plan"),
+                    "analytics_boot_gate":
+                        run_metadata.get("analytics_boot_gate"),
+                    "ordered_analytic_execution":
+                        run_metadata.get(
+                            "ordered_analytic_execution"
+                        ),
+                    "persistence_prepare":
+                        persistence_prepare,
+                    "persistence_validation":
+                        persistence_validation,
+                    "persistence_transaction":
+                        persistence_transaction,
+                    "persistence_readback":
+                        persistence_readback,
+                    "health_reconciliation":
+                        health_reconciliation,
+                    "feature_registry": feature_registry,
+                    "feature_dispatch":
+                        run_metadata.get("feature_dispatch"),
+                    "no_data_status_emission":
+                        run_metadata.get(
+                            "no_data_status_emission"
+                        ),
+                    "day_rollover":
+                        run_metadata.get("day_rollover"),
+                    "prior_formal_eod_resolution": heads[
+                        "prior_formal_eod_resolution"
+                    ],
+                    "daily_state":
+                        run_metadata.get("daily_state"),
+                    "artifact_resolution":
+                        run_metadata.get(
+                            "artifact_resolution"
+                        ),
+                    "stale_runtime_head_self_heal":
+                        run_metadata.get(
+                            "stale_runtime_head_self_heal"
+                        ),
+                    "canonical_heads":
+                        run_metadata.get("canonical_heads"),
+                    "feature_count":
+                        refreshed["feature_count"],
+                    "dashboard_section_count": len(
+                        refreshed["dashboard_sections"]
+                    ),
+                    "all_features_emitted": (
+                        refreshed["feature_count"]
+                        == len(
+                            feature_registry.get(
+                                "enabled_feature_keys"
+                            )
+                            or []
+                        )
+                    ),
+                    "all_dashboard_sections_audited": (
+                        refreshed["dashboard_sections"]
+                        == set(DASHBOARD_SECTIONS)
+                    ),
+                }
+                receipt_id = (
+                    "rel-writeback-" + uuid.uuid4().hex
+                )
+                self._write_receipt(
+                    relation_id,
+                    run_id,
+                    "WRITEBACK",
+                    "PENDING_COHERENCE",
+                    receipt_payload,
+                    receipt_id=receipt_id,
+                )
+                with self.store.connect() as c:
+                    c.execute(
+                        """
+                        UPDATE relational_runtime_heads
+                        SET latest_writeback_receipt_id=?,
+                            status='RECEIPT_COHERENCE_PENDING',
+                            updated_at=?
+                        WHERE relation_id=? AND latest_run_id=?
+                        """,
+                        (
+                            receipt_id,
+                            utcnow(),
+                            relation_id,
+                            run_id,
+                        ),
+                    )
+                    c.execute(
+                        """
+                        UPDATE relational_runtime_runs
+                        SET writeback_receipt_id=?
+                        WHERE run_id=? AND relation_id=?
+                        """,
+                        (receipt_id, run_id, relation_id),
+                    )
+                recovery_steps.append(
+                    "WRITE_FINAL_RUN_RECEIPT"
+                )
+            else:
+                receipt_id = str(receipt["receipt_id"])
+                receipt_payload = _decode(
+                    receipt["payload_json"], {}
+                )
+
+            refreshed = self._persistence_recovery_state(
+                run_id=run_id,
+                idempotency_key=idempotency_key,
+            )
+            if refreshed["coherence"] is None:
+                with self.store.connect() as c:
+                    c.execute(
+                        """
+                        UPDATE relational_runtime_heads
+                        SET latest_writeback_receipt_id=?,
+                            status='RECEIPT_COHERENCE_PENDING',
+                            updated_at=?
+                        WHERE relation_id=? AND latest_run_id=?
+                        """,
+                        (
+                            receipt_id,
+                            utcnow(),
+                            relation_id,
+                            run_id,
+                        ),
+                    )
+                    c.execute(
+                        """
+                        UPDATE relational_runtime_runs
+                        SET writeback_receipt_id=?
+                        WHERE run_id=? AND relation_id=?
+                        """,
+                        (receipt_id, run_id, relation_id),
+                    )
+                receipt_coherence = (
+                    self._reconcile_receipt_coherence(
+                        relation_id=relation_id,
+                        run_id=run_id,
+                        receipt_id=receipt_id,
+                        expected_payload=receipt_payload,
+                    )
+                )
+                recovery_steps.append(
+                    "RECONCILE_RECEIPT_COHERENCE"
+                )
+            else:
+                receipt_coherence = (
+                    self._recovery_coherence_object(
+                        refreshed["coherence"]
+                    )
+                )
+            if receipt_coherence["status"] != "PASS":
+                raise RuntimeError(
+                    PERSISTENCE_RECOVERY_ERROR
+                    + ": receipt coherence did not pass"
+                )
+            receipt_payload["receipt_coherence"] = (
+                receipt_coherence
+            )
+            with self.store.connect() as c:
+                c.execute(
+                    """
+                    UPDATE relational_runtime_receipts
+                    SET status='PASS',payload_json=?
+                    WHERE receipt_id=? AND run_id=?
+                    """,
+                    (_json(receipt_payload), receipt_id, run_id),
+                )
+            self._recovery_ensure_stage(
+                run_id=run_id,
+                ordinal=11,
+                stage="WRITE_FINAL_RUN_RECEIPT",
+                status="PASS",
+                detail=receipt_coherence,
+            )
+
+            refreshed = self._persistence_recovery_state(
+                run_id=run_id,
+                idempotency_key=idempotency_key,
+            )
+            journal_rows = refreshed["journal"]
+            if len(journal_rows) == 0:
+                persistence_journal = (
+                    self._append_persistence_journal(
+                        relation_id=relation_id,
+                        run_id=run_id,
+                        local_date=str(run["local_date"]),
+                        receipt_id=receipt_id,
+                        boot_receipt_id=str(
+                            run["boot_receipt_id"] or ""
+                        ),
+                        source_horizon_sequence=int(
+                            run["source_horizon_sequence"]
+                        ),
+                        source_horizon=(
+                            run_metadata.get("source_horizon")
+                            or {}
+                        ),
+                        persistence_transaction=
+                            persistence_transaction,
+                        persistence_readback=
+                            persistence_readback,
+                        health_reconciliation=
+                            health_reconciliation,
+                        receipt_coherence=
+                            receipt_coherence,
+                    )
+                )
+                recovery_steps.append(
+                    "APPEND_PERSISTENCE_JOURNAL"
+                )
+            elif len(journal_rows) == 1:
+                first = journal_rows[0]
+                if (
+                    str(first["record_type"])
+                    != "COMMIT_RECEIPT"
+                    or str(first["receipt_id"] or "")
+                    != receipt_id
+                    or str(first["transaction_id"] or "")
+                    != persistence_transaction[
+                        "transaction_id"
+                    ]
+                ):
+                    raise RuntimeError(
+                        PERSISTENCE_RECOVERY_ERROR
+                        + ": partial journal cannot be completed"
+                    )
+                live_gates = list(
+                    (
+                        health_reconciliation.get(
+                            "pending_live_validation"
+                        )
+                        or {}
+                    ).keys()
+                )
+                verification_record = {
+                    "record_type":
+                        "READBACK_VERIFICATION",
+                    "date": str(run["local_date"]),
+                    "verifies_commit_receipt_id":
+                        receipt_id,
+                    "status": "VERIFIED",
+                    "checks": {
+                        "atomic_commit_decision": True,
+                        "persistence_readback_verified":
+                            True,
+                        "health_reconciled": True,
+                        "receipt_coherence_verified": True,
+                        "runtime_receipt_matches_writeback_receipt":
+                            True,
+                    },
+                    "remaining_live_gates": live_gates,
+                    "commit_entry_id":
+                        str(first["entry_id"]),
+                    "commit_entry_sha256":
+                        str(first["entry_sha256"]),
+                }
+                self._insert_persistence_journal_record(
+                    relation_id=relation_id,
+                    run_id=run_id,
+                    record_type="READBACK_VERIFICATION",
+                    receipt_id=receipt_id,
+                    transaction_id=persistence_transaction[
+                        "transaction_id"
+                    ],
+                    status="VERIFIED",
+                    record=verification_record,
+                )
+                persistence_journal = (
+                    self._recovery_journal_state(
+                        relation_id=relation_id,
+                        run_id=run_id,
+                        receipt_id=receipt_id,
+                        transaction_id=
+                            persistence_transaction[
+                                "transaction_id"
+                            ],
+                    )
+                )
+                recovery_steps.append(
+                    "COMPLETE_PERSISTENCE_JOURNAL"
+                )
+            elif len(journal_rows) == 2:
+                persistence_journal = (
+                    self._recovery_journal_state(
+                        relation_id=relation_id,
+                        run_id=run_id,
+                        receipt_id=receipt_id,
+                        transaction_id=
+                            persistence_transaction[
+                                "transaction_id"
+                            ],
+                    )
+                )
+            else:
+                raise RuntimeError(
+                    PERSISTENCE_RECOVERY_ERROR
+                    + ": journal has ambiguous duplicate state"
+                )
+
+            run_metadata["persistence_prepare"] = (
+                persistence_prepare
+            )
+            run_metadata["persistence_validation"] = (
+                persistence_validation
+            )
+            run_metadata["persistence_transaction"] = (
+                persistence_transaction
+            )
+            run_metadata["persistence_readback"] = (
+                persistence_readback
+            )
+            run_metadata["health_reconciliation"] = (
+                health_reconciliation
+            )
+            run_metadata["receipt_coherence"] = (
+                receipt_coherence
+            )
+            run_metadata["persistence_journal"] = (
+                persistence_journal
+            )
+            with self.store.connect() as c:
+                c.execute(
+                    """
+                    UPDATE relational_dashboard_audit
+                    SET status='PASS',payload_json=?,created_at=?
+                    WHERE run_id=?
+                      AND section_key='FINAL_RUN_RECEIPT'
+                    """,
+                    (
+                        _json({
+                            "receipt_id": receipt_id,
+                            "source_horizon":
+                                run_metadata.get(
+                                    "source_horizon"
+                                )
+                                or {},
+                            "missing_data_status":
+                                self._no_data_status(
+                                    status="PASS",
+                                    required_value=
+                                        "writeback_receipt_id",
+                                    available=True,
+                                    reason=(
+                                        "crash recovery completed "
+                                        "durable writeback"
+                                    ),
+                                    scope="dashboard",
+                                ),
+                        }),
+                        utcnow(),
+                        run_id,
+                    ),
+                )
+                c.execute(
+                    """
+                    UPDATE relational_runtime_runs
+                    SET status='PASS',error_code=NULL,
+                        writeback_receipt_id=?,
+                        metadata_json=?,completed_at=?
+                    WHERE run_id=? AND relation_id=?
+                    """,
+                    (
+                        receipt_id,
+                        _json(run_metadata),
+                        utcnow(),
+                        run_id,
+                        relation_id,
+                    ),
+                )
+                c.execute(
+                    """
+                    UPDATE relational_runtime_heads
+                    SET latest_writeback_receipt_id=?,
+                        status='PASS_VERIFIED_READBACK',
+                        updated_at=?
+                    WHERE relation_id=? AND latest_run_id=?
+                    """,
+                    (
+                        receipt_id,
+                        utcnow(),
+                        relation_id,
+                        run_id,
+                    ),
+                )
+            verification = self.verify_consistency(
+                relation_id,
+                run_id=run_id,
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    PERSISTENCE_RECOVERY_ERROR
+                    + ": recovered run failed consistency: "
+                    + ",".join(verification["errors"])
+                )
+            recovery_steps.append(
+                "VERIFY_RECOVERED_RUNTIME"
+            )
+            outcome = "CRASH_RECOVERY_COMMIT_COMPLETED"
+            final_run_status = "PASS"
+            final_head_status = "PASS_VERIFIED_READBACK"
+
+        result_core = {
+            "schema": PERSISTENCE_RECOVERY_SCHEMA,
+            "owner": "RecoveryCoordinator",
+            "recovery_id": recovery_id,
+            "idempotency_key": idempotency_key,
+            "relation_id": relation_id,
+            "run_id": run_id,
+            "transaction_id":
+                str(transaction["transaction_id"]),
+            "durable_decision": decision,
+            "outcome": outcome,
+            "completed": True,
+            "recovery_steps": recovery_steps,
+            "transaction_reapplied": False,
+            "durable_decision_rewritten": False,
+            "raw_evidence_mutated": False,
+            "final_run_status": final_run_status,
+            "final_head_status": final_head_status,
+            "formal_eod_mutated": False,
+            "formal_eod_owner": "transaction 66",
+        }
+        result_sha256 = hashlib.sha256(
+            _json(result_core).encode("utf-8")
+        ).hexdigest()
+        result = {
+            **result_core,
+            "result_sha256": result_sha256,
+        }
+        with self.store.connect() as c:
+            c.execute(
+                """
+                INSERT INTO relational_persistence_recoveries(
+                    recovery_id,idempotency_key,relation_id,run_id,
+                    transaction_id,durable_decision,outcome,
+                    completed,result_json,result_sha256,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    recovery_id,
+                    idempotency_key,
+                    relation_id,
+                    run_id,
+                    str(transaction["transaction_id"]),
+                    decision,
+                    outcome,
+                    1,
+                    _json(result),
+                    result_sha256,
+                    utcnow(),
+                ),
+            )
+            retry = c.execute(
+                """
+                SELECT result_json
+                FROM relational_persistence_retries
+                WHERE run_id=? AND idempotency_key=?
+                """,
+                (run_id, idempotency_key),
+            ).fetchone()
+            if retry is not None:
+                retry_result = _decode(
+                    retry["result_json"], {}
+                )
+                retry_result[
+                    "crash_recovery_completed"
+                ] = True
+                retry_result[
+                    "crash_recovery_id"
+                ] = recovery_id
+                retry_result[
+                    "crash_recovery_outcome"
+                ] = outcome
+                retry_core = dict(retry_result)
+                retry_core.pop("result_sha256", None)
+                retry_hash = hashlib.sha256(
+                    _json(retry_core).encode("utf-8")
+                ).hexdigest()
+                retry_result["result_sha256"] = retry_hash
+                c.execute(
+                    """
+                    UPDATE relational_persistence_retries
+                    SET result_json=?,result_sha256=?
+                    WHERE run_id=? AND idempotency_key=?
+                    """,
+                    (
+                        _json(retry_result),
+                        retry_hash,
+                        run_id,
+                        idempotency_key,
+                    ),
+                )
         return result
 
     def _commit_or_abort_persistence_transaction(
@@ -12961,7 +14133,15 @@ class RelationalRuntimeController:
                 "persistence_retry_never_reapplies_transaction": True,
                 "persistence_retry_never_adds_journal_records": True,
                 "persistence_retry_duplicate_request_returns_same_result": True,
-                "persistence_retry_crash_recovery_owned_by_transaction_65": True,
+                "persistence_retry_crash_recovery_owned_by_transaction_65": False,
+                "persistence_recovery_schema": PERSISTENCE_RECOVERY_SCHEMA,
+                "persistence_recovery_owner": "RecoveryCoordinator",
+                "persistence_recovery_reads_durable_decision": True,
+                "persistence_recovery_resumes_post_commit_participants": True,
+                "persistence_recovery_never_reapplies_transaction": True,
+                "persistence_recovery_abort_never_applies_participants": True,
+                "persistence_recovery_verifies_completed_commit": True,
+                "persistence_recovery_formal_eod_owned_by_transaction_66": True,
                 "persistence_transaction_retry_owned_by_transaction_64": False,
                 "transactional_prepare_legacy_postcommit_outside_manager_until_later_transaction": True,
                 "legacy_postcommit_mutation_authority": False,

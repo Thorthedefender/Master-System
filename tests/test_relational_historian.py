@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
+from services.relational.msc_relational_eod import RelationalEODCoordinator
 from services.relational.msc_relational_historian import RelationalHistorian
 
 
@@ -15,12 +16,25 @@ class RelationalHistorianTests(unittest.TestCase):
             person_b_id="person-b",
         )
         self.relation_id = relation["relation_id"]
+        self.eod = RelationalEODCoordinator(
+            self.store,
+            runtime=None,
+        )
         self.historian = RelationalHistorian(self.store)
 
     def tearDown(self):
         self.temp.cleanup()
 
-    def add_event(self, suffix, episode, channel="telegram", domain=None):
+    def add_event(
+        self,
+        suffix,
+        episode,
+        channel="telegram",
+        domain=None,
+        available_to_engine_at=None,
+        runtime_eligible=True,
+        event_origin="native",
+    ):
         event = self.store.record_event(
             relation_id=self.relation_id,
             source_kind="ingest_artifact",
@@ -32,7 +46,12 @@ class RelationalHistorianTests(unittest.TestCase):
             modality="message",
             channel=channel,
             event_time=f"2026-09-15T12:{int(suffix):02d}:00-05:00",
-            available_to_engine_at=f"2026-09-15T12:{int(suffix):02d}:00-05:00",
+            available_to_engine_at=(
+                available_to_engine_at
+                or f"2026-09-15T12:{int(suffix):02d}:00-05:00"
+            ),
+            event_origin=event_origin,
+            runtime_eligible=runtime_eligible,
             summary=f"event {suffix}",
             coverage={"message_visible": True, "timing_exact": True},
         )
@@ -45,6 +64,41 @@ class RelationalHistorianTests(unittest.TestCase):
                 confidence=0.9,
             )
         return event
+
+    def freeze_date(self, *, source_horizon_sequence=0):
+        metadata = {
+            "formal_close_is_immutable": True,
+            "same_day_reclose_mutation_allowed": False,
+            "later_recovered_same_day_evidence":
+                "historical_addendum_only",
+        }
+        with self.store.connect() as con:
+            con.execute(
+                """
+                INSERT INTO relational_formal_eod_freezes(
+                    freeze_id,relation_id,close_date,close_id,
+                    snapshot_id,runtime_run_id,source_horizon_sequence,
+                    source_horizon_json,snapshot_sha256,freeze_sha256,
+                    status,metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    "freeze-2026-09-15",
+                    self.relation_id,
+                    "2026-09-15",
+                    "close-2026-09-15",
+                    "snapshot-2026-09-15",
+                    "run-2026-09-15",
+                    int(source_horizon_sequence),
+                    '{"ingest_sequence": %d}'
+                    % int(source_horizon_sequence),
+                    "snapshot-sha-2026-09-15",
+                    "freeze-sha-2026-09-15",
+                    "FROZEN",
+                    __import__("json").dumps(metadata, sort_keys=True),
+                    "2026-09-15T23:59:59-05:00",
+                ),
+            )
 
     def test_multiple_turns_in_one_episode_do_not_become_independent_anchors(self):
         self.add_event("01", "burst-1", domain="affection")
@@ -144,6 +198,178 @@ class RelationalHistorianTests(unittest.TestCase):
         self.assertFalse(result["authority"]["hidden_state_oracle"])
         self.assertFalse(result["authority"]["same_event_post_state_allowed"])
         self.assertFalse(result["authority"]["historical_prior_is_current_fact"])
+
+    def test_late_evidence_addendum_versions_without_rewriting_frozen_history(self):
+        self.freeze_date(source_horizon_sequence=0)
+        first_event = self.add_event(
+            "01",
+            "late-episode-a",
+            available_to_engine_at="2026-09-16T08:00:00-05:00",
+            runtime_eligible=False,
+            event_origin="migrated_legacy_derivation",
+        )
+        with self.store.connect() as con:
+            frozen_before = dict(
+                con.execute(
+                    """
+                    SELECT * FROM relational_formal_eod_freezes
+                    WHERE relation_id=? AND close_date=?
+                    """,
+                    (self.relation_id, "2026-09-15"),
+                ).fetchone()
+            )
+
+        first = self.historian.record_late_evidence_addendum(
+            relation_id=self.relation_id,
+            close_date="2026-09-15",
+            evidence_event_id=first_event["event_id"],
+            note="recovered after formal close",
+        )
+        second_event = self.add_event(
+            "02",
+            "late-episode-b",
+            available_to_engine_at="2026-09-17T09:00:00-05:00",
+            runtime_eligible=False,
+            event_origin="migrated_legacy_derivation",
+        )
+        second = self.historian.record_late_evidence_addendum(
+            relation_id=self.relation_id,
+            close_date="2026-09-15",
+            evidence_event_id=second_event["event_id"],
+        )
+
+        self.assertEqual(first["version"], 1)
+        self.assertEqual(second["version"], 2)
+        self.assertEqual(
+            second["evidence_event_ids"],
+            [first_event["event_id"], second_event["event_id"]],
+        )
+        self.assertEqual(
+            second["prior_addendum_id"],
+            first["addendum_id"],
+        )
+        self.assertTrue(second["verification"]["ok"])
+        self.assertFalse(
+            second["verification"]["authority"][
+                "formal_history_rewritten"
+            ]
+        )
+        self.assertFalse(
+            second["metadata"]["historical_reconstruction_performed"]
+        )
+
+        versions = self.historian.list_late_evidence_addenda(
+            self.relation_id,
+            close_date="2026-09-15",
+        )
+        self.assertEqual(
+            [(item["version"], item["active"]) for item in versions],
+            [(2, True), (1, False)],
+        )
+        with self.store.connect() as con:
+            frozen_after = dict(
+                con.execute(
+                    """
+                    SELECT * FROM relational_formal_eod_freezes
+                    WHERE relation_id=? AND close_date=?
+                    """,
+                    (self.relation_id, "2026-09-15"),
+                ).fetchone()
+            )
+            runtime_flags = [
+                row["runtime_eligible"]
+                for row in con.execute(
+                    """
+                    SELECT runtime_eligible FROM evidence_events
+                    WHERE event_id IN (?,?)
+                    ORDER BY ingest_sequence
+                    """,
+                    (
+                        first_event["event_id"],
+                        second_event["event_id"],
+                    ),
+                ).fetchall()
+            ]
+        self.assertEqual(frozen_before, frozen_after)
+        self.assertEqual(runtime_flags, [0, 0])
+
+    def test_late_evidence_addendum_is_idempotent_for_same_event(self):
+        self.freeze_date(source_horizon_sequence=0)
+        event = self.add_event(
+            "01",
+            "late-episode",
+            available_to_engine_at="2026-09-16T08:00:00-05:00",
+            runtime_eligible=False,
+            event_origin="migrated_legacy_derivation",
+        )
+        first = self.historian.record_late_evidence_addendum(
+            relation_id=self.relation_id,
+            close_date="2026-09-15",
+            evidence_event_id=event["event_id"],
+        )
+        repeated = self.historian.record_late_evidence_addendum(
+            relation_id=self.relation_id,
+            close_date="2026-09-15",
+            evidence_event_id=event["event_id"],
+        )
+        self.assertEqual(repeated["addendum_id"], first["addendum_id"])
+        self.assertTrue(repeated["deduplicated"])
+        self.assertEqual(
+            len(
+                self.historian.list_late_evidence_addenda(
+                    self.relation_id,
+                    close_date="2026-09-15",
+                )
+            ),
+            1,
+        )
+
+    def test_late_evidence_addendum_rejects_evidence_already_in_frozen_horizon(self):
+        event = self.add_event("01", "already-known")
+        self.freeze_date(
+            source_horizon_sequence=int(event["ingest_sequence"])
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "already inside the frozen source horizon",
+        ):
+            self.historian.record_late_evidence_addendum(
+                relation_id=self.relation_id,
+                close_date="2026-09-15",
+                evidence_event_id=event["event_id"],
+            )
+
+    def test_late_evidence_addendum_hash_tamper_is_detected(self):
+        self.freeze_date(source_horizon_sequence=0)
+        event = self.add_event(
+            "01",
+            "late-episode",
+            available_to_engine_at="2026-09-16T08:00:00-05:00",
+            runtime_eligible=False,
+            event_origin="migrated_legacy_derivation",
+        )
+        addendum = self.historian.record_late_evidence_addendum(
+            relation_id=self.relation_id,
+            close_date="2026-09-15",
+            evidence_event_id=event["event_id"],
+        )
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_late_evidence_addenda
+                SET addendum_sha256='tampered'
+                WHERE addendum_id=?
+                """,
+                (addendum["addendum_id"],),
+            )
+        verification = self.historian.verify_late_evidence_addendum(
+            addendum["addendum_id"]
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "addendum_hash_mismatch",
+            verification["errors"],
+        )
 
 
 if __name__ == "__main__":

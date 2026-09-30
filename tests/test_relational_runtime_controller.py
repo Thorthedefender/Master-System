@@ -7681,5 +7681,223 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
 
 
 
+    def _availability_event(
+        self,
+        tag,
+        event_time,
+        available_to_engine_at,
+        *,
+        actor_person_id="person-b",
+        source_tier="tier1",
+        summary="explicit availability boundary",
+    ):
+        return self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="learning_thor_interaction",
+            source_ref=f"availability-{tag}",
+            source_revision_id="temporal-v1",
+            evidence_unit_id=tag,
+            event_time=event_time,
+            available_to_engine_at=available_to_engine_at,
+            source_tier=source_tier,
+            modality="message",
+            channel="DM",
+            actor_person_id=actor_person_id,
+            target_person_id="person-a",
+            summary=summary,
+        )
+
+    def test_availability_censoring_matches_explicit_sept15_closure(self):
+        closure_event = self._availability_event(
+            "sept15-bedtime-closure",
+            "2026-09-15T16:45:00-05:00",
+            "2026-09-15T16:46:00-05:00",
+            summary="I'm home, sleepy time / Bai",
+        )
+        boundary = self.runtime.record_availability_boundary(
+            relation_id=self.relation_id,
+            evidence_event_id=closure_event["event_id"],
+            availability_state="CLOSED",
+            subject_person_id="person-b",
+            boundary_kind="EXPLICIT_BEDTIME_AVAILABILITY_CLOSURE",
+            source_use="CENSOR_LATER_LATENCY_INTERPRETATION",
+        )
+        result = self.runtime.assess_availability_censoring(
+            relation_id=self.relation_id,
+            subject_person_id="person-b",
+            interval_start="2026-09-15T16:45:00-05:00",
+            interval_end="2026-09-15T19:59:00-05:00",
+            knowledge_cutoff="2026-09-15T16:46:00-05:00",
+            channel="DM",
+            context_regime="unknown",
+        )
+
+        self.assertEqual(boundary["availability_state"], "CLOSED")
+        self.assertEqual(
+            boundary["boundary_kind"],
+            "EXPLICIT_BEDTIME_AVAILABILITY_CLOSURE",
+        )
+        self.assertEqual(result["status"], "CENSORED")
+        self.assertTrue(result["censored"])
+        self.assertFalse(result["latency_eligible"])
+        self.assertEqual(
+            result["effective_state_at_start"],
+            "CLOSED",
+        )
+        self.assertEqual(
+            result["censored_from"],
+            "2026-09-15T16:45:00-05:00",
+        )
+        self.assertIn(
+            boundary["boundary_id"],
+            result["censoring_boundary_ids"],
+        )
+        self.assertFalse(
+            result["metadata"]["silence_alone_inferred_unavailable"]
+        )
+        self.assertFalse(result["metadata"]["sleep_window_inferred"])
+        self.assertFalse(
+            result["metadata"]["work_training_regime_inferred"]
+        )
+        self.assertFalse(result["metadata"]["travel_regime_inferred"])
+
+    def test_availability_censoring_respects_available_to_engine_at(self):
+        closure_event = self._availability_event(
+            "late-known-closure",
+            "2026-09-15T16:45:00-05:00",
+            "2026-09-15T16:46:00-05:00",
+        )
+        boundary = self.runtime.record_availability_boundary(
+            relation_id=self.relation_id,
+            evidence_event_id=closure_event["event_id"],
+            availability_state="CLOSED",
+            subject_person_id="person-b",
+            source_use="CENSOR_LATER_LATENCY_INTERPRETATION",
+        )
+        before_known = self.runtime.assess_availability_censoring(
+            relation_id=self.relation_id,
+            subject_person_id="person-b",
+            interval_start="2026-09-15T16:45:00-05:00",
+            interval_end="2026-09-15T17:00:00-05:00",
+            knowledge_cutoff="2026-09-15T16:45:30-05:00",
+            channel="DM",
+        )
+        after_known = self.runtime.assess_availability_censoring(
+            relation_id=self.relation_id,
+            subject_person_id="person-b",
+            interval_start="2026-09-15T16:45:00-05:00",
+            interval_end="2026-09-15T17:00:00-05:00",
+            knowledge_cutoff="2026-09-15T16:46:00-05:00",
+            channel="DM",
+        )
+
+        self.assertEqual(before_known["status"], "UNKNOWN")
+        self.assertFalse(before_known["censored"])
+        self.assertFalse(before_known["latency_eligible"])
+        self.assertNotIn(
+            boundary["boundary_id"],
+            before_known["boundary_ids"],
+        )
+        self.assertEqual(after_known["status"], "CENSORED")
+        self.assertIn(
+            boundary["boundary_id"],
+            after_known["boundary_ids"],
+        )
+        self.assertTrue(
+            after_known["metadata"]["knowledge_cutoff_enforced"]
+        )
+
+    def test_availability_censoring_silence_without_boundary_is_unknown(self):
+        result = self.runtime.assess_availability_censoring(
+            relation_id=self.relation_id,
+            subject_person_id="person-b",
+            interval_start="2026-09-15T18:00:00-05:00",
+            interval_end="2026-09-15T19:00:00-05:00",
+            knowledge_cutoff="2026-09-15T19:00:00-05:00",
+            channel="DM",
+        )
+        self.assertEqual(result["status"], "UNKNOWN")
+        self.assertFalse(result["censored"])
+        self.assertFalse(result["latency_eligible"])
+        self.assertEqual(result["boundary_ids"], [])
+        self.assertEqual(
+            result["reason"],
+            "insufficient_explicit_availability_context",
+        )
+        self.assertFalse(
+            result["metadata"]["silence_alone_inferred_unavailable"]
+        )
+        self.assertFalse(result["metadata"]["sleep_window_inferred"])
+
+    def test_availability_censoring_generic_open_close_timeline(self):
+        open_event = self._availability_event(
+            "explicit-open",
+            "2026-09-15T14:00:00-05:00",
+            "2026-09-15T14:00:00-05:00",
+            source_tier="tier2",
+        )
+        close_event = self._availability_event(
+            "explicit-close",
+            "2026-09-15T16:45:00-05:00",
+            "2026-09-15T16:46:00-05:00",
+            source_tier="tier2",
+        )
+        opened = self.runtime.record_availability_boundary(
+            relation_id=self.relation_id,
+            evidence_event_id=open_event["event_id"],
+            availability_state="OPEN",
+            subject_person_id="person-b",
+            boundary_kind="EXPLICIT_AVAILABILITY_OPEN",
+        )
+        closed = self.runtime.record_availability_boundary(
+            relation_id=self.relation_id,
+            evidence_event_id=close_event["event_id"],
+            availability_state="CLOSED",
+            subject_person_id="person-b",
+            boundary_kind="EXPLICIT_AVAILABILITY_CLOSURE",
+        )
+        open_interval = self.runtime.assess_availability_censoring(
+            relation_id=self.relation_id,
+            subject_person_id="person-b",
+            interval_start="2026-09-15T14:30:00-05:00",
+            interval_end="2026-09-15T15:00:00-05:00",
+            knowledge_cutoff="2026-09-15T16:46:00-05:00",
+            channel="DM",
+        )
+        crossing = self.runtime.assess_availability_censoring(
+            relation_id=self.relation_id,
+            subject_person_id="person-b",
+            interval_start="2026-09-15T16:40:00-05:00",
+            interval_end="2026-09-15T16:50:00-05:00",
+            knowledge_cutoff="2026-09-15T16:46:00-05:00",
+            channel="DM",
+        )
+        repeated = self.runtime.record_availability_boundary(
+            relation_id=self.relation_id,
+            evidence_event_id=close_event["event_id"],
+            availability_state="CLOSED",
+            subject_person_id="person-b",
+            boundary_kind="EXPLICIT_AVAILABILITY_CLOSURE",
+        )
+
+        self.assertEqual(
+            open_interval["status"],
+            "UNCENSORED_EXPLICITLY_AVAILABLE",
+        )
+        self.assertTrue(open_interval["latency_eligible"])
+        self.assertFalse(open_interval["censored"])
+        self.assertEqual(open_interval["derived_source_tier"], "tier2")
+        self.assertEqual(crossing["status"], "CENSORED")
+        self.assertEqual(
+            crossing["censored_from"],
+            "2026-09-15T16:45:00-05:00",
+        )
+        self.assertIn(closed["boundary_id"], crossing["boundary_ids"])
+        self.assertIn(opened["boundary_id"], crossing["boundary_ids"])
+        self.assertEqual(repeated["boundary_id"], closed["boundary_id"])
+        self.assertTrue(repeated["deduplicated"])
+
+
+
 if __name__ == "__main__":
     unittest.main()

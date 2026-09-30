@@ -14247,8 +14247,14 @@ class RelationalRuntimeController:
             event_target = str(
                 event_item["target_person_id"] or ""
             ).strip()
+            target_must_match_originator = resolution_kind in {
+                "VERIFIED_SEEN",
+                "DIRECT_REPLY",
+                "EXPOSURE_CONFIRMED",
+            }
             if (
-                event_target
+                target_must_match_originator
+                and event_target
                 and event_target
                 != str(branch_item["originator_person_id"])
             ):

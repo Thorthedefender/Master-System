@@ -46,6 +46,16 @@ DEFAULT_EXECUTION_PLAN_PATH = Path(__file__).with_name(
 )
 FEATURE_REGISTRY_SCHEMA = "MSC-RELATIONAL-FEATURE-REGISTRY-1.0"
 FEATURE_DISPATCH_SCHEMA = "MSC-RELATIONAL-FEATURE-DISPATCH-1.0"
+NO_DATA_STATUS_SCHEMA = "MSC-RELATIONAL-NO-DATA-STATUS-1.0"
+NO_DATA_REPORT_SCHEMA = "MSC-RELATIONAL-NO-DATA-REPORT-1.0"
+DASHBOARD_SOURCE_SCHEMA = "LT-GE-DASHBOARD-SCHEMA-1.2"
+DASHBOARD_SOURCE_SILENT_OMISSION_ERROR = "FAIL_GE2_DASH_CONTRACT_015"
+NO_DATA_ALLOWED_STATUSES = [
+    "UNKNOWN",
+    "NO_OP",
+    "NOT_APPLICABLE",
+    "PARTIAL",
+]
 FEATURE_REGISTRY_SOURCE_SCHEMA = "LT-GE-FEATURE-REGISTRY-1.0"
 FEATURE_REGISTRY_SOURCE_SHA256 = (
     "45d06d971debf60ed6610f09968566dc3d9cfbb1933b2b002573c6b906087256"
@@ -985,6 +995,242 @@ class RelationalRuntimeController:
             "missing_data_status_emission_performed_by_loader": False,
         }
 
+    @staticmethod
+    def _no_data_status(
+        *,
+        status: str,
+        required_value: str,
+        available: bool,
+        reason: str,
+        scope: str,
+        lifecycle_deferred: bool = False,
+    ) -> dict[str, Any]:
+        status = str(status or "").strip().upper()
+        if status != "PASS" and status not in NO_DATA_ALLOWED_STATUSES:
+            raise RuntimeError(
+                "MSC-RC-NO-DATA-001: unsupported explicit status"
+            )
+        missing = bool(not available and not lifecycle_deferred)
+        if missing and status not in NO_DATA_ALLOWED_STATUSES:
+            raise RuntimeError(
+                "MSC-RC-NO-DATA-001: unavailable value lacks explicit status"
+            )
+        return {
+            "schema": NO_DATA_STATUS_SCHEMA,
+            "source_schema": DASHBOARD_SOURCE_SCHEMA,
+            "source_silent_omission_error":
+                DASHBOARD_SOURCE_SILENT_OMISSION_ERROR,
+            "scope": scope,
+            "status": status,
+            "required_value": required_value,
+            "required_value_available": bool(available),
+            "missing_data": missing,
+            "explicit": bool(status != "PASS"),
+            "lifecycle_deferred": bool(lifecycle_deferred),
+            "reason": str(reason or "").strip(),
+            "prose_only_substitution": False,
+            "silent_omission": False,
+        }
+
+    def _feature_status_semantics(
+        self,
+        feature_key: str,
+        status: str,
+        output: dict[str, Any],
+    ) -> dict[str, Any]:
+        if status == "PASS":
+            return self._no_data_status(
+                status=status,
+                required_value=feature_key,
+                available=True,
+                reason="required feature inputs were available",
+                scope="feature",
+            )
+        if feature_key in {"DC_OBS10", "RC_NESTED_CONTROLLER_VIEW"}:
+            available = output.get("latest_snapshot") is not None
+            return self._no_data_status(
+                status=status,
+                required_value="master_wall_overlay",
+                available=available,
+                reason=(
+                    "master wall snapshot unavailable"
+                    if not available
+                    else "feature emitted a non-PASS diagnostic status"
+                ),
+                scope="feature",
+            )
+        if feature_key == "LIVE_CALIBRATION_OVERLAY":
+            unavailable = (
+                status == "UNKNOWN"
+                and "unavailable" in str(output.get("reason") or "")
+            )
+            return self._no_data_status(
+                status=status,
+                required_value="calibration_state_head",
+                available=not unavailable,
+                reason=str(
+                    output.get("reason")
+                    or (
+                        "calibration overlay produced no current rows"
+                        if status == "NO_OP"
+                        else "calibration overlay status is partial"
+                    )
+                ),
+                scope="feature",
+            )
+        if feature_key == "ETA_R_GIVEN_AFF":
+            available = status != "UNKNOWN"
+            return self._no_data_status(
+                status=status,
+                required_value="wall_snapshot_evidence",
+                available=available,
+                reason=(
+                    "wall snapshot evidence unavailable"
+                    if not available
+                    else "observational metric is intentionally partial"
+                ),
+                scope="feature",
+            )
+        if feature_key == "WEEKLY_BAND_CONSOLIDATION":
+            return self._no_data_status(
+                status=status,
+                required_value="weekly_goals_head",
+                available=False,
+                reason=str(
+                    output.get("reason")
+                    or "weekly goals state unavailable"
+                ),
+                scope="feature",
+            )
+        return self._no_data_status(
+            status=status,
+            required_value=feature_key,
+            available=True,
+            reason=str(
+                output.get("reason")
+                or "condition produced an explicit non-PASS result"
+            ),
+            scope="feature",
+        )
+
+    def _dashboard_status_semantics(
+        self,
+        *,
+        section: str,
+        status: str,
+        payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        if status == "PASS":
+            return self._no_data_status(
+                status=status,
+                required_value=section,
+                available=True,
+                reason="required dashboard value is present",
+                scope="dashboard",
+            )
+        if section == "RELATIONSHIP_WALL":
+            available = payload.get("latest_snapshot") is not None
+            return self._no_data_status(
+                status=status,
+                required_value="latest_snapshot",
+                available=available,
+                reason=(
+                    "relationship wall snapshot unavailable"
+                    if not available
+                    else "relationship wall is not fully resolved"
+                ),
+                scope="dashboard",
+            )
+        if section == "FINAL_RUN_RECEIPT":
+            return self._no_data_status(
+                status=status,
+                required_value="writeback_receipt_id",
+                available=False,
+                reason="final receipt is written after post-commit verification",
+                scope="dashboard",
+                lifecycle_deferred=True,
+            )
+        if "features" in payload:
+            attached = payload.get("features") or []
+            missing = [
+                item
+                for item in attached
+                if (
+                    item.get("output", {})
+                    .get("missing_data_status", {})
+                    .get("missing_data")
+                    is True
+                )
+            ]
+            return self._no_data_status(
+                status=status,
+                required_value=f"{section}.feature_outputs",
+                available=not bool(missing),
+                reason=(
+                    "one or more feature inputs are unavailable"
+                    if missing
+                    else "feature section emitted an explicit non-PASS status"
+                ),
+                scope="dashboard",
+            )
+        return self._no_data_status(
+            status=status,
+            required_value=section,
+            available=False,
+            reason=str(
+                payload.get("reason")
+                or "required dashboard section has no complete native value"
+            ),
+            scope="dashboard",
+        )
+
+    def _no_data_report(
+        self,
+        *,
+        feature_results: dict[str, Any],
+        dashboard: dict[str, Any],
+    ) -> dict[str, Any]:
+        feature_entries = {
+            key: value.get("output", {}).get("missing_data_status")
+            for key, value in feature_results.items()
+        }
+        dashboard_entries = {
+            key: value.get("payload", {}).get("missing_data_status")
+            for key, value in dashboard.items()
+            if key != "FINAL_RUN_RECEIPT"
+        }
+        feature_missing = sorted(
+            key
+            for key, value in feature_entries.items()
+            if isinstance(value, dict)
+            and value.get("missing_data") is True
+        )
+        dashboard_missing = sorted(
+            key
+            for key, value in dashboard_entries.items()
+            if isinstance(value, dict)
+            and value.get("missing_data") is True
+        )
+        return {
+            "schema": NO_DATA_REPORT_SCHEMA,
+            "owner": "MissingDataPolicy",
+            "source_schema": DASHBOARD_SOURCE_SCHEMA,
+            "source_silent_omission_error":
+                DASHBOARD_SOURCE_SILENT_OMISSION_ERROR,
+            "allowed_statuses": list(NO_DATA_ALLOWED_STATUSES),
+            "every_dashboard_section_required": True,
+            "prose_only_substitution_forbidden": True,
+            "silent_omission_forbidden": True,
+            "feature_entries": feature_entries,
+            "dashboard_entries": dashboard_entries,
+            "feature_missing_keys": feature_missing,
+            "dashboard_missing_sections": dashboard_missing,
+            "feature_missing_count": len(feature_missing),
+            "dashboard_missing_count": len(dashboard_missing),
+            "lifecycle_deferred_sections": ["FINAL_RUN_RECEIPT"],
+            "explicit_status_emission_complete": True,
+        }
+
     def _dispatch_enabled_features(
         self,
         *,
@@ -1015,8 +1261,8 @@ class RelationalRuntimeController:
             "registry_is_dispatch_authority": True,
             "static_registry_used_as_dispatch_authority": False,
             "dispatch_occurs_at_analytic_stage": "DISPATCH_ENABLED_FEATURES",
-            "missing_data_policy_applied_by_dispatch": False,
-            "no_data_status_synthesized_by_dispatch": False,
+            "missing_data_policy_applied_by_dispatch": True,
+            "no_data_status_synthesized_by_dispatch": True,
             "silent_omission": False,
         }
         if (
@@ -1069,6 +1315,13 @@ class RelationalRuntimeController:
                     dict(output)
                     if isinstance(output, dict)
                     else {"value": output}
+                )
+                output["missing_data_status"] = (
+                    self._feature_status_semantics(
+                        key,
+                        status,
+                        output,
+                    )
                 )
                 output.update(
                     {
@@ -5428,7 +5681,16 @@ class RelationalRuntimeController:
                 "enabled_feature_dispatch_occurs_at_declared_analytic_stage": True,
                 "enabled_feature_dispatch_persists_exact_enabled_set": True,
                 "enabled_feature_dispatch_static_registry_not_authority": True,
-                "enabled_feature_dispatch_missing_data_policy_owned_by_later_transaction": True,
+                "enabled_feature_dispatch_missing_data_policy_owned_by_later_transaction": False,
+                "explicit_no_data_status_emission_owned_by_later_transaction": False,
+                "explicit_no_data_status_schema": NO_DATA_STATUS_SCHEMA,
+                "explicit_no_data_report_schema": NO_DATA_REPORT_SCHEMA,
+                "explicit_no_data_allowed_statuses": list(
+                    NO_DATA_ALLOWED_STATUSES
+                ),
+                "explicit_no_data_silent_omission_forbidden": True,
+                "explicit_no_data_prose_only_substitution_forbidden": True,
+                "explicit_no_data_final_receipt_is_lifecycle_deferred": True,
                 "feature_registry_loader_does_not_dispatch_features": True,
                 "feature_registry_loader_does_not_emit_missing_data_statuses": True,
                 "prior_formal_eod_must_precede_local_day": True,

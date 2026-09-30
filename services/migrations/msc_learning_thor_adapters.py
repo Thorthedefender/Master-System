@@ -76,6 +76,24 @@ ADAPTERS: tuple[NativeAdapterSpec, ...] = (
         ),
     ),
     NativeAdapterSpec(
+        adapter_id="lt-longitudinal-manual-report",
+        title="Learning Thor Tier-2 Longitudinal Report Adapter",
+        owner="context_manual+learning+project_registry",
+        implementation="services/migrations/msc_learning_thor_context.py",
+        purpose=(
+            "Preserve explicitly labeled Learning Thor user longitudinal reports "
+            "as owner-reviewed Tier-2 Context/Manual priors with exact report "
+            "text/provenance. Reports remain lower-tier context and cannot become "
+            "direct observation, hidden-state truth, relationship-state movement, "
+            "consent, selection, or enactment without stronger corroboration."
+        ),
+        owner_review_required=True,
+        authoritative_write_scope=(
+            "learning_observation_candidate",
+            "relational_context_record",
+        ),
+    ),
+    NativeAdapterSpec(
         adapter_id="lt-sirius-behavioral-envelope",
         title="Learning Thor Sirius / Behavioral Envelope Adapter",
         owner="relational_growth",
@@ -706,6 +724,19 @@ def matching_artifact_adapters(
                 isinstance(boundary_candidate, dict)
                 and boundary_candidate.get("status") == "candidate_ready"
                 and int(boundary_candidate.get("gate_count") or 0) > 0
+            ):
+                matched.append(spec.adapter_id)
+            continue
+        if spec.adapter_id == "lt-longitudinal-manual-report":
+            report_candidate = analysis.get(
+                "learning_thor_longitudinal_report_candidate"
+            )
+            if (
+                isinstance(report_candidate, dict)
+                and report_candidate.get("status") == "candidate_ready"
+                and str(report_candidate.get("source_tier") or "").lower()
+                == "tier2"
+                and str(report_candidate.get("report_text") or "")
             ):
                 matched.append(spec.adapter_id)
             continue

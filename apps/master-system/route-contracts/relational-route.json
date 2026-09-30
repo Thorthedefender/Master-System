@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.30.0",
+  "schema_version": "1.31.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -567,7 +567,11 @@
       "GET /api/relational/temporal/sleep-windows",
       "POST /api/relational/temporal/sleep-windows",
       "GET /api/relational/temporal/sleep-window-assessments",
-      "POST /api/relational/temporal/sleep-window-assessments"
+      "POST /api/relational/temporal/sleep-window-assessments",
+      "GET /api/relational/temporal/work-training-regimes",
+      "POST /api/relational/temporal/work-training-regimes",
+      "GET /api/relational/temporal/work-training-regime-assessments",
+      "POST /api/relational/temporal/work-training-regime-assessments"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -1650,6 +1654,92 @@
         "POST /api/relational/temporal/sleep-window-assessments"
       ],
       "native_error": "MSC-RC-SLEEP-WINDOW-001"
+    },
+    "work_training_regime": {
+      "schema": "MSC-RELATIONAL-WORK-TRAINING-REGIME-1.0",
+      "owner": "Temporal Engine / Regime Model",
+      "source_schema": "LT-GE-TEMPORAL-LEARNING-1.2",
+      "source_artifact": "GE_Temporal_Learning.json",
+      "source_capability": "CAP-077",
+      "sweep02_status": "PARTIALLY_CAPTURED -> RECONCILED",
+      "work_type": "STATE MODEL",
+      "source_reconciliation": {
+        "primary_temporal_json_contains_hard_coded_work_schedule": false,
+        "schedule_context_must_come_from_governed_source_evidence": true,
+        "representative_training_start": "2026-09-14 07:04 Thor: first day of training",
+        "representative_training_end": "2026-09-14 16:59 Thor: got home from first day of training",
+        "source_behavior": "work/training context changes timing interpretation but does not itself prove unavailability or relational movement"
+      },
+      "storage": [
+        "relational_work_training_regimes",
+        "relational_work_training_regime_assessments"
+      ],
+      "regime_model": {
+        "supported_regime_kinds": [
+          "WORK",
+          "TRAINING",
+          "WORK_TRAINING"
+        ],
+        "start_requires_governed_evidence_event": true,
+        "start_requires_explicit_matching_classification": true,
+        "end_is_optional": true,
+        "end_requires_governed_evidence_event_when_present": true,
+        "end_requires_explicit_matching_classification": true,
+        "message_text_auto_classification": false,
+        "silence_infers_work_training": false,
+        "work_training_implies_unavailable": false,
+        "work_training_creates_availability_boundary": false,
+        "event_time_places_regime": true,
+        "available_to_engine_at_gates_knowledge": true,
+        "open_and_closed_versions_preserved": true,
+        "contradictory_explicit_end_evidence_status": "UNKNOWN_REGIME_CONTEXT"
+      },
+      "assessment": {
+        "interval_start_required": true,
+        "interval_end_required": true,
+        "knowledge_cutoff_required": true,
+        "overlap_status": "WORK_TRAINING_REGIME_CONTEXT",
+        "no_explicit_overlap_status": "UNKNOWN_REGIME_CONTEXT",
+        "context_labels": [
+          "work",
+          "training",
+          "work_training"
+        ],
+        "raw_timing_observation_preserved": true,
+        "cross_regime_latency_comparison_eligible": false,
+        "same_regime_analysis_allowed_when_context_known": true,
+        "negative_nonresponse_from_timing_eligible": false,
+        "availability_censoring_performed": false,
+        "availability_state_inferred": false,
+        "assessment_idempotent_for_same_regime_horizon": true
+      },
+      "provenance": {
+        "raw_evidence_mutated": false,
+        "source_refs_revisions_and_units_preserved": true,
+        "event_time_preserved": true,
+        "available_to_engine_at_preserved": true,
+        "source_tier_policy": "conservative weakest governed tier across explicit regime evidence",
+        "source_tier_upgrade_allowed": false
+      },
+      "authority": {
+        "availability_censoring_owner": "transaction 71",
+        "sleep_window_owner": "transaction 72",
+        "infers_travel_regime": false,
+        "travel_regime_owner": "transaction 74",
+        "persists_cross_day_branch": false,
+        "cross_day_branch_persistence_owner": "transaction 75",
+        "resolves_branch": false,
+        "branch_resolution_owner": "transaction 76",
+        "changes_boundary_or_consent_gate": false,
+        "infers_intent_or_relational_contraction": false
+      },
+      "api": [
+        "GET /api/relational/temporal/work-training-regimes",
+        "POST /api/relational/temporal/work-training-regimes",
+        "GET /api/relational/temporal/work-training-regime-assessments",
+        "POST /api/relational/temporal/work-training-regime-assessments"
+      ],
+      "native_error": "MSC-RC-WORK-TRAINING-REGIME-001"
     }
   },
   "measurement_architecture": {
@@ -1680,7 +1770,7 @@
     "Relationship State Engine": "versioned snapshots, R6 coordinates, formal/process state",
     "Action Sensor Engine": "action observations + deterministic interaction decoder",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
-    "Temporal Engine": "bitemporal events + distinct sent→reply and exact SeenAt→reply latency lanes + explicit availability censoring + explicit sleep-window handling",
+    "Temporal Engine": "bitemporal events + distinct sent→reply and exact SeenAt→reply latency lanes + explicit availability censoring + explicit sleep-window handling + explicit work/training regime context",
     "Historian / Pattern Engine": "independence-aware episodes, controls, contradictions, sampling bias, and versioned late-evidence addenda without frozen-history rewrite",
     "Context / Manual Engine": "context records",
     "Thor Engine": "actor telemetry isolated from counterpart state",
@@ -1846,7 +1936,11 @@
     "sleep-window handling requires an explicitly sleep-classified governed CLOSED availability boundary; generic unavailability, offline status, and silence cannot be promoted to sleep",
     "sleep-window start and end evidence remain bitemporal: EventTime places the window while AvailableToEngineAt controls when that knowledge may affect an assessment",
     "an AWAKE_BY event bounds sleep no later than that event but does not claim an exact wake time, resolve a pending branch, or mutate cross-day branch state",
-    "a pending interval overlapping explicit sleep is ineligible for gross elapsed latency or negative nonresponse interpretation; absence of known sleep does not by itself prove normal availability"
+    "a pending interval overlapping explicit sleep is ineligible for gross elapsed latency or negative nonresponse interpretation; absence of known sleep does not by itself prove normal availability",
+    "work/training regime handling requires governed source evidence plus an explicit matching WORK/TRAINING classification; message text, silence, and missing schedule context cannot create a regime",
+    "work/training regime context does not itself create an availability boundary or prove unavailability; raw timing observations remain preserved while cross-regime baseline comparison is blocked",
+    "work/training EventTime places the regime and AvailableToEngineAt gates when the regime may affect a knowledge view; open/closed versions and contradictory explicit end evidence remain preserved",
+    "work/training timing context cannot by itself create negative nonresponse, relational contraction, consent changes, cross-day branch persistence, or branch resolution"
   ],
   "public_facing": false,
   "learning_thor_migration": {

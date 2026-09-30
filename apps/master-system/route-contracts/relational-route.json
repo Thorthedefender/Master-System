@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.10.0",
+  "schema_version": "1.11.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -364,6 +364,37 @@
       "rewrite_master_wall_pointer": false,
       "append_only_repair_receipt": true,
       "readback_verification_required": true
+    },
+    "feature_registry": {
+      "schema": "MSC-RELATIONAL-FEATURE-REGISTRY-1.0",
+      "owner": "FeatureRuntimeManager",
+      "source_schema": "LT-GE-FEATURE-REGISTRY-1.0",
+      "source_file": "services/relational/msc_relational_feature_registry.json",
+      "source_reference": "Config/GE_Feature_Registry.json",
+      "recovered_source_bytes": 2637,
+      "recovered_source_sha256": "45d06d971debf60ed6610f09968566dc3d9cfbb1933b2b002573c6b906087256",
+      "resolution_phase": "after BOOT receipt, before analytic sequence",
+      "registry_status": "ACTIVE",
+      "feature_count": 9,
+      "enabled_feature_count": 9,
+      "allowed_no_data_statuses": [
+        "UNKNOWN",
+        "NO_OP",
+        "NOT_APPLICABLE",
+        "PARTIAL"
+      ],
+      "source_hash_locked": true,
+      "native_runtime_compatibility_validated": true,
+      "persisted_in_run_metadata": true,
+      "included_in_boot_receipt": false,
+      "included_in_writeback_receipt": true,
+      "load_stage_phase": "boot_extension",
+      "load_stage": "LOAD_FEATURE_REGISTRY",
+      "registry_is_dispatch_authority": false,
+      "enabled_feature_dispatch_in_scope": false,
+      "missing_data_status_emission_in_scope": false,
+      "invalid_registry_behavior": "keep BOOT receipt and stop before analytics",
+      "error_code": "MSC-RC-FEATURE-REGISTRY-001"
     }
   },
   "measurement_architecture": {
@@ -512,7 +543,11 @@
     "cold start loads the hash-locked LT-GE-EXECUTION-PLAN-1.0 immediately after the boot manifest and before local-day or runtime-state mutation",
     "execution-plan loading preserves the recovered 14-step hard gate, 16-step analytic sequence, and 11-step post-commit sequence while validating compatibility with MSC-native stage aliases/extensions",
     "the recovered execution-plan date is template provenance, not a runtime-date pin",
-    "transaction 50 loads and validates the plan but does not yet make it the analytics-gate or ordered-execution authority and does not load or dispatch the feature registry"
+    "transaction 50 loads and validates the plan but does not yet make it the analytics-gate or ordered-execution authority and does not load or dispatch the feature registry",
+    "feature registry loads after the BOOT receipt and before the analytic sequence",
+    "the recovered feature registry is hash and size locked and preserves all nine enabled feature definitions",
+    "feature registry load failure leaves no analytic stages or feature outputs",
+    "transaction 51 does not make the loaded registry dispatch authority"
   ],
   "public_facing": false,
   "learning_thor_migration": {

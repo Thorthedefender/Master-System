@@ -10260,6 +10260,7 @@ class RelationalRuntimeController:
                     + ": boundary subject conflicts with evidence actor"
                 )
 
+            resolved_channel = str(channel or "").strip()
             existing = c.execute(
                 """
                 SELECT * FROM relational_availability_boundaries
@@ -10269,10 +10270,17 @@ class RelationalRuntimeController:
             ).fetchone()
             if existing is not None:
                 item = self._availability_boundary_item(existing)
-                if item["availability_state"] != state:
+                if (
+                    item["availability_state"] != state
+                    or str(item["subject_person_id"]) != subject
+                    or str(item["channel"] or "") != resolved_channel
+                    or str(item["boundary_kind"]) != boundary_kind
+                    or str(item.get("source_use") or "")
+                    != str(source_use or "").strip()
+                ):
                     raise ValueError(
                         AVAILABILITY_CENSORING_ERROR
-                        + ": existing boundary state conflicts with retry"
+                        + ": existing boundary contract conflicts with retry"
                     )
                 item["deduplicated"] = True
                 return item
@@ -10290,7 +10298,6 @@ class RelationalRuntimeController:
                 AVAILABILITY_CENSORING_ERROR,
             )
             boundary_id = "rel-availability-" + uuid.uuid4().hex
-            resolved_channel = str(channel or "").strip()
             metadata = {
                 "source_schema": "LT-GE-TEMPORAL-LEARNING-1.2",
                 "source_capability": "CAP-075",

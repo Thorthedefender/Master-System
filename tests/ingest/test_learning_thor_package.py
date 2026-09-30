@@ -108,6 +108,14 @@ class LearningThorPackageTests(unittest.TestCase):
         with zipfile.ZipFile(out, "w") as zf:
             zf.writestr(root + "00_MSC_INGEST_README.md", "# MSC Learning Thor Full Ingest Package")
             zf.writestr(
+                root + "05_Growth_Fix_Repair_Conversation_Supplement.md",
+                (
+                    "# Growth repair conversation supplement\n\n"
+                    "Recovered from project conversation history because the "
+                    "original standalone tracker artifact is not present.\n"
+                ),
+            )
+            zf.writestr(
                 root + "04_PACKAGE_SUMMARY.json",
                 json.dumps(
                     {
@@ -228,6 +236,56 @@ class LearningThorPackageTests(unittest.TestCase):
                 "event_date_from_path"
             ],
             "2025-10-20",
+        )
+
+        supplement = next(
+            item for item in manifest["artifacts"]
+            if item.get("artifact_class")
+            == "CONVERSATION_DERIVED_SUPPLEMENT"
+        )
+        self.assertEqual(
+            supplement["artifact_type"],
+            "conversation_derived_supplement",
+        )
+        self.assertEqual(
+            supplement["destination"],
+            "project/learning-thor/conversation-recovery",
+        )
+        self.assertEqual(
+            supplement["source_tier"],
+            "CONVERSATION_DERIVED_SUPPLEMENT",
+        )
+        self.assertEqual(supplement["evidence_credit"], "none")
+        self.assertFalse(supplement["raw_source"])
+        recovery = supplement["conversation_recovery"]
+        self.assertEqual(
+            recovery["schema"],
+            "MSC-LT-CONVERSATION-RECOVERY-1.0",
+        )
+        self.assertEqual(
+            recovery["canonical_source_label"],
+            "Growth_Repair_Conversation_Supplement_2026-09-27",
+        )
+        self.assertEqual(recovery["recovery_scope"], "growth_repair")
+        self.assertTrue(recovery["conversation_derived"])
+        self.assertFalse(
+            recovery["original_standalone_artifact_present"]
+        )
+        self.assertFalse(
+            recovery["original_standalone_artifact_identity_established"]
+        )
+        self.assertTrue(
+            recovery["supplement_bytes_are_not_original_artifact_bytes"]
+        )
+        self.assertEqual(
+            recovery["source_identity_applies_to"],
+            "supplement_bytes_only",
+        )
+        self.assertFalse(
+            recovery["may_masquerade_as_original_artifact"]
+        )
+        self.assertFalse(
+            recovery["may_create_direct_evidence_by_provenance_alone"]
         )
 
     def test_trusted_manifest_hash_mismatch_fails_closed(self):

@@ -83,6 +83,8 @@ SEEN_REPLY_LATENCY_SCHEMA = "MSC-RELATIONAL-SEEN-REPLY-LATENCY-1.0"
 SEEN_REPLY_LATENCY_ERROR = "MSC-RC-SEEN-REPLY-LATENCY-001"
 AVAILABILITY_CENSORING_SCHEMA = "MSC-RELATIONAL-AVAILABILITY-CENSORING-1.0"
 AVAILABILITY_CENSORING_ERROR = "MSC-RC-AVAILABILITY-CENSORING-001"
+SLEEP_WINDOW_SCHEMA = "MSC-RELATIONAL-SLEEP-WINDOW-1.0"
+SLEEP_WINDOW_ERROR = "MSC-RC-SLEEP-WINDOW-001"
 DAY_ROLLOVER_SCHEMA = "MSC-RELATIONAL-DAY-ROLLOVER-1.0"
 PRIOR_FORMAL_EOD_SCHEMA = "MSC-RELATIONAL-PRIOR-FORMAL-EOD-1.0"
 DAILY_STATE_SCHEMA = "MSC-RELATIONAL-DAILY-STATE-1.0"
@@ -1043,6 +1045,66 @@ class RelationalRuntimeController:
                     ON relational_availability_censoring(
                         relation_id,subject_person_id,channel,interval_start,
                         interval_end,created_at
+                    );
+
+                CREATE TABLE IF NOT EXISTS relational_sleep_windows (
+                    sleep_window_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    subject_person_id TEXT NOT NULL,
+                    channel TEXT NOT NULL,
+                    start_boundary_id TEXT NOT NULL,
+                    start_event_id TEXT NOT NULL,
+                    sleep_start TEXT NOT NULL,
+                    end_event_id TEXT NOT NULL,
+                    sleep_end TEXT,
+                    sleep_end_kind TEXT,
+                    status TEXT NOT NULL,
+                    start_source_tier TEXT NOT NULL,
+                    end_source_tier TEXT,
+                    derived_source_tier TEXT NOT NULL,
+                    knowledge_available_at TEXT NOT NULL,
+                    window_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_sleep_windows
+                    ON relational_sleep_windows(
+                        relation_id,subject_person_id,channel,sleep_start,
+                        knowledge_available_at
+                    );
+
+                CREATE TABLE IF NOT EXISTS relational_sleep_window_assessments (
+                    assessment_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    subject_person_id TEXT NOT NULL,
+                    pending_event_id TEXT NOT NULL,
+                    channel TEXT NOT NULL,
+                    interval_start TEXT NOT NULL,
+                    observation_end TEXT NOT NULL,
+                    knowledge_cutoff TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    sleep_context_known INTEGER NOT NULL,
+                    gross_elapsed_latency_eligible INTEGER NOT NULL,
+                    negative_nonresponse_eligible INTEGER NOT NULL,
+                    branch_resolution_performed INTEGER NOT NULL,
+                    overlap_start TEXT,
+                    overlap_end TEXT,
+                    reason TEXT NOT NULL,
+                    sleep_window_ids_json TEXT NOT NULL,
+                    window_fingerprint TEXT NOT NULL,
+                    derived_source_tier TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(
+                        relation_id,pending_event_id,observation_end,
+                        knowledge_cutoff,window_fingerprint
+                    )
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_sleep_window_assessments
+                    ON relational_sleep_window_assessments(
+                        relation_id,subject_person_id,pending_event_id,
+                        observation_end,created_at
                     );
                 """
             )
@@ -10763,6 +10825,781 @@ class RelationalRuntimeController:
             ).fetchall()
         return [
             self._availability_assessment_item(row)
+            for row in rows
+        ]
+
+    @staticmethod
+    def _sleep_window_item(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["schema"] = SLEEP_WINDOW_SCHEMA
+        item["owner"] = "TemporalEngine/AvailabilityModel"
+        return item
+
+    @staticmethod
+    def _sleep_window_assessment_item(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        item["sleep_context_known"] = bool(item["sleep_context_known"])
+        item["gross_elapsed_latency_eligible"] = bool(
+            item["gross_elapsed_latency_eligible"]
+        )
+        item["negative_nonresponse_eligible"] = bool(
+            item["negative_nonresponse_eligible"]
+        )
+        item["branch_resolution_performed"] = bool(
+            item["branch_resolution_performed"]
+        )
+        item["sleep_window_ids"] = _decode(
+            item.pop("sleep_window_ids_json"), []
+        )
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["schema"] = SLEEP_WINDOW_SCHEMA
+        item["owner"] = "TemporalEngine/AvailabilityModel"
+        return item
+
+    def record_sleep_window(
+        self,
+        *,
+        relation_id: str,
+        start_boundary_id: str,
+        subject_person_id: str | None = None,
+        end_event_id: str | None = None,
+        sleep_end_kind: str | None = None,
+        channel: str | None = None,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = str(relation_id or "").strip()
+        start_boundary_id = str(start_boundary_id or "").strip()
+        requested_end_event_id = str(end_event_id or "").strip()
+        requested_end_kind = str(sleep_end_kind or "").strip().upper()
+        if not relation_id or not start_boundary_id:
+            raise ValueError(
+                SLEEP_WINDOW_ERROR
+                + ": relation_id and start_boundary_id are required"
+            )
+
+        relation = self.store.get_relation(relation_id)
+        allowed_start_kinds = {
+            "EXPLICIT_BEDTIME_AVAILABILITY_CLOSURE",
+            "EXPLICIT_SLEEP_AVAILABILITY_CLOSURE",
+            "EXPLICIT_SLEEP_START",
+        }
+        allowed_end_kinds = {
+            "EXPLICIT_AWAKE_BY_EVENT",
+            "EXPLICIT_SLEEP_END",
+        }
+
+        with self.store.connect() as c:
+            start = c.execute(
+                """
+                SELECT b.*,e.source_kind,e.source_ref,e.source_revision_id,
+                       e.evidence_unit_id,e.event_origin,e.runtime_eligible,
+                       e.available_to_engine_at AS event_available_to_engine_at
+                FROM relational_availability_boundaries b
+                JOIN evidence_events e ON e.event_id=b.evidence_event_id
+                WHERE b.boundary_id=? AND b.relation_id=?
+                """,
+                (start_boundary_id, relation_id),
+            ).fetchone()
+            if start is None:
+                raise KeyError(start_boundary_id)
+            start_item = dict(start)
+            if str(start_item["availability_state"]) != "CLOSED":
+                raise ValueError(
+                    SLEEP_WINDOW_ERROR
+                    + ": sleep start must reference a CLOSED availability boundary"
+                )
+            start_kind = str(start_item["boundary_kind"] or "").upper()
+            if start_kind not in allowed_start_kinds:
+                raise ValueError(
+                    SLEEP_WINDOW_ERROR
+                    + ": generic availability closure cannot be reclassified as sleep"
+                )
+
+            subject = str(
+                subject_person_id
+                or start_item["subject_person_id"]
+                or ""
+            ).strip()
+            if subject != str(start_item["subject_person_id"]):
+                raise ValueError(
+                    SLEEP_WINDOW_ERROR
+                    + ": sleep subject conflicts with start boundary"
+                )
+            if subject not in {
+                str(relation.get("person_a_id") or ""),
+                str(relation.get("person_b_id") or ""),
+            }:
+                raise ValueError(
+                    SLEEP_WINDOW_ERROR
+                    + ": sleep subject is outside the relation"
+                )
+
+            boundary_channel = str(start_item["channel"] or "")
+            resolved_channel = (
+                str(channel).strip()
+                if channel is not None
+                else boundary_channel
+            )
+            if boundary_channel and resolved_channel != boundary_channel:
+                raise ValueError(
+                    SLEEP_WINDOW_ERROR
+                    + ": sleep channel conflicts with start boundary"
+                )
+
+            sleep_start = str(start_item["boundary_at"])
+            start_utc = self._temporal_instant(
+                sleep_start,
+                "sleep start EventTime",
+                SLEEP_WINDOW_ERROR,
+            )
+            start_observed = str(start_item["observed_at"])
+            start_observed_utc = self._temporal_instant(
+                start_observed,
+                "sleep start AvailableToEngineAt",
+                SLEEP_WINDOW_ERROR,
+            )
+            start_tier = str(
+                start_item["source_tier"] or "unknown"
+            ).strip().lower()
+
+            sleep_end: str | None = None
+            end_tier: str | None = None
+            knowledge_available_at = start_observed
+            status = "OPEN"
+            end_metadata: dict[str, Any] = {
+                "end_event_id": None,
+                "end_source_kind": None,
+                "end_source_ref": None,
+                "end_source_revision_id": None,
+                "end_evidence_unit_id": None,
+                "end_event_origin": None,
+                "end_runtime_eligible": None,
+            }
+            if requested_end_event_id:
+                if requested_end_kind not in allowed_end_kinds:
+                    raise ValueError(
+                        SLEEP_WINDOW_ERROR
+                        + ": explicit sleep_end_kind is required for end evidence"
+                    )
+                end = c.execute(
+                    """
+                    SELECT * FROM evidence_events
+                    WHERE event_id=? AND relation_id=?
+                    """,
+                    (requested_end_event_id, relation_id),
+                ).fetchone()
+                if end is None:
+                    raise KeyError(requested_end_event_id)
+                end_item = dict(end)
+                event_actor = str(end_item["actor_person_id"] or "").strip()
+                if event_actor and event_actor != subject:
+                    raise ValueError(
+                        SLEEP_WINDOW_ERROR
+                        + ": sleep end evidence actor conflicts with subject"
+                    )
+                sleep_end = str(end_item["event_time"])
+                end_utc = self._temporal_instant(
+                    sleep_end,
+                    "sleep end EventTime",
+                    SLEEP_WINDOW_ERROR,
+                )
+                if end_utc < start_utc:
+                    raise ValueError(
+                        SLEEP_WINDOW_ERROR
+                        + ": sleep end precedes sleep start"
+                    )
+                end_observed = str(end_item["available_to_engine_at"])
+                end_observed_utc = self._temporal_instant(
+                    end_observed,
+                    "sleep end AvailableToEngineAt",
+                    SLEEP_WINDOW_ERROR,
+                )
+                if end_observed_utc >= start_observed_utc:
+                    knowledge_available_at = end_observed
+                end_tier = str(
+                    end_item["source_tier"] or "unknown"
+                ).strip().lower()
+                status = "CLOSED"
+                end_metadata = {
+                    "end_event_id": requested_end_event_id,
+                    "end_source_kind": str(end_item["source_kind"]),
+                    "end_source_ref": str(end_item["source_ref"]),
+                    "end_source_revision_id": str(
+                        end_item["source_revision_id"]
+                    ),
+                    "end_evidence_unit_id": str(
+                        end_item["evidence_unit_id"]
+                    ),
+                    "end_event_origin": str(end_item["event_origin"]),
+                    "end_runtime_eligible": bool(
+                        end_item["runtime_eligible"]
+                    ),
+                }
+            elif requested_end_kind:
+                raise ValueError(
+                    SLEEP_WINDOW_ERROR
+                    + ": sleep_end_kind requires end_event_id"
+                )
+
+            derived_tier = self._conservative_source_tier(
+                *(
+                    [start_tier, end_tier]
+                    if end_tier is not None
+                    else [start_tier]
+                )
+            )
+            fingerprint_payload = {
+                "relation_id": relation_id,
+                "subject_person_id": subject,
+                "channel": resolved_channel,
+                "start_boundary_id": start_boundary_id,
+                "start_event_id": str(start_item["evidence_event_id"]),
+                "sleep_start": sleep_start,
+                "end_event_id": requested_end_event_id,
+                "sleep_end": sleep_end,
+                "sleep_end_kind": requested_end_kind or None,
+            }
+            window_fingerprint = hashlib.sha256(
+                _json(fingerprint_payload).encode("utf-8")
+            ).hexdigest()
+            existing = c.execute(
+                """
+                SELECT * FROM relational_sleep_windows
+                WHERE window_fingerprint=?
+                """,
+                (window_fingerprint,),
+            ).fetchone()
+            if existing is not None:
+                item = self._sleep_window_item(existing)
+                item["deduplicated"] = True
+                return item
+
+            sleep_window_id = "rel-sleep-window-" + uuid.uuid4().hex
+            metadata = {
+                "source_schema": "C04 live trackers",
+                "source_capability": "CAP-076",
+                "source_kind": "REPEATED-BEHAVIOR",
+                "start_source_kind": str(start_item["source_kind"]),
+                "start_source_ref": str(start_item["source_ref"]),
+                "start_source_revision_id": str(
+                    start_item["source_revision_id"]
+                ),
+                "start_evidence_unit_id": str(
+                    start_item["evidence_unit_id"]
+                ),
+                "start_event_origin": str(start_item["event_origin"]),
+                "start_runtime_eligible": bool(
+                    start_item["runtime_eligible"]
+                ),
+                **end_metadata,
+                "start_requires_explicit_sleep_classification": True,
+                "generic_closed_availability_is_sleep": False,
+                "silence_alone_inferred_sleep": False,
+                "offline_status_alone_inferred_sleep": False,
+                "end_time_is_exact_wake_time": (
+                    requested_end_kind == "EXPLICIT_SLEEP_END"
+                ),
+                "awake_by_event_is_upper_bound_only": (
+                    requested_end_kind == "EXPLICIT_AWAKE_BY_EVENT"
+                ),
+                "raw_evidence_mutated": False,
+                "source_tier_upgraded": False,
+                "work_training_regime_inferred": False,
+                "travel_regime_inferred": False,
+                "branch_state_mutated": False,
+                "branch_resolution_performed": False,
+                "timing_overrides_gates": False,
+            }
+            c.execute(
+                """
+                INSERT INTO relational_sleep_windows(
+                    sleep_window_id,relation_id,subject_person_id,channel,
+                    start_boundary_id,start_event_id,sleep_start,
+                    end_event_id,sleep_end,sleep_end_kind,status,
+                    start_source_tier,end_source_tier,derived_source_tier,
+                    knowledge_available_at,window_fingerprint,note,
+                    metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    sleep_window_id,
+                    relation_id,
+                    subject,
+                    resolved_channel,
+                    start_boundary_id,
+                    str(start_item["evidence_event_id"]),
+                    sleep_start,
+                    requested_end_event_id,
+                    sleep_end,
+                    requested_end_kind or None,
+                    status,
+                    start_tier,
+                    end_tier,
+                    derived_tier,
+                    knowledge_available_at,
+                    window_fingerprint,
+                    str(note or "").strip()[:8000],
+                    _json(metadata),
+                    utcnow(),
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "SLEEP_WINDOW_RECORDED",
+                "temporal_sleep_window",
+                sleep_window_id,
+                actor=actor,
+                payload={
+                    "subject_person_id": subject,
+                    "start_boundary_id": start_boundary_id,
+                    "status": status,
+                    "sleep_start": sleep_start,
+                    "sleep_end": sleep_end,
+                    "sleep_end_kind": requested_end_kind or None,
+                    "silence_inference_performed": False,
+                    "branch_resolution_performed": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT * FROM relational_sleep_windows
+                WHERE sleep_window_id=?
+                """,
+                (sleep_window_id,),
+            ).fetchone()
+        item = self._sleep_window_item(row)
+        item["deduplicated"] = False
+        return item
+
+    def list_sleep_windows(
+        self,
+        relation_id: str,
+        *,
+        subject_person_id: str | None = None,
+        limit: int = 500,
+    ) -> list[dict[str, Any]]:
+        self.store.get_relation(relation_id)
+        where = ["relation_id=?"]
+        params: list[Any] = [str(relation_id).strip()]
+        if subject_person_id:
+            where.append("subject_person_id=?")
+            params.append(str(subject_person_id).strip())
+        params.append(max(1, min(5000, int(limit))))
+        with self.store.connect() as c:
+            rows = c.execute(
+                f"""
+                SELECT * FROM relational_sleep_windows
+                WHERE {" AND ".join(where)}
+                ORDER BY sleep_start,knowledge_available_at,created_at
+                LIMIT ?
+                """,
+                tuple(params),
+            ).fetchall()
+        return [self._sleep_window_item(row) for row in rows]
+
+    def assess_sleep_window_for_pending_branch(
+        self,
+        *,
+        relation_id: str,
+        subject_person_id: str,
+        pending_event_id: str,
+        observation_end: str,
+        knowledge_cutoff: str,
+        channel: str | None = None,
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = str(relation_id or "").strip()
+        subject = str(subject_person_id or "").strip()
+        pending_event_id = str(pending_event_id or "").strip()
+        if not relation_id or not subject or not pending_event_id:
+            raise ValueError(
+                SLEEP_WINDOW_ERROR
+                + ": relation_id, subject_person_id, and pending_event_id are required"
+            )
+        relation = self.store.get_relation(relation_id)
+        if subject not in {
+            str(relation.get("person_a_id") or ""),
+            str(relation.get("person_b_id") or ""),
+        }:
+            raise ValueError(
+                SLEEP_WINDOW_ERROR
+                + ": sleep subject is outside the relation"
+            )
+
+        end_utc = self._temporal_instant(
+            observation_end,
+            "observation_end",
+            SLEEP_WINDOW_ERROR,
+        )
+        cutoff_utc = self._temporal_instant(
+            knowledge_cutoff,
+            "knowledge_cutoff",
+            SLEEP_WINDOW_ERROR,
+        )
+        with self.store.connect() as c:
+            pending = c.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE event_id=? AND relation_id=?
+                """,
+                (pending_event_id, relation_id),
+            ).fetchone()
+            if pending is None:
+                raise KeyError(pending_event_id)
+            pending_item = dict(pending)
+            target = str(pending_item["target_person_id"] or "").strip()
+            if target != subject:
+                raise ValueError(
+                    SLEEP_WINDOW_ERROR
+                    + ": pending event target must be the sleep subject"
+                )
+            interval_start = str(pending_item["event_time"])
+            start_utc = self._temporal_instant(
+                interval_start,
+                "pending EventTime",
+                SLEEP_WINDOW_ERROR,
+            )
+            if end_utc < start_utc:
+                raise ValueError(
+                    SLEEP_WINDOW_ERROR
+                    + ": observation_end precedes pending event"
+                )
+            resolved_channel = (
+                str(channel).strip()
+                if channel is not None
+                else str(pending_item["channel"] or "").strip()
+            )
+
+            rows = c.execute(
+                """
+                SELECT * FROM relational_sleep_windows
+                WHERE relation_id=? AND subject_person_id=?
+                ORDER BY sleep_start,knowledge_available_at,created_at
+                """,
+                (relation_id, subject),
+            ).fetchall()
+            known: list[dict[str, Any]] = []
+            for row in rows:
+                item = dict(row)
+                window_channel = str(item["channel"] or "")
+                if resolved_channel and window_channel not in {
+                    "",
+                    resolved_channel,
+                }:
+                    continue
+                known_at = self._temporal_instant(
+                    str(item["knowledge_available_at"]),
+                    "sleep window knowledge horizon",
+                    SLEEP_WINDOW_ERROR,
+                )
+                if known_at > cutoff_utc:
+                    continue
+                sleep_start_utc = self._temporal_instant(
+                    str(item["sleep_start"]),
+                    "sleep window start",
+                    SLEEP_WINDOW_ERROR,
+                )
+                if sleep_start_utc > end_utc:
+                    continue
+                item["_sleep_start_utc"] = sleep_start_utc
+                item["_sleep_end_utc"] = (
+                    self._temporal_instant(
+                        str(item["sleep_end"]),
+                        "sleep window end",
+                        SLEEP_WINDOW_ERROR,
+                    )
+                    if item["sleep_end"]
+                    else None
+                )
+                known.append(item)
+
+            grouped: dict[str, list[dict[str, Any]]] = {}
+            for item in known:
+                grouped.setdefault(
+                    str(item["start_boundary_id"]), []
+                ).append(item)
+
+            contradiction = False
+            effective: list[dict[str, Any]] = []
+            for group in grouped.values():
+                closed = [
+                    item for item in group
+                    if str(item["status"]) == "CLOSED"
+                ]
+                distinct_closed_ends = {
+                    str(item["sleep_end"])
+                    for item in closed
+                    if item["sleep_end"]
+                }
+                if len(distinct_closed_ends) > 1:
+                    contradiction = True
+                    effective.extend(closed)
+                    continue
+                if closed:
+                    effective.append(
+                        sorted(
+                            closed,
+                            key=lambda item: (
+                                str(item["knowledge_available_at"]),
+                                str(item["created_at"]),
+                            ),
+                        )[-1]
+                    )
+                else:
+                    effective.append(
+                        sorted(
+                            group,
+                            key=lambda item: (
+                                str(item["knowledge_available_at"]),
+                                str(item["created_at"]),
+                            ),
+                        )[-1]
+                    )
+
+            overlapping: list[dict[str, Any]] = []
+            for item in effective:
+                window_start = item["_sleep_start_utc"]
+                window_end = item["_sleep_end_utc"]
+                if window_start > end_utc:
+                    continue
+                if window_end is not None and window_end < start_utc:
+                    continue
+                overlapping.append(item)
+
+            status = "UNKNOWN_SLEEP_CONTEXT"
+            sleep_context_known = False
+            reason = "no_explicit_sleep_window_overlaps_pending_interval"
+            overlap_start: str | None = None
+            overlap_end: str | None = None
+            selected_ids: list[str] = []
+            selected_for_tier: list[dict[str, Any]] = []
+
+            if contradiction:
+                status = "UNKNOWN_SLEEP_CONTEXT"
+                reason = "contradictory_explicit_sleep_window_evidence"
+                selected_ids = [
+                    str(item["sleep_window_id"])
+                    for item in effective
+                ]
+                selected_for_tier = effective
+            elif overlapping:
+                status = "CENSORED_BY_EXPLICIT_SLEEP_WINDOW"
+                sleep_context_known = True
+                reason = (
+                    "pending_interval_overlaps_explicit_sleep_window"
+                )
+                selected_ids = [
+                    str(item["sleep_window_id"])
+                    for item in overlapping
+                ]
+                selected_for_tier = overlapping
+                overlap_start_dt = min(
+                    max(start_utc, item["_sleep_start_utc"])
+                    for item in overlapping
+                )
+                overlap_end_dt = max(
+                    min(
+                        end_utc,
+                        item["_sleep_end_utc"]
+                        if item["_sleep_end_utc"] is not None
+                        else end_utc,
+                    )
+                    for item in overlapping
+                )
+                overlap_start = overlap_start_dt.isoformat()
+                overlap_end = overlap_end_dt.isoformat()
+
+            derived_tier = (
+                self._conservative_source_tier(
+                    *[
+                        str(item["derived_source_tier"])
+                        for item in selected_for_tier
+                    ]
+                )
+                if selected_for_tier
+                else "unknown"
+            )
+            fingerprint_payload = {
+                "relation_id": relation_id,
+                "subject_person_id": subject,
+                "pending_event_id": pending_event_id,
+                "interval_start": interval_start,
+                "observation_end": str(observation_end),
+                "knowledge_cutoff": str(knowledge_cutoff),
+                "channel": resolved_channel,
+                "sleep_windows": [
+                    {
+                        "sleep_window_id": str(item["sleep_window_id"]),
+                        "sleep_start": str(item["sleep_start"]),
+                        "sleep_end": (
+                            str(item["sleep_end"])
+                            if item["sleep_end"] is not None
+                            else None
+                        ),
+                        "knowledge_available_at": str(
+                            item["knowledge_available_at"]
+                        ),
+                    }
+                    for item in selected_for_tier
+                ],
+                "contradiction": contradiction,
+            }
+            window_fingerprint = hashlib.sha256(
+                _json(fingerprint_payload).encode("utf-8")
+            ).hexdigest()
+            existing = c.execute(
+                """
+                SELECT * FROM relational_sleep_window_assessments
+                WHERE relation_id=? AND pending_event_id=?
+                  AND observation_end=? AND knowledge_cutoff=?
+                  AND window_fingerprint=?
+                """,
+                (
+                    relation_id,
+                    pending_event_id,
+                    str(observation_end),
+                    str(knowledge_cutoff),
+                    window_fingerprint,
+                ),
+            ).fetchone()
+            if existing is not None:
+                item = self._sleep_window_assessment_item(existing)
+                item["deduplicated"] = True
+                return item
+
+            assessment_id = (
+                "rel-sleep-assessment-" + uuid.uuid4().hex
+            )
+            metadata = {
+                "source_schema": "C04 live trackers",
+                "source_capability": "CAP-076",
+                "source_kind": "REPEATED-BEHAVIOR",
+                "pending_source_kind": str(pending_item["source_kind"]),
+                "pending_source_ref": str(pending_item["source_ref"]),
+                "pending_source_revision_id": str(
+                    pending_item["source_revision_id"]
+                ),
+                "pending_evidence_unit_id": str(
+                    pending_item["evidence_unit_id"]
+                ),
+                "pending_event_origin": str(
+                    pending_item["event_origin"]
+                ),
+                "pending_runtime_eligible": bool(
+                    pending_item["runtime_eligible"]
+                ),
+                "knowledge_cutoff_enforced": True,
+                "silence_alone_inferred_sleep": False,
+                "offline_status_alone_inferred_sleep": False,
+                "generic_closed_availability_is_sleep": False,
+                "sleep_overlap_explains_silence": sleep_context_known,
+                "gross_elapsed_is_relational_latency": False,
+                "negative_nonresponse_inferred": False,
+                "branch_state_mutated": False,
+                "branch_resolution_performed": False,
+                "cross_day_branch_persistence_performed": False,
+                "work_training_regime_inferred": False,
+                "travel_regime_inferred": False,
+                "intent_inferred": False,
+                "relational_contraction_inferred": False,
+                "boundary_or_consent_gate_changed": False,
+                "raw_evidence_mutated": False,
+                "source_tier_upgraded": False,
+            }
+            c.execute(
+                """
+                INSERT INTO relational_sleep_window_assessments(
+                    assessment_id,relation_id,subject_person_id,
+                    pending_event_id,channel,interval_start,observation_end,
+                    knowledge_cutoff,status,sleep_context_known,
+                    gross_elapsed_latency_eligible,
+                    negative_nonresponse_eligible,
+                    branch_resolution_performed,overlap_start,overlap_end,
+                    reason,sleep_window_ids_json,window_fingerprint,
+                    derived_source_tier,metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    assessment_id,
+                    relation_id,
+                    subject,
+                    pending_event_id,
+                    resolved_channel,
+                    interval_start,
+                    str(observation_end),
+                    str(knowledge_cutoff),
+                    status,
+                    1 if sleep_context_known else 0,
+                    0,
+                    0,
+                    0,
+                    overlap_start,
+                    overlap_end,
+                    reason,
+                    _json(selected_ids),
+                    window_fingerprint,
+                    derived_tier,
+                    _json(metadata),
+                    utcnow(),
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "SLEEP_WINDOW_PENDING_BRANCH_ASSESSED",
+                "temporal_sleep_window_assessment",
+                assessment_id,
+                actor=actor,
+                payload={
+                    "subject_person_id": subject,
+                    "pending_event_id": pending_event_id,
+                    "status": status,
+                    "sleep_context_known": sleep_context_known,
+                    "sleep_window_ids": selected_ids,
+                    "branch_resolution_performed": False,
+                    "negative_nonresponse_inferred": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT * FROM relational_sleep_window_assessments
+                WHERE assessment_id=?
+                """,
+                (assessment_id,),
+            ).fetchone()
+        item = self._sleep_window_assessment_item(row)
+        item["deduplicated"] = False
+        return item
+
+    def list_sleep_window_assessments(
+        self,
+        relation_id: str,
+        *,
+        subject_person_id: str | None = None,
+        limit: int = 500,
+    ) -> list[dict[str, Any]]:
+        self.store.get_relation(relation_id)
+        where = ["relation_id=?"]
+        params: list[Any] = [str(relation_id).strip()]
+        if subject_person_id:
+            where.append("subject_person_id=?")
+            params.append(str(subject_person_id).strip())
+        params.append(max(1, min(5000, int(limit))))
+        with self.store.connect() as c:
+            rows = c.execute(
+                f"""
+                SELECT * FROM relational_sleep_window_assessments
+                WHERE {" AND ".join(where)}
+                ORDER BY created_at,assessment_id
+                LIMIT ?
+                """,
+                tuple(params),
+            ).fetchall()
+        return [
+            self._sleep_window_assessment_item(row)
             for row in rows
         ]
 

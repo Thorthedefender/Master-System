@@ -42,6 +42,9 @@ HEALTH_RECONCILIATION_SCHEMA = "MSC-RELATIONAL-HEALTH-RECONCILIATION-1.0"
 HEALTH_RECONCILIATION_ERROR = "GE2-STATE-RECONCILE-001"
 RECEIPT_COHERENCE_SCHEMA = "MSC-RELATIONAL-RECEIPT-COHERENCE-1.0"
 RECEIPT_COHERENCE_ERROR = "GE2-RECEIPT-COHERENCE-001"
+PERSISTENCE_JOURNAL_SCHEMA = "MSC-RELATIONAL-PERSISTENCE-JOURNAL-1.0"
+PERSISTENCE_JOURNAL_ERROR = "MSC-RC-PERSISTENCE-JOURNAL-001"
+PERSISTENCE_JOURNAL_SOURCE_ERROR = "GE2-WRITE-RECEIPT-001"
 PERSISTENCE_SOURCE_WRITEBACK_MISMATCH = "GE2-WRITEBACK-001"
 PERSISTENCE_SOURCE_SUBENGINE_SCHEMA = "LT-GE-SUBENGINE-CONFIG-1.2"
 PERSISTENCE_SOURCE_WRITEBACK_CONTRACT = (
@@ -748,6 +751,30 @@ class RelationalRuntimeController:
                 CREATE INDEX IF NOT EXISTS idx_rel_receipt_coherences
                     ON relational_receipt_coherences(
                         relation_id,created_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS relational_persistence_journal (
+                    entry_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    run_id TEXT NOT NULL,
+                    sequence INTEGER NOT NULL,
+                    record_type TEXT NOT NULL,
+                    receipt_id TEXT,
+                    transaction_id TEXT,
+                    status TEXT NOT NULL,
+                    record_json TEXT NOT NULL,
+                    previous_entry_sha256 TEXT,
+                    entry_sha256 TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(relation_id,sequence)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_persistence_journal
+                    ON relational_persistence_journal(
+                        relation_id,sequence DESC
+                    );
+                CREATE INDEX IF NOT EXISTS idx_rel_persistence_journal_run
+                    ON relational_persistence_journal(
+                        run_id,sequence
                     );
 
                 CREATE TABLE IF NOT EXISTS relational_committed_component_state (
@@ -6444,6 +6471,236 @@ class RelationalRuntimeController:
             "metadata": metadata,
         }
 
+    def _insert_persistence_journal_record(
+        self,
+        *,
+        relation_id: str,
+        run_id: str,
+        record_type: str,
+        receipt_id: str,
+        transaction_id: str,
+        status: str,
+        record: dict[str, Any],
+    ) -> dict[str, Any]:
+        with self.store.connect() as c:
+            previous = c.execute(
+                """
+                SELECT sequence,entry_sha256
+                FROM relational_persistence_journal
+                WHERE relation_id=?
+                ORDER BY sequence DESC LIMIT 1
+                """,
+                (relation_id,),
+            ).fetchone()
+            sequence = (
+                int(previous["sequence"]) + 1
+                if previous is not None
+                else 1
+            )
+            previous_entry_sha256 = (
+                str(previous["entry_sha256"])
+                if previous is not None
+                else None
+            )
+            entry_id = "rel-persist-journal-" + uuid.uuid4().hex
+            entry_core = {
+                "schema": PERSISTENCE_JOURNAL_SCHEMA,
+                "owner": "Journal",
+                "entry_id": entry_id,
+                "relation_id": relation_id,
+                "run_id": run_id,
+                "sequence": sequence,
+                "record_type": record_type,
+                "receipt_id": receipt_id,
+                "transaction_id": transaction_id,
+                "status": status,
+                "record": record,
+                "previous_entry_sha256":
+                    previous_entry_sha256,
+            }
+            entry_sha256 = hashlib.sha256(
+                _json(entry_core).encode("utf-8")
+            ).hexdigest()
+            created_at = utcnow()
+            c.execute(
+                """
+                INSERT INTO relational_persistence_journal(
+                    entry_id,relation_id,run_id,sequence,record_type,
+                    receipt_id,transaction_id,status,record_json,
+                    previous_entry_sha256,entry_sha256,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    entry_id,
+                    relation_id,
+                    run_id,
+                    sequence,
+                    record_type,
+                    receipt_id,
+                    transaction_id,
+                    status,
+                    _json(record),
+                    previous_entry_sha256,
+                    entry_sha256,
+                    created_at,
+                ),
+            )
+        return {
+            **entry_core,
+            "entry_sha256": entry_sha256,
+            "created_at": created_at,
+        }
+
+    def _append_persistence_journal(
+        self,
+        *,
+        relation_id: str,
+        run_id: str,
+        local_date: str,
+        receipt_id: str,
+        boot_receipt_id: str,
+        source_horizon_sequence: int,
+        source_horizon: dict[str, Any],
+        persistence_transaction: dict[str, Any],
+        persistence_readback: dict[str, Any],
+        health_reconciliation: dict[str, Any],
+        receipt_coherence: dict[str, Any],
+    ) -> dict[str, Any]:
+        transaction_id = str(
+            persistence_transaction.get("transaction_id") or ""
+        )
+        live_gates = list(
+            (
+                health_reconciliation.get(
+                    "pending_live_validation"
+                )
+                or {}
+            ).keys()
+        )
+        writes = list(
+            persistence_transaction.get("applied_components") or []
+        ) + [
+            "persistence_readback",
+            "health_reconciliation",
+            "receipt_coherence",
+            "writeback_receipt",
+        ]
+        commit_record = {
+            "commit_receipt_id": receipt_id,
+            "date": local_date,
+            "type": "RUNTIME_PERSISTENCE_COMMIT",
+            "source_horizon_sequence":
+                int(source_horizon_sequence),
+            "source_horizon": source_horizon,
+            "boot_receipt_id": boot_receipt_id,
+            "transaction_id": transaction_id,
+            "writes": writes,
+            "readback_status": "VERIFIED",
+            "transaction_sha256":
+                persistence_transaction.get(
+                    "transaction_sha256"
+                ),
+            "readback_sha256":
+                persistence_readback.get("readback_sha256"),
+            "reconciliation_sha256":
+                health_reconciliation.get(
+                    "reconciliation_sha256"
+                ),
+            "coherence_sha256":
+                receipt_coherence.get("coherence_sha256"),
+            "remaining_live_gates": live_gates,
+        }
+        commit_entry = self._insert_persistence_journal_record(
+            relation_id=relation_id,
+            run_id=run_id,
+            record_type="COMMIT_RECEIPT",
+            receipt_id=receipt_id,
+            transaction_id=transaction_id,
+            status="VERIFIED",
+            record=commit_record,
+        )
+
+        verification_checks = {
+            "atomic_commit_decision": (
+                persistence_transaction.get("decision")
+                == "COMMIT"
+            ),
+            "persistence_readback_verified": (
+                persistence_readback.get("status") == "PASS"
+                and persistence_readback.get(
+                    "readback_verified"
+                )
+                is True
+            ),
+            "health_reconciled": (
+                health_reconciliation.get("status") == "PASS"
+                and health_reconciliation.get(
+                    "health_reconciled"
+                )
+                is True
+            ),
+            "receipt_coherence_verified": (
+                receipt_coherence.get("status") == "PASS"
+                and receipt_coherence.get("coherent") is True
+            ),
+            "runtime_receipt_matches_writeback_receipt": (
+                receipt_coherence.get(
+                    "runtime_latest_verified_receipt"
+                )
+                == receipt_id
+                == receipt_coherence.get(
+                    "writeback_latest_commit_receipt_id"
+                )
+            ),
+        }
+        verification_record = {
+            "record_type": "READBACK_VERIFICATION",
+            "date": local_date,
+            "verifies_commit_receipt_id": receipt_id,
+            "status": "VERIFIED",
+            "checks": verification_checks,
+            "remaining_live_gates": live_gates,
+            "commit_entry_id": commit_entry["entry_id"],
+            "commit_entry_sha256":
+                commit_entry["entry_sha256"],
+        }
+        verification_entry = (
+            self._insert_persistence_journal_record(
+                relation_id=relation_id,
+                run_id=run_id,
+                record_type="READBACK_VERIFICATION",
+                receipt_id=receipt_id,
+                transaction_id=transaction_id,
+                status="VERIFIED",
+                record=verification_record,
+            )
+        )
+        return {
+            "schema": PERSISTENCE_JOURNAL_SCHEMA,
+            "owner": "Journal",
+            "status": "PASS",
+            "relation_id": relation_id,
+            "run_id": run_id,
+            "receipt_id": receipt_id,
+            "transaction_id": transaction_id,
+            "append_only": True,
+            "record_types": [
+                "COMMIT_RECEIPT",
+                "READBACK_VERIFICATION",
+            ],
+            "entries": [commit_entry, verification_entry],
+            "entry_count": 2,
+            "latest_sequence":
+                verification_entry["sequence"],
+            "latest_entry_sha256":
+                verification_entry["entry_sha256"],
+            "source_log": "GE_Persistence_Journal.jsonl",
+            "source_write_receipt_error":
+                PERSISTENCE_JOURNAL_SOURCE_ERROR,
+            "retry_semantics_activated": False,
+            "retry_semantics_owner": "transaction 64",
+        }
+
     def _reconcile_receipt_coherence(
         self,
         *,
@@ -6978,6 +7235,29 @@ class RelationalRuntimeController:
                 """,
                 (target_run, relation_id),
             ).fetchone()
+            journal_rows = c.execute(
+                """
+                SELECT * FROM relational_persistence_journal
+                WHERE run_id=? AND relation_id=?
+                ORDER BY sequence
+                """,
+                (target_run, relation_id),
+            ).fetchall()
+            previous_journal_row = (
+                c.execute(
+                    """
+                    SELECT * FROM relational_persistence_journal
+                    WHERE relation_id=? AND sequence<?
+                    ORDER BY sequence DESC LIMIT 1
+                    """,
+                    (
+                        relation_id,
+                        int(journal_rows[0]["sequence"]),
+                    ),
+                ).fetchone()
+                if journal_rows
+                else None
+            )
             committed_component_rows = c.execute(
                 """
                 SELECT * FROM relational_committed_component_state
@@ -7095,6 +7375,14 @@ class RelationalRuntimeController:
             run_metadata.get("receipt_coherence")
             if isinstance(
                 run_metadata.get("receipt_coherence"),
+                dict,
+            )
+            else None
+        )
+        persistence_journal_meta = (
+            run_metadata.get("persistence_journal")
+            if isinstance(
+                run_metadata.get("persistence_journal"),
                 dict,
             )
             else None
@@ -7642,6 +7930,8 @@ class RelationalRuntimeController:
             or writeback_receipt_row is None
             or receipt_coherence_row is None
             or receipt_coherence_meta is None
+            or persistence_journal_meta is None
+            or len(journal_rows) != 2
             or prepare_stage is None
             or validation_stage is None
             or transaction_stage is None
@@ -8588,6 +8878,204 @@ class RelationalRuntimeController:
                 > str(final_receipt_stage["created_at"])
             ):
                 errors.append(RECEIPT_COHERENCE_ERROR)
+
+
+            if persistence_journal_meta is None or len(journal_rows) != 2:
+                errors.append(PERSISTENCE_JOURNAL_ERROR)
+            else:
+                journal_entries = []
+                journal_chain_ok = True
+                expected_previous_hash = (
+                    str(previous_journal_row["entry_sha256"])
+                    if previous_journal_row is not None
+                    else None
+                )
+                previous_sequence = (
+                    int(previous_journal_row["sequence"])
+                    if previous_journal_row is not None
+                    else 0
+                )
+                for row in journal_rows:
+                    record = _decode(row["record_json"], {})
+                    entry_core = {
+                        "schema": PERSISTENCE_JOURNAL_SCHEMA,
+                        "owner": "Journal",
+                        "entry_id": str(row["entry_id"]),
+                        "relation_id": str(row["relation_id"]),
+                        "run_id": str(row["run_id"]),
+                        "sequence": int(row["sequence"]),
+                        "record_type":
+                            str(row["record_type"]),
+                        "receipt_id":
+                            str(row["receipt_id"] or ""),
+                        "transaction_id":
+                            str(row["transaction_id"] or ""),
+                        "status": str(row["status"]),
+                        "record": record,
+                        "previous_entry_sha256": (
+                            str(row["previous_entry_sha256"])
+                            if row["previous_entry_sha256"]
+                            is not None
+                            else None
+                        ),
+                    }
+                    expected_entry_hash = hashlib.sha256(
+                        _json(entry_core).encode("utf-8")
+                    ).hexdigest()
+                    if (
+                        int(row["sequence"]) != previous_sequence + 1
+                        or entry_core["previous_entry_sha256"]
+                        != expected_previous_hash
+                        or str(row["entry_sha256"])
+                        != expected_entry_hash
+                    ):
+                        journal_chain_ok = False
+                    journal_entries.append(
+                        {
+                            **entry_core,
+                            "entry_sha256":
+                                str(row["entry_sha256"]),
+                            "created_at": str(row["created_at"]),
+                        }
+                    )
+                    previous_sequence = int(row["sequence"])
+                    expected_previous_hash = str(
+                        row["entry_sha256"]
+                    )
+
+                commit_record = journal_entries[0]["record"]
+                verification_record = (
+                    journal_entries[1]["record"]
+                )
+                journal_checks = (
+                    verification_record.get("checks") or {}
+                )
+                if (
+                    persistence_journal_meta.get("schema")
+                    != PERSISTENCE_JOURNAL_SCHEMA
+                    or persistence_journal_meta.get("owner")
+                    != "Journal"
+                    or persistence_journal_meta.get("status")
+                    != "PASS"
+                    or persistence_journal_meta.get("relation_id")
+                    != relation_id
+                    or persistence_journal_meta.get("run_id")
+                    != target_run
+                    or persistence_journal_meta.get("receipt_id")
+                    != str(run["writeback_receipt_id"] or "")
+                    or persistence_journal_meta.get(
+                        "transaction_id"
+                    )
+                    != persistence_transaction_meta.get(
+                        "transaction_id"
+                    )
+                    or persistence_journal_meta.get("append_only")
+                    is not True
+                    or persistence_journal_meta.get(
+                        "record_types"
+                    )
+                    != [
+                        "COMMIT_RECEIPT",
+                        "READBACK_VERIFICATION",
+                    ]
+                    or persistence_journal_meta.get("entry_count")
+                    != 2
+                    or persistence_journal_meta.get("entries")
+                    != journal_entries
+                    or persistence_journal_meta.get(
+                        "latest_sequence"
+                    )
+                    != journal_entries[-1]["sequence"]
+                    or persistence_journal_meta.get(
+                        "latest_entry_sha256"
+                    )
+                    != journal_entries[-1]["entry_sha256"]
+                    or persistence_journal_meta.get("source_log")
+                    != "GE_Persistence_Journal.jsonl"
+                    or persistence_journal_meta.get(
+                        "retry_semantics_activated"
+                    )
+                    is not False
+                    or persistence_journal_meta.get(
+                        "retry_semantics_owner"
+                    )
+                    != "transaction 64"
+                    or not journal_chain_ok
+                    or journal_entries[0]["record_type"]
+                    != "COMMIT_RECEIPT"
+                    or journal_entries[1]["record_type"]
+                    != "READBACK_VERIFICATION"
+                    or journal_entries[0]["status"]
+                    != "VERIFIED"
+                    or journal_entries[1]["status"]
+                    != "VERIFIED"
+                    or commit_record.get("commit_receipt_id")
+                    != str(run["writeback_receipt_id"] or "")
+                    or commit_record.get("transaction_id")
+                    != persistence_transaction_meta.get(
+                        "transaction_id"
+                    )
+                    or commit_record.get("transaction_sha256")
+                    != persistence_transaction_meta.get(
+                        "transaction_sha256"
+                    )
+                    or commit_record.get("readback_sha256")
+                    != persistence_readback_meta.get(
+                        "readback_sha256"
+                    )
+                    or commit_record.get(
+                        "reconciliation_sha256"
+                    )
+                    != health_reconciliation_meta.get(
+                        "reconciliation_sha256"
+                    )
+                    or commit_record.get("coherence_sha256")
+                    != receipt_coherence_meta.get(
+                        "coherence_sha256"
+                    )
+                    or verification_record.get(
+                        "verifies_commit_receipt_id"
+                    )
+                    != str(run["writeback_receipt_id"] or "")
+                    or verification_record.get("status")
+                    != "VERIFIED"
+                    or verification_record.get("commit_entry_id")
+                    != journal_entries[0]["entry_id"]
+                    or verification_record.get(
+                        "commit_entry_sha256"
+                    )
+                    != journal_entries[0]["entry_sha256"]
+                    or not journal_checks
+                    or not all(
+                        bool(value)
+                        for value in journal_checks.values()
+                    )
+                    or set(
+                        commit_record.get(
+                            "remaining_live_gates"
+                        )
+                        or []
+                    )
+                    != set(
+                        health_reconciliation_meta.get(
+                            "pending_live_validation"
+                        )
+                        or {}
+                    )
+                    or set(
+                        verification_record.get(
+                            "remaining_live_gates"
+                        )
+                        or []
+                    )
+                    != set(
+                        health_reconciliation_meta.get(
+                            "pending_live_validation"
+                        )
+                        or {}
+                    )
+                ):
+                    errors.append(PERSISTENCE_JOURNAL_ERROR)
 
 
         if boot_manifest_meta is None:
@@ -9829,6 +10317,28 @@ class RelationalRuntimeController:
                         )
                     )
                     if receipt_coherence_meta
+                    else None
+                ),
+                "persistence_journal_schema": (
+                    persistence_journal_meta.get("schema")
+                    if persistence_journal_meta
+                    else None
+                ),
+                "persistence_journal_status": (
+                    persistence_journal_meta.get("status")
+                    if persistence_journal_meta
+                    else None
+                ),
+                "persistence_journal_entry_count": (
+                    persistence_journal_meta.get("entry_count")
+                    if persistence_journal_meta
+                    else None
+                ),
+                "persistence_journal_latest_sequence": (
+                    persistence_journal_meta.get(
+                        "latest_sequence"
+                    )
+                    if persistence_journal_meta
                     else None
                 ),
                 "boot_manifest_schema": (
@@ -11660,6 +12170,60 @@ class RelationalRuntimeController:
                 + ": runtime and writeback receipt pointers disagree"
             )
 
+        try:
+            persistence_journal = self._append_persistence_journal(
+                relation_id=relation_id,
+                run_id=run_id,
+                local_date=local_date,
+                receipt_id=final_receipt,
+                boot_receipt_id=boot_receipt,
+                source_horizon_sequence=source_horizon,
+                source_horizon=source_horizon_stamp,
+                persistence_transaction=persistence_transaction,
+                persistence_readback=persistence_readback,
+                health_reconciliation=health_reconciliation,
+                receipt_coherence=receipt_coherence,
+            )
+        except Exception as exc:
+            with self.store.connect() as c:
+                c.execute(
+                    """
+                    UPDATE relational_runtime_runs
+                    SET status='FAIL',error_code=?,completed_at=?
+                    WHERE run_id=? AND relation_id=?
+                    """,
+                    (
+                        PERSISTENCE_JOURNAL_ERROR,
+                        utcnow(),
+                        run_id,
+                        relation_id,
+                    ),
+                )
+                c.execute(
+                    """
+                    UPDATE relational_runtime_heads
+                    SET status='PERSISTENCE_JOURNAL_BLOCKED',
+                        updated_at=?
+                    WHERE relation_id=? AND latest_run_id=?
+                    """,
+                    (utcnow(), relation_id, run_id),
+                )
+            raise RuntimeError(
+                PERSISTENCE_JOURNAL_ERROR
+                + ": persistence journal append failed: "
+                + str(exc)
+            ) from exc
+        run_metadata["persistence_journal"] = persistence_journal
+        with self.store.connect() as c:
+            c.execute(
+                """
+                UPDATE relational_runtime_runs
+                SET metadata_json=?
+                WHERE run_id=? AND relation_id=?
+                """,
+                (_json(run_metadata), run_id, relation_id),
+            )
+
         dashboard["FINAL_RUN_RECEIPT"] = {
             "status": "PASS",
             "payload": {
@@ -11891,8 +12455,17 @@ class RelationalRuntimeController:
                 "receipt_coherence_source_invariant_enforced": True,
                 "receipt_coherence_final_receipt_durable_before_check": True,
                 "receipt_coherence_fail_closed": True,
-                "receipt_coherence_persistence_journal_owned_by_transaction_63": True,
-                "persistence_transaction_full_journal_owned_by_transaction_63": True,
+                "receipt_coherence_persistence_journal_owned_by_transaction_63": False,
+                "persistence_transaction_full_journal_owned_by_transaction_63": False,
+                "persistence_journal_schema": PERSISTENCE_JOURNAL_SCHEMA,
+                "persistence_journal_owner": "Journal",
+                "persistence_journal_append_only": True,
+                "persistence_journal_commit_receipt_recorded": True,
+                "persistence_journal_readback_verification_recorded": True,
+                "persistence_journal_hash_chain_required": True,
+                "persistence_journal_source_error": PERSISTENCE_JOURNAL_SOURCE_ERROR,
+                "persistence_journal_fail_closed_before_run_pass": True,
+                "persistence_journal_retry_owned_by_transaction_64": True,
                 "persistence_transaction_retry_owned_by_transaction_64": True,
                 "transactional_prepare_legacy_postcommit_outside_manager_until_later_transaction": True,
                 "legacy_postcommit_mutation_authority": False,

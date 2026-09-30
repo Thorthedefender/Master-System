@@ -599,8 +599,18 @@ Transactions **41–68**. Exact source evidence, MSC destination, foundation hin
 
 Transactions **69–91**. Exact source evidence, MSC destination, foundation hints, and parity test live in the forensic coverage ledger.
 
-- [ ] **69 — LT-AUDIT-MIG-073 — Sent→reply latency**
-  - foundation to reconcile, not auto-close: transaction(s) 06
+- [x] **69 — LT-AUDIT-MIG-073 — Sent→reply latency**
+  - foundation reconciled: transaction 06 supplied bitemporal historical chronology and MSC already had a generic temporal sample store, but Sweep 02 correctly marked CAP-073 only partially migrated because generic callers had to supply latency manually and the source-specific provenance/uncertainty semantics were missing.
+  - **2026-09-30 result:** added `MSC-RELATIONAL-SENT-REPLY-LATENCY-1.0` / `MSC-RC-SENT-REPLY-LATENCY-001`, with first-class `relational_sent_reply_latency_samples` and an idempotent `sent_to_reply_latency` projection into normal temporal persistence.
+  - source parity: `GE_Temporal_Learning.json` remains provisional. Same-context sent→reply values are derived from explicit paired EventTimes, but the aggregate retains source state `GROWING_CONTEXTUAL_SAMPLE_SET_DO_NOT_MERGE_WITH_POST_VIEW`, `stable_window=UNRESOLVED`, and no SeenAt/post-view merge.
+  - derivation/uncertainty: explicit sent/reply ids and pairing basis are mandatory; reply-before-send fails closed; fully known participant direction must form a reverse reply pair; ambiguous pairing remains `UNKNOWN` and non-eligible with no latency.
+  - censored elapsed boundary: explicit excluded/censored pairs preserve gross elapsed for audit while leaving latency null, matching the source overnight-return guardrail without implementing availability/sleep inference ahead of transactions 71–72.
+  - provenance/source tier: sent/reply source refs, revisions, evidence-unit ids, EventTime, AvailableToEngineAt, origin, and tiers are preserved. Derived tier uses the weaker governed tier and can never upgrade evidence authority.
+  - authority boundary: timing cannot infer intent, override gates, mutate raw evidence, or move relational state. Seen→reply remains transaction 70; automated availability censoring 71; sleep 72; work/training 73; travel 74.
+  - API/visibility: added `GET/POST /api/relational/temporal/sent-reply`; `GET /api/relational/runtime/temporal-model?sample_kind=sent_to_reply_latency` returns the first-class model. Relational route contract advances to v1.27.0.
+  - regression fixtures: source-style 5/1/2/3/2 minute DM series => median 120 seconds while still provisional; Tier1+Tier2 => derived Tier2 with unchanged evidence rows; ambiguous pair => UNKNOWN/no latency; explicit cross-day 7h25 censored return => gross elapsed only; duplicate pair dedupe; generic temporal persistence projection verified.
+  - implementation/test/contract chain: `46cea64`, `83ce356`, `4b80c23`, `c439a4b`, `700057f`, `d7d1fce` (all `[skip ci]`); forensic close receipt `320ced3`.
+  - verification: route-contract JSON parsed at v1.27.0; branch surfaces were re-read for first-class derivation, provenance, conservative source-tier handling, ambiguity/censoring, post-view separation, persistence integration, and transaction-70–74 deferral; all six implementation/test/contract commits have zero associated PR workflow runs. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 - [ ] **70 — LT-AUDIT-MIG-074 — Seen→reply latency**
   - foundation to reconcile, not auto-close: transaction(s) 06
 - [ ] **71 — LT-AUDIT-MIG-075 — Availability censoring**
@@ -1577,18 +1587,18 @@ This section does **not** invalidate prior completed transactions. It rebases th
 
 Sweep 02 expands the migration surface but does **not** move the active migration cursor ahead of the original sequential work.
 
-1. Resume the original migration sequence at **transaction 69** and continue **69–296**, one transaction at a time, applying the Sweep-02 reconciliation overlay when an affected legacy capability is reached.
+1. Resume the original migration sequence at **transaction 70** and continue **70–296**, one transaction at a time, applying the Sweep-02 reconciliation overlay when an affected legacy capability is reached.
 2. Transaction **317 was completed early/out of sequence on 2026-09-30 due to a ledger-ordering mistake**. Its source-inventory lock remains a valid receipt, but it does not advance or redefine the active cursor.
 3. After transaction 296, complete the remaining Sweep-02 reconciliation/capability units **318–400**. Transaction 317 is already satisfied at that point unless later source drift requires a fresh lock.
 4. Only after the expanded source/capability work is complete may acceptance/cutover transactions **297–316** close.
 
-**Active cursor after transaction 68 closeout: transaction 69.**
+**Active cursor after transaction 69 closeout: transaction 70.**
 
 ## Definition of PR #33 complete
 
 PR #33 is complete only when:
 
-1. transactions 00–400 have an explicit completed or evidence-backed disposition; active migration execution resumes from transaction 69 after the sequential completion of transaction 68, with the already-completed transaction 317 retained as an out-of-order source-lock receipt;
+1. transactions 00–400 have an explicit completed or evidence-backed disposition; active migration execution resumes from transaction 70 after the sequential completion of transaction 69, with the already-completed transaction 317 retained as an out-of-order source-lock receipt;
 2. all **340 Sweep-02 source-project capabilities** are mapped to an MSC-native owner and pass their unit parity test or have an explicit non-executable/superseded/experimental disposition;
 3. all 44 pre-existing Audit-1 omissions and all 35 post-Audit source-evolution capabilities have explicit migration receipts;
 4. all 23 prior rows marked partial/misclassified/outdated by Sweep 02 are reconciled against their current source definitions; closed historical receipts are not silently rewritten;
@@ -1606,7 +1616,7 @@ PR #33 is complete only when:
 When a new chat starts:
 
 1. read this ledger and `PR33-LEARNING-THOR-FORENSIC-COVERAGE.md`;
-2. resume the active migration cursor at the next sequential legacy transaction after the last sequentially completed unit; **after transaction 68, that cursor is transaction 69**. Ignore transaction 317's checked state when determining this cursor because 317 was completed early during Sweep-02 integration.
+2. resume the active migration cursor at the next sequential legacy transaction after the last sequentially completed unit; **after transaction 69, that cursor is transaction 70**. Ignore transaction 317's checked state when determining this cursor because 317 was completed early during Sweep-02 integration.
 3. inspect only that transaction's forensic unit/gap/test and the directly relevant MSC files;
 4. reconcile existing foundation and any Sweep-02 overlay attached to that capability before building anything new;
 5. complete **one transaction only**;

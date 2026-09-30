@@ -416,8 +416,18 @@ Transactions **41–68**. Exact source evidence, MSC destination, foundation hin
   - regression fixtures: first boot initialization, same-day reuse, next-day rollover, backward-date rejection, deferred Daily State/Event Register ownership, fresh-window/no-backfill rules, and head-date advancement in `tests/test_relational_runtime_controller.py`.
   - implementation chain: `98a0811`, `51c89ad`, `8dc3b87` (all `[skip ci]`).
   - verification: exact three-file implementation/test/contract delta; Relational route contract parses as valid JSON; PR mergeable; zero Actions runs across all three commits. Executable checkout validation remains deferred in this connector-only environment rather than falsely claimed.
-- [ ] **42 — LT-AUDIT-MIG-020 — Prior formal EOD resolution**
-  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [x] **42 — LT-AUDIT-MIG-020 — Prior formal EOD resolution**
+  - foundation reconciled: transactions 02–05 already supplied exact Boot Manifest service ownership, current-head/runtime lineage, verified runtime/writeback checkpoints, and historical-safe migrated EOD closes plus next-day checkpoints. Transaction 41 made local-day rollover explicit; transaction 42 now makes prior-formal-close authority explicit without taking over canonical current-head work from transaction 45.
+  - **2026-09-30 result:** added `MSC-RELATIONAL-PRIOR-FORMAL-EOD-1.0` resolution metadata owned by `DayRolloverManager`.
+  - selection rule: choose the latest frozen/verified formal close with `close_date < current local_date` across native MSC EOD and validated migrated Learning Thor EOD lanes; native is retained on an exact-date tie, matching existing deterministic resolver behavior.
+  - source authority: native rows come only from frozen `eod_closes`; migrated rows enter only through the transaction-05 exact EOD 1.2 writeback/promotion/checkpoint validation path. Selected origin remains explicit as `native_verified_formal_close` or `migrated_legacy_source`.
+  - current-day exclusion: a formal close dated the current local day can remain visible to current formal-head resolution but is never used as the **prior** formal EOD for that same day.
+  - missing-state semantics: absence of a prior formal close is explicit `NO_PRIOR_FORMAL_EOD` / pre-analytic `NO_OP`, not fabricated history and not a boot error by itself.
+  - freeze semantics: the prior formal close is a frozen reference; late-recovered evidence may create addenda/reanalysis elsewhere but does not rewrite the prior formal EOD as though later evidence were known at close.
+  - visibility: the resolution receipt is emitted in `RESOLVE_PREVIOUS_FORMAL_EOD`, native/migrated origin remains visible in the selected record, boot/writeback receipts carry the resolution, and runtime verification confirms the selected close strictly precedes the run date.
+  - regression fixtures: missing-prior `NO_OP`, native next-day resolution, same-day formal-close exclusion, and migrated next-day resolution in `tests/test_relational_runtime_controller.py`, `tests/test_relational_eod.py`, and `tests/test_learning_thor_eod_close.py`.
+  - implementation chain: `e8cd9a5`, `1e8c49f`, `4a0f20f`, `95373c1`, `92c5fca`, `dff9e6c` (all `[skip ci]`).
+  - verification: exact five-file implementation/test/contract delta; Relational route contract parses as valid JSON; PR mergeable; zero Actions runs across all six commits. Executable checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 - [ ] **43 — LT-AUDIT-MIG-021 — Current Daily State load/create**
   - foundation to reconcile, not auto-close: transaction(s) 02–05
 - [ ] **44 — LT-AUDIT-MIG-022 — Current-Day Event Register load/create**

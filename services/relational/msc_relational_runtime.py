@@ -21,6 +21,7 @@ BOOT_SCHEMA = "MSC-RELATIONAL-BOOT-RECEIPT-1.0"
 WRITEBACK_SCHEMA = "MSC-RELATIONAL-WRITEBACK-RECEIPT-1.0"
 SOURCE_HORIZON_SCHEMA = "MSC-SOURCE-HORIZON-1.0"
 DAY_ROLLOVER_SCHEMA = "MSC-RELATIONAL-DAY-ROLLOVER-1.0"
+PRIOR_FORMAL_EOD_SCHEMA = "MSC-RELATIONAL-PRIOR-FORMAL-EOD-1.0"
 
 ALLOWED_STAGE_STATUSES = {
     "PASS",
@@ -751,9 +752,10 @@ class RelationalRuntimeController:
         with self.store.connect() as c:
             previous = c.execute(
                 """
-                SELECT close_id,close_date,snapshot_id
+                SELECT close_id,close_date,snapshot_id,source_horizon,
+                       frozen,created_at
                 FROM eod_closes
-                WHERE relation_id=? AND close_date<?
+                WHERE relation_id=? AND close_date<? AND frozen=1
                 ORDER BY close_date DESC LIMIT 1
                 """,
                 (relation_id, local_date),
@@ -770,7 +772,7 @@ class RelationalRuntimeController:
             migrated_previous = c.execute(
                 """
                 SELECT migration_close_id,legacy_close_id,close_date,
-                       source_horizon,final_close_receipt_ref
+                       source_horizon,final_close_receipt_ref,created_at
                 FROM relational_migration_eod_closes
                 WHERE relation_id=? AND close_date<?
                 ORDER BY close_date DESC,created_at DESC LIMIT 1
@@ -780,7 +782,7 @@ class RelationalRuntimeController:
             migrated_formal = c.execute(
                 """
                 SELECT migration_close_id,legacy_close_id,close_date,
-                       source_horizon,final_close_receipt_ref
+                       source_horizon,final_close_receipt_ref,created_at
                 FROM relational_migration_eod_closes
                 WHERE relation_id=? AND close_date<=?
                 ORDER BY close_date DESC,created_at DESC LIMIT 1
@@ -858,6 +860,15 @@ class RelationalRuntimeController:
                 """,
                 (relation_id,),
             ).fetchone()
+        def _native_eod_item(row: Any) -> dict[str, Any] | None:
+            if row is None:
+                return None
+            item = dict(row)
+            item["source_origin"] = "native_verified_formal_close"
+            item["native_eod_close"] = True
+            item["frozen_formal_reference"] = bool(item.get("frozen"))
+            return item
+
         def _migrated_eod_item(row: Any) -> dict[str, Any] | None:
             if row is None:
                 return None
@@ -869,15 +880,17 @@ class RelationalRuntimeController:
                 "snapshot_id": None,
                 "source_horizon": item["source_horizon"],
                 "final_close_receipt_ref": item["final_close_receipt_ref"],
+                "created_at": item.get("created_at"),
                 "source_origin": "migrated_legacy_source",
                 "native_eod_close": False,
+                "frozen_formal_reference": True,
             }
 
         def _choose_eod(
             native_row: Any,
             migrated_row: Any,
         ) -> dict[str, Any] | None:
-            native_item = dict(native_row) if native_row is not None else None
+            native_item = _native_eod_item(native_row)
             migrated_item = _migrated_eod_item(migrated_row)
             if native_item is None:
                 return migrated_item
@@ -890,6 +903,41 @@ class RelationalRuntimeController:
             return migrated_item
 
         previous_item = _choose_eod(previous, migrated_previous)
+        prior_resolution = {
+            "schema": PRIOR_FORMAL_EOD_SCHEMA,
+            "owner": "DayRolloverManager",
+            "target_local_date": local_date,
+            "status": (
+                "RESOLVED"
+                if previous_item is not None
+                else "NO_PRIOR_FORMAL_EOD"
+            ),
+            "selected_close_id": (
+                previous_item.get("close_id")
+                if previous_item is not None
+                else None
+            ),
+            "selected_close_date": (
+                previous_item.get("close_date")
+                if previous_item is not None
+                else None
+            ),
+            "selected_source_origin": (
+                previous_item.get("source_origin")
+                if previous_item is not None
+                else None
+            ),
+            "selection_rule": (
+                "latest_frozen_verified_close_strictly_before_local_date; "
+                "native_close_preferred_on_exact_date_tie"
+            ),
+            "current_day_close_excluded": True,
+            "frozen_reference_required": True,
+            "late_evidence_rewrites_formal_close": False,
+            "analytics_may_start_before_resolution": False,
+            "native_candidate_present": previous is not None,
+            "migrated_candidate_present": migrated_previous is not None,
+        }
         formal_item = _choose_eod(formal, migrated_formal)
         migration_day_checkpoint_item = (
             dict(migrated_day_checkpoint)
@@ -927,6 +975,7 @@ class RelationalRuntimeController:
             migration_wall_seed_item["native_wall_generated"] = False
         return {
             "prior_formal_eod": previous_item,
+            "prior_formal_eod_resolution": prior_resolution,
             "formal_eod": formal_item,
             "migration_day_checkpoint": migration_day_checkpoint_item,
             "latest_event": dict(event) if event else None,
@@ -1215,6 +1264,24 @@ class RelationalRuntimeController:
             if isinstance(run_metadata.get("day_rollover"), dict)
             else None
         )
+        prior_resolution = heads.get("prior_formal_eod_resolution")
+        if prior_resolution is not None:
+            selected_date = str(
+                prior_resolution.get("selected_close_date") or ""
+            )
+            if (
+                prior_resolution.get("schema")
+                != PRIOR_FORMAL_EOD_SCHEMA
+                or (
+                    selected_date
+                    and selected_date >= str(run["local_date"] or "")
+                )
+                or prior_resolution.get(
+                    "late_evidence_rewrites_formal_close"
+                )
+                is not False
+            ):
+                errors.append("MSC-RC-PRIOR-EOD-001")
         if (
             rollover is None
             or rollover.get("schema") != DAY_ROLLOVER_SCHEMA
@@ -1264,6 +1331,16 @@ class RelationalRuntimeController:
                 "fresh_observation_window": (
                     rollover.get("fresh_observation_window")
                     if rollover
+                    else None
+                ),
+                "prior_formal_eod_status": (
+                    prior_resolution.get("status")
+                    if prior_resolution
+                    else None
+                ),
+                "prior_formal_eod_close_date": (
+                    prior_resolution.get("selected_close_date")
+                    if prior_resolution
                     else None
                 ),
                 "feature_count": feature_count,
@@ -1337,8 +1414,14 @@ class RelationalRuntimeController:
                 status = "PASS"
                 detail = day_rollover
             elif stage == "RESOLVE_PREVIOUS_FORMAL_EOD":
-                status = "PASS" if heads["prior_formal_eod"] else "NO_OP"
+                prior_resolution = heads["prior_formal_eod_resolution"]
+                status = (
+                    "PASS"
+                    if prior_resolution["status"] == "RESOLVED"
+                    else "NO_OP"
+                )
                 detail = {
+                    "resolution": prior_resolution,
                     "prior_formal_eod": heads["prior_formal_eod"],
                     "migration_day_checkpoint": heads.get(
                         "migration_day_checkpoint"
@@ -1437,6 +1520,9 @@ class RelationalRuntimeController:
             "source_horizon": source_horizon_stamp,
             "heads": heads,
             "day_rollover": day_rollover,
+            "prior_formal_eod_resolution": heads[
+                "prior_formal_eod_resolution"
+            ],
             "analytics_forbidden_before_receipt": True,
             "stage_count": len(pre_results),
         }
@@ -1722,6 +1808,9 @@ class RelationalRuntimeController:
             "source_horizon_sequence": source_horizon,
             "source_horizon": source_horizon_stamp,
             "day_rollover": day_rollover,
+            "prior_formal_eod_resolution": heads[
+                "prior_formal_eod_resolution"
+            ],
             "feature_count": len(feature_results),
             "dashboard_section_count": len(dashboard),
             "all_features_emitted": set(feature_results) == set(FEATURE_REGISTRY),
@@ -1884,5 +1973,8 @@ class RelationalRuntimeController:
                 "unresolved_branches_preserved_across_rollover": True,
                 "daily_state_store_owned_by_later_transaction": True,
                 "event_register_store_owned_by_later_transaction": True,
+                "prior_formal_eod_must_precede_local_day": True,
+                "prior_formal_eod_is_frozen_reference": True,
+                "late_evidence_cannot_rewrite_prior_formal_eod": True,
             },
         }

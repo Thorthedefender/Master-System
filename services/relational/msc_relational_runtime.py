@@ -20,6 +20,7 @@ SCHEMA = "MSC-RELATIONAL-RUNTIME-1.0"
 BOOT_SCHEMA = "MSC-RELATIONAL-BOOT-RECEIPT-1.0"
 WRITEBACK_SCHEMA = "MSC-RELATIONAL-WRITEBACK-RECEIPT-1.0"
 SOURCE_HORIZON_SCHEMA = "MSC-SOURCE-HORIZON-1.0"
+DAY_ROLLOVER_SCHEMA = "MSC-RELATIONAL-DAY-ROLLOVER-1.0"
 
 ALLOWED_STAGE_STATUSES = {
     "PASS",
@@ -326,6 +327,86 @@ class RelationalRuntimeController:
                     );
                 """
             )
+
+    def _resolve_day_rollover(
+        self,
+        relation_id: str,
+        requested_local_date: str,
+    ) -> dict[str, Any]:
+        try:
+            target_date = datetime.date.fromisoformat(
+                str(requested_local_date or "").strip()
+            )
+        except ValueError as exc:
+            raise ValueError(
+                "MSC-RC-DAY-ROLLOVER-001: local_date must be ISO YYYY-MM-DD"
+            ) from exc
+
+        with self.store.connect() as c:
+            persisted = c.execute(
+                """
+                SELECT local_date,latest_run_id,status
+                FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (relation_id,),
+            ).fetchone()
+
+        active_date = None
+        if persisted is not None:
+            try:
+                active_date = datetime.date.fromisoformat(
+                    str(persisted["local_date"] or "")
+                )
+            except ValueError as exc:
+                raise ValueError(
+                    "MSC-RC-DAY-ROLLOVER-001: persisted runtime head "
+                    "has invalid local_date"
+                ) from exc
+
+        if active_date is not None and target_date < active_date:
+            raise ValueError(
+                "MSC-RC-DAY-ROLLOVER-001: requested date precedes "
+                "persisted runtime head"
+            )
+
+        if active_date is None:
+            status = "INITIALIZE"
+            rolled_over = False
+            fresh_window = True
+        elif target_date == active_date:
+            status = "SAME_DAY"
+            rolled_over = False
+            fresh_window = False
+        else:
+            status = "ROLLOVER"
+            rolled_over = True
+            fresh_window = True
+
+        return {
+            "schema": DAY_ROLLOVER_SCHEMA,
+            "owner": "DayRolloverManager",
+            "status": status,
+            "active_runtime_date_before": (
+                active_date.isoformat() if active_date is not None else None
+            ),
+            "target_local_date": target_date.isoformat(),
+            "rolled_over": rolled_over,
+            "fresh_observation_window": fresh_window,
+            "current_day_status": "OPEN",
+            "prior_state_role": (
+                "baseline_only" if active_date is not None else "none"
+            ),
+            "prior_day_evidence_backfilled": False,
+            "unresolved_branches_preserved": True,
+            "branch_state_mutated": False,
+            "daily_state_materialization_deferred": True,
+            "event_register_materialization_deferred": True,
+            "analytics_may_start_before_boot_receipt": False,
+            "source_error_code_if_pinned": "GE2-ROLLOVER-001",
+            "native_error_code_if_invalid": "MSC-RC-DAY-ROLLOVER-001",
+        }
+
 
     def register_migration_checkpoint(
         self,
@@ -1128,6 +1209,20 @@ class RelationalRuntimeController:
             ).fetchall()
 
         errors: list[str] = []
+        run_metadata = _decode(run["metadata_json"], {})
+        rollover = (
+            run_metadata.get("day_rollover")
+            if isinstance(run_metadata.get("day_rollover"), dict)
+            else None
+        )
+        if (
+            rollover is None
+            or rollover.get("schema") != DAY_ROLLOVER_SCHEMA
+            or str(rollover.get("target_local_date") or "")
+            != str(run["local_date"] or "")
+            or rollover.get("prior_day_evidence_backfilled") is not False
+        ):
+            errors.append("MSC-RC-DAY-ROLLOVER-001")
         if str(heads["latest_boot_receipt_id"] or "") != str(run["boot_receipt_id"] or ""):
             errors.append("MSC-RC-RECEIPT-COHERENCE-001")
         if str(heads["latest_writeback_receipt_id"] or "") != str(run["writeback_receipt_id"] or ""):
@@ -1163,6 +1258,14 @@ class RelationalRuntimeController:
             "checks": {
                 "runtime_date": run["local_date"],
                 "heads_date": heads["local_date"],
+                "day_rollover_status": (
+                    rollover.get("status") if rollover else None
+                ),
+                "fresh_observation_window": (
+                    rollover.get("fresh_observation_window")
+                    if rollover
+                    else None
+                ),
                 "feature_count": feature_count,
                 "expected_feature_count": len(FEATURE_REGISTRY),
                 "dashboard_section_count": dashboard_count,
@@ -1184,15 +1287,11 @@ class RelationalRuntimeController:
     ) -> dict[str, Any]:
         self.store.get_relation(relation_id)
         local_date = local_date or datetime.date.today().isoformat()
-        with self.store.connect() as c:
-            persisted_head = c.execute(
-                "SELECT local_date FROM relational_runtime_heads WHERE relation_id=?",
-                (relation_id,),
-            ).fetchone()
-        if persisted_head and str(local_date) < str(persisted_head["local_date"]):
-            raise ValueError(
-                "MSC-RC-DAY-ROLLOVER-001: requested date precedes persisted runtime head"
-            )
+        day_rollover = self._resolve_day_rollover(
+            relation_id,
+            str(local_date),
+        )
+        local_date = day_rollover["target_local_date"]
         run_id = "rel-run-" + uuid.uuid4().hex
         started = utcnow()
         heads = self._latest_heads(relation_id, local_date)
@@ -1205,6 +1304,7 @@ class RelationalRuntimeController:
         )
         run_metadata = dict(metadata or {})
         run_metadata["source_horizon"] = source_horizon_stamp
+        run_metadata["day_rollover"] = day_rollover
         with self.store.connect() as c:
             c.execute(
                 """
@@ -1233,7 +1333,10 @@ class RelationalRuntimeController:
 
         pre_results: list[StageResult] = []
         for ordinal, stage in enumerate(PRE_ANALYTIC_STAGES, start=1):
-            if stage == "RESOLVE_PREVIOUS_FORMAL_EOD":
+            if stage == "RESOLVE_LOCAL_DATE":
+                status = "PASS"
+                detail = day_rollover
+            elif stage == "RESOLVE_PREVIOUS_FORMAL_EOD":
                 status = "PASS" if heads["prior_formal_eod"] else "NO_OP"
                 detail = {
                     "prior_formal_eod": heads["prior_formal_eod"],
@@ -1244,6 +1347,30 @@ class RelationalRuntimeController:
             elif stage == "PROMOTE_FORMAL_EOD_HEAD":
                 status = "PASS" if heads["formal_eod"] else "NO_OP"
                 detail = {"formal_eod": heads["formal_eod"]}
+            elif stage == "CREATE_OR_LOAD_CURRENT_DAY_DAILY_STATE":
+                status = "PARTIAL"
+                detail = {
+                    "local_date": local_date,
+                    "current_day_status": "OPEN",
+                    "fresh_observation_window": day_rollover[
+                        "fresh_observation_window"
+                    ],
+                    "prior_state_role": day_rollover["prior_state_role"],
+                    "prior_day_evidence_backfilled": False,
+                    "materialization_deferred": True,
+                    "scope_owner": "transaction_43",
+                }
+            elif stage == "CREATE_OR_LOAD_CURRENT_DAY_EVENT_REGISTER":
+                status = "PARTIAL"
+                detail = {
+                    "local_date": local_date,
+                    "fresh_observation_window": day_rollover[
+                        "fresh_observation_window"
+                    ],
+                    "prior_day_evidence_backfilled": False,
+                    "materialization_deferred": True,
+                    "scope_owner": "transaction_44",
+                }
             elif stage == "INITIALIZE_OR_RESOLVE_CURRENT_TIMELINE_HEAD":
                 status = "PASS" if source_horizon else "NO_OP"
                 detail = {"latest_event": heads["latest_event"]}
@@ -1309,6 +1436,7 @@ class RelationalRuntimeController:
             "source_horizon_sequence": source_horizon,
             "source_horizon": source_horizon_stamp,
             "heads": heads,
+            "day_rollover": day_rollover,
             "analytics_forbidden_before_receipt": True,
             "stage_count": len(pre_results),
         }
@@ -1513,6 +1641,8 @@ class RelationalRuntimeController:
             for section in DASHBOARD_SECTIONS:
                 if section == "PRE_ANALYTIC_BOOT_RECEIPT":
                     status, payload = "PASS", {"receipt_id": boot_receipt}
+                elif section == "DAY_ROLLOVER_STATUS":
+                    status, payload = "PASS", day_rollover
                 elif section == "CURRENT_HEADS":
                     status, payload = "PASS", heads
                 elif section == "RELATIONSHIP_WALL":
@@ -1591,6 +1721,7 @@ class RelationalRuntimeController:
             "boot_receipt_id": boot_receipt,
             "source_horizon_sequence": source_horizon,
             "source_horizon": source_horizon_stamp,
+            "day_rollover": day_rollover,
             "feature_count": len(feature_results),
             "dashboard_section_count": len(dashboard),
             "all_features_emitted": set(feature_results) == set(FEATURE_REGISTRY),
@@ -1748,5 +1879,10 @@ class RelationalRuntimeController:
                 "writeback_readback_required": True,
                 "receipt_coherence_required": True,
                 "analysis_outputs_source_horizon_stamped": True,
+                "local_day_monotonicity_required": True,
+                "prior_day_evidence_backfill_forbidden": True,
+                "unresolved_branches_preserved_across_rollover": True,
+                "daily_state_store_owned_by_later_transaction": True,
+                "event_register_store_owned_by_later_transaction": True,
             },
         }

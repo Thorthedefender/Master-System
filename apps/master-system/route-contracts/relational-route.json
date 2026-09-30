@@ -1167,8 +1167,8 @@
       "native_error": "MSC-RC-FORMAL-EOD-FREEZE-001",
       "next_day_checkpoint_in_scope": true,
       "next_day_checkpoint_owner": "CheckpointBuilder",
-      "late_evidence_addendum_in_scope": true,
-      "late_evidence_addendum_owner": "Historian / LateEvidenceHandler",
+      "late_evidence_addendum_in_scope": false,
+      "late_evidence_addendum_owner": "transaction 68 / Historian",
       "next_day_checkpoint_transaction": 67,
       "late_evidence_addendum_transaction": 68
     },
@@ -1240,8 +1240,8 @@
       "tamper_or_mismatch_error": "MSC-RC-NEXT-DAY-CHECKPOINT-001",
       "tamper_or_mismatch_head_status": "NEXT_DAY_CHECKPOINT_BLOCKED",
       "tamper_or_mismatch_blocks_analytics": true,
-      "late_evidence_addendum_in_scope": true,
-      "late_evidence_addendum_owner": "Historian / LateEvidenceHandler",
+      "late_evidence_addendum_in_scope": false,
+      "late_evidence_addendum_owner": "transaction 68 / Historian",
       "late_evidence_addendum_transaction": 68
     },
     "late_evidence_addendum": {

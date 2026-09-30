@@ -16,7 +16,25 @@ from typing import Any
 
 
 SCHEMA = "MSC-EVIDENCE-SOURCE-TIER-1.0"
+CONTEXTUAL_TELEMETRY_SCHEMA = "MSC-EVIDENCE-CONTEXTUAL-TELEMETRY-1.0"
 NORMALIZED_TIERS = {"tier1", "tier2", "tier3"}
+_CONTEXTUAL_TELEMETRY_ALIASES = {
+    "music": "music",
+    "spotify": "music",
+    "playlist": "music",
+    "music_theme": "music",
+    "music_save": "music",
+    "presence": "presence",
+    "presence_only": "presence",
+    "online": "presence",
+    "online_status": "presence",
+    "last_seen": "presence",
+    "profile_status": "presence",
+    "social_hint": "social_hint",
+    "social_activity": "social_hint",
+    "group_activity": "social_hint",
+    "social_context": "social_hint",
+}
 
 _DIRECT_ARTIFACT_CLASSES = {
     "RAW_SCREENSHOT",
@@ -202,3 +220,130 @@ def authoritative_source_tier(
             raise ValueError("source tier is unresolved")
         return None
     return tier
+
+def govern_contextual_telemetry(
+    *,
+    telemetry_kind: Any = None,
+    modality: Any = None,
+    channel_classification: Any = None,
+    source_kind: Any = None,
+    content_origin: Any = None,
+    source_tier_assignment: Any = None,
+    source_tier: Any = None,
+) -> dict[str, Any]:
+    """Keep weak contextual telemetry in an explicit low-weight evidence lane.
+
+    Source tier answers how directly the source was observed. This policy answers
+    how much semantic authority the observation may carry. A direct Tier-1
+    presence/music/social signal can therefore remain Tier-1 provenance while
+    still being context-only. Learning Thor defines the lane qualitatively as
+    low-weight; it does not provide a canonical numeric coefficient, so none is
+    invented here.
+    """
+    def normalized(value: Any) -> str:
+        return re.sub(
+            r"[^a-z0-9]+",
+            "_",
+            str(value or "").strip().casefold(),
+        ).strip("_")
+
+    def alias(value: Any) -> str | None:
+        key = normalized(value)
+        if not key:
+            return None
+        direct = _CONTEXTUAL_TELEMETRY_ALIASES.get(key)
+        if direct:
+            return direct
+        tokens = {part for part in key.split("_") if part}
+        for candidate, canonical in _CONTEXTUAL_TELEMETRY_ALIASES.items():
+            candidate_tokens = {
+                part for part in candidate.split("_") if part
+            }
+            if candidate_tokens and candidate_tokens.issubset(tokens):
+                return canonical
+        return None
+
+    classification = (
+        channel_classification
+        if isinstance(channel_classification, dict)
+        else {}
+    )
+    explicit = alias(telemetry_kind)
+    modality_kind = alias(modality)
+    channel_kind = (
+        "presence"
+        if normalized(classification.get("classification")) == "presence"
+        else None
+    )
+    source_kind_match = alias(source_kind)
+    origin_match = alias(content_origin)
+    kind = (
+        explicit
+        or modality_kind
+        or channel_kind
+        or source_kind_match
+        or origin_match
+    )
+
+    tier = authoritative_source_tier(source_tier_assignment)
+    if tier is None:
+        candidate_tier = normalized(source_tier)
+        tier = candidate_tier if candidate_tier in NORMALIZED_TIERS else None
+
+    if kind is None:
+        return {
+            "schema": CONTEXTUAL_TELEMETRY_SCHEMA,
+            "authority": "evidence_engine",
+            "status": "not_applicable",
+            "telemetry_kind": None,
+            "lane": None,
+            "weight_class": None,
+            "numeric_weight": None,
+            "numeric_weight_invented": False,
+            "source_tier": tier,
+            "source_tier_is_separate_from_semantic_weight": True,
+        }
+
+    basis = (
+        "explicit_telemetry_kind"
+        if explicit
+        else "modality"
+        if modality_kind
+        else "channel_classification"
+        if channel_kind
+        else "source_kind"
+        if source_kind_match
+        else "content_origin"
+    )
+    return {
+        "schema": CONTEXTUAL_TELEMETRY_SCHEMA,
+        "authority": "evidence_engine",
+        "status": "governed",
+        "telemetry_kind": kind,
+        "classification_basis": basis,
+        "lane": "low_weight_contextual",
+        "weight_class": "low",
+        "numeric_weight": None,
+        "numeric_weight_invented": False,
+        "numeric_weight_reason": (
+            "source project defines a qualitative low-weight lane only"
+        ),
+        "source_tier": tier,
+        "source_tier_is_separate_from_semantic_weight": True,
+        "direct_source_may_still_be_context_only": True,
+        "eligible_for_contextual_corroboration": True,
+        "may_independently_establish_behavioral_claim": False,
+        "proves_specific_message_seen": False,
+        "proves_reply": False,
+        "proves_intent": False,
+        "proves_consent": False,
+        "proves_selection": False,
+        "proves_enactment": False,
+        "moves_relational_state": False,
+        "moves_wall_state": False,
+        "moves_gate_state": False,
+        "moves_calibration_state": False,
+        "derived_engines_may_promote_lane": False,
+        "presentation_may_redefine": False,
+    }
+

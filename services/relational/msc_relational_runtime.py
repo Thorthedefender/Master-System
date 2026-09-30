@@ -26,6 +26,7 @@ DAILY_STATE_SCHEMA = "MSC-RELATIONAL-DAILY-STATE-1.0"
 EVENT_REGISTER_SCHEMA = "MSC-RELATIONAL-CURRENT-DAY-EVENT-REGISTER-1.0"
 CURRENT_HEADS_SCHEMA = "MSC-RELATIONAL-CURRENT-HEADS-1.0"
 HEAD_SUPERSESSION_SCHEMA = "MSC-RELATIONAL-HEAD-SUPERSESSION-1.0"
+ARTIFACT_RESOLVER_SCHEMA = "MSC-RELATIONAL-ARTIFACT-RESOLVER-1.0"
 
 ALLOWED_STAGE_STATUSES = {
     "PASS",
@@ -39,6 +40,7 @@ ALLOWED_STAGE_STATUSES = {
 
 PRE_ANALYTIC_STAGES = [
     "RESOLVE_LOCAL_DATE",
+    "RUN_ARTIFACT_RESOLVER_ANTI_STALENESS_CHECK",
     "RESOLVE_PREVIOUS_FORMAL_EOD",
     "PROMOTE_FORMAL_EOD_HEAD",
     "CREATE_OR_LOAD_CURRENT_DAY_DAILY_STATE",
@@ -306,6 +308,30 @@ class RelationalRuntimeController:
                         relation_id,head_key,created_at DESC
                     );
 
+                CREATE TABLE IF NOT EXISTS relational_runtime_artifact_catalog (
+                    artifact_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    artifact_key TEXT NOT NULL,
+                    version TEXT NOT NULL,
+                    semantic_schema TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    compatibility_marker TEXT NOT NULL,
+                    precedence INTEGER NOT NULL,
+                    as_of TEXT,
+                    source_ref TEXT NOT NULL,
+                    required_for_boot INTEGER NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    registered_at TEXT NOT NULL,
+                    UNIQUE(
+                        relation_id,artifact_key,version,source_ref
+                    )
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_runtime_artifact_catalog
+                    ON relational_runtime_artifact_catalog(
+                        relation_id,artifact_key,precedence DESC,
+                        as_of DESC,registered_at DESC
+                    );
+
                 CREATE TABLE IF NOT EXISTS relational_runtime_runs (
                     run_id TEXT PRIMARY KEY,
                     relation_id TEXT NOT NULL,
@@ -431,6 +457,228 @@ class RelationalRuntimeController:
                     ADD COLUMN prior_formal_eod_source_origin TEXT
                     """
                 )
+
+    def register_runtime_artifact(
+        self,
+        *,
+        relation_id: str,
+        artifact_key: str,
+        version: str,
+        semantic_schema: str,
+        status: str,
+        compatibility_marker: str,
+        precedence: int,
+        source_ref: str,
+        as_of: str | None = None,
+        required_for_boot: bool = False,
+        metadata: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        self.store.get_relation(relation_id)
+        artifact_key = str(artifact_key or "").strip().lower()
+        version = str(version or "").strip()
+        semantic_schema = str(semantic_schema or "").strip()
+        status = str(status or "").strip().upper()
+        compatibility_marker = str(
+            compatibility_marker or ""
+        ).strip().upper()
+        source_ref = str(source_ref or "").strip()
+        if not all(
+            (
+                artifact_key,
+                version,
+                semantic_schema,
+                status,
+                compatibility_marker,
+                source_ref,
+            )
+        ):
+            raise ValueError(
+                "artifact identity/version/schema/status/marker/source are required"
+            )
+        if compatibility_marker not in {
+            "COMPATIBLE",
+            "INCOMPATIBLE",
+            "UNKNOWN",
+        }:
+            raise ValueError(
+                "compatibility_marker must be COMPATIBLE, INCOMPATIBLE, or UNKNOWN"
+            )
+        precedence_value = int(precedence)
+        if precedence_value < 0:
+            raise ValueError("artifact precedence must be >= 0")
+        artifact_id = "rel-artifact-" + uuid.uuid4().hex
+        registered_at = utcnow()
+        with self.store.connect() as c:
+            existing = c.execute(
+                """
+                SELECT * FROM relational_runtime_artifact_catalog
+                WHERE relation_id=? AND artifact_key=?
+                  AND version=? AND source_ref=?
+                """,
+                (
+                    relation_id,
+                    artifact_key,
+                    version,
+                    source_ref,
+                ),
+            ).fetchone()
+            if existing is not None:
+                item = self._runtime_artifact_item(existing)
+                item["deduplicated"] = True
+                return item
+            c.execute(
+                """
+                INSERT INTO relational_runtime_artifact_catalog(
+                    artifact_id,relation_id,artifact_key,version,
+                    semantic_schema,status,compatibility_marker,
+                    precedence,as_of,source_ref,required_for_boot,
+                    metadata_json,registered_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    artifact_id,
+                    relation_id,
+                    artifact_key,
+                    version,
+                    semantic_schema,
+                    status,
+                    compatibility_marker,
+                    precedence_value,
+                    str(as_of or "").strip() or None,
+                    source_ref,
+                    int(bool(required_for_boot)),
+                    _json(metadata or {}),
+                    registered_at,
+                ),
+            )
+            row = c.execute(
+                """
+                SELECT * FROM relational_runtime_artifact_catalog
+                WHERE artifact_id=?
+                """,
+                (artifact_id,),
+            ).fetchone()
+        item = self._runtime_artifact_item(row)
+        item["deduplicated"] = False
+        return item
+
+    @staticmethod
+    def _runtime_artifact_item(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        item["required_for_boot"] = bool(item["required_for_boot"])
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        return item
+
+    def _resolve_runtime_artifacts(
+        self,
+        relation_id: str,
+        local_date: str,
+    ) -> dict[str, Any]:
+        with self.store.connect() as c:
+            rows = c.execute(
+                """
+                SELECT * FROM relational_runtime_artifact_catalog
+                WHERE relation_id=?
+                ORDER BY artifact_key,precedence DESC,
+                         COALESCE(as_of,'') DESC,registered_at DESC
+                """,
+                (relation_id,),
+            ).fetchall()
+
+        by_key: dict[str, list[dict[str, Any]]] = {}
+        for row in rows:
+            item = self._runtime_artifact_item(row)
+            by_key.setdefault(item["artifact_key"], []).append(item)
+
+        accepted_statuses = {
+            "COMPLETE",
+            "PROMOTED",
+            "CURRENT",
+            "VALIDATED",
+        }
+        selected: dict[str, dict[str, Any]] = {}
+        rejected: list[dict[str, Any]] = []
+        blocking_keys: list[str] = []
+
+        for artifact_key, candidates in by_key.items():
+            eligible: list[dict[str, Any]] = []
+            for candidate in candidates:
+                if candidate["compatibility_marker"] != "COMPATIBLE":
+                    rejected.append(
+                        {
+                            "artifact_key": artifact_key,
+                            "artifact_id": candidate["artifact_id"],
+                            "version": candidate["version"],
+                            "reason": (
+                                "INCOMPATIBLE"
+                                if candidate["compatibility_marker"]
+                                == "INCOMPATIBLE"
+                                else "UNKNOWN_COMPATIBILITY"
+                            ),
+                        }
+                    )
+                    continue
+                if candidate["status"] not in accepted_statuses:
+                    rejected.append(
+                        {
+                            "artifact_key": artifact_key,
+                            "artifact_id": candidate["artifact_id"],
+                            "version": candidate["version"],
+                            "reason": "UNPROMOTED_OR_STALE_STATUS",
+                            "status": candidate["status"],
+                        }
+                    )
+                    continue
+                eligible.append(candidate)
+
+            if eligible:
+                winner = eligible[0]
+                selected[artifact_key] = winner
+                for stale in eligible[1:]:
+                    rejected.append(
+                        {
+                            "artifact_key": artifact_key,
+                            "artifact_id": stale["artifact_id"],
+                            "version": stale["version"],
+                            "reason": "STALE_VERSION",
+                            "selected_artifact_id": winner[
+                                "artifact_id"
+                            ],
+                            "selected_version": winner["version"],
+                        }
+                    )
+            elif any(
+                bool(candidate.get("required_for_boot"))
+                for candidate in candidates
+            ):
+                blocking_keys.append(artifact_key)
+
+        return {
+            "schema": ARTIFACT_RESOLVER_SCHEMA,
+            "owner": "ArtifactResolver",
+            "relation_id": relation_id,
+            "local_date": local_date,
+            "candidate_count": len(rows),
+            "artifact_keys": sorted(by_key),
+            "selected": selected,
+            "rejected": rejected,
+            "blocking_keys": sorted(blocking_keys),
+            "status": (
+                "BLOCKED"
+                if blocking_keys
+                else ("PASS" if rows else "NO_OP")
+            ),
+            "selection_rule": (
+                "compatible + COMPLETE/PROMOTED/CURRENT/VALIDATED; "
+                "highest explicit precedence, then artifact as_of; "
+                "filesystem mtime never selects runtime artifact"
+            ),
+            "filesystem_mtime_used": False,
+            "registration_time_is_not_version_authority": True,
+            "missing_required_artifact_falls_back_to_stale": False,
+            "stale_runtime_pointer_rewritten": False,
+            "stale_runtime_head_self_heal_performed": False,
+        }
 
     def _resolve_day_rollover(
         self,

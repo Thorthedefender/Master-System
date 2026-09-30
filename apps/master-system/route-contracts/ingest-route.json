@@ -159,6 +159,24 @@
       "world": "only explicitly typed world.entity observations may materialize World entities",
       "automatic_unreviewed_semantic_promotion": false
     },
+    "source_inventory_lock": {
+      "schema": "MSC-LT-SOURCE-INVENTORY-LOCK-2.0",
+      "artifact": "docs/migrations/source-audit/LT_FORENSIC_SWEEP_02_SOURCE_INVENTORY_LOCK.json",
+      "sweep_id": "LT-FORENSIC-SWEEP-02",
+      "sweep_cutoff": "2026-09-30",
+      "library_path": "/Learning Thor",
+      "file_count": 569,
+      "image_count": 373,
+      "non_image_count": 196,
+      "unique_non_image_sha256_count": 194,
+      "identity_snapshot_sha256": "9c01da28d91d1e1e4e469dcddbe86ee5fad7785425622737c1cd58dde428e1e9",
+      "identity_snapshot_scope": "path + Library file identity + size + version metadata",
+      "per_screenshot_content_hashes_recomputed": false,
+      "older_package_manifest_is_current_completeness_boundary": false,
+      "raw_project_chat_enumeration_complete": false,
+      "historical_2025_raw_pixels_complete": false,
+      "validator": "services/migrations/msc_learning_thor_source_inventory.py"
+    },
     "package_repair": {
       "inspect_api": "GET /api/ingest/package-repairs/learning-thor",
       "repair_api": "POST /api/ingest/package-repairs/learning-thor",
@@ -238,6 +256,7 @@
     "one artifact projection failure is isolated and does not stop later artifacts in the same job",
     "Markdown/plain-text artifacts may produce bounded secret-filtered document-text Learning candidates for owner review",
     "conversation-derived Learning Thor repair supplements retain MSC-LT-CONVERSATION-RECOVERY-1.0 provenance through Evidence, World, Learning source, and document/structure review candidates",
+    "the current Learning Thor migration completeness baseline is the Sweep-02 569-entry Library source-inventory lock; preserved older ingest packages remain historical migration sources rather than completeness proofs",
     "owner-approved Learning observations materialize idempotently into differentiated Memory; generic candidates do not fabricate World or Identity truth"
   ],
   "safety_boundary": [
@@ -272,6 +291,9 @@
     "conversation-derived supplements receive no direct evidence credit and are capped at Tier 3 derived provenance even when carried inside a trusted repaired package",
     "architecture-like text recovered from conversation supplements cannot create System Registry definition candidates or training-dataset candidates merely by textual resemblance",
     "downstream World, Learning, Memory, and presentation layers must preserve the conversation-recovery label and may not relabel a supplement as an original source artifact",
-    "Learning Thor package README is descriptive rather than authoritative; manifest + summary + artifact hashes remain the trust boundary"
+    "the Sweep-02 source-inventory identity hash locks the enumerated Library path/file-id/size/version snapshot and must not be represented as a substitute for content SHA-256 that was not exposed or recomputed",
+    "the current 569-file Learning Thor Library baseline preserves the Sweep-02 limits: raw Project-chat enumeration is incomplete and historical 2025 screenshot pixels are not verified as current Library members",
+    "duplicate representations receive no additional evidence credit; the Sweep-02 non-image corpus contains 196 artifacts / 194 unique byte hashes",
+    "Learning Thor package README is descriptive rather than authoritative; manifest + summary + artifact hashes remain the trust boundary for that package, but the package is not the current project-completeness boundary"
   ]
 }

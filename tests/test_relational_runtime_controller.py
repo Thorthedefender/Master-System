@@ -596,7 +596,12 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertEqual(ordered["last_completed_ordinal"], 16)
         self.assertTrue(ordered["all_stages_executed"])
         self.assertTrue(ordered["ordered_execution_complete"])
-        self.assertFalse(ordered["post_commit_sequence_executed"])
+        self.assertFalse(
+            ordered["post_commit_sequence_executed_by_orchestrator"]
+        )
+        self.assertTrue(
+            ordered["legacy_post_commit_loop_outside_orchestrator_scope"]
+        )
         self.assertFalse(ordered["transactional_prepare_started"])
 
         self.assertEqual(

@@ -5808,7 +5808,9 @@ def _learning_register_job(job: dict) -> int:
                     if conversation_derived_supplement
                     else None
                 ),
-                "original_standalone_artifact_claimed": False,
+                "original_standalone_artifact_claimed": (
+                    False if conversation_derived_supplement else None
+                ),
                 "canonical_person_ids": canonical_person_ids,
                 "unresolved_person_mentions": [
                     str(item.get("raw_text") or "")
@@ -5971,7 +5973,9 @@ def _learning_register_job(job: dict) -> int:
                         if conversation_derived_supplement
                         else None
                     ),
-                    "original_standalone_artifact_claimed": False,
+                    "original_standalone_artifact_claimed": (
+                        False if conversation_derived_supplement else None
+                    ),
                     "evidence_governor": evidence_governor,
                     "duplicate_zero_credit": duplicate_zero_credit,
                 },
@@ -6204,6 +6208,15 @@ def _learning_register_job(job: dict) -> int:
                         "system_signals": content_analysis.get("system_signals") or [],
                         "system_definition_candidate": bool(
                             content_analysis.get("system_definition_candidate")
+                        )
+                        and not conversation_derived_supplement,
+                        "system_definition_suppressed_by_recovery_provenance": (
+                            conversation_derived_supplement
+                            and bool(
+                                content_analysis.get(
+                                    "system_definition_candidate"
+                                )
+                            )
                         ),
                         "training_candidate_eligible": (
                             not conversation_derived_supplement
@@ -6213,7 +6226,9 @@ def _learning_register_job(job: dict) -> int:
                             if conversation_derived_supplement
                             else None
                         ),
-                        "original_standalone_artifact_claimed": False,
+                        "original_standalone_artifact_claimed": (
+                            False if conversation_derived_supplement else None
+                        ),
                         "owner_review_required": True,
                     },
                     confidence=0.99 if analysis_status == "parsed" else 0.90,
@@ -6259,7 +6274,11 @@ def _learning_register_job(job: dict) -> int:
                                 if conversation_derived_supplement
                                 else None
                             ),
-                            "original_standalone_artifact_claimed": False,
+                            "original_standalone_artifact_claimed": (
+                                False
+                                if conversation_derived_supplement
+                                else None
+                            ),
                             "owner_review_required": True,
                             "authoritative": False,
                         },

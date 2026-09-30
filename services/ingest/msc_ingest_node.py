@@ -946,6 +946,7 @@ def _record_staged_artifact(
             "canonical_interaction_decode_available", "project_scoped",
             "contextual_telemetry_kind", "telemetry_kind",
             "source_kind", "content_origin",
+            "conversation_recovery",
         )
         package_metadata = {key: hints.get(key) for key in package_keys if key in hints}
         if package_metadata:

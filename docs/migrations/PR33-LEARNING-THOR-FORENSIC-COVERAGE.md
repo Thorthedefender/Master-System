@@ -428,6 +428,22 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - execution validation: three implementation/test/contract files changed before this receipt; stale transaction-45 ownership/history assertions are absent; route contract JSON parsed successfully at v1.6.0; supersession persistence is located at `WRITE_CURRENT_HEADS`; PR remained mergeable; zero GitHub Actions runs were created across all five commits because each used `[skip ci]`. Executable checkout validation remains deferred in this connector-only environment.
 
 
+
+- [x] **Transaction 47 / LT-AUDIT-MIG-025 / CAP-025 — Artifact anti-staleness resolution**
+  - source contract: Regression Run 02 requires a boot-time ArtifactResolver anti-staleness pass over artifact versions + markers; the recovered fixture resolved Simulator V2.2 COMPLETE and LT-RS-CAL-0.8 while refusing stale RC7/RC8 runtime artifacts.
+  - native schema/store: `MSC-RELATIONAL-ARTIFACT-RESOLVER-1.0` over `relational_runtime_artifact_catalog`, with explicit artifact key, version, semantic schema, status marker, compatibility marker, precedence, artifact as-of, source reference, required-for-boot flag, and metadata.
+  - eligibility semantics: only `COMPATIBLE` artifacts with `COMPLETE`, `PROMOTED`, `CURRENT`, or `VALIDATED` status are runtime-eligible.
+  - precedence semantics: runtime selection uses explicit precedence first, then artifact as-of/version marker. Filesystem mtime is never selection authority, and registration/arrival time is not version authority.
+  - rejection semantics: compatible lower-precedence versions are surfaced as `STALE_VERSION`; incompatible candidates remain rejected even when their explicit precedence is newer/higher; superseded, stale, candidate, or otherwise unpromoted statuses remain rejected rather than silently promoted.
+  - fail-closed semantics: when a required artifact key has candidates but no eligible candidate, `RUN_ARTIFACT_RESOLVER_ANTI_STALENESS_CHECK` emits `BLOCKED` and boot fails with `MSC-RC-ARTIFACT-STALE-001` before `WRITE_CURRENT_HEADS`, boot receipt, or analytics. No stale fallback occurs.
+  - canonical-head integration: selected versioned artifacts may supply `weekly_goal`, `calibration`, and `simulator` canonical heads. Existing native calibration decisions remain the fallback only when no versioned calibration artifact is cataloged/selected.
+  - runtime/readback visibility: artifact resolution is persisted in runtime metadata and included in boot/writeback receipts plus canonical-head metadata; verification re-reads each selected catalog artifact and enforces compatible accepted status.
+  - authority boundary: transaction 47 performs version/marker selection only. It does not rewrite persisted formal-EOD, timeline, live-wall, or master-wall pointers and reports `stale_runtime_pointer_rewritten=false`; stale runtime-head self-heal remains transaction 48.
+  - representative fixtures: Regression-02-style RC7/RC8/V2.2 simulator competition; LT-RS-CAL-0.7 vs promoted LT-RS-CAL-0.8; higher-precedence incompatible rejection; stale/superseded rejection; stable same-artifact reboot with no supersession duplication; required stale-only artifact boot block with no runtime-head persistence.
+  - implementation/test/contract chain: `8019165`, `07c0179`, `92ee1f1`, `90f9aa8`, `a33c0d2`, `f02ccf8`.
+  - execution validation: three implementation/test/contract files changed before this receipt; route contract JSON parsed successfully at v1.7.0; anti-staleness stage precedes current-head persistence and analytics; resolver contains no runtime-head update path; stale pointer repair/self-heal remains out of scope; PR remained mergeable; zero GitHub Actions runs were created across all six commits because each used `[skip ci]`. Executable checkout validation remains deferred in this connector-only environment.
+
+
 ## B — Runtime, heads, persistence, EOD lifecycle
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

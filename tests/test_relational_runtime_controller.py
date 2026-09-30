@@ -252,6 +252,95 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             "SAME_DAY",
         )
 
+    def test_same_day_boot_loads_existing_daily_state_without_reset(self):
+        first = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        first_state = first["run"]["metadata"]["daily_state"]
+        self.assertTrue(first_state["created"])
+        self.assertFalse(first_state["loaded"])
+        self.assertEqual(first_state["status"], "OPEN")
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_daily_states
+                SET observations_json=?,unknowns_json=?,updated_at=?
+                WHERE daily_state_id=?
+                """,
+                (
+                    '["same-day observation"]',
+                    '["same-day unknown"]',
+                    "2026-09-15T12:00:00-05:00",
+                    first_state["daily_state_id"],
+                ),
+            )
+
+        second = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        second_state = second["run"]["metadata"]["daily_state"]
+        self.assertEqual(
+            second_state["daily_state_id"],
+            first_state["daily_state_id"],
+        )
+        self.assertFalse(second_state["created"])
+        self.assertTrue(second_state["loaded"])
+        self.assertEqual(
+            second_state["observations"],
+            ["same-day observation"],
+        )
+        self.assertEqual(
+            second_state["unknowns"],
+            ["same-day unknown"],
+        )
+        self.assertFalse(
+            second_state["prior_baseline_rebound_on_load"]
+        )
+
+        with self.store.connect() as con:
+            count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_daily_states
+                WHERE relation_id=? AND local_date='2026-09-15'
+                """,
+                (self.relation_id,),
+            ).fetchone()[0]
+        self.assertEqual(count, 1)
+
+    def test_closed_daily_state_is_loaded_without_reopening(self):
+        first = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        state_id = first["run"]["metadata"]["daily_state"][
+            "daily_state_id"
+        ]
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_daily_states
+                SET status='CLOSED',updated_at=?
+                WHERE daily_state_id=?
+                """,
+                ("2026-09-15T20:00:00-05:00", state_id),
+            )
+
+        second = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        state = second["run"]["metadata"]["daily_state"]
+        self.assertEqual(state["daily_state_id"], state_id)
+        self.assertEqual(state["status"], "CLOSED")
+        self.assertTrue(state["loaded"])
+        self.assertFalse(state["created"])
+        self.assertTrue(
+            second["contracts"]["daily_state_load_does_not_reopen_closed_day"]
+        )
+
     def test_next_local_day_rolls_forward_without_yesterday_backfill(self):
         first = self.runtime.cold_start(
             self.relation_id,
@@ -280,7 +369,7 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertFalse(rollover["prior_day_evidence_backfilled"])
         self.assertTrue(rollover["unresolved_branches_preserved"])
         self.assertFalse(rollover["branch_state_mutated"])
-        self.assertTrue(
+        self.assertFalse(
             rollover["daily_state_materialization_deferred"]
         )
         self.assertTrue(
@@ -316,14 +405,27 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             if item["stage"]
             == "CREATE_OR_LOAD_CURRENT_DAY_EVENT_REGISTER"
         )
-        self.assertEqual(daily_stage["status"], "PARTIAL")
+        self.assertEqual(daily_stage["status"], "PASS")
         self.assertEqual(register_stage["status"], "PARTIAL")
-        self.assertTrue(daily_stage["detail"]["materialization_deferred"])
-        self.assertTrue(register_stage["detail"]["materialization_deferred"])
         self.assertEqual(
-            daily_stage["detail"]["scope_owner"],
-            "transaction_43",
+            daily_stage["detail"]["schema"],
+            "MSC-RELATIONAL-DAILY-STATE-1.0",
         )
+        self.assertEqual(
+            daily_stage["detail"]["local_date"],
+            "2026-09-16",
+        )
+        self.assertEqual(daily_stage["detail"]["status"], "OPEN")
+        self.assertTrue(daily_stage["detail"]["created"])
+        self.assertFalse(daily_stage["detail"]["loaded"])
+        self.assertEqual(daily_stage["detail"]["morning_telemetry"], {})
+        self.assertEqual(daily_stage["detail"]["objectives"], [])
+        self.assertEqual(daily_stage["detail"]["observations"], [])
+        self.assertEqual(daily_stage["detail"]["unknowns"], [])
+        self.assertFalse(
+            daily_stage["detail"]["prior_day_observations_copied"]
+        )
+        self.assertTrue(register_stage["detail"]["materialization_deferred"])
         self.assertEqual(
             register_stage["detail"]["scope_owner"],
             "transaction_44",

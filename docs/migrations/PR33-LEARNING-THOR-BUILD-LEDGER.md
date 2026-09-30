@@ -1016,6 +1016,7 @@ This section does **not** invalidate prior completed transactions. It rebases th
 #### Sweep 02 source-integrity / destination-rebase transactions
 
 - [x] **317 — LT-FS02-REBASE-001 — refresh live Learning Thor source inventory + hash lock**
+  - sequencing note: completed early/out of sequence during Sweep-02 integration; retained as a valid source-lock receipt only. **It does not advance the active migration cursor, which remains transaction 41.**
   - **2026-09-30 result:** directly re-enumerated the current `/Learning Thor` Library recursively and locked **569 files = 373 images + 196 non-image artifacts** with zero duplicate paths. The live enumeration exactly matched Sweep 02's current source-surface counts.
   - source lock: added `MSC-LT-SOURCE-INVENTORY-LOCK-2.0` at `docs/migrations/source-audit/LT_FORENSIC_SWEEP_02_SOURCE_INVENTORY_LOCK.json` with all 569 current Library path/file-id/size/version records.
   - identity lock: canonical SHA-256 `9c01da28d91d1e1e4e469dcddbe86ee5fad7785425622737c1cd58dde428e1e9` over the sorted Library identity/path/size/version snapshot. A second live enumeration at close produced the identical digest with **0 missing, 0 extra, and 0 changed metadata records**.
@@ -1441,18 +1442,20 @@ This section does **not** invalidate prior completed transactions. It rebases th
 
 #### Sweep 02 execution order
 
-Because Sweep 02 changed the source baseline after transaction 40, execution order is dependency-based rather than purely numeric:
+Sweep 02 expands the migration surface but does **not** move the active migration cursor ahead of the original sequential work.
 
-1. **317–321** first, one transaction at a time, to refresh/rebase source and head authority.
-2. Then resume legacy/source transactions **41–296**, applying the Sweep-02 reconciliation overlay to the affected prior rows.
-3. Complete Sweep-02 capability transactions **322–400** before destination acceptance.
-4. Only then execute/close acceptance and cutover transactions **297–316**.
+1. Resume the original migration sequence at **transaction 41** and continue **41–296**, one transaction at a time, applying the Sweep-02 reconciliation overlay when an affected legacy capability is reached.
+2. Transaction **317 was completed early/out of sequence on 2026-09-30 due to a ledger-ordering mistake**. Its source-inventory lock remains a valid receipt, but it does not advance or redefine the active cursor.
+3. After transaction 296, complete the remaining Sweep-02 reconciliation/capability units **318–400**. Transaction 317 is already satisfied at that point unless later source drift requires a fresh lock.
+4. Only after the expanded source/capability work is complete may acceptance/cutover transactions **297–316** close.
+
+**Active cursor after this correction: transaction 41.**
 
 ## Definition of PR #33 complete
 
 PR #33 is complete only when:
 
-1. transactions 00–400 have an explicit completed or evidence-backed disposition, executed in the dependency order defined by the Sweep-02 integration section;
+1. transactions 00–400 have an explicit completed or evidence-backed disposition; active migration execution resumes from transaction 41, with the already-completed transaction 317 retained as an out-of-order source-lock receipt;
 2. all **340 Sweep-02 source-project capabilities** are mapped to an MSC-native owner and pass their unit parity test or have an explicit non-executable/superseded/experimental disposition;
 3. all 44 pre-existing Audit-1 omissions and all 35 post-Audit source-evolution capabilities have explicit migration receipts;
 4. all 23 prior rows marked partial/misclassified/outdated by Sweep 02 are reconciled against their current source definitions; closed historical receipts are not silently rewritten;
@@ -1470,11 +1473,12 @@ PR #33 is complete only when:
 When a new chat starts:
 
 1. read this ledger and `PR33-LEARNING-THOR-FORENSIC-COVERAGE.md`;
-2. follow the Sweep-02 dependency order: **317–321 -> 41–296 -> 322–400 -> 297–316**; within the active range, locate the first unchecked transaction;
+2. resume the active migration cursor at the next sequential legacy transaction after the last sequentially completed unit; **after transaction 40, that cursor is transaction 41**. Ignore transaction 317's checked state when determining this cursor because 317 was completed early during Sweep-02 integration.
 3. inspect only that transaction's forensic unit/gap/test and the directly relevant MSC files;
-4. reconcile existing foundation and the Sweep-02 overlay before building anything new;
+4. reconcile existing foundation and any Sweep-02 overlay attached to that capability before building anything new;
 5. complete **one transaction only**;
 6. validate without GitHub Actions while Actions minutes are unavailable;
 7. commit with `[skip ci]`, record the result in both ledgers where applicable, verify head once, and stop.
+8. after transaction 296, execute remaining Sweep-02 units 318–400 (317 is already satisfied unless source drift requires refresh), then complete acceptance/cutover transactions 297–316.
 
 Do not collapse multiple forensic units merely because they share an engine. Do not re-plan from exported ingest artifacts. The forensic capability ledger is the authoritative migration surface unless new source evidence proves it incomplete.

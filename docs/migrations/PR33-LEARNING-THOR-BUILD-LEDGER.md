@@ -381,8 +381,15 @@ Transactions **14–40**. Exact source evidence, MSC destination, foundation hin
   - implementation chain: `4cf3f83`, `a9ac7b7`, `0266249`, `7825687`, `ee87e11`, `b3583af`, `3cffabd` (all `[skip ci]`).
   - regression fixtures: `tests/ingest/test_contextual_telemetry_governance.py`, `tests/ingest/test_source_tier_assignment.py`, and `tests/test_learning_thor_interaction.py`.
   - verification: exact seven-file implementation/test/contract diff; PR mergeable; zero Actions runs across all seven commits. Executable checkout validation remains deferred in this connector-only environment rather than falsely claimed.
-- [ ] **39 — LT-AUDIT-MIG-072 — Tier-2 longitudinal report lane**
-  - foundation to reconcile, not auto-close: transaction(s) 08
+- [x] **39 — LT-AUDIT-MIG-072 — Tier-2 longitudinal report lane**
+  - foundation reconciled: transaction 08 preserved source/project provenance and transaction 18 established authoritative source-tier assignment; the relational store already contained a native Context/Manual `context_records` lane. The missing capability was a Learning Thor adapter that recognizes explicitly labeled user longitudinal reports, preserves their own Tier-2 provenance independently from the container artifact, and materializes reviewed reports into that native manual-prior store.
+  - **2026-09-30 result:** added `MSC-LT-LONGITUDINAL-REPORT-CANDIDATE-1.0` extraction and `MSC-LEARNING-THOR-CONTEXT-MATERIALIZATION-1.0`. Only explicit longitudinal/user-report/manual-context markers inside Daily Growth Tracker artifacts create a candidate; ordinary tracker prose is not guessed into the lane.
+  - source-tier disposition: the report itself is assigned authoritative `tier2` with basis `direct_report_or_context`. That report-level tier is independent from the surrounding tracker artifact's container tier and is never silently promoted to Tier 1.
+  - native destination: owner-approved reports materialize idempotently into relational `context_records` under `learning_thor_user_longitudinal_report` provenance with exact section text + SHA-256. The approval path returns after Context/Manual materialization so the same report is not duplicated into generic Learning memory.
+  - authority boundary: Tier-2 longitudinal reports are manual priors, not direct observation or hidden-state truth. They cannot independently raise R/S, prove romance/exclusivity/partner choice/consent/enactment, or mutate counterpart, wall, gate, calibration, evidence-event, or Action Sensor state. Stronger claims require separate corroborating direct evidence.
+  - implementation chain: `19176ad`, `6607229`, `48878ba`, `a31e0fb`, `98c9543`, `be39af7`, `dd71e28`, `5cf8a34`, `8560bd5` (all `[skip ci]`).
+  - regression fixtures: `tests/test_learning_thor_context.py`, `tests/ingest/test_ingest_content_analysis.py`, and `tests/test_learning_thor_adapters.py`.
+  - verification: exact eight-file implementation/test/contract diff; PR mergeable; zero Actions runs across all nine commits. Executable checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 - [ ] **40 — LT-AUDIT-MIG-261 — Conversation-derived supplement preservation**
   - foundation to reconcile, not auto-close: transaction(s) 08
 

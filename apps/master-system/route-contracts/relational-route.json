@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.21.0",
+  "schema_version": "1.22.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -782,9 +782,10 @@
       "receipt_coherence_owner": "ReceiptReconciler",
       "full_persistence_journal_in_scope": false,
       "full_persistence_journal_owner": "Journal",
-      "idempotent_retry_in_scope": false,
-      "idempotent_retry_owner": "transaction 64",
-      "full_persistence_journal_transaction": 63
+      "idempotent_retry_in_scope": true,
+      "idempotent_retry_owner": "Recovery",
+      "full_persistence_journal_transaction": 63,
+      "idempotent_retry_transaction": 64
     },
     "persistence_readback": {
       "schema": "MSC-RELATIONAL-PERSISTENCE-READBACK-1.0",
@@ -834,9 +835,10 @@
       "receipt_coherence_owner": "ReceiptReconciler",
       "full_persistence_journal_in_scope": false,
       "full_persistence_journal_owner": "Journal",
-      "idempotent_retry_in_scope": false,
-      "idempotent_retry_owner": "transaction 64",
-      "full_persistence_journal_transaction": 63
+      "idempotent_retry_in_scope": true,
+      "idempotent_retry_owner": "Recovery",
+      "full_persistence_journal_transaction": 63,
+      "idempotent_retry_transaction": 64
     },
     "health_reconciliation": {
       "schema": "MSC-RELATIONAL-HEALTH-RECONCILIATION-1.0",
@@ -887,10 +889,11 @@
       "receipt_coherence_owner": "ReceiptReconciler",
       "full_persistence_journal_in_scope": false,
       "full_persistence_journal_owner": "Journal",
-      "idempotent_retry_in_scope": false,
-      "idempotent_retry_owner": "transaction 64",
+      "idempotent_retry_in_scope": true,
+      "idempotent_retry_owner": "Recovery",
       "owned_by_later_transaction": false,
-      "full_persistence_journal_transaction": 63
+      "full_persistence_journal_transaction": 63,
+      "idempotent_retry_transaction": 64
     },
     "receipt_coherence": {
       "schema": "MSC-RELATIONAL-RECEIPT-COHERENCE-1.0",
@@ -932,9 +935,10 @@
       "final_receipt_embeds_coherence_receipt": true,
       "persistence_journal_in_scope": false,
       "persistence_journal_owner": "Journal",
-      "idempotent_retry_in_scope": false,
-      "idempotent_retry_owner": "transaction 64",
-      "persistence_journal_transaction": 63
+      "idempotent_retry_in_scope": true,
+      "idempotent_retry_owner": "Recovery",
+      "persistence_journal_transaction": 63,
+      "idempotent_retry_transaction": 64
     },
     "persistence_journal": {
       "schema": "MSC-RELATIONAL-PERSISTENCE-JOURNAL-1.0",
@@ -996,9 +1000,52 @@
       "partial_append_retained_for_forensics": true,
       "missing_or_failed_journal_error": "MSC-RC-PERSISTENCE-JOURNAL-001",
       "source_missing_receipt_or_journal_error": "GE2-WRITE-RECEIPT-001",
-      "retry_semantics_in_scope": false,
-      "retry_semantics_owner": "transaction 64",
+      "retry_semantics_in_scope": true,
+      "retry_semantics_owner": "Recovery",
       "crash_recovery_in_scope": false,
+      "crash_recovery_owner": "transaction 65",
+      "retry_semantics_transaction": 64
+    },
+    "persistence_retry": {
+      "schema": "MSC-RELATIONAL-PERSISTENCE-RETRY-1.0",
+      "owner": "Recovery",
+      "source_architecture": "RC7 runtime architecture",
+      "source_rule": "durable global COMMIT/ABORT decision is stored before participant notifications; retries are idempotent",
+      "trigger": "retry after a failed or repeated persistence attempt",
+      "work_type": "RUNTIME",
+      "reads": [
+        "caller-supplied idempotency key",
+        "relational_persistence_idempotency durable decision registry",
+        "durable persistence transaction",
+        "persistence journal records for the original run"
+      ],
+      "writes": [
+        "one durable relational_persistence_retries result for the idempotency key"
+      ],
+      "idempotency_key_registry": "relational_persistence_idempotency",
+      "retry_result_store": "relational_persistence_retries",
+      "key_scope": "original run + PREPARE identity + PREPARE SHA-256",
+      "durable_decisions": [
+        "COMMIT",
+        "ABORT"
+      ],
+      "replay_behavior": {
+        "COMMIT": "return existing COMMIT decision without applying components again",
+        "ABORT": "return existing ABORT decision without applying components"
+      },
+      "transaction_reapplied_on_retry": false,
+      "component_mutation_applied_on_retry": false,
+      "participant_notifications_replayed_on_retry": false,
+      "transaction_rows_added_on_retry": 0,
+      "journal_entries_added_on_retry": 0,
+      "duplicate_retry_returns_same_persisted_result": true,
+      "successful_original_run_registers_key_without_creating_retry_result": true,
+      "incomplete_post_commit_state_outcome": "IDEMPOTENT_COMMIT_REPLAY_RECOVERY_PENDING",
+      "already_complete_outcome": "IDEMPOTENT_COMMIT_REPLAY_COMPLETE",
+      "aborted_outcome": "IDEMPOTENT_ABORT_REPLAY",
+      "wrong_or_unbound_key_error": "MSC-RC-PERSISTENCE-RETRY-001",
+      "raw_evidence_mutated": false,
+      "crash_recovery_completed_by_retry": false,
       "crash_recovery_owner": "transaction 65"
     }
   },

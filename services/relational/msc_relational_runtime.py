@@ -5390,20 +5390,46 @@ class RelationalRuntimeController:
                         for key, value in feature_results.items()
                         if value["dashboard_section"] == section
                     ]
-                    status = (
-                        "PASS"
-                        if any(item["status"] == "PASS" for item in attached)
-                        else "PARTIAL"
-                    )
+                    attached_statuses = {
+                        str(item.get("status") or "")
+                        for item in attached
+                    }
+                    if "PASS" in attached_statuses:
+                        status = "PASS"
+                    elif "PARTIAL" in attached_statuses:
+                        status = "PARTIAL"
+                    elif "UNKNOWN" in attached_statuses:
+                        status = "UNKNOWN"
+                    elif (
+                        attached_statuses
+                        and attached_statuses == {"NOT_APPLICABLE"}
+                    ):
+                        status = "NOT_APPLICABLE"
+                    else:
+                        status = "NO_OP"
                     payload = {"features": attached}
                 elif section == "FINAL_RUN_RECEIPT":
-                    status, payload = "UNKNOWN", {"reason": "written after post-commit verification"}
+                    status, payload = "UNKNOWN", {
+                        "reason": "written after post-commit verification"
+                    }
                 else:
-                    status, payload = "PARTIAL", {"explicit": True}
+                    status, payload = "PARTIAL", {
+                        "reason": (
+                            "required dashboard section has no complete "
+                            "native value in the current runtime surface"
+                        )
+                    }
                 payload = (
                     dict(payload)
                     if isinstance(payload, dict)
                     else {"value": payload}
+                )
+                payload["missing_data_status"] = (
+                    self._dashboard_status_semantics(
+                        section=section,
+                        status=status,
+                        payload=payload,
+                    )
                 )
                 payload["source_horizon"] = source_horizon_stamp
                 c.execute(
@@ -5415,6 +5441,22 @@ class RelationalRuntimeController:
                     (run_id, section, status, _json(payload), utcnow()),
                 )
                 dashboard[section] = {"status": status, "payload": payload}
+
+        no_data_report = self._no_data_report(
+            feature_results=feature_results,
+            dashboard=dashboard,
+        )
+        run_metadata["no_data_status_emission"] = no_data_report
+        run_metadata["feature_dispatch"] = feature_dispatch
+        with self.store.connect() as c:
+            c.execute(
+                """
+                UPDATE relational_runtime_runs
+                SET metadata_json=?
+                WHERE run_id=?
+                """,
+                (_json(run_metadata), run_id),
+            )
 
         post_results: list[StageResult] = []
         for ordinal, stage in enumerate(POST_COMMIT_STAGES, start=1):
@@ -5455,6 +5497,7 @@ class RelationalRuntimeController:
             "execution_plan": execution_plan,
             "feature_registry": feature_registry,
             "feature_dispatch": feature_dispatch,
+            "no_data_status_emission": no_data_report,
             "day_rollover": day_rollover,
             "prior_formal_eod_resolution": heads[
                 "prior_formal_eod_resolution"
@@ -5481,6 +5524,13 @@ class RelationalRuntimeController:
             "payload": {
                 "receipt_id": final_receipt,
                 "source_horizon": source_horizon_stamp,
+                "missing_data_status": self._no_data_status(
+                    status="PASS",
+                    required_value="writeback_receipt_id",
+                    available=True,
+                    reason="final writeback receipt is durable",
+                    scope="dashboard",
+                ),
             },
         }
         with self.store.connect() as c:
@@ -5494,6 +5544,13 @@ class RelationalRuntimeController:
                     _json({
                         "receipt_id": final_receipt,
                         "source_horizon": source_horizon_stamp,
+                        "missing_data_status": self._no_data_status(
+                            status="PASS",
+                            required_value="writeback_receipt_id",
+                            available=True,
+                            reason="final writeback receipt is durable",
+                            scope="dashboard",
+                        ),
                     }),
                     utcnow(),
                     run_id,

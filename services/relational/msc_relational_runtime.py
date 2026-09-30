@@ -20,6 +20,7 @@ from services.relational.msc_relational_calibration_store import RelationalCalib
 
 SCHEMA = "MSC-RELATIONAL-RUNTIME-1.0"
 BOOT_SCHEMA = "MSC-RELATIONAL-BOOT-RECEIPT-1.0"
+BOOT_RUNTIME_STATE_SCHEMA = "MSC-RELATIONAL-BOOT-RUNTIME-STATE-1.0"
 BOOT_READBACK_SCHEMA = "MSC-RELATIONAL-BOOT-READBACK-1.0"
 COLD_START_SOURCE_CONTRACT = (
     "Learning Thor Growth Engine V2 Cold-Start Runtime Contract v1.1"
@@ -5294,6 +5295,10 @@ class RelationalRuntimeController:
             )
 
         pre_results: list[StageResult] = []
+        runtime_boot_state: dict[str, Any] | None = None
+        boot_readback: dict[str, Any] | None = None
+        boot_receipt: str | None = None
+        boot_receipt_verification: dict[str, Any] | None = None
         for ordinal, stage in enumerate(PRE_ANALYTIC_STAGES, start=1):
             if stage == "LOAD_BOOT_MANIFEST":
                 status = "PASS"
@@ -5435,6 +5440,244 @@ class RelationalRuntimeController:
                     )
                 status = "PASS"
                 detail = heads["canonical_heads"]
+            elif stage == "WRITE_RUNTIME_BOOT_STATE":
+                persisted = self._persist_runtime_boot_state(
+                    relation_id=relation_id,
+                    local_date=local_date,
+                    run_id=run_id,
+                    source_horizon=source_horizon,
+                    heads=heads,
+                )
+                runtime_boot_state = {
+                    "schema": BOOT_RUNTIME_STATE_SCHEMA,
+                    "owner": "BootGate",
+                    "status": "PASS",
+                    "relation_id": relation_id,
+                    "run_id": run_id,
+                    "local_date": local_date,
+                    "runtime_head": persisted,
+                    "current_heads_written": True,
+                    "runtime_state_written": True,
+                    "receipt_linked": False,
+                    "analytics_started": False,
+                }
+                run_metadata["runtime_boot_state"] = (
+                    runtime_boot_state
+                )
+                with self.store.connect() as c:
+                    c.execute(
+                        """
+                        UPDATE relational_runtime_runs
+                        SET metadata_json=?
+                        WHERE run_id=?
+                        """,
+                        (_json(run_metadata), run_id),
+                    )
+                status = "PASS"
+                detail = runtime_boot_state
+            elif stage == "READBACK_VERIFY_BOOT_STATE":
+                boot_readback = self._readback_boot_state(
+                    relation_id=relation_id,
+                    local_date=local_date,
+                    run_id=run_id,
+                    source_horizon=source_horizon,
+                    heads=heads,
+                    daily_state=daily_state,
+                    event_register=event_register,
+                )
+                run_metadata["boot_state_readback"] = boot_readback
+                with self.store.connect() as c:
+                    c.execute(
+                        """
+                        UPDATE relational_runtime_runs
+                        SET metadata_json=?
+                        WHERE run_id=?
+                        """,
+                        (_json(run_metadata), run_id),
+                    )
+                status = boot_readback["status"]
+                detail = boot_readback
+            elif stage == "WRITE_BOOT_RECEIPT":
+                if (
+                    boot_readback is None
+                    or boot_readback.get("status") != "PASS"
+                    or runtime_boot_state is None
+                ):
+                    status = "BLOCKED"
+                    detail = {
+                        "schema": BOOT_SCHEMA,
+                        "owner": "BootGate",
+                        "status": "BLOCKED",
+                        "source_contract": COLD_START_SOURCE_CONTRACT,
+                        "error_code": "MSC-RC-BOOT-RECEIPT-001",
+                        "reason": (
+                            "durable boot-state readback did not pass"
+                        ),
+                        "receipt_written": False,
+                        "analytics_started": False,
+                    }
+                else:
+                    boot_receipt = (
+                        "rel-boot-" + uuid.uuid4().hex
+                    )
+                    resolved_boot_state = {
+                        "runtime_boot_state": runtime_boot_state,
+                        "boot_state_readback": boot_readback,
+                        "canonical_heads": heads[
+                            "canonical_heads"
+                        ],
+                        "daily_state_id": daily_state[
+                            "daily_state_id"
+                        ],
+                        "event_register_id": event_register[
+                            "event_register_id"
+                        ],
+                        "source_horizon": source_horizon_stamp,
+                    }
+                    boot_payload = {
+                        "schema": BOOT_SCHEMA,
+                        "owner": "BootGate",
+                        "status": "PASS",
+                        "source_contract":
+                            COLD_START_SOURCE_CONTRACT,
+                        "receipt_id": boot_receipt,
+                        "local_date": local_date,
+                        "relation_id": relation_id,
+                        "run_id": run_id,
+                        "source_horizon_sequence": source_horizon,
+                        "source_horizon": source_horizon_stamp,
+                        "boot_manifest": boot_manifest,
+                        "execution_plan": execution_plan,
+                        "heads": heads,
+                        "day_rollover": day_rollover,
+                        "prior_formal_eod_resolution": heads[
+                            "prior_formal_eod_resolution"
+                        ],
+                        "daily_state": daily_state,
+                        "event_register": event_register,
+                        "artifact_resolution": artifact_resolution,
+                        "stale_runtime_head_self_heal":
+                            run_metadata[
+                                "stale_runtime_head_self_heal"
+                            ],
+                        "canonical_heads": heads[
+                            "canonical_heads"
+                        ],
+                        "runtime_boot_state": runtime_boot_state,
+                        "boot_state_readback": boot_readback,
+                        "resolved_boot_state_sha256": (
+                            hashlib.sha256(
+                                _json(
+                                    resolved_boot_state
+                                ).encode("utf-8")
+                            ).hexdigest()
+                        ),
+                        "source_hard_preflight_step_count": 8,
+                        "native_pre_analytic_stage_count": len(
+                            PRE_ANALYTIC_STAGES
+                        ),
+                        "pre_receipt_stage_count": len(
+                            pre_results
+                        ),
+                        "analytics_forbidden_before_receipt": True,
+                        "analytics_started_before_receipt": False,
+                        "feature_registry_loaded_before_receipt":
+                            False,
+                        "receipt_readback_required": True,
+                        "analytics_gate_enforced_by_receipt_writer":
+                            False,
+                        "ordered_analytic_execution_performed":
+                            False,
+                    }
+                    self._write_receipt(
+                        relation_id,
+                        run_id,
+                        "BOOT",
+                        "PASS",
+                        boot_payload,
+                        receipt_id=boot_receipt,
+                    )
+                    durable_receipt = self._read_receipt(
+                        receipt_id=boot_receipt,
+                        relation_id=relation_id,
+                        run_id=run_id,
+                    )
+                    receipt_readback_ok = bool(
+                        durable_receipt is not None
+                        and durable_receipt.get("receipt_kind")
+                        == "BOOT"
+                        and durable_receipt.get("status") == "PASS"
+                        and durable_receipt.get("payload")
+                        == boot_payload
+                    )
+                    if not receipt_readback_ok:
+                        status = "BLOCKED"
+                        detail = {
+                            "schema": BOOT_SCHEMA,
+                            "owner": "BootGate",
+                            "status": "BLOCKED",
+                            "source_contract":
+                                COLD_START_SOURCE_CONTRACT,
+                            "receipt_id": boot_receipt,
+                            "error_code":
+                                "MSC-RC-BOOT-RECEIPT-001",
+                            "reason": (
+                                "BOOT receipt durable readback failed"
+                            ),
+                            "receipt_written": True,
+                            "receipt_readback_verified": False,
+                            "analytics_started": False,
+                        }
+                    else:
+                        boot_receipt_verification = {
+                            "schema": BOOT_SCHEMA,
+                            "owner": "BootGate",
+                            "status": "PASS",
+                            "source_contract":
+                                COLD_START_SOURCE_CONTRACT,
+                            "receipt_id": boot_receipt,
+                            "receipt_written": True,
+                            "receipt_readback_verified": True,
+                            "resolved_boot_state_sha256":
+                                boot_payload[
+                                    "resolved_boot_state_sha256"
+                                ],
+                            "analytics_started": False,
+                            "analytics_gate_enforced": False,
+                        }
+                        run_metadata[
+                            "boot_receipt_verification"
+                        ] = boot_receipt_verification
+                        with self.store.connect() as c:
+                            c.execute(
+                                """
+                                UPDATE relational_runtime_heads
+                                SET latest_boot_receipt_id=?,
+                                    status='BOOT_VERIFIED',
+                                    updated_at=?
+                                WHERE relation_id=?
+                                """,
+                                (
+                                    boot_receipt,
+                                    utcnow(),
+                                    relation_id,
+                                ),
+                            )
+                            c.execute(
+                                """
+                                UPDATE relational_runtime_runs
+                                SET boot_receipt_id=?,
+                                    metadata_json=?
+                                WHERE run_id=?
+                                """,
+                                (
+                                    boot_receipt,
+                                    _json(run_metadata),
+                                    run_id,
+                                ),
+                            )
+                        status = "PASS"
+                        detail = boot_receipt_verification
             else:
                 status = "PASS"
                 detail = {}
@@ -5451,13 +5694,18 @@ class RelationalRuntimeController:
             if status == "BLOCKED" and stage in {
                 "RUN_ARTIFACT_RESOLVER_ANTI_STALENESS_CHECK",
                 "SELF_HEAL_STALE_RUNTIME_HEAD",
+                "READBACK_VERIFY_BOOT_STATE",
+                "WRITE_BOOT_RECEIPT",
             }:
-                error_code = (
-                    "MSC-RC-ARTIFACT-STALE-001"
-                    if stage
+                if (
+                    stage
                     == "RUN_ARTIFACT_RESOLVER_ANTI_STALENESS_CHECK"
-                    else "MSC-RC-STALE-RUNTIME-HEAD-001"
-                )
+                ):
+                    error_code = "MSC-RC-ARTIFACT-STALE-001"
+                elif stage == "SELF_HEAL_STALE_RUNTIME_HEAD":
+                    error_code = "MSC-RC-STALE-RUNTIME-HEAD-001"
+                else:
+                    error_code = "MSC-RC-BOOT-RECEIPT-001"
                 with self.store.connect() as c:
                     c.execute(
                         """
@@ -5475,83 +5723,13 @@ class RelationalRuntimeController:
                     error_code + ": pre-analytic boot reconciliation blocked"
                 )
 
-        with self.store.connect() as c:
-            c.execute(
-                """
-                INSERT INTO relational_runtime_heads(
-                    relation_id,local_date,prior_formal_eod_close_id,
-                    formal_eod_close_id,latest_event_sequence,latest_snapshot_id,
-                    latest_forecast_id,latest_boot_receipt_id,
-                    latest_writeback_receipt_id,latest_run_id,status,updated_at
-                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
-                ON CONFLICT(relation_id) DO UPDATE SET
-                    local_date=excluded.local_date,
-                    prior_formal_eod_close_id=excluded.prior_formal_eod_close_id,
-                    formal_eod_close_id=excluded.formal_eod_close_id,
-                    latest_event_sequence=excluded.latest_event_sequence,
-                    latest_snapshot_id=excluded.latest_snapshot_id,
-                    latest_forecast_id=excluded.latest_forecast_id,
-                    latest_run_id=excluded.latest_run_id,
-                    status=excluded.status,
-                    updated_at=excluded.updated_at
-                """,
-                (
-                    relation_id,
-                    local_date,
-                    (heads["prior_formal_eod"] or {}).get("close_id"),
-                    (heads["formal_eod"] or {}).get("close_id"),
-                    source_horizon,
-                    (heads["latest_snapshot"] or {}).get("snapshot_id"),
-                    (heads["latest_forecast"] or {}).get("forecast_id"),
-                    None,
-                    None,
-                    run_id,
-                    "BOOT_PREPARED",
-                    utcnow(),
-                ),
-            )
-
-        boot_payload = {
-            "schema": BOOT_SCHEMA,
-            "local_date": local_date,
-            "relation_id": relation_id,
-            "source_horizon_sequence": source_horizon,
-            "source_horizon": source_horizon_stamp,
-            "boot_manifest": boot_manifest,
-            "execution_plan": execution_plan,
-            "heads": heads,
-            "day_rollover": day_rollover,
-            "prior_formal_eod_resolution": heads[
-                "prior_formal_eod_resolution"
-            ],
-            "daily_state": daily_state,
-            "event_register": event_register,
-            "artifact_resolution": artifact_resolution,
-            "stale_runtime_head_self_heal": run_metadata[
-                "stale_runtime_head_self_heal"
-            ],
-            "canonical_heads": heads["canonical_heads"],
-            "analytics_forbidden_before_receipt": True,
-            "stage_count": len(pre_results),
-        }
-        boot_receipt = self._write_receipt(
-            relation_id, run_id, "BOOT", "PASS", boot_payload
-        )
-        with self.store.connect() as c:
-            c.execute(
-                """
-                UPDATE relational_runtime_heads
-                SET latest_boot_receipt_id=?,status='BOOT_VERIFIED',updated_at=?
-                WHERE relation_id=?
-                """,
-                (boot_receipt, utcnow(), relation_id),
-            )
-            c.execute(
-                """
-                UPDATE relational_runtime_runs
-                SET boot_receipt_id=? WHERE run_id=?
-                """,
-                (boot_receipt, run_id),
+        if (
+            boot_receipt is None
+            or boot_receipt_verification is None
+        ):
+            raise RuntimeError(
+                "MSC-RC-BOOT-RECEIPT-001: pre-analytic BOOT receipt "
+                "was not durably verified"
             )
 
         boot_extension_results: list[StageResult] = []

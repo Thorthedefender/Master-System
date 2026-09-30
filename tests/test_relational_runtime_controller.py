@@ -9235,7 +9235,11 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             pending_basis="EXPOSURE_PENDING",
             resolution_condition={"verified_seen_event": True},
         )
-        state = self.store.state(self.relation_id, limit=100)
+        state = {
+            "relations": [{"relation_id": self.relation_id}],
+            "events": [],
+            "summary": {},
+        }
         status, detail = self.runtime._feature_status(
             "CROSS_DAY_PENDING_BRANCH",
             state,

@@ -1449,6 +1449,11 @@ class RelationalRuntimeController:
                 != str(persisted_daily_state.get("daily_state_id") or "")
                 or persisted_daily_state.get("status")
                 not in {"OPEN", "CLOSED"}
+                or (
+                    rollover is not None
+                    and rollover.get("current_day_status")
+                    != persisted_daily_state.get("status")
+                )
             ):
                 errors.append("MSC-RC-DAILY-STATE-001")
         resolved_heads = self._latest_heads(

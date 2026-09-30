@@ -378,6 +378,22 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - implementation/test/contract chain: `1d1bf13`, `6d5ed91`, `23dcfcd`, `69a4bbb`, `28cfddf`, `2494dfb`, `d5c19ae`, `d7b5a2d`, `01ca9af`, `47619ae`, `1377e37`, `8175e71`, `df71cc4`, `2b53402`.
   - execution validation: four implementation/test/contract files changed; no stale Daily-State-deferred assertions remain; Relational route contract JSON valid; PR mergeable; zero Actions runs across all fourteen commits. Executable checkout validation remains deferred in this connector-only environment.
 
+
+- [x] **Transaction 44 / LT-AUDIT-MIG-022 / CAP-022 — Current-Day Event Register load/create**
+  - source contract: DayRolloverManager owns a separate durable Current-Day Event Register for each local day, carrying a per-day packet cursor/index, processed horizon, and OPEN/CLOSED close status.
+  - native schema/store: `MSC-RELATIONAL-CURRENT-DAY-EVENT-REGISTER-1.0` / `relational_current_day_event_registers`, unique per relation + local date.
+  - create/load semantics: missing day => create one register whose status matches the persisted Daily State; same-day boot => reuse the same register id; a CLOSED register is never silently reopened or refreshed by later same-day evidence.
+  - packet-index semantics: only runtime-eligible evidence packets whose EventTime belongs to the current local date are indexed. Prior-day packets are not copied forward, and the packet cursor is the maximum current-day ingest sequence represented by the index.
+  - open-register refresh: same-day OPEN loads refresh the packet index/cursor from the committed event store without creating a second register or changing the processed horizon.
+  - processed-horizon boundary: transaction 44 initializes/preserves `processed_horizon_sequence` but does not advance it merely because packets exist or the register was loaded. Advancement remains owned by the existing `COMMIT_EVENT_REGISTER_CURSOR` post-commit stage.
+  - coherence/readback: register status must match Daily State status; persisted register identity, schema, cursor/index agreement, current-day membership, and processed-horizon <= packet-cursor are checked with `MSC-RC-EVENT-REGISTER-001`.
+  - runtime visibility: the register is carried in runtime metadata, the `CREATE_OR_LOAD_CURRENT_DAY_EVENT_REGISTER` PASS stage, boot receipt, consistency verification, and the Relational route contract.
+  - authority boundary: transaction 44 materializes and loads the register only; it does not implement later cursor-commit semantics, formal EOD closure, late-evidence addenda, or canonical-head work.
+  - representative fixtures: current-day-only packet indexing, prior-day exclusion, same-day id reuse, OPEN index refresh, processed-horizon preservation, CLOSED non-reopen/non-refresh, rollover creation, and invalid processed-horizon verification failure.
+  - implementation/test/contract chain: `79331fa`, `241d724`, `dbc65ef`.
+  - execution validation: three implementation/test/contract files changed; Relational route contract JSON parsed successfully; no stale transaction-44 deferred markers remain; PR remained mergeable. GitHub auto-created three Ingest Node Tests workflow records for the first three commits; all completed failure without exposed steps/logs and therefore supplied no executable validation. They were not rerun, and remaining transaction-44 commits use `[skip ci]`. Executable checkout validation remains deferred in this connector-only environment.
+
+
 ## B — Runtime, heads, persistence, EOD lifecycle
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

@@ -9291,6 +9291,13 @@ class RelationalRuntimeController:
             ).fetchone()
             if run is None:
                 raise RuntimeError("MSC-RC-RUNTIME-HEAD-001: run head does not resolve")
+            next_day_checkpoint_row = c.execute(
+                """
+                SELECT * FROM relational_next_day_boot_checkpoints
+                WHERE relation_id=? AND local_date=?
+                """,
+                (relation_id, str(run["local_date"])),
+            ).fetchone()
             boot_receipt_row = (
                 c.execute(
                     """
@@ -9469,6 +9476,18 @@ class RelationalRuntimeController:
             run_metadata.get("boot_receipt_verification")
             if isinstance(
                 run_metadata.get("boot_receipt_verification"),
+                dict,
+            )
+            else None
+        )
+        next_day_checkpoint_meta = (
+            run_metadata.get(
+                "next_day_boot_checkpoint_consumption"
+            )
+            if isinstance(
+                run_metadata.get(
+                    "next_day_boot_checkpoint_consumption"
+                ),
                 dict,
             )
             else None
@@ -9751,6 +9770,123 @@ class RelationalRuntimeController:
                 is not False
             ):
                 errors.append("MSC-RC-BOOT-RECEIPT-001")
+
+        if boot_receipt_payload is not None:
+            receipt_checkpoint = boot_receipt_payload.get(
+                "next_day_boot_checkpoint_consumption"
+            )
+            if (
+                not isinstance(receipt_checkpoint, dict)
+                or next_day_checkpoint_meta != receipt_checkpoint
+                or boot_receipt_verification_meta is None
+                or boot_receipt_verification_meta.get(
+                    "next_day_boot_checkpoint"
+                )
+                != receipt_checkpoint
+            ):
+                errors.append(NEXT_DAY_BOOT_CHECKPOINT_ERROR)
+            elif next_day_checkpoint_row is None:
+                if (
+                    receipt_checkpoint.get("status") != "NO_OP"
+                    or receipt_checkpoint.get(
+                        "checkpoint_required"
+                    )
+                    is not False
+                ):
+                    errors.append(
+                        NEXT_DAY_BOOT_CHECKPOINT_ERROR
+                    )
+            else:
+                durable_checkpoint = (
+                    self._next_day_checkpoint_row(
+                        next_day_checkpoint_row
+                    )
+                )
+                expected_checkpoint_hash = hashlib.sha256(
+                    _json(
+                        self._next_day_checkpoint_hash_core(
+                            durable_checkpoint
+                        )
+                    ).encode("utf-8")
+                ).hexdigest()
+                checkpoint_checks = (
+                    receipt_checkpoint.get("checks") or {}
+                )
+                consumed_this_run = bool(
+                    receipt_checkpoint.get(
+                        "checkpoint_consumed_this_run"
+                    )
+                )
+                row_consumed_run = str(
+                    next_day_checkpoint_row[
+                        "consumed_run_id"
+                    ]
+                    or ""
+                )
+                row_consumed_receipt = str(
+                    next_day_checkpoint_row[
+                        "consumed_boot_receipt_id"
+                    ]
+                    or ""
+                )
+                if (
+                    str(next_day_checkpoint_row["status"])
+                    != "CONSUMED_PASS"
+                    or durable_checkpoint[
+                        "checkpoint_sha256"
+                    ]
+                    != expected_checkpoint_hash
+                    or receipt_checkpoint.get("status")
+                    != "PASS"
+                    or receipt_checkpoint.get(
+                        "checkpoint_id"
+                    )
+                    != durable_checkpoint["checkpoint_id"]
+                    or receipt_checkpoint.get(
+                        "checkpoint_sha256"
+                    )
+                    != durable_checkpoint[
+                        "checkpoint_sha256"
+                    ]
+                    or (
+                        checkpoint_checks
+                        and not all(
+                            bool(value)
+                            for value in checkpoint_checks.values()
+                        )
+                    )
+                    or receipt_checkpoint.get("failures") not in (
+                        None,
+                        [],
+                    )
+                    or receipt_checkpoint.get(
+                        "late_prior_day_noncontact_invented"
+                    )
+                    is not False
+                    or receipt_checkpoint.get(
+                        "frozen_prior_day_reopened"
+                    )
+                    is not False
+                    or (
+                        consumed_this_run
+                        and (
+                            row_consumed_run != target_run
+                            or row_consumed_receipt
+                            != str(run["boot_receipt_id"] or "")
+                        )
+                    )
+                    or (
+                        not consumed_this_run
+                        and receipt_checkpoint.get(
+                            "checkpoint_already_consumed"
+                        )
+                        is not True
+                    )
+                ):
+                    errors.append(
+                        NEXT_DAY_BOOT_CHECKPOINT_ERROR
+                    )
+
 
         gate_stage = next(
             (
@@ -12717,6 +12853,28 @@ class RelationalRuntimeController:
                 "stage_count": len(actual_stages),
                 "expected_stage_count": len(expected_stages),
                 "boot_receipt_match": str(heads["latest_boot_receipt_id"] or "") == str(run["boot_receipt_id"] or ""),
+                "next_day_boot_checkpoint_schema": (
+                    next_day_checkpoint_meta.get("schema")
+                    if next_day_checkpoint_meta
+                    else None
+                ),
+                "next_day_boot_checkpoint_status": (
+                    next_day_checkpoint_meta.get("status")
+                    if next_day_checkpoint_meta
+                    else None
+                ),
+                "next_day_boot_checkpoint_consumed_this_run": (
+                    next_day_checkpoint_meta.get(
+                        "checkpoint_consumed_this_run"
+                    )
+                    if next_day_checkpoint_meta
+                    else None
+                ),
+                "next_day_boot_checkpoint_durable_status": (
+                    str(next_day_checkpoint_row["status"])
+                    if next_day_checkpoint_row is not None
+                    else None
+                ),
                 "writeback_receipt_match": str(heads["latest_writeback_receipt_id"] or "") == str(run["writeback_receipt_id"] or ""),
             },
         }

@@ -856,7 +856,7 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             prepare["owner"],
             "RuntimePersistenceManager",
         )
-        self.assertEqual(prepare["status"], "COMMITTED_PENDING_READBACK")
+        self.assertEqual(prepare["status"], "READBACK_VERIFIED_PENDING_HEALTH")
         self.assertEqual(prepare["relation_id"], self.relation_id)
         self.assertEqual(prepare["run_id"], run["run"]["run_id"])
         self.assertEqual(prepare["local_date"], "2026-09-15")
@@ -872,7 +872,7 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertEqual(prepare["validation_status"], "PASS")
         self.assertEqual(prepare["commit_decision"], "COMMIT")
         self.assertTrue(prepare["commit_applied"])
-        self.assertFalse(prepare["readback_verified"])
+        self.assertTrue(prepare["readback_verified"])
         self.assertEqual(
             prepare["metadata"]["source_subengine_schema"],
             "LT-GE-SUBENGINE-CONFIG-1.2",
@@ -916,7 +916,7 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertFalse(
             prepare["metadata"]["legacy_post_commit_mutation_authority"]
         )
-        self.assertFalse(
+        self.assertTrue(
             prepare["metadata"]["post_commit_readback_performed"]
         )
         self.assertEqual(
@@ -1012,12 +1012,12 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertEqual(durable["prepare_id"], prepare["prepare_id"])
         self.assertEqual(
             durable["status"],
-            "COMMITTED_PENDING_READBACK",
+            "READBACK_VERIFIED_PENDING_HEALTH",
         )
         self.assertEqual(durable["validation_status"], "PASS")
         self.assertEqual(durable["commit_decision"], "COMMIT")
         self.assertEqual(durable["commit_applied"], 1)
-        self.assertEqual(durable["readback_verified"], 0)
+        self.assertEqual(durable["readback_verified"], 1)
         self.assertEqual(
             durable_validation["validation_id"],
             validation["validation_id"],
@@ -1047,7 +1047,7 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             run["verification"]["checks"][
                 "persistence_prepare_status"
             ],
-            "COMMITTED_PENDING_READBACK",
+            "READBACK_VERIFIED_PENDING_HEALTH",
         )
         self.assertEqual(
             run["verification"]["checks"][
@@ -1107,7 +1107,7 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertTrue(
             run["contracts"]["transactional_prepare_does_not_apply_commit"]
         )
-        self.assertTrue(
+        self.assertFalse(
             run["contracts"][
                 "transactional_prepare_readback_not_yet_performed"
             ]
@@ -1294,7 +1294,7 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertEqual(transaction["decision"], "COMMIT")
         self.assertEqual(transaction["status"], "COMMITTED")
         self.assertTrue(transaction["commit_applied"])
-        self.assertFalse(transaction["readback_verified"])
+        self.assertTrue(transaction["readback_verified"])
         self.assertEqual(
             transaction["applied_components"],
             expected_inputs,
@@ -1310,7 +1310,7 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertFalse(
             transaction["metadata"]["raw_evidence_mutated"]
         )
-        self.assertFalse(
+        self.assertTrue(
             transaction["metadata"]["post_commit_readback_performed"]
         )
 
@@ -1405,11 +1405,263 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             ],
             8,
         )
-        self.assertFalse(
+        self.assertTrue(
             run["verification"]["checks"][
                 "persistence_transaction_readback_verified"
             ]
         )
+        transaction_stage = next(
+            item
+            for item in run["stages"]
+            if item["phase"] == "persistence"
+            and item["stage"] == "COMMIT_OR_ABORT"
+        )
+        self.assertFalse(
+            transaction_stage["detail"]["readback_verified"]
+        )
+
+    def test_post_commit_readback_rereads_and_verifies_committed_state(self):
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        metadata = run["run"]["metadata"]
+        readback = metadata["persistence_readback"]
+        prepare = metadata["persistence_prepare"]
+        transaction = metadata["persistence_transaction"]
+
+        self.assertEqual(
+            readback["schema"],
+            "MSC-RELATIONAL-PERSISTENCE-READBACK-1.0",
+        )
+        self.assertEqual(
+            readback["owner"],
+            "RuntimePersistenceManager",
+        )
+        self.assertEqual(readback["status"], "PASS")
+        self.assertTrue(readback["readback_verified"])
+        self.assertEqual(readback["failures"], [])
+        self.assertEqual(readback["source_errors"], [])
+        self.assertTrue(all(readback["checks"].values()))
+        self.assertEqual(
+            readback["transaction_id"],
+            transaction["transaction_id"],
+        )
+        self.assertEqual(
+            readback["prepare_id"],
+            prepare["prepare_id"],
+        )
+        self.assertEqual(
+            readback["component_hashes"],
+            transaction["component_hashes"],
+        )
+        self.assertEqual(len(readback["readback_sha256"]), 64)
+        self.assertTrue(
+            readback["metadata"][
+                "all_committed_runtime_state_reread"
+            ]
+        )
+        self.assertFalse(
+            readback["metadata"]["health_reconciliation_performed"]
+        )
+        self.assertFalse(
+            readback["metadata"]["receipt_coherence_reconciled"]
+        )
+
+        readback_stage = next(
+            item
+            for item in run["stages"]
+            if item["phase"] == "post_commit"
+            and item["stage"] == "READBACK_VERIFY_ALL"
+        )
+        self.assertEqual(readback_stage["ordinal"], 9)
+        self.assertEqual(readback_stage["status"], "PASS")
+        self.assertEqual(readback_stage["detail"], readback)
+
+        with self.store.connect() as con:
+            durable = con.execute(
+                """
+                SELECT * FROM relational_persistence_readbacks
+                WHERE readback_id=? AND run_id=?
+                """,
+                (
+                    readback["readback_id"],
+                    run["run"]["run_id"],
+                ),
+            ).fetchone()
+            durable_prepare = con.execute(
+                """
+                SELECT status,readback_verified
+                FROM relational_persistence_prepares
+                WHERE run_id=?
+                """,
+                (run["run"]["run_id"],),
+            ).fetchone()
+
+        self.assertIsNotNone(durable)
+        self.assertEqual(durable["status"], "PASS")
+        self.assertEqual(
+            durable["readback_sha256"],
+            readback["readback_sha256"],
+        )
+        self.assertEqual(
+            durable_prepare["status"],
+            "READBACK_VERIFIED_PENDING_HEALTH",
+        )
+        self.assertEqual(durable_prepare["readback_verified"], 1)
+        self.assertEqual(
+            run["verification"]["checks"][
+                "persistence_readback_schema"
+            ],
+            "MSC-RELATIONAL-PERSISTENCE-READBACK-1.0",
+        )
+        self.assertEqual(
+            run["verification"]["checks"][
+                "persistence_readback_status"
+            ],
+            "PASS",
+        )
+        self.assertEqual(
+            run["verification"]["checks"][
+                "persistence_readback_failure_count"
+            ],
+            0,
+        )
+        self.assertEqual(
+            run["verification"]["checks"][
+                "persistence_readback_source_error_count"
+            ],
+            0,
+        )
+        self.assertFalse(
+            run["contracts"][
+                "persistence_transaction_post_commit_readback_owned_by_transaction_60"
+            ]
+        )
+        self.assertEqual(
+            run["contracts"]["persistence_readback_schema"],
+            "MSC-RELATIONAL-PERSISTENCE-READBACK-1.0",
+        )
+        self.assertTrue(
+            run["contracts"][
+                "persistence_readback_all_committed_state_reread"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"]["persistence_readback_fail_closed"]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "persistence_readback_health_reconciliation_owned_by_transaction_61"
+            ]
+        )
+
+    def test_post_commit_readback_blocks_tampered_committed_state(self):
+        runtime = RelationalRuntimeController(self.store)
+        original = runtime._verify_persistence_readback
+
+        def corrupt_then_verify(**kwargs):
+            with self.store.connect() as con:
+                con.execute(
+                    """
+                    UPDATE relational_committed_component_state
+                    SET component_sha256=?
+                    WHERE relation_id=?
+                      AND component_key='staged_runtime_state'
+                    """,
+                    ("0" * 64, self.relation_id),
+                )
+            return original(**kwargs)
+
+        runtime._verify_persistence_readback = corrupt_then_verify
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "MSC-RC-PERSISTENCE-READBACK-001",
+        ):
+            runtime.cold_start(
+                self.relation_id,
+                local_date="2026-09-15",
+            )
+
+        with self.store.connect() as con:
+            failed = con.execute(
+                """
+                SELECT * FROM relational_runtime_runs
+                WHERE relation_id=?
+                ORDER BY started_at DESC LIMIT 1
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            readback = con.execute(
+                """
+                SELECT * FROM relational_persistence_readbacks
+                WHERE run_id=?
+                """,
+                (failed["run_id"],),
+            ).fetchone()
+            prepare = con.execute(
+                """
+                SELECT * FROM relational_persistence_prepares
+                WHERE run_id=?
+                """,
+                (failed["run_id"],),
+            ).fetchone()
+            head = con.execute(
+                """
+                SELECT status FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            health_stage_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_stage_results
+                WHERE run_id=? AND phase='post_commit'
+                  AND stage='RECONCILE_HEALTH'
+                """,
+                (failed["run_id"],),
+            ).fetchone()[0]
+            writeback_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_runtime_receipts
+                WHERE run_id=? AND receipt_kind='WRITEBACK'
+                """,
+                (failed["run_id"],),
+            ).fetchone()[0]
+            readback_stage = con.execute(
+                """
+                SELECT status,detail_json
+                FROM relational_stage_results
+                WHERE run_id=? AND phase='post_commit'
+                  AND stage='READBACK_VERIFY_ALL'
+                """,
+                (failed["run_id"],),
+            ).fetchone()
+
+        self.assertEqual(failed["status"], "FAIL")
+        self.assertEqual(
+            failed["error_code"],
+            "MSC-RC-PERSISTENCE-READBACK-001",
+        )
+        self.assertEqual(head["status"], "PERSISTENCE_READBACK_BLOCKED")
+        self.assertEqual(readback["status"], "BLOCKED")
+        failures = __import__("json").loads(
+            readback["failures_json"]
+        )
+        self.assertIn(
+            "component_hashes_match_commit",
+            failures,
+        )
+        self.assertEqual(prepare["status"], "READBACK_BLOCKED")
+        self.assertEqual(prepare["readback_verified"], 0)
+        self.assertEqual(readback_stage["status"], "BLOCKED")
+        detail = __import__("json").loads(
+            readback_stage["detail_json"]
+        )
+        self.assertFalse(detail["readback_verified"])
+        self.assertEqual(health_stage_count, 0)
+        self.assertEqual(writeback_count, 0)
 
     def test_atomic_persistence_abort_rolls_back_component_state(self):
         runtime = RelationalRuntimeController(self.store)

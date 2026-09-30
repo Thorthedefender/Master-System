@@ -8856,6 +8856,39 @@ class H(cognitive.H):
                 )
                 return self.json(201, item)
 
+            if route == "/api/relational/temporal/sleep-windows":
+                item = RELATIONAL_RUNTIME.record_sleep_window(
+                    relation_id=body.get("relation_id"),
+                    start_boundary_id=body.get("start_boundary_id"),
+                    subject_person_id=body.get("subject_person_id"),
+                    end_event_id=body.get("end_event_id"),
+                    sleep_end_kind=body.get("sleep_end_kind"),
+                    channel=body.get("channel"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {"ok": True, "sleep_window": item},
+                )
+
+            if route == "/api/relational/temporal/sleep-window-assessments":
+                item = (
+                    RELATIONAL_RUNTIME.assess_sleep_window_for_pending_branch(
+                        relation_id=body.get("relation_id"),
+                        subject_person_id=body.get("subject_person_id"),
+                        pending_event_id=body.get("pending_event_id"),
+                        observation_end=body.get("observation_end"),
+                        knowledge_cutoff=body.get("knowledge_cutoff"),
+                        channel=body.get("channel"),
+                        actor=actor,
+                    )
+                )
+                return self.json(
+                    201,
+                    {"ok": True, "assessment": item},
+                )
+
             if route == "/api/relational/temporal/availability-boundaries":
                 item = RELATIONAL_RUNTIME.record_availability_boundary(
                     relation_id=body.get("relation_id"),
@@ -10654,6 +10687,97 @@ class H(cognitive.H):
                 return self.json(200, RELATIONAL_STORE.state(relation_id, limit=limit))
             except KeyError:
                 return self.json(404, {"ok": False, "error": "relational_entity_not_found"})
+        if parsed.path == "/api/relational/temporal/sleep-windows":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            subject_person_id = str(
+                (query.get("subject_person_id") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["500"])[0])
+                windows = RELATIONAL_RUNTIME.list_sleep_windows(
+                    relation_id,
+                    subject_person_id=subject_person_id,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-RELATIONAL-SLEEP-WINDOW-1.0",
+                        "relation_id": relation_id,
+                        "sleep_windows": windows,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_relational_sleep_window_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/temporal/sleep-window-assessments":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            subject_person_id = str(
+                (query.get("subject_person_id") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["500"])[0])
+                assessments = (
+                    RELATIONAL_RUNTIME.list_sleep_window_assessments(
+                        relation_id,
+                        subject_person_id=subject_person_id,
+                        limit=limit,
+                    )
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-RELATIONAL-SLEEP-WINDOW-1.0",
+                        "relation_id": relation_id,
+                        "assessments": assessments,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error":
+                            "invalid_relational_sleep_window_assessment_query",
+                        "detail": str(exc),
+                    },
+                )
+
         if parsed.path == "/api/relational/temporal/availability-boundaries":
             query = urllib.parse.parse_qs(parsed.query)
             relation_id = str(

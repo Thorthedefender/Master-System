@@ -444,6 +444,24 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - execution validation: three implementation/test/contract files changed before this receipt; route contract JSON parsed successfully at v1.7.0; anti-staleness stage precedes current-head persistence and analytics; resolver contains no runtime-head update path; stale pointer repair/self-heal remains out of scope; PR remained mergeable; zero GitHub Actions runs were created across all six commits because each used `[skip ci]`. Executable checkout validation remains deferred in this connector-only environment.
 
 
+
+- [x] **Transaction 48 / LT-AUDIT-MIG-026 / CAP-026 — Stale runtime-head self-heal**
+  - source contract: RT-026 and the Sept.25/26-vs-Sept.24 forensic finding require a later validated frozen formal EOD artifact to outrank a stale runtime pointer; a stale pointer must never be interpreted as proof that later formal days are absent.
+  - native schema/store: `MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0` plus append-only `relational_runtime_head_repairs` records stale id/date, authoritative id/date/source, triggering run, repair reason, source error, and timestamp.
+  - source/native error mapping: recovered forensic finding `AUDIT-STALE-RUNTIME-HEAD-002`; native blocked/readback error `MSC-RC-STALE-RUNTIME-HEAD-001`.
+  - trigger semantics: during pre-analytic boot, CurrentHeadResolver compares persisted `formal_eod_close_id` with the already-resolved canonical formal head. Only a validated frozen native close or validated migrated legacy formal close is eligible to repair the pointer.
+  - precedence semantics: authoritative validated frozen formal artifact > older/stale runtime formal pointer. A stale or unresolved pointer does not suppress Sept.25/26-style later formal artifacts and does not cause absence inference.
+  - repair semantics: a stale formal pointer is repaired to the canonical formal id and an append-only repair record is persisted before analytics. Same-pointer boots return `CURRENT`; first runtime initialization returns `NO_OP_INITIALIZE`; no-formal cases return `NO_OP_NO_AUTHORITATIVE_FORMAL`.
+  - downgrade safety: if the persisted formal pointer resolves to a later date than the candidate canonical formal head, the self-heal emits `BLOCKED`, the runtime run is durably marked `FAIL`, and the newer pointer is not downgraded or mutated.
+  - strict authority boundary: self-heal mutates only `formal_eod_close_id`. It explicitly does not rewrite local date, timeline/event sequence, live-wall/snapshot, master-wall, forecast, raw evidence, or artifact-version selection state.
+  - supersession coherence: after self-heal, `WRITE_CURRENT_HEADS` records the formal-head old→new lineage through transaction-46 supersession tracking; the repair receipt and supersession lineage remain distinct but coherent.
+  - historical readback: direct current-pointer equality is enforced only for the latest runtime run. Older pre-heal runs remain historically resolvable through preserved supersession lineage rather than being retroactively failed solely because the live pointer advanced.
+  - boot/readback visibility: self-heal result is persisted in runtime metadata and exposed through boot/writeback receipts plus canonical-head metadata; verification re-reads a `HEALED` repair from `relational_runtime_head_repairs` and verifies the trigger run, authoritative id/date, and source error.
+  - representative fixtures: exact Sept.24 runtime/formal pointer followed by frozen Sept.25 and Sept.26 closes, then Sept.27 boot healing to Sept.26; one repair receipt only; same-day repeat returns `CURRENT`; formal-head supersession lineage records Sept.24→Sept.26; pre-heal historical lineage remains readable; newer persisted formal pointer cannot be downgraded by an older boot candidate.
+  - implementation/test/contract chain: `4cfe4eb`, `0266ba6`, `3d522b7`, `c690a0e`, `640a596`, `804cc48`, `ccbc597`.
+  - execution validation: three implementation/test/contract files changed before this receipt; route contract JSON parsed successfully at v1.8.0; repair method updates only `formal_eod_close_id`; no local-date/timeline/snapshot/forecast mutation path exists in self-heal; stale-head ownership marker is no longer deferred; PR remained mergeable; zero GitHub Actions runs were created across all seven commits because each used `[skip ci]`. Executable checkout validation remains deferred in this connector-only environment.
+
+
 ## B — Runtime, heads, persistence, EOD lifecycle
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

@@ -23,6 +23,7 @@ SOURCE_HORIZON_SCHEMA = "MSC-SOURCE-HORIZON-1.0"
 DAY_ROLLOVER_SCHEMA = "MSC-RELATIONAL-DAY-ROLLOVER-1.0"
 PRIOR_FORMAL_EOD_SCHEMA = "MSC-RELATIONAL-PRIOR-FORMAL-EOD-1.0"
 DAILY_STATE_SCHEMA = "MSC-RELATIONAL-DAILY-STATE-1.0"
+EVENT_REGISTER_SCHEMA = "MSC-RELATIONAL-CURRENT-DAY-EVENT-REGISTER-1.0"
 
 ALLOWED_STAGE_STATUSES = {
     "PASS",
@@ -246,6 +247,24 @@ class RelationalRuntimeController:
                         relation_id,local_date DESC,status
                     );
 
+                CREATE TABLE IF NOT EXISTS relational_current_day_event_registers (
+                    event_register_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    local_date TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    packet_cursor_sequence INTEGER NOT NULL,
+                    processed_horizon_sequence INTEGER NOT NULL,
+                    packet_index_json TEXT NOT NULL,
+                    created_by_run_id TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    UNIQUE(relation_id,local_date)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_current_day_event_register
+                    ON relational_current_day_event_registers(
+                        relation_id,local_date DESC,status
+                    );
+
                 CREATE TABLE IF NOT EXISTS relational_runtime_runs (
                     run_id TEXT PRIMARY KEY,
                     relation_id TEXT NOT NULL,
@@ -445,7 +464,7 @@ class RelationalRuntimeController:
             "unresolved_branches_preserved": True,
             "branch_state_mutated": False,
             "daily_state_materialization_deferred": False,
-            "event_register_materialization_deferred": True,
+            "event_register_materialization_deferred": False,
             "analytics_may_start_before_boot_receipt": False,
             "source_error_code_if_pinned": "GE2-ROLLOVER-001",
             "native_error_code_if_invalid": "MSC-RC-DAY-ROLLOVER-001",
@@ -563,6 +582,188 @@ class RelationalRuntimeController:
                 "fresh_observation_window": True,
                 "prior_baseline_rebound_on_load": False,
                 "prior_day_observations_copied": False,
+            }
+        )
+        return item
+
+    @staticmethod
+    def _event_register_item(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        item["packet_index"] = _decode(item.pop("packet_index_json"), [])
+        item["schema"] = EVENT_REGISTER_SCHEMA
+        return item
+
+    def _current_day_packet_index(
+        self,
+        relation_id: str,
+        local_date: str,
+        *,
+        through_sequence: int,
+    ) -> list[dict[str, Any]]:
+        sequence = max(0, int(through_sequence or 0))
+        with self.store.connect() as c:
+            rows = c.execute(
+                """
+                SELECT event_id,ingest_sequence,event_time,
+                       available_to_engine_at
+                FROM evidence_events
+                WHERE relation_id=? AND runtime_eligible=1
+                  AND ingest_sequence<=?
+                  AND substr(event_time,1,10)=?
+                ORDER BY ingest_sequence
+                """,
+                (relation_id, sequence, local_date),
+            ).fetchall()
+        return [
+            {
+                "event_id": str(row["event_id"]),
+                "ingest_sequence": int(row["ingest_sequence"]),
+                "event_time": str(row["event_time"]),
+                "available_to_engine_at": str(
+                    row["available_to_engine_at"]
+                ),
+            }
+            for row in rows
+        ]
+
+    def _load_or_create_event_register(
+        self,
+        relation_id: str,
+        local_date: str,
+        *,
+        run_id: str,
+        source_horizon_sequence: int,
+        day_status: str,
+    ) -> dict[str, Any]:
+        if day_status not in {"OPEN", "CLOSED"}:
+            raise RuntimeError(
+                "MSC-RC-EVENT-REGISTER-001: invalid current-day status"
+            )
+        packet_index = self._current_day_packet_index(
+            relation_id,
+            local_date,
+            through_sequence=source_horizon_sequence,
+        )
+        packet_cursor_sequence = max(
+            [int(item["ingest_sequence"]) for item in packet_index],
+            default=0,
+        )
+
+        with self.store.connect() as c:
+            existing = c.execute(
+                """
+                SELECT * FROM relational_current_day_event_registers
+                WHERE relation_id=? AND local_date=?
+                """,
+                (relation_id, local_date),
+            ).fetchone()
+            if existing is not None:
+                item = self._event_register_item(existing)
+                if item["status"] not in {"OPEN", "CLOSED"}:
+                    raise RuntimeError(
+                        "MSC-RC-EVENT-REGISTER-001: "
+                        "invalid persisted status"
+                    )
+                if item["status"] != day_status:
+                    raise RuntimeError(
+                        "MSC-RC-EVENT-REGISTER-001: "
+                        "daily-state/register status disagreement"
+                    )
+                refreshed = False
+                if item["status"] == "OPEN":
+                    persisted_cursor = int(
+                        item.get("packet_cursor_sequence") or 0
+                    )
+                    if packet_cursor_sequence < persisted_cursor:
+                        raise RuntimeError(
+                            "MSC-RC-EVENT-REGISTER-001: "
+                            "packet cursor regressed"
+                        )
+                    if (
+                        packet_cursor_sequence != persisted_cursor
+                        or item.get("packet_index") != packet_index
+                    ):
+                        c.execute(
+                            """
+                            UPDATE relational_current_day_event_registers
+                            SET packet_cursor_sequence=?,
+                                packet_index_json=?,updated_at=?
+                            WHERE event_register_id=?
+                            """,
+                            (
+                                packet_cursor_sequence,
+                                _json(packet_index),
+                                utcnow(),
+                                item["event_register_id"],
+                            ),
+                        )
+                        refreshed = True
+                        existing = c.execute(
+                            """
+                            SELECT *
+                            FROM relational_current_day_event_registers
+                            WHERE event_register_id=?
+                            """,
+                            (item["event_register_id"],),
+                        ).fetchone()
+                        item = self._event_register_item(existing)
+                if int(item["processed_horizon_sequence"] or 0) > int(
+                    item["packet_cursor_sequence"] or 0
+                ):
+                    raise RuntimeError(
+                        "MSC-RC-EVENT-REGISTER-001: "
+                        "processed horizon exceeds packet cursor"
+                    )
+                item.update(
+                    {
+                        "created": False,
+                        "loaded": True,
+                        "refreshed_from_event_store": refreshed,
+                        "prior_day_packets_copied": False,
+                        "processed_horizon_advanced_on_load": False,
+                    }
+                )
+                return item
+
+            event_register_id = "rel-event-register-" + uuid.uuid4().hex
+            created_at = utcnow()
+            c.execute(
+                """
+                INSERT INTO relational_current_day_event_registers(
+                    event_register_id,relation_id,local_date,status,
+                    packet_cursor_sequence,processed_horizon_sequence,
+                    packet_index_json,created_by_run_id,created_at,updated_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    event_register_id,
+                    relation_id,
+                    local_date,
+                    day_status,
+                    packet_cursor_sequence,
+                    0,
+                    _json(packet_index),
+                    run_id,
+                    created_at,
+                    created_at,
+                ),
+            )
+            row = c.execute(
+                """
+                SELECT * FROM relational_current_day_event_registers
+                WHERE event_register_id=?
+                """,
+                (event_register_id,),
+            ).fetchone()
+
+        item = self._event_register_item(row)
+        item.update(
+            {
+                "created": True,
+                "loaded": False,
+                "refreshed_from_event_store": False,
+                "prior_day_packets_copied": False,
+                "processed_horizon_advanced_on_load": False,
             }
         )
         return item
@@ -1429,6 +1630,11 @@ class RelationalRuntimeController:
             if isinstance(run_metadata.get("daily_state"), dict)
             else None
         )
+        event_register_meta = (
+            run_metadata.get("event_register")
+            if isinstance(run_metadata.get("event_register"), dict)
+            else None
+        )
         with self.store.connect() as c:
             daily_state_row = c.execute(
                 """
@@ -1456,6 +1662,74 @@ class RelationalRuntimeController:
                 )
             ):
                 errors.append("MSC-RC-DAILY-STATE-001")
+        with self.store.connect() as c:
+            event_register_row = c.execute(
+                """
+                SELECT *
+                FROM relational_current_day_event_registers
+                WHERE relation_id=? AND local_date=?
+                """,
+                (relation_id, str(run["local_date"] or "")),
+            ).fetchone()
+        if event_register_row is None:
+            errors.append("MSC-RC-EVENT-REGISTER-001")
+            persisted_event_register = None
+        else:
+            persisted_event_register = self._event_register_item(
+                event_register_row
+            )
+            packet_index = persisted_event_register.get("packet_index") or []
+            index_cursor = max(
+                [
+                    int(item.get("ingest_sequence") or 0)
+                    for item in packet_index
+                    if isinstance(item, dict)
+                ],
+                default=0,
+            )
+            invalid_day_packet = any(
+                not isinstance(item, dict)
+                or str(item.get("event_time") or "")[:10]
+                != str(run["local_date"] or "")
+                for item in packet_index
+            )
+            if (
+                event_register_meta is None
+                or event_register_meta.get("schema")
+                != EVENT_REGISTER_SCHEMA
+                or str(event_register_meta.get("event_register_id") or "")
+                != str(
+                    persisted_event_register.get("event_register_id") or ""
+                )
+                or persisted_event_register.get("status")
+                not in {"OPEN", "CLOSED"}
+                or (
+                    persisted_daily_state is not None
+                    and persisted_event_register.get("status")
+                    != persisted_daily_state.get("status")
+                )
+                or int(
+                    persisted_event_register.get(
+                        "processed_horizon_sequence"
+                    )
+                    or 0
+                )
+                > int(
+                    persisted_event_register.get(
+                        "packet_cursor_sequence"
+                    )
+                    or 0
+                )
+                or index_cursor
+                != int(
+                    persisted_event_register.get(
+                        "packet_cursor_sequence"
+                    )
+                    or 0
+                )
+                or invalid_day_packet
+            ):
+                errors.append("MSC-RC-EVENT-REGISTER-001")
         resolved_heads = self._latest_heads(
             relation_id,
             str(run["local_date"] or ""),
@@ -1549,6 +1823,35 @@ class RelationalRuntimeController:
                     if persisted_daily_state
                     else None
                 ),
+                "event_register_id": (
+                    persisted_event_register.get("event_register_id")
+                    if persisted_event_register
+                    else None
+                ),
+                "event_register_status": (
+                    persisted_event_register.get("status")
+                    if persisted_event_register
+                    else None
+                ),
+                "event_register_packet_cursor_sequence": (
+                    persisted_event_register.get(
+                        "packet_cursor_sequence"
+                    )
+                    if persisted_event_register
+                    else None
+                ),
+                "event_register_processed_horizon_sequence": (
+                    persisted_event_register.get(
+                        "processed_horizon_sequence"
+                    )
+                    if persisted_event_register
+                    else None
+                ),
+                "event_register_packet_count": (
+                    len(persisted_event_register.get("packet_index") or [])
+                    if persisted_event_register
+                    else 0
+                ),
                 "feature_count": feature_count,
                 "expected_feature_count": len(FEATURE_REGISTRY),
                 "dashboard_section_count": dashboard_count,
@@ -1592,10 +1895,18 @@ class RelationalRuntimeController:
             relation_id,
             source_horizon,
         )
+        event_register = self._load_or_create_event_register(
+            relation_id,
+            local_date,
+            run_id=run_id,
+            source_horizon_sequence=source_horizon,
+            day_status=daily_state["status"],
+        )
         run_metadata = dict(metadata or {})
         run_metadata["source_horizon"] = source_horizon_stamp
         run_metadata["day_rollover"] = day_rollover
         run_metadata["daily_state"] = daily_state
+        run_metadata["event_register"] = event_register
         with self.store.connect() as c:
             c.execute(
                 """
@@ -1648,16 +1959,8 @@ class RelationalRuntimeController:
                 status = "PASS"
                 detail = daily_state
             elif stage == "CREATE_OR_LOAD_CURRENT_DAY_EVENT_REGISTER":
-                status = "PARTIAL"
-                detail = {
-                    "local_date": local_date,
-                    "fresh_observation_window": day_rollover[
-                        "fresh_observation_window"
-                    ],
-                    "prior_day_evidence_backfilled": False,
-                    "materialization_deferred": True,
-                    "scope_owner": "transaction_44",
-                }
+                status = "PASS"
+                detail = event_register
             elif stage == "INITIALIZE_OR_RESOLVE_CURRENT_TIMELINE_HEAD":
                 status = "PASS" if source_horizon else "NO_OP"
                 detail = {"latest_event": heads["latest_event"]}
@@ -1728,6 +2031,7 @@ class RelationalRuntimeController:
                 "prior_formal_eod_resolution"
             ],
             "daily_state": daily_state,
+            "event_register": event_register,
             "analytics_forbidden_before_receipt": True,
             "stage_count": len(pre_results),
         }
@@ -2178,7 +2482,11 @@ class RelationalRuntimeController:
                 "prior_day_evidence_backfill_forbidden": True,
                 "unresolved_branches_preserved_across_rollover": True,
                 "daily_state_store_owned_by_later_transaction": False,
-                "event_register_store_owned_by_later_transaction": True,
+                "event_register_store_owned_by_later_transaction": False,
+                "event_register_one_per_relation_local_day": True,
+                "event_register_prior_day_packets_not_copied": True,
+                "event_register_processed_horizon_not_advanced_on_load": True,
+                "event_register_closed_day_not_reopened": True,
                 "prior_formal_eod_must_precede_local_day": True,
                 "prior_formal_eod_is_frozen_reference": True,
                 "late_evidence_cannot_rewrite_prior_formal_eod": True,

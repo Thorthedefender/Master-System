@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.64.0",
+  "schema_version": "1.65.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -508,6 +508,7 @@
     },
     "api": [
       "GET /api/relational/state",
+      "GET /api/relational/boundary-registry",
       "GET /api/relational/decisions",
       "GET /api/relational/text-evidence",
       "GET /api/relational/text-corrections",
@@ -4811,6 +4812,90 @@
         "POST /api/relational/actions/shared-time-agency"
       ],
       "native_error": "MSC-RC-SHARED-TIME-AGENCY-001"
+    },
+    "boundary_registry": {
+      "schema": "MSC-BOUNDARY-REGISTRY-1.0",
+      "owner": "Boundary & Consent / Boundary Registry",
+      "source_capability": "CAP-148",
+      "source_contract_class": "EXPLICIT",
+      "source_cluster": "Boundary List v0.2",
+      "sweep02_status": "PARTIALLY_MIGRATED -> RECONCILED",
+      "work_type": "STATE MODEL",
+      "input": "owner-reviewed Boundary List v0.2 registry candidate with source revision identity",
+      "registry_status": "REGISTERED",
+      "source_shape": {
+        "relational_contextual_definition_count": 19,
+        "directional_preference_count": 62,
+        "interpretation_rule_count": 7,
+        "boundary_sensor_dimension_count": 7,
+        "core_boundary_logic_count": 6,
+        "rc_override_bullet_count": 7,
+        "explicit_gate_override_sentence_required": true
+      },
+      "interpretation_policy": {
+        "hard_boundary_overrides_action_frontier": true,
+        "contextual_gate_is_context_dependent": true,
+        "permission_or_open_channel_is_not_blanket_escalation_permission": true,
+        "preference_is_not_present_consent": true,
+        "unknown_is_neither_permission_nor_prohibition": true,
+        "receive_and_give_are_directional": true,
+        "preference_never_overrides_consent_or_safety_boundary": true,
+        "action_frontier_is_not_consent_frontier": true,
+        "explicit_gate_state_overrides_numerical_envelope": true
+      },
+      "separation": {
+        "registry_is_gate_evaluator": false,
+        "registry_write_mutates_gate_state": false,
+        "registry_write_grants_permission": false,
+        "registry_write_infers_consent": false,
+        "registry_write_mutates_wall_state": false,
+        "registry_write_mutates_relationship_state": false,
+        "registry_write_mutates_source_evidence": false,
+        "registry_write_calibrates_preferences_numerically": false
+      },
+      "migration_binding": {
+        "source_path": "Boundary List.md",
+        "source_tier": "tier1",
+        "owner_review_required": true,
+        "relation_binding_required": true,
+        "exact_definition_count_required": 19,
+        "exact_preference_count_required": 62,
+        "gate_candidate_and_registry_candidate_share_adapter": true,
+        "registry_materialization_does_not_install_active_gates": true
+      },
+      "provenance": {
+        "source_ref_persisted": true,
+        "source_revision_id_persisted": true,
+        "registry_version_persisted": true,
+        "compiled_at_persisted": true,
+        "source_tier_persisted": true,
+        "definitions_persisted": true,
+        "interpretation_rules_persisted": true,
+        "directional_preference_matrix_persisted": true,
+        "architecture_invariants_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_registry_fingerprint": true,
+        "equivalent_registry_deduplicates_after_verification": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "persistence": {
+        "storage": "boundary_registry_snapshots",
+        "versioned_snapshot_state": true,
+        "active_gate_storage_is_separate": "gates"
+      },
+      "authority": {
+        "boundary_consent_owns_registry": true,
+        "downstream_presentation_can_redefine_registry": false,
+        "only_boundary_consent_may_mutate_gate_state": true,
+        "registry_read_mutates_gate_state": false,
+        "mutates_live_lane": false,
+        "mutates_historical_lane": false
+      },
+      "api": [
+        "GET /api/relational/boundary-registry"
+      ],
+      "write_surface": "owner-reviewed Learning Thor migration adapter only",
+      "native_error": "MSC-RC-BOUNDARY-REGISTRY-001"
     }
   },
   "measurement_architecture": {
@@ -4840,7 +4925,7 @@
     "Evidence Engine": "Ingest/Provenance + relational evidence events + first-class targeted-return attribution/credit guard",
     "Relationship State Engine": "versioned snapshots, R6 coordinates, formal/process state",
     "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification + first-class S0–S10 sexual/erotic/intimate-physical action semantic classification + first-class initiator directionality classification with source-controlled mutual/co-emergent support + first-class RC0–RC5 reciprocity depth classification with response/non-reject separation + first-class sustain continuity classification across fresh turns + first-class re-initiation directionality classification across separate later episodes + first-class semantic-step escalation classification over verified R/S ladder assessments + first-class receive/non-rejection versus same-code reciprocity distinction receipts + first-class receive frontier state over verified positive-receive history + first-class actor-specific expressive frontier state over verified R/S action history + first-class cross-day horizontal agency progression over actor-specific episode history + first-class targeted branch steer/downshift classification with ReturnRung and DownshiftMagnitude + first-class same-event R/S domain-separation assessment for comfort/cuddle selection + first-class autonomous shared-time agency/selection-proxy assessment without FormalSelection write",
-    "Boundary & Consent Engine": "versioned gates with exclusive authority",
+    "Boundary & Consent Engine": "versioned Boundary List registry snapshots + versioned gates with exclusive Boundary/Consent authority; registry state is inspectable and non-executing until an owned evaluator or gate write consumes it",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
     "Historian / Pattern Engine": "outcome-blind, source-bounded historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + first-class contradictory-example retrieval + persisted replay/reanalysis mode-boundary receipts + explicit Growth-Tracker source-gap/runtime-class guards + versioned reconstruction-cursor resolution with stale-head reconciliation + pattern controls/contradictions/sampling-bias evaluation",
     "Context / Manual Engine": "context records",
@@ -4858,6 +4943,7 @@
     "derived decisions are versioned separately from source evidence",
     "replay reuses accepted decisions and does not silently reinfer or recalibrate",
     "boundary and consent gates have a separate authority from numeric calibration",
+    "boundary registry snapshots preserve definitions, directional preferences, and interpretation rules without themselves opening, closing, or evaluating a gate",
     "actor internal telemetry cannot silently move counterpart relational state",
     "missing observation is not evidence of inactivity",
     "timing and UI metadata do not change consent",

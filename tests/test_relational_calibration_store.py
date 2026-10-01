@@ -2594,6 +2594,274 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
                 continuity_semantics=semantics,
             )
 
+    def test_reinitiation_classification_requires_separate_independent_return(self):
+        prior = self.event("reinit-positive-prior")
+        returned = self.event("reinit-positive-return")
+        item = self.store.classify_reinitiation(
+            relation_id=self.relation_id,
+            prior_episode_event_ids=[prior["event_id"]],
+            return_episode_event_ids=[returned["event_id"]],
+            separation_semantics={
+                "separate_later_episode": True,
+                "independent_return": True,
+                "same_burst_continuation": False,
+                "source_basis":
+                    "Explicit later-episode return fixture.",
+            },
+        )
+        self.assertEqual(
+            item["reinitiation_state"],
+            "REINITIATED",
+        )
+        self.assertEqual(item["status"], "CLASSIFIED")
+        self.assertEqual(
+            item["reinitiator_person_id"],
+            "person-els",
+        )
+        self.assertTrue(item["verification"]["ok"])
+        self.assertFalse(
+            item["metadata"]["time_gap_alone_is_reinitiation"]
+        )
+
+    def test_reinitiation_classification_same_burst_is_not_reinitiation(self):
+        prior = self.event("reinit-burst-prior")
+        continued = self.event("reinit-burst-return")
+        item = self.store.classify_reinitiation(
+            relation_id=self.relation_id,
+            prior_episode_event_ids=[prior["event_id"]],
+            return_episode_event_ids=[continued["event_id"]],
+            separation_semantics={
+                "separate_later_episode": False,
+                "independent_return": False,
+                "same_burst_continuation": True,
+            },
+        )
+        self.assertEqual(
+            item["reinitiation_state"],
+            "NOT_REINITIATED",
+        )
+        self.assertEqual(item["status"], "CLASSIFIED")
+        self.assertIsNone(item["reinitiator_person_id"])
+        self.assertFalse(
+            item["metadata"][
+                "same_burst_continuation_is_reinitiation"
+            ]
+        )
+
+    def test_reinitiation_classification_missing_or_unresolved_boundary_stays_unknown(self):
+        prior = self.event("reinit-unknown-prior")
+        returned = self.event("reinit-unknown-return")
+        unknown = self.store.classify_reinitiation(
+            relation_id=self.relation_id,
+            prior_episode_event_ids=[prior["event_id"]],
+            return_episode_event_ids=[returned["event_id"]],
+            separation_semantics={},
+        )
+        self.assertEqual(
+            unknown["reinitiation_state"],
+            "UNKNOWN",
+        )
+        self.assertEqual(
+            unknown["status"],
+            "UNKNOWN_NO_DATA",
+        )
+
+        unresolved = self.store.classify_reinitiation(
+            relation_id=self.relation_id,
+            prior_episode_event_ids=[prior["event_id"]],
+            return_episode_event_ids=[returned["event_id"]],
+            separation_semantics={
+                "insufficient_episode_boundary_evidence": True,
+            },
+        )
+        self.assertEqual(
+            unresolved["reinitiation_state"],
+            "UNKNOWN",
+        )
+        self.assertEqual(
+            unresolved["status"],
+            "UNKNOWN_UNRESOLVED",
+        )
+
+    def test_reinitiation_classification_preserves_conflict_and_does_not_promote_sustain(self):
+        events = [
+            self.event("reinit-conflict-prior"),
+            self.event("reinit-conflict-return"),
+        ]
+        conflict = self.store.classify_reinitiation(
+            relation_id=self.relation_id,
+            prior_episode_event_ids=[events[0]["event_id"]],
+            return_episode_event_ids=[events[1]["event_id"]],
+            separation_semantics={
+                "separate_later_episode": True,
+                "independent_return": True,
+                "same_burst_continuation": True,
+            },
+        )
+        self.assertEqual(
+            conflict["reinitiation_state"],
+            "UNKNOWN",
+        )
+        self.assertEqual(
+            conflict["status"],
+            "UNKNOWN_CONFLICT",
+        )
+
+        sustain = self.store.classify_sustain(
+            relation_id=self.relation_id,
+            episode_event_ids=[
+                events[0]["event_id"],
+                events[1]["event_id"],
+            ],
+            continuity_semantics={
+                "voluntary_continuation_across_fresh_turns": True,
+                "fresh_turn_count": 2,
+            },
+        )
+        self.assertEqual(sustain["sustain_state"], "SUSTAINED")
+        unresolved = self.store.classify_reinitiation(
+            relation_id=self.relation_id,
+            prior_episode_event_ids=[events[0]["event_id"]],
+            return_episode_event_ids=[events[1]["event_id"]],
+            separation_semantics={},
+        )
+        self.assertEqual(
+            unresolved["status"],
+            "UNKNOWN_NO_DATA",
+        )
+        self.assertFalse(
+            unresolved["metadata"]["sustain_implies_reinitiation"]
+        )
+
+    def test_reinitiation_classification_preserves_weakest_tier_and_read_only_state(self):
+        prior = self.event("reinit-tier1")
+        returned = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="reinit-tier2",
+            source_revision_id="reinit-tier2-v1",
+            evidence_unit_id="reinit-tier2-unit",
+            event_time="2026-09-13T18:00:00+00:00",
+            available_to_engine_at="2026-09-13T18:00:00+00:00",
+            source_tier="tier2",
+            modality="message",
+            actor_person_id="person-els",
+            target_person_id="person-thor",
+            summary="Later independent Tier2 return.",
+        )
+        before = self.store.state(self.relation_id)
+        item = self.store.classify_reinitiation(
+            relation_id=self.relation_id,
+            prior_episode_event_ids=[prior["event_id"]],
+            return_episode_event_ids=[returned["event_id"]],
+            separation_semantics={
+                "separate_later_episode": True,
+                "independent_return": True,
+                "same_burst_continuation": False,
+            },
+        )
+        after = self.store.state(self.relation_id)
+        self.assertEqual(item["source_tier"], "tier2")
+        self.assertEqual(
+            item["reinitiator_person_id"],
+            "person-els",
+        )
+        self.assertEqual(
+            before["formal_states"],
+            after["formal_states"],
+        )
+        self.assertEqual(
+            before["active_gates"],
+            after["active_gates"],
+        )
+        self.assertEqual(
+            before["snapshots"],
+            after["snapshots"],
+        )
+        self.assertFalse(
+            item["metadata"]["source_evidence_mutated"]
+        )
+        self.assertFalse(
+            item["metadata"]["relationship_state_mutated"]
+        )
+
+    def test_reinitiation_classification_validates_dedupes_and_detects_tamper(self):
+        prior = self.event("reinit-guard-prior")
+        returned = self.event("reinit-guard-return")
+        with self.assertRaisesRegex(
+            ValueError,
+            "prior and return episodes cannot share events",
+        ):
+            self.store.classify_reinitiation(
+                relation_id=self.relation_id,
+                prior_episode_event_ids=[prior["event_id"]],
+                return_episode_event_ids=[prior["event_id"]],
+                separation_semantics={},
+            )
+        with self.assertRaisesRegex(
+            ValueError,
+            "unsupported separation semantic",
+        ):
+            self.store.classify_reinitiation(
+                relation_id=self.relation_id,
+                prior_episode_event_ids=[prior["event_id"]],
+                return_episode_event_ids=[returned["event_id"]],
+                separation_semantics={"invented_signal": True},
+            )
+
+        semantics = {
+            "separate_later_episode": True,
+            "independent_return": True,
+            "same_burst_continuation": False,
+        }
+        first = self.store.classify_reinitiation(
+            relation_id=self.relation_id,
+            prior_episode_event_ids=[prior["event_id"]],
+            return_episode_event_ids=[returned["event_id"]],
+            separation_semantics=semantics,
+        )
+        second = self.store.classify_reinitiation(
+            relation_id=self.relation_id,
+            prior_episode_event_ids=[prior["event_id"]],
+            return_episode_event_ids=[returned["event_id"]],
+            separation_semantics=semantics,
+        )
+        self.assertEqual(
+            first["classification_id"],
+            second["classification_id"],
+        )
+        self.assertTrue(second["deduplicated"])
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE action_reinitiation_classifications
+                SET reinitiation_state='NOT_REINITIATED'
+                WHERE classification_id=?
+                """,
+                (first["classification_id"],),
+            )
+        verification = (
+            self.store.verify_reinitiation_classification(
+                first["classification_id"]
+            )
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "reinitiation_state_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing re-initiation readback verification failed",
+        ):
+            self.store.classify_reinitiation(
+                relation_id=self.relation_id,
+                prior_episode_event_ids=[prior["event_id"]],
+                return_episode_event_ids=[returned["event_id"]],
+                separation_semantics=semantics,
+            )
+
     def test_action_sensor_keeps_content_and_dyadic_intensity_separate(self):
         event = self.event()
         action = self.store.record_action_observation(

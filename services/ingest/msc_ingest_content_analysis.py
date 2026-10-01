@@ -97,8 +97,21 @@ _SYSTEM_TOKENS = {
 
 
 def _secret_key(value: str) -> bool:
-    normalized = re.sub(r"[^a-z0-9]+", "_", str(value or "").lower()).strip("_")
-    return any(token in normalized for token in _SECRET_TOKENS)
+    normalized = re.sub(
+        r"[^a-z0-9]+",
+        "_",
+        str(value or "").lower(),
+    ).strip("_")
+    if not normalized:
+        return False
+    return any(
+        re.search(
+            rf"(?:^|_){re.escape(token)}(?:$|_)",
+            normalized,
+        )
+        is not None
+        for token in _SECRET_TOKENS
+    )
 
 
 def _safe_scalar(key: str, value: Any) -> Any:
@@ -2327,6 +2340,7 @@ def _structured_candidates(value: Any, *, source_characters: int) -> tuple[dict[
     used = 0
     truncated = False
     redacted = 0
+    redacted_seen: set[str] = set()
 
     def add_text(raw: Any) -> None:
         nonlocal used, truncated, redacted
@@ -2342,7 +2356,10 @@ def _structured_candidates(value: Any, *, source_characters: int) -> tuple[dict[
                 for token in _SECRET_TOKENS
             )
             if secretish:
-                redacted += 1
+                redaction_key = line.strip()
+                if redaction_key not in redacted_seen:
+                    redacted_seen.add(redaction_key)
+                    redacted += 1
                 continue
             safe_lines.append(line)
         clean = "\n".join(safe_lines).strip()

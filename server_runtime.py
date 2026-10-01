@@ -9213,6 +9213,18 @@ class H(cognitive.H):
                     {"ok": True, "negative_control_search": item},
                 )
 
+            if route == "/api/relational/historian/regime-analogues":
+                item = RELATIONAL_HISTORIAN.retrieve_regime_analogues(
+                    relation_id=body.get("relation_id"),
+                    current_episode_id=body.get("current_episode_id"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {"ok": True, "regime_analogue_search": item},
+                )
+
             if route == "/api/relational/historian/annotations":
                 item = RELATIONAL_HISTORIAN.annotate_episode(
                     relation_id=body.get("relation_id"),
@@ -11812,6 +11824,55 @@ class H(cognitive.H):
                         "ok": False,
                         "error":
                             "invalid_relational_negative_control_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/historian/regime-analogues":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            current_episode_id = str(
+                (query.get("current_episode_id") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = (
+                    RELATIONAL_HISTORIAN.list_regime_analogue_searches(
+                        relation_id,
+                        current_episode_id=current_episode_id,
+                        limit=limit,
+                    )
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema":
+                            "MSC-RELATIONAL-REGIME-ANALOGUE-SEARCH-1.0",
+                        "relation_id": relation_id,
+                        "current_episode_id": current_episode_id,
+                        "regime_analogue_searches": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error":
+                            "invalid_relational_regime_analogue_query",
                         "detail": str(exc),
                     },
                 )

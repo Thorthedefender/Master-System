@@ -177,6 +177,10 @@ def materialize_learning_thor_replay_candidate(
         evidence_unit_id=artifact_id,
         event_time=event_time,
         available_to_engine_at=reviewed_at,
+        event_timezone=(
+            str(payload.get("source_timezone") or "").strip()
+            or "America/Chicago"
+        ),
         source_tier=source_tier,
         modality=(
             "image"

@@ -9168,6 +9168,19 @@ class H(cognitive.H):
                     {"ok": True, "gap": item},
                 )
 
+            if route == "/api/relational/historian/gap-velocities":
+                item = RELATIONAL_HISTORIAN.calculate_gap_velocity(
+                    relation_id=body.get("relation_id"),
+                    prior_gap_id=body.get("prior_gap_id"),
+                    later_gap_id=body.get("later_gap_id"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {"ok": True, "gap_velocity": item},
+                )
+
             if route == "/api/relational/historian/annotations":
                 item = RELATIONAL_HISTORIAN.annotate_episode(
                     relation_id=body.get("relation_id"),
@@ -11617,6 +11630,58 @@ class H(cognitive.H):
                         "ok": False,
                         "error":
                             "invalid_relational_gap_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/historian/gap-velocities":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            prior_gap_id = str(
+                (query.get("prior_gap_id") or [""])[0]
+            ).strip() or None
+            later_gap_id = str(
+                (query.get("later_gap_id") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_HISTORIAN.list_gap_velocities(
+                    relation_id,
+                    prior_gap_id=prior_gap_id,
+                    later_gap_id=later_gap_id,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema":
+                            "MSC-RELATIONAL-GAP-VELOCITY-1.0",
+                        "relation_id": relation_id,
+                        "prior_gap_id": prior_gap_id,
+                        "later_gap_id": later_gap_id,
+                        "gap_velocities": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error":
+                            "invalid_relational_gap_velocity_query",
                         "detail": str(exc),
                     },
                 )

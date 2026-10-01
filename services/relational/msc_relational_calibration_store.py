@@ -9220,15 +9220,16 @@ class RelationalCalibrationStore:
             receive_state = "UNKNOWN"
             status = "UNKNOWN_NO_DATA"
 
-        matched_levels = {
-            int(value)
-            for value in source["matched_levels"]
-            if isinstance(value, int)
-            or (
-                isinstance(value, str)
-                and str(value).isdigit()
-            )
-        }
+        matched_levels: set[int] = set()
+        for value in source["matched_levels"]:
+            if isinstance(value, int):
+                matched_levels.add(int(value))
+                continue
+            text = str(value).strip().upper()
+            if text.startswith("RC") and text[2:].isdigit():
+                matched_levels.add(int(text[2:]))
+            elif text.isdigit():
+                matched_levels.add(int(text))
         if (
             source["status"] == "CLASSIFIED"
             and 4 in matched_levels

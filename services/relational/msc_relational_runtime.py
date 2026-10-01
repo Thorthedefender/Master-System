@@ -6967,6 +6967,26 @@ class RelationalRuntimeController:
                 status="PASS",
                 detail=health_reconciliation,
             )
+            run_metadata["persistence_prepare"] = persistence_prepare
+            run_metadata["persistence_validation"] = (
+                persistence_validation
+            )
+            run_metadata["persistence_transaction"] = (
+                persistence_transaction
+            )
+            run_metadata["persistence_readback"] = persistence_readback
+            run_metadata["health_reconciliation"] = (
+                health_reconciliation
+            )
+            with self.store.connect() as c:
+                c.execute(
+                    """
+                    UPDATE relational_runtime_runs
+                    SET metadata_json=?
+                    WHERE run_id=? AND relation_id=?
+                    """,
+                    (_json(run_metadata), run_id, relation_id),
+                )
 
             refreshed = self._persistence_recovery_state(
                 run_id=run_id,

@@ -156,6 +156,8 @@ REINITIATION_CLASSIFICATION_SCHEMA = "MSC-ACTION-REINITIATION-1.0"
 REINITIATION_CLASSIFICATION_ERROR = "MSC-RC-REINITIATION-CLASSIFICATION-001"
 ESCALATION_CLASSIFICATION_SCHEMA = "MSC-ACTION-ESCALATION-1.0"
 ESCALATION_CLASSIFICATION_ERROR = "MSC-RC-ESCALATION-CLASSIFICATION-001"
+RECEIVE_RECIPROCITY_SCHEMA = "MSC-ACTION-RECEIVE-RECIPROCITY-1.0"
+RECEIVE_RECIPROCITY_ERROR = "MSC-RC-RECEIVE-RECIPROCITY-001"
 RECIPROCITY_LADDER = {
     0: {
         "feature_key": None,
@@ -1053,6 +1055,35 @@ class RelationalCalibrationStore:
                 CREATE INDEX IF NOT EXISTS idx_rel_action_escalation_relation
                     ON action_escalation_classifications(
                         relation_id,domain,escalation_state,created_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS action_receive_reciprocity_distinctions (
+                    distinction_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    reciprocity_classification_id TEXT NOT NULL,
+                    probe_event_id TEXT NOT NULL,
+                    response_event_id TEXT,
+                    source_tier TEXT NOT NULL,
+                    receive_state TEXT NOT NULL,
+                    same_code_reciprocity_state TEXT NOT NULL,
+                    distinction TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    reciprocity_level INTEGER,
+                    receive_semantics_json TEXT NOT NULL,
+                    source_manifest_json TEXT NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    distinction_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    FOREIGN KEY(reciprocity_classification_id)
+                        REFERENCES action_reciprocity_classifications(classification_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_receive_reciprocity_relation
+                    ON action_receive_reciprocity_distinctions(
+                        relation_id,receive_state,
+                        same_code_reciprocity_state,created_at DESC
                     );
 
                 CREATE TABLE IF NOT EXISTS gates (
@@ -8959,6 +8990,759 @@ class RelationalCalibrationStore:
                 "reinitiation_implies_escalation": False,
                 "escalation_implies_consent": False,
                 "escalation_implies_formal_selection": False,
+                "source_evidence_mutated": False,
+            },
+        }
+
+    @staticmethod
+    def _receive_reciprocity_item(
+        row: sqlite3.Row,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        item["receive_semantics"] = _decode(
+            item.pop("receive_semantics_json"),
+            {},
+        )
+        item["source_manifest"] = _decode(
+            item.pop("source_manifest_json"),
+            {},
+        )
+        item["metadata"] = _decode(
+            item.pop("metadata_json"),
+            {},
+        )
+        item["reciprocity_code"] = (
+            "RC" + str(item["reciprocity_level"])
+            if item["reciprocity_level"] is not None
+            else None
+        )
+        item["schema"] = RECEIVE_RECIPROCITY_SCHEMA
+        item["owner"] = "ActionSensor/ResponseSemantics"
+        return item
+
+    @staticmethod
+    def _receive_semantics_manifest(
+        semantics: dict[str, Any],
+    ) -> dict[str, Any]:
+        if not isinstance(semantics, dict):
+            raise ValueError(
+                RECEIVE_RECIPROCITY_ERROR
+                + ": receive_semantics must be an object"
+            )
+        allowed = {
+            "response_targeted_to_probe",
+            "warm_lower_intensity_reply",
+            "branch_preserved_with_downshift",
+            "explicit_non_rejection",
+            "seen_no_reply_no_immediate_rejection",
+            "explicit_rejection",
+            "source_basis",
+        }
+        unknown = sorted(set(semantics) - allowed)
+        if unknown:
+            raise ValueError(
+                RECEIVE_RECIPROCITY_ERROR
+                + ": unsupported receive semantic(s): "
+                + ",".join(unknown)
+            )
+        normalized: dict[str, Any] = {
+            "response_targeted_to_probe": None,
+            "warm_lower_intensity_reply": False,
+            "branch_preserved_with_downshift": False,
+            "explicit_non_rejection": False,
+            "seen_no_reply_no_immediate_rejection": False,
+            "explicit_rejection": False,
+            "source_basis": None,
+        }
+        for key in (
+            "response_targeted_to_probe",
+            "warm_lower_intensity_reply",
+            "branch_preserved_with_downshift",
+            "explicit_non_rejection",
+            "seen_no_reply_no_immediate_rejection",
+            "explicit_rejection",
+        ):
+            if key not in semantics:
+                continue
+            value = semantics[key]
+            if not isinstance(value, bool):
+                raise ValueError(
+                    RECEIVE_RECIPROCITY_ERROR
+                    + f": {key} must be boolean"
+                )
+            normalized[key] = value
+        if "source_basis" in semantics:
+            basis = _clean(semantics.get("source_basis"), 2000)
+            normalized["source_basis"] = basis or None
+        return normalized
+
+    def _receive_reciprocity_source(
+        self,
+        *,
+        relation_id: str,
+        reciprocity_classification_id: str,
+    ) -> dict[str, Any]:
+        classification_id = _clean(
+            reciprocity_classification_id,
+            300,
+        )
+        if not classification_id:
+            raise ValueError(
+                RECEIVE_RECIPROCITY_ERROR
+                + ": reciprocity_classification_id is required"
+            )
+        with self.connect() as c:
+            row = c.execute(
+                """
+                SELECT * FROM action_reciprocity_classifications
+                WHERE relation_id=? AND classification_id=?
+                """,
+                (relation_id, classification_id),
+            ).fetchone()
+        if row is None:
+            raise KeyError(classification_id)
+        item = self._reciprocity_classification_item(row)
+        verification = self.verify_reciprocity_classification(
+            classification_id
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                RECEIVE_RECIPROCITY_ERROR
+                + ": source reciprocity readback verification failed"
+            )
+        return {
+            "classification_id": classification_id,
+            "probe_event_id": item["probe_event_id"],
+            "response_event_id": item["response_event_id"],
+            "source_tier": item["source_tier"],
+            "probe_actor_person_id":
+                item["probe_actor_person_id"],
+            "response_actor_person_id":
+                item["response_actor_person_id"],
+            "feature_manifest": item["feature_manifest"],
+            "matched_levels": item["matched_levels"],
+            "reciprocity_level":
+                item["reciprocity_level"],
+            "reciprocity_code": item["reciprocity_code"],
+            "semantic_class": item["semantic_class"],
+            "status": item["status"],
+            "source_manifest":
+                item["source_manifest"],
+            "source_manifest_sha256":
+                item["source_manifest_sha256"],
+            "classification_fingerprint":
+                item["classification_fingerprint"],
+        }
+
+    def _receive_reciprocity_projection(
+        self,
+        *,
+        relation_id: str,
+        reciprocity_classification_id: str,
+        receive_semantics: dict[str, Any],
+    ) -> tuple[
+        dict[str, Any],
+        str,
+        str,
+        str,
+        str,
+        dict[str, Any],
+        dict[str, Any],
+    ]:
+        self.get_relation(relation_id)
+        source = self._receive_reciprocity_source(
+            relation_id=relation_id,
+            reciprocity_classification_id=
+                reciprocity_classification_id,
+        )
+        semantics = self._receive_semantics_manifest(
+            receive_semantics
+        )
+        response_present = bool(source["response_event_id"])
+        targeted = semantics["response_targeted_to_probe"]
+        warm_lower = bool(
+            semantics["warm_lower_intensity_reply"]
+        )
+        downshift = bool(
+            semantics["branch_preserved_with_downshift"]
+        )
+        non_rejection = bool(
+            semantics["explicit_non_rejection"]
+        )
+        seen_no_reply = bool(
+            semantics[
+                "seen_no_reply_no_immediate_rejection"
+            ]
+        )
+        rejection = bool(
+            semantics["explicit_rejection"]
+        )
+        positive_receive = warm_lower or downshift
+
+        if positive_receive and not response_present:
+            raise ValueError(
+                RECEIVE_RECIPROCITY_ERROR
+                + ": response-based receive semantics require a response event"
+            )
+
+        receive_conflict = bool(
+            rejection
+            and (
+                positive_receive
+                or non_rejection
+                or seen_no_reply
+            )
+        )
+        seen_reply_conflict = bool(
+            seen_no_reply and response_present
+        )
+
+        if receive_conflict or seen_reply_conflict:
+            receive_state = "UNKNOWN"
+            status = "UNKNOWN_CONFLICT"
+        elif rejection:
+            receive_state = "NOT_RECEIVED"
+            status = "CLASSIFIED"
+        elif positive_receive and targeted is True:
+            receive_state = "RECEIVED_OPEN"
+            status = "CLASSIFIED"
+        elif positive_receive and targeted is not True:
+            receive_state = "UNKNOWN"
+            status = (
+                "UNKNOWN_TARGETING"
+                if targeted is False
+                else "UNKNOWN_NO_DATA"
+            )
+        elif non_rejection or seen_no_reply:
+            receive_state = "NON_REJECTION_ONLY"
+            status = "CLASSIFIED"
+        else:
+            receive_state = "UNKNOWN"
+            status = "UNKNOWN_NO_DATA"
+
+        matched_levels = {
+            int(value)
+            for value in source["matched_levels"]
+            if isinstance(value, int)
+            or (
+                isinstance(value, str)
+                and str(value).isdigit()
+            )
+        }
+        if (
+            source["status"] == "CLASSIFIED"
+            and 4 in matched_levels
+        ):
+            same_code_state = (
+                "SAME_CODE_RECIPROCITY_ESTABLISHED"
+            )
+        elif (
+            source["status"] == "UNKNOWN_CONFLICT"
+            and 4 in matched_levels
+        ):
+            same_code_state = "UNKNOWN_CONFLICT"
+        else:
+            same_code_state = (
+                "SAME_CODE_RECIPROCITY_NOT_ESTABLISHED"
+            )
+
+        if status.startswith("UNKNOWN"):
+            distinction = "UNKNOWN"
+        elif receive_state == "RECEIVED_OPEN" and (
+            same_code_state
+            == "SAME_CODE_RECIPROCITY_ESTABLISHED"
+        ):
+            distinction = (
+                "RECEIVE_AND_SAME_CODE_RECIPROCITY"
+            )
+        elif receive_state == "RECEIVED_OPEN":
+            distinction = (
+                "RECEIVE_WITHOUT_SAME_CODE_RECIPROCITY"
+            )
+        elif receive_state == "NON_REJECTION_ONLY":
+            distinction = (
+                "NON_REJECTION_WITHOUT_RECIPROCITY"
+            )
+        elif receive_state == "NOT_RECEIVED":
+            distinction = "NOT_RECEIVED"
+        else:
+            distinction = "UNKNOWN"
+
+        metadata = {
+            "source_capability": "CAP-129",
+            "source_contract_class": "EXPLICIT",
+            "source_cluster":
+                "C07 + repeated corrections",
+            "work_type": "ENGINE",
+            "owner": "ActionSensor/ResponseSemantics",
+            "receive_non_rejection_is_same_code_reciprocity":
+                False,
+            "warm_lower_intensity_reply_is_same_code_reciprocity":
+                False,
+            "branch_preserved_with_downshift_is_same_code_reciprocity":
+                False,
+            "seen_no_reply_is_same_code_reciprocity": False,
+            "same_code_requires_explicit_rc4_support": True,
+            "rc5_alone_is_same_code_reciprocity": False,
+            "response_occurrence_alone_establishes_receive":
+                False,
+            "targeting_required_for_response_based_receive":
+                True,
+            "receive_frontier_mutated": False,
+            "reciprocity_classification_mutated": False,
+            "escalation_permission_inferred": False,
+            "formal_selection_inferred": False,
+            "consent_inferred": False,
+            "source_evidence_mutated": False,
+            "wall_state_mutated": False,
+            "relationship_state_mutated": False,
+            "live_lane_mutated": False,
+            "historical_lane_mutated": False,
+        }
+        source_manifest = {
+            "reciprocity": source,
+        }
+        return (
+            source,
+            receive_state,
+            same_code_state,
+            distinction,
+            status,
+            semantics,
+            {
+                "metadata": metadata,
+                "source_manifest": source_manifest,
+            },
+        )
+
+    @staticmethod
+    def _receive_reciprocity_source_manifest_sha256(
+        *,
+        relation_id: str,
+        reciprocity_classification_id: str,
+        receive_semantics: dict[str, Any],
+        source_manifest: dict[str, Any],
+        receive_state: str,
+        same_code_reciprocity_state: str,
+        distinction: str,
+        status: str,
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "relation_id": relation_id,
+                    "reciprocity_classification_id":
+                        reciprocity_classification_id,
+                    "receive_semantics":
+                        receive_semantics,
+                    "source_manifest": source_manifest,
+                    "receive_state": receive_state,
+                    "same_code_reciprocity_state":
+                        same_code_reciprocity_state,
+                    "distinction": distinction,
+                    "status": status,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _receive_reciprocity_fingerprint(
+        *,
+        source_manifest_sha256: str,
+        source_tier: str,
+        reciprocity_level: int | None,
+        metadata: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "source_manifest_sha256":
+                        source_manifest_sha256,
+                    "source_tier": source_tier,
+                    "reciprocity_level":
+                        reciprocity_level,
+                    "metadata": metadata,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    def classify_receive_reciprocity(
+        self,
+        *,
+        relation_id: str,
+        reciprocity_classification_id: str,
+        receive_semantics: dict[str, Any],
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = _clean(relation_id, 300)
+        if not relation_id:
+            raise ValueError(
+                RECEIVE_RECIPROCITY_ERROR
+                + ": relation_id is required"
+            )
+        if not isinstance(receive_semantics, dict):
+            raise ValueError(
+                RECEIVE_RECIPROCITY_ERROR
+                + ": receive_semantics must be an object"
+            )
+        (
+            source,
+            receive_state,
+            same_code_state,
+            distinction,
+            status,
+            normalized_semantics,
+            projection,
+        ) = self._receive_reciprocity_projection(
+            relation_id=relation_id,
+            reciprocity_classification_id=
+                reciprocity_classification_id,
+            receive_semantics=receive_semantics,
+        )
+        source_manifest = projection["source_manifest"]
+        metadata = projection["metadata"]
+        source_hash = (
+            self._receive_reciprocity_source_manifest_sha256(
+                relation_id=relation_id,
+                reciprocity_classification_id=
+                    source["classification_id"],
+                receive_semantics=
+                    normalized_semantics,
+                source_manifest=source_manifest,
+                receive_state=receive_state,
+                same_code_reciprocity_state=
+                    same_code_state,
+                distinction=distinction,
+                status=status,
+            )
+        )
+        fingerprint = (
+            self._receive_reciprocity_fingerprint(
+                source_manifest_sha256=source_hash,
+                source_tier=source["source_tier"],
+                reciprocity_level=
+                    source["reciprocity_level"],
+                metadata=metadata,
+            )
+        )
+
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT *
+                FROM action_receive_reciprocity_distinctions
+                WHERE distinction_fingerprint=?
+                ORDER BY created_at ASC
+                """,
+                (fingerprint,),
+            ).fetchall()
+        for row in rows:
+            item = self._receive_reciprocity_item(row)
+            verification = (
+                self.verify_receive_reciprocity_distinction(
+                    item["distinction_id"]
+                )
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    RECEIVE_RECIPROCITY_ERROR
+                    + ": existing distinction readback verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        distinction_id = (
+            "rel-receive-recip-" + uuid.uuid4().hex
+        )
+        with self.connect() as c:
+            c.execute(
+                """
+                INSERT INTO action_receive_reciprocity_distinctions(
+                    distinction_id,relation_id,
+                    reciprocity_classification_id,
+                    probe_event_id,response_event_id,
+                    source_tier,receive_state,
+                    same_code_reciprocity_state,
+                    distinction,status,reciprocity_level,
+                    receive_semantics_json,source_manifest_json,
+                    source_manifest_sha256,
+                    distinction_fingerprint,note,
+                    metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    distinction_id,
+                    relation_id,
+                    source["classification_id"],
+                    source["probe_event_id"],
+                    source["response_event_id"],
+                    source["source_tier"],
+                    receive_state,
+                    same_code_state,
+                    distinction,
+                    status,
+                    source["reciprocity_level"],
+                    _json(normalized_semantics),
+                    _json(source_manifest),
+                    source_hash,
+                    fingerprint,
+                    _clean(note, 8000),
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self._audit(
+                c,
+                relation_id,
+                "RECEIVE_RECIPROCITY_DISTINGUISHED",
+                "action_response_semantics",
+                distinction_id,
+                actor=actor,
+                payload={
+                    "schema": RECEIVE_RECIPROCITY_SCHEMA,
+                    "reciprocity_classification_id":
+                        source["classification_id"],
+                    "probe_event_id":
+                        source["probe_event_id"],
+                    "response_event_id":
+                        source["response_event_id"],
+                    "receive_state": receive_state,
+                    "same_code_reciprocity_state":
+                        same_code_state,
+                    "distinction": distinction,
+                    "status": status,
+                    "receive_frontier_written": False,
+                    "escalation_permission_inferred": False,
+                    "consent_inferred": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT *
+                FROM action_receive_reciprocity_distinctions
+                WHERE distinction_id=?
+                """,
+                (distinction_id,),
+            ).fetchone()
+
+        item = self._receive_reciprocity_item(row)
+        verification = (
+            self.verify_receive_reciprocity_distinction(
+                distinction_id
+            )
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                RECEIVE_RECIPROCITY_ERROR
+                + ": distinction readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_receive_reciprocity_distinctions(
+        self,
+        relation_id: str,
+        *,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        relation_id = _clean(relation_id, 300)
+        self.get_relation(relation_id)
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT *
+                FROM action_receive_reciprocity_distinctions
+                WHERE relation_id=?
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                (
+                    relation_id,
+                    max(1, min(1000, int(limit))),
+                ),
+            ).fetchall()
+        return [
+            self._receive_reciprocity_item(row)
+            for row in rows
+        ]
+
+    def verify_receive_reciprocity_distinction(
+        self,
+        distinction_id: str,
+    ) -> dict[str, Any]:
+        distinction_id = _clean(distinction_id, 300)
+        with self.connect() as c:
+            row = c.execute(
+                """
+                SELECT *
+                FROM action_receive_reciprocity_distinctions
+                WHERE distinction_id=?
+                """,
+                (distinction_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": RECEIVE_RECIPROCITY_SCHEMA,
+                "errors": [
+                    "missing_receive_reciprocity_distinction"
+                ],
+            }
+        item = self._receive_reciprocity_item(row)
+        errors: list[str] = []
+        try:
+            (
+                expected_source,
+                expected_receive_state,
+                expected_same_code_state,
+                expected_distinction,
+                expected_status,
+                expected_semantics,
+                expected_projection,
+            ) = self._receive_reciprocity_projection(
+                relation_id=item["relation_id"],
+                reciprocity_classification_id=
+                    item["reciprocity_classification_id"],
+                receive_semantics=
+                    item["receive_semantics"],
+            )
+        except (KeyError, RuntimeError, ValueError) as exc:
+            return {
+                "ok": False,
+                "schema": RECEIVE_RECIPROCITY_SCHEMA,
+                "distinction_id": distinction_id,
+                "errors": [
+                    "receive_reciprocity_source_invalid"
+                ],
+                "detail": str(exc),
+            }
+        expected_manifest = (
+            expected_projection["source_manifest"]
+        )
+        expected_metadata = (
+            expected_projection["metadata"]
+        )
+        expected_hash = (
+            self._receive_reciprocity_source_manifest_sha256(
+                relation_id=item["relation_id"],
+                reciprocity_classification_id=
+                    expected_source["classification_id"],
+                receive_semantics=
+                    expected_semantics,
+                source_manifest=expected_manifest,
+                receive_state=
+                    expected_receive_state,
+                same_code_reciprocity_state=
+                    expected_same_code_state,
+                distinction=expected_distinction,
+                status=expected_status,
+            )
+        )
+        checks = (
+            (
+                item["probe_event_id"],
+                expected_source["probe_event_id"],
+                "receive_probe_event_mismatch",
+            ),
+            (
+                item["response_event_id"],
+                expected_source["response_event_id"],
+                "receive_response_event_mismatch",
+            ),
+            (
+                item["source_tier"],
+                expected_source["source_tier"],
+                "receive_source_tier_mismatch",
+            ),
+            (
+                item["receive_state"],
+                expected_receive_state,
+                "receive_state_mismatch",
+            ),
+            (
+                item["same_code_reciprocity_state"],
+                expected_same_code_state,
+                "same_code_reciprocity_state_mismatch",
+            ),
+            (
+                item["distinction"],
+                expected_distinction,
+                "receive_reciprocity_distinction_mismatch",
+            ),
+            (
+                item["status"],
+                expected_status,
+                "receive_reciprocity_status_mismatch",
+            ),
+            (
+                item["reciprocity_level"],
+                expected_source["reciprocity_level"],
+                "receive_reciprocity_level_mismatch",
+            ),
+            (
+                item["receive_semantics"],
+                expected_semantics,
+                "receive_semantics_mismatch",
+            ),
+            (
+                item["source_manifest"],
+                expected_manifest,
+                "receive_source_manifest_mismatch",
+            ),
+            (
+                item["metadata"],
+                expected_metadata,
+                "receive_authority_boundary_mismatch",
+            ),
+            (
+                item["source_manifest_sha256"],
+                expected_hash,
+                "receive_source_manifest_hash_mismatch",
+            ),
+        )
+        for actual, expected, error in checks:
+            if actual != expected:
+                errors.append(error)
+
+        expected_fingerprint = (
+            self._receive_reciprocity_fingerprint(
+                source_manifest_sha256=expected_hash,
+                source_tier=expected_source["source_tier"],
+                reciprocity_level=
+                    expected_source["reciprocity_level"],
+                metadata=expected_metadata,
+            )
+        )
+        if (
+            item["distinction_fingerprint"]
+            != expected_fingerprint
+        ):
+            errors.append(
+                "receive_reciprocity_fingerprint_mismatch"
+            )
+
+        return {
+            "ok": not errors,
+            "schema": RECEIVE_RECIPROCITY_SCHEMA,
+            "owner": "ActionSensor/ResponseSemantics",
+            "distinction_id": distinction_id,
+            "relation_id": item["relation_id"],
+            "receive_state": item["receive_state"],
+            "same_code_reciprocity_state":
+                item["same_code_reciprocity_state"],
+            "distinction": item["distinction"],
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "receive_non_rejection_is_same_code_reciprocity":
+                    False,
+                "receive_frontier_mutated": False,
+                "escalation_permission_inferred": False,
+                "formal_selection_inferred": False,
+                "consent_inferred": False,
                 "source_evidence_mutated": False,
             },
         }

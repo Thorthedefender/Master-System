@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.65.0",
+  "schema_version": "1.66.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -509,6 +509,8 @@
     "api": [
       "GET /api/relational/state",
       "GET /api/relational/boundary-registry",
+      "GET /api/relational/gates/hard-boundary-evaluations",
+      "POST /api/relational/gates/hard-boundary-evaluations",
       "GET /api/relational/decisions",
       "GET /api/relational/text-evidence",
       "GET /api/relational/text-corrections",
@@ -4896,6 +4898,92 @@
       ],
       "write_surface": "owner-reviewed Learning Thor migration adapter only",
       "native_error": "MSC-RC-BOUNDARY-REGISTRY-001"
+    },
+    "hard_boundary_evaluation": {
+      "schema": "MSC-HARD-BOUNDARY-EVALUATION-1.0",
+      "owner": "Boundary & Consent / Gate Evaluator",
+      "source_capability": "CAP-149",
+      "source_contract_class": "EXPLICIT",
+      "source_cluster": "Boundary List",
+      "sweep02_status": "PARTIALLY_MIGRATED -> RECONCILED",
+      "work_type": "SAFETY",
+      "input": "verified Boundary List registry + active Boundary/Consent hard-boundary gate + source-grounded applicability to a relevant action",
+      "result_states": [
+        "HARD_BOUNDARY_BLOCKED",
+        "NOT_APPLICABLE",
+        "UNKNOWN_NO_DATA",
+        "UNKNOWN_GATE_STATE"
+      ],
+      "status_states": [
+        "CLASSIFIED",
+        "UNKNOWN_NO_DATA",
+        "UNKNOWN_GATE_STATE"
+      ],
+      "override_policy": {
+        "closed_applicable_hard_boundary_blocks": true,
+        "action_frontier_can_override": false,
+        "model_probability_can_override": false,
+        "inspectability_can_override": false,
+        "high_observed_or_modeled_action_strength_changes_block": false,
+        "nonapplicable_gate_grants_permission": false,
+        "nonclosed_hard_boundary_grants_permission": false
+      },
+      "source_binding": {
+        "registry_readback_must_pass": true,
+        "registry_must_contain_hard_boundary_action_frontier_override_rule": true,
+        "gate_must_belong_to_relation": true,
+        "gate_authority_must_be_boundary_consent": true,
+        "gate_type_must_be_hard_boundary": true,
+        "new_evaluation_requires_active_gate_version": true,
+        "explicit_applicability_requires_source_basis": true,
+        "source_tier_preserved_from_registry": true
+      },
+      "historical_receipt_policy": {
+        "evaluated_gate_version_frozen": true,
+        "later_gate_supersession_invalidates_prior_receipt": false,
+        "prior_receipt_can_reopen_or_override_newer_gate": false
+      },
+      "separation": {
+        "evaluator_mutates_gate_state": false,
+        "evaluator_grants_permission": false,
+        "evaluator_infers_positive_consent": false,
+        "evaluator_mutates_relationship_state": false,
+        "evaluator_mutates_wall_state": false,
+        "evaluator_mutates_source_evidence": false,
+        "conditional_boundary_handling_owned_by_cap_150": true,
+        "specific_severe_intoxication_detection_owned_by_cap_152": true
+      },
+      "provenance": {
+        "registry_id_and_source_identity_persisted": true,
+        "gate_id_and_gate_version_persisted": true,
+        "action_key_and_optional_action_ref_persisted": true,
+        "applicability_and_source_basis_persisted": true,
+        "non_authoritative_observational_context_persisted": true,
+        "gate_manifest_persisted": true,
+        "registry_manifest_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_evaluation_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "persistence": {
+        "storage": "hard_boundary_evaluations",
+        "result_state_persisted": true,
+        "blocked_persisted": true,
+        "status_persisted": true
+      },
+      "authority": {
+        "boundary_consent_owns_gate_state": true,
+        "downstream_presentation_can_redefine_result": false,
+        "probability_is_not_permission": true,
+        "inspectability_is_not_permission": true,
+        "action_frontier_is_not_consent_frontier": true
+      },
+      "api": [
+        "GET /api/relational/gates/hard-boundary-evaluations",
+        "POST /api/relational/gates/hard-boundary-evaluations"
+      ],
+      "native_error": "MSC-RC-HARD-BOUNDARY-001"
     }
   },
   "measurement_architecture": {
@@ -4925,7 +5013,7 @@
     "Evidence Engine": "Ingest/Provenance + relational evidence events + first-class targeted-return attribution/credit guard",
     "Relationship State Engine": "versioned snapshots, R6 coordinates, formal/process state",
     "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification + first-class S0–S10 sexual/erotic/intimate-physical action semantic classification + first-class initiator directionality classification with source-controlled mutual/co-emergent support + first-class RC0–RC5 reciprocity depth classification with response/non-reject separation + first-class sustain continuity classification across fresh turns + first-class re-initiation directionality classification across separate later episodes + first-class semantic-step escalation classification over verified R/S ladder assessments + first-class receive/non-rejection versus same-code reciprocity distinction receipts + first-class receive frontier state over verified positive-receive history + first-class actor-specific expressive frontier state over verified R/S action history + first-class cross-day horizontal agency progression over actor-specific episode history + first-class targeted branch steer/downshift classification with ReturnRung and DownshiftMagnitude + first-class same-event R/S domain-separation assessment for comfort/cuddle selection + first-class autonomous shared-time agency/selection-proxy assessment without FormalSelection write",
-    "Boundary & Consent Engine": "versioned Boundary List registry snapshots + versioned gates with exclusive Boundary/Consent authority; registry state is inspectable and non-executing until an owned evaluator or gate write consumes it",
+    "Boundary & Consent Engine": "versioned Boundary List registry snapshots + versioned gates with exclusive Boundary/Consent authority + first-class hard-boundary evaluator that blocks applicable hard-closed actions regardless of frontier, probability, or inspectability; conditional and source-specific safety rules remain separately owned",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
     "Historian / Pattern Engine": "outcome-blind, source-bounded historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + first-class contradictory-example retrieval + persisted replay/reanalysis mode-boundary receipts + explicit Growth-Tracker source-gap/runtime-class guards + versioned reconstruction-cursor resolution with stale-head reconciliation + pattern controls/contradictions/sampling-bias evaluation",
     "Context / Manual Engine": "context records",
@@ -4944,6 +5032,7 @@
     "replay reuses accepted decisions and does not silently reinfer or recalibrate",
     "boundary and consent gates have a separate authority from numeric calibration",
     "boundary registry snapshots preserve definitions, directional preferences, and interpretation rules without themselves opening, closing, or evaluating a gate",
+    "an applicable active hard-closed Boundary/Consent gate overrides action-frontier probing, model probability, and inspectability without itself implying any positive consent state",
     "actor internal telemetry cannot silently move counterpart relational state",
     "missing observation is not evidence of inactivity",
     "timing and UI metadata do not change consent",

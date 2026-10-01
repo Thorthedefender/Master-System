@@ -6264,7 +6264,8 @@
         "evaluation_mutates_gate_state": false,
         "evaluation_mutates_consent": false,
         "evaluation_mutates_calibration": false,
-        "transaction_124_c_shared_interface_state_implemented_here": false
+        "transaction_124_c_shared_interface_state_implemented_here": false,
+        "transaction_124_status": "implemented separately by CAP-093 c_shared_interface_state; this CAP-162 ontology engine remains non-state-mutating"
       },
       "historical_receipt_policy": {
         "selected_evidence_manifest_frozen": true,
@@ -6330,10 +6331,12 @@
       ],
       "source_binding": {
         "relation_must_exist": true,
+        "verified_c_te_ontology_receipt_required": true,
         "ontology_evaluation_must_belong_to_relation": true,
         "ontology_receipt_readback_must_verify": true,
         "ontology_status_must_be_resolved": true,
         "snapshot_must_belong_to_relation": true,
+        "explicit_snapshot_binding_required": true,
         "snapshot_id_must_be_explicit": true,
         "c_node_key": "C",
         "c_coordinate_key": "value",
@@ -6408,6 +6411,7 @@
       "scope_separation": {
         "CAP-162 shared-interface ontology": "defines C_TE semantics and canonical topology; does not project snapshot state",
         "CAP-094 F state": "transaction 125 remains separate and is not implemented here",
+        "transaction_125_f_state_implemented_here": false,
         "calibration": "retains any numeric threshold/recalibration authority"
       },
       "api": [

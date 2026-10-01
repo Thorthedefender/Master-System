@@ -8310,7 +8310,7 @@ class RelationalRuntimeController:
                 """
                 SELECT latest_run_id,local_date,
                        latest_event_sequence,status,
-                       formal_eod_head_id
+                       formal_eod_close_id
                 FROM relational_runtime_heads
                 WHERE relation_id=?
                 """,
@@ -8402,12 +8402,12 @@ class RelationalRuntimeController:
                     (
                         expected_formal_head is None
                         and head_row is not None
-                        and head_row["formal_eod_head_id"] is None
+                        and head_row["formal_eod_close_id"] is None
                     )
                     or (
                         head_row is not None
                         and str(
-                            head_row["formal_eod_head_id"] or ""
+                            head_row["formal_eod_close_id"] or ""
                         )
                         == str(expected_formal_head or "")
                     )
@@ -14504,7 +14504,7 @@ class RelationalRuntimeController:
                     "negative_nonresponse_inferred": False,
                 }
             )
-            c.execute(
+            transition = c.execute(
                 """
                 UPDATE relational_pending_branches
                 SET status='RESOLVED',metadata_json=?
@@ -14516,7 +14516,7 @@ class RelationalRuntimeController:
                     relation_id,
                 ),
             )
-            if c.rowcount != 1:
+            if transition.rowcount != 1:
                 raise RuntimeError(
                     CROSS_DAY_BRANCH_ERROR
                     + ": branch resolution state transition failed"

@@ -45,6 +45,8 @@ SOURCE_BOUNDED_HISTORY_SCHEMA = "MSC-RELATIONAL-SOURCE-BOUNDED-HISTORY-1.0"
 SOURCE_BOUNDED_HISTORY_ERROR = "MSC-RC-SOURCE-BOUNDED-HISTORY-001"
 HISTORICAL_LIVE_LANE_SCHEMA = "MSC-RELATIONAL-HISTORICAL-LIVE-LANE-ISOLATION-1.0"
 HISTORICAL_LIVE_LANE_ERROR = "MSC-RC-HISTORICAL-LIVE-LANE-001"
+LATE_HISTORY_RECONSTRUCTION_SCHEMA = "MSC-RELATIONAL-LATE-HISTORY-RECONSTRUCTION-1.0"
+LATE_HISTORY_RECONSTRUCTION_ERROR = "MSC-RC-LATE-HISTORY-RECONSTRUCTION-001"
 
 
 def _decode(raw: str | None, default: Any) -> Any:
@@ -405,6 +407,41 @@ class RelationalHistorian:
                 CREATE INDEX IF NOT EXISTS idx_rel_historical_live_lane_receipts
                     ON relational_historical_live_lane_receipts(
                         relation_id,observed_at,created_at
+                    );
+
+
+                CREATE TABLE IF NOT EXISTS relational_late_history_reconstructions (
+                    reconstruction_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    close_date TEXT NOT NULL,
+                    addendum_id TEXT NOT NULL,
+                    addendum_version INTEGER NOT NULL,
+                    addendum_sha256 TEXT NOT NULL,
+                    formal_freeze_id TEXT NOT NULL,
+                    formal_freeze_sha256 TEXT NOT NULL,
+                    frozen_source_horizon_sequence INTEGER NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    baseline_event_ids_json TEXT NOT NULL,
+                    late_event_ids_json TEXT NOT NULL,
+                    ordered_event_ids_json TEXT NOT NULL,
+                    ordered_events_json TEXT NOT NULL,
+                    insertion_points_json TEXT NOT NULL,
+                    baseline_event_count INTEGER NOT NULL,
+                    late_event_count INTEGER NOT NULL,
+                    event_count INTEGER NOT NULL,
+                    status TEXT NOT NULL,
+                    reconstruction_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_late_history_reconstructions
+                    ON relational_late_history_reconstructions(
+                        relation_id,close_date,addendum_version,created_at
+                    );
+                CREATE INDEX IF NOT EXISTS idx_rel_late_history_addendum
+                    ON relational_late_history_reconstructions(
+                        addendum_id,created_at
                     );
                 """
             )
@@ -8525,6 +8562,721 @@ class RelationalHistorian:
                 "historical_live_comparison_is_read_only": True,
                 "creates_evidence": False,
                 "historical_lane_mutated": False,
+                "live_lane_mutated": False,
+                "hidden_state_inferred": False,
+                "consent_inferred": False,
+                "formal_selection_inferred": False,
+            },
+        }
+
+    @staticmethod
+    def _late_history_reconstruction_item(
+        row: Any,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        for source, target in (
+            ("baseline_event_ids_json", "baseline_event_ids"),
+            ("late_event_ids_json", "late_event_ids"),
+            ("ordered_event_ids_json", "ordered_event_ids"),
+            ("ordered_events_json", "ordered_events"),
+            ("insertion_points_json", "insertion_points"),
+        ):
+            item[target] = _decode(item.pop(source), [])
+        item["metadata"] = _decode(
+            item.pop("metadata_json"),
+            {},
+        )
+        item["schema"] = LATE_HISTORY_RECONSTRUCTION_SCHEMA
+        item["owner"] = "Historian/LateHistoryHandler"
+        return item
+
+    @staticmethod
+    def _late_history_event_projection(
+        row: Any,
+        *,
+        knowledge_role: str,
+    ) -> dict[str, Any]:
+        return {
+            "event_id": str(row["event_id"]),
+            "event_time": str(row["event_time"]),
+            "available_to_engine_at":
+                str(row["available_to_engine_at"]),
+            "ingested_at": str(row["ingested_at"]),
+            "ingest_sequence": int(row["ingest_sequence"]),
+            "knowledge_role": knowledge_role,
+            "source_kind": str(row["source_kind"]),
+            "source_ref": str(row["source_ref"]),
+            "source_revision_id":
+                str(row["source_revision_id"]),
+            "evidence_unit_id": str(row["evidence_unit_id"]),
+            "episode_id": (
+                str(row["episode_id"])
+                if row["episode_id"]
+                else None
+            ),
+            "event_origin": str(row["event_origin"]),
+            "source_tier": str(row["source_tier"]),
+            "runtime_eligible": bool(row["runtime_eligible"]),
+            "modality": str(row["modality"]),
+            "channel": (
+                str(row["channel"])
+                if row["channel"]
+                else None
+            ),
+            "coverage": _decode(row["coverage_json"], {}),
+            "source_cursor": _decode(
+                row["source_cursor_json"],
+                {},
+            ),
+            "metadata": _decode(row["metadata_json"], {}),
+        }
+
+    def _late_history_reconstruction_projection(
+        self,
+        *,
+        relation_id: str,
+        addendum: dict[str, Any],
+    ) -> dict[str, Any]:
+        close_date = str(addendum["close_date"])
+        frozen_horizon = int(
+            addendum["frozen_source_horizon_sequence"]
+        )
+        late_ids = [
+            str(value)
+            for value in addendum["evidence_event_ids"]
+        ]
+        late_set = set(late_ids)
+        with self.store.connect() as c:
+            rows = c.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE relation_id=?
+                ORDER BY event_time,ingest_sequence,event_id
+                """,
+                (relation_id,),
+            ).fetchall()
+
+        baseline_rows: list[Any] = []
+        late_rows: list[Any] = []
+        for row in rows:
+            event_id = str(row["event_id"])
+            event_date = str(row["event_time"])[:10]
+            sequence = int(row["ingest_sequence"])
+            if (
+                sequence <= frozen_horizon
+                and event_date <= close_date
+            ):
+                baseline_rows.append(row)
+            elif event_id in late_set:
+                late_rows.append(row)
+
+        found_late_ids = {
+            str(row["event_id"])
+            for row in late_rows
+        }
+        missing_late_ids = sorted(late_set - found_late_ids)
+        if missing_late_ids:
+            raise RuntimeError(
+                LATE_HISTORY_RECONSTRUCTION_ERROR
+                + ": addendum evidence missing from immutable source ledger"
+            )
+
+        projected: list[dict[str, Any]] = []
+        for row in baseline_rows:
+            projected.append(
+                self._late_history_event_projection(
+                    row,
+                    knowledge_role="KNOWN_AT_FROZEN_HORIZON",
+                )
+            )
+        for row in late_rows:
+            projected.append(
+                self._late_history_event_projection(
+                    row,
+                    knowledge_role="LATE_RECOVERED_AFTER_FREEZE",
+                )
+            )
+
+        projected.sort(
+            key=lambda item: (
+                self._historical_reconstruction_timestamp(
+                    item["event_time"]
+                ),
+                int(item["ingest_sequence"]),
+                str(item["event_id"]),
+            )
+        )
+        baseline_event_ids = [
+            str(row["event_id"])
+            for row in baseline_rows
+        ]
+        baseline_event_ids.sort()
+        ordered_event_ids = [
+            str(item["event_id"])
+            for item in projected
+        ]
+        insertion_points = [
+            {
+                "event_id": event_id,
+                "event_time": next(
+                    item["event_time"]
+                    for item in projected
+                    if item["event_id"] == event_id
+                ),
+                "ordered_index": ordered_event_ids.index(event_id),
+                "recovered_after_frozen_horizon": True,
+            }
+            for event_id in late_ids
+        ]
+
+        status = (
+            "HISTORICAL_ADDENDUM_RECONSTRUCTED"
+            if baseline_rows
+            else "HISTORICAL_ADDENDUM_RECONSTRUCTED_WITH_EMPTY_BASELINE"
+        )
+        return {
+            "baseline_event_ids": baseline_event_ids,
+            "late_event_ids": late_ids,
+            "ordered_event_ids": ordered_event_ids,
+            "ordered_events": projected,
+            "insertion_points": insertion_points,
+            "baseline_event_count": len(baseline_event_ids),
+            "late_event_count": len(late_ids),
+            "event_count": len(projected),
+            "status": status,
+        }
+
+    @staticmethod
+    def _late_history_source_manifest_sha256(
+        *,
+        relation_id: str,
+        close_date: str,
+        addendum_id: str,
+        addendum_sha256: str,
+        formal_freeze_sha256: str,
+        frozen_source_horizon_sequence: int,
+        projection: dict[str, Any],
+    ) -> str:
+        payload = {
+            "relation_id": relation_id,
+            "close_date": close_date,
+            "addendum_id": addendum_id,
+            "addendum_sha256": addendum_sha256,
+            "formal_freeze_sha256": formal_freeze_sha256,
+            "frozen_source_horizon_sequence":
+                int(frozen_source_horizon_sequence),
+            "projection": projection,
+        }
+        return hashlib.sha256(
+            _json(payload).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _late_history_reconstruction_fingerprint(
+        *,
+        relation_id: str,
+        close_date: str,
+        addendum_id: str,
+        addendum_version: int,
+        addendum_sha256: str,
+        source_manifest_sha256: str,
+        status: str,
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "relation_id": relation_id,
+                    "close_date": close_date,
+                    "addendum_id": addendum_id,
+                    "addendum_version": int(addendum_version),
+                    "addendum_sha256": addendum_sha256,
+                    "source_manifest_sha256":
+                        source_manifest_sha256,
+                    "status": status,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    def reconstruct_late_historical_addendum(
+        self,
+        *,
+        relation_id: str,
+        addendum_id: str,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = str(relation_id or "").strip()
+        addendum_id = str(addendum_id or "").strip()
+        if not relation_id or not addendum_id:
+            raise ValueError(
+                LATE_HISTORY_RECONSTRUCTION_ERROR
+                + ": relation_id and addendum_id are required"
+            )
+        self.store.get_relation(relation_id)
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT *
+                FROM relational_late_evidence_addenda
+                WHERE addendum_id=? AND relation_id=?
+                """,
+                (addendum_id, relation_id),
+            ).fetchone()
+        if row is None:
+            raise KeyError(addendum_id)
+        addendum = self._late_addendum_item(row)
+        addendum_verification = self.verify_late_evidence_addendum(
+            addendum_id
+        )
+        if not addendum_verification["ok"]:
+            raise RuntimeError(
+                LATE_HISTORY_RECONSTRUCTION_ERROR
+                + ": late-evidence addendum verification failed"
+            )
+
+        projection = self._late_history_reconstruction_projection(
+            relation_id=relation_id,
+            addendum=addendum,
+        )
+        source_manifest_sha256 = (
+            self._late_history_source_manifest_sha256(
+                relation_id=relation_id,
+                close_date=addendum["close_date"],
+                addendum_id=addendum_id,
+                addendum_sha256=addendum["addendum_sha256"],
+                formal_freeze_sha256=
+                    addendum["formal_freeze_sha256"],
+                frozen_source_horizon_sequence=
+                    addendum[
+                        "frozen_source_horizon_sequence"
+                    ],
+                projection=projection,
+            )
+        )
+        reconstruction_fingerprint = (
+            self._late_history_reconstruction_fingerprint(
+                relation_id=relation_id,
+                close_date=addendum["close_date"],
+                addendum_id=addendum_id,
+                addendum_version=int(addendum["version"]),
+                addendum_sha256=addendum["addendum_sha256"],
+                source_manifest_sha256=
+                    source_manifest_sha256,
+                status=projection["status"],
+            )
+        )
+
+        with self.store.connect() as c:
+            existing_rows = c.execute(
+                """
+                SELECT *
+                FROM relational_late_history_reconstructions
+                WHERE relation_id=?
+                  AND addendum_id=?
+                  AND addendum_sha256=?
+                  AND source_manifest_sha256=?
+                ORDER BY created_at ASC
+                """,
+                (
+                    relation_id,
+                    addendum_id,
+                    addendum["addendum_sha256"],
+                    source_manifest_sha256,
+                ),
+            ).fetchall()
+        for existing in existing_rows:
+            item = self._late_history_reconstruction_item(
+                existing
+            )
+            verification = (
+                self.verify_late_historical_reconstruction(
+                    item["reconstruction_id"]
+                )
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    LATE_HISTORY_RECONSTRUCTION_ERROR
+                    + ": existing reconstruction readback "
+                    "verification failed"
+                )
+            if (
+                item["reconstruction_fingerprint"]
+                == reconstruction_fingerprint
+            ):
+                item["verification"] = verification
+                item["deduplicated"] = True
+                return item
+
+        reconstruction_id = (
+            "rel-late-history-reconstruction-"
+            + uuid.uuid4().hex
+        )
+        metadata = {
+            "source_cluster": "C05",
+            "source_capability": "CAP-090",
+            "source_contract_class": "EXPLICIT",
+            "trigger": "late historical source",
+            "source_input": "prior history + EventTime",
+            "foundation_addendum_schema":
+                LATE_EVIDENCE_ADDENDUM_SCHEMA,
+            "foundation_addendum_verified": True,
+            "late_source_inserted_by_event_time": True,
+            "frozen_knowledge_boundary_preserved": True,
+            "prior_history_rewritten": False,
+            "formal_close_rewritten": False,
+            "formal_snapshot_rewritten": False,
+            "formal_freeze_rewritten": False,
+            "frozen_source_horizon_rewritten": False,
+            "prior_forecast_knowledge_time_preserved": True,
+            "forecast_claims_rewritten": False,
+            "forecast_outcomes_consulted": False,
+            "available_to_engine_at_preserved": True,
+            "ingested_at_preserved": True,
+            "event_origin_preserved": True,
+            "runtime_eligibility_preserved": True,
+            "source_evidence_mutated": False,
+            "historical_reconstruction_performed": True,
+            "reanalysis_performed": False,
+            "replay_reinference_distinction_assessed": False,
+            "replay_reinference_owner": "transaction 89",
+            "live_snapshots_consulted": False,
+            "live_lane_mutated": False,
+            "calibration_promoted": False,
+            "hidden_state_inferred": False,
+            "formal_selection_inferred": False,
+            "consent_inferred": False,
+        }
+
+        with self.store.connect() as c:
+            c.execute(
+                """
+                INSERT INTO relational_late_history_reconstructions(
+                    reconstruction_id,relation_id,close_date,
+                    addendum_id,addendum_version,addendum_sha256,
+                    formal_freeze_id,formal_freeze_sha256,
+                    frozen_source_horizon_sequence,
+                    source_manifest_sha256,
+                    baseline_event_ids_json,late_event_ids_json,
+                    ordered_event_ids_json,ordered_events_json,
+                    insertion_points_json,baseline_event_count,
+                    late_event_count,event_count,status,
+                    reconstruction_fingerprint,note,metadata_json,
+                    created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    reconstruction_id,
+                    relation_id,
+                    addendum["close_date"],
+                    addendum_id,
+                    int(addendum["version"]),
+                    addendum["addendum_sha256"],
+                    addendum["formal_freeze_id"],
+                    addendum["formal_freeze_sha256"],
+                    int(
+                        addendum[
+                            "frozen_source_horizon_sequence"
+                        ]
+                    ),
+                    source_manifest_sha256,
+                    _json(projection["baseline_event_ids"]),
+                    _json(projection["late_event_ids"]),
+                    _json(projection["ordered_event_ids"]),
+                    _json(projection["ordered_events"]),
+                    _json(projection["insertion_points"]),
+                    projection["baseline_event_count"],
+                    projection["late_event_count"],
+                    projection["event_count"],
+                    projection["status"],
+                    reconstruction_fingerprint,
+                    str(note or "").strip()[:8000],
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "HISTORIAN_LATE_HISTORY_RECONSTRUCTED",
+                "historian_late_history_reconstruction",
+                reconstruction_id,
+                actor=actor,
+                payload={
+                    "close_date": addendum["close_date"],
+                    "addendum_id": addendum_id,
+                    "addendum_version": int(
+                        addendum["version"]
+                    ),
+                    "late_event_ids":
+                        projection["late_event_ids"],
+                    "insertion_points":
+                        projection["insertion_points"],
+                    "formal_history_rewritten": False,
+                    "prior_forecast_knowledge_time_preserved":
+                        True,
+                },
+            )
+            stored = c.execute(
+                """
+                SELECT *
+                FROM relational_late_history_reconstructions
+                WHERE reconstruction_id=?
+                """,
+                (reconstruction_id,),
+            ).fetchone()
+
+        item = self._late_history_reconstruction_item(stored)
+        verification = (
+            self.verify_late_historical_reconstruction(
+                reconstruction_id
+            )
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                LATE_HISTORY_RECONSTRUCTION_ERROR
+                + ": reconstruction readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_late_historical_reconstructions(
+        self,
+        relation_id: str,
+        *,
+        addendum_id: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        self.store.get_relation(relation_id)
+        where = ["relation_id=?"]
+        args: list[Any] = [str(relation_id).strip()]
+        if addendum_id:
+            where.append("addendum_id=?")
+            args.append(str(addendum_id).strip())
+        args.append(max(1, min(1000, int(limit))))
+        with self.store.connect() as c:
+            rows = c.execute(
+                f"""
+                SELECT *
+                FROM relational_late_history_reconstructions
+                WHERE {" AND ".join(where)}
+                ORDER BY close_date DESC,addendum_version DESC,
+                         created_at DESC
+                LIMIT ?
+                """,
+                tuple(args),
+            ).fetchall()
+        return [
+            self._late_history_reconstruction_item(row)
+            for row in rows
+        ]
+
+    def verify_late_historical_reconstruction(
+        self,
+        reconstruction_id: str,
+    ) -> dict[str, Any]:
+        reconstruction_id = str(
+            reconstruction_id or ""
+        ).strip()
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT *
+                FROM relational_late_history_reconstructions
+                WHERE reconstruction_id=?
+                """,
+                (reconstruction_id,),
+            ).fetchone()
+            if row is None:
+                return {
+                    "ok": False,
+                    "schema": LATE_HISTORY_RECONSTRUCTION_SCHEMA,
+                    "errors": [
+                        "missing_late_history_reconstruction"
+                    ],
+                }
+            item = self._late_history_reconstruction_item(row)
+            addendum_row = c.execute(
+                """
+                SELECT *
+                FROM relational_late_evidence_addenda
+                WHERE addendum_id=? AND relation_id=?
+                """,
+                (
+                    item["addendum_id"],
+                    item["relation_id"],
+                ),
+            ).fetchone()
+
+        errors: list[str] = []
+        if addendum_row is None:
+            return {
+                "ok": False,
+                "schema": LATE_HISTORY_RECONSTRUCTION_SCHEMA,
+                "reconstruction_id": reconstruction_id,
+                "errors": ["late_evidence_addendum_missing"],
+            }
+        addendum = self._late_addendum_item(addendum_row)
+        addendum_verification = self.verify_late_evidence_addendum(
+            item["addendum_id"]
+        )
+        if not addendum_verification["ok"]:
+            errors.append(
+                "late_evidence_addendum_verification_failed"
+            )
+
+        projection = self._late_history_reconstruction_projection(
+            relation_id=item["relation_id"],
+            addendum=addendum,
+        )
+        if item["close_date"] != addendum["close_date"]:
+            errors.append(
+                "late_history_close_date_mismatch"
+            )
+        if item["addendum_version"] != int(addendum["version"]):
+            errors.append(
+                "late_history_addendum_version_mismatch"
+            )
+        if item["addendum_sha256"] != addendum["addendum_sha256"]:
+            errors.append(
+                "late_history_addendum_hash_mismatch"
+            )
+        if (
+            item["formal_freeze_id"]
+            != addendum["formal_freeze_id"]
+            or item["formal_freeze_sha256"]
+            != addendum["formal_freeze_sha256"]
+            or item["frozen_source_horizon_sequence"]
+            != int(addendum["frozen_source_horizon_sequence"])
+        ):
+            errors.append(
+                "late_history_freeze_lineage_mismatch"
+            )
+
+        for field in (
+            "baseline_event_ids",
+            "late_event_ids",
+            "ordered_event_ids",
+            "ordered_events",
+            "insertion_points",
+            "baseline_event_count",
+            "late_event_count",
+            "event_count",
+            "status",
+        ):
+            if item[field] != projection[field]:
+                errors.append(
+                    "late_history_" + field + "_mismatch"
+                )
+
+        expected_manifest = (
+            self._late_history_source_manifest_sha256(
+                relation_id=item["relation_id"],
+                close_date=item["close_date"],
+                addendum_id=item["addendum_id"],
+                addendum_sha256=item["addendum_sha256"],
+                formal_freeze_sha256=
+                    item["formal_freeze_sha256"],
+                frozen_source_horizon_sequence=
+                    item["frozen_source_horizon_sequence"],
+                projection=projection,
+            )
+        )
+        if item["source_manifest_sha256"] != expected_manifest:
+            errors.append(
+                "late_history_source_manifest_mismatch"
+            )
+        expected_fingerprint = (
+            self._late_history_reconstruction_fingerprint(
+                relation_id=item["relation_id"],
+                close_date=item["close_date"],
+                addendum_id=item["addendum_id"],
+                addendum_version=item["addendum_version"],
+                addendum_sha256=item["addendum_sha256"],
+                source_manifest_sha256=expected_manifest,
+                status=projection["status"],
+            )
+        )
+        if (
+            item["reconstruction_fingerprint"]
+            != expected_fingerprint
+        ):
+            errors.append(
+                "late_history_reconstruction_fingerprint_mismatch"
+            )
+
+        metadata = item.get("metadata") or {}
+        required_false = (
+            "prior_history_rewritten",
+            "formal_close_rewritten",
+            "formal_snapshot_rewritten",
+            "formal_freeze_rewritten",
+            "frozen_source_horizon_rewritten",
+            "forecast_claims_rewritten",
+            "forecast_outcomes_consulted",
+            "source_evidence_mutated",
+            "reanalysis_performed",
+            "replay_reinference_distinction_assessed",
+            "live_snapshots_consulted",
+            "live_lane_mutated",
+            "calibration_promoted",
+            "hidden_state_inferred",
+            "formal_selection_inferred",
+            "consent_inferred",
+        )
+        required_true = (
+            "foundation_addendum_verified",
+            "late_source_inserted_by_event_time",
+            "frozen_knowledge_boundary_preserved",
+            "prior_forecast_knowledge_time_preserved",
+            "available_to_engine_at_preserved",
+            "ingested_at_preserved",
+            "event_origin_preserved",
+            "runtime_eligibility_preserved",
+            "historical_reconstruction_performed",
+        )
+        if (
+            metadata.get("source_cluster") != "C05"
+            or metadata.get("source_capability") != "CAP-090"
+            or metadata.get("source_contract_class") != "EXPLICIT"
+            or metadata.get("trigger") != "late historical source"
+            or metadata.get("source_input")
+            != "prior history + EventTime"
+            or any(
+                metadata.get(key) is not False
+                for key in required_false
+            )
+            or any(
+                metadata.get(key) is not True
+                for key in required_true
+            )
+            or metadata.get("replay_reinference_owner")
+            != "transaction 89"
+        ):
+            errors.append(
+                "late_history_authority_boundary_mismatch"
+            )
+
+        return {
+            "ok": not errors,
+            "schema": LATE_HISTORY_RECONSTRUCTION_SCHEMA,
+            "owner": "Historian/LateHistoryHandler",
+            "reconstruction_id": reconstruction_id,
+            "relation_id": item["relation_id"],
+            "close_date": item["close_date"],
+            "addendum_id": item["addendum_id"],
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "late_source_inserted_by_event_time": True,
+                "prior_history_rewritten": False,
+                "formal_freeze_rewritten": False,
+                "prior_forecast_knowledge_time_preserved": True,
+                "forecast_claims_rewritten": False,
+                "source_evidence_mutated": False,
+                "runtime_eligibility_preserved": True,
+                "historical_reconstruction_performed": True,
+                "reanalysis_performed": False,
                 "live_lane_mutated": False,
                 "hidden_state_inferred": False,
                 "consent_inferred": False,

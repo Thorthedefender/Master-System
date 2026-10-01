@@ -2141,7 +2141,7 @@
       "owner": "Historian / Comparison Engine",
       "source_cluster": "C06 Historical Live Comparison",
       "source_capability": "CAP-082",
-      "sweep02_status": "PARTIALLY_CAPTURED -> RECONCILED",
+      "sweep02_status": "MSC_EQUIVALENT_UNKNOWN -> RECONCILED",
       "work_type": "ANALYTICS",
       "source_rule": {
         "formula": "Gap(d) = C(d) - H(d)",

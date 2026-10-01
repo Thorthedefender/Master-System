@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.70.0",
+  "schema_version": "1.71.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -519,6 +519,8 @@
       "POST /api/relational/gates/severe-intoxication-safety-evaluations",
       "GET /api/relational/gates/room-sleep-private-space-evaluations",
       "POST /api/relational/gates/room-sleep-private-space-evaluations",
+      "GET /api/relational/gates/anti-romanticization-evaluations",
+      "POST /api/relational/gates/anti-romanticization-evaluations",
       "GET /api/relational/decisions",
       "GET /api/relational/text-evidence",
       "GET /api/relational/text-corrections",
@@ -5378,6 +5380,93 @@
         "POST /api/relational/gates/room-sleep-private-space-evaluations"
       ],
       "native_error": "MSC-RC-ROOM-SLEEP-PRIVATE-SPACE-001"
+    },
+    "anti_romanticization_constraint": {
+      "schema": "MSC-ANTI-ROMANTICIZATION-1.0",
+      "owner": "Boundary & Consent / Interpretive Gate",
+      "source_capability": "CAP-154",
+      "source_contract_class": "EXPLICIT",
+      "source_cluster": "Boundary List + C09",
+      "sweep02_status": "PARTIALLY_MIGRATED -> RECONCILED",
+      "work_type": "ENGINE",
+      "input": "verified Boundary List registry + provenance-bearing source packet semantics + current romantic/relationship state context",
+      "result_states": [
+        "AMBIGUOUS_WARMTH_NOT_ROMANTICIZED",
+        "EXPLICIT_ROMANTIC_SOURCE_PRESERVED",
+        "NON_ROMANTIC_CONTEXT_PRESERVED",
+        "NO_ROMANTIC_BASIS",
+        "UNKNOWN_NO_DATA"
+      ],
+      "status_states": [
+        "CLASSIFIED",
+        "UNKNOWN_NO_DATA"
+      ],
+      "interpretive_policy": {
+        "do_not_romanticize_every_warm_cue": true,
+        "ambiguous_warmth_promoted_to_romance": false,
+        "current_romantic_state_can_promote_ambiguous_packet": false,
+        "formal_selection_can_promote_ambiguous_packet": false,
+        "explicit_romantic_source_is_suppressed": false,
+        "explicit_nonromantic_context_is_rewritten_as_romantic": false,
+        "warmth_implies_romantic_intent": false,
+        "affection_implies_partner_selection": false,
+        "open_route_implies_romance": false
+      },
+      "source_binding": {
+        "registry_readback_must_pass": true,
+        "registry_must_retain_anti_inflation_boundary_contract": true,
+        "explicit_packet_semantics_require_source_basis": true,
+        "conflicting_explicit_romantic_and_nonromantic_semantics_fail_closed": true,
+        "optional_packet_source_tier_is_conservatively_combined_with_registry_tier": true,
+        "explicit_current_state_requires_state_basis": true,
+        "romantic_observability_is_known_observed_shadow_or_unknown": true
+      },
+      "state_separation": {
+        "current_state_is_context_not_source_upgrade": true,
+        "explicit_romantic_packet_does_not_imply_formal_selection": true,
+        "explicit_romantic_packet_does_not_imply_relationship_state": true,
+        "explicit_romantic_packet_does_not_imply_consent": true,
+        "interpretive_result_does_not_rewrite_r_action_ladder": true,
+        "interpretive_result_does_not_mutate_source_evidence": true,
+        "interpretive_result_does_not_mutate_relationship_state": true,
+        "interpretive_result_does_not_mutate_formal_selection": true,
+        "interpretive_result_does_not_mutate_consent": true,
+        "interpretive_result_does_not_mutate_gate_state": true,
+        "interpretive_result_does_not_mutate_wall_state": true
+      },
+      "provenance": {
+        "registry_id_and_source_identity_persisted": true,
+        "packet_key_and_optional_packet_ref_persisted": true,
+        "packet_semantics_persisted": true,
+        "packet_source_kind_ref_revision_and_evidence_unit_supported": true,
+        "current_romantic_observability_persisted": true,
+        "current_formal_selection_state_persisted": true,
+        "relationship_state_context_persisted": true,
+        "registry_manifest_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_evaluation_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "persistence": {
+        "storage": "anti_romanticization_evaluations",
+        "result_state_persisted": true,
+        "romantic_inference_allowed_persisted": true,
+        "constraint_applied_persisted": true,
+        "status_persisted": true
+      },
+      "authority": {
+        "boundary_consent_owns_interpretive_constraint": true,
+        "downstream_presentation_can_redefine_result": false,
+        "current_state_can_redefine_source_packet": false,
+        "high_romantic_state_is_not_license_to_romanticize_ambiguous_warmth": true,
+        "explicit_source_semantics_remain_authoritative_at_packet_scope": true
+      },
+      "api": [
+        "GET /api/relational/gates/anti-romanticization-evaluations",
+        "POST /api/relational/gates/anti-romanticization-evaluations"
+      ],
+      "native_error": "MSC-RC-ANTI-ROMANTICIZATION-001"
     }
   },
   "measurement_architecture": {
@@ -5407,7 +5496,7 @@
     "Evidence Engine": "Ingest/Provenance + relational evidence events + first-class targeted-return attribution/credit guard",
     "Relationship State Engine": "versioned snapshots, R6 coordinates, formal/process state",
     "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification + first-class S0–S10 sexual/erotic/intimate-physical action semantic classification + first-class initiator directionality classification with source-controlled mutual/co-emergent support + first-class RC0–RC5 reciprocity depth classification with response/non-reject separation + first-class sustain continuity classification across fresh turns + first-class re-initiation directionality classification across separate later episodes + first-class semantic-step escalation classification over verified R/S ladder assessments + first-class receive/non-rejection versus same-code reciprocity distinction receipts + first-class receive frontier state over verified positive-receive history + first-class actor-specific expressive frontier state over verified R/S action history + first-class cross-day horizontal agency progression over actor-specific episode history + first-class targeted branch steer/downshift classification with ReturnRung and DownshiftMagnitude + first-class same-event R/S domain-separation assessment for comfort/cuddle selection + first-class autonomous shared-time agency/selection-proxy assessment without FormalSelection write",
-    "Boundary & Consent Engine": "versioned Boundary List registry snapshots + versioned gates with exclusive Boundary/Consent authority + first-class hard-boundary evaluator + first-class conditional-boundary evaluator that preserves closed/conditional restriction until Boundary/Consent authority explicitly versions reopening; pressure, probability, inspectability, frontier height, and condition progress cannot auto-open gates + first-class open/preference/unknown status distinction receipts that keep open channels from becoming blanket permission, keep preferences separate from consent, preserve give/receive directionality, and keep unknown as neither permission nor prohibition + first-class severe-intoxication safety evaluation that hard-closes physical/sexual contact under severe intoxication and cannot be overridden by action rung, prior behavior, preference, probability, inspectability, or frontier height + first-class room/sleep/private-space contextual gate receipts that preserve closed/conditional authority until explicit reopening evidence is reviewed by Boundary & Consent authority",
+    "Boundary & Consent Engine": "versioned Boundary List registry snapshots + versioned gates with exclusive Boundary/Consent authority + first-class hard-boundary evaluator + first-class conditional-boundary evaluator that preserves closed/conditional restriction until Boundary/Consent authority explicitly versions reopening; pressure, probability, inspectability, frontier height, and condition progress cannot auto-open gates + first-class open/preference/unknown status distinction receipts that keep open channels from becoming blanket permission, keep preferences separate from consent, preserve give/receive directionality, and keep unknown as neither permission nor prohibition + first-class severe-intoxication safety evaluation that hard-closes physical/sexual contact under severe intoxication and cannot be overridden by action rung, prior behavior, preference, probability, inspectability, or frontier height + first-class room/sleep/private-space contextual gate receipts that preserve closed/conditional authority until explicit reopening evidence is reviewed by Boundary & Consent authority + first-class anti-romanticization interpretive receipts that preserve ambiguous warmth without inflating it into romance while retaining explicit romantic source coding at its actual source scope",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
     "Historian / Pattern Engine": "outcome-blind, source-bounded historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + first-class contradictory-example retrieval + persisted replay/reanalysis mode-boundary receipts + explicit Growth-Tracker source-gap/runtime-class guards + versioned reconstruction-cursor resolution with stale-head reconciliation + pattern controls/contradictions/sampling-bias evaluation",
     "Context / Manual Engine": "context records",

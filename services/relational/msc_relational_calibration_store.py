@@ -172,6 +172,8 @@ DOMAIN_SEPARATION_SCHEMA = "MSC-ACTION-DOMAIN-SEPARATION-1.0"
 DOMAIN_SEPARATION_ERROR = "MSC-RC-DOMAIN-SEPARATION-001"
 SHARED_TIME_AGENCY_SCHEMA = "MSC-ACTION-SHARED-TIME-AGENCY-1.0"
 SHARED_TIME_AGENCY_ERROR = "MSC-RC-SHARED-TIME-AGENCY-001"
+BOUNDARY_REGISTRY_SCHEMA = "MSC-BOUNDARY-REGISTRY-1.0"
+BOUNDARY_REGISTRY_ERROR = "MSC-RC-BOUNDARY-REGISTRY-001"
 RECIPROCITY_LADDER = {
     0: {
         "feature_key": None,
@@ -1286,6 +1288,32 @@ class RelationalCalibrationStore:
                     ON action_shared_time_agency_assessments(
                         relation_id,actor_person_id,
                         agency_state,created_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS boundary_registry_snapshots (
+                    registry_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    source_ref TEXT NOT NULL,
+                    source_revision_id TEXT NOT NULL,
+                    registry_version TEXT NOT NULL,
+                    compiled_at TEXT,
+                    source_tier TEXT NOT NULL,
+                    authority TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    definitions_json TEXT NOT NULL,
+                    interpretation_rules_json TEXT NOT NULL,
+                    preference_matrix_json TEXT NOT NULL,
+                    architecture_json TEXT NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    registry_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_boundary_registry_relation
+                    ON boundary_registry_snapshots(
+                        relation_id,created_at DESC
                     );
 
                 CREATE TABLE IF NOT EXISTS gates (
@@ -15282,6 +15310,633 @@ class RelationalCalibrationStore:
                 item[key] = bool(item[key])
         item["metadata"] = _decode(item.pop("metadata_json"), {})
         return item
+
+    @staticmethod
+    def _boundary_registry_item(
+        row: sqlite3.Row,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        item["definitions"] = _decode(
+            item.pop("definitions_json"),
+            [],
+        )
+        item["interpretation_rules"] = _decode(
+            item.pop("interpretation_rules_json"),
+            [],
+        )
+        item["preference_matrix"] = _decode(
+            item.pop("preference_matrix_json"),
+            [],
+        )
+        item["architecture"] = _decode(
+            item.pop("architecture_json"),
+            {},
+        )
+        item["metadata"] = _decode(
+            item.pop("metadata_json"),
+            {},
+        )
+        item["schema"] = BOUNDARY_REGISTRY_SCHEMA
+        item["owner"] = "BoundaryConsent/BoundaryRegistry"
+        return item
+
+    @staticmethod
+    def _boundary_registry_definitions(
+        definitions: list[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        if not isinstance(definitions, list) or not definitions:
+            raise ValueError(
+                BOUNDARY_REGISTRY_ERROR
+                + ": definitions must be a non-empty list"
+            )
+        normalized: list[dict[str, Any]] = []
+        for ordinal, raw in enumerate(definitions, start=1):
+            if not isinstance(raw, dict):
+                raise ValueError(
+                    BOUNDARY_REGISTRY_ERROR
+                    + ": each definition must be an object"
+                )
+            allowed = {
+                "class",
+                "subject",
+                "current_status",
+                "ordinal",
+            }
+            unknown = sorted(set(raw) - allowed)
+            if unknown:
+                raise ValueError(
+                    BOUNDARY_REGISTRY_ERROR
+                    + ": unsupported definition field(s): "
+                    + ",".join(unknown)
+                )
+            definition_class = _clean(raw.get("class"), 200)
+            subject = _clean(raw.get("subject"), 2000)
+            current_status = _clean(
+                raw.get("current_status"),
+                8000,
+            )
+            if not definition_class or not subject or not current_status:
+                raise ValueError(
+                    BOUNDARY_REGISTRY_ERROR
+                    + ": class, subject, and current_status are required"
+                )
+            source_ordinal = raw.get("ordinal", ordinal)
+            if not isinstance(source_ordinal, int) or source_ordinal < 1:
+                raise ValueError(
+                    BOUNDARY_REGISTRY_ERROR
+                    + ": definition ordinal must be a positive integer"
+                )
+            normalized.append(
+                {
+                    "ordinal": int(source_ordinal),
+                    "class": definition_class,
+                    "subject": subject,
+                    "current_status": current_status,
+                }
+            )
+        ordinals = [item["ordinal"] for item in normalized]
+        if len(ordinals) != len(set(ordinals)):
+            raise ValueError(
+                BOUNDARY_REGISTRY_ERROR
+                + ": definition ordinals must be unique"
+            )
+        return sorted(normalized, key=lambda item: item["ordinal"])
+
+    @staticmethod
+    def _boundary_registry_rules(
+        rules: list[Any],
+    ) -> list[str]:
+        if not isinstance(rules, list) or not rules:
+            raise ValueError(
+                BOUNDARY_REGISTRY_ERROR
+                + ": interpretation_rules must be a non-empty list"
+            )
+        normalized = [
+            _clean(value, 2000)
+            for value in rules
+        ]
+        if any(not value for value in normalized):
+            raise ValueError(
+                BOUNDARY_REGISTRY_ERROR
+                + ": interpretation rules must be non-empty strings"
+            )
+        return normalized
+
+    @staticmethod
+    def _boundary_registry_preferences(
+        preferences: list[dict[str, Any]] | None,
+    ) -> list[dict[str, Any]]:
+        if preferences is None:
+            return []
+        if not isinstance(preferences, list):
+            raise ValueError(
+                BOUNDARY_REGISTRY_ERROR
+                + ": preference_matrix must be a list"
+            )
+        allowed_ratings = {
+            "love",
+            "like",
+            "dislike",
+            "unknown",
+        }
+        normalized: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for ordinal, raw in enumerate(preferences, start=1):
+            if not isinstance(raw, dict):
+                raise ValueError(
+                    BOUNDARY_REGISTRY_ERROR
+                    + ": each preference row must be an object"
+                )
+            allowed = {
+                "activity",
+                "receive",
+                "give",
+                "ordinal",
+            }
+            unknown = sorted(set(raw) - allowed)
+            if unknown:
+                raise ValueError(
+                    BOUNDARY_REGISTRY_ERROR
+                    + ": unsupported preference field(s): "
+                    + ",".join(unknown)
+                )
+            activity = _clean(raw.get("activity"), 500)
+            receive = _clean(raw.get("receive"), 80).lower()
+            give = _clean(raw.get("give"), 80).lower()
+            if (
+                not activity
+                or receive not in allowed_ratings
+                or give not in allowed_ratings
+            ):
+                raise ValueError(
+                    BOUNDARY_REGISTRY_ERROR
+                    + ": preference rows require activity plus governed receive/give ratings"
+                )
+            key = activity.lower()
+            if key in seen:
+                raise ValueError(
+                    BOUNDARY_REGISTRY_ERROR
+                    + ": duplicate preference activity"
+                )
+            seen.add(key)
+            source_ordinal = raw.get("ordinal", ordinal)
+            if not isinstance(source_ordinal, int) or source_ordinal < 1:
+                raise ValueError(
+                    BOUNDARY_REGISTRY_ERROR
+                    + ": preference ordinal must be a positive integer"
+                )
+            normalized.append(
+                {
+                    "ordinal": int(source_ordinal),
+                    "activity": activity,
+                    "receive": receive,
+                    "give": give,
+                }
+            )
+        return sorted(normalized, key=lambda item: item["ordinal"])
+
+    @staticmethod
+    def _boundary_registry_architecture(
+        architecture: dict[str, Any] | None,
+    ) -> dict[str, Any]:
+        if architecture is None:
+            return {}
+        if not isinstance(architecture, dict):
+            raise ValueError(
+                BOUNDARY_REGISTRY_ERROR
+                + ": architecture must be an object"
+            )
+        return {
+            str(key): value
+            for key, value in sorted(architecture.items())
+        }
+
+    @staticmethod
+    def _boundary_registry_source_hash(
+        *,
+        relation_id: str,
+        source_ref: str,
+        source_revision_id: str,
+        registry_version: str,
+        compiled_at: str | None,
+        source_tier: str,
+        definitions: list[dict[str, Any]],
+        interpretation_rules: list[str],
+        preference_matrix: list[dict[str, Any]],
+        architecture: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "relation_id": relation_id,
+                    "source_ref": source_ref,
+                    "source_revision_id":
+                        source_revision_id,
+                    "registry_version": registry_version,
+                    "compiled_at": compiled_at,
+                    "source_tier": source_tier,
+                    "definitions": definitions,
+                    "interpretation_rules":
+                        interpretation_rules,
+                    "preference_matrix":
+                        preference_matrix,
+                    "architecture": architecture,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _boundary_registry_fingerprint(
+        *,
+        source_manifest_sha256: str,
+        metadata: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "source_manifest_sha256":
+                        source_manifest_sha256,
+                    "metadata": metadata,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    def register_boundary_registry_snapshot(
+        self,
+        *,
+        relation_id: str,
+        source_ref: str,
+        source_revision_id: str,
+        registry_version: str,
+        source_tier: str,
+        definitions: list[dict[str, Any]],
+        interpretation_rules: list[Any],
+        preference_matrix: list[dict[str, Any]] | None = None,
+        architecture: dict[str, Any] | None = None,
+        compiled_at: str | None = None,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = _clean(relation_id, 300)
+        source_ref = _clean(source_ref, 2000)
+        source_revision_id = _clean(
+            source_revision_id,
+            300,
+        )
+        registry_version = _clean(
+            registry_version,
+            200,
+        )
+        source_tier = _clean(source_tier, 40).lower()
+        compiled = _clean(compiled_at, 120) or None
+        if (
+            not relation_id
+            or not source_ref
+            or not source_revision_id
+            or not registry_version
+        ):
+            raise ValueError(
+                BOUNDARY_REGISTRY_ERROR
+                + ": relation_id, source_ref, source_revision_id, and registry_version are required"
+            )
+        if source_tier not in SOURCE_TIERS:
+            raise ValueError(
+                BOUNDARY_REGISTRY_ERROR
+                + ": source_tier must be tier1, tier2, or tier3"
+            )
+        self.get_relation(relation_id)
+        normalized_definitions = (
+            self._boundary_registry_definitions(
+                definitions
+            )
+        )
+        normalized_rules = self._boundary_registry_rules(
+            interpretation_rules
+        )
+        normalized_preferences = (
+            self._boundary_registry_preferences(
+                preference_matrix
+            )
+        )
+        normalized_architecture = (
+            self._boundary_registry_architecture(
+                architecture
+            )
+        )
+        metadata = {
+            "source_capability": "CAP-148",
+            "source_contract_class": "EXPLICIT",
+            "source_cluster": "Boundary List v0.2",
+            "work_type": "STATE MODEL",
+            "owner": "BoundaryConsent/BoundaryRegistry",
+            "registry_is_gate_evaluator": False,
+            "registry_write_mutates_gate_state": False,
+            "registry_write_grants_permission": False,
+            "registry_write_inferrs_consent": False,
+            "preference_is_present_consent": False,
+            "open_channel_is_blanket_escalation_permission": False,
+            "action_frontier_is_consent_frontier": False,
+            "hard_boundaries_override_action_frontiers": True,
+            "give_receive_directionality_preserved": True,
+            "downstream_presentation_can_redefine_registry": False,
+            "source_evidence_mutated": False,
+            "live_lane_mutated": False,
+            "historical_lane_mutated": False,
+        }
+        source_hash = self._boundary_registry_source_hash(
+            relation_id=relation_id,
+            source_ref=source_ref,
+            source_revision_id=source_revision_id,
+            registry_version=registry_version,
+            compiled_at=compiled,
+            source_tier=source_tier,
+            definitions=normalized_definitions,
+            interpretation_rules=normalized_rules,
+            preference_matrix=normalized_preferences,
+            architecture=normalized_architecture,
+        )
+        fingerprint = self._boundary_registry_fingerprint(
+            source_manifest_sha256=source_hash,
+            metadata=metadata,
+        )
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT *
+                FROM boundary_registry_snapshots
+                WHERE registry_fingerprint=?
+                ORDER BY created_at ASC
+                """,
+                (fingerprint,),
+            ).fetchall()
+        for row in rows:
+            item = self._boundary_registry_item(row)
+            verification = self.verify_boundary_registry_snapshot(
+                item["registry_id"]
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    BOUNDARY_REGISTRY_ERROR
+                    + ": existing registry readback verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        registry_id = "rel-boundary-registry-" + uuid.uuid4().hex
+        with self.connect() as c:
+            c.execute(
+                """
+                INSERT INTO boundary_registry_snapshots(
+                    registry_id,relation_id,source_ref,
+                    source_revision_id,registry_version,
+                    compiled_at,source_tier,authority,status,
+                    definitions_json,interpretation_rules_json,
+                    preference_matrix_json,architecture_json,
+                    source_manifest_sha256,registry_fingerprint,
+                    note,metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    registry_id,
+                    relation_id,
+                    source_ref,
+                    source_revision_id,
+                    registry_version,
+                    compiled,
+                    source_tier,
+                    "boundary_consent",
+                    "REGISTERED",
+                    _json(normalized_definitions),
+                    _json(normalized_rules),
+                    _json(normalized_preferences),
+                    _json(normalized_architecture),
+                    source_hash,
+                    fingerprint,
+                    _clean(note, 8000),
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self._audit(
+                c,
+                relation_id,
+                "BOUNDARY_REGISTRY_REGISTERED",
+                "boundary_registry",
+                registry_id,
+                actor=actor,
+                payload={
+                    "schema": BOUNDARY_REGISTRY_SCHEMA,
+                    "source_ref": source_ref,
+                    "registry_version": registry_version,
+                    "definition_count":
+                        len(normalized_definitions),
+                    "preference_count":
+                        len(normalized_preferences),
+                    "gate_state_mutated": False,
+                    "consent_inferred": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT * FROM boundary_registry_snapshots
+                WHERE registry_id=?
+                """,
+                (registry_id,),
+            ).fetchone()
+        item = self._boundary_registry_item(row)
+        verification = self.verify_boundary_registry_snapshot(
+            registry_id
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                BOUNDARY_REGISTRY_ERROR
+                + ": registry readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_boundary_registry_snapshots(
+        self,
+        relation_id: str,
+        *,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        relation_id = _clean(relation_id, 300)
+        self.get_relation(relation_id)
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT * FROM boundary_registry_snapshots
+                WHERE relation_id=?
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                (
+                    relation_id,
+                    max(1, min(1000, int(limit))),
+                ),
+            ).fetchall()
+        return [
+            self._boundary_registry_item(row)
+            for row in rows
+        ]
+
+    def verify_boundary_registry_snapshot(
+        self,
+        registry_id: str,
+    ) -> dict[str, Any]:
+        registry_id = _clean(registry_id, 300)
+        with self.connect() as c:
+            row = c.execute(
+                """
+                SELECT * FROM boundary_registry_snapshots
+                WHERE registry_id=?
+                """,
+                (registry_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": BOUNDARY_REGISTRY_SCHEMA,
+                "errors": ["missing_boundary_registry_snapshot"],
+            }
+        item = self._boundary_registry_item(row)
+        errors: list[str] = []
+        try:
+            expected_definitions = (
+                self._boundary_registry_definitions(
+                    item["definitions"]
+                )
+            )
+            expected_rules = self._boundary_registry_rules(
+                item["interpretation_rules"]
+            )
+            expected_preferences = (
+                self._boundary_registry_preferences(
+                    item["preference_matrix"]
+                )
+            )
+            expected_architecture = (
+                self._boundary_registry_architecture(
+                    item["architecture"]
+                )
+            )
+        except ValueError as exc:
+            return {
+                "ok": False,
+                "schema": BOUNDARY_REGISTRY_SCHEMA,
+                "registry_id": registry_id,
+                "errors": ["boundary_registry_payload_invalid"],
+                "detail": str(exc),
+            }
+        expected_metadata = {
+            "source_capability": "CAP-148",
+            "source_contract_class": "EXPLICIT",
+            "source_cluster": "Boundary List v0.2",
+            "work_type": "STATE MODEL",
+            "owner": "BoundaryConsent/BoundaryRegistry",
+            "registry_is_gate_evaluator": False,
+            "registry_write_mutates_gate_state": False,
+            "registry_write_grants_permission": False,
+            "registry_write_inferrs_consent": False,
+            "preference_is_present_consent": False,
+            "open_channel_is_blanket_escalation_permission": False,
+            "action_frontier_is_consent_frontier": False,
+            "hard_boundaries_override_action_frontiers": True,
+            "give_receive_directionality_preserved": True,
+            "downstream_presentation_can_redefine_registry": False,
+            "source_evidence_mutated": False,
+            "live_lane_mutated": False,
+            "historical_lane_mutated": False,
+        }
+        expected_hash = self._boundary_registry_source_hash(
+            relation_id=item["relation_id"],
+            source_ref=item["source_ref"],
+            source_revision_id=item["source_revision_id"],
+            registry_version=item["registry_version"],
+            compiled_at=item["compiled_at"],
+            source_tier=item["source_tier"],
+            definitions=expected_definitions,
+            interpretation_rules=expected_rules,
+            preference_matrix=expected_preferences,
+            architecture=expected_architecture,
+        )
+        checks = (
+            (
+                item["authority"],
+                "boundary_consent",
+                "boundary_registry_authority_mismatch",
+            ),
+            (
+                item["status"],
+                "REGISTERED",
+                "boundary_registry_status_mismatch",
+            ),
+            (
+                item["definitions"],
+                expected_definitions,
+                "boundary_registry_definitions_mismatch",
+            ),
+            (
+                item["interpretation_rules"],
+                expected_rules,
+                "boundary_registry_rules_mismatch",
+            ),
+            (
+                item["preference_matrix"],
+                expected_preferences,
+                "boundary_registry_preferences_mismatch",
+            ),
+            (
+                item["architecture"],
+                expected_architecture,
+                "boundary_registry_architecture_mismatch",
+            ),
+            (
+                item["metadata"],
+                expected_metadata,
+                "boundary_registry_authority_boundary_mismatch",
+            ),
+            (
+                item["source_manifest_sha256"],
+                expected_hash,
+                "boundary_registry_source_hash_mismatch",
+            ),
+        )
+        for actual, expected, error in checks:
+            if actual != expected:
+                errors.append(error)
+        expected_fingerprint = (
+            self._boundary_registry_fingerprint(
+                source_manifest_sha256=expected_hash,
+                metadata=expected_metadata,
+            )
+        )
+        if item["registry_fingerprint"] != expected_fingerprint:
+            errors.append(
+                "boundary_registry_fingerprint_mismatch"
+            )
+        return {
+            "ok": not errors,
+            "schema": BOUNDARY_REGISTRY_SCHEMA,
+            "owner": "BoundaryConsent/BoundaryRegistry",
+            "registry_id": registry_id,
+            "relation_id": item["relation_id"],
+            "registry_version": item["registry_version"],
+            "definition_count": len(item["definitions"]),
+            "preference_count":
+                len(item["preference_matrix"]),
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "gate_state_mutated": False,
+                "consent_inferred": False,
+                "permission_granted": False,
+                "presentation_can_override": False,
+            },
+        }
 
     def set_gate(
         self,

@@ -931,8 +931,21 @@ Transactions **69–91**. Exact source evidence, MSC destination, foundation hin
 
 Transactions **92–106**. Exact source evidence, MSC destination, foundation hints, and parity test live in the forensic coverage ledger.
 
-- [ ] **92 — LT-AUDIT-MIG-122 — R action ladder R0–R10**
-  - foundation to reconcile, not auto-close: transaction(s) 07
+- [x] **92 — LT-AUDIT-MIG-122 — R action ladder R0–R10**
+  - foundation reconciled: transaction 07 already provides provenance-bearing generic Action Sensor observations, but CAP-122 required a first-class `LT-RS-ACTION-SEM-0.1` R0–R10 semantic classifier and durable rung receipt rather than leaving rung meaning implicit in free-form action metadata.
+  - **2026-10-01 result:** added `MSC-ACTION-R-LADDER-1.0` / `MSC-RC-R-ACTION-LADDER-001` with durable `r_action_ladder_assessments`, owned by Action Sensor / R Ladder.
+  - semantic ladder: R0 no romantic action; R1 romantic-adjacent play; R2 clear light flirting; R3 direct romantic affection/attraction; R4 direct romantic-affection premise/bid; R5 enacted romantic physical affection; R6 sustained romantic intimacy; R7 explicit romantic feelings/desire; R8 explicit romantic pursuit; R9 explicit partner-selection bid; R10 mutual relationship-selection action.
+  - input/uncertainty rule: classification consumes explicit romantic action features on an existing governed event. It does not infer rung from raw-text keywords. Explicit no-romantic coding yields R0; otherwise missing supported evidence remains `UNKNOWN_NO_DATA`, not fabricated R0.
+  - ambiguity/review rule: multiple explicit feature classes preserve all matched rungs and select the highest under the current v0.1 ordering. R5/R6 ordering pressure and sparse R9/R10 post-breakup anchors remain explicit review flags rather than silently rewritten semantics.
+  - semantic-stability rule: action-rung semantics stay separate from dynamic threshold calibration. This classifier does no threshold fitting and cannot auto-rewrite rung definitions or self-promote a semantic rebucket.
+  - provenance rule: source event id/kind/ref/revision/evidence unit, bitemporal clocks, runtime eligibility, source tier, actor, and target are bound into the persisted source manifest. Derived rung classification cannot upgrade source authority.
+  - governing separation: `ActionRung != WallMagnitude != RCMode != Consent != RelationshipState`. Initiator, driver, receive, reciprocity, sustain, re-initiation, and escalation are not inferred from rung and remain transactions 94–98; S0–S10 remains transaction 93.
+  - consent/selection rule: R5 never creates act-specific consent. R10 only feeds later DC/REL evaluation and does not mutate FormalSelection, relationship state, gates, wall magnitude, or RC mode.
+  - integrity/idempotency: normalized features, matched/selected rungs, semantic definition, review flags, source manifest/hash, status, authority metadata, and deterministic assessment fingerprint are persisted. Equivalent requests deduplicate only after verification; tamper blocks dedupe.
+  - API/visibility: added `GET/POST /api/relational/actions/r-ladder`. Relational route contract advances to v1.50.0.
+  - regression fixtures: complete R0–R10 semantic mapping; actor/target/Tier2 preservation; R5/R6 overlap review flag; no-data UNKNOWN; R10 non-mutation of selection/gates/wall; invalid/contradictory features fail closed; verified dedupe/tamper detection.
+  - implementation/test/API/contract chain: `afd1d3c`, `1474865`, `f3f5e6b`, `581edb6` (all `[skip ci]`); forensic close receipt `7af4872`.
+  - verification: route-contract JSON parsed at v1.50.0; one R-ladder table and single classify/list/verify paths, 20-column/20-placeholder persistence, 11 semantic rung definitions, 10 explicit positive feature classes plus explicit R0, UNKNOWN-no-data behavior, source-tier preservation, R5/R6 review pressure, R10 non-selection/non-consent boundary, seven fixtures, deterministic manifest/fingerprint, tamper-aware dedupe, and both API routes were statically re-read. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
 - [ ] **93 — LT-AUDIT-MIG-123 — S action ladder S0–S10**
   - foundation to reconcile, not auto-close: transaction(s) 07
 - [ ] **94 — LT-AUDIT-MIG-124 — Initiator classification**

@@ -401,13 +401,22 @@ class IngestReview:
                 new_disposition = "REVIEW_REQUIRED"
             elif action == "APPROVE":
                 effective_route = normalize_route(route or current_route)
-                effective_person = (
-                    None
-                    if not route_is_person_scoped(effective_route)
-                    else requested_person
-                    if person_ref is not None
-                    else current_person
-                )
+                if person_ref is not None:
+                    effective_person = (
+                        requested_person
+                        if route_is_person_scoped(effective_route)
+                        else None
+                    )
+                elif route is not None and not route_is_person_scoped(
+                    effective_route
+                ):
+                    # An explicit approve+reroute to a non-person destination
+                    # intentionally clears person scope. A plain approval of the
+                    # classifier's existing route must preserve its current
+                    # person context instead of erasing provenance metadata.
+                    effective_person = None
+                else:
+                    effective_person = current_person
                 new_status = "APPROVED"
                 new_disposition = "APPROVED_FOR_DOWNSTREAM_IMPORT"
             else:

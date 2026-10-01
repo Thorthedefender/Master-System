@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.62.0",
+  "schema_version": "1.63.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -4645,6 +4645,91 @@
         "POST /api/relational/evidence/targeted-return-credit"
       ],
       "native_error": "MSC-EVIDENCE-ATTRIBUTION-GUARD-001"
+    },
+    "domain_separation_assessment": {
+      "schema": "MSC-ACTION-DOMAIN-SEPARATION-1.0",
+      "owner": "Action Sensor / Domain Separation",
+      "source_capability": "CAP-258",
+      "source_contract_class": "EXPLICIT-HISTORICAL-RULE",
+      "source_cluster": "Historical manual reinforcement",
+      "sweep02_status": "PARTIALLY_MIGRATED -> RECONCILED",
+      "work_type": "ENGINE",
+      "input": "verified governed R assessment + verified governed S assessment for the same event + source-grounded comfort/cuddle selection semantics",
+      "result_states": [
+        "R_STRENGTHENS_S_HOLDS",
+        "R_AND_S_ACTIVITY_PRESENT",
+        "S_ACTIVITY_WITHOUT_R_STRENGTHENING",
+        "NO_DOMAIN_STRENGTHENING",
+        "UNKNOWN_CONTEXT",
+        "UNKNOWN_NO_DATA"
+      ],
+      "status_states": [
+        "CLASSIFIED",
+        "UNKNOWN_CONTEXT",
+        "UNKNOWN_NO_DATA"
+      ],
+      "domain_policy": {
+        "comfort_cuddle_can_strengthen_r": true,
+        "r_strengthening_threshold": "R4_or_higher",
+        "s_hold_requires_source_established_s0": true,
+        "comfort_cuddle_implies_s_escalation": false,
+        "r_strengthening_implies_s_escalation": false,
+        "real_s_loading_is_preserved_if_present": true
+      },
+      "source_binding": {
+        "r_assessment_readback_must_pass": true,
+        "s_assessment_readback_must_pass": true,
+        "r_assessment_must_be_r_domain": true,
+        "s_assessment_must_be_s_domain": true,
+        "r_and_s_assessments_must_classify_same_event": true,
+        "r_and_s_actor_target_bindings_must_match": true,
+        "explicit_domain_semantics_require_source_basis": true,
+        "source_tier_conservative_weakest_across_bound_assessments": true
+      },
+      "separation": {
+        "r_strengthening_implies_real_world_enactment": false,
+        "r_strengthening_implies_future_physical_consent": false,
+        "r_strengthening_implies_formal_selection": false,
+        "s_hold_implies_future_physical_consent": false,
+        "classification_mutates_r_center": false,
+        "classification_mutates_s_center": false,
+        "classification_mutates_relationship_state": false,
+        "classification_mutates_source_evidence": false
+      },
+      "provenance": {
+        "event_id_persisted": true,
+        "r_and_s_assessment_ids_persisted": true,
+        "r_and_s_selected_rungs_persisted": true,
+        "domain_semantics_persisted": true,
+        "source_assessment_hashes_and_fingerprints_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_assessment_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "persistence": {
+        "storage": "action_domain_separation_assessments",
+        "domain_state_persisted": true,
+        "r_strengthening_supported_persisted": true,
+        "s_escalation_supported_persisted": true,
+        "status_persisted": true
+      },
+      "authority": {
+        "downstream_presentation_can_redefine_domain_state": false,
+        "mutates_r_center": false,
+        "mutates_s_center": false,
+        "mutates_relationship_state": false,
+        "mutates_source_evidence": false,
+        "mutates_live_lane": false,
+        "mutates_historical_lane": false,
+        "infers_real_world_physical_consent": false,
+        "infers_formal_selection": false
+      },
+      "api": [
+        "GET /api/relational/actions/domain-separation",
+        "POST /api/relational/actions/domain-separation"
+      ],
+      "native_error": "MSC-RC-DOMAIN-SEPARATION-001"
     }
   },
   "measurement_architecture": {
@@ -4673,7 +4758,7 @@
   "learning_thor_mapping": {
     "Evidence Engine": "Ingest/Provenance + relational evidence events + first-class targeted-return attribution/credit guard",
     "Relationship State Engine": "versioned snapshots, R6 coordinates, formal/process state",
-    "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification + first-class S0–S10 sexual/erotic/intimate-physical action semantic classification + first-class initiator directionality classification with source-controlled mutual/co-emergent support + first-class RC0–RC5 reciprocity depth classification with response/non-reject separation + first-class sustain continuity classification across fresh turns + first-class re-initiation directionality classification across separate later episodes + first-class semantic-step escalation classification over verified R/S ladder assessments + first-class receive/non-rejection versus same-code reciprocity distinction receipts + first-class receive frontier state over verified positive-receive history + first-class actor-specific expressive frontier state over verified R/S action history + first-class cross-day horizontal agency progression over actor-specific episode history + first-class targeted branch steer/downshift classification with ReturnRung and DownshiftMagnitude",
+    "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification + first-class S0–S10 sexual/erotic/intimate-physical action semantic classification + first-class initiator directionality classification with source-controlled mutual/co-emergent support + first-class RC0–RC5 reciprocity depth classification with response/non-reject separation + first-class sustain continuity classification across fresh turns + first-class re-initiation directionality classification across separate later episodes + first-class semantic-step escalation classification over verified R/S ladder assessments + first-class receive/non-rejection versus same-code reciprocity distinction receipts + first-class receive frontier state over verified positive-receive history + first-class actor-specific expressive frontier state over verified R/S action history + first-class cross-day horizontal agency progression over actor-specific episode history + first-class targeted branch steer/downshift classification with ReturnRung and DownshiftMagnitude + first-class same-event R/S domain-separation assessment for comfort/cuddle selection",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
     "Historian / Pattern Engine": "outcome-blind, source-bounded historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + first-class contradictory-example retrieval + persisted replay/reanalysis mode-boundary receipts + explicit Growth-Tracker source-gap/runtime-class guards + versioned reconstruction-cursor resolution with stale-head reconciliation + pattern controls/contradictions/sampling-bias evaluation",

@@ -5473,9 +5473,22 @@ class RelationalCalibrationStore:
                 INITIATOR_CLASSIFICATION_ERROR
                 + ": relation_id is required"
             )
+        if not isinstance(actor_sequence, list):
+            raise ValueError(
+                INITIATOR_CLASSIFICATION_ERROR
+                + ": actor_sequence must be a list of event ids"
+            )
+        if (
+            source_controlled is not None
+            and not isinstance(source_controlled, dict)
+        ):
+            raise ValueError(
+                INITIATOR_CLASSIFICATION_ERROR
+                + ": source_controlled must be an object"
+            )
         cleaned_ids = [
             _clean(value, 300)
-            for value in (actor_sequence or [])
+            for value in actor_sequence
         ]
         (
             sequence_manifest,

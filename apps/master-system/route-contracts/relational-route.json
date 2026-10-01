@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.75.0",
+  "schema_version": "1.76.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -559,6 +559,8 @@
       "POST /api/relational/context/manual-prior-evaluations",
       "GET /api/relational/context/communication-style-prior-evaluations",
       "POST /api/relational/context/communication-style-prior-evaluations",
+      "GET /api/relational/context/autonomy-preference-prior-evaluations",
+      "POST /api/relational/context/autonomy-preference-prior-evaluations",
       "POST /api/relational/telemetry",
       "POST /api/relational/forecasts",
       "POST /api/relational/forecasts/<id>/resolve",
@@ -5839,6 +5841,107 @@
         "POST /api/relational/context/communication-style-prior-evaluations"
       ],
       "native_error": "MSC-RC-COMMUNICATION-STYLE-001"
+    },
+    "autonomy_preference_prior_engine": {
+      "schema": "MSC-AUTONOMY-PREFERENCE-PRIOR-1.0",
+      "owner": "Context/Manual / Preference Model",
+      "source_capability": "CAP-159",
+      "source_contract_class": "EXPLICIT",
+      "source_cluster": "Context/Manual",
+      "authority_laws": [
+        "AUTH-014"
+      ],
+      "work_type": "ENGINE",
+      "input": "active Context Store records under autonomy_preference.<preference_key> that explicitly declare validated_preference=true, carry the same preference_key, and provide preference_value; optional exact context-id selection",
+      "result_states": [
+        "VALIDATED_AUTONOMY_PREFERENCE_PRIOR",
+        "UNKNOWN_NO_VALIDATED_PREFERENCE"
+      ],
+      "status_states": [
+        "VALIDATED",
+        "UNKNOWN_NO_DATA"
+      ],
+      "authority_policy": {
+        "validated_preference_required": true,
+        "raw_message_preference_inference_allowed": false,
+        "unvalidated_context_can_become_preference_prior": false,
+        "preference_prior_remains_context": true,
+        "preference_prior_is_current_hidden_state_fact": false,
+        "preference_prior_is_current_choice": false,
+        "preference_prior_is_current_instruction": false,
+        "preference_prior_is_consent": false,
+        "preference_prior_can_override_explicit_current_instruction": false,
+        "preference_prior_can_override_boundary_or_consent": false,
+        "downstream_presentation_can_redefine_result": false,
+        "missing_validated_preference_is_not_negative_evidence": true
+      },
+      "source_binding": {
+        "relation_must_exist": true,
+        "preference_key_required": true,
+        "context_key_namespace": "autonomy_preference.<preference_key>",
+        "only_active_context_records_are_considered": true,
+        "validated_preference_flag_required": true,
+        "embedded_preference_key_must_match_requested_preference_key": true,
+        "preference_value_required": true,
+        "explicit_context_ids_must_match_relation_preference_key_and_validation": true,
+        "explicit_empty_context_id_selection_rejected": true
+      },
+      "historical_receipt_policy": {
+        "selected_preference_history_manifest_frozen": true,
+        "later_preference_history_invalidates_prior_receipt": false,
+        "later_preference_history_creates_new_evaluation_fingerprint": true,
+        "prior_receipt_can_override_current_source_or_state": false
+      },
+      "separation": {
+        "evaluation_mutates_source_evidence": false,
+        "evaluation_mutates_relationship_state": false,
+        "evaluation_mutates_formal_selection": false,
+        "evaluation_mutates_wall_state": false,
+        "evaluation_mutates_gate_state": false,
+        "evaluation_mutates_consent": false,
+        "evaluation_mutates_calibration": false,
+        "evaluation_mutates_current_hidden_state": false,
+        "evaluation_mutates_communication_style": false,
+        "evaluation_mutates_ordinary_life_pattern": false,
+        "evaluation_creates_raw_message_observation": false
+      },
+      "scope_separation": {
+        "CAP-158 communication-style prior": "separate completed engine",
+        "CAP-160 ordinary-life pattern prior": "not implemented by CAP-159",
+        "CAP-161 dyadic attention priority candidate": "not implemented by CAP-159"
+      },
+      "provenance": {
+        "context_ids_persisted": true,
+        "preference_key_and_context_key_persisted": true,
+        "validated_preference_value_and_validation_basis_frozen": true,
+        "source_tier_confidence_kind_and_ref_frozen": true,
+        "context_value_frozen_in_preference_history_manifest": true,
+        "created_and_updated_times_frozen": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_evaluation_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "persistence": {
+        "storage": "autonomy_preference_prior_evaluations",
+        "history_count_persisted": true,
+        "result_state_persisted": true,
+        "status_persisted": true,
+        "preference_history_manifest_persisted": true
+      },
+      "authority": {
+        "context_manual_owns_prior_interpretation_scope": true,
+        "preference_model_owns_autonomy_preference_prior_result": true,
+        "auth_014_enforced": true,
+        "validated_preference_prior_is_not_current_choice_or_hidden_state_truth": true,
+        "current_explicit_instruction_and_boundary_consent_authority_remain_superior": true,
+        "downstream_presentation_can_redefine_result": false
+      },
+      "api": [
+        "GET /api/relational/context/autonomy-preference-prior-evaluations",
+        "POST /api/relational/context/autonomy-preference-prior-evaluations"
+      ],
+      "native_error": "MSC-RC-AUTONOMY-PREFERENCE-001"
     }
   },
   "measurement_architecture": {
@@ -5871,7 +5974,7 @@
     "Boundary & Consent Engine": "versioned Boundary List registry snapshots + versioned gates with exclusive Boundary/Consent authority + first-class hard-boundary evaluator + first-class conditional-boundary evaluator that preserves closed/conditional restriction until Boundary/Consent authority explicitly versions reopening; pressure, probability, inspectability, frontier height, and condition progress cannot auto-open gates + first-class open/preference/unknown status distinction receipts that keep open channels from becoming blanket permission, keep preferences separate from consent, preserve give/receive directionality, and keep unknown as neither permission nor prohibition + first-class severe-intoxication safety evaluation that hard-closes physical/sexual contact under severe intoxication and cannot be overridden by action rung, prior behavior, preference, probability, inspectability, or frontier height + first-class room/sleep/private-space contextual gate receipts that preserve closed/conditional authority until explicit reopening evidence is reviewed by Boundary & Consent authority + first-class anti-romanticization interpretive receipts that preserve ambiguous warmth without inflating it into romance while retaining explicit romantic source coding at its actual source scope + first-class consent-probability safety receipts enforcing RC7 AUTH-009 so model probability cannot create consent or override authoritative gate state + first-class no-probe behavioral-guardrail receipts enforcing CO-017 plus AUTH-029/AUTH-035 so missing frontier evidence can be named without recommending pressure/testing and positive receive cannot become escalation permission",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
     "Historian / Pattern Engine": "outcome-blind, source-bounded historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + first-class contradictory-example retrieval + persisted replay/reanalysis mode-boundary receipts + explicit Growth-Tracker source-gap/runtime-class guards + versioned reconstruction-cursor resolution with stale-head reconciliation + pattern controls/contradictions/sampling-bias evaluation",
-    "Context / Manual Engine": "context records + first-class CAP-157 prior evaluation receipts enforcing AUTH-014 so validated priors remain contextual and cannot become current hidden-state facts or mutate evidence/relationship/wall/gate/consent/selection/calibration authority + first-class CAP-158 Style Model receipts that consume only explicitly validated communication-style history, never infer style from raw chat, and keep the result contextual under AUTH-014",
+    "Context / Manual Engine": "context records + first-class CAP-157 prior evaluation receipts enforcing AUTH-014 so validated priors remain contextual and cannot become current hidden-state facts or mutate evidence/relationship/wall/gate/consent/selection/calibration authority + first-class CAP-158 Style Model receipts that consume only explicitly validated communication-style history, never infer style from raw chat, and keep the result contextual under AUTH-014 + first-class CAP-159 Preference Model receipts that consume only explicitly validated autonomy preferences and preserve them as contextual priors rather than current choices, instructions, consent, or hidden-state facts",
     "Thor Engine": "actor telemetry isolated from counterpart state",
     "Calibration Engine": "versioned calibration profiles + floors/live/upper bands",
     "Forecast Engine": "frozen forecasts with evidence cutoffs and error resolution",
@@ -5892,6 +5995,7 @@
     "actor internal telemetry cannot silently move counterpart relational state",
     "Context/Manual priors remain contextual under AUTH-014 and cannot become current hidden-state facts or independently mutate evidence, relationship, wall, gate, consent, selection, or calibration state",
     "Communication-style priors under CAP-158 require explicitly validated style history; raw message text or generic Context/Manual records cannot silently become style priors, and the resulting prior remains contextual under AUTH-014 rather than a current hidden-state fact",
+    "Autonomy-preference priors under CAP-159 require explicitly validated preference history; a historical preference may inform advice/interpretation but is not a current choice, instruction, consent state, or hidden-state fact and cannot override explicit current instruction or Boundary/Consent authority",
     "missing observation is not evidence of inactivity",
     "timing and UI metadata do not change consent",
     "BehavioralSelection is distinct from FormalSelection",

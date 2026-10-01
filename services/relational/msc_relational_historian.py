@@ -41,6 +41,8 @@ REGIME_ANALOGUE_SEARCH_SCHEMA = "MSC-RELATIONAL-REGIME-ANALOGUE-SEARCH-1.0"
 REGIME_ANALOGUE_SEARCH_ERROR = "MSC-RC-REGIME-ANALOGUE-001"
 OUTCOME_BLIND_RECONSTRUCTION_SCHEMA = "MSC-RELATIONAL-OUTCOME-BLIND-HISTORICAL-RECONSTRUCTION-1.0"
 OUTCOME_BLIND_RECONSTRUCTION_ERROR = "MSC-RC-OUTCOME-BLIND-HISTORY-001"
+SOURCE_BOUNDED_HISTORY_SCHEMA = "MSC-RELATIONAL-SOURCE-BOUNDED-HISTORY-1.0"
+SOURCE_BOUNDED_HISTORY_ERROR = "MSC-RC-SOURCE-BOUNDED-HISTORY-001"
 
 
 def _decode(raw: str | None, default: Any) -> Any:
@@ -343,6 +345,36 @@ class RelationalHistorian:
                 CREATE INDEX IF NOT EXISTS idx_rel_outcome_blind_reconstructions
                     ON relational_outcome_blind_reconstructions(
                         relation_id,historical_cutoff,created_at
+                    );
+
+
+                CREATE TABLE IF NOT EXISTS relational_source_bounded_history_assessments (
+                    assessment_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    reconstruction_id TEXT NOT NULL,
+                    historical_cutoff TEXT NOT NULL,
+                    reconstruction_fingerprint TEXT NOT NULL,
+                    coverage_policy TEXT NOT NULL,
+                    source_horizon_json TEXT NOT NULL,
+                    coverage_summary_json TEXT NOT NULL,
+                    known_coverage_keys_json TEXT NOT NULL,
+                    bounded_coverage_keys_json TEXT NOT NULL,
+                    events_without_coverage_json TEXT NOT NULL,
+                    event_count INTEGER NOT NULL,
+                    coverage_declared_event_count INTEGER NOT NULL,
+                    status TEXT NOT NULL,
+                    assessment_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_source_bounded_history
+                    ON relational_source_bounded_history_assessments(
+                        relation_id,historical_cutoff,created_at
+                    );
+                CREATE INDEX IF NOT EXISTS idx_rel_source_bounded_reconstruction
+                    ON relational_source_bounded_history_assessments(
+                        reconstruction_id,created_at
                     );
                 """
             )
@@ -6996,6 +7028,695 @@ class RelationalHistorian:
                 "hindsight_inference_performed": False,
                 "forecast_outcome_tables_consulted": False,
                 "live_snapshots_consulted": False,
+                "creates_evidence": False,
+                "historical_lane_mutated": False,
+                "live_lane_mutated": False,
+                "hidden_state_inferred": False,
+                "consent_inferred": False,
+                "formal_selection_inferred": False,
+            },
+        }
+
+    @staticmethod
+    def _source_bounded_history_item(
+        row: Any,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        item["source_horizon"] = _decode(
+            item.pop("source_horizon_json"),
+            {},
+        )
+        item["coverage_summary"] = _decode(
+            item.pop("coverage_summary_json"),
+            {},
+        )
+        item["known_coverage_keys"] = _decode(
+            item.pop("known_coverage_keys_json"),
+            [],
+        )
+        item["bounded_coverage_keys"] = _decode(
+            item.pop("bounded_coverage_keys_json"),
+            [],
+        )
+        item["events_without_coverage"] = _decode(
+            item.pop("events_without_coverage_json"),
+            [],
+        )
+        item["metadata"] = _decode(
+            item.pop("metadata_json"),
+            {},
+        )
+        item["schema"] = SOURCE_BOUNDED_HISTORY_SCHEMA
+        item["owner"] = "Historian/HistoricalDecoder"
+        return item
+
+    @staticmethod
+    def _coverage_value_is_known(value: Any) -> bool:
+        if value is None or value is False:
+            return False
+        if isinstance(value, str):
+            return value.strip().lower() not in {
+                "",
+                "unknown",
+                "unavailable",
+                "not_observed",
+                "not-observed",
+                "missing",
+            }
+        return True
+
+    def _source_bounded_history_projection(
+        self,
+        reconstruction: dict[str, Any],
+    ) -> dict[str, Any]:
+        events = list(reconstruction.get("events") or [])
+        event_count = len(events)
+        coverage_rows: dict[str, dict[str, Any]] = {}
+        events_without_coverage: list[str] = []
+        source_anchors: set[tuple[str, str, str, str]] = set()
+        channels: set[str] = set()
+        modalities: set[str] = set()
+        ingest_sequences: list[int] = []
+        event_times: list[str] = []
+
+        for event in events:
+            event_id = str(event.get("event_id") or "")
+            coverage = event.get("coverage")
+            if not isinstance(coverage, dict) or not coverage:
+                if event_id:
+                    events_without_coverage.append(event_id)
+                coverage = {}
+
+            for key, value in coverage.items():
+                clean_key = str(key)
+                row = coverage_rows.setdefault(
+                    clean_key,
+                    {
+                        "reported_in_events": 0,
+                        "known_or_present": 0,
+                        "explicit_unknown_or_unavailable": 0,
+                        "not_declared_in_events": 0,
+                    },
+                )
+                row["reported_in_events"] += 1
+                if self._coverage_value_is_known(value):
+                    row["known_or_present"] += 1
+                else:
+                    row["explicit_unknown_or_unavailable"] += 1
+
+            source_anchors.add(
+                (
+                    str(event.get("source_kind") or ""),
+                    str(event.get("source_ref") or ""),
+                    str(event.get("source_revision_id") or ""),
+                    str(event.get("evidence_unit_id") or ""),
+                )
+            )
+            if event.get("channel"):
+                channels.add(str(event["channel"]))
+            if event.get("modality"):
+                modalities.add(str(event["modality"]))
+            if event.get("ingest_sequence") is not None:
+                ingest_sequences.append(
+                    int(event["ingest_sequence"])
+                )
+            if event.get("event_time"):
+                event_times.append(str(event["event_time"]))
+
+        for row in coverage_rows.values():
+            row["not_declared_in_events"] = (
+                event_count - int(row["reported_in_events"])
+            )
+
+        known_coverage_keys = sorted(
+            key
+            for key, row in coverage_rows.items()
+            if row["known_or_present"] > 0
+            and row["explicit_unknown_or_unavailable"] == 0
+            and row["not_declared_in_events"] == 0
+        )
+        bounded_coverage_keys = sorted(
+            key
+            for key, row in coverage_rows.items()
+            if row["explicit_unknown_or_unavailable"] > 0
+            or row["not_declared_in_events"] > 0
+        )
+
+        if not events:
+            status = "NO_HISTORICAL_SOURCE_AT_CUTOFF"
+        elif not coverage_rows:
+            status = "SOURCE_BOUNDED_COVERAGE_UNSPECIFIED"
+        elif bounded_coverage_keys or events_without_coverage:
+            status = "SOURCE_BOUNDED_PARTIAL_HISTORY"
+        else:
+            status = "SOURCE_BOUNDED_AVAILABLE_HISTORY"
+
+        source_horizon = {
+            "historical_cutoff":
+                reconstruction.get("historical_cutoff"),
+            "first_event_time": (
+                min(event_times) if event_times else None
+            ),
+            "last_event_time": (
+                max(event_times) if event_times else None
+            ),
+            "first_ingest_sequence": (
+                min(ingest_sequences)
+                if ingest_sequences
+                else None
+            ),
+            "last_ingest_sequence": (
+                max(ingest_sequences)
+                if ingest_sequences
+                else None
+            ),
+            "event_count": event_count,
+            "source_anchor_count": len(source_anchors),
+            "source_anchors": [
+                {
+                    "source_kind": anchor[0],
+                    "source_ref": anchor[1],
+                    "source_revision_id": anchor[2],
+                    "evidence_unit_id": anchor[3],
+                }
+                for anchor in sorted(source_anchors)
+            ],
+            "channels": sorted(channels),
+            "modalities": sorted(modalities),
+        }
+        return {
+            "source_horizon": source_horizon,
+            "coverage_summary": {
+                key: coverage_rows[key]
+                for key in sorted(coverage_rows)
+            },
+            "known_coverage_keys": known_coverage_keys,
+            "bounded_coverage_keys": bounded_coverage_keys,
+            "events_without_coverage":
+                sorted(events_without_coverage),
+            "event_count": event_count,
+            "coverage_declared_event_count": (
+                event_count - len(events_without_coverage)
+            ),
+            "status": status,
+        }
+
+    @staticmethod
+    def _source_bounded_history_fingerprint(
+        *,
+        relation_id: str,
+        reconstruction_id: str,
+        historical_cutoff: str,
+        reconstruction_fingerprint: str,
+        coverage_policy: str,
+        projection: dict[str, Any],
+    ) -> str:
+        payload = {
+            "relation_id": relation_id,
+            "reconstruction_id": reconstruction_id,
+            "historical_cutoff": historical_cutoff,
+            "reconstruction_fingerprint":
+                reconstruction_fingerprint,
+            "coverage_policy": coverage_policy,
+            "projection": projection,
+        }
+        return hashlib.sha256(
+            _json(payload).encode("utf-8")
+        ).hexdigest()
+
+    def assess_source_bounded_history(
+        self,
+        *,
+        relation_id: str,
+        reconstruction_id: str,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = str(relation_id or "").strip()
+        reconstruction_id = str(
+            reconstruction_id or ""
+        ).strip()
+        if not relation_id or not reconstruction_id:
+            raise ValueError(
+                SOURCE_BOUNDED_HISTORY_ERROR
+                + ": relation_id and reconstruction_id are required"
+            )
+        self.store.get_relation(relation_id)
+        with self.store.connect() as c:
+            reconstruction_row = c.execute(
+                """
+                SELECT *
+                FROM relational_outcome_blind_reconstructions
+                WHERE reconstruction_id=? AND relation_id=?
+                """,
+                (reconstruction_id, relation_id),
+            ).fetchone()
+        if reconstruction_row is None:
+            raise KeyError(reconstruction_id)
+
+        reconstruction = (
+            self._outcome_blind_reconstruction_item(
+                reconstruction_row
+            )
+        )
+        reconstruction_verification = (
+            self.verify_outcome_blind_reconstruction(
+                reconstruction_id
+            )
+        )
+        if not reconstruction_verification["ok"]:
+            raise RuntimeError(
+                SOURCE_BOUNDED_HISTORY_ERROR
+                + ": source reconstruction verification failed"
+            )
+
+        coverage_policy = (
+            "AVAILABLE_SOURCE_PLUS_DECLARED_COVERAGE_"
+            "WITHOUT_MISSING_AS_NEGATIVE_V1"
+        )
+        projection = self._source_bounded_history_projection(
+            reconstruction
+        )
+        assessment_fingerprint = (
+            self._source_bounded_history_fingerprint(
+                relation_id=relation_id,
+                reconstruction_id=reconstruction_id,
+                historical_cutoff=
+                    reconstruction["historical_cutoff"],
+                reconstruction_fingerprint=
+                    reconstruction["reconstruction_fingerprint"],
+                coverage_policy=coverage_policy,
+                projection=projection,
+            )
+        )
+
+        with self.store.connect() as c:
+            existing = c.execute(
+                """
+                SELECT *
+                FROM relational_source_bounded_history_assessments
+                WHERE assessment_fingerprint=?
+                """,
+                (assessment_fingerprint,),
+            ).fetchone()
+        if existing is not None:
+            item = self._source_bounded_history_item(existing)
+            verification = self.verify_source_bounded_history(
+                item["assessment_id"]
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    SOURCE_BOUNDED_HISTORY_ERROR
+                    + ": existing source-bounded history "
+                    "readback verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        assessment_id = (
+            "rel-source-bounded-history-"
+            + uuid.uuid4().hex
+        )
+        metadata = {
+            "source_cluster": "C05",
+            "source_capability": "CAP-088",
+            "source_contract_class": "IMPLICIT-CONTRACT",
+            "trigger": "incomplete historical source",
+            "source_input": "available source + coverage",
+            "source_reconstruction_schema":
+                OUTCOME_BLIND_RECONSTRUCTION_SCHEMA,
+            "source_reconstruction_verified": True,
+            "available_source_only": True,
+            "source_horizon_preserved": True,
+            "coverage_declarations_preserved": True,
+            "missing_coverage_preserved_as_unknown": True,
+            "missing_coverage_counted_as_negative_evidence": False,
+            "undeclared_coverage_inferred_present": False,
+            "undeclared_coverage_inferred_absent": False,
+            "global_completeness_asserted": False,
+            "source_bounded_available_status_means_complete":
+                False,
+            "historical_wall_recomputed": False,
+            "sampling_bias_assessed": False,
+            "sampling_bias_owner": "transaction 87",
+            "historical_live_lane_isolation_assessed": False,
+            "historical_live_lane_isolation_owner":
+                "transaction 85",
+            "late_source_addendum_performed": False,
+            "late_source_addendum_owner": "transaction 86",
+            "creates_evidence": False,
+            "source_evidence_mutated": False,
+            "historical_lane_mutated": False,
+            "live_lane_mutated": False,
+            "calibration_promoted": False,
+            "hidden_state_inferred": False,
+            "formal_selection_inferred": False,
+            "consent_inferred": False,
+            "historian_output_cannot_upgrade_source_authority":
+                True,
+        }
+        with self.store.connect() as c:
+            c.execute(
+                """
+                INSERT INTO relational_source_bounded_history_assessments(
+                    assessment_id,relation_id,reconstruction_id,
+                    historical_cutoff,reconstruction_fingerprint,
+                    coverage_policy,source_horizon_json,
+                    coverage_summary_json,known_coverage_keys_json,
+                    bounded_coverage_keys_json,
+                    events_without_coverage_json,event_count,
+                    coverage_declared_event_count,status,
+                    assessment_fingerprint,note,metadata_json,
+                    created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    assessment_id,
+                    relation_id,
+                    reconstruction_id,
+                    reconstruction["historical_cutoff"],
+                    reconstruction["reconstruction_fingerprint"],
+                    coverage_policy,
+                    _json(projection["source_horizon"]),
+                    _json(projection["coverage_summary"]),
+                    _json(projection["known_coverage_keys"]),
+                    _json(projection["bounded_coverage_keys"]),
+                    _json(
+                        projection["events_without_coverage"]
+                    ),
+                    projection["event_count"],
+                    projection[
+                        "coverage_declared_event_count"
+                    ],
+                    projection["status"],
+                    assessment_fingerprint,
+                    str(note or "").strip()[:8000],
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "HISTORIAN_SOURCE_BOUNDED_HISTORY_ASSESSED",
+                "historian_source_bounded_history",
+                assessment_id,
+                actor=actor,
+                payload={
+                    "reconstruction_id": reconstruction_id,
+                    "historical_cutoff":
+                        reconstruction["historical_cutoff"],
+                    "status": projection["status"],
+                    "bounded_coverage_keys":
+                        projection["bounded_coverage_keys"],
+                    "events_without_coverage":
+                        projection["events_without_coverage"],
+                    "missing_as_negative": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT *
+                FROM relational_source_bounded_history_assessments
+                WHERE assessment_id=?
+                """,
+                (assessment_id,),
+            ).fetchone()
+
+        item = self._source_bounded_history_item(row)
+        verification = self.verify_source_bounded_history(
+            assessment_id
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                SOURCE_BOUNDED_HISTORY_ERROR
+                + ": source-bounded history readback "
+                "verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_source_bounded_history_assessments(
+        self,
+        relation_id: str,
+        *,
+        reconstruction_id: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        self.store.get_relation(relation_id)
+        where = ["relation_id=?"]
+        args: list[Any] = [str(relation_id).strip()]
+        if reconstruction_id:
+            where.append("reconstruction_id=?")
+            args.append(str(reconstruction_id).strip())
+        args.append(max(1, min(1000, int(limit))))
+        with self.store.connect() as c:
+            rows = c.execute(
+                f"""
+                SELECT *
+                FROM relational_source_bounded_history_assessments
+                WHERE {" AND ".join(where)}
+                ORDER BY historical_cutoff DESC,created_at DESC
+                LIMIT ?
+                """,
+                tuple(args),
+            ).fetchall()
+        return [
+            self._source_bounded_history_item(row)
+            for row in rows
+        ]
+
+    def verify_source_bounded_history(
+        self,
+        assessment_id: str,
+    ) -> dict[str, Any]:
+        assessment_id = str(assessment_id or "").strip()
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT *
+                FROM relational_source_bounded_history_assessments
+                WHERE assessment_id=?
+                """,
+                (assessment_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": SOURCE_BOUNDED_HISTORY_SCHEMA,
+                "errors": ["missing_source_bounded_history"],
+            }
+        item = self._source_bounded_history_item(row)
+        errors: list[str] = []
+
+        with self.store.connect() as c:
+            reconstruction_row = c.execute(
+                """
+                SELECT *
+                FROM relational_outcome_blind_reconstructions
+                WHERE reconstruction_id=? AND relation_id=?
+                """,
+                (
+                    item["reconstruction_id"],
+                    item["relation_id"],
+                ),
+            ).fetchone()
+        if reconstruction_row is None:
+            return {
+                "ok": False,
+                "schema": SOURCE_BOUNDED_HISTORY_SCHEMA,
+                "assessment_id": assessment_id,
+                "errors": [
+                    "source_reconstruction_missing"
+                ],
+            }
+
+        reconstruction = (
+            self._outcome_blind_reconstruction_item(
+                reconstruction_row
+            )
+        )
+        reconstruction_verification = (
+            self.verify_outcome_blind_reconstruction(
+                item["reconstruction_id"]
+            )
+        )
+        if not reconstruction_verification["ok"]:
+            errors.append(
+                "source_reconstruction_verification_failed"
+            )
+
+        projection = self._source_bounded_history_projection(
+            reconstruction
+        )
+        expected_policy = (
+            "AVAILABLE_SOURCE_PLUS_DECLARED_COVERAGE_"
+            "WITHOUT_MISSING_AS_NEGATIVE_V1"
+        )
+        if (
+            item["historical_cutoff"]
+            != reconstruction["historical_cutoff"]
+        ):
+            errors.append(
+                "source_bounded_historical_cutoff_mismatch"
+            )
+        if (
+            item["reconstruction_fingerprint"]
+            != reconstruction["reconstruction_fingerprint"]
+        ):
+            errors.append(
+                "source_bounded_reconstruction_fingerprint_mismatch"
+            )
+        if item["coverage_policy"] != expected_policy:
+            errors.append(
+                "source_bounded_coverage_policy_mismatch"
+            )
+        if (
+            item["source_horizon"]
+            != projection["source_horizon"]
+        ):
+            errors.append(
+                "source_bounded_horizon_mismatch"
+            )
+        if (
+            item["coverage_summary"]
+            != projection["coverage_summary"]
+        ):
+            errors.append(
+                "source_bounded_coverage_summary_mismatch"
+            )
+        if (
+            item["known_coverage_keys"]
+            != projection["known_coverage_keys"]
+        ):
+            errors.append(
+                "source_bounded_known_keys_mismatch"
+            )
+        if (
+            item["bounded_coverage_keys"]
+            != projection["bounded_coverage_keys"]
+        ):
+            errors.append(
+                "source_bounded_bounded_keys_mismatch"
+            )
+        if (
+            item["events_without_coverage"]
+            != projection["events_without_coverage"]
+        ):
+            errors.append(
+                "source_bounded_uncovered_events_mismatch"
+            )
+        if item["event_count"] != projection["event_count"]:
+            errors.append(
+                "source_bounded_event_count_mismatch"
+            )
+        if (
+            item["coverage_declared_event_count"]
+            != projection["coverage_declared_event_count"]
+        ):
+            errors.append(
+                "source_bounded_coverage_event_count_mismatch"
+            )
+        if item["status"] != projection["status"]:
+            errors.append(
+                "source_bounded_status_mismatch"
+            )
+
+        expected_fingerprint = (
+            self._source_bounded_history_fingerprint(
+                relation_id=item["relation_id"],
+                reconstruction_id=item["reconstruction_id"],
+                historical_cutoff=item["historical_cutoff"],
+                reconstruction_fingerprint=
+                    item["reconstruction_fingerprint"],
+                coverage_policy=expected_policy,
+                projection=projection,
+            )
+        )
+        if (
+            item["assessment_fingerprint"]
+            != expected_fingerprint
+        ):
+            errors.append(
+                "source_bounded_assessment_fingerprint_mismatch"
+            )
+
+        metadata = item.get("metadata") or {}
+        required_false = (
+            "missing_coverage_counted_as_negative_evidence",
+            "undeclared_coverage_inferred_present",
+            "undeclared_coverage_inferred_absent",
+            "global_completeness_asserted",
+            "source_bounded_available_status_means_complete",
+            "historical_wall_recomputed",
+            "sampling_bias_assessed",
+            "historical_live_lane_isolation_assessed",
+            "late_source_addendum_performed",
+            "creates_evidence",
+            "source_evidence_mutated",
+            "historical_lane_mutated",
+            "live_lane_mutated",
+            "calibration_promoted",
+            "hidden_state_inferred",
+            "formal_selection_inferred",
+            "consent_inferred",
+        )
+        required_true = (
+            "source_reconstruction_verified",
+            "available_source_only",
+            "source_horizon_preserved",
+            "coverage_declarations_preserved",
+            "missing_coverage_preserved_as_unknown",
+            "historian_output_cannot_upgrade_source_authority",
+        )
+        if (
+            metadata.get("source_cluster") != "C05"
+            or metadata.get("source_capability") != "CAP-088"
+            or metadata.get("source_contract_class")
+            != "IMPLICIT-CONTRACT"
+            or metadata.get("trigger")
+            != "incomplete historical source"
+            or metadata.get("source_input")
+            != "available source + coverage"
+            or any(
+                metadata.get(key) is not False
+                for key in required_false
+            )
+            or any(
+                metadata.get(key) is not True
+                for key in required_true
+            )
+            or metadata.get("sampling_bias_owner")
+            != "transaction 87"
+            or metadata.get(
+                "historical_live_lane_isolation_owner"
+            ) != "transaction 85"
+            or metadata.get("late_source_addendum_owner")
+            != "transaction 86"
+        ):
+            errors.append(
+                "source_bounded_authority_boundary_mismatch"
+            )
+
+        return {
+            "ok": not errors,
+            "schema": SOURCE_BOUNDED_HISTORY_SCHEMA,
+            "owner": "Historian/HistoricalDecoder",
+            "assessment_id": assessment_id,
+            "relation_id": item["relation_id"],
+            "reconstruction_id": item["reconstruction_id"],
+            "historical_cutoff": item["historical_cutoff"],
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "available_source_only": True,
+                "missing_coverage_preserved_as_unknown": True,
+                "missing_coverage_counted_as_negative_evidence":
+                    False,
+                "global_completeness_asserted": False,
+                "sampling_bias_assessed": False,
                 "creates_evidence": False,
                 "historical_lane_mutated": False,
                 "live_lane_mutated": False,

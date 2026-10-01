@@ -2334,6 +2334,8 @@
       "event_pattern": {
         "calendar_date_scoped": true,
         "knowledge_cutoff_frozen": true,
+        "ingest_cutoff_enforced": true,
+        "available_to_engine_at_cutoff_enforced": true,
         "source_event_identity_manifest_hashed": true,
         "action_pattern_features": [
           "domain",

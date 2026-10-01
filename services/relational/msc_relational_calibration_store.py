@@ -162,6 +162,8 @@ RECEIVE_FRONTIER_SCHEMA = "MSC-ACTION-RECEIVE-FRONTIER-1.0"
 RECEIVE_FRONTIER_ERROR = "MSC-RC-RECEIVE-FRONTIER-001"
 EXPRESSIVE_FRONTIER_SCHEMA = "MSC-ACTION-EXPRESSIVE-FRONTIER-1.0"
 EXPRESSIVE_FRONTIER_ERROR = "MSC-RC-EXPRESSIVE-FRONTIER-001"
+HORIZONTAL_AGENCY_SCHEMA = "MSC-ACTION-HORIZONTAL-AGENCY-1.0"
+HORIZONTAL_AGENCY_ERROR = "MSC-RC-HORIZONTAL-AGENCY-001"
 RECIPROCITY_LADDER = {
     0: {
         "feature_key": None,
@@ -1138,6 +1140,31 @@ class RelationalCalibrationStore:
                     ON action_expressive_frontiers(
                         relation_id,actor_person_id,domain,
                         created_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS action_horizontal_agency_progressions (
+                    progression_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    actor_person_id TEXT NOT NULL,
+                    episode_history_json TEXT NOT NULL,
+                    episode_manifest_json TEXT NOT NULL,
+                    source_tier TEXT NOT NULL,
+                    independent_episode_count INTEGER NOT NULL,
+                    distinct_day_count INTEGER NOT NULL,
+                    agency_roles_json TEXT NOT NULL,
+                    progression_state TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    progression_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_horizontal_agency_relation
+                    ON action_horizontal_agency_progressions(
+                        relation_id,actor_person_id,
+                        progression_state,created_at DESC
                     );
 
                 CREATE TABLE IF NOT EXISTS gates (
@@ -11333,6 +11360,885 @@ class RelationalCalibrationStore:
                 "frontier_is_consent": False,
                 "frontier_grants_escalation_permission": False,
                 "frontier_is_recommendation_to_probe": False,
+                "source_evidence_mutated": False,
+            },
+        }
+
+    @staticmethod
+    def _horizontal_agency_item(
+        row: sqlite3.Row,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        item["episode_history"] = _decode(
+            item.pop("episode_history_json"),
+            [],
+        )
+        item["episode_manifest"] = _decode(
+            item.pop("episode_manifest_json"),
+            [],
+        )
+        item["agency_roles"] = _decode(
+            item.pop("agency_roles_json"),
+            [],
+        )
+        item["metadata"] = _decode(
+            item.pop("metadata_json"),
+            {},
+        )
+        item["schema"] = HORIZONTAL_AGENCY_SCHEMA
+        item["owner"] = "ActionSensor/AgencyModel"
+        return item
+
+    @staticmethod
+    def _horizontal_agency_history(
+        history: list[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        if not isinstance(history, list) or not history:
+            raise ValueError(
+                HORIZONTAL_AGENCY_ERROR
+                + ": episode_history must be a non-empty list"
+            )
+        allowed_roles = {
+            "branch_originator",
+            "rung_introducer",
+            "rung_returner",
+            "lane_driver",
+            "initiator",
+            "sustainer",
+            "returner",
+            "reinitiator",
+            "escalator",
+        }
+        normalized: list[dict[str, Any]] = []
+        seen_episodes: set[str] = set()
+        seen_events: set[str] = set()
+        for raw in history:
+            if not isinstance(raw, dict):
+                raise ValueError(
+                    HORIZONTAL_AGENCY_ERROR
+                    + ": each episode_history item must be an object"
+                )
+            allowed = {
+                "episode_id",
+                "event_ids",
+                "actor_person_id",
+                "agency_roles",
+                "independent_autonomous",
+                "insufficient_agency_evidence",
+                "source_basis",
+            }
+            unknown = sorted(set(raw) - allowed)
+            if unknown:
+                raise ValueError(
+                    HORIZONTAL_AGENCY_ERROR
+                    + ": unsupported episode_history field(s): "
+                    + ",".join(unknown)
+                )
+            episode_id = _clean(
+                raw.get("episode_id"),
+                500,
+            )
+            actor_person_id = _clean(
+                raw.get("actor_person_id"),
+                300,
+            )
+            event_ids_raw = raw.get("event_ids")
+            roles_raw = raw.get("agency_roles")
+            if (
+                not episode_id
+                or not actor_person_id
+                or not isinstance(event_ids_raw, list)
+                or not event_ids_raw
+                or not isinstance(roles_raw, list)
+            ):
+                raise ValueError(
+                    HORIZONTAL_AGENCY_ERROR
+                    + ": episode_id, actor_person_id, event_ids, and agency_roles are required"
+                )
+            if episode_id in seen_episodes:
+                raise ValueError(
+                    HORIZONTAL_AGENCY_ERROR
+                    + ": duplicate episode_id"
+                )
+            seen_episodes.add(episode_id)
+
+            event_ids = [
+                _clean(value, 300)
+                for value in event_ids_raw
+            ]
+            if any(not value for value in event_ids):
+                raise ValueError(
+                    HORIZONTAL_AGENCY_ERROR
+                    + ": event_ids must be non-empty strings"
+                )
+            if len(set(event_ids)) != len(event_ids):
+                raise ValueError(
+                    HORIZONTAL_AGENCY_ERROR
+                    + ": one agency episode cannot repeat an event"
+                )
+            overlap = seen_events.intersection(event_ids)
+            if overlap:
+                raise ValueError(
+                    HORIZONTAL_AGENCY_ERROR
+                    + ": agency episodes cannot share events"
+                )
+            seen_events.update(event_ids)
+
+            roles: list[str] = []
+            for role in roles_raw:
+                cleaned_role = _clean(role, 80).lower()
+                if cleaned_role not in allowed_roles:
+                    raise ValueError(
+                        HORIZONTAL_AGENCY_ERROR
+                        + ": unsupported agency role "
+                        + cleaned_role
+                    )
+                if cleaned_role not in roles:
+                    roles.append(cleaned_role)
+
+            independent = raw.get("independent_autonomous")
+            if (
+                independent is not None
+                and not isinstance(independent, bool)
+            ):
+                raise ValueError(
+                    HORIZONTAL_AGENCY_ERROR
+                    + ": independent_autonomous must be boolean"
+                )
+            insufficient = raw.get(
+                "insufficient_agency_evidence",
+                False,
+            )
+            if not isinstance(insufficient, bool):
+                raise ValueError(
+                    HORIZONTAL_AGENCY_ERROR
+                    + ": insufficient_agency_evidence must be boolean"
+                )
+            if independent is True and not roles:
+                raise ValueError(
+                    HORIZONTAL_AGENCY_ERROR
+                    + ": independent agency credit requires at least one role"
+                )
+            basis = _clean(
+                raw.get("source_basis"),
+                2000,
+            )
+            normalized.append(
+                {
+                    "episode_id": episode_id,
+                    "event_ids": event_ids,
+                    "actor_person_id": actor_person_id,
+                    "agency_roles": roles,
+                    "independent_autonomous":
+                        independent,
+                    "insufficient_agency_evidence":
+                        insufficient,
+                    "source_basis": basis or None,
+                }
+            )
+        return normalized
+
+    def _horizontal_agency_episode_manifest(
+        self,
+        *,
+        relation_id: str,
+        episode: dict[str, Any],
+        ordinal: int,
+    ) -> dict[str, Any]:
+        relation = self.get_relation(relation_id)
+        participants = {
+            str(relation["person_a_id"]),
+            str(relation["person_b_id"]),
+        }
+        actor_person_id = episode["actor_person_id"]
+        if actor_person_id not in participants:
+            raise ValueError(
+                HORIZONTAL_AGENCY_ERROR
+                + ": agency actor must be a relation participant"
+            )
+
+        events: list[dict[str, Any]] = []
+        with self.connect() as c:
+            for event_ordinal, event_id in enumerate(
+                episode["event_ids"],
+                start=1,
+            ):
+                row = c.execute(
+                    """
+                    SELECT * FROM evidence_events
+                    WHERE relation_id=? AND event_id=?
+                    """,
+                    (relation_id, event_id),
+                ).fetchone()
+                if row is None:
+                    raise KeyError(event_id)
+                event = self._event(row)
+                bound_episode_id = _clean(
+                    event.get("episode_id"),
+                    500,
+                )
+                if (
+                    bound_episode_id
+                    and bound_episode_id
+                    != episode["episode_id"]
+                ):
+                    raise ValueError(
+                        HORIZONTAL_AGENCY_ERROR
+                        + ": event episode_id conflicts with agency episode"
+                    )
+                events.append(
+                    {
+                        **self._reinitiation_event_manifest(
+                            event,
+                            ordinal=event_ordinal,
+                        ),
+                        "episode_id":
+                            bound_episode_id or None,
+                    }
+                )
+
+        actor_events = [
+            event
+            for event in events
+            if _clean(
+                event.get("actor_person_id"),
+                300,
+            ) == actor_person_id
+        ]
+        if not actor_events:
+            raise ValueError(
+                HORIZONTAL_AGENCY_ERROR
+                + ": agency actor must author at least one episode event"
+            )
+        event_days = sorted(
+            {
+                str(event["event_time"])[:10]
+                for event in actor_events
+                if event.get("event_time")
+            }
+        )
+        if not event_days:
+            raise ValueError(
+                HORIZONTAL_AGENCY_ERROR
+                + ": agency episode requires dated actor evidence"
+            )
+
+        return {
+            "ordinal": int(ordinal),
+            "episode_id": episode["episode_id"],
+            "actor_person_id": actor_person_id,
+            "event_ids": list(episode["event_ids"]),
+            "events": events,
+            "actor_event_days": event_days,
+            "agency_roles":
+                list(episode["agency_roles"]),
+            "independent_autonomous":
+                episode["independent_autonomous"],
+            "insufficient_agency_evidence":
+                bool(
+                    episode[
+                        "insufficient_agency_evidence"
+                    ]
+                ),
+            "source_basis":
+                episode["source_basis"],
+        }
+
+    @staticmethod
+    def _horizontal_agency_source_tier(
+        manifests: list[dict[str, Any]],
+    ) -> str:
+        rank = {"tier1": 1, "tier2": 2, "tier3": 3}
+        tiers: list[str] = []
+        for episode in manifests:
+            for event in episode.get("events", []):
+                tier = str(
+                    event.get("source_tier") or ""
+                ).lower()
+                if tier:
+                    tiers.append(tier)
+        if not tiers or any(tier not in rank for tier in tiers):
+            return "unknown"
+        return max(tiers, key=lambda tier: rank[tier])
+
+    def _horizontal_agency_projection(
+        self,
+        *,
+        relation_id: str,
+        episode_history: list[dict[str, Any]],
+    ) -> tuple[
+        list[dict[str, Any]],
+        list[dict[str, Any]],
+        str,
+        str,
+        int,
+        int,
+        list[str],
+        str,
+        str,
+        dict[str, Any],
+    ]:
+        relation_id = _clean(relation_id, 300)
+        if not relation_id:
+            raise ValueError(
+                HORIZONTAL_AGENCY_ERROR
+                + ": relation_id is required"
+            )
+        self.get_relation(relation_id)
+        normalized = self._horizontal_agency_history(
+            episode_history
+        )
+        manifests = [
+            self._horizontal_agency_episode_manifest(
+                relation_id=relation_id,
+                episode=episode,
+                ordinal=index,
+            )
+            for index, episode in enumerate(
+                normalized,
+                start=1,
+            )
+        ]
+        actors = {
+            episode["actor_person_id"]
+            for episode in manifests
+        }
+        if len(actors) != 1:
+            raise ValueError(
+                HORIZONTAL_AGENCY_ERROR
+                + ": episode_history must describe one actor"
+            )
+        actor_person_id = next(iter(actors))
+
+        credited = [
+            episode
+            for episode in manifests
+            if (
+                episode["independent_autonomous"] is True
+                and episode["agency_roles"]
+                and not episode[
+                    "insufficient_agency_evidence"
+                ]
+            )
+        ]
+        unresolved = [
+            episode
+            for episode in manifests
+            if (
+                episode[
+                    "insufficient_agency_evidence"
+                ]
+                or episode[
+                    "independent_autonomous"
+                ] is None
+            )
+        ]
+        independent_episode_count = len(credited)
+        credited_days = sorted(
+            {
+                day
+                for episode in credited
+                for day in episode["actor_event_days"]
+            }
+        )
+        distinct_day_count = len(credited_days)
+        role_set = sorted(
+            {
+                role
+                for episode in credited
+                for role in episode["agency_roles"]
+            }
+        )
+
+        if (
+            independent_episode_count >= 2
+            and distinct_day_count >= 2
+        ):
+            progression_state = (
+                "CROSS_DAY_HORIZONTAL_AGENCY_ESTABLISHED"
+            )
+            status = (
+                "UNKNOWN_UNRESOLVED"
+                if unresolved
+                else "CLASSIFIED"
+            )
+        elif independent_episode_count >= 1:
+            progression_state = (
+                "HORIZONTAL_AGENCY_OBSERVED"
+            )
+            status = (
+                "UNKNOWN_UNRESOLVED"
+                if unresolved
+                else "CLASSIFIED"
+            )
+        elif unresolved:
+            progression_state = "UNKNOWN"
+            status = "UNKNOWN_UNRESOLVED"
+        else:
+            progression_state = (
+                "NO_HORIZONTAL_AGENCY_ESTABLISHED"
+            )
+            status = "CLASSIFIED"
+
+        source_tier = self._horizontal_agency_source_tier(
+            manifests
+        )
+        metadata = {
+            "source_capability": "CAP-132",
+            "source_contract_class":
+                "REPEATED-BEHAVIOR",
+            "source_cluster": "C07",
+            "work_type": "STATE MODEL",
+            "owner": "ActionSensor/AgencyModel",
+            "progression_definition":
+                "actor-specific independent/autonomous agency recurrence across governed episodes and days",
+            "cross_day_requires_two_independent_episodes":
+                True,
+            "cross_day_requires_two_distinct_days":
+                True,
+            "agency_roles_are_ordinal": False,
+            "role_diversity_required_for_progression":
+                False,
+            "expressive_rung_required": False,
+            "expressive_rung_height_used": False,
+            "higher_intensity_is_stronger_agency":
+                False,
+            "horizontal_agency_can_precede_vertical_intensity":
+                True,
+            "initiator_rewrites_from_later_agency":
+                False,
+            "receive_required": False,
+            "reciprocity_required": False,
+            "sustain_required": False,
+            "formal_selection_inferred": False,
+            "behavioral_selection_written": False,
+            "consent_inferred": False,
+            "escalation_permission_inferred": False,
+            "recommendation_to_probe": False,
+            "source_evidence_mutated": False,
+            "expressive_frontier_mutated": False,
+            "receive_frontier_mutated": False,
+            "wall_state_mutated": False,
+            "relationship_state_mutated": False,
+            "live_lane_mutated": False,
+            "historical_lane_mutated": False,
+        }
+        return (
+            normalized,
+            manifests,
+            actor_person_id,
+            source_tier,
+            independent_episode_count,
+            distinct_day_count,
+            role_set,
+            progression_state,
+            status,
+            metadata,
+        )
+
+    @staticmethod
+    def _horizontal_agency_source_manifest_sha256(
+        *,
+        relation_id: str,
+        actor_person_id: str,
+        episode_history: list[dict[str, Any]],
+        episode_manifest: list[dict[str, Any]],
+        independent_episode_count: int,
+        distinct_day_count: int,
+        agency_roles: list[str],
+        progression_state: str,
+        status: str,
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "relation_id": relation_id,
+                    "actor_person_id":
+                        actor_person_id,
+                    "episode_history":
+                        episode_history,
+                    "episode_manifest":
+                        episode_manifest,
+                    "independent_episode_count":
+                        independent_episode_count,
+                    "distinct_day_count":
+                        distinct_day_count,
+                    "agency_roles": agency_roles,
+                    "progression_state":
+                        progression_state,
+                    "status": status,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _horizontal_agency_fingerprint(
+        *,
+        source_manifest_sha256: str,
+        source_tier: str,
+        metadata: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "source_manifest_sha256":
+                        source_manifest_sha256,
+                    "source_tier": source_tier,
+                    "metadata": metadata,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    def classify_horizontal_agency_progression(
+        self,
+        *,
+        relation_id: str,
+        episode_history: list[dict[str, Any]],
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = _clean(relation_id, 300)
+        (
+            normalized,
+            manifests,
+            actor_person_id,
+            source_tier,
+            independent_episode_count,
+            distinct_day_count,
+            role_set,
+            progression_state,
+            status,
+            metadata,
+        ) = self._horizontal_agency_projection(
+            relation_id=relation_id,
+            episode_history=episode_history,
+        )
+        source_hash = (
+            self._horizontal_agency_source_manifest_sha256(
+                relation_id=relation_id,
+                actor_person_id=actor_person_id,
+                episode_history=normalized,
+                episode_manifest=manifests,
+                independent_episode_count=
+                    independent_episode_count,
+                distinct_day_count=distinct_day_count,
+                agency_roles=role_set,
+                progression_state=progression_state,
+                status=status,
+            )
+        )
+        fingerprint = self._horizontal_agency_fingerprint(
+            source_manifest_sha256=source_hash,
+            source_tier=source_tier,
+            metadata=metadata,
+        )
+
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT *
+                FROM action_horizontal_agency_progressions
+                WHERE progression_fingerprint=?
+                ORDER BY created_at ASC
+                """,
+                (fingerprint,),
+            ).fetchall()
+        for row in rows:
+            item = self._horizontal_agency_item(row)
+            verification = (
+                self.verify_horizontal_agency_progression(
+                    item["progression_id"]
+                )
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    HORIZONTAL_AGENCY_ERROR
+                    + ": existing progression readback verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        progression_id = (
+            "rel-horizontal-agency-"
+            + uuid.uuid4().hex
+        )
+        with self.connect() as c:
+            c.execute(
+                """
+                INSERT INTO action_horizontal_agency_progressions(
+                    progression_id,relation_id,
+                    actor_person_id,episode_history_json,
+                    episode_manifest_json,source_tier,
+                    independent_episode_count,
+                    distinct_day_count,agency_roles_json,
+                    progression_state,status,
+                    source_manifest_sha256,
+                    progression_fingerprint,note,
+                    metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    progression_id,
+                    relation_id,
+                    actor_person_id,
+                    _json(normalized),
+                    _json(manifests),
+                    source_tier,
+                    independent_episode_count,
+                    distinct_day_count,
+                    _json(role_set),
+                    progression_state,
+                    status,
+                    source_hash,
+                    fingerprint,
+                    _clean(note, 8000),
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self._audit(
+                c,
+                relation_id,
+                "HORIZONTAL_AGENCY_CLASSIFIED",
+                "action_agency",
+                progression_id,
+                actor=actor,
+                payload={
+                    "schema": HORIZONTAL_AGENCY_SCHEMA,
+                    "actor_person_id":
+                        actor_person_id,
+                    "independent_episode_count":
+                        independent_episode_count,
+                    "distinct_day_count":
+                        distinct_day_count,
+                    "agency_roles": role_set,
+                    "progression_state":
+                        progression_state,
+                    "status": status,
+                    "expressive_rung_used": False,
+                    "formal_selection_inferred": False,
+                    "consent_inferred": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT *
+                FROM action_horizontal_agency_progressions
+                WHERE progression_id=?
+                """,
+                (progression_id,),
+            ).fetchone()
+
+        item = self._horizontal_agency_item(row)
+        verification = (
+            self.verify_horizontal_agency_progression(
+                progression_id
+            )
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                HORIZONTAL_AGENCY_ERROR
+                + ": progression readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_horizontal_agency_progressions(
+        self,
+        relation_id: str,
+        *,
+        actor_person_id: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        relation_id = _clean(relation_id, 300)
+        self.get_relation(relation_id)
+        clauses = ["relation_id=?"]
+        args: list[Any] = [relation_id]
+        if actor_person_id:
+            clauses.append("actor_person_id=?")
+            args.append(_clean(actor_person_id, 300))
+        args.append(max(1, min(1000, int(limit))))
+        with self.connect() as c:
+            rows = c.execute(
+                f"""
+                SELECT *
+                FROM action_horizontal_agency_progressions
+                WHERE {' AND '.join(clauses)}
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                tuple(args),
+            ).fetchall()
+        return [
+            self._horizontal_agency_item(row)
+            for row in rows
+        ]
+
+    def verify_horizontal_agency_progression(
+        self,
+        progression_id: str,
+    ) -> dict[str, Any]:
+        progression_id = _clean(progression_id, 300)
+        with self.connect() as c:
+            row = c.execute(
+                """
+                SELECT *
+                FROM action_horizontal_agency_progressions
+                WHERE progression_id=?
+                """,
+                (progression_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": HORIZONTAL_AGENCY_SCHEMA,
+                "errors": [
+                    "missing_horizontal_agency_progression"
+                ],
+            }
+        item = self._horizontal_agency_item(row)
+        errors: list[str] = []
+        try:
+            (
+                expected_history,
+                expected_manifest,
+                expected_actor,
+                expected_tier,
+                expected_episode_count,
+                expected_day_count,
+                expected_roles,
+                expected_state,
+                expected_status,
+                expected_metadata,
+            ) = self._horizontal_agency_projection(
+                relation_id=item["relation_id"],
+                episode_history=item["episode_history"],
+            )
+        except (KeyError, RuntimeError, ValueError) as exc:
+            return {
+                "ok": False,
+                "schema": HORIZONTAL_AGENCY_SCHEMA,
+                "progression_id": progression_id,
+                "errors": [
+                    "horizontal_agency_source_invalid"
+                ],
+                "detail": str(exc),
+            }
+        expected_hash = (
+            self._horizontal_agency_source_manifest_sha256(
+                relation_id=item["relation_id"],
+                actor_person_id=expected_actor,
+                episode_history=expected_history,
+                episode_manifest=expected_manifest,
+                independent_episode_count=
+                    expected_episode_count,
+                distinct_day_count=expected_day_count,
+                agency_roles=expected_roles,
+                progression_state=expected_state,
+                status=expected_status,
+            )
+        )
+        checks = (
+            (
+                item["actor_person_id"],
+                expected_actor,
+                "horizontal_agency_actor_mismatch",
+            ),
+            (
+                item["episode_history"],
+                expected_history,
+                "horizontal_agency_history_mismatch",
+            ),
+            (
+                item["episode_manifest"],
+                expected_manifest,
+                "horizontal_agency_manifest_mismatch",
+            ),
+            (
+                item["source_tier"],
+                expected_tier,
+                "horizontal_agency_source_tier_mismatch",
+            ),
+            (
+                item["independent_episode_count"],
+                expected_episode_count,
+                "horizontal_agency_episode_count_mismatch",
+            ),
+            (
+                item["distinct_day_count"],
+                expected_day_count,
+                "horizontal_agency_day_count_mismatch",
+            ),
+            (
+                item["agency_roles"],
+                expected_roles,
+                "horizontal_agency_roles_mismatch",
+            ),
+            (
+                item["progression_state"],
+                expected_state,
+                "horizontal_agency_state_mismatch",
+            ),
+            (
+                item["status"],
+                expected_status,
+                "horizontal_agency_status_mismatch",
+            ),
+            (
+                item["metadata"],
+                expected_metadata,
+                "horizontal_agency_authority_boundary_mismatch",
+            ),
+            (
+                item["source_manifest_sha256"],
+                expected_hash,
+                "horizontal_agency_source_manifest_hash_mismatch",
+            ),
+        )
+        for actual, expected, error in checks:
+            if actual != expected:
+                errors.append(error)
+
+        expected_fingerprint = (
+            self._horizontal_agency_fingerprint(
+                source_manifest_sha256=expected_hash,
+                source_tier=expected_tier,
+                metadata=expected_metadata,
+            )
+        )
+        if (
+            item["progression_fingerprint"]
+            != expected_fingerprint
+        ):
+            errors.append(
+                "horizontal_agency_fingerprint_mismatch"
+            )
+
+        return {
+            "ok": not errors,
+            "schema": HORIZONTAL_AGENCY_SCHEMA,
+            "owner": "ActionSensor/AgencyModel",
+            "progression_id": progression_id,
+            "relation_id": item["relation_id"],
+            "actor_person_id":
+                item["actor_person_id"],
+            "independent_episode_count":
+                item["independent_episode_count"],
+            "distinct_day_count":
+                item["distinct_day_count"],
+            "agency_roles": item["agency_roles"],
+            "progression_state":
+                item["progression_state"],
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "expressive_rung_height_used": False,
+                "agency_roles_are_ordinal": False,
+                "formal_selection_inferred": False,
+                "consent_inferred": False,
+                "escalation_permission_inferred": False,
                 "source_evidence_mutated": False,
             },
         }

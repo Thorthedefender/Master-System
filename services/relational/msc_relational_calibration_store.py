@@ -45,6 +45,104 @@ REANALYSIS_SCHEMA = "MSC-HISTORIAN-REANALYSIS-1.0"
 USER_CORRECTION_SCHEMA = "MSC-EVIDENCE-USER-CORRECTION-1.0"
 RAW_TEXT_SCHEMA = "MSC-EVIDENCE-RAW-TEXT-1.0"
 TEXT_CORRECTION_SEQUENCE_SCHEMA = "MSC-EVIDENCE-TEXT-CORRECTION-SEQUENCE-1.0"
+R_ACTION_LADDER_SCHEMA = "MSC-ACTION-R-LADDER-1.0"
+R_ACTION_LADDER_ERROR = "MSC-RC-R-ACTION-LADDER-001"
+R_ACTION_SEMANTIC_SOURCE_SCHEMA = "LT-RS-ACTION-SEM-0.1"
+R_ACTION_LADDER = {
+    0: {
+        "feature_key": None,
+        "semantic_class": "No romantic action",
+        "definition": (
+            "Neutral, friendly, or affectionate interaction without "
+            "sufficient romantic coding for an R action class."
+        ),
+    },
+    1: {
+        "feature_key": "romantic_adjacent_play",
+        "semantic_class": "Romantic-adjacent play",
+        "definition": (
+            "Ambiguous or light affectionate teasing, soft romantic "
+            "implication, or plausible low-directedness flirt."
+        ),
+    },
+    2: {
+        "feature_key": "clear_light_flirting",
+        "semantic_class": "Clear light flirting",
+        "definition": (
+            "Clearly dyadic romantic-coded flirting or teasing that "
+            "remains low-cost and noncommittal."
+        ),
+    },
+    3: {
+        "feature_key": "direct_romantic_affection_or_attraction",
+        "semantic_class": "Direct romantic affection / attraction",
+        "definition": (
+            "Explicit romantic compliment, attraction statement, or "
+            "direct romantic-affection expression."
+        ),
+    },
+    4: {
+        "feature_key": "direct_romantic_affection_premise_or_bid",
+        "semantic_class": "Direct romantic-affection premise / bid",
+        "definition": (
+            "Directly dyadic romantic or affectionate proposition or "
+            "scenario without assuming enactment."
+        ),
+    },
+    5: {
+        "feature_key": "enacted_romantic_physical_affection",
+        "semantic_class": "Enacted romantic physical affection",
+        "definition": (
+            "Mutually accepted romantic physical-affection action; "
+            "act-specific consent remains separately governed."
+        ),
+    },
+    6: {
+        "feature_key": "sustained_romantic_intimacy",
+        "semantic_class": "Sustained romantic intimacy",
+        "definition": (
+            "Extended mutual romantic or affectionate interaction "
+            "persisting beyond one isolated cue or joke."
+        ),
+    },
+    7: {
+        "feature_key": "explicit_romantic_feelings_or_desire",
+        "semantic_class": "Explicit romantic feelings / desire",
+        "definition": (
+            "Direct disclosure of romantic feelings, romantic desire, "
+            "or desire for romantic involvement."
+        ),
+    },
+    8: {
+        "feature_key": "explicit_romantic_pursuit",
+        "semantic_class": "Explicit romantic pursuit",
+        "definition": (
+            "Concrete courtship, date, or reconnection pursuit rather "
+            "than expression of feelings alone."
+        ),
+    },
+    9: {
+        "feature_key": "explicit_partner_selection_bid",
+        "semantic_class": "Explicit partner-selection bid",
+        "definition": (
+            "Exclusivity, relationship re-entry, partner proposition, "
+            "or equivalent durable-dyad bid by one side."
+        ),
+    },
+    10: {
+        "feature_key": "mutual_relationship_selection_action",
+        "semantic_class": "Mutual relationship-selection action",
+        "definition": (
+            "Explicit mutual acceptance, formation, or re-entry of a "
+            "partner relationship; feeds DC/REL evaluation only."
+        ),
+    },
+}
+R_ACTION_FEATURE_KEYS = {
+    str(spec["feature_key"])
+    for spec in R_ACTION_LADDER.values()
+    if spec["feature_key"]
+}
 ARCHITECTURE = "MSC-RC7-GENERIC-1.0"
 MEASUREMENT_ARCHITECTURE_LEGACY = "MSC-MUAC-0.2"
 MEASUREMENT_ARCHITECTURE_R6 = "MSC-MUAC-0.3_R6"
@@ -618,6 +716,40 @@ class RelationalCalibrationStore:
                         relation_id,event_id,source_action_key
                     )
                     WHERE source_action_key IS NOT NULL;
+
+
+                CREATE TABLE IF NOT EXISTS r_action_ladder_assessments (
+                    assessment_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    event_id TEXT NOT NULL,
+                    actor_person_id TEXT,
+                    target_person_id TEXT,
+                    source_tier TEXT NOT NULL,
+                    semantic_schema TEXT NOT NULL,
+                    feature_manifest_json TEXT NOT NULL,
+                    matched_rungs_json TEXT NOT NULL,
+                    selected_rung INTEGER,
+                    semantic_class TEXT,
+                    working_definition TEXT,
+                    status TEXT NOT NULL,
+                    review_flags_json TEXT NOT NULL,
+                    source_manifest_json TEXT NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    assessment_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    FOREIGN KEY(event_id) REFERENCES evidence_events(event_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_r_action_ladder_relation
+                    ON r_action_ladder_assessments(
+                        relation_id,selected_rung,created_at DESC
+                    );
+                CREATE INDEX IF NOT EXISTS idx_rel_r_action_ladder_event
+                    ON r_action_ladder_assessments(
+                        event_id,created_at DESC
+                    );
 
                 CREATE TABLE IF NOT EXISTS gates (
                     gate_id TEXT PRIMARY KEY,
@@ -3533,6 +3665,657 @@ class RelationalCalibrationStore:
                 "derived_replacement_requires_owning_engine": True,
                 "prior_decision_history_preserved": True,
                 "affected_downstream_recompute_is_owner_governed": True,
+            },
+        }
+
+    @staticmethod
+    def _r_action_ladder_item(
+        row: sqlite3.Row,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        item["feature_manifest"] = _decode(
+            item.pop("feature_manifest_json"),
+            {},
+        )
+        item["matched_rungs"] = _decode(
+            item.pop("matched_rungs_json"),
+            [],
+        )
+        item["review_flags"] = _decode(
+            item.pop("review_flags_json"),
+            [],
+        )
+        item["source_manifest"] = _decode(
+            item.pop("source_manifest_json"),
+            {},
+        )
+        item["metadata"] = _decode(
+            item.pop("metadata_json"),
+            {},
+        )
+        item["schema"] = R_ACTION_LADDER_SCHEMA
+        item["owner"] = "ActionSensor/RLadder"
+        item["selected_rung_code"] = (
+            "R" + str(item["selected_rung"])
+            if item["selected_rung"] is not None
+            else None
+        )
+        return item
+
+    @staticmethod
+    def _r_action_feature_manifest(
+        features: dict[str, Any],
+    ) -> dict[str, Any]:
+        if not isinstance(features, dict):
+            raise ValueError(
+                R_ACTION_LADDER_ERROR
+                + ": romantic_action_features must be an object"
+            )
+        unknown = sorted(
+            set(str(key) for key in features)
+            - R_ACTION_FEATURE_KEYS
+            - {"romantic_coding_present"}
+        )
+        if unknown:
+            raise ValueError(
+                R_ACTION_LADDER_ERROR
+                + ": unsupported romantic action feature(s): "
+                + ",".join(unknown)
+            )
+        normalized: dict[str, Any] = {
+            "romantic_coding_present": None,
+        }
+        if "romantic_coding_present" in features:
+            value = features["romantic_coding_present"]
+            if not isinstance(value, bool):
+                raise ValueError(
+                    R_ACTION_LADDER_ERROR
+                    + ": romantic_coding_present must be boolean"
+                )
+            normalized["romantic_coding_present"] = value
+        for key in sorted(R_ACTION_FEATURE_KEYS):
+            value = features.get(key)
+            if value is not None and not isinstance(value, bool):
+                raise ValueError(
+                    R_ACTION_LADDER_ERROR
+                    + ": feature flags must be boolean"
+                )
+            normalized[key] = bool(value) if value is not None else False
+        return normalized
+
+    @staticmethod
+    def _r_action_ladder_projection(
+        feature_manifest: dict[str, Any],
+    ) -> tuple[
+        list[str],
+        int | None,
+        str | None,
+        str | None,
+        str,
+        list[str],
+        dict[str, Any],
+    ]:
+        matched_numbers = [
+            rung
+            for rung, spec in R_ACTION_LADDER.items()
+            if rung > 0
+            and feature_manifest.get(spec["feature_key"]) is True
+        ]
+        coding = feature_manifest.get(
+            "romantic_coding_present"
+        )
+        if matched_numbers and coding is False:
+            raise ValueError(
+                R_ACTION_LADDER_ERROR
+                + ": romantic feature flags conflict with "
+                "romantic_coding_present=false"
+            )
+
+        review_flags: list[str] = []
+        if matched_numbers:
+            selected_rung = max(matched_numbers)
+            matched_rungs = [
+                "R" + str(value)
+                for value in sorted(matched_numbers)
+            ]
+            status = "CLASSIFIED"
+            if selected_rung in {5, 6}:
+                review_flags.append(
+                    "R5_R6_ORDER_REVIEW_PRESSURE"
+                )
+            if selected_rung in {9, 10}:
+                review_flags.append(
+                    "R9_R10_SPARSE_POST_BREAKUP_ANCHORS"
+                )
+        elif coding is False:
+            selected_rung = 0
+            matched_rungs = ["R0"]
+            status = "CLASSIFIED"
+        else:
+            selected_rung = None
+            matched_rungs = []
+            status = "UNKNOWN_NO_DATA"
+
+        if selected_rung is None:
+            semantic_class = None
+            working_definition = None
+        else:
+            spec = R_ACTION_LADDER[selected_rung]
+            semantic_class = str(spec["semantic_class"])
+            working_definition = str(spec["definition"])
+
+        metadata = {
+            "source_capability": "CAP-122",
+            "source_contract_class": "EXPLICIT",
+            "source_schema": R_ACTION_SEMANTIC_SOURCE_SCHEMA,
+            "semantic_schema_status":
+                "PROVISIONAL_RUN_ELIGIBLE_REVIEW_CONTROLLED",
+            "work_type": "ENGINE",
+            "owner": "ActionSensor/RLadder",
+            "action_rung_is_wall_magnitude": False,
+            "action_rung_is_rc_mode": False,
+            "action_rung_is_consent": False,
+            "action_rung_is_relationship_state": False,
+            "r10_replaces_formal_selection": False,
+            "r10_feeds_dc_rel_evaluation_only": True,
+            "rung_meanings_auto_rewritten": False,
+            "threshold_values_are_semantics": False,
+            "threshold_calibration_performed": False,
+            "initiator_inferred_from_rung": False,
+            "driver_inferred_from_rung": False,
+            "receive_inferred_from_rung": False,
+            "reciprocity_inferred_from_rung": False,
+            "sustain_inferred_from_rung": False,
+            "reinitiation_inferred_from_rung": False,
+            "escalation_inferred_from_rung": False,
+            "consent_inferred_from_rung": False,
+            "gate_state_mutated": False,
+            "wall_state_mutated": False,
+            "formal_selection_mutated": False,
+            "relationship_state_mutated": False,
+            "source_evidence_mutated": False,
+            "live_lane_mutated": False,
+            "historical_lane_mutated": False,
+        }
+        return (
+            matched_rungs,
+            selected_rung,
+            semantic_class,
+            working_definition,
+            status,
+            review_flags,
+            metadata,
+        )
+
+    @staticmethod
+    def _r_action_source_manifest(
+        event: dict[str, Any],
+    ) -> dict[str, Any]:
+        return {
+            "event_id": event["event_id"],
+            "source_kind": event["source_kind"],
+            "source_ref": event["source_ref"],
+            "source_revision_id":
+                event["source_revision_id"],
+            "evidence_unit_id":
+                event["evidence_unit_id"],
+            "event_origin": event["event_origin"],
+            "source_tier": event["source_tier"],
+            "runtime_eligible":
+                bool(event["runtime_eligible"]),
+            "event_time": event["event_time"],
+            "available_to_engine_at":
+                event["available_to_engine_at"],
+            "ingested_at": event["ingested_at"],
+        }
+
+    @staticmethod
+    def _r_action_ladder_manifest_sha256(
+        *,
+        relation_id: str,
+        event_id: str,
+        actor_person_id: str | None,
+        target_person_id: str | None,
+        feature_manifest: dict[str, Any],
+        source_manifest: dict[str, Any],
+        selected_rung: int | None,
+        status: str,
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "relation_id": relation_id,
+                    "event_id": event_id,
+                    "actor_person_id": actor_person_id,
+                    "target_person_id": target_person_id,
+                    "semantic_schema":
+                        R_ACTION_SEMANTIC_SOURCE_SCHEMA,
+                    "feature_manifest": feature_manifest,
+                    "source_manifest": source_manifest,
+                    "selected_rung": selected_rung,
+                    "status": status,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _r_action_ladder_fingerprint(
+        *,
+        source_manifest_sha256: str,
+        matched_rungs: list[str],
+        semantic_class: str | None,
+        working_definition: str | None,
+        review_flags: list[str],
+        metadata: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "source_manifest_sha256":
+                        source_manifest_sha256,
+                    "matched_rungs": matched_rungs,
+                    "semantic_class": semantic_class,
+                    "working_definition": working_definition,
+                    "review_flags": review_flags,
+                    "metadata": metadata,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    def classify_r_action_ladder(
+        self,
+        *,
+        relation_id: str,
+        event_id: str,
+        romantic_action_features: dict[str, Any],
+        actor_person_id: str | None = None,
+        target_person_id: str | None = None,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = _clean(relation_id, 300)
+        event_id = _clean(event_id, 300)
+        if not relation_id or not event_id:
+            raise ValueError(
+                R_ACTION_LADDER_ERROR
+                + ": relation_id and event_id are required"
+            )
+        feature_manifest = self._r_action_feature_manifest(
+            romantic_action_features
+        )
+        (
+            matched_rungs,
+            selected_rung,
+            semantic_class,
+            working_definition,
+            status,
+            review_flags,
+            metadata,
+        ) = self._r_action_ladder_projection(
+            feature_manifest
+        )
+
+        with self.connect() as c:
+            row = c.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE relation_id=? AND event_id=?
+                """,
+                (relation_id, event_id),
+            ).fetchone()
+        if row is None:
+            raise KeyError(event_id)
+        event = self._event(row)
+        resolved_actor = (
+            _clean(actor_person_id, 300)
+            or event.get("actor_person_id")
+            or None
+        )
+        resolved_target = (
+            _clean(target_person_id, 300)
+            or event.get("target_person_id")
+            or None
+        )
+        source_manifest = self._r_action_source_manifest(
+            event
+        )
+        source_manifest_sha256 = (
+            self._r_action_ladder_manifest_sha256(
+                relation_id=relation_id,
+                event_id=event_id,
+                actor_person_id=resolved_actor,
+                target_person_id=resolved_target,
+                feature_manifest=feature_manifest,
+                source_manifest=source_manifest,
+                selected_rung=selected_rung,
+                status=status,
+            )
+        )
+        assessment_fingerprint = (
+            self._r_action_ladder_fingerprint(
+                source_manifest_sha256=
+                    source_manifest_sha256,
+                matched_rungs=matched_rungs,
+                semantic_class=semantic_class,
+                working_definition=working_definition,
+                review_flags=review_flags,
+                metadata=metadata,
+            )
+        )
+
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT * FROM r_action_ladder_assessments
+                WHERE assessment_fingerprint=?
+                ORDER BY created_at ASC
+                """,
+                (assessment_fingerprint,),
+            ).fetchall()
+        for row in rows:
+            item = self._r_action_ladder_item(row)
+            verification = (
+                self.verify_r_action_ladder_assessment(
+                    item["assessment_id"]
+                )
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    R_ACTION_LADDER_ERROR
+                    + ": existing ladder readback verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        assessment_id = (
+            "rel-r-ladder-" + uuid.uuid4().hex
+        )
+        with self.connect() as c:
+            c.execute(
+                """
+                INSERT INTO r_action_ladder_assessments(
+                    assessment_id,relation_id,event_id,
+                    actor_person_id,target_person_id,source_tier,
+                    semantic_schema,feature_manifest_json,
+                    matched_rungs_json,selected_rung,semantic_class,
+                    working_definition,status,review_flags_json,
+                    source_manifest_json,source_manifest_sha256,
+                    assessment_fingerprint,note,metadata_json,
+                    created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    assessment_id,
+                    relation_id,
+                    event_id,
+                    resolved_actor,
+                    resolved_target,
+                    event["source_tier"],
+                    R_ACTION_SEMANTIC_SOURCE_SCHEMA,
+                    _json(feature_manifest),
+                    _json(matched_rungs),
+                    selected_rung,
+                    semantic_class,
+                    working_definition,
+                    status,
+                    _json(review_flags),
+                    _json(source_manifest),
+                    source_manifest_sha256,
+                    assessment_fingerprint,
+                    _clean(note, 8000),
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self._audit(
+                c,
+                relation_id,
+                "R_ACTION_LADDER_CLASSIFIED",
+                "r_action_ladder",
+                assessment_id,
+                actor=actor,
+                payload={
+                    "schema": R_ACTION_LADDER_SCHEMA,
+                    "event_id": event_id,
+                    "selected_rung": selected_rung,
+                    "status": status,
+                    "source_tier": event["source_tier"],
+                    "consent_inferred": False,
+                    "formal_selection_mutated": False,
+                    "directionality_inferred": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT * FROM r_action_ladder_assessments
+                WHERE assessment_id=?
+                """,
+                (assessment_id,),
+            ).fetchone()
+
+        item = self._r_action_ladder_item(row)
+        verification = (
+            self.verify_r_action_ladder_assessment(
+                assessment_id
+            )
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                R_ACTION_LADDER_ERROR
+                + ": ladder readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_r_action_ladder_assessments(
+        self,
+        relation_id: str,
+        *,
+        event_id: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        relation_id = _clean(relation_id, 300)
+        if not relation_id:
+            raise ValueError(
+                R_ACTION_LADDER_ERROR
+                + ": relation_id is required"
+            )
+        with self.connect() as c:
+            if c.execute(
+                "SELECT 1 FROM relations WHERE relation_id=?",
+                (relation_id,),
+            ).fetchone() is None:
+                raise KeyError(relation_id)
+            where = ["relation_id=?"]
+            args: list[Any] = [relation_id]
+            if event_id:
+                where.append("event_id=?")
+                args.append(_clean(event_id, 300))
+            args.append(max(1, min(1000, int(limit))))
+            rows = c.execute(
+                f"""
+                SELECT * FROM r_action_ladder_assessments
+                WHERE {" AND ".join(where)}
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                tuple(args),
+            ).fetchall()
+        return [
+            self._r_action_ladder_item(row)
+            for row in rows
+        ]
+
+    def verify_r_action_ladder_assessment(
+        self,
+        assessment_id: str,
+    ) -> dict[str, Any]:
+        assessment_id = _clean(assessment_id, 300)
+        with self.connect() as c:
+            row = c.execute(
+                """
+                SELECT * FROM r_action_ladder_assessments
+                WHERE assessment_id=?
+                """,
+                (assessment_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": R_ACTION_LADDER_SCHEMA,
+                "errors": ["missing_r_action_ladder_assessment"],
+            }
+        item = self._r_action_ladder_item(row)
+        errors: list[str] = []
+
+        with self.connect() as c:
+            event_row = c.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE relation_id=? AND event_id=?
+                """,
+                (
+                    item["relation_id"],
+                    item["event_id"],
+                ),
+            ).fetchone()
+        if event_row is None:
+            return {
+                "ok": False,
+                "schema": R_ACTION_LADDER_SCHEMA,
+                "assessment_id": assessment_id,
+                "errors": ["r_action_source_event_missing"],
+            }
+        event = self._event(event_row)
+        expected_source_manifest = (
+            self._r_action_source_manifest(event)
+        )
+        (
+            expected_matched_rungs,
+            expected_selected_rung,
+            expected_semantic_class,
+            expected_working_definition,
+            expected_status,
+            expected_review_flags,
+            expected_metadata,
+        ) = self._r_action_ladder_projection(
+            item["feature_manifest"]
+        )
+        expected_source_hash = (
+            self._r_action_ladder_manifest_sha256(
+                relation_id=item["relation_id"],
+                event_id=item["event_id"],
+                actor_person_id=item["actor_person_id"],
+                target_person_id=item["target_person_id"],
+                feature_manifest=item["feature_manifest"],
+                source_manifest=expected_source_manifest,
+                selected_rung=expected_selected_rung,
+                status=expected_status,
+            )
+        )
+
+        checks = (
+            (
+                item["semantic_schema"],
+                R_ACTION_SEMANTIC_SOURCE_SCHEMA,
+                "r_action_semantic_schema_mismatch",
+            ),
+            (
+                item["source_tier"],
+                event["source_tier"],
+                "r_action_source_tier_mismatch",
+            ),
+            (
+                item["matched_rungs"],
+                expected_matched_rungs,
+                "r_action_matched_rungs_mismatch",
+            ),
+            (
+                item["selected_rung"],
+                expected_selected_rung,
+                "r_action_selected_rung_mismatch",
+            ),
+            (
+                item["semantic_class"],
+                expected_semantic_class,
+                "r_action_semantic_class_mismatch",
+            ),
+            (
+                item["working_definition"],
+                expected_working_definition,
+                "r_action_working_definition_mismatch",
+            ),
+            (
+                item["status"],
+                expected_status,
+                "r_action_status_mismatch",
+            ),
+            (
+                item["review_flags"],
+                expected_review_flags,
+                "r_action_review_flags_mismatch",
+            ),
+            (
+                item["source_manifest"],
+                expected_source_manifest,
+                "r_action_source_manifest_mismatch",
+            ),
+            (
+                item["metadata"],
+                expected_metadata,
+                "r_action_authority_boundary_mismatch",
+            ),
+            (
+                item["source_manifest_sha256"],
+                expected_source_hash,
+                "r_action_source_manifest_hash_mismatch",
+            ),
+        )
+        for actual, expected, error in checks:
+            if actual != expected:
+                errors.append(error)
+
+        expected_fingerprint = (
+            self._r_action_ladder_fingerprint(
+                source_manifest_sha256=
+                    expected_source_hash,
+                matched_rungs=expected_matched_rungs,
+                semantic_class=expected_semantic_class,
+                working_definition=
+                    expected_working_definition,
+                review_flags=expected_review_flags,
+                metadata=expected_metadata,
+            )
+        )
+        if (
+            item["assessment_fingerprint"]
+            != expected_fingerprint
+        ):
+            errors.append(
+                "r_action_assessment_fingerprint_mismatch"
+            )
+
+        return {
+            "ok": not errors,
+            "schema": R_ACTION_LADDER_SCHEMA,
+            "owner": "ActionSensor/RLadder",
+            "assessment_id": assessment_id,
+            "relation_id": item["relation_id"],
+            "event_id": item["event_id"],
+            "selected_rung":
+                item["selected_rung_code"],
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "action_rung_is_wall_magnitude": False,
+                "action_rung_is_rc_mode": False,
+                "action_rung_is_consent": False,
+                "action_rung_is_relationship_state": False,
+                "directionality_inferred_from_rung": False,
+                "formal_selection_mutated": False,
+                "source_evidence_mutated": False,
             },
         }
 

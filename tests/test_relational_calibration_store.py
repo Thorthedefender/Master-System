@@ -4236,6 +4236,345 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
                 actor_history=[r2],
             )
 
+    def _horizontal_agency_episode(
+        self,
+        suffix,
+        *,
+        day,
+        actor_person_id="person-els",
+        roles=None,
+        independent=True,
+        insufficient=False,
+        source_tier="tier1",
+    ):
+        target_person_id = (
+            "person-thor"
+            if actor_person_id == "person-els"
+            else "person-els"
+        )
+        episode_id = f"agency-episode-{suffix}"
+        event = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref=f"agency-{suffix}",
+            source_revision_id=f"agency-{suffix}-v1",
+            evidence_unit_id=f"agency-{suffix}-unit",
+            episode_id=episode_id,
+            event_time=f"{day}T18:00:00+00:00",
+            available_to_engine_at=
+                f"{day}T18:00:00+00:00",
+            source_tier=source_tier,
+            modality="message",
+            actor_person_id=actor_person_id,
+            target_person_id=target_person_id,
+            summary="Horizontal agency episode fixture.",
+        )
+        return {
+            "episode_id": episode_id,
+            "event_ids": [event["event_id"]],
+            "actor_person_id": actor_person_id,
+            "agency_roles": list(roles or []),
+            "independent_autonomous": independent,
+            "insufficient_agency_evidence": insufficient,
+            "source_basis":
+                "Explicit actor/directionality fixture.",
+        }
+
+    def test_horizontal_agency_progression_establishes_cross_day_autonomous_recurrence(self):
+        day1 = self._horizontal_agency_episode(
+            "cross-day-1",
+            day="2026-09-16",
+            roles=["initiator"],
+        )
+        day2 = self._horizontal_agency_episode(
+            "cross-day-2",
+            day="2026-09-17",
+            roles=["lane_driver"],
+        )
+        item = (
+            self.store.classify_horizontal_agency_progression(
+                relation_id=self.relation_id,
+                episode_history=[day1, day2],
+            )
+        )
+        self.assertEqual(item["actor_person_id"], "person-els")
+        self.assertEqual(item["independent_episode_count"], 2)
+        self.assertEqual(item["distinct_day_count"], 2)
+        self.assertEqual(
+            item["progression_state"],
+            "CROSS_DAY_HORIZONTAL_AGENCY_ESTABLISHED",
+        )
+        self.assertEqual(item["status"], "CLASSIFIED")
+        self.assertEqual(
+            item["agency_roles"],
+            ["initiator", "lane_driver"],
+        )
+        self.assertTrue(item["verification"]["ok"])
+
+    def test_horizontal_agency_progression_same_day_recurrence_is_not_cross_day(self):
+        first = self._horizontal_agency_episode(
+            "same-day-1",
+            day="2026-09-16",
+            roles=["initiator"],
+        )
+        second = self._horizontal_agency_episode(
+            "same-day-2",
+            day="2026-09-16",
+            roles=["reinitiator"],
+        )
+        item = (
+            self.store.classify_horizontal_agency_progression(
+                relation_id=self.relation_id,
+                episode_history=[first, second],
+            )
+        )
+        self.assertEqual(item["independent_episode_count"], 2)
+        self.assertEqual(item["distinct_day_count"], 1)
+        self.assertEqual(
+            item["progression_state"],
+            "HORIZONTAL_AGENCY_OBSERVED",
+        )
+        self.assertEqual(item["status"], "CLASSIFIED")
+
+    def test_horizontal_agency_progression_does_not_use_expressive_rung_height(self):
+        episode = self._horizontal_agency_episode(
+            "vertical-not-agency",
+            day="2026-09-16",
+            roles=["initiator"],
+            independent=False,
+        )
+        event_id = episode["event_ids"][0]
+        expressive = self.store.classify_r_action_ladder(
+            relation_id=self.relation_id,
+            event_id=event_id,
+            romantic_action_features={
+                "explicit_romantic_feelings_or_desire": True,
+            },
+        )
+        self.assertEqual(expressive["selected_rung"], 7)
+        item = (
+            self.store.classify_horizontal_agency_progression(
+                relation_id=self.relation_id,
+                episode_history=[episode],
+            )
+        )
+        self.assertEqual(
+            item["progression_state"],
+            "NO_HORIZONTAL_AGENCY_ESTABLISHED",
+        )
+        self.assertEqual(item["independent_episode_count"], 0)
+        self.assertFalse(
+            item["metadata"]["expressive_rung_height_used"]
+        )
+        self.assertFalse(
+            item["metadata"]["higher_intensity_is_stronger_agency"]
+        )
+
+    def test_horizontal_agency_progression_preserves_unresolved_evidence(self):
+        day1 = self._horizontal_agency_episode(
+            "unresolved-1",
+            day="2026-09-16",
+            roles=["returner"],
+        )
+        day2 = self._horizontal_agency_episode(
+            "unresolved-2",
+            day="2026-09-17",
+            roles=["lane_driver"],
+        )
+        unresolved = self._horizontal_agency_episode(
+            "unresolved-3",
+            day="2026-09-18",
+            roles=[],
+            independent=None,
+            insufficient=True,
+        )
+        item = (
+            self.store.classify_horizontal_agency_progression(
+                relation_id=self.relation_id,
+                episode_history=[day1, day2, unresolved],
+            )
+        )
+        self.assertEqual(
+            item["progression_state"],
+            "CROSS_DAY_HORIZONTAL_AGENCY_ESTABLISHED",
+        )
+        self.assertEqual(
+            item["status"],
+            "UNKNOWN_UNRESOLVED",
+        )
+        self.assertEqual(item["independent_episode_count"], 2)
+        self.assertEqual(item["distinct_day_count"], 2)
+
+    def test_horizontal_agency_progression_does_not_require_role_escalation_or_diversity(self):
+        day1 = self._horizontal_agency_episode(
+            "same-role-1",
+            day="2026-09-16",
+            roles=["initiator"],
+        )
+        day2 = self._horizontal_agency_episode(
+            "same-role-2",
+            day="2026-09-17",
+            roles=["initiator"],
+        )
+        item = (
+            self.store.classify_horizontal_agency_progression(
+                relation_id=self.relation_id,
+                episode_history=[day1, day2],
+            )
+        )
+        self.assertEqual(item["agency_roles"], ["initiator"])
+        self.assertEqual(
+            item["progression_state"],
+            "CROSS_DAY_HORIZONTAL_AGENCY_ESTABLISHED",
+        )
+        self.assertFalse(
+            item["metadata"]["agency_roles_are_ordinal"]
+        )
+        self.assertFalse(
+            item["metadata"][
+                "role_diversity_required_for_progression"
+            ]
+        )
+
+    def test_horizontal_agency_progression_preserves_weakest_tier_and_read_only_state(self):
+        day1 = self._horizontal_agency_episode(
+            "tier-1",
+            day="2026-09-16",
+            roles=["initiator"],
+        )
+        day2 = self._horizontal_agency_episode(
+            "tier-2",
+            day="2026-09-17",
+            roles=["lane_driver"],
+            source_tier="tier2",
+        )
+        before = self.store.state(self.relation_id)
+        item = (
+            self.store.classify_horizontal_agency_progression(
+                relation_id=self.relation_id,
+                episode_history=[day1, day2],
+            )
+        )
+        after = self.store.state(self.relation_id)
+        self.assertEqual(item["source_tier"], "tier2")
+        self.assertEqual(
+            before["formal_states"],
+            after["formal_states"],
+        )
+        self.assertEqual(
+            before["active_gates"],
+            after["active_gates"],
+        )
+        self.assertEqual(
+            before["snapshots"],
+            after["snapshots"],
+        )
+        self.assertFalse(
+            item["metadata"]["formal_selection_inferred"]
+        )
+        self.assertFalse(
+            item["metadata"]["behavioral_selection_written"]
+        )
+        self.assertFalse(
+            item["metadata"]["consent_inferred"]
+        )
+
+    def test_horizontal_agency_progression_validates_dedupes_and_detects_tamper(self):
+        els = self._horizontal_agency_episode(
+            "guard-els",
+            day="2026-09-16",
+            roles=["initiator"],
+        )
+        thor = self._horizontal_agency_episode(
+            "guard-thor",
+            day="2026-09-17",
+            actor_person_id="person-thor",
+            roles=["lane_driver"],
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "episode_history must describe one actor",
+        ):
+            self.store.classify_horizontal_agency_progression(
+                relation_id=self.relation_id,
+                episode_history=[els, thor],
+            )
+        invalid_role = dict(els)
+        invalid_role["episode_id"] = "agency-episode-invalid-role"
+        invalid_role["event_ids"] = [
+            self.store.record_event(
+                relation_id=self.relation_id,
+                source_kind="ingest_artifact",
+                source_ref="agency-invalid-role",
+                source_revision_id="agency-invalid-role-v1",
+                evidence_unit_id="agency-invalid-role-unit",
+                episode_id="agency-episode-invalid-role",
+                event_time="2026-09-18T18:00:00+00:00",
+                available_to_engine_at=
+                    "2026-09-18T18:00:00+00:00",
+                source_tier="tier1",
+                modality="message",
+                actor_person_id="person-els",
+                target_person_id="person-thor",
+                summary="Invalid role fixture.",
+            )["event_id"]
+        ]
+        invalid_role["agency_roles"] = ["invented_role"]
+        with self.assertRaisesRegex(
+            ValueError,
+            "unsupported agency role",
+        ):
+            self.store.classify_horizontal_agency_progression(
+                relation_id=self.relation_id,
+                episode_history=[invalid_role],
+            )
+
+        first = (
+            self.store.classify_horizontal_agency_progression(
+                relation_id=self.relation_id,
+                episode_history=[els],
+            )
+        )
+        second = (
+            self.store.classify_horizontal_agency_progression(
+                relation_id=self.relation_id,
+                episode_history=[els],
+            )
+        )
+        self.assertEqual(
+            first["progression_id"],
+            second["progression_id"],
+        )
+        self.assertTrue(second["deduplicated"])
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE action_horizontal_agency_progressions
+                SET distinct_day_count=9
+                WHERE progression_id=?
+                """,
+                (first["progression_id"],),
+            )
+        verification = (
+            self.store.verify_horizontal_agency_progression(
+                first["progression_id"]
+            )
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "horizontal_agency_day_count_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing progression readback verification failed",
+        ):
+            self.store.classify_horizontal_agency_progression(
+                relation_id=self.relation_id,
+                episode_history=[els],
+            )
+
     def test_action_sensor_keeps_content_and_dyadic_intensity_separate(self):
         event = self.event()
         action = self.store.record_action_observation(

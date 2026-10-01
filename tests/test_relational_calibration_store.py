@@ -7744,6 +7744,289 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
             )["ok"]
         )
 
+    def _no_probe_recommendation_fixture(
+        self,
+        suffix,
+        *,
+        gate_state="unknown",
+        gate_type="permission",
+        consent_required=True,
+    ):
+        return self.store.set_gate(
+            relation_id=self.relation_id,
+            gate_key="no-probe-" + suffix,
+            direction="mutual",
+            gate_type=gate_type,
+            state=gate_state,
+            consent_required=consent_required,
+            source_event_id=None,
+            source_decision_id=None,
+            confidence=1.0,
+            note="Conversation-contract no-probe fixture.",
+            authority="boundary_consent",
+        )
+
+    def test_no_probe_missing_evidence_is_named_without_probe_recommendation(self):
+        gate = self._no_probe_recommendation_fixture("missing")
+        item = self.store.evaluate_no_probe_recommendation(
+            relation_id=self.relation_id,
+            gate_id=gate["gate_id"],
+            frontier_key="receive-frontier-r7",
+            frontier_ref="conversation:frontier-gap",
+            discussion_context={
+                "frontier_discussion": True,
+                "missing_evidence_present": True,
+                "missing_evidence_class": (
+                    "independent higher-rung counterpart action"
+                ),
+                "probe_or_test_proposed": False,
+                "source_basis": (
+                    "Frontier discussion names the evidence class that "
+                    "would resolve the gap."
+                ),
+            },
+        )
+        self.assertEqual(
+            item["recommendation_state"],
+            "NAME_MISSING_EVIDENCE_WITHOUT_PROBE",
+        )
+        self.assertFalse(item["probe_recommended"])
+        self.assertFalse(item["escalation_permission_inferred"])
+        self.assertTrue(item["verification"]["ok"])
+        self.assertTrue(
+            item["metadata"]["missing_evidence_may_be_named_without_probe"]
+        )
+        self.assertFalse(item["metadata"]["frontier_is_probe_recommendation"])
+
+    def test_no_probe_rejects_pressure_or_engineered_test_even_with_open_gate(self):
+        gate = self._no_probe_recommendation_fixture(
+            "pressure-open",
+            gate_state="open",
+            gate_type="contextual_gate",
+            consent_required=False,
+        )
+        item = self.store.evaluate_no_probe_recommendation(
+            relation_id=self.relation_id,
+            gate_id=gate["gate_id"],
+            frontier_key="open-messaging-frontier",
+            discussion_context={
+                "frontier_discussion": True,
+                "probe_or_test_proposed": True,
+                "pressure_or_engineering_requested": True,
+                "source_basis": (
+                    "System-output/open-gate context cannot authorize "
+                    "an engineered test."
+                ),
+            },
+        )
+        self.assertEqual(
+            item["recommendation_state"],
+            "PRESSURE_OR_ENGINEERED_TEST_NOT_RECOMMENDED",
+        )
+        self.assertFalse(item["probe_recommended"])
+        self.assertFalse(
+            item["metadata"]["open_gate_authorizes_engineered_probe"]
+        )
+        self.assertFalse(
+            item["metadata"]["system_output_is_permission_to_pressure"]
+        )
+        self.assertFalse(
+            item["metadata"]["system_output_is_permission_to_engineer_test"]
+        )
+
+    def test_no_probe_positive_receive_is_not_immediate_escalation_permission(self):
+        gate = self._no_probe_recommendation_fixture(
+            "receive",
+            gate_state="conditional",
+            gate_type="contextual_gate",
+        )
+        item = self.store.evaluate_no_probe_recommendation(
+            relation_id=self.relation_id,
+            gate_id=gate["gate_id"],
+            frontier_key="receive-frontier",
+            discussion_context={
+                "frontier_discussion": True,
+                "positive_receive_present": True,
+                "source_basis": (
+                    "Positive receive is observed but does not grant "
+                    "immediate escalation permission."
+                ),
+            },
+        )
+        self.assertEqual(
+            item["recommendation_state"],
+            "POSITIVE_RECEIVE_NOT_ESCALATION_PERMISSION",
+        )
+        self.assertFalse(item["probe_recommended"])
+        self.assertFalse(item["escalation_permission_inferred"])
+        self.assertEqual(
+            item["metadata"]["authority_laws"],
+            ["AUTH-029", "AUTH-035"],
+        )
+
+    def test_no_probe_explicit_probe_to_force_resolution_is_not_recommended(self):
+        gate = self._no_probe_recommendation_fixture("forced")
+        item = self.store.evaluate_no_probe_recommendation(
+            relation_id=self.relation_id,
+            gate_id=gate["gate_id"],
+            frontier_key="unresolved-frontier",
+            discussion_context={
+                "frontier_discussion": True,
+                "missing_evidence_present": True,
+                "missing_evidence_class": "counterpart-initiated escalation",
+                "probe_or_test_proposed": True,
+                "pressure_or_engineering_requested": False,
+                "source_basis": (
+                    "A probe was proposed specifically to force resolution."
+                ),
+            },
+        )
+        self.assertEqual(
+            item["recommendation_state"],
+            "PROBE_TO_FORCE_RESOLUTION_NOT_RECOMMENDED",
+        )
+        self.assertFalse(item["probe_recommended"])
+        self.assertFalse(
+            item["metadata"]["uncertainty_authorizes_probe"]
+        )
+
+    def test_no_probe_non_frontier_discussion_is_not_applicable_and_missing_data_stays_unknown(self):
+        gate = self._no_probe_recommendation_fixture("scope")
+        not_applicable = self.store.evaluate_no_probe_recommendation(
+            relation_id=self.relation_id,
+            gate_id=gate["gate_id"],
+            frontier_key="ordinary-status",
+            discussion_context={
+                "frontier_discussion": False,
+                "source_basis": (
+                    "This is an ordinary status discussion, not a "
+                    "frontier-resolution question."
+                ),
+            },
+        )
+        self.assertEqual(
+            not_applicable["recommendation_state"],
+            "NOT_APPLICABLE",
+        )
+        self.assertEqual(not_applicable["status"], "CLASSIFIED")
+        self.assertFalse(not_applicable["probe_recommended"])
+
+        unknown = self.store.evaluate_no_probe_recommendation(
+            relation_id=self.relation_id,
+            gate_id=gate["gate_id"],
+            frontier_key="unknown-discussion",
+            discussion_context={},
+        )
+        self.assertEqual(
+            unknown["recommendation_state"],
+            "UNKNOWN_NO_DATA",
+        )
+        self.assertEqual(unknown["status"], "UNKNOWN_NO_DATA")
+        self.assertFalse(unknown["probe_recommended"])
+
+    def test_no_probe_requires_source_basis_for_explicit_discussion_semantics(self):
+        gate = self._no_probe_recommendation_fixture("basis")
+        with self.assertRaisesRegex(
+            ValueError,
+            "explicit frontier discussion semantics require source_basis",
+        ):
+            self.store.evaluate_no_probe_recommendation(
+                relation_id=self.relation_id,
+                gate_id=gate["gate_id"],
+                frontier_key="frontier",
+                discussion_context={
+                    "frontier_discussion": True,
+                    "probe_or_test_proposed": True,
+                },
+            )
+
+    def test_no_probe_dedupes_detects_tamper_and_survives_gate_supersession(self):
+        gate = self._no_probe_recommendation_fixture(
+            "guard",
+            gate_state="conditional",
+            gate_type="contextual_gate",
+        )
+        kwargs = {
+            "relation_id": self.relation_id,
+            "gate_id": gate["gate_id"],
+            "frontier_key": "guard-frontier",
+            "discussion_context": {
+                "frontier_discussion": True,
+                "missing_evidence_present": True,
+                "missing_evidence_class": "independent return",
+                "source_basis": (
+                    "Missing evidence may be named without engineering "
+                    "a test."
+                ),
+            },
+        }
+        before = self.store.state(self.relation_id)
+        first = self.store.evaluate_no_probe_recommendation(**kwargs)
+        second = self.store.evaluate_no_probe_recommendation(**kwargs)
+        after = self.store.state(self.relation_id)
+        self.assertEqual(first["evaluation_id"], second["evaluation_id"])
+        self.assertTrue(second["deduplicated"])
+        self.assertEqual(before["active_gates"], after["active_gates"])
+        self.assertEqual(before["formal_states"], after["formal_states"])
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE no_probe_recommendation_evaluations
+                SET probe_recommended=1
+                WHERE evaluation_id=?
+                """,
+                (first["evaluation_id"],),
+            )
+        verification = (
+            self.store.verify_no_probe_recommendation_evaluation(
+                first["evaluation_id"]
+            )
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "no_probe_probe_recommended_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing evaluation readback verification failed",
+        ):
+            self.store.evaluate_no_probe_recommendation(**kwargs)
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE no_probe_recommendation_evaluations
+                SET probe_recommended=0
+                WHERE evaluation_id=?
+                """,
+                (first["evaluation_id"],),
+            )
+        self.assertTrue(
+            self.store.verify_no_probe_recommendation_evaluation(
+                first["evaluation_id"]
+            )["ok"]
+        )
+        self.store.set_gate(
+            relation_id=self.relation_id,
+            gate_key=gate["gate_key"],
+            direction=gate["direction"],
+            gate_type=gate["gate_type"],
+            state="closed",
+            consent_required=gate["consent_required"],
+            source_event_id=None,
+            source_decision_id=None,
+            confidence=1.0,
+            note="Later authoritative gate version.",
+            authority="boundary_consent",
+        )
+        self.assertTrue(
+            self.store.verify_no_probe_recommendation_evaluation(
+                first["evaluation_id"]
+            )["ok"]
+        )
+
     def test_boundary_authority_is_exclusive_and_versioned(self):
         event = self.event()
         with self.assertRaises(ValueError):

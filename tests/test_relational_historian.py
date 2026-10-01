@@ -40,6 +40,7 @@ class RelationalHistorianTests(unittest.TestCase):
         actor_person_id=None,
         target_person_id=None,
         coverage=None,
+        modality="message",
     ):
         event = self.store.record_event(
             relation_id=self.relation_id,
@@ -49,7 +50,7 @@ class RelationalHistorianTests(unittest.TestCase):
             evidence_unit_id=f"unit-{suffix}",
             episode_id=episode,
             source_tier="tier1",
-            modality="message",
+            modality=modality,
             channel=channel,
             actor_person_id=actor_person_id,
             target_person_id=target_person_id,
@@ -3882,6 +3883,314 @@ class RelationalHistorianTests(unittest.TestCase):
             self.historian.reconstruct_late_historical_addendum(
                 relation_id=self.relation_id,
                 addendum_id=addendum["addendum_id"],
+            )
+
+    def test_sampling_bias_flags_channel_and_modality_concentration(self):
+        episode_ids = []
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T16:00:00+00:00",
+        ):
+            for index in range(1, 6):
+                episode_id = f"concentrated-{index}"
+                self.add_event(
+                    f"{index:02d}",
+                    episode_id,
+                    channel="telegram",
+                    modality="message",
+                    coverage={
+                        "message_visible": True,
+                        "timing_exact": True,
+                    },
+                )
+                episode_ids.append(episode_id)
+                self.historian.annotate_episode(
+                    relation_id=self.relation_id,
+                    episode_id=episode_id,
+                    context_regime="normal",
+                    independence_key=episode_id,
+                    sampling_frame="dm-history",
+                )
+        result = self.historian.assess_sampling_bias(
+            relation_id=self.relation_id,
+            episode_ids=episode_ids,
+        )
+        codes = {item["code"] for item in result["flags"]}
+        self.assertEqual(result["status"], "SAMPLING_BIAS_FLAGGED")
+        self.assertIn("CHANNEL_CONCENTRATION", codes)
+        self.assertIn("MODALITY_CONCENTRATION", codes)
+        self.assertEqual(
+            result["diagnostics"]["top_channel_share"],
+            1.0,
+        )
+        self.assertEqual(
+            result["diagnostics"]["top_modality_share"],
+            1.0,
+        )
+        self.assertTrue(result["verification"]["ok"])
+
+    def test_sampling_bias_flags_shared_ancestry_without_multiplying_weight(self):
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T16:00:00+00:00",
+        ):
+            self.add_event(
+                "01",
+                "shared-a",
+                channel="telegram",
+                modality="message",
+            )
+            self.add_event(
+                "02",
+                "shared-b",
+                channel="discord",
+                modality="timeline_record",
+            )
+            for episode_id in ("shared-a", "shared-b"):
+                self.historian.annotate_episode(
+                    relation_id=self.relation_id,
+                    episode_id=episode_id,
+                    context_regime="normal",
+                    independence_key="same-burst",
+                    sampling_frame="mixed-history",
+                )
+        result = self.historian.assess_sampling_bias(
+            relation_id=self.relation_id,
+            episode_ids=["shared-a", "shared-b"],
+        )
+        codes = {item["code"] for item in result["flags"]}
+        self.assertIn("NON_INDEPENDENT_EPISODES", codes)
+        self.assertEqual(result["episode_count"], 2)
+        self.assertEqual(result["independent_anchor_count"], 1)
+        self.assertEqual(
+            result["diagnostics"]["independence_groups"][
+                "same-burst"
+            ],
+            ["shared-a", "shared-b"],
+        )
+
+    def test_sampling_bias_flags_undeclared_frame_and_incomplete_coverage(self):
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T16:00:00+00:00",
+        ):
+            self.add_event(
+                "01",
+                "coverage-complete",
+                channel="telegram",
+                modality="message",
+                coverage={
+                    "message_visible": True,
+                    "timing_exact": True,
+                },
+            )
+            self.add_event(
+                "02",
+                "coverage-bounded",
+                channel="discord",
+                modality="timeline_record",
+                coverage={
+                    "message_visible": True,
+                },
+            )
+            self.historian.annotate_episode(
+                relation_id=self.relation_id,
+                episode_id="coverage-complete",
+                context_regime="normal",
+                sampling_frame="known-frame",
+            )
+        result = self.historian.assess_sampling_bias(
+            relation_id=self.relation_id,
+            episode_ids=[
+                "coverage-complete",
+                "coverage-bounded",
+            ],
+        )
+        codes = {item["code"] for item in result["flags"]}
+        self.assertIn("SAMPLING_FRAME_UNDECLARED", codes)
+        self.assertIn("COVERAGE_INCOMPLETE", codes)
+        self.assertEqual(
+            result["diagnostics"]["coverage"]["timing_exact"][
+                "missing_episode_count"
+            ],
+            1,
+        )
+        self.assertFalse(
+            result["metadata"][
+                "missing_observation_counted_as_negative"
+            ]
+        )
+
+    def test_sampling_bias_no_configured_flag_is_not_representativeness_proof(self):
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T16:00:00+00:00",
+        ):
+            self.add_event(
+                "01",
+                "balanced-a",
+                channel="telegram",
+                modality="message",
+                coverage={
+                    "message_visible": True,
+                    "timing_exact": True,
+                },
+            )
+            self.add_event(
+                "02",
+                "balanced-b",
+                channel="discord",
+                modality="timeline_record",
+                coverage={
+                    "message_visible": True,
+                    "timing_exact": True,
+                },
+            )
+            for episode_id, frame in (
+                ("balanced-a", "frame-a"),
+                ("balanced-b", "frame-b"),
+            ):
+                self.historian.annotate_episode(
+                    relation_id=self.relation_id,
+                    episode_id=episode_id,
+                    context_regime="normal",
+                    independence_key=episode_id,
+                    sampling_frame=frame,
+                )
+        result = self.historian.assess_sampling_bias(
+            relation_id=self.relation_id,
+            episode_ids=["balanced-a", "balanced-b"],
+        )
+        self.assertEqual(
+            result["status"],
+            "NO_CONFIGURED_SAMPLING_BIAS_FLAG",
+        )
+        self.assertEqual(result["flags"], [])
+        self.assertFalse(
+            result["metadata"][
+                "absence_of_flag_proves_representativeness"
+            ]
+        )
+        self.assertFalse(result["metadata"]["sample_reweighted"])
+        self.assertFalse(
+            result["metadata"]["population_distribution_inferred"]
+        )
+
+    def test_sampling_bias_explicit_sample_receipt_does_not_widen_after_ingest(self):
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T16:00:00+00:00",
+        ):
+            self.add_event(
+                "01",
+                "sample-a",
+                channel="telegram",
+                modality="message",
+            )
+            self.add_event(
+                "02",
+                "sample-b",
+                channel="discord",
+                modality="timeline_record",
+            )
+            for episode_id in ("sample-a", "sample-b"):
+                self.historian.annotate_episode(
+                    relation_id=self.relation_id,
+                    episode_id=episode_id,
+                    context_regime="normal",
+                    sampling_frame="explicit-sample",
+                )
+        result = self.historian.assess_sampling_bias(
+            relation_id=self.relation_id,
+            episode_ids=["sample-a", "sample-b"],
+        )
+
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-16T16:00:00+00:00",
+        ):
+            self.add_event(
+                "03",
+                "later-ingest",
+                channel="telegram",
+                modality="message",
+                event_date="2026-09-16",
+            )
+        verification = self.historian.verify_sampling_bias_assessment(
+            result["assessment_id"]
+        )
+        self.assertTrue(verification["ok"])
+        stored = self.historian.list_sampling_bias_assessments(
+            self.relation_id
+        )[0]
+        self.assertEqual(
+            stored["episode_ids"],
+            ["sample-a", "sample-b"],
+        )
+
+    def test_sampling_bias_tamper_blocks_dedupe(self):
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T16:00:00+00:00",
+        ):
+            self.add_event(
+                "01",
+                "bias-tamper-a",
+                channel="telegram",
+                modality="message",
+            )
+            self.add_event(
+                "02",
+                "bias-tamper-b",
+                channel="discord",
+                modality="timeline_record",
+            )
+            for episode_id in ("bias-tamper-a", "bias-tamper-b"):
+                self.historian.annotate_episode(
+                    relation_id=self.relation_id,
+                    episode_id=episode_id,
+                    context_regime="normal",
+                    sampling_frame="tamper-frame",
+                )
+        sample = ["bias-tamper-a", "bias-tamper-b"]
+        result = self.historian.assess_sampling_bias(
+            relation_id=self.relation_id,
+            episode_ids=sample,
+        )
+        repeated = self.historian.assess_sampling_bias(
+            relation_id=self.relation_id,
+            episode_ids=sample,
+        )
+        self.assertEqual(
+            repeated["assessment_id"],
+            result["assessment_id"],
+        )
+        self.assertTrue(repeated["deduplicated"])
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_sampling_bias_assessments
+                SET assessment_fingerprint='tampered'
+                WHERE assessment_id=?
+                """,
+                (result["assessment_id"],),
+            )
+        verification = self.historian.verify_sampling_bias_assessment(
+            result["assessment_id"]
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "sampling_bias_assessment_fingerprint_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing sampling-bias assessment readback verification failed",
+        ):
+            self.historian.assess_sampling_bias(
+                relation_id=self.relation_id,
+                episode_ids=sample,
             )
 
     def test_multiple_turns_in_one_episode_do_not_become_independent_anchors(self):

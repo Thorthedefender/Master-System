@@ -725,8 +725,19 @@ Transactions **69–91**. Exact source evidence, MSC destination, foundation hin
   - regression fixtures: 2025-09-22↔2026-09-22 calendar lock with `MSC-MUAC-0.2`→`MSC-MUAC-0.3_R6` identity preservation and partial coordinate coverage; silent 09-22↔09-23 rejection; snapshot/date mismatch rejection; lane/value immutability; snapshot tamper detection; alignment-record fingerprint tamper detection.
   - implementation/test/contract chain: `9233604`, `c0544f2`, `928666a`, `080245a`, `5a4c320`, `8a9b054` (all `[skip ci]`); forensic close receipt `33f435d`.
   - verification: route-contract JSON parsed at v1.35.0; alignment persistence/methods, same-month-day gate, era/date identity, snapshot/hash and architecture preservation, coverage partitions, fingerprint integrity, six Historian fixtures, and two API routes were statically re-read; no gap-calculation method was introduced and transaction 78 remains the gap-arithmetic owner. All six implementation/test/contract commits have zero associated PR workflow runs. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
-- [ ] **78 — LT-AUDIT-MIG-082 — Gap calculation**
-  - foundation to reconcile, not auto-close: transaction(s) 06
+- [x] **78 — LT-AUDIT-MIG-082 — Gap calculation**
+  - foundation reconciled: transaction 06 supplied the Historian/cross-era foundation and transaction 77 supplied the governed calendar-locked historical/current pair, but Sweep 02 still recorded the CAP-082 MSC equivalent as UNKNOWN and required a native paired-vector analytics implementation.
+  - **2026-09-30 result:** added `MSC-RELATIONAL-GAP-CALCULATION-1.0` / `MSC-RC-GAP-CALCULATION-001`, with durable `relational_gap_calculations` owned by Historian / Comparison Engine.
+  - source rule: C06 defines `Gap(d)=C(d)-H(d)`. CAP-082 consumes a verified transaction-77 calendar alignment and never independently chooses eras or applies a phase shift.
+  - arithmetic rule: only exact shared `node.coordinate` keys are subtractable, using canonical persisted snapshot `value` directly as `current - historical`; no `live_value` fallback, coordinate remap, or hidden cross-architecture conversion is allowed.
+  - partial-history rule: union coverage is preserved. Missing coordinates and unavailable/non-numeric values remain explicit unresolved statuses rather than invented numbers; result state is `GAP_COMPLETE`, `GAP_PARTIAL`, or `GAP_UNAVAILABLE`.
+  - identity/architecture preservation: alignment ID/fingerprint, both snapshot IDs/hashes, calendar dates, and both measurement architectures are persisted. A legacy `MSC-MUAC-0.2` historical state can be compared to an R6 current state only on identical keys with both architectures left intact.
+  - integrity/idempotency: deterministic gap fingerprints cover alignment identity, snapshot hashes, policy, and coordinate results. Existing results must pass full readback verification before dedupe; tampered alignment/source/result/fingerprint state fails closed rather than becoming duplicate authority.
+  - authority boundary: transaction 78 creates analytics only; it creates no evidence, recomputes no source snapshot, mutates neither lane, performs no outcome-fit calibration, and leaves gap velocity to transaction 79 and morphology comparison to transaction 80.
+  - API/visibility: added `GET/POST /api/relational/historian/gaps`. Relational route contract advances to v1.36.0.
+  - regression fixtures: 2025 legacy C=40 vs 2026 R6 C=55 yields +15 while UNKNOWN Aff and current-only R traffic remain unresolved; all-UNKNOWN shared input produces GAP_UNAVAILABLE; invalid alignment fails closed; source and persisted-gap tamper are detected; intact replay deduplicates without source mutation.
+  - implementation/test/contract chain: `2aca1cf`, `d59f4be`, `f67b4ad`, `35a807e`, `54ad45b`, `1ebeaf9`, `7ce6741` (all `[skip ci]`); forensic close receipt `61f94c2`.
+  - verification: route-contract JSON parsed at v1.36.0; gap persistence/methods, verified-alignment prerequisite, direct same-key arithmetic, unresolved-value semantics, snapshot/hash/architecture preservation, deterministic fingerprint/readback, tamper-aware dedupe, parity fixtures, and two API routes were statically re-read. All seven implementation/test/contract commits have zero associated PR workflow runs. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 - [ ] **79 — LT-AUDIT-MIG-083 — Gap velocity**
   - foundation to reconcile, not auto-close: transaction(s) 06
 - [ ] **80 — LT-AUDIT-MIG-084 — Morphology comparison**
@@ -1685,18 +1696,18 @@ This section does **not** invalidate prior completed transactions. It rebases th
 
 Sweep 02 expands the migration surface but does **not** move the active migration cursor ahead of the original sequential work.
 
-1. Resume the original migration sequence at **transaction 78** and continue **78–296**, one transaction at a time, applying the Sweep-02 reconciliation overlay when an affected legacy capability is reached.
+1. Resume the original migration sequence at **transaction 79** and continue **79–296**, one transaction at a time, applying the Sweep-02 reconciliation overlay when an affected legacy capability is reached.
 2. Transaction **317 was completed early/out of sequence on 2026-09-30 due to a ledger-ordering mistake**. Its source-inventory lock remains a valid receipt, but it does not advance or redefine the active cursor.
 3. After transaction 296, complete the remaining Sweep-02 reconciliation/capability units **318–400**. Transaction 317 is already satisfied at that point unless later source drift requires a fresh lock.
 4. Only after the expanded source/capability work is complete may acceptance/cutover transactions **297–316** close.
 
-**Active cursor after transaction 77 closeout: transaction 78.**
+**Active cursor after transaction 78 closeout: transaction 79.**
 
 ## Definition of PR #33 complete
 
 PR #33 is complete only when:
 
-1. transactions 00–400 have an explicit completed or evidence-backed disposition; active migration execution resumes from transaction 78 after the sequential completion of transaction 77, with the already-completed transaction 317 retained as an out-of-order source-lock receipt;
+1. transactions 00–400 have an explicit completed or evidence-backed disposition; active migration execution resumes from transaction 79 after the sequential completion of transaction 78, with the already-completed transaction 317 retained as an out-of-order source-lock receipt;
 2. all **340 Sweep-02 source-project capabilities** are mapped to an MSC-native owner and pass their unit parity test or have an explicit non-executable/superseded/experimental disposition;
 3. all 44 pre-existing Audit-1 omissions and all 35 post-Audit source-evolution capabilities have explicit migration receipts;
 4. all 23 prior rows marked partial/misclassified/outdated by Sweep 02 are reconciled against their current source definitions; closed historical receipts are not silently rewritten;
@@ -1714,7 +1725,7 @@ PR #33 is complete only when:
 When a new chat starts:
 
 1. read this ledger and `PR33-LEARNING-THOR-FORENSIC-COVERAGE.md`;
-2. resume the active migration cursor at the next sequential legacy transaction after the last sequentially completed unit; **after transaction 77, that cursor is transaction 78**. Ignore transaction 317's checked state when determining this cursor because 317 was completed early during Sweep-02 integration.
+2. resume the active migration cursor at the next sequential legacy transaction after the last sequentially completed unit; **after transaction 78, that cursor is transaction 79**. Ignore transaction 317's checked state when determining this cursor because 317 was completed early during Sweep-02 integration.
 3. inspect only that transaction's forensic unit/gap/test and the directly relevant MSC files;
 4. reconcile existing foundation and any Sweep-02 overlay attached to that capability before building anything new;
 5. complete **one transaction only**;

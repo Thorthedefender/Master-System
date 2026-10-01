@@ -291,9 +291,12 @@ class RFiveBandWallEngine:
     def _item(row: Any) -> dict[str, Any]:
         item = dict(row)
         item["r_vector"] = json.loads(item.pop("r_vector_json"))
-        item["r_coordinates"] = json.loads(
-            item.pop("r_coordinates_json")
-        )
+        raw_coordinates = json.loads(item.pop("r_coordinates_json"))
+        item["r_coordinates"] = {
+            key: raw_coordinates[key]
+            for key in BAND_KEYS
+            if key in raw_coordinates
+        }
         item["source_manifest"] = json.loads(
             item.pop("source_manifest_json")
         )

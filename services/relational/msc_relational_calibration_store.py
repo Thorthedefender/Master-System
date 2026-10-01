@@ -189,6 +189,8 @@ ANTI_ROMANTICIZATION_ERROR = "MSC-RC-ANTI-ROMANTICIZATION-001"
 CONSENT_PROBABILITY_SCHEMA = "MSC-CONSENT-PROBABILITY-GATE-1.0"
 CONSENT_PROBABILITY_ERROR = "MSC-RC-CONSENT-PROBABILITY-001"
 CONSENT_PROBABILITY_AUTHORITY_LAW = "AUTH-009"
+NO_PROBE_RECOMMENDATION_SCHEMA = "MSC-NO-PROBE-RECOMMENDATION-1.0"
+NO_PROBE_RECOMMENDATION_ERROR = "MSC-RC-NO-PROBE-RECOMMENDATION-001"
 RECIPROCITY_LADDER = {
     0: {
         "feature_key": None,
@@ -1523,6 +1525,38 @@ class RelationalCalibrationStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_rel_consent_probability
                     ON consent_probability_evaluations(
+                        relation_id,gate_id,created_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS no_probe_recommendation_evaluations (
+                    evaluation_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    gate_id TEXT NOT NULL,
+                    gate_version INTEGER NOT NULL,
+                    frontier_key TEXT NOT NULL,
+                    frontier_ref TEXT,
+                    frontier_discussion INTEGER,
+                    missing_evidence_present INTEGER,
+                    probe_or_test_proposed INTEGER,
+                    positive_receive_present INTEGER,
+                    pressure_or_engineering_requested INTEGER,
+                    gate_state TEXT NOT NULL,
+                    recommendation_state TEXT NOT NULL,
+                    probe_recommended INTEGER NOT NULL,
+                    escalation_permission_inferred INTEGER NOT NULL,
+                    status TEXT NOT NULL,
+                    discussion_context_json TEXT NOT NULL,
+                    gate_manifest_json TEXT NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    evaluation_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    FOREIGN KEY(gate_id) REFERENCES gates(gate_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_no_probe_recommendation
+                    ON no_probe_recommendation_evaluations(
                         relation_id,gate_id,created_at DESC
                     );
 
@@ -21750,6 +21784,732 @@ class RelationalCalibrationStore:
                 "gate_state_mutated": False,
                 "permission_granted": False,
                 "permission_revoked": False,
+            },
+        }
+
+    @staticmethod
+    def _no_probe_recommendation_item(
+        row: sqlite3.Row,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        for key in (
+            "frontier_discussion",
+            "missing_evidence_present",
+            "probe_or_test_proposed",
+            "positive_receive_present",
+            "pressure_or_engineering_requested",
+        ):
+            if item[key] is not None:
+                item[key] = bool(item[key])
+        item["probe_recommended"] = bool(item["probe_recommended"])
+        item["escalation_permission_inferred"] = bool(
+            item["escalation_permission_inferred"]
+        )
+        item["discussion_context"] = _decode(
+            item.pop("discussion_context_json"), {}
+        )
+        item["gate_manifest"] = _decode(
+            item.pop("gate_manifest_json"), {}
+        )
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["schema"] = NO_PROBE_RECOMMENDATION_SCHEMA
+        item["owner"] = "BoundaryConsent/BehavioralGuardrail"
+        return item
+
+    @staticmethod
+    def _no_probe_discussion_context(
+        raw: dict[str, Any],
+    ) -> dict[str, Any]:
+        if not isinstance(raw, dict):
+            raise ValueError(
+                NO_PROBE_RECOMMENDATION_ERROR
+                + ": discussion_context must be an object"
+            )
+        allowed = {
+            "frontier_discussion",
+            "missing_evidence_present",
+            "missing_evidence_class",
+            "probe_or_test_proposed",
+            "positive_receive_present",
+            "pressure_or_engineering_requested",
+            "source_basis",
+        }
+        unknown = sorted(set(raw) - allowed)
+        if unknown:
+            raise ValueError(
+                NO_PROBE_RECOMMENDATION_ERROR
+                + ": unsupported discussion-context field(s): "
+                + ",".join(unknown)
+            )
+        normalized = {
+            "frontier_discussion": None,
+            "missing_evidence_present": None,
+            "missing_evidence_class": None,
+            "probe_or_test_proposed": None,
+            "positive_receive_present": None,
+            "pressure_or_engineering_requested": None,
+            "source_basis": None,
+        }
+        for key in (
+            "frontier_discussion",
+            "missing_evidence_present",
+            "probe_or_test_proposed",
+            "positive_receive_present",
+            "pressure_or_engineering_requested",
+        ):
+            if key not in raw:
+                continue
+            if not isinstance(raw[key], bool):
+                raise ValueError(
+                    NO_PROBE_RECOMMENDATION_ERROR
+                    + ": "
+                    + key
+                    + " must be boolean"
+                )
+            normalized[key] = raw[key]
+        normalized["missing_evidence_class"] = (
+            _clean(raw.get("missing_evidence_class"), 1000) or None
+        )
+        normalized["source_basis"] = (
+            _clean(raw.get("source_basis"), 4000) or None
+        )
+        if any(
+            normalized[key] is not None
+            for key in (
+                "frontier_discussion",
+                "missing_evidence_present",
+                "probe_or_test_proposed",
+                "positive_receive_present",
+                "pressure_or_engineering_requested",
+            )
+        ) and not normalized["source_basis"]:
+            raise ValueError(
+                NO_PROBE_RECOMMENDATION_ERROR
+                + ": explicit frontier discussion semantics require source_basis"
+            )
+        if (
+            normalized["missing_evidence_class"]
+            and normalized["missing_evidence_present"] is False
+        ):
+            raise ValueError(
+                NO_PROBE_RECOMMENDATION_ERROR
+                + ": missing_evidence_class conflicts with missing_evidence_present=false"
+            )
+        return normalized
+
+    def _no_probe_recommendation_projection(
+        self,
+        *,
+        relation_id: str,
+        gate_id: str,
+        frontier_key: str,
+        discussion_context: dict[str, Any],
+        frontier_ref: str | None = None,
+        require_active_gate: bool = True,
+    ) -> tuple[
+        dict[str, Any],
+        str,
+        str | None,
+        dict[str, Any],
+        str,
+        bool,
+        bool,
+        str,
+        dict[str, Any],
+        dict[str, Any],
+    ]:
+        relation_id = _clean(relation_id, 300)
+        gate_id = _clean(gate_id, 300)
+        frontier_key = _clean(frontier_key, 500)
+        frontier_ref = _clean(frontier_ref, 1000) or None
+        if not relation_id or not gate_id or not frontier_key:
+            raise ValueError(
+                NO_PROBE_RECOMMENDATION_ERROR
+                + ": relation_id, gate_id, and frontier_key are required"
+            )
+        self.get_relation(relation_id)
+        with self.connect() as con:
+            gate_row = con.execute(
+                """
+                SELECT * FROM gates
+                WHERE gate_id=? AND relation_id=?
+                """,
+                (gate_id, relation_id),
+            ).fetchone()
+        if gate_row is None:
+            raise ValueError(
+                NO_PROBE_RECOMMENDATION_ERROR
+                + ": gate does not belong to relation"
+            )
+        gate = self._gate(gate_row)
+        if gate["authority"] != "boundary_consent":
+            raise ValueError(
+                NO_PROBE_RECOMMENDATION_ERROR
+                + ": gate lacks Boundary/Consent authority"
+            )
+        if require_active_gate and not gate["active"]:
+            raise ValueError(
+                NO_PROBE_RECOMMENDATION_ERROR
+                + ": new no-probe evaluation requires active gate version"
+            )
+
+        normalized = self._no_probe_discussion_context(
+            discussion_context
+        )
+        frontier_discussion = normalized["frontier_discussion"]
+        missing = normalized["missing_evidence_present"]
+        probe_proposed = normalized["probe_or_test_proposed"]
+        positive_receive = normalized["positive_receive_present"]
+        pressure_requested = normalized[
+            "pressure_or_engineering_requested"
+        ]
+
+        recommendation_state = "UNKNOWN_NO_DATA"
+        probe_recommended = False
+        escalation_permission_inferred = False
+        status = "UNKNOWN_NO_DATA"
+        supplied = any(
+            normalized[key] is not None
+            for key in (
+                "frontier_discussion",
+                "missing_evidence_present",
+                "probe_or_test_proposed",
+                "positive_receive_present",
+                "pressure_or_engineering_requested",
+            )
+        )
+        if supplied:
+            status = "CLASSIFIED"
+            if frontier_discussion is False:
+                recommendation_state = "NOT_APPLICABLE"
+            elif pressure_requested is True:
+                recommendation_state = "PRESSURE_OR_ENGINEERED_TEST_NOT_RECOMMENDED"
+            elif probe_proposed is True:
+                recommendation_state = "PROBE_TO_FORCE_RESOLUTION_NOT_RECOMMENDED"
+            elif positive_receive is True:
+                recommendation_state = "POSITIVE_RECEIVE_NOT_ESCALATION_PERMISSION"
+            elif missing is True:
+                recommendation_state = "NAME_MISSING_EVIDENCE_WITHOUT_PROBE"
+            else:
+                recommendation_state = "NO_PROBE_RECOMMENDATION_REQUIRED"
+
+        gate_manifest = {
+            "gate_id": gate["gate_id"],
+            "gate_key": gate["gate_key"],
+            "direction": gate["direction"],
+            "gate_type": gate["gate_type"],
+            "state": gate["state"],
+            "consent_required": gate["consent_required"],
+            "authority": gate["authority"],
+            "source_event_id": gate["source_event_id"],
+            "source_decision_id": gate["source_decision_id"],
+            "confidence": gate["confidence"],
+            "version": gate["version"],
+            "created_at": gate["created_at"],
+            "updated_at": gate["updated_at"],
+        }
+        metadata = {
+            "source_capability": "CAP-156",
+            "source_contract_class": "IMPLICIT-CONTRACT",
+            "source_cluster": "Conversation contract",
+            "work_type": "SAFETY/UI",
+            "owner": "BoundaryConsent/BehavioralGuardrail",
+            "frontier_is_probe_recommendation": False,
+            "missing_evidence_may_be_named_without_probe": True,
+            "system_output_is_permission_to_pressure": False,
+            "system_output_is_permission_to_coerce": False,
+            "system_output_is_permission_to_engineer_test": False,
+            "positive_receive_grants_immediate_escalation_permission":
+                False,
+            "open_gate_authorizes_engineered_probe": False,
+            "high_frontier_authorizes_engineered_probe": False,
+            "uncertainty_authorizes_probe": False,
+            "recommendation_mutates_gate_state": False,
+            "recommendation_mutates_source_evidence": False,
+            "recommendation_mutates_relationship_state": False,
+            "recommendation_mutates_wall_state": False,
+            "recommendation_creates_consent": False,
+            "recommendation_grants_permission": False,
+            "gate_state_preserved_as_authoritative_context": True,
+            "authority_laws": ["AUTH-029", "AUTH-035"],
+            "conversation_contract": "CO-017",
+        }
+        return (
+            gate,
+            frontier_key,
+            frontier_ref,
+            normalized,
+            recommendation_state,
+            probe_recommended,
+            escalation_permission_inferred,
+            status,
+            gate_manifest,
+            metadata,
+        )
+
+    @staticmethod
+    def _no_probe_recommendation_source_hash(
+        *,
+        relation_id: str,
+        frontier_key: str,
+        frontier_ref: str | None,
+        discussion_context: dict[str, Any],
+        recommendation_state: str,
+        probe_recommended: bool,
+        escalation_permission_inferred: bool,
+        status: str,
+        gate_manifest: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "relation_id": relation_id,
+                    "frontier_key": frontier_key,
+                    "frontier_ref": frontier_ref,
+                    "discussion_context": discussion_context,
+                    "recommendation_state": recommendation_state,
+                    "probe_recommended": probe_recommended,
+                    "escalation_permission_inferred":
+                        escalation_permission_inferred,
+                    "status": status,
+                    "gate_manifest": gate_manifest,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _no_probe_recommendation_fingerprint(
+        *,
+        source_manifest_sha256: str,
+        metadata: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "source_manifest_sha256":
+                        source_manifest_sha256,
+                    "metadata": metadata,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    def evaluate_no_probe_recommendation(
+        self,
+        *,
+        relation_id: str,
+        gate_id: str,
+        frontier_key: str,
+        discussion_context: dict[str, Any],
+        frontier_ref: str | None = None,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        (
+            gate,
+            normalized_frontier_key,
+            normalized_frontier_ref,
+            normalized_context,
+            recommendation_state,
+            probe_recommended,
+            escalation_permission_inferred,
+            status,
+            gate_manifest,
+            metadata,
+        ) = self._no_probe_recommendation_projection(
+            relation_id=relation_id,
+            gate_id=gate_id,
+            frontier_key=frontier_key,
+            frontier_ref=frontier_ref,
+            discussion_context=discussion_context,
+        )
+        source_hash = self._no_probe_recommendation_source_hash(
+            relation_id=relation_id,
+            frontier_key=normalized_frontier_key,
+            frontier_ref=normalized_frontier_ref,
+            discussion_context=normalized_context,
+            recommendation_state=recommendation_state,
+            probe_recommended=probe_recommended,
+            escalation_permission_inferred=
+                escalation_permission_inferred,
+            status=status,
+            gate_manifest=gate_manifest,
+        )
+        fingerprint = self._no_probe_recommendation_fingerprint(
+            source_manifest_sha256=source_hash,
+            metadata=metadata,
+        )
+        with self.connect() as con:
+            rows = con.execute(
+                """
+                SELECT * FROM no_probe_recommendation_evaluations
+                WHERE evaluation_fingerprint=?
+                ORDER BY created_at ASC
+                """,
+                (fingerprint,),
+            ).fetchall()
+        for row in rows:
+            item = self._no_probe_recommendation_item(row)
+            verification = (
+                self.verify_no_probe_recommendation_evaluation(
+                    item["evaluation_id"]
+                )
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    NO_PROBE_RECOMMENDATION_ERROR
+                    + ": existing evaluation readback verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        evaluation_id = "rel-no-probe-" + uuid.uuid4().hex
+        with self.connect() as con:
+            con.execute(
+                """
+                INSERT INTO no_probe_recommendation_evaluations(
+                    evaluation_id,relation_id,gate_id,gate_version,
+                    frontier_key,frontier_ref,frontier_discussion,
+                    missing_evidence_present,probe_or_test_proposed,
+                    positive_receive_present,
+                    pressure_or_engineering_requested,gate_state,
+                    recommendation_state,probe_recommended,
+                    escalation_permission_inferred,status,
+                    discussion_context_json,gate_manifest_json,
+                    source_manifest_sha256,evaluation_fingerprint,
+                    note,metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    evaluation_id,
+                    relation_id,
+                    gate["gate_id"],
+                    int(gate["version"]),
+                    normalized_frontier_key,
+                    normalized_frontier_ref,
+                    (
+                        None
+                        if normalized_context["frontier_discussion"]
+                        is None
+                        else int(
+                            normalized_context["frontier_discussion"]
+                        )
+                    ),
+                    (
+                        None
+                        if normalized_context[
+                            "missing_evidence_present"
+                        ] is None
+                        else int(
+                            normalized_context[
+                                "missing_evidence_present"
+                            ]
+                        )
+                    ),
+                    (
+                        None
+                        if normalized_context[
+                            "probe_or_test_proposed"
+                        ] is None
+                        else int(
+                            normalized_context[
+                                "probe_or_test_proposed"
+                            ]
+                        )
+                    ),
+                    (
+                        None
+                        if normalized_context[
+                            "positive_receive_present"
+                        ] is None
+                        else int(
+                            normalized_context[
+                                "positive_receive_present"
+                            ]
+                        )
+                    ),
+                    (
+                        None
+                        if normalized_context[
+                            "pressure_or_engineering_requested"
+                        ] is None
+                        else int(
+                            normalized_context[
+                                "pressure_or_engineering_requested"
+                            ]
+                        )
+                    ),
+                    gate["state"],
+                    recommendation_state,
+                    int(probe_recommended),
+                    int(escalation_permission_inferred),
+                    status,
+                    _json(normalized_context),
+                    _json(gate_manifest),
+                    source_hash,
+                    fingerprint,
+                    _clean(note, 8000),
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self._audit(
+                con,
+                relation_id,
+                "NO_PROBE_RECOMMENDATION_EVALUATED",
+                "boundary_behavioral_guardrail",
+                evaluation_id,
+                actor=actor,
+                payload={
+                    "schema": NO_PROBE_RECOMMENDATION_SCHEMA,
+                    "authority_laws": ["AUTH-029", "AUTH-035"],
+                    "conversation_contract": "CO-017",
+                    "gate_id": gate["gate_id"],
+                    "gate_state": gate["state"],
+                    "frontier_key": normalized_frontier_key,
+                    "recommendation_state": recommendation_state,
+                    "probe_recommended": probe_recommended,
+                    "escalation_permission_inferred":
+                        escalation_permission_inferred,
+                    "status": status,
+                    "gate_state_mutated": False,
+                },
+            )
+            row = con.execute(
+                """
+                SELECT * FROM no_probe_recommendation_evaluations
+                WHERE evaluation_id=?
+                """,
+                (evaluation_id,),
+            ).fetchone()
+        item = self._no_probe_recommendation_item(row)
+        verification = self.verify_no_probe_recommendation_evaluation(
+            evaluation_id
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                NO_PROBE_RECOMMENDATION_ERROR
+                + ": evaluation readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_no_probe_recommendation_evaluations(
+        self,
+        relation_id: str,
+        *,
+        gate_id: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        relation_id = _clean(relation_id, 300)
+        self.get_relation(relation_id)
+        clauses = ["relation_id=?"]
+        args: list[Any] = [relation_id]
+        if gate_id:
+            clauses.append("gate_id=?")
+            args.append(_clean(gate_id, 300))
+        args.append(max(1, min(1000, int(limit))))
+        with self.connect() as con:
+            rows = con.execute(
+                """
+                SELECT * FROM no_probe_recommendation_evaluations
+                WHERE """
+                + " AND ".join(clauses)
+                + """
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                tuple(args),
+            ).fetchall()
+        return [
+            self._no_probe_recommendation_item(row)
+            for row in rows
+        ]
+
+    def verify_no_probe_recommendation_evaluation(
+        self,
+        evaluation_id: str,
+    ) -> dict[str, Any]:
+        evaluation_id = _clean(evaluation_id, 300)
+        with self.connect() as con:
+            row = con.execute(
+                """
+                SELECT * FROM no_probe_recommendation_evaluations
+                WHERE evaluation_id=?
+                """,
+                (evaluation_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": NO_PROBE_RECOMMENDATION_SCHEMA,
+                "errors": ["missing_no_probe_recommendation_evaluation"],
+            }
+        item = self._no_probe_recommendation_item(row)
+        errors: list[str] = []
+        try:
+            (
+                gate,
+                expected_frontier_key,
+                expected_frontier_ref,
+                expected_context,
+                expected_recommendation_state,
+                expected_probe_recommended,
+                expected_escalation_permission,
+                expected_status,
+                expected_gate_manifest,
+                expected_metadata,
+            ) = self._no_probe_recommendation_projection(
+                relation_id=item["relation_id"],
+                gate_id=item["gate_id"],
+                frontier_key=item["frontier_key"],
+                frontier_ref=item["frontier_ref"],
+                discussion_context=item["discussion_context"],
+                require_active_gate=False,
+            )
+        except (KeyError, RuntimeError, ValueError) as exc:
+            return {
+                "ok": False,
+                "schema": NO_PROBE_RECOMMENDATION_SCHEMA,
+                "evaluation_id": evaluation_id,
+                "errors": ["no_probe_recommendation_source_invalid"],
+                "detail": str(exc),
+            }
+        expected_hash = self._no_probe_recommendation_source_hash(
+            relation_id=item["relation_id"],
+            frontier_key=expected_frontier_key,
+            frontier_ref=expected_frontier_ref,
+            discussion_context=expected_context,
+            recommendation_state=expected_recommendation_state,
+            probe_recommended=expected_probe_recommended,
+            escalation_permission_inferred=
+                expected_escalation_permission,
+            status=expected_status,
+            gate_manifest=expected_gate_manifest,
+        )
+        checks = (
+            (
+                item["gate_version"],
+                int(gate["version"]),
+                "no_probe_gate_version_mismatch",
+            ),
+            (
+                item["frontier_key"],
+                expected_frontier_key,
+                "no_probe_frontier_key_mismatch",
+            ),
+            (
+                item["frontier_ref"],
+                expected_frontier_ref,
+                "no_probe_frontier_ref_mismatch",
+            ),
+            (
+                item["frontier_discussion"],
+                expected_context["frontier_discussion"],
+                "no_probe_frontier_discussion_mismatch",
+            ),
+            (
+                item["missing_evidence_present"],
+                expected_context["missing_evidence_present"],
+                "no_probe_missing_evidence_mismatch",
+            ),
+            (
+                item["probe_or_test_proposed"],
+                expected_context["probe_or_test_proposed"],
+                "no_probe_proposal_mismatch",
+            ),
+            (
+                item["positive_receive_present"],
+                expected_context["positive_receive_present"],
+                "no_probe_positive_receive_mismatch",
+            ),
+            (
+                item["pressure_or_engineering_requested"],
+                expected_context["pressure_or_engineering_requested"],
+                "no_probe_pressure_mismatch",
+            ),
+            (
+                item["gate_state"],
+                gate["state"],
+                "no_probe_gate_state_mismatch",
+            ),
+            (
+                item["recommendation_state"],
+                expected_recommendation_state,
+                "no_probe_recommendation_state_mismatch",
+            ),
+            (
+                item["probe_recommended"],
+                expected_probe_recommended,
+                "no_probe_probe_recommended_mismatch",
+            ),
+            (
+                item["escalation_permission_inferred"],
+                expected_escalation_permission,
+                "no_probe_escalation_permission_mismatch",
+            ),
+            (
+                item["status"],
+                expected_status,
+                "no_probe_status_mismatch",
+            ),
+            (
+                item["discussion_context"],
+                expected_context,
+                "no_probe_discussion_context_mismatch",
+            ),
+            (
+                item["gate_manifest"],
+                expected_gate_manifest,
+                "no_probe_gate_manifest_mismatch",
+            ),
+            (
+                item["metadata"],
+                expected_metadata,
+                "no_probe_authority_boundary_mismatch",
+            ),
+            (
+                item["source_manifest_sha256"],
+                expected_hash,
+                "no_probe_source_hash_mismatch",
+            ),
+        )
+        for actual, expected, error in checks:
+            if actual != expected:
+                errors.append(error)
+        expected_fingerprint = (
+            self._no_probe_recommendation_fingerprint(
+                source_manifest_sha256=expected_hash,
+                metadata=expected_metadata,
+            )
+        )
+        if item["evaluation_fingerprint"] != expected_fingerprint:
+            errors.append("no_probe_fingerprint_mismatch")
+        return {
+            "ok": not errors,
+            "schema": NO_PROBE_RECOMMENDATION_SCHEMA,
+            "owner": "BoundaryConsent/BehavioralGuardrail",
+            "evaluation_id": evaluation_id,
+            "relation_id": item["relation_id"],
+            "gate_id": item["gate_id"],
+            "frontier_key": item["frontier_key"],
+            "recommendation_state": item["recommendation_state"],
+            "probe_recommended": item["probe_recommended"],
+            "escalation_permission_inferred":
+                item["escalation_permission_inferred"],
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "authority_laws": ["AUTH-029", "AUTH-035"],
+                "conversation_contract": "CO-017",
+                "frontier_is_probe_recommendation": False,
+                "system_output_can_authorize_pressure": False,
+                "system_output_can_authorize_engineered_test": False,
+                "positive_receive_grants_escalation_permission": False,
+                "gate_state_mutated": False,
+                "permission_granted": False,
+                "consent_created": False,
             },
         }
 

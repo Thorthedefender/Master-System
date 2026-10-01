@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.60.0",
+  "schema_version": "1.61.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -4183,7 +4183,6 @@
         "POST /api/relational/actions/receive-reciprocity"
       ],
       "deferred_capabilities": {
-        "branch_steer_downshift": "transaction 103 / CAP-144",
         "no_targeted_return_no_credit": "transaction 104 / CAP-145"
       },
       "native_error": "MSC-RC-RECEIVE-RECIPROCITY-001"
@@ -4473,6 +4472,105 @@
         "behavioral_selection_coordinate": "transaction 298 / CAP-105"
       },
       "native_error": "MSC-RC-HORIZONTAL-AGENCY-001"
+    },
+    "branch_steer_classification": {
+      "schema": "MSC-ACTION-BRANCH-STEER-1.0",
+      "owner": "Action Sensor / Steer Classifier",
+      "source_capability": "CAP-144",
+      "source_contract_class": "REPEATED-BEHAVIOR",
+      "source_cluster": "Live Wall 2026-09-24",
+      "sweep02_status": "PARTIALLY_MIGRATED -> RECONCILED",
+      "work_type": "ENGINE",
+      "input": "verified Receive-vs-Reciprocity distinction + verified governed probe and response R/S ladder assessments",
+      "result_states": [
+        "DOWNSHIFT_STEER",
+        "LOWER_INTENSITY_RETURN_NO_STEER_CREDIT",
+        "NO_DOWNSHIFT",
+        "UNKNOWN_TARGETING",
+        "UNKNOWN_INCOMPARABLE_DOMAIN",
+        "UNKNOWN_CONFLICT",
+        "UNKNOWN"
+      ],
+      "status_states": [
+        "CLASSIFIED",
+        "UNKNOWN_TARGETING",
+        "UNKNOWN_INCOMPARABLE_DOMAIN",
+        "UNKNOWN_CONFLICT",
+        "UNKNOWN_NO_DATA"
+      ],
+      "calculation": {
+        "same_domain_required_for_rung_delta": true,
+        "return_rung_persisted": true,
+        "downshift_magnitude_formula": "probe_rung - return_rung",
+        "positive_downshift_means_lower_return_rung": true,
+        "zero_or_negative_downshift_means_no_downshift": true
+      },
+      "steer_credit_policy": {
+        "lower_intensity_alone_is_steer": false,
+        "targeted_return_required": true,
+        "branch_preservation_required": true,
+        "warm_lower_reply_alone_is_steer": false,
+        "targeted_branch_preserving_positive_downshift": "DOWNSHIFT_STEER",
+        "targeted_lower_return_without_branch_preservation": "LOWER_INTENSITY_RETURN_NO_STEER_CREDIT",
+        "same_or_higher_return": "NO_DOWNSHIFT",
+        "branch_preserved_with_nonpositive_downshift": "UNKNOWN_CONFLICT",
+        "cross_domain_rungs": "UNKNOWN_INCOMPARABLE_DOMAIN"
+      },
+      "source_binding": {
+        "receive_distinction_readback_must_pass": true,
+        "probe_assessment_readback_must_pass": true,
+        "response_assessment_readback_must_pass": true,
+        "probe_assessment_event_must_match_distinction_probe": true,
+        "response_assessment_event_must_match_distinction_response": true,
+        "response_actor_must_match_distinction_response_actor": true
+      },
+      "separation": {
+        "downshift_implies_rejection": false,
+        "downshift_implies_reciprocity": false,
+        "downshift_implies_escalation": false,
+        "downshift_implies_consent": false,
+        "downshift_implies_formal_selection": false,
+        "cross_domain_rungs_directly_comparable": false
+      },
+      "provenance": {
+        "receive_distinction_id_persisted": true,
+        "probe_and_response_assessment_ids_persisted": true,
+        "probe_and_response_event_binding_persisted_in_source_manifest": true,
+        "source_receive_semantics_persisted_in_source_manifest": true,
+        "source_assessment_manifest_hashes_and_fingerprints_persisted": true,
+        "source_tier_conservative_weakest_across_bound_sources": true,
+        "source_manifest_sha256_persisted": true
+      },
+      "persistence": {
+        "storage": "action_branch_steer_classifications",
+        "domain_probe_rung_return_rung_downshift_magnitude_persisted": true,
+        "steer_state_and_status_persisted": true,
+        "deterministic_classification_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true
+      },
+      "authority": {
+        "mutates_receive_state": false,
+        "mutates_receive_frontier": false,
+        "mutates_expressive_frontier": false,
+        "mutates_horizontal_agency": false,
+        "mutates_wall_state": false,
+        "mutates_relationship_state": false,
+        "mutates_source_evidence": false,
+        "mutates_live_lane": false,
+        "mutates_historical_lane": false,
+        "infers_consent": false,
+        "infers_formal_selection": false,
+        "grants_escalation_permission": false,
+        "downstream_presentation_can_redefine_branch_steer": false
+      },
+      "api": [
+        "GET /api/relational/actions/branch-steer",
+        "POST /api/relational/actions/branch-steer"
+      ],
+      "deferred_capabilities": {
+        "no_targeted_return_no_credit": "transaction 104 / CAP-145"
+      },
+      "native_error": "MSC-RC-BRANCH-STEER-001"
     }
   },
   "measurement_architecture": {
@@ -4501,7 +4599,7 @@
   "learning_thor_mapping": {
     "Evidence Engine": "Ingest/Provenance + relational evidence events",
     "Relationship State Engine": "versioned snapshots, R6 coordinates, formal/process state",
-    "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification + first-class S0–S10 sexual/erotic/intimate-physical action semantic classification + first-class initiator directionality classification with source-controlled mutual/co-emergent support + first-class RC0–RC5 reciprocity depth classification with response/non-reject separation + first-class sustain continuity classification across fresh turns + first-class re-initiation directionality classification across separate later episodes + first-class semantic-step escalation classification over verified R/S ladder assessments + first-class receive/non-rejection versus same-code reciprocity distinction receipts + first-class receive frontier state over verified positive-receive history + first-class actor-specific expressive frontier state over verified R/S action history + first-class cross-day horizontal agency progression over actor-specific episode history",
+    "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification + first-class S0–S10 sexual/erotic/intimate-physical action semantic classification + first-class initiator directionality classification with source-controlled mutual/co-emergent support + first-class RC0–RC5 reciprocity depth classification with response/non-reject separation + first-class sustain continuity classification across fresh turns + first-class re-initiation directionality classification across separate later episodes + first-class semantic-step escalation classification over verified R/S ladder assessments + first-class receive/non-rejection versus same-code reciprocity distinction receipts + first-class receive frontier state over verified positive-receive history + first-class actor-specific expressive frontier state over verified R/S action history + first-class cross-day horizontal agency progression over actor-specific episode history + first-class targeted branch steer/downshift classification with ReturnRung and DownshiftMagnitude",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
     "Historian / Pattern Engine": "outcome-blind, source-bounded historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + first-class contradictory-example retrieval + persisted replay/reanalysis mode-boundary receipts + explicit Growth-Tracker source-gap/runtime-class guards + versioned reconstruction-cursor resolution with stale-head reconciliation + pattern controls/contradictions/sampling-bias evaluation",

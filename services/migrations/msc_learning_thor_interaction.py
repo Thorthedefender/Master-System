@@ -4,7 +4,7 @@ from __future__ import annotations
 import hashlib
 from typing import Any
 
-from services.ingest.msc_source_tier import authoritative_source_tier, govern_contextual_telemetry
+from services.ingest.msc_source_tier import assign_source_tier, authoritative_source_tier, govern_contextual_telemetry
 from services.relational.msc_interaction_decoder import (
     decode_channel_classification,
     decode_interaction_observation,
@@ -81,6 +81,17 @@ def interaction_candidate_from_raw_screenshot(
         if isinstance(package.get("source_tier_assignment"), dict)
         else {}
     )
+    if authoritative_source_tier(source_tier_assignment) is None:
+        source_tier_assignment = assign_source_tier(
+            declared_source_tier=package.get("source_tier"),
+            artifact_class=artifact_class,
+            raw_source=raw_source,
+            trusted_manifest=bool(
+                package.get("trusted_package_manifest", True)
+            ),
+            source_kind="raw_screenshot_canonical_decode",
+            content_origin="package_canonical_reference_text",
+        )
     normalized_source_tier = authoritative_source_tier(
         source_tier_assignment
     )
@@ -474,9 +485,27 @@ def materialize_learning_thor_interaction_candidate(
             else "migrated_legacy_derivation"
         )
     ).strip()
-    source_tier = authoritative_source_tier(
+    source_tier_assignment = (
         policy.get("source_tier_assignment")
         or payload.get("source_tier_assignment")
+    )
+    if authoritative_source_tier(source_tier_assignment) is None:
+        source_tier_assignment = assign_source_tier(
+            declared_source_tier=(
+                policy.get("source_tier")
+                or payload.get("source_tier")
+            ),
+            artifact_class=payload.get("artifact_class"),
+            raw_source=raw_source,
+            trusted_manifest=True,
+            source_kind=(
+                interaction.get("source_kind")
+                or payload.get("replay_role")
+            ),
+            content_origin=policy.get("content_origin"),
+        )
+    source_tier = authoritative_source_tier(
+        source_tier_assignment
     )
     if source_tier is None:
         return {

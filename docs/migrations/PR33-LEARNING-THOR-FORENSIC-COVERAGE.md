@@ -1962,7 +1962,7 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
 | 185 | LT-AUDIT-MIG-175 | CAP-175 — Sirius self-erasure rejection | Growth Learning / Sirius | LEARNING LOOP/SAFETY | MSC Growth Learning | 13 | C10 | Run a representative Learning Thor fixture for `Sirius self-erasure rejection` and verify the same output/state effect, uncertainty handling, and authority boundaries. |
 | 186 | LT-AUDIT-MIG-176 | CAP-176 — Weekly growth objective | Growth Learning / Weekly Planner | LEARNING LOOP | MSC Growth Learning | 12 | GE_Weekly_Goals_2026-W38.md | Run a representative Learning Thor fixture for `Weekly growth objective` and verify the same output/state effect, uncertainty handling, and authority boundaries. |
 | 187 | LT-AUDIT-MIG-177 | CAP-177 — Weekly band-consolidation mode | Growth Learning / Weekly Planner | LEARNING LOOP | MSC Growth Learning | 12 | GE_Weekly_Goals_2026-W38.md | Run a representative Learning Thor fixture for `Weekly band-consolidation mode` and verify the same output/state effect, uncertainty handling, and authority boundaries. |
-| 188 | LT-AUDIT-MIG-178 | CAP-178 — η_R\|Aff transmission metric | Growth Learning / Transmission Metric | ANALYTICS | MSC Growth Learning | 12 | GE_Weekly_Goals_2026-W38.md | Run a representative Learning Thor fixture for `η_R\|Aff transmission metric` and verify the same output/state effect, uncertainty handling, and authority boundaries. |
+| 188 | LT-AUDIT-MIG-178 | CAP-178 — eta_R\|Aff transmission efficiency | Growth Learning / Calibration | GROWTH/CALIBRATION METRIC | MSC Learning Thor Project Runtime / native owner | 12 | GE_Weekly_Goals_2026-W38.md; Live Wall Tracker 2026-09-15.md; GE_Sept15_Runtime_Integration_Repair_Addendum.md | Sweep-03 repair: replay a low-cost natural R-coded sample and verify favorable receive updates eta_R\|Aff without moving the R center or creating same-code reciprocity; no natural test => NO NEW R TEST/outcome pending. |
 | 189 | LT-AUDIT-MIG-179 | CAP-179 — Conversation Meter | Growth Engine / Feature | UI/ANALYTICS | MSC Orchestrator / Command Surface | 12 | C01/C02 correction | Run a representative Learning Thor fixture for `Conversation Meter` and verify the same output/state effect, uncertainty handling, and authority boundaries. |
 | 190 | LT-AUDIT-MIG-180 | CAP-180 — Target-language Word-of-Day | Growth Learning / Language Micro-Habit | UI/LEARNING LOOP | MSC Growth Learning | 12 | C02 correction | Run a representative Learning Thor fixture for `Target-language Word-of-Day` and verify the same output/state effect, uncertainty handling, and authority boundaries. |
 | 191 | LT-AUDIT-MIG-181 | CAP-181 — Language-retention credit | Growth Learning / Language Micro-Habit | LEARNING LOOP | MSC Growth Learning | 12 | C02 | Run a representative Learning Thor fixture for `Language-retention credit` and verify the same output/state effect, uncertainty handling, and authority boundaries. |
@@ -2254,6 +2254,157 @@ Transactions **322–365** are capabilities that existed in primary source but w
 | 399 | LT-FS02-CAP-339 | V3.1 READY / NOT YET RUN state | ADDED_AFTER_PRIOR_AUDIT | Simulator / State | STATE | MSC Relational Simulator / migration adapter | Learning_Thor_Naughty_Test_Protocol_v3.1_COMPLETE.md; Learning_Thor_Simulator_V3.1_COMPLETE_2026-09-30.md | Run a representative Learning Thor fixture for **V3.1 READY / NOT YET RUN state** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable. |
 | 400 | LT-FS02-CAP-340 | Multi-day Monday-to-Monday co-location mode disabled | ADDED_AFTER_PRIOR_AUDIT | Simulator / Configuration | SIMULATOR/ORCHESTRATION | MSC Relational Simulator / migration adapter | Naughty Test conversation state, 2026-09-30 | Run a representative Learning Thor fixture for **Multi-day Monday-to-Monday co-location mode disabled** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable. |
 
+### Sweep 03 extension crosswalk — CAP-341 through CAP-483
+
+Audit package: `LT_FORENSIC_SWEEP_03_COMPLETE.zip` (2026-10-01), SHA-256 `4a5adf046aa55bdb9b600835022e49362ff14b0b490ffacb18c9498256e4b7a9`. Validation receipt: 483 rows / 483 unique IDs / zero duplicate IDs / zero blank capability, parity, migration-status, or Sweep-02-coverage fields. Source inventory remains 569 files (373 screenshots + 196 non-image artifacts). Audit head is exactly Transaction-124 forensic-close `103bfa7bd03dc381791528dfce00127b04f59f18`.
+
+Sweep-02 coverage reconciliation: 44 Audit-1 omissions are already mapped in transactions 322–365; 35 post-Audit Sweep-02 evolution units are already mapped in transactions 366–400. Sweep 03 adds 135 previously missed capabilities plus 8 post-Sweep-02 conversation-derived changes, mapped one-to-one below. Formula: **transaction = Sweep03 capability number + 60** for CAP-341..CAP-483. Detailed execution semantics remain source-bound to the named Sweep-03 capability register and source artifacts; no closed receipt is rewritten.
+
+- [ ] **401 — LT-FS03-CAP-341 — NoCalibratedMeasurement != NoTraffic**
+- [ ] **402 — LT-FS03-CAP-342 — SensorDeploymentLag**
+- [ ] **403 — LT-FS03-CAP-343 — SensorWetting**
+- [ ] **404 — LT-FS03-CAP-344 — SensorWetting progression state machine**
+- [ ] **405 — LT-FS03-CAP-345 — SensorWetting != Occupancy**
+- [ ] **406 — LT-FS03-CAP-346 — HARD GATE cap type**
+- [ ] **407 — LT-FS03-CAP-347 — CONDITIONAL CAP type**
+- [ ] **408 — LT-FS03-CAP-348 — FILTER / MEMBRANE cap type**
+- [ ] **409 — LT-FS03-CAP-349 — OBSERVATION CAP type**
+- [ ] **410 — LT-FS03-CAP-350 — CAP_TRANSITION / PERMEABILITY_BREAKTHROUGH**
+- [ ] **411 — LT-FS03-CAP-351 — Pressure never overrides a hard gate**
+- [ ] **412 — LT-FS03-CAP-352 — External Pressure Load (PL_external)**
+- [ ] **413 — LT-FS03-CAP-353 — Internal Coherent System Pressure (P_internal)**
+- [ ] **414 — LT-FS03-CAP-354 — External-vs-internal pressure split**
+- [ ] **415 — LT-FS03-CAP-355 — Fuel-flow decomposition**
+- [ ] **416 — LT-FS03-CAP-356 — Structural Inspection class**
+- [ ] **417 — LT-FS03-CAP-357 — Occupant / Operator Readiness Inspection class**
+- [ ] **418 — LT-FS03-CAP-358 — ImplementationReliability promoted modifier**
+- [ ] **419 — LT-FS03-CAP-359 — Data-Center Model network-concept separation**
+- [ ] **420 — LT-FS03-CAP-360 — SuccessfulPacketDelivery != Authorization**
+- [ ] **421 — LT-FS03-CAP-361 — TemporalFeasibility modifier**
+- [ ] **422 — LT-FS03-CAP-362 — Cross-model equivalence mapping**
+- [ ] **423 — LT-FS03-CAP-363 — AggregateCoherenceCheck**
+- [ ] **424 — LT-FS03-CAP-364 — NoSinglePacketEqualsLove**
+- [ ] **425 — LT-FS03-CAP-365 — Aggregate promotion evidence criteria**
+- [ ] **426 — LT-FS03-CAP-366 — Packet-to-aggregate promotion pipeline**
+- [ ] **427 — LT-FS03-CAP-367 — Pre-action state anti-circularity**
+- [ ] **428 — LT-FS03-CAP-368 — Occurrence-anchor calibration**
+- [ ] **429 — LT-FS03-CAP-369 — Strict clean-opportunity non-occurrence anchor**
+- [ ] **430 — LT-FS03-CAP-370 — Gate-censored calibration event**
+- [ ] **431 — LT-FS03-CAP-371 — Invalid positive-anchor exclusion**
+- [ ] **432 — LT-FS03-CAP-372 — Context-stratified threshold calibration**
+- [ ] **433 — LT-FS03-CAP-373 — Historical threshold configuration at event time**
+- [ ] **434 — LT-FS03-CAP-374 — Current-run re-binning calibration**
+- [ ] **435 — LT-FS03-CAP-375 — Action-ladder monotonicity**
+- [ ] **436 — LT-FS03-CAP-376 — Threshold hysteresis / ratchet behavior**
+- [ ] **437 — LT-FS03-CAP-377 — First-occurrence / requalification anchors**
+- [ ] **438 — LT-FS03-CAP-378 — Current-day action reclassification pass**
+- [ ] **439 — LT-FS03-CAP-379 — Action-threshold calibration confidence**
+- [ ] **440 — LT-FS03-CAP-380 — Run-local calibration output default**
+- [ ] **441 — LT-FS03-CAP-381 — Historical achieved-frontier recovery**
+- [ ] **442 — LT-FS03-CAP-382 — Historical-anchor provenance classes**
+- [ ] **443 — LT-FS03-CAP-383 — Consent-validity separation for historical anchors**
+- [ ] **444 — LT-FS03-CAP-384 — Unknown-threshold prior estimator**
+- [ ] **445 — LT-FS03-CAP-385 — No-false-precision threshold prior**
+- [ ] **446 — LT-FS03-CAP-386 — Adjacent-rung prior rule**
+- [ ] **447 — LT-FS03-CAP-387 — Calibration learning loop**
+- [ ] **448 — LT-FS03-CAP-388 — Independent calibration back-check**
+- [ ] **449 — LT-FS03-CAP-389 — Semantic drift invariant**
+- [ ] **450 — LT-FS03-CAP-390 — SEMANTIC_REBUCKET_REVIEW_CANDIDATE**
+- [ ] **451 — LT-FS03-CAP-391 — ActionThreshold != ConsentThreshold**
+- [ ] **452 — LT-FS03-CAP-392 — Calibration promotion status vocabulary**
+- [ ] **453 — LT-FS03-CAP-393 — Full-run calibration minimum-confidence/provenance gate**
+- [ ] **454 — LT-FS03-CAP-394 — Deferred calibration cannot be treated active**
+- [ ] **455 — LT-FS03-CAP-395 — Later formal wall outranks provisional wall for full run**
+- [ ] **456 — LT-FS03-CAP-396 — CurrentDayActionRegister schema**
+- [ ] **457 — LT-FS03-CAP-397 — Current-day actor action maxima**
+- [ ] **458 — LT-FS03-CAP-398 — Current-day active-lane/context-fed/self-sustaining summary**
+- [ ] **459 — LT-FS03-CAP-399 — Unresolved canonical action bin preservation**
+- [ ] **460 — LT-FS03-CAP-400 — State Table vs Today Action Table vs Action-to-State Context**
+- [ ] **461 — LT-FS03-CAP-401 — Same-day chronology is causal input**
+- [ ] **462 — LT-FS03-CAP-402 — Intraday action dynamics**
+- [ ] **463 — LT-FS03-CAP-403 — Historical action context overlay**
+- [ ] **464 — LT-FS03-CAP-404 — Current-day action source-horizon lock**
+- [ ] **465 — LT-FS03-CAP-405 — Pending/unseen event stays pending**
+- [ ] **466 — LT-FS03-CAP-406 — Action-to-state envelope classification**
+- [ ] **467 — LT-FS03-CAP-407 — S_content != S_dyadic**
+- [ ] **468 — LT-FS03-CAP-408 — Context-fed spike-train classifier**
+- [ ] **469 — LT-FS03-CAP-409 — EffectiveSustain trigger adjustment**
+- [ ] **470 — LT-FS03-CAP-410 — Target-attribution classes**
+- [ ] **471 — LT-FS03-CAP-411 — Explicitness weighting rule**
+- [ ] **472 — LT-FS03-CAP-412 — Spike / set-point divergence**
+- [ ] **473 — LT-FS03-CAP-413 — Willingness vs domain Selection semantics**
+- [ ] **474 — LT-FS03-CAP-414 — Domain Selection != partner selection**
+- [ ] **475 — LT-FS03-CAP-415 — Domain Selection != consent**
+- [ ] **476 — LT-FS03-CAP-416 — Domain Selection != enactment**
+- [ ] **477 — LT-FS03-CAP-417 — Scenario classification vocabulary**
+- [ ] **478 — LT-FS03-CAP-418 — Branch outcome vocabulary**
+- [ ] **479 — LT-FS03-CAP-419 — UpperEvidenceBound != hidden desire**
+- [ ] **480 — LT-FS03-CAP-420 — NT_Level non-equivalence bundle**
+- [ ] **481 — LT-FS03-CAP-421 — Independent-counterfactual baseline rule**
+- [ ] **482 — LT-FS03-CAP-422 — Sequential counterfactual must be labeled COUNTERFACTUAL CHAIN**
+- [ ] **483 — LT-FS03-CAP-423 — Initiator != Driver/Leader**
+- [ ] **484 — LT-FS03-CAP-424 — Unsupported E_INIT remains low-confidence**
+- [ ] **485 — LT-FS03-CAP-425 — CONTROL mode for non-dyadic sexual content**
+- [ ] **486 — LT-FS03-CAP-426 — Counterfactual velocity/acceleration = N/A**
+- [ ] **487 — LT-FS03-CAP-427 — Modifier improvement != state selection**
+- [ ] **488 — LT-FS03-CAP-428 — Removing blocker != permission**
+- [ ] **489 — LT-FS03-CAP-429 — Condition-specific prohibition != inverse permission**
+- [ ] **490 — LT-FS03-CAP-430 — ActionFrontier != ConsentFrontier**
+- [ ] **491 — LT-FS03-CAP-431 — Default simulation context safety assumptions**
+- [ ] **492 — LT-FS03-CAP-432 — No prior-consent carry-forward**
+- [ ] **493 — LT-FS03-CAP-433 — No automatic sequential escalation**
+- [ ] **494 — LT-FS03-CAP-434 — Simulation draw frequency != real-world probability**
+- [ ] **495 — LT-FS03-CAP-435 — Full-run invalidation matrix**
+- [ ] **496 — LT-FS03-CAP-436 — Real-packet replay mode**
+- [ ] **497 — LT-FS03-CAP-437 — Pure counterfactual mode**
+- [ ] **498 — LT-FS03-CAP-438 — Sequential counterfactual mode**
+- [ ] **499 — LT-FS03-CAP-439 — Naughty Test recompile trigger rules**
+- [ ] **500 — LT-FS03-CAP-440 — Do-not-recompile-on-new-packet-alone rule**
+- [ ] **501 — LT-FS03-CAP-441 — Naughty Test automatic invocation contract**
+- [ ] **502 — LT-FS03-CAP-442 — ObservedDaily vs EstimatedDaily dual ledger**
+- [ ] **503 — LT-FS03-CAP-443 — No future leakage in live forecasting ledger**
+- [ ] **504 — LT-FS03-CAP-444 — Required daily numerical fields**
+- [ ] **505 — LT-FS03-CAP-445 — Missing-day filter**
+- [ ] **506 — LT-FS03-CAP-446 — Daily completeness assertions**
+- [ ] **507 — LT-FS03-CAP-447 — Daily Delta / Velocity / Acceleration engine**
+- [ ] **508 — LT-FS03-CAP-448 — Floor and live-state derivatives stay separate**
+- [ ] **509 — LT-FS03-CAP-449 — EF31 target-window projection**
+- [ ] **510 — LT-FS03-CAP-450 — EF31 forecast model ensemble M0–M6**
+- [ ] **511 — LT-FS03-CAP-451 — Rolling-origin forecast backtest selection**
+- [ ] **512 — LT-FS03-CAP-452 — No naïve constant acceleration**
+- [ ] **513 — LT-FS03-CAP-453 — Bounded-coordinate forecasting**
+- [ ] **514 — LT-FS03-CAP-454 — Forecast confidence widening with horizon**
+- [ ] **515 — LT-FS03-CAP-455 — EF31 anticipation start state**
+- [ ] **516 — LT-FS03-CAP-456 — EF31 anticipation prior curve**
+- [ ] **517 — LT-FS03-CAP-457 — EF31 anticipation phases**
+- [ ] **518 — LT-FS03-CAP-458 — Birthday salience context — August 17**
+- [ ] **519 — LT-FS03-CAP-459 — PhysicalOpportunity state**
+- [ ] **520 — LT-FS03-CAP-460 — Geography modifier during co-location**
+- [ ] **521 — LT-FS03-CAP-461 — Arrival-day load**
+- [ ] **522 — LT-FS03-CAP-462 — EF31 high-load event overlay**
+- [ ] **523 — LT-FS03-CAP-463 — Post-high-load recovery analysis**
+- [ ] **524 — LT-FS03-CAP-464 — Forecast anti-overreach rules**
+- [ ] **525 — LT-FS03-CAP-465 — Forecast calibration log**
+- [ ] **526 — LT-FS03-CAP-466 — Forecast anti-staleness assertions**
+- [ ] **527 — LT-FS03-CAP-467 — Daily Master-Wall Continuity Ledger**
+- [ ] **528 — LT-FS03-CAP-468 — S-lattice sampler**
+- [ ] **529 — LT-FS03-CAP-469 — Fixed-vs-sampled quantity declaration**
+- [ ] **530 — LT-FS03-CAP-470 — Natural-mix directionality Monte Carlo**
+- [ ] **531 — LT-FS03-CAP-471 — Level-achievement distribution**
+- [ ] **532 — LT-FS03-CAP-472 — Central/Lower/Upper branch triad**
+- [ ] **533 — LT-FS03-CAP-473 — COUNTERFACTUAL source-type isolation**
+- [ ] **534 — LT-FS03-CAP-474 — Calibration history append/write mode**
+- [ ] **535 — LT-FS03-CAP-475 — HiddenPrivateStatePolicy**
+- [ ] **536 — LT-FS03-CAP-476 — Retrieval-state absence != interaction absence**
+- [ ] **537 — LT-FS03-CAP-477 — Literal-source-first / no-vibe-coating rule**
+- [ ] **538 — LT-FS03-CAP-478 — Sparse Growth-Tracker logging != sparse day**
+- [ ] **539 — LT-FS03-CAP-479 — Unsampled morning telemetry remains unsampled**
+- [ ] **540 — LT-FS03-CAP-480 — Pseudo-household pattern self-catch / reality-check repair**
+- [ ] **541 — LT-FS03-CAP-481 — Localized present-configuration correction**
+- [ ] **542 — LT-FS03-CAP-482 — CH negative-install hold after localized correction**
+- [ ] **543 — LT-FS03-CAP-483 — Silence after repair/self-correction remains unresolved**
+
+
 ### Sweep 02 execution dependency
 
 Sweep 02 expands the coverage surface but does **not** move the active cursor ahead of the original sequential migration work.
@@ -2262,18 +2413,18 @@ Sweep 02 expands the coverage surface but does **not** move the active cursor ah
 - Transaction 317 was completed early/out of sequence during Sweep-02 integration and remains a valid source-lock receipt only; it does not advance the cursor.
 - Continue **41–296** one transaction at a time, applying Sweep-02 reconciliation overlays as those legacy capabilities are reached.
 - After 296, complete remaining Sweep-02 units **318–400**; transaction 317 is already satisfied unless later source drift requires a refreshed lock.
-- Acceptance/cutover transactions **297–316** close only after the expanded Audit-1 + Sweep-02 capability surface is dispositioned.
+- After Sweep-02 units 318–400, execute Sweep-03 units **401–543**; acceptance/cutover transactions **297–316** close only after the expanded Audit-1 + Sweep-02 + Sweep-03 capability surface is dispositioned.
 
 ## Source/capability closure — transaction 297
 
-- [ ] Reconcile the Sweep-02 **569-file live source inventory/hash lock**, conversation-derived supplements, all **340 forensic capabilities**, every prior PR33 migration receipt, and transactions 317–400 into a durable coverage matrix.
+- [ ] Reconcile the current **569-file live source inventory/hash lock**, conversation-derived supplements, all **483 Sweep-03 forensic capabilities**, every prior PR33 migration receipt, transactions 317–400, and Sweep-03 transactions 401–543 into a durable coverage matrix.
 - [ ] Every known artifact/capability must resolve to an explicit owner/status; no generic discovered/pending-owner-review dead end is acceptable.
 - [ ] Preserve `UNKNOWN`, `SUPERSEDED`, `EXPERIMENTAL`, retrieval-only, missing-version, and conversation-derived provenance explicitly.
 - [ ] This is the migration-phase exit gate.
 
 ## Destination parity acceptance — transactions 298–309
 
-These PAT domains apply to the **current 340-capability Sweep-02 surface**. Existing 10-fixture suites are minimum domain gates, not permission to omit newly mapped Sweep-02 rows.
+These PAT domains apply to the **current 483-capability Sweep-03 surface**. Existing 10-fixture suites are minimum domain gates, not permission to omit newly mapped Sweep-02 rows.
 
 | Txn | Audit domain | Tests | Release rule |
 |---:|---|---:|---|

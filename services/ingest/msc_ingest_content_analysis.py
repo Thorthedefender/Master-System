@@ -1063,6 +1063,40 @@ def _markdown_conditions(block: str) -> list[str]:
     return [compact[:4000]] if compact else []
 
 
+def _learning_thor_prediction_cutoff(
+    raw_horizon: str,
+    *,
+    relative_path: str,
+) -> str | None:
+    raw = str(raw_horizon or "").strip()
+    if not raw:
+        return None
+    normalized = raw[:-1] + "+00:00" if raw.endswith(("Z", "z")) else raw
+    try:
+        parsed = datetime.datetime.fromisoformat(normalized)
+        if parsed.tzinfo is not None and parsed.utcoffset() is not None:
+            return parsed.isoformat()
+    except ValueError:
+        pass
+
+    path_date = re.search(
+        r"(20\d{2}-\d{2}-\d{2})",
+        str(relative_path or ""),
+    )
+    clock = re.search(
+        r"(?i)\b(\d{1,2}):(\d{2})\s*(CDT|CST)\b",
+        raw,
+    )
+    if path_date is None or clock is None:
+        return None
+    hour, minute, zone = clock.groups()
+    offset = "-05:00" if zone.upper() == "CDT" else "-06:00"
+    return (
+        f"{path_date.group(1)}T{int(hour):02d}:{minute}:00"
+        + offset
+    )
+
+
 def _learning_thor_prediction_register_candidate(
     text: str,
     *,
@@ -1078,10 +1112,17 @@ def _learning_thor_prediction_register_candidate(
         r"(?im)^\*\*Source horizon at registration:\*\*\s*(.+?)\s*$",
         text,
     )
-    evidence_cutoff = (
+    source_horizon = (
         cutoff_match.group(1).strip()
         if cutoff_match
         else ""
+    )
+    evidence_cutoff = (
+        _learning_thor_prediction_cutoff(
+            source_horizon,
+            relative_path=relative_path,
+        )
+        or ""
     )
     naturalistic_only = bool(
         re.search(r"(?i)naturalistic observation only", text)
@@ -1091,7 +1132,7 @@ def _learning_thor_prediction_register_candidate(
     predictions: list[dict[str, Any]] = []
     incomplete: list[dict[str, Any]] = []
     for raw in sections[1:]:
-        heading, _, body = raw.partition("\\n")
+        heading, _, body = raw.partition("\n")
         heading = heading.strip().strip(chr(96)).strip()
         prediction = _markdown_labeled_block(
             body,
@@ -1130,6 +1171,7 @@ def _learning_thor_prediction_register_candidate(
             "title": title[:500] or heading[:500],
             "prediction_text": prediction[:12000] or None,
             "evidence_cutoff": evidence_cutoff or None,
+            "source_horizon_text": source_horizon or None,
             "hit_conditions": hit_conditions,
             "miss_conditions": miss_conditions,
             "naturalistic_only": naturalistic_only,

@@ -100,6 +100,296 @@ class RelationalHistorianTests(unittest.TestCase):
                 ),
             )
 
+    def add_snapshot(
+        self,
+        *,
+        year,
+        month=9,
+        day=22,
+        kind="live",
+        model_epoch=None,
+        measurement_architecture="MSC-MUAC-0.3_R6",
+        coordinates=None,
+        immutable=True,
+    ):
+        return self.store.create_snapshot(
+            relation_id=self.relation_id,
+            snapshot_kind=kind,
+            as_of_time=(
+                f"{year:04d}-{month:02d}-{day:02d}"
+                "T12:00:00-05:00"
+            ),
+            coordinates=(
+                coordinates
+                if coordinates is not None
+                else [
+                    {
+                        "node_key": "C",
+                        "coordinate_key": "value",
+                        "value": 50,
+                        "live_value": 50,
+                        "confidence": 0.8,
+                        "observability": "observed",
+                        "source_type": "derived",
+                        "status": "active",
+                    }
+                ]
+            ),
+            model_epoch=model_epoch or f"epoch-{year}",
+            measurement_architecture=measurement_architecture,
+            immutable=immutable,
+        )
+
+    def test_calendar_locked_alignment_matches_same_month_day_across_eras(self):
+        historical = self.add_snapshot(
+            year=2025,
+            kind="migration",
+            coordinates=[
+                {
+                    "node_key": "C",
+                    "coordinate_key": "value",
+                    "value": 40,
+                    "live_value": 40,
+                    "confidence": 0.7,
+                    "observability": "observed",
+                    "source_type": "derived",
+                    "status": "active",
+                }
+            ],
+        )
+        current = self.add_snapshot(
+            year=2026,
+            kind="live",
+            coordinates=[
+                {
+                    "node_key": "C",
+                    "coordinate_key": "value",
+                    "value": 55,
+                    "live_value": 55,
+                    "confidence": 0.9,
+                    "observability": "observed",
+                    "source_type": "derived",
+                    "status": "active",
+                },
+                {
+                    "node_key": "Aff",
+                    "coordinate_key": "value",
+                    "value": None,
+                    "live_value": None,
+                    "confidence": 0.4,
+                    "observability": "unknown",
+                    "source_type": "derived",
+                    "status": "unknown",
+                },
+            ],
+        )
+
+        alignment = self.historian.align_calendar_locked_states(
+            relation_id=self.relation_id,
+            historical_snapshot_id=historical["snapshot_id"],
+            current_snapshot_id=current["snapshot_id"],
+            historical_calendar_date="2025-09-22",
+            current_calendar_date="2026-09-22",
+        )
+        repeat = self.historian.align_calendar_locked_states(
+            relation_id=self.relation_id,
+            historical_snapshot_id=historical["snapshot_id"],
+            current_snapshot_id=current["snapshot_id"],
+            historical_calendar_date="2025-09-22",
+            current_calendar_date="2026-09-22",
+        )
+
+        self.assertEqual(
+            alignment["status"],
+            "ALIGNED_CALENDAR_LOCK",
+        )
+        self.assertEqual(alignment["calendar_key"], "09-22")
+        self.assertEqual(
+            alignment["historical_model_epoch"],
+            "epoch-2025",
+        )
+        self.assertEqual(
+            alignment["current_model_epoch"],
+            "epoch-2026",
+        )
+        self.assertEqual(
+            alignment["shared_coordinate_keys"],
+            ["C.value"],
+        )
+        self.assertEqual(
+            alignment["historical_only_coordinate_keys"],
+            [],
+        )
+        self.assertEqual(
+            alignment["current_only_coordinate_keys"],
+            ["Aff.value"],
+        )
+        self.assertFalse(
+            alignment["metadata"]["phase_shift_applied"]
+        )
+        self.assertFalse(
+            alignment["metadata"]["gap_calculation_performed"]
+        )
+        self.assertFalse(
+            alignment["metadata"]["gap_velocity_performed"]
+        )
+        self.assertFalse(
+            alignment["metadata"]["morphology_comparison_performed"]
+        )
+        self.assertTrue(
+            alignment["metadata"]["partial_coordinate_coverage_allowed"]
+        )
+        self.assertTrue(alignment["verification"]["ok"])
+        self.assertEqual(
+            repeat["alignment_id"],
+            alignment["alignment_id"],
+        )
+        self.assertTrue(repeat["deduplicated"])
+
+    def test_calendar_locked_alignment_rejects_silent_phase_shift(self):
+        historical = self.add_snapshot(
+            year=2025,
+            month=9,
+            day=22,
+            kind="migration",
+        )
+        current = self.add_snapshot(
+            year=2026,
+            month=9,
+            day=23,
+            kind="live",
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "same calendar month-day",
+        ):
+            self.historian.align_calendar_locked_states(
+                relation_id=self.relation_id,
+                historical_snapshot_id=historical["snapshot_id"],
+                current_snapshot_id=current["snapshot_id"],
+                historical_calendar_date="2025-09-22",
+                current_calendar_date="2026-09-23",
+            )
+        self.assertEqual(
+            self.historian.list_calendar_alignments(
+                self.relation_id
+            ),
+            [],
+        )
+
+    def test_calendar_locked_alignment_requires_snapshot_date_identity(self):
+        historical = self.add_snapshot(
+            year=2025,
+            month=9,
+            day=22,
+            kind="migration",
+        )
+        current = self.add_snapshot(
+            year=2026,
+            month=9,
+            day=22,
+            kind="live",
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "historical snapshot date does not match supplied calendar date",
+        ):
+            self.historian.align_calendar_locked_states(
+                relation_id=self.relation_id,
+                historical_snapshot_id=historical["snapshot_id"],
+                current_snapshot_id=current["snapshot_id"],
+                historical_calendar_date="2025-09-21",
+                current_calendar_date="2026-09-21",
+            )
+
+    def test_calendar_locked_alignment_preserves_snapshot_values_and_lanes(self):
+        historical = self.add_snapshot(
+            year=2025,
+            kind="migration",
+            model_epoch="historical-epoch",
+        )
+        current = self.add_snapshot(
+            year=2026,
+            kind="live",
+            model_epoch="live-epoch",
+        )
+        historical_before = self.store.get_snapshot(
+            historical["snapshot_id"]
+        )
+        current_before = self.store.get_snapshot(
+            current["snapshot_id"]
+        )
+
+        alignment = self.historian.align_calendar_locked_states(
+            relation_id=self.relation_id,
+            historical_snapshot_id=historical["snapshot_id"],
+            current_snapshot_id=current["snapshot_id"],
+            historical_calendar_date="2025-09-22",
+            current_calendar_date="2026-09-22",
+        )
+
+        self.assertEqual(
+            self.store.get_snapshot(historical["snapshot_id"]),
+            historical_before,
+        )
+        self.assertEqual(
+            self.store.get_snapshot(current["snapshot_id"]),
+            current_before,
+        )
+        self.assertEqual(
+            alignment["historical_model_epoch"],
+            "historical-epoch",
+        )
+        self.assertEqual(
+            alignment["current_model_epoch"],
+            "live-epoch",
+        )
+        self.assertFalse(
+            alignment["metadata"]["historical_lane_mutated"]
+        )
+        self.assertFalse(
+            alignment["metadata"]["live_lane_mutated"]
+        )
+        self.assertFalse(
+            alignment["metadata"]["outcome_fit_calibration_performed"]
+        )
+
+    def test_calendar_alignment_verification_detects_snapshot_tamper(self):
+        historical = self.add_snapshot(
+            year=2025,
+            kind="migration",
+        )
+        current = self.add_snapshot(
+            year=2026,
+            kind="live",
+        )
+        alignment = self.historian.align_calendar_locked_states(
+            relation_id=self.relation_id,
+            historical_snapshot_id=historical["snapshot_id"],
+            current_snapshot_id=current["snapshot_id"],
+            historical_calendar_date="2025-09-22",
+            current_calendar_date="2026-09-22",
+        )
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE snapshot_coordinates
+                SET live_value=999
+                WHERE snapshot_id=?
+                  AND node_key='C'
+                  AND coordinate_key='value'
+                """,
+                (historical["snapshot_id"],),
+            )
+        verification = self.historian.verify_calendar_alignment(
+            alignment["alignment_id"]
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "historical_snapshot_hash_mismatch",
+            verification["errors"],
+        )
+
     def test_multiple_turns_in_one_episode_do_not_become_independent_anchors(self):
         self.add_event("01", "burst-1", domain="affection")
         self.add_event("02", "burst-1", domain="affection")

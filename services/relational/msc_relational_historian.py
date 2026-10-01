@@ -56,6 +56,49 @@ MODE_BOUNDARY_ERROR = "MSC-RC-HISTORIAN-MODE-BOUNDARY-001"
 GROWTH_TRACKER_SOURCE_GUARD_SCHEMA = "MSC-HISTORIAN-GROWTH-TRACKER-SOURCE-GUARD-1.0"
 GROWTH_TRACKER_SOURCE_GUARD_ERROR = "MSC-RC-GROWTH-TRACKER-SOURCE-GUARD-001"
 GROWTH_TRACKER_SOURCE_INVENTORY_CUTOFF = "2026-09-30"
+HISTORICAL_RECONSTRUCTION_CURSOR_SCHEMA = "MSC-HISTORIAN-RECONSTRUCTION-CURSOR-1.0"
+HISTORICAL_RECONSTRUCTION_CURSOR_ERROR = "MSC-RC-HISTORIAN-RECONSTRUCTION-CURSOR-001"
+HISTORICAL_RECONSTRUCTION_CURSOR_SOURCE_CUTOFF = "2026-09-30"
+HISTORICAL_RECONSTRUCTION_CURSOR_SOURCES = [
+    {
+        "source_id": "historical-reconstruction-current-head-json",
+        "source_ref": "Historical Reconstruction Current Head.json",
+        "source_role": "pointer",
+        "source_state": "STALE_POINTER",
+        "precedence": 10,
+        "complete_through": "2025-10-18 EOD",
+        "visible_through": "2025-10-19 ~14:52",
+        "completeness": "PARTIAL",
+        "next_ingest": "2025-10-19 continuation",
+    },
+    {
+        "source_id": "historical-reconstruction-partial-oct20",
+        "source_ref": (
+            "Thor-Els Historical Reconstruction through "
+            "2025-10-20 PARTIAL.md"
+        ),
+        "source_role": "reconstruction",
+        "source_state": "SUPERSEDED_CURSOR",
+        "precedence": 20,
+        "complete_through": "2025-10-19 EOD",
+        "visible_through": "2025-10-20 ~17:02",
+        "completeness": "PARTIAL",
+        "next_ingest": "2025-10-20 continuation",
+    },
+    {
+        "source_id": "historical-reconstruction-current-oct20",
+        "source_ref": "Thor-Els Historical Reconstruction CURRENT.md",
+        "source_role": "reconstruction",
+        "source_state": "CURRENT_PRIMARY",
+        "precedence": 30,
+        "complete_through": (
+            "2025-10-20 EOD (supplied horizon ~19:05)"
+        ),
+        "visible_through": "2025-10-20 ~19:05",
+        "completeness": "COMPLETE_AT_SUPPLIED_SOURCE_HORIZON",
+        "next_ingest": "2025-10-21",
+    },
+]
 GROWTH_TRACKER_SOURCE_GAPS = {
     "2026-09-24": {
         "narrative_source_status": "ORIGINAL_MISSING",
@@ -610,6 +653,30 @@ class RelationalHistorian:
                 CREATE INDEX IF NOT EXISTS idx_rel_growth_tracker_source_guards
                     ON relational_growth_tracker_source_guards(
                         relation_id,local_date,through_sequence,created_at
+                    );
+
+
+                CREATE TABLE IF NOT EXISTS relational_historical_reconstruction_cursors (
+                    cursor_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    source_cutoff TEXT NOT NULL,
+                    complete_through TEXT NOT NULL,
+                    visible_through TEXT NOT NULL,
+                    completeness TEXT NOT NULL,
+                    next_ingest TEXT NOT NULL,
+                    controlling_source_id TEXT NOT NULL,
+                    source_candidates_json TEXT NOT NULL,
+                    stale_source_ids_json TEXT NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    cursor_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_historical_reconstruction_cursors
+                    ON relational_historical_reconstruction_cursors(
+                        relation_id,source_cutoff,created_at
                     );
                 """
             )
@@ -12116,6 +12183,495 @@ class RelationalHistorian:
                 "historical_lane_mutated": False,
                 "live_lane_mutated": False,
                 "counterpart_state_mutated": False,
+            },
+        }
+
+    @staticmethod
+    def _historical_reconstruction_cursor_item(
+        row: Any,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        item["source_candidates"] = _decode(
+            item.pop("source_candidates_json"),
+            [],
+        )
+        item["stale_source_ids"] = _decode(
+            item.pop("stale_source_ids_json"),
+            [],
+        )
+        item["metadata"] = _decode(
+            item.pop("metadata_json"),
+            {},
+        )
+        item["schema"] = (
+            HISTORICAL_RECONSTRUCTION_CURSOR_SCHEMA
+        )
+        item["owner"] = "Historian/ReconstructionCursor"
+        return item
+
+    @staticmethod
+    def _historical_reconstruction_source_candidates(
+    ) -> list[dict[str, Any]]:
+        return [
+            dict(item)
+            for item in HISTORICAL_RECONSTRUCTION_CURSOR_SOURCES
+        ]
+
+    @staticmethod
+    def _historical_reconstruction_controlling_source(
+        candidates: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        current = [
+            item
+            for item in candidates
+            if item.get("source_state") == "CURRENT_PRIMARY"
+        ]
+        if len(current) != 1:
+            raise RuntimeError(
+                HISTORICAL_RECONSTRUCTION_CURSOR_ERROR
+                + ": exactly one current primary reconstruction source is required"
+            )
+        return max(
+            current,
+            key=lambda item: int(item.get("precedence") or 0),
+        )
+
+    @staticmethod
+    def _historical_reconstruction_cursor_manifest_sha256(
+        *,
+        relation_id: str,
+        controlling_source: dict[str, Any],
+        source_candidates: list[dict[str, Any]],
+        stale_source_ids: list[str],
+    ) -> str:
+        payload = {
+            "relation_id": relation_id,
+            "source_cutoff":
+                HISTORICAL_RECONSTRUCTION_CURSOR_SOURCE_CUTOFF,
+            "controlling_source": controlling_source,
+            "source_candidates": source_candidates,
+            "stale_source_ids": stale_source_ids,
+        }
+        return hashlib.sha256(
+            _json(payload).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _historical_reconstruction_cursor_fingerprint(
+        *,
+        source_manifest_sha256: str,
+        status: str,
+        metadata: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "source_manifest_sha256":
+                        source_manifest_sha256,
+                    "status": status,
+                    "metadata": metadata,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    def _historical_reconstruction_cursor_projection(
+        self,
+        relation_id: str,
+    ) -> tuple[
+        dict[str, Any],
+        list[dict[str, Any]],
+        list[str],
+        str,
+        dict[str, Any],
+    ]:
+        self.store.get_relation(relation_id)
+        candidates = (
+            self._historical_reconstruction_source_candidates()
+        )
+        controlling = (
+            self._historical_reconstruction_controlling_source(
+                candidates
+            )
+        )
+        stale_source_ids = [
+            str(item["source_id"])
+            for item in candidates
+            if item["source_id"]
+            != controlling["source_id"]
+        ]
+        stale_pointer_present = any(
+            item.get("source_state") == "STALE_POINTER"
+            for item in candidates
+        )
+        superseded_cursor_present = any(
+            item.get("source_state") == "SUPERSEDED_CURSOR"
+            for item in candidates
+        )
+        status = (
+            "CURRENT_CURSOR_RESOLVED_WITH_STALE_SOURCE"
+            if stale_source_ids
+            else "CURRENT_CURSOR_RESOLVED"
+        )
+        metadata = {
+            "source_capability": "CAP-254",
+            "source_contract_class": "EXPLICIT",
+            "source_cluster":
+                "07_MASTER_TEXT_INGEST historical supplement",
+            "work_type": "STATE MODEL",
+            "owner": "Historian/ReconstructionCursor",
+            "source_cutoff":
+                HISTORICAL_RECONSTRUCTION_CURSOR_SOURCE_CUTOFF,
+            "stale_pointer_present":
+                stale_pointer_present,
+            "superseded_cursor_present":
+                superseded_cursor_present,
+            "current_primary_selected_explicitly": True,
+            "latest_visible_is_not_future_complete": True,
+            "complete_means_complete_at_supplied_source_horizon":
+                True,
+            "next_ingest_is_continuation_cursor": True,
+            "future_hard_anchor_is_not_reconstruction_completeness":
+                True,
+            "later_dates_implied_complete": False,
+            "offscreen_material_inferred": False,
+            "missing_material_synthesized": False,
+            "source_evidence_mutated": False,
+            "historical_lane_mutated": False,
+            "live_lane_mutated": False,
+            "counterpart_state_mutated": False,
+            "hidden_state_inferred": False,
+            "formal_selection_inferred": False,
+            "consent_inferred": False,
+        }
+        return (
+            controlling,
+            candidates,
+            stale_source_ids,
+            status,
+            metadata,
+        )
+
+    def resolve_historical_reconstruction_cursor(
+        self,
+        *,
+        relation_id: str,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = str(relation_id or "").strip()
+        if not relation_id:
+            raise ValueError(
+                HISTORICAL_RECONSTRUCTION_CURSOR_ERROR
+                + ": relation_id is required"
+            )
+        (
+            controlling,
+            candidates,
+            stale_source_ids,
+            status,
+            metadata,
+        ) = self._historical_reconstruction_cursor_projection(
+            relation_id
+        )
+        source_manifest_sha256 = (
+            self._historical_reconstruction_cursor_manifest_sha256(
+                relation_id=relation_id,
+                controlling_source=controlling,
+                source_candidates=candidates,
+                stale_source_ids=stale_source_ids,
+            )
+        )
+        cursor_fingerprint = (
+            self._historical_reconstruction_cursor_fingerprint(
+                source_manifest_sha256=
+                    source_manifest_sha256,
+                status=status,
+                metadata=metadata,
+            )
+        )
+
+        with self.store.connect() as c:
+            rows = c.execute(
+                """
+                SELECT *
+                FROM relational_historical_reconstruction_cursors
+                WHERE cursor_fingerprint=?
+                ORDER BY created_at ASC
+                """,
+                (cursor_fingerprint,),
+            ).fetchall()
+        for row in rows:
+            item = (
+                self._historical_reconstruction_cursor_item(
+                    row
+                )
+            )
+            verification = (
+                self.verify_historical_reconstruction_cursor(
+                    item["cursor_id"]
+                )
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    HISTORICAL_RECONSTRUCTION_CURSOR_ERROR
+                    + ": existing cursor readback verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        cursor_id = (
+            "rel-historical-cursor-" + uuid.uuid4().hex
+        )
+        with self.store.connect() as c:
+            c.execute(
+                """
+                INSERT INTO relational_historical_reconstruction_cursors(
+                    cursor_id,relation_id,source_cutoff,
+                    complete_through,visible_through,completeness,
+                    next_ingest,controlling_source_id,
+                    source_candidates_json,stale_source_ids_json,
+                    source_manifest_sha256,status,cursor_fingerprint,
+                    note,metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    cursor_id,
+                    relation_id,
+                    HISTORICAL_RECONSTRUCTION_CURSOR_SOURCE_CUTOFF,
+                    controlling["complete_through"],
+                    controlling["visible_through"],
+                    controlling["completeness"],
+                    controlling["next_ingest"],
+                    controlling["source_id"],
+                    _json(candidates),
+                    _json(stale_source_ids),
+                    source_manifest_sha256,
+                    status,
+                    cursor_fingerprint,
+                    str(note or "").strip()[:8000],
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "HISTORICAL_RECONSTRUCTION_CURSOR_RESOLVED",
+                "historian_reconstruction_cursor",
+                cursor_id,
+                actor=actor,
+                payload={
+                    "schema":
+                        HISTORICAL_RECONSTRUCTION_CURSOR_SCHEMA,
+                    "source_cutoff":
+                        HISTORICAL_RECONSTRUCTION_CURSOR_SOURCE_CUTOFF,
+                    "complete_through":
+                        controlling["complete_through"],
+                    "visible_through":
+                        controlling["visible_through"],
+                    "completeness":
+                        controlling["completeness"],
+                    "next_ingest":
+                        controlling["next_ingest"],
+                    "controlling_source_id":
+                        controlling["source_id"],
+                    "stale_source_ids":
+                        stale_source_ids,
+                    "later_dates_implied_complete":
+                        False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT *
+                FROM relational_historical_reconstruction_cursors
+                WHERE cursor_id=?
+                """,
+                (cursor_id,),
+            ).fetchone()
+
+        item = self._historical_reconstruction_cursor_item(
+            row
+        )
+        verification = (
+            self.verify_historical_reconstruction_cursor(
+                cursor_id
+            )
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                HISTORICAL_RECONSTRUCTION_CURSOR_ERROR
+                + ": cursor readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_historical_reconstruction_cursors(
+        self,
+        relation_id: str,
+        *,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        self.store.get_relation(relation_id)
+        with self.store.connect() as c:
+            rows = c.execute(
+                """
+                SELECT *
+                FROM relational_historical_reconstruction_cursors
+                WHERE relation_id=?
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                (
+                    str(relation_id).strip(),
+                    max(1, min(1000, int(limit))),
+                ),
+            ).fetchall()
+        return [
+            self._historical_reconstruction_cursor_item(
+                row
+            )
+            for row in rows
+        ]
+
+    def verify_historical_reconstruction_cursor(
+        self,
+        cursor_id: str,
+    ) -> dict[str, Any]:
+        cursor_id = str(cursor_id or "").strip()
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT *
+                FROM relational_historical_reconstruction_cursors
+                WHERE cursor_id=?
+                """,
+                (cursor_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema":
+                    HISTORICAL_RECONSTRUCTION_CURSOR_SCHEMA,
+                "errors": [
+                    "missing_historical_reconstruction_cursor"
+                ],
+            }
+
+        item = (
+            self._historical_reconstruction_cursor_item(
+                row
+            )
+        )
+        errors: list[str] = []
+        (
+            expected_controlling,
+            expected_candidates,
+            expected_stale_ids,
+            expected_status,
+            expected_metadata,
+        ) = self._historical_reconstruction_cursor_projection(
+            item["relation_id"]
+        )
+        expected_source_hash = (
+            self._historical_reconstruction_cursor_manifest_sha256(
+                relation_id=item["relation_id"],
+                controlling_source=expected_controlling,
+                source_candidates=expected_candidates,
+                stale_source_ids=expected_stale_ids,
+            )
+        )
+
+        expected_fields = {
+            "source_cutoff":
+                HISTORICAL_RECONSTRUCTION_CURSOR_SOURCE_CUTOFF,
+            "complete_through":
+                expected_controlling["complete_through"],
+            "visible_through":
+                expected_controlling["visible_through"],
+            "completeness":
+                expected_controlling["completeness"],
+            "next_ingest":
+                expected_controlling["next_ingest"],
+            "controlling_source_id":
+                expected_controlling["source_id"],
+            "status": expected_status,
+        }
+        for field, expected in expected_fields.items():
+            if item.get(field) != expected:
+                errors.append(
+                    "historical_reconstruction_cursor_"
+                    + field
+                    + "_mismatch"
+                )
+        if (
+            item["source_candidates"]
+            != expected_candidates
+        ):
+            errors.append(
+                "historical_reconstruction_source_candidates_mismatch"
+            )
+        if (
+            item["stale_source_ids"]
+            != expected_stale_ids
+        ):
+            errors.append(
+                "historical_reconstruction_stale_sources_mismatch"
+            )
+        if item["metadata"] != expected_metadata:
+            errors.append(
+                "historical_reconstruction_cursor_authority_mismatch"
+            )
+        if (
+            item["source_manifest_sha256"]
+            != expected_source_hash
+        ):
+            errors.append(
+                "historical_reconstruction_source_manifest_mismatch"
+            )
+
+        expected_fingerprint = (
+            self._historical_reconstruction_cursor_fingerprint(
+                source_manifest_sha256=
+                    expected_source_hash,
+                status=expected_status,
+                metadata=expected_metadata,
+            )
+        )
+        if (
+            item["cursor_fingerprint"]
+            != expected_fingerprint
+        ):
+            errors.append(
+                "historical_reconstruction_cursor_fingerprint_mismatch"
+            )
+
+        return {
+            "ok": not errors,
+            "schema":
+                HISTORICAL_RECONSTRUCTION_CURSOR_SCHEMA,
+            "owner": "Historian/ReconstructionCursor",
+            "cursor_id": cursor_id,
+            "relation_id": item["relation_id"],
+            "complete_through":
+                item["complete_through"],
+            "visible_through":
+                item["visible_through"],
+            "completeness":
+                item["completeness"],
+            "next_ingest":
+                item["next_ingest"],
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "later_dates_implied_complete": False,
+                "offscreen_material_inferred": False,
+                "missing_material_synthesized": False,
+                "source_evidence_mutated": False,
+                "historical_lane_mutated": False,
+                "live_lane_mutated": False,
             },
         }
 

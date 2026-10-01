@@ -3300,6 +3300,16 @@ class RelationalHistorian:
                 {
                     "action_id": str(row["action_id"]),
                     "event_id": str(row["event_id"]),
+                    "actor_person_id": (
+                        str(row["actor_person_id"])
+                        if row["actor_person_id"] is not None
+                        else None
+                    ),
+                    "target_person_id": (
+                        str(row["target_person_id"])
+                        if row["target_person_id"] is not None
+                        else None
+                    ),
                     "domain": str(row["domain"]),
                     "observed_or_received":
                         str(row["observed_or_received"]),
@@ -3436,13 +3446,35 @@ class RelationalHistorian:
             target = event.get("target_person_id")
             if actor and target:
                 direction = (
-                    "self"
+                    "self:" + str(actor)
                     if str(actor) == str(target)
-                    else "actor_to_target"
+                    else str(actor) + "->" + str(target)
                 )
-                features.add("direction:" + direction)
+                features.add(
+                    "event_direction:" + direction
+                )
 
         for action in manifest.get("actions") or []:
+            action_actor = action.get(
+                "actor_person_id"
+            )
+            action_target = action.get(
+                "target_person_id"
+            )
+            if action_actor and action_target:
+                action_direction = (
+                    "self:" + str(action_actor)
+                    if str(action_actor)
+                    == str(action_target)
+                    else str(action_actor)
+                    + "->"
+                    + str(action_target)
+                )
+                features.add(
+                    "action_direction:"
+                    + action_direction
+                )
+
             domain = str(
                 action.get("domain") or ""
             ).strip().lower()

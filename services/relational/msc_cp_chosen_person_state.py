@@ -449,7 +449,7 @@ class CPChosenPersonStateEngine:
             errors.append("snapshot_id_mismatch")
         if snapshot.get("relation_id") != item["relation_id"]:
             errors.append("snapshot_relation_mismatch")
-        if projection.get("semantic") != "chosen-person":
+        if projection.get("semantic") != "chosen-person/differentiation":
             errors.append("chosen_person_semantic_mismatch")
         if projection.get("node_key") != "CP":
             errors.append("node_key_mismatch")

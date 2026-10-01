@@ -5,7 +5,13 @@
   "source_package": {
     "filename": "LT_FORENSIC_SWEEP_03_COMPLETE.zip",
     "sha256": "4a5adf046aa55bdb9b600835022e49362ff14b0b490ffacb18c9498256e4b7a9",
-    "supplied_as_project_conversation_upload": true
+    "supplied_as_project_conversation_upload": true,
+    "byte_size": 182083,
+    "persistent_library_backup": {
+      "path": "/MSC/forensics/LT_FORENSIC_SWEEP_03_COMPLETE.zip",
+      "sha256": "4a5adf046aa55bdb9b600835022e49362ff14b0b490ffacb18c9498256e4b7a9",
+      "purpose": "durable byte-for-byte backup of the complete Sweep-03 package; not a runtime dependency"
+    }
   },
   "audit_horizon": {
     "pr": 33,
@@ -144,6 +150,18 @@
     "package_filename": "LT_FORENSIC_SWEEP_03_COMPLETE.zip",
     "full_package_retained_in_project_conversation": true,
     "exploded_duplicate_source_volumes_required_in_repo": false,
-    "reason": "The repo stores the integration receipt plus a directly readable 401-543 transaction register; the exact source ZIP remains hash-identified as the complete byte-for-byte package."
+    "reason": "GitHub stores the integration receipt, original Sweep-03 index/validation receipt, and directly readable 401-543 transaction register. The complete byte-for-byte ZIP is SHA-256 locked and preserved in the persistent Library; duplicating all source volumes or the opaque ZIP in Git is unnecessary.",
+    "full_package_persistent_library_backup": true,
+    "persistent_library_path": "/MSC/forensics/LT_FORENSIC_SWEEP_03_COMPLETE.zip"
+  },
+  "repo_preservation": {
+    "index_path": "docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_INDEX.md",
+    "validation_receipt_path": "docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_VALIDATION_RECEIPT.json",
+    "transaction_register_path": "docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRANSACTION_REGISTER.md",
+    "transaction_register_scope": "transactions 401-543 / CAP-341..CAP-483",
+    "build_ledger_path": "docs/migrations/PR33-LEARNING-THOR-BUILD-LEDGER.md",
+    "forensic_coverage_path": "docs/migrations/PR33-LEARNING-THOR-FORENSIC-COVERAGE.md",
+    "full_zip_duplicated_into_git": false,
+    "rationale": "Git stores the small authoritative index/validation receipt plus queryable transaction contracts; the complete exact ZIP is SHA-256 locked and backed up in the persistent Library to avoid duplicating opaque binary payload in the PR."
   }
 }

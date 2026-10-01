@@ -3653,7 +3653,7 @@ class RelationalHistorianTests(unittest.TestCase):
         )
         self.store.create_forecast(
             relation_id=self.relation_id,
-            evidence_cutoff="2026-09-15T17:00:00+00:00",
+            evidence_cutoff="2026-09-15T18:00:00+00:00",
             claims={"claim": "baseline-only"},
             falsification={"rule": "future observation"},
             basis_event_ids=[baseline["event_id"]],

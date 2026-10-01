@@ -2075,6 +2075,322 @@ class RelationalHistorianTests(unittest.TestCase):
                 candidate_key="candidate-tamper",
             )
 
+    def test_contradictory_example_search_surfaces_only_declared_contradictions(self):
+        roles = [
+            ("case-1", "case", "case-anchor"),
+            ("negative-1", "negative_control", "control-anchor"),
+            ("contradiction-1", "contradictory", "shared-contradiction"),
+            ("contradiction-2", "contradictory", "shared-contradiction"),
+            ("neutral-1", "neutral_control", "neutral-anchor"),
+        ]
+        for index, (episode, role, independence) in enumerate(
+            roles,
+            start=1,
+        ):
+            self.add_event(
+                f"0{index}",
+                episode,
+                domain="affection",
+            )
+            self.historian.annotate_episode(
+                relation_id=self.relation_id,
+                episode_id=episode,
+                context_regime="normal",
+                domains=["affection"],
+                control_role=role,
+                independence_key=independence,
+            )
+
+        result = self.historian.search_contradictory_examples(
+            relation_id=self.relation_id,
+            claim_key="strong-pattern-r3",
+        )
+        self.assertEqual(
+            result["status"],
+            "CONTRADICTORY_EXAMPLES_FOUND",
+        )
+        self.assertEqual(result["result_count"], 2)
+        self.assertEqual(
+            result["independent_contradiction_count"],
+            1,
+        )
+        self.assertEqual(
+            {
+                item["control_role"]
+                for item in result["results"]
+            },
+            {"contradictory"},
+        )
+        self.assertEqual(
+            set(result["result_episode_ids"]),
+            {"contradiction-1", "contradiction-2"},
+        )
+        self.assertFalse(
+            result["metadata"][
+                "correlated_episodes_multiply_contradiction_weight"
+            ]
+        )
+        self.assertFalse(
+            result["metadata"]["claim_validated"]
+        )
+        self.assertFalse(
+            result["metadata"]["claim_falsified"]
+        )
+        self.assertTrue(result["verification"]["ok"])
+
+        repeated = self.historian.search_contradictory_examples(
+            relation_id=self.relation_id,
+            claim_key="strong-pattern-r3",
+        )
+        self.assertEqual(
+            repeated["search_id"],
+            result["search_id"],
+        )
+        self.assertTrue(repeated["deduplicated"])
+
+    def test_contradictory_example_search_applies_only_explicit_filters(self):
+        fixtures = [
+            ("normal-aff", "normal", ["affection"]),
+            ("travel-aff", "travel", ["affection"]),
+            ("normal-romance", "normal", ["romance"]),
+        ]
+        for index, (episode, regime, domains) in enumerate(
+            fixtures,
+            start=1,
+        ):
+            self.add_event(f"0{index}", episode)
+            self.historian.annotate_episode(
+                relation_id=self.relation_id,
+                episode_id=episode,
+                context_regime=regime,
+                domains=domains,
+                control_role="contradictory",
+            )
+
+        result = self.historian.search_contradictory_examples(
+            relation_id=self.relation_id,
+            claim_key="strong-pattern-affection",
+            context_regime="normal",
+            domain="affection",
+        )
+        self.assertEqual(
+            result["result_episode_ids"],
+            ["normal-aff"],
+        )
+        self.assertEqual(result["context_regime"], "normal")
+        self.assertEqual(result["domain"], "affection")
+        self.assertTrue(
+            result["metadata"]["explicit_context_filter_only"]
+        )
+        self.assertTrue(
+            result["metadata"]["explicit_domain_filter_only"]
+        )
+        self.assertFalse(
+            result["verification"]["authority"][
+                "automatic_regime_match_performed"
+            ]
+        )
+
+    def test_contradictory_example_search_freezes_annotation_cutoff(self):
+        self.add_event("01", "versioned-contradiction")
+        self.historian.annotate_episode(
+            relation_id=self.relation_id,
+            episode_id="versioned-contradiction",
+            context_regime="normal",
+            control_role="contradictory",
+        )
+        first = self.historian.search_contradictory_examples(
+            relation_id=self.relation_id,
+            claim_key="strong-pattern-versioned",
+        )
+        self.assertEqual(first["result_count"], 1)
+
+        self.historian.annotate_episode(
+            relation_id=self.relation_id,
+            episode_id="versioned-contradiction",
+            context_regime="normal",
+            control_role="case",
+            note="later owner reclassification",
+        )
+        second = self.historian.search_contradictory_examples(
+            relation_id=self.relation_id,
+            claim_key="strong-pattern-versioned",
+        )
+        self.assertNotEqual(
+            second["search_id"],
+            first["search_id"],
+        )
+        self.assertEqual(
+            second["status"],
+            "NO_CONTRADICTORY_EXAMPLES_FOUND",
+        )
+        self.assertEqual(second["result_count"], 0)
+        self.assertTrue(
+            self.historian.verify_contradictory_example_search(
+                first["search_id"]
+            )["ok"]
+        )
+        self.assertTrue(second["verification"]["ok"])
+
+    def test_contradictory_example_search_excludes_future_available_history(self):
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T17:01:30+00:00",
+        ):
+            self.add_event(
+                "01",
+                "available-contradiction",
+                available_to_engine_at=(
+                    "2026-09-15T12:01:00-05:00"
+                ),
+            )
+        with patch(
+            "services.relational.msc_relational_historian.now",
+            return_value="2026-09-15T17:01:40+00:00",
+        ):
+            self.historian.annotate_episode(
+                relation_id=self.relation_id,
+                episode_id="available-contradiction",
+                context_regime="normal",
+                control_role="contradictory",
+            )
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T17:03:30+00:00",
+        ):
+            self.add_event(
+                "02",
+                "future-contradiction",
+                available_to_engine_at=(
+                    "2026-09-15T12:03:00-05:00"
+                ),
+            )
+        with patch(
+            "services.relational.msc_relational_historian.now",
+            return_value="2026-09-15T17:03:40+00:00",
+        ):
+            self.historian.annotate_episode(
+                relation_id=self.relation_id,
+                episode_id="future-contradiction",
+                context_regime="normal",
+                control_role="contradictory",
+            )
+
+        with patch(
+            "services.relational.msc_relational_historian.now",
+            return_value="2026-09-15T17:02:00+00:00",
+        ):
+            result = self.historian.search_contradictory_examples(
+                relation_id=self.relation_id,
+                claim_key="strong-pattern-cutoff",
+            )
+        self.assertEqual(
+            result["result_episode_ids"],
+            ["available-contradiction"],
+        )
+        self.assertTrue(
+            result["metadata"][
+                "available_to_engine_at_cutoff_enforced"
+            ]
+        )
+        self.assertTrue(
+            result["metadata"]["ingest_cutoff_enforced"]
+        )
+
+    def test_contradictory_example_search_includes_runtime_ineligible_history(self):
+        self.add_event(
+            "01",
+            "migrated-contradiction",
+            runtime_eligible=False,
+            event_origin="migrated_legacy_derivation",
+        )
+        self.historian.annotate_episode(
+            relation_id=self.relation_id,
+            episode_id="migrated-contradiction",
+            context_regime="historical",
+            control_role="contradictory",
+        )
+        result = self.historian.search_contradictory_examples(
+            relation_id=self.relation_id,
+            claim_key="strong-pattern-history",
+        )
+        self.assertEqual(
+            result["result_episode_ids"],
+            ["migrated-contradiction"],
+        )
+        self.assertEqual(result["result_count"], 1)
+        self.assertTrue(result["verification"]["ok"])
+
+    def test_contradictory_example_search_empty_result_is_explicit(self):
+        self.add_event("01", "ordinary-case")
+        self.historian.annotate_episode(
+            relation_id=self.relation_id,
+            episode_id="ordinary-case",
+            context_regime="normal",
+            control_role="case",
+        )
+        result = self.historian.search_contradictory_examples(
+            relation_id=self.relation_id,
+            claim_key="strong-pattern-no-contradictions",
+        )
+        self.assertEqual(
+            result["status"],
+            "NO_CONTRADICTORY_EXAMPLES_FOUND",
+        )
+        self.assertEqual(result["results"], [])
+        self.assertEqual(result["result_count"], 0)
+        self.assertEqual(
+            result["independent_contradiction_count"],
+            0,
+        )
+        self.assertFalse(
+            result["metadata"]["search_result_is_claim_approval"]
+        )
+        self.assertFalse(
+            result["metadata"]["search_result_is_claim_rejection"]
+        )
+
+    def test_contradictory_example_search_tamper_blocks_dedupe(self):
+        self.add_event("01", "tamper-contradiction")
+        self.historian.annotate_episode(
+            relation_id=self.relation_id,
+            episode_id="tamper-contradiction",
+            context_regime="normal",
+            control_role="contradictory",
+        )
+        result = self.historian.search_contradictory_examples(
+            relation_id=self.relation_id,
+            claim_key="strong-pattern-tamper",
+        )
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_contradictory_example_searches
+                SET search_fingerprint='tampered'
+                WHERE search_id=?
+                """,
+                (result["search_id"],),
+            )
+        verification = (
+            self.historian.verify_contradictory_example_search(
+                result["search_id"]
+            )
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "contradictory_example_fingerprint_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing contradictory-example search readback "
+            "verification failed",
+        ):
+            self.historian.search_contradictory_examples(
+                relation_id=self.relation_id,
+                claim_key="strong-pattern-tamper",
+            )
+
     def test_regime_analogue_retrieval_matches_relevant_regime_not_wording(self):
         fixtures = [
             (

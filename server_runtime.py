@@ -9949,6 +9949,30 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/gates/severe-intoxication-safety-evaluations":
+                item = RELATIONAL_STORE.evaluate_severe_intoxication_safety(
+                    relation_id=body.get("relation_id"),
+                    registry_id=body.get("registry_id"),
+                    gate_id=body.get("gate_id"),
+                    action_key=body.get("action_key"),
+                    action_ref=body.get("action_ref"),
+                    intoxication_evidence=body.get(
+                        "intoxication_evidence"
+                    ) or {},
+                    observational_context=body.get(
+                        "observational_context"
+                    ),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "severe_intoxication_safety_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/gates/status-distinction-evaluations":
                 item = RELATIONAL_STORE.evaluate_boundary_status_distinction(
                     relation_id=body.get("relation_id"),
@@ -13230,6 +13254,58 @@ class H(cognitive.H):
                         "ok": False,
                         "error":
                             "invalid_targeted_return_credit_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/gates/severe-intoxication-safety-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            gate_id = str(
+                (query.get("gate_id") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = (
+                    RELATIONAL_STORE
+                    .list_severe_intoxication_safety_evaluations(
+                        relation_id,
+                        gate_id=gate_id,
+                        limit=limit,
+                    )
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema":
+                            "MSC-SEVERE-INTOXICATION-SAFETY-1.0",
+                        "relation_id": relation_id,
+                        "severe_intoxication_safety_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error":
+                            "invalid_severe_intoxication_safety_query",
                         "detail": str(exc),
                     },
                 )

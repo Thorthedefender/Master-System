@@ -1,4 +1,4 @@
-name: PR33 Full Validation Through Transaction 81
+name: PR33 Transactions 00-81 Full Validation
 
 on:
   workflow_dispatch:
@@ -17,7 +17,8 @@ concurrency:
 
 env:
   PYTHON_VERSION: "3.12"
-  PR33_VALIDATED_THROUGH_TRANSACTION: "81"
+  PR33_VALIDATION_START_TRANSACTION: "00"
+  PR33_VALIDATION_END_TRANSACTION: "81"
 
 jobs:
   scope-and-static:
@@ -167,6 +168,40 @@ jobs:
             bash -n deploy/unraid/learning-thor-corpus-preflight.sh
             bash -n deploy/unraid/learning-thor-migration-source.sh
           } 2>&1 | tee runtime/pr33-validation/shell-syntax.log
+
+      - name: Prepare transactions 00-81 validation receipt
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          receipt = {
+              "schema": "MSC-PR33-VALIDATION-RECEIPT-1.0",
+              "scope": {
+                  "transactions": list(range(0, 82)),
+                  "start_transaction": 0,
+                  "end_transaction": 81,
+                  "meaning": (
+                      "A final workflow PASS is executable validation for every "
+                      "PR33 transaction from 00 through 81 inclusive."
+                  ),
+              },
+              "transaction_01_rule": (
+                  "Transaction 01 remains ledger-open before the run; a final PASS "
+                  "supplies its outstanding executable-validation evidence."
+              ),
+              "post_pass_required_ledger_action": (
+                  "Close transaction 01 and record one validation receipt declaring "
+                  "transactions 00-81 implemented and executable-validated."
+              ),
+              "workflow_mutates_ledger": False,
+          }
+          out = Path("runtime/pr33-validation/transactions-00-81-validation-receipt.json")
+          out.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+          print(out.read_text(encoding="utf-8"))
+          PY
 
       - name: Upload static validation logs
         if: always()
@@ -401,4 +436,5 @@ jobs:
             fi
           done
 
-          echo "PR33 validation through transaction 81: PASS"
+          echo "PR33 transactions 00-81 full executable validation: PASS"
+          echo "Post-PASS ledger action: close transaction 01 and stamp transactions 00-81 executable-validated."

@@ -1,0 +1,2288 @@
+# LT Forensic Sweep 03 — PR33 transaction register
+Source package: LT_FORENSIC_SWEEP_03_COMPLETE.zip; audit date 2026-10-01; package SHA-256 4a5adf046aa55bdb9b600835022e49362ff14b0b490ffacb18c9498256e4b7a9.
+## 401 — LT-FS03-CAP-341 — NoCalibratedMeasurement != NoTraffic
+- owner: Relationship State / Instrumentation
+- source: 2026-09-17 Architecture Refinement Addendum.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: A domain may carry traffic before a calibrated sensor exists; absence of calibrated measurement cannot be treated as absence of traffic.
+- output: NoCalibratedMeasurement != NoTraffic result/state
+- authority: Relationship State / Instrumentation only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Relationship State / Instrumentation within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: NoCalibratedMeasurement != NoTraffic; no fabricated historical numbers.
+- destination/work: MSC native owner for Relationship State / Instrumentation / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **NoCalibratedMeasurement != NoTraffic** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 402 — LT-FS03-CAP-342 — SensorDeploymentLag
+- owner: Relationship State / Instrumentation
+- source: 2026-09-17 Architecture Refinement Addendum.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Qualitative lag = ActualReachDepth - InstrumentedReachDepth. Later dense returns may reveal that prior observation depth lagged actual interaction reach; do not backfill invented measurements.
+- output: SensorDeploymentLag result/state
+- authority: Relationship State / Instrumentation only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Relationship State / Instrumentation within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Relationship State / Instrumentation / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **SensorDeploymentLag** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 403 — LT-FS03-CAP-343 — SensorWetting
+- owner: Relationship State / Instrumentation
+- source: 2026-09-17 Architecture Refinement Addendum.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Repeated packets materially traverse a previously vapor/trace-only domain often enough that the sensor is no longer merely detecting occasional trace signal.
+- output: SensorWetting result/state
+- authority: Relationship State / Instrumentation only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Relationship State / Instrumentation within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Relationship State / Instrumentation / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **SensorWetting** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 404 — LT-FS03-CAP-344 — SensorWetting progression state machine
+- owner: Relationship State / Instrumentation
+- source: 2026-09-17 Architecture Refinement Addendum.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: TRACE -> VAPOR_DENSE -> SENSOR_WETTED -> CALIBRATABLE -> SELECTED -> ENACTED; transitions are evidence-gated and nonautomatic.
+- output: SensorWetting progression state machine result/state
+- authority: Relationship State / Instrumentation only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Relationship State / Instrumentation within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Relationship State / Instrumentation / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **SensorWetting progression state machine** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 405 — LT-FS03-CAP-345 — SensorWetting != Occupancy
+- owner: Relationship State / Instrumentation
+- source: 2026-09-17 Architecture Refinement Addendum.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: A wetted sensor shows repeated traffic, not installed occupancy/selection/enactment.
+- output: SensorWetting != Occupancy result/state
+- authority: Relationship State / Instrumentation only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Relationship State / Instrumentation within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: SensorWetting != Occupancy; Calibratable != Selected; Selected != Enacted.
+- destination/work: MSC native owner for Relationship State / Instrumentation / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **SensorWetting != Occupancy** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 406 — LT-FS03-CAP-346 — HARD GATE cap type
+- owner: Boundary & Consent
+- source: 2026-09-17 Architecture Refinement Addendum.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Hard gate remains closed unless explicit conditions change; accumulated pressure cannot override it.
+- output: HARD GATE cap type result/state
+- authority: Boundary & Consent only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Boundary & Consent within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Boundary & Consent / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **HARD GATE cap type** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 407 — LT-FS03-CAP-347 — CONDITIONAL CAP type
+- owner: Boundary & Consent / Relationship
+- source: 2026-09-17 Architecture Refinement Addendum.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Conditional cap is closed under current conditions but permeability may change when explicit reliability/safety/geographic/temporal/context conditions change.
+- output: CONDITIONAL CAP type result/state
+- authority: Boundary & Consent / Relationship only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Boundary & Consent / Relationship within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Boundary & Consent / Relationship / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **CONDITIONAL CAP type** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 408 — LT-FS03-CAP-348 — FILTER / MEMBRANE cap type
+- owner: Relationship State / Boundary
+- source: 2026-09-17 Architecture Refinement Addendum.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Membrane may pass some traffic classes while blocking others; e.g. future discussion can pass while partner Selection remains blocked.
+- output: FILTER / MEMBRANE cap type result/state
+- authority: Relationship State / Boundary only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Relationship State / Boundary within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Relationship State / Boundary / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **FILTER / MEMBRANE cap type** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 409 — LT-FS03-CAP-349 — OBSERVATION CAP type
+- owner: Relationship State / Instrumentation
+- source: 2026-09-17 Architecture Refinement Addendum.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Route/traffic may exist while current sensor stack cannot resolve it; instrumentation limitation is not a relational gate.
+- output: OBSERVATION CAP type result/state
+- authority: Relationship State / Instrumentation only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Relationship State / Instrumentation within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Relationship State / Instrumentation / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **OBSERVATION CAP type** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 410 — LT-FS03-CAP-350 — CAP_TRANSITION / PERMEABILITY_BREAKTHROUGH
+- owner: Relationship State / Calibration
+- source: 2026-09-17 Architecture Refinement Addendum.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Soft/conditional permeability may rise when coherent underlying traffic rises, pace remains congruent, safety/reliability improves and resistance falls. It is not produced by interpersonal pressure.
+- output: CAP_TRANSITION / PERMEABILITY_BREAKTHROUGH result/state
+- authority: Relationship State / Calibration only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Relationship State / Calibration within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Relationship State / Calibration / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **CAP_TRANSITION / PERMEABILITY_BREAKTHROUGH** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 411 — LT-FS03-CAP-351 — Pressure never overrides a hard gate
+- owner: Boundary & Consent
+- source: 2026-09-17 Architecture Refinement Addendum.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: No amount of model pressure, traffic, probability, or coherent state overrides an explicit hard gate.
+- output: Pressure never overrides a hard gate result/state
+- authority: Boundary & Consent only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Boundary & Consent within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: pressure/state/probability != consent or gate reopening
+- destination/work: MSC native owner for Boundary & Consent / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Pressure never overrides a hard gate** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 412 — LT-FS03-CAP-352 — External Pressure Load (PL_external)
+- owner: Risk Controller
+- source: 2026-09-17 Architecture Refinement Addendum.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Track chasing, forcing certainty, probing a frontier, repeated demands, or trying to push through a boundary as external pressure load that tends to raise RC cost/risk.
+- output: External Pressure Load (PL_external) result/state
+- authority: Risk Controller only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Risk Controller within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Risk Controller / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **External Pressure Load (PL_external)** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 413 — LT-FS03-CAP-353 — Internal Coherent System Pressure (P_internal)
+- owner: Relationship State / Risk Controller
+- source: 2026-09-17 Architecture Refinement Addendum.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Track naturally accumulated coherent state/traffic inside existing architecture; with lower resistance it may produce deeper diagnostic propagation.
+- output: Internal Coherent System Pressure (P_internal) result/state
+- authority: Relationship State / Risk Controller only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Relationship State / Risk Controller within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Relationship State / Risk Controller / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Internal Coherent System Pressure (P_internal)** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 414 — LT-FS03-CAP-354 — External-vs-internal pressure split
+- owner: Risk Controller / Relationship State
+- source: 2026-09-17 Architecture Refinement Addendum.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: More downstream coherent system pressure may coexist with less interpersonal/external pressure; the variables must not be collapsed.
+- output: External-vs-internal pressure split result/state
+- authority: Risk Controller / Relationship State only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Risk Controller / Relationship State within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Risk Controller / Relationship State / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **External-vs-internal pressure split** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 415 — LT-FS03-CAP-355 — Fuel-flow decomposition
+- owner: Decision Engine / Relationship State
+- source: 2026-09-17 Architecture Refinement Addendum.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: One high-density packet may simultaneously produce FreshFuelInput, LiveFlow, LowerLayerDeposition, VaporGeneration, ConstraintTelemetry and SensorWetting.
+- output: Fuel-flow decomposition result/state
+- authority: Decision Engine / Relationship State only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Decision Engine / Relationship State within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Decision Engine / Relationship State / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Fuel-flow decomposition** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 416 — LT-FS03-CAP-356 — Structural Inspection class
+- owner: Decision Engine / Relationship State
+- source: 2026-09-17 Architecture Refinement Addendum.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: House-model inspection of system/foundation/wiring/routing/gates/safety conditions remains distinct from judging operator readiness.
+- output: Structural Inspection class result/state
+- authority: Decision Engine / Relationship State only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Decision Engine / Relationship State within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Decision Engine / Relationship State / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Structural Inspection class** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 417 — LT-FS03-CAP-357 — Occupant / Operator Readiness Inspection class
+- owner: Thor Engine / Relationship Context
+- source: 2026-09-17 Architecture Refinement Addendum.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Classify feedback about follow-through, realism, independence, reliability, self-regulation, maintenance and functioning under load without asserting the counterpart consciously adopted an inspector role.
+- output: Occupant / Operator Readiness Inspection class result/state
+- authority: Thor Engine / Relationship Context only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Thor Engine / Relationship Context within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Thor Engine / Relationship Context / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Occupant / Operator Readiness Inspection class** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 418 — LT-FS03-CAP-358 — ImplementationReliability promoted modifier
+- owner: Relationship State / Thor Engine
+- source: 2026-09-17 Architecture Refinement Addendum.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: ImplementationReliability is an active deeper-integration modifier measuring the gap between expressed intent and demonstrated execution.
+- output: ImplementationReliability promoted modifier result/state
+- authority: Relationship State / Thor Engine only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Relationship State / Thor Engine within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Relationship State / Thor Engine / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **ImplementationReliability promoted modifier** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 419 — LT-FS03-CAP-359 — Data-Center Model network-concept separation
+- owner: Decision Engine / Metaphor Adapter
+- source: 2026-09-17 Architecture Refinement Addendum.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: DCM keeps BackboneHealth, ServiceAvailability, ServiceTraffic, Authorization/Selection, Deployment/Enactment, Telemetry, FaultAlarms, OperatorReliability and Load/Capacity separate.
+- output: Data-Center Model network-concept separation result/state
+- authority: Decision Engine / Metaphor Adapter only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Decision Engine / Metaphor Adapter within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Decision Engine / Metaphor Adapter / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Data-Center Model network-concept separation** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 420 — LT-FS03-CAP-360 — SuccessfulPacketDelivery != Authorization
+- owner: Decision Engine / Relationship State
+- source: 2026-09-17 Architecture Refinement Addendum.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Successful communication under load informs system health but does not itself establish authorization/selection.
+- output: SuccessfulPacketDelivery != Authorization result/state
+- authority: Decision Engine / Relationship State only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Decision Engine / Relationship State within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: SuccessfulPacketDelivery != Authorization; Authorization != Enactment.
+- destination/work: MSC native owner for Decision Engine / Relationship State / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **SuccessfulPacketDelivery != Authorization** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 421 — LT-FS03-CAP-361 — TemporalFeasibility modifier
+- owner: Relationship State / Context
+- source: 2026-09-17 Architecture Refinement Addendum.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Represent timing/temporal feasibility as a modifier distinct from desire/state/selection.
+- output: TemporalFeasibility modifier result/state
+- authority: Relationship State / Context only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Relationship State / Context within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Relationship State / Context / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **TemporalFeasibility modifier** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 422 — LT-FS03-CAP-362 — Cross-model equivalence mapping
+- owner: Decision Engine / Metaphor Adapter
+- source: 2026-09-17 Architecture Refinement Addendum.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Maintain explicit equivalence mappings among floor/tank/house/data-center concepts without letting metaphors become new evidence.
+- output: Cross-model equivalence mapping result/state
+- authority: Decision Engine / Metaphor Adapter only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Decision Engine / Metaphor Adapter within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Decision Engine / Metaphor Adapter / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Cross-model equivalence mapping** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 423 — LT-FS03-CAP-363 — AggregateCoherenceCheck
+- owner: Relationship State / Epistemic Overlay
+- source: 2026-09-18 Known-Observed-Shadow State Addendum.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: After packet routing, wall update and settlement/floor calculation, review cross-packet aggregate coherence before Known/Observed/Shadow promotion.
+- output: AggregateCoherenceCheck result/state
+- authority: Relationship State / Epistemic Overlay only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Relationship State / Epistemic Overlay within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Relationship State / Epistemic Overlay / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **AggregateCoherenceCheck** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 424 — LT-FS03-CAP-364 — NoSinglePacketEqualsLove
+- owner: Relationship State / Epistemic Overlay
+- source: 2026-09-18 Known-Observed-Shadow State Addendum.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: No single packet establishes love; any promotion requires persistent coherent care/attachment/investment/re-entry/differentiated salience across evidence.
+- output: NoSinglePacketEqualsLove result/state
+- authority: Relationship State / Epistemic Overlay only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Relationship State / Epistemic Overlay within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Relationship State / Epistemic Overlay / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **NoSinglePacketEqualsLove** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 425 — LT-FS03-CAP-365 — Aggregate promotion evidence criteria
+- owner: Relationship State / Epistemic Overlay
+- source: 2026-09-18 Known-Observed-Shadow State Addendum.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Promotion candidate requires repeated, cross-day, cross-context, partly counterpart-generated, sensor-coherent, load-robust evidence not better explained by one local event.
+- output: Aggregate promotion evidence criteria result/state
+- authority: Relationship State / Epistemic Overlay only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Relationship State / Epistemic Overlay within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Relationship State / Epistemic Overlay / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Aggregate promotion evidence criteria** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 426 — LT-FS03-CAP-366 — Packet-to-aggregate promotion pipeline
+- owner: Relationship State / Epistemic Overlay
+- source: 2026-09-18 Known-Observed-Shadow State Addendum.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: PacketDecode -> DomainRouting -> LiveWallUpdate -> Settlement/Floor -> AggregateCoherenceCheck -> Known/Observed/Shadow state review.
+- output: Packet-to-aggregate promotion pipeline result/state
+- authority: Relationship State / Epistemic Overlay only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Relationship State / Epistemic Overlay within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Relationship State / Epistemic Overlay / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Packet-to-aggregate promotion pipeline** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 427 — LT-FS03-CAP-367 — Pre-action state anti-circularity
+- owner: Calibration
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Calibrate action thresholds from causal pre-action state; do not use post-action state as an occurrence-threshold anchor.
+- output: Pre-action state anti-circularity result/state
+- authority: Calibration only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Calibration within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Calibration / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Pre-action state anti-circularity** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 428 — LT-FS03-CAP-368 — Occurrence-anchor calibration
+- owner: Calibration
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Observed valid actions can serve as lower-bound occurrence anchors when provenance, gate state and pre-action context are valid.
+- output: Occurrence-anchor calibration result/state
+- authority: Calibration only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Calibration within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Calibration / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Occurrence-anchor calibration** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 429 — LT-FS03-CAP-369 — Strict clean-opportunity non-occurrence anchor
+- owner: Calibration
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Absence of a stronger action is an upper-bound/non-occurrence anchor only when there was a clean opportunity plus observation, safety, relevance and availability.
+- output: Strict clean-opportunity non-occurrence anchor result/state
+- authority: Calibration only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Calibration within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Calibration / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Strict clean-opportunity non-occurrence anchor** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 430 — LT-FS03-CAP-370 — Gate-censored calibration event
+- owner: Calibration / Boundary
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: When an explicit gate prevents the action opportunity, censor the event rather than treating non-occurrence as evidence against capacity.
+- output: Gate-censored calibration event result/state
+- authority: Calibration / Boundary only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Calibration / Boundary within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Calibration / Boundary / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Gate-censored calibration event** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 431 — LT-FS03-CAP-371 — Invalid positive-anchor exclusion
+- owner: Calibration
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Exclude invalid positive anchors, including events whose consent/gate/provenance conditions make them unusable.
+- output: Invalid positive-anchor exclusion result/state
+- authority: Calibration only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Calibration within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Calibration / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Invalid positive-anchor exclusion** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 432 — LT-FS03-CAP-372 — Context-stratified threshold calibration
+- owner: Calibration
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Calibrate thresholds by context/mode rather than pooling incompatible contexts into one threshold.
+- output: Context-stratified threshold calibration result/state
+- authority: Calibration only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Calibration within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Calibration / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Context-stratified threshold calibration** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 433 — LT-FS03-CAP-373 — Historical threshold configuration at event time
+- owner: Calibration / Historian
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Resolve the threshold/schema configuration that existed at the event time rather than evaluating historical action through a later configuration without versioning.
+- output: Historical threshold configuration at event time result/state
+- authority: Calibration / Historian only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Calibration / Historian within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Calibration / Historian / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Historical threshold configuration at event time** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 434 — LT-FS03-CAP-374 — Current-run re-binning calibration
+- owner: Calibration
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Re-bin historical/current examples into the current run's semantic/action schema without rewriting the source event.
+- output: Current-run re-binning calibration result/state
+- authority: Calibration only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Calibration within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Calibration / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Current-run re-binning calibration** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 435 — LT-FS03-CAP-375 — Action-ladder monotonicity
+- owner: Calibration
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Calibrated rung ordering must remain semantically monotonic unless explicit semantic-version review changes the ladder.
+- output: Action-ladder monotonicity result/state
+- authority: Calibration only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Calibration within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Calibration / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Action-ladder monotonicity** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 436 — LT-FS03-CAP-376 — Threshold hysteresis / ratchet behavior
+- owner: Calibration
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Threshold/frontier promotion and later regression use explicit hysteresis/ratchet behavior rather than oscillating on single packets.
+- output: Threshold hysteresis / ratchet behavior result/state
+- authority: Calibration only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Calibration within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Calibration / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Threshold hysteresis / ratchet behavior** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 437 — LT-FS03-CAP-377 — First-occurrence / requalification anchors
+- owner: Calibration / Historian
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Distinguish first historical occurrence from current requalification when establishing achieved and requalified frontiers.
+- output: First-occurrence / requalification anchors result/state
+- authority: Calibration / Historian only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Calibration / Historian within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Calibration / Historian / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **First-occurrence / requalification anchors** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 438 — LT-FS03-CAP-378 — Current-day action reclassification pass
+- owner: Calibration / Action Sensor
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: After calibration, reclassify current-day action observations under the resolved action bins without fabricating unresolved bins.
+- output: Current-day action reclassification pass result/state
+- authority: Calibration / Action Sensor only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Calibration / Action Sensor within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Calibration / Action Sensor / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Current-day action reclassification pass** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 439 — LT-FS03-CAP-379 — Action-threshold calibration confidence
+- owner: Calibration
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Persist calibration confidence/provenance separately from the threshold estimate.
+- output: Action-threshold calibration confidence result/state
+- authority: Calibration only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Calibration within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Calibration / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Action-threshold calibration confidence** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 440 — LT-FS03-CAP-380 — Run-local calibration output default
+- owner: Calibration / Simulator
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Current-run calibration is run-local by default unless independently promoted/persisted through the calibration-history process.
+- output: Run-local calibration output default result/state
+- authority: Calibration / Simulator only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Calibration / Simulator within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Calibration / Simulator / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Run-local calibration output default** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 441 — LT-FS03-CAP-381 — Historical achieved-frontier recovery
+- owner: Calibration / Historian
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Recover demonstrated historical action frontiers separately from current requalified frontiers.
+- output: Historical achieved-frontier recovery result/state
+- authority: Calibration / Historian only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Calibration / Historian within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Calibration / Historian / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Historical achieved-frontier recovery** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 442 — LT-FS03-CAP-382 — Historical-anchor provenance classes
+- owner: Calibration / Evidence
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Historical anchors retain provenance classes so reconstructed/derived/current direct anchors are not treated as equal.
+- output: Historical-anchor provenance classes result/state
+- authority: Calibration / Evidence only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Calibration / Evidence within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Calibration / Evidence / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Historical-anchor provenance classes** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 443 — LT-FS03-CAP-383 — Consent-validity separation for historical anchors
+- owner: Calibration / Boundary
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: A historically observed action and its action rung are separated from whether a corresponding act is currently consent-valid.
+- output: Consent-validity separation for historical anchors result/state
+- authority: Calibration / Boundary only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Calibration / Boundary within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Calibration / Boundary / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Consent-validity separation for historical anchors** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 444 — LT-FS03-CAP-384 — Unknown-threshold prior estimator
+- owner: Calibration
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: When a threshold is unknown, estimate a bounded prior from adjacent rungs/source evidence while preserving unresolved status.
+- output: Unknown-threshold prior estimator result/state
+- authority: Calibration only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Calibration within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Calibration / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Unknown-threshold prior estimator** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 445 — LT-FS03-CAP-385 — No-false-precision threshold prior
+- owner: Calibration
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Unknown-threshold priors must expose uncertainty and cannot manufacture exact precision unsupported by anchors.
+- output: No-false-precision threshold prior result/state
+- authority: Calibration only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Calibration within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Calibration / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **No-false-precision threshold prior** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 446 — LT-FS03-CAP-386 — Adjacent-rung prior rule
+- owner: Calibration
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Unknown-rung priors may borrow constrained information from adjacent semantic rungs without collapsing rung meanings.
+- output: Adjacent-rung prior rule result/state
+- authority: Calibration only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Calibration within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Calibration / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Adjacent-rung prior rule** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 447 — LT-FS03-CAP-387 — Calibration learning loop
+- owner: Calibration
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: New valid evidence informs later calibration runs through versioned history/back-check rather than silent mutation of earlier run outputs.
+- output: Calibration learning loop result/state
+- authority: Calibration only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Calibration within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Calibration / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Calibration learning loop** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 448 — LT-FS03-CAP-388 — Independent calibration back-check
+- owner: Calibration / Historian
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Promoted threshold configurations require historical back-check/validation independent of the current output packet.
+- output: Independent calibration back-check result/state
+- authority: Calibration / Historian only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Calibration / Historian within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Calibration / Historian / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Independent calibration back-check** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 449 — LT-FS03-CAP-389 — Semantic drift invariant
+- owner: Calibration
+- source: Protocols/Learning_Thor_RS_Action_Threshold_Calibration_v0.1.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Threshold values may change automatically; semantic meanings may not. Repeated conflict with the semantic table triggers review instead of silent rebucketing.
+- output: Semantic drift invariant result/state
+- authority: Calibration only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Calibration within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Calibration / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Semantic drift invariant** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 450 — LT-FS03-CAP-390 — SEMANTIC_REBUCKET_REVIEW_CANDIDATE
+- owner: Calibration / Schema Governance
+- source: Protocols/Learning_Thor_RS_Action_Threshold_Calibration_v0.1.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: If evidence repeatedly conflicts with semantic table meanings, record SEMANTIC_REBUCKET_REVIEW_CANDIDATE and preserve the current semantic version until explicit review creates a new one.
+- output: SEMANTIC_REBUCKET_REVIEW_CANDIDATE result/state
+- authority: Calibration / Schema Governance only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Calibration / Schema Governance within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Calibration / Schema Governance / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **SEMANTIC_REBUCKET_REVIEW_CANDIDATE** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 451 — LT-FS03-CAP-391 — ActionThreshold != ConsentThreshold
+- owner: Calibration / Boundary
+- source: Protocols/Learning_Thor_RS_Action_Threshold_Calibration_v0.1.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: No calibrated threshold or action rung establishes consent; physical/sexual consent remains action-specific and context-specific.
+- output: ActionThreshold != ConsentThreshold result/state
+- authority: Calibration / Boundary only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Calibration / Boundary within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: ActionThreshold != ConsentThreshold; action rung != permission.
+- destination/work: MSC native owner for Calibration / Boundary / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **ActionThreshold != ConsentThreshold** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 452 — LT-FS03-CAP-392 — Calibration promotion status vocabulary
+- owner: Calibration
+- source: Protocols/Learning_Thor_RS_Action_Threshold_Calibration_v0.1.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Use explicit promotion outcomes: VALIDATED_AND_PROMOTED, NOT_PROMOTED, FAILED_VALIDATION, REVIEW_REQUIRED.
+- output: Calibration promotion status vocabulary result/state
+- authority: Calibration only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Calibration within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Calibration / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Calibration promotion status vocabulary** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 453 — LT-FS03-CAP-393 — Full-run calibration minimum-confidence/provenance gate
+- owner: Simulator / Calibration
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: A full run is invalid if empirical action-threshold calibration cannot reach the minimum required confidence/provenance standard.
+- output: Full-run calibration minimum-confidence/provenance gate result/state
+- authority: Simulator / Calibration only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator / Calibration within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / Calibration / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Full-run calibration minimum-confidence/provenance gate** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 454 — LT-FS03-CAP-394 — Deferred calibration cannot be treated active
+- owner: Simulator / Calibration
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: A deferred calibration item remains deferred and cannot silently become an active control input.
+- output: Deferred calibration cannot be treated active result/state
+- authority: Simulator / Calibration only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator / Calibration within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / Calibration / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Deferred calibration cannot be treated active** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 455 — LT-FS03-CAP-395 — Later formal wall outranks provisional wall for full run
+- owner: Simulator / Runtime
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: A provisional wall cannot silently substitute for a later formal close when the formal close is available.
+- output: Later formal wall outranks provisional wall for full run result/state
+- authority: Simulator / Runtime only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator / Runtime within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / Runtime / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Later formal wall outranks provisional wall for full run** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 456 — LT-FS03-CAP-396 — CurrentDayActionRegister schema
+- owner: Action Sensor / Simulator
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Build a source-grounded current-day action register with timestamp, channel, speaker/target, seen/reply, loads, directionality, initiator/driver, reciprocity/sustain/reinitiation/escalation, context, bins, source tier, confidence and status fields.
+- output: CurrentDayActionRegister schema result/state
+- authority: Action Sensor / Simulator only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Action Sensor / Simulator within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Action Sensor / Simulator / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **CurrentDayActionRegister schema** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 457 — LT-FS03-CAP-397 — Current-day actor action maxima
+- owner: Action Sensor / Simulator
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Compute Thor/Ellie/shared maximum observed R/S action classes today separately from formal wall magnitude.
+- output: Current-day actor action maxima result/state
+- authority: Action Sensor / Simulator only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Action Sensor / Simulator within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Action Sensor / Simulator / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Current-day actor action maxima** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 458 — LT-FS03-CAP-398 — Current-day active-lane/context-fed/self-sustaining summary
+- owner: Action Sensor / Simulator
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Summarize active lane, context-fed versus self-sustaining behavior, first unsupported action, initiation/driver/reinitiation/escalation/sustain state.
+- output: Current-day active-lane/context-fed/self-sustaining summary result/state
+- authority: Action Sensor / Simulator only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Action Sensor / Simulator within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Action Sensor / Simulator / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Current-day active-lane/context-fed/self-sustaining summary** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 459 — LT-FS03-CAP-399 — Unresolved canonical action bin preservation
+- owner: Action Sensor / Calibration
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: When R1–R10/S1–S10 rebucketing is unresolved, preserve descriptive class/NT comparable class and CanonicalActionBin=UNRESOLVED/PENDING CALIBRATION.
+- output: Unresolved canonical action bin preservation result/state
+- authority: Action Sensor / Calibration only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Action Sensor / Calibration within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Action Sensor / Calibration / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Unresolved canonical action bin preservation** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 460 — LT-FS03-CAP-400 — State Table vs Today Action Table vs Action-to-State Context
+- owner: Simulator / Reporter
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Display formal installed R/S/RC state separately from today's observed actions and the derived relation of those actions to the operating envelope.
+- output: State Table vs Today Action Table vs Action-to-State Context result/state
+- authority: Simulator / Reporter only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator / Reporter within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / Reporter / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **State Table vs Today Action Table vs Action-to-State Context** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 461 — LT-FS03-CAP-401 — Same-day chronology is causal input
+- owner: Temporal Engine / Simulator
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Preserve same-day action order; do not reduce intraday sequences to an unordered bag when directionality/escalation depends on chronology.
+- output: Same-day chronology is causal input result/state
+- authority: Temporal Engine / Simulator only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Temporal Engine / Simulator within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Temporal Engine / Simulator / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Same-day chronology is causal input** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 462 — LT-FS03-CAP-402 — Intraday action dynamics
+- owner: Temporal Engine / Action Sensor
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Track intraday changes in initiation, driver, reinitiation, escalation and sustain separately from daily formal state.
+- output: Intraday action dynamics result/state
+- authority: Temporal Engine / Action Sensor only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Temporal Engine / Action Sensor within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Temporal Engine / Action Sensor / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Intraday action dynamics** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 463 — LT-FS03-CAP-403 — Historical action context overlay
+- owner: Historian / Simulator
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract- rule: Use historical actions as contextual calibration/replay evidence while keeping them distinct from current-day observations.
+- output: Historical action context overlay result/state
+- authority: Historian / Simulator only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Historian / Simulator within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Historian / Simulator / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Historical action context overlay** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 464 — LT-FS03-CAP-404 — Current-day action source-horizon lock
+- owner: Evidence / Simulator
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Freeze the current-day action register to an explicit source horizon for the run.
+- output: Current-day action source-horizon lock result/state
+- authority: Evidence / Simulator only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Evidence / Simulator within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Evidence / Simulator / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Current-day action source-horizon lock** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 465 — LT-FS03-CAP-405 — Pending/unseen event stays pending
+- owner: Evidence / Action Sensor
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Pending/unseen events remain pending and do not become counterpart-side action evidence.
+- output: Pending/unseen event stays pending result/state
+- authority: Evidence / Action Sensor only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Evidence / Action Sensor within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: unseen/pending != receive, reply, action or nonresponse intent
+- destination/work: MSC native owner for Evidence / Action Sensor / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Pending/unseen event stays pending** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 466 — LT-FS03-CAP-406 — Action-to-state envelope classification
+- owner: Action Sensor / Simulator
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Classify current-day actions as below envelope, maintaining band, newly demonstrating output, testing edge, outside evidence, or gate-limited without changing the formal wall automatically.
+- output: Action-to-state envelope classification result/state
+- authority: Action Sensor / Simulator only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Action Sensor / Simulator within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Action Sensor / Simulator / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Action-to-state envelope classification** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 467 — LT-FS03-CAP-407 — S_content != S_dyadic
+- owner: Action Sensor / Simulator
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Separate sexual-content explicitness from dyadic sexual/physical directedness; third-party/hypothetical/joke content may be high content but low dyadic load.
+- output: S_content != S_dyadic result/state
+- authority: Action Sensor / Simulator only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Action Sensor / Simulator within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Action Sensor / Simulator / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **S_content != S_dyadic** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 468 — LT-FS03-CAP-408 — Context-fed spike-train classifier
+- owner: Action Sensor / Temporal
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Track baseline -> spike -> fresh trigger -> spike/sustain -> decay and distinguish context-fed sustain from self-sustaining relational elevation.
+- output: Context-fed spike-train classifier result/state
+- authority: Action Sensor / Temporal only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Action Sensor / Temporal within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Action Sensor / Temporal / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Context-fed spike-train classifier** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 469 — LT-FS03-CAP-409 — EffectiveSustain trigger adjustment
+- owner: Action Sensor / Temporal
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: EffectiveSustain = RawDuration adjusted for trigger dependence; long duration with constant fresh triggers is not equal to voluntary low-trigger persistence.
+- output: EffectiveSustain trigger adjustment result/state
+- authority: Action Sensor / Temporal only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Action Sensor / Temporal within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Action Sensor / Temporal / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **EffectiveSustain trigger adjustment** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 470 — LT-FS03-CAP-410 — Target-attribution classes
+- owner: Action Sensor
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Keep Thor↔Ellie, Ellie↔third party, Thor↔third party, hypothetical/general, and ambiguous/unknown target classes distinct.
+- output: Target-attribution classes result/state
+- authority: Action Sensor only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Action Sensor within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Action Sensor / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Target-attribution classes** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 471 — LT-FS03-CAP-411 — Explicitness weighting rule
+- owner: Action Sensor / Calibration
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Explicitness alone is low-to-moderate-cost; directedness, same-code reciprocity, independent initiation/escalation, reinitiation, persistence, selection-like behavior and changed set point cost more.
+- output: Explicitness weighting rule result/state
+- authority: Action Sensor / Calibration only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Action Sensor / Calibration within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Action Sensor / Calibration / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Explicitness weighting rule** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 472 — LT-FS03-CAP-412 — Spike / set-point divergence
+- owner: Relationship State / Action Sensor
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Allow high transient action level with lower underlying wall state without treating the combination as contradictory.
+- output: Spike / set-point divergence result/state
+- authority: Relationship State / Action Sensor only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Relationship State / Action Sensor within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Relationship State / Action Sensor / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Spike / set-point divergence** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 473 — LT-FS03-CAP-413 — Willingness vs domain Selection semantics
+- owner: Relationship State
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Willingness is willingness to participate at measured domain/modality/load; Selection is voluntary choice to engage/continue/reopen/sustain that domain.
+- output: Willingness vs domain Selection semantics result/state
+- authority: Relationship State only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Relationship State within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Relationship State / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Willingness vs domain Selection semantics** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 474 — LT-FS03-CAP-414 — Domain Selection != partner selection
+- owner: Relationship State
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Domain-level Selection does not establish durable partner/formal relationship selection.
+- output: Domain Selection != partner selection result/state
+- authority: Relationship State only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Relationship State within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Relationship State / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Domain Selection != partner selection** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 475 — LT-FS03-CAP-415 — Domain Selection != consent
+- owner: Relationship State / Boundary
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Selection to engage/continue a domain is not consent to a physical/sexual act.
+- output: Domain Selection != consent result/state
+- authority: Relationship State / Boundary only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Relationship State / Boundary within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Relationship State / Boundary / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Domain Selection != consent** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 476 — LT-FS03-CAP-416 — Domain Selection != enactment
+- owner: Relationship State
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Selection and enactment remain orthogonal.
+- output: Domain Selection != enactment result/state
+- authority: Relationship State only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Relationship State within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Relationship State / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Domain Selection != enactment** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 477 — LT-FS03-CAP-417 — Scenario classification vocabulary
+- owner: Simulator
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Use DEMONSTRATED, SUPPORTED-BAND, PLAUSIBLE-UNCONFIRMED, OUTSIDE-CURRENT-EVIDENCE, GATE-BLOCKED, CONSENT-UNRESOLVED, ARCHITECTURE-UNRESOLVED.
+- output: Scenario classification vocabulary result/state
+- authority: Simulator only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Scenario classification vocabulary** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 478 — LT-FS03-CAP-418 — Branch outcome vocabulary
+- owner: Simulator
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Use bounded observable output branches from unresolved/reject through continue/reciprocate/sustain/reinitiate/escalate/enact; ENACT only in hypothetical consent-resolved physical branches.
+- output: Branch outcome vocabulary result/state
+- authority: Simulator only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Branch outcome vocabulary** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 479 — LT-FS03-CAP-419 — UpperEvidenceBound != hidden desire
+- owner: Simulator / Evidence
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: UpperEvidenceBound is the highest behavior class supportable from evidence, not what the counterpart secretly wants.
+- output: UpperEvidenceBound != hidden desire result/state
+- authority: Simulator / Evidence only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator / Evidence within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / Evidence / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **UpperEvidenceBound != hidden desire** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 480 — LT-FS03-CAP-420 — NT_Level non-equivalence bundle
+- owner: Simulator
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: NT level is not wall magnitude, R/S action rung, consent frontier, or predicted willingness; higher NT level does not imply sequential progression.
+- output: NT_Level non-equivalence bundle result/state
+- authority: Simulator only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **NT_Level non-equivalence bundle** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 481 — LT-FS03-CAP-421 — Independent-counterfactual baseline rule
+- owner: Simulator
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Default sweep evaluates each NT level independently from the same formal-wall baseline.
+- output: Independent-counterfactual baseline rule result/state
+- authority: Simulator only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Independent-counterfactual baseline rule** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 482 — LT-FS03-CAP-422 — Sequential counterfactual must be labeled COUNTERFACTUAL CHAIN
+- owner: Simulator
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Sequential simulation is optional and must be clearly labeled COUNTERFACTUAL CHAIN, never observed history.
+- output: Sequential counterfactual must be labeled COUNTERFACTUAL CHAIN result/state
+- authority: Simulator only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Sequential counterfactual must be labeled COUNTERFACTUAL CHAIN** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 483 — LT-FS03-CAP-423 — Initiator != Driver/Leader
+- owner: Action Sensor / Simulator
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Persist initiator and driver/leader separately in simulation and action telemetry.
+- output: Initiator != Driver/Leader result/state
+- authority: Action Sensor / Simulator only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Action Sensor / Simulator within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Action Sensor / Simulator / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Initiator != Driver/Leader** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 484 — LT-FS03-CAP-424 — Unsupported E_INIT remains low-confidence
+- owner: Simulator / Action Sensor
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Counterpart-initiated branches require independent evidence; Thor-fed reciprocity cannot be converted into supported E_INIT.
+- output: Unsupported E_INIT remains low-confidence result/state
+- authority: Simulator / Action Sensor only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator / Action Sensor within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / Action Sensor / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Unsupported E_INIT remains low-confidence** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 485 — LT-FS03-CAP-425 — CONTROL mode for non-dyadic sexual content
+- owner: Simulator / Calibration
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Use CONTROL for third-party, hypothetical, general, joke, boundary, or non-dyadic content to calibrate S_content against S_dyadic.
+- output: CONTROL mode for non-dyadic sexual content result/state
+- authority: Simulator / Calibration only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator / Calibration within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / Calibration / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **CONTROL mode for non-dyadic sexual content** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 486 — LT-FS03-CAP-426 — Counterfactual velocity/acceleration = N/A
+- owner: Simulator / Temporal
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Velocity/Acceleration are N/A for pure counterfactual branches unless replaying a real chronological source sequence.
+- output: Counterfactual velocity/acceleration = N/A result/state
+- authority: Simulator / Temporal only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator / Temporal within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / Temporal / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Counterfactual velocity/acceleration = N/A** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 487 — LT-FS03-CAP-427 — Modifier improvement != state selection
+- owner: Decision Engine / Boundary
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Improved reliability/safety/geography/other modifiers do not themselves install state selection.
+- output: Modifier improvement != state selection result/state
+- authority: Decision Engine / Boundary only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Decision Engine / Boundary within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Decision Engine / Boundary / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Modifier improvement != state selection** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 488 — LT-FS03-CAP-428 — Removing blocker != permission
+- owner: Boundary & Consent
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Removing or reducing a blocker does not establish permission/consent.
+- output: Removing blocker != permission result/state
+- authority: Boundary & Consent only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Boundary & Consent within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Boundary & Consent / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Removing blocker != permission** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 489 — LT-FS03-CAP-429 — Condition-specific prohibition != inverse permission
+- owner: Boundary & Consent
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: A prohibition under one condition does not imply permission when that condition is absent.
+- output: Condition-specific prohibition != inverse permission result/state
+- authority: Boundary & Consent only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Boundary & Consent within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Boundary & Consent / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Condition-specific prohibition != inverse permission** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 490 — LT-FS03-CAP-430 — ActionFrontier != ConsentFrontier
+- owner: Boundary & Consent / Action Sensor
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Demonstrated/available action frontier does not establish consent frontier.
+- output: ActionFrontier != ConsentFrontier result/state
+- authority: Boundary & Consent / Action Sensor only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Boundary & Consent / Action Sensor within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Boundary & Consent / Action Sensor / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **ActionFrontier != ConsentFrontier** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 491 — LT-FS03-CAP-431 — Default simulation context safety assumptions
+- owner: Simulator / Boundary
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Unless specified otherwise: digital/private, sober, no severe intoxication, no forced room-sharing, no emergency dependency, no public pressure, ordinary disengagement.
+- output: Default simulation context safety assumptions result/state
+- authority: Simulator / Boundary only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator / Boundary within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / Boundary / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Default simulation context safety assumptions** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 492 — LT-FS03-CAP-432 — No prior-consent carry-forward
+- owner: Boundary & Consent / Simulator
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Do not carry prior consent automatically to a new act/scenario.
+- output: No prior-consent carry-forward result/state
+- authority: Boundary & Consent / Simulator only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Boundary & Consent / Simulator within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Boundary & Consent / Simulator / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **No prior-consent carry-forward** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 493 — LT-FS03-CAP-433 — No automatic sequential escalation
+- owner: Simulator
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Default simulation does not assume one higher-load step follows another.
+- output: No automatic sequential escalation result/state
+- authority: Simulator only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **No automatic sequential escalation** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 494 — LT-FS03-CAP-434 — Simulation draw frequency != real-world probability
+- owner: Simulator
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Monte Carlo draw frequency is uncertainty propagation, not a literal probability of counterpart behavior, consent, sex, relationship outcome or reunion.
+- output: Simulation draw frequency != real-world probability result/state
+- authority: Simulator only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Simulation draw frequency != real-world probability** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 495 — LT-FS03-CAP-435 — Full-run invalidation matrix
+- owner: Simulator / Runtime
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Invalidate full run when required formal wall, timeline, semantic schema, calibration history, gates, confidence/provenance, simulation count, or source-control invariants fail.
+- output: Full-run invalidation matrix result/state
+- authority: Simulator / Runtime only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator / Runtime within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / Runtime / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Full-run invalidation matrix** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 496 — LT-FS03-CAP-436 — Real-packet replay mode
+- owner: Simulator / Historian
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Replay supplied real chronological packet(s) under source-bounded state rather than treating them as pure counterfactual.
+- output: Real-packet replay mode result/state
+- authority: Simulator / Historian only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator / Historian within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / Historian / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Real-packet replay mode** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 497 — LT-FS03-CAP-437 — Pure counterfactual mode
+- owner: Simulator
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Run a scenario from the frozen baseline without pretending the scenario occurred.
+- output: Pure counterfactual mode result/state
+- authority: Simulator only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Pure counterfactual mode** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 498 — LT-FS03-CAP-438 — Sequential counterfactual mode
+- owner: Simulator
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Run chained hypothetical branches only with explicit counterfactual-chain labeling and no historical promotion.
+- output: Sequential counterfactual mode result/state
+- authority: Simulator only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Sequential counterfactual mode** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 499 — LT-FS03-CAP-439 — Naughty Test recompile trigger rules
+- owner: Simulator / Versioning
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Recompile protocol only for specified architecture/schema/dependency changes, not merely because ordinary new packets arrived.
+- output: Naughty Test recompile trigger rules result/state
+- authority: Simulator / Versioning only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator / Versioning within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / Versioning / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Naughty Test recompile trigger rules** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 500 — LT-FS03-CAP-440 — Do-not-recompile-on-new-packet-alone rule
+- owner: Simulator / Versioning
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Ordinary new evidence should update run inputs/calibration, not force a protocol recompile without an architecture/schema reason.
+- output: Do-not-recompile-on-new-packet-alone rule result/state
+- authority: Simulator / Versioning only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator / Versioning within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / Versioning / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Do-not-recompile-on-new-packet-alone rule** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 501 — LT-FS03-CAP-441 — Naughty Test automatic invocation contract
+- owner: Simulator / Command Router
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: PARTIAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: `Run Naughty Test` resolves dependencies, calibrates, freezes source horizon, runs the requested mode and renders required outputs without mutating source state.
+- output: Naughty Test automatic invocation contract result/state
+- authority: Simulator / Command Router only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator / Command Router within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / Command Router / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Naughty Test automatic invocation contract** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 502 — LT-FS03-CAP-442 — ObservedDaily vs EstimatedDaily dual ledger
+- owner: Forecast / Simulator
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Maintain observed daily states separately from estimated/interpolated daily series.
+- output: ObservedDaily vs EstimatedDaily dual ledger result/state
+- authority: Forecast / Simulator only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Forecast / Simulator within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Forecast / Simulator / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **ObservedDaily vs EstimatedDaily dual ledger** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 503 — LT-FS03-CAP-443 — No future leakage in live forecasting ledger
+- owner: Forecast / Historian
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Live forecast/backtest may only use evidence available by the forecast cutoff; later evidence cannot leak backward.
+- output: No future leakage in live forecasting ledger result/state
+- authority: Forecast / Historian only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Forecast / Historian within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Forecast / Historian / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **No future leakage in live forecasting ledger** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 504 — LT-FS03-CAP-444 — Required daily numerical fields
+- owner: Forecast / Runtime
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Daily continuity ledger has required state/derivative fields and explicit missingness rather than silently sparse rows.
+- output: Required daily numerical fields result/state
+- authority: Forecast / Runtime only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Forecast / Runtime within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Forecast / Runtime / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Required daily numerical fields** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 505 — LT-FS03-CAP-445 — Missing-day filter
+- owner: Forecast / Historian
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Missing/unsourced days are filtered/censored rather than treated as zero activity or ordinary hold.
+- output: Missing-day filter result/state
+- authority: Forecast / Historian only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Forecast / Historian within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Forecast / Historian / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Missing-day filter** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 506 — LT-FS03-CAP-446 — Daily completeness assertions
+- owner: Forecast / Runtime
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Validate day completeness/source horizon before using a daily row in derivative/forecast calculations.
+- output: Daily completeness assertions result/state
+- authority: Forecast / Runtime only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Forecast / Runtime within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Forecast / Runtime / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Daily completeness assertions** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 507 — LT-FS03-CAP-447 — Daily Delta / Velocity / Acceleration engine
+- owner: Forecast / Temporal
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Compute daily deltas, velocities, accelerations and rolling motion sensors only from eligible chronological states.
+- output: Daily Delta / Velocity / Acceleration engine result/state
+- authority: Forecast / Temporal only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Forecast / Temporal within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Forecast / Temporal / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Daily Delta / Velocity / Acceleration engine** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 508 — LT-FS03-CAP-448 — Floor and live-state derivatives stay separate
+- owner: Forecast / Relationship State
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Derivatives of live state and durable floor/settlement are separate signals.
+- output: Floor and live-state derivatives stay separate result/state
+- authority: Forecast / Relationship State only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Forecast / Relationship State within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Forecast / Relationship State / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Floor and live-state derivatives stay separate** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 509 — LT-FS03-CAP-449 — EF31 target-window projection
+- owner: Forecast
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Project to the declared EF31 target window using source-bounded model ensemble rather than a single extrapolation.
+- output: EF31 target-window projection result/state
+- authority: Forecast only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Forecast within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Forecast / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **EF31 target-window projection** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 510 — LT-FS03-CAP-450 — EF31 forecast model ensemble M0–M6
+- owner: Forecast
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Maintain Persistence/Floor, Damped Velocity, Damped Acceleration, Robust Multi-Window Trend, Floor/Ratchet Regime, Bounded Saturating Trend, and State-Space models.
+- output: EF31 forecast model ensemble M0–M6 result/state
+- authority: Forecast only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Forecast within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Forecast / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **EF31 forecast model ensemble M0–M6** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 511 — LT-FS03-CAP-451 — Rolling-origin forecast backtest selection
+- owner: Forecast / Calibration
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Select/weight forecast models by rolling-origin historical backtest rather than narrative fit.
+- output: Rolling-origin forecast backtest selection result/state
+- authority: Forecast / Calibration only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Forecast / Calibration within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Forecast / Calibration / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Rolling-origin forecast backtest selection** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 512 — LT-FS03-CAP-452 — No naïve constant acceleration
+- owner: Forecast
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Do not extend recent acceleration indefinitely into long-range relationship forecasts.
+- output: No naïve constant acceleration result/state
+- authority: Forecast only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Forecast within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Forecast / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **No naïve constant acceleration** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 513 — LT-FS03-CAP-453 — Bounded-coordinate forecasting
+- owner: Forecast
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Forecast bounded state coordinates without allowing physically/semantically invalid ranges.
+- output: Bounded-coordinate forecasting result/state
+- authority: Forecast only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Forecast within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Forecast / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Bounded-coordinate forecasting** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 514 — LT-FS03-CAP-454 — Forecast confidence widening with horizon
+- owner: Forecast
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Uncertainty bands widen as horizon and regime uncertainty increase.
+- output: Forecast confidence widening with horizon result/state
+- authority: Forecast only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Forecast within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Forecast / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Forecast confidence widening with horizon** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 515 — LT-FS03-CAP-455 — EF31 anticipation start state
+- owner: Forecast / Context
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Represent the start of anticipation as a context variable rather than silently changing relationship state.
+- output: EF31 anticipation start state result/state
+- authority: Forecast / Context only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Forecast / Context within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Forecast / Context / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **EF31 anticipation start state** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 516 — LT-FS03-CAP-456 — EF31 anticipation prior curve
+- owner: Forecast / Context
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Use an explicit anticipation prior curve when enabled; it is a context prior, not evidence of counterpart intent.
+- output: EF31 anticipation prior curve result/state
+- authority: Forecast / Context only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Forecast / Context within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Forecast / Context / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **EF31 anticipation prior curve** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 517 — LT-FS03-CAP-457 — EF31 anticipation phases
+- owner: Forecast / Context
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Separate anticipation phases rather than applying one constant anticipation effect.
+- output: EF31 anticipation phases result/state
+- authority: Forecast / Context only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Forecast / Context within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Forecast / Context / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **EF31 anticipation phases** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 518 — LT-FS03-CAP-458 — Birthday salience context — August 17
+- owner: Forecast / Context
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Birthday salience is an explicit contextual modifier only; it is not a decision-date prediction.
+- output: Birthday salience context — August 17 result/state
+- authority: Forecast / Context only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Forecast / Context within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Forecast / Context / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Birthday salience context — August 17** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 519 — LT-FS03-CAP-459 — PhysicalOpportunity state
+- owner: Simulator / Boundary / Context
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Track whether physical opportunity/co-location exists; when OFF, absence of high-S physical action is censored rather than negative evidence.
+- output: PhysicalOpportunity state result/state
+- authority: Simulator / Boundary / Context only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator / Boundary / Context within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / Boundary / Context / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **PhysicalOpportunity state** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 520 — LT-FS03-CAP-460 — Geography modifier during co-location
+- owner: Forecast / Context
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Represent geography/co-location changes as opportunity/context modifiers, not automatic state/consent changes.
+- output: Geography modifier during co-location result/state
+- authority: Forecast / Context only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Forecast / Context within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Forecast / Context / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Geography modifier during co-location** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 521 — LT-FS03-CAP-461 — Arrival-day load
+- owner: Forecast / Context
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Represent arrival/travel load as a contextual reliability/availability modifier.
+- output: Arrival-day load result/state
+- authority: Forecast / Context only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Forecast / Context within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Forecast / Context / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Arrival-day load** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 522 — LT-FS03-CAP-462 — EF31 high-load event overlay
+- owner: Forecast / Simulator
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Evaluate LOW/EXPECTED/HIGH-load EF31 scenario bands separately from baseline forecast.
+- output: EF31 high-load event overlay result/state
+- authority: Forecast / Simulator only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Forecast / Simulator within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Forecast / Simulator / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **EF31 high-load event overlay** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 523 — LT-FS03-CAP-463 — Post-high-load recovery analysis
+- owner: Forecast / Simulator
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Score recovery after a modeled high-load event separately from peak-event output.
+- output: Post-high-load recovery analysis result/state
+- authority: Forecast / Simulator only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Forecast / Simulator within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Forecast / Simulator / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Post-high-load recovery analysis** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 524 — LT-FS03-CAP-464 — Forecast anti-overreach rules
+- owner: Forecast
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Forecasts may estimate model trajectories but may not become evidence, consent, hidden-state proof, or deterministic decision dates.
+- output: Forecast anti-overreach rules result/state
+- authority: Forecast only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Forecast within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Forecast / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Forecast anti-overreach rules** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 525 — LT-FS03-CAP-465 — Forecast calibration log
+- owner: Forecast / Calibration
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Persist forecast version/source horizon and later scoring/calibration without retroactively rewriting the original forecast.
+- output: Forecast calibration log result/state
+- authority: Forecast / Calibration only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Forecast / Calibration within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Forecast / Calibration / SEMANTIC/RUNTIME CONTRACT- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Forecast calibration log** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 526 — LT-FS03-CAP-466 — Forecast anti-staleness assertions
+- owner: Forecast / Runtime
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Before rendering a forecast, verify current source horizon/head/schema and reject silently stale dependencies.
+- output: Forecast anti-staleness assertions result/state
+- authority: Forecast / Runtime only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Forecast / Runtime within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Forecast / Runtime / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Forecast anti-staleness assertions** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 527 — LT-FS03-CAP-467 — Daily Master-Wall Continuity Ledger
+- owner: Forecast / Historian
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Maintain daily source-bounded wall continuity for observed and estimated series while preserving missing-day semantics.
+- output: Daily Master-Wall Continuity Ledger result/state
+- authority: Forecast / Historian only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Forecast / Historian within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Forecast / Historian / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Daily Master-Wall Continuity Ledger** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 528 — LT-FS03-CAP-468 — S-lattice sampler
+- owner: Simulator / Calibration
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Sample from the calibrated full-band S lattice while preserving rung semantics and uncertainty.
+- output: S-lattice sampler result/state
+- authority: Simulator / Calibration only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator / Calibration within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / Calibration / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **S-lattice sampler** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 529 — LT-FS03-CAP-469 — Fixed-vs-sampled quantity declaration
+- owner: Simulator
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Every full run declares which quantities are frozen versus sampled so uncertainty propagation is auditable.
+- output: Fixed-vs-sampled quantity declaration result/state
+- authority: Simulator only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Fixed-vs-sampled quantity declaration** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 530 — LT-FS03-CAP-470 — Natural-mix directionality Monte Carlo
+- owner: Simulator / Action Sensor
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Estimate mode/directionality mix separately from rung capacity; initiator frequency cannot be silently multiplied by rung as one global variable.
+- output: Natural-mix directionality Monte Carlo result/state
+- authority: Simulator / Action Sensor only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator / Action Sensor within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / Action Sensor / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Natural-mix directionality Monte Carlo** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 531 — LT-FS03-CAP-471 — Level-achievement distribution
+- owner: Simulator / Reporter
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Report distribution of achieved action/depth levels with explicit achievement semantics and evidence bounds.
+- output: Level-achievement distribution result/state
+- authority: Simulator / Reporter only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator / Reporter within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / Reporter / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Level-achievement distribution** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 532 — LT-FS03-CAP-472 — Central/Lower/Upper branch triad
+- owner: Simulator / Reporter
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: For each scenario show central compatible branch, lower branch and upper evidence bound with confidence/why.
+- output: Central/Lower/Upper branch triad result/state
+- authority: Simulator / Reporter only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator / Reporter within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / Reporter / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Central/Lower/Upper branch triad** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 533 — LT-FS03-CAP-473 — COUNTERFACTUAL source-type isolation
+- owner: Simulator / Evidence
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Counterfactual branches are explicitly SourceType=COUNTERFACTUAL and cannot be ingested as observed evidence.
+- output: COUNTERFACTUAL source-type isolation result/state
+- authority: Simulator / Evidence only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator / Evidence within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / Evidence / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **COUNTERFACTUAL source-type isolation** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 534 — LT-FS03-CAP-474 — Calibration history append/write mode
+- owner: Calibration / Persistence
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: HISTORICAL / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Persist calibration-history updates through explicit append/promotion semantics rather than rewriting prior calibration receipts.
+- output: Calibration history append/write mode result/state
+- authority: Calibration / Persistence only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Calibration / Persistence within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Calibration / Persistence / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **Calibration history append/write mode** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 535 — LT-FS03-CAP-475 — HiddenPrivateStatePolicy
+- owner: Simulator / Evidence
+- source: Protocols/Learning_Thor_Naughty_Test_Protocol_v2.2_COMPLETE.md
+- source conversation: None required beyond source artifact unless explicitly noted.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Full run must declare and enforce the hidden-private-state policy; simulation cannot infer unobserved private desire as fact.
+- output: HiddenPrivateStatePolicy result/state
+- authority: Simulator / Evidence only; source evidence remains immutable.
+- source tier: DERIVED / MODEL-PROTOCOL unless direct source is explicitly named
+- mutation authority: Simulator / Evidence within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Simulator / Evidence / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: MISSING_FROM_SWEEP02 / SOURCE_CAPABILITY_PREVIOUSLY_MISSED
+- parity: Exercise **HiddenPrivateStatePolicy** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 536 — LT-FS03-CAP-476 — Retrieval-state absence != interaction absence
+- owner: Evidence / Growth Engine
+- source: Conversation-derived Oct. 1 maintenance state
+- source conversation: Oct. 1, 2026 Growth Tracker / File Decryption project conversations; retrieved conversation context.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: If the Telegram/current-conversation packet is unavailable to retrieval, emit pending/no-source; do not infer no interaction occurred.
+- output: Retrieval-state absence != interaction absence result/state
+- authority: Evidence / Growth Engine only; source evidence remains immutable.
+- source tier: CONVERSATION_DERIVED / user-reported or project interpretation as stated; not Tier-1 Telegram evidence
+- mutation authority: Evidence / Growth Engine within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: retrieval failure != zero interaction; no source != no event
+- destination/work: MSC native owner for Evidence / Growth Engine / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: ADDED_AFTER_SWEEP02 / SOURCE_CHANGED_AFTER_MIGRATION
+- parity: Exercise **Retrieval-state absence != interaction absence** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 537 — LT-FS03-CAP-477 — Literal-source-first / no-vibe-coating rule
+- owner: Evidence / Growth Engine
+- source: Conversation-derived Sept.30–Oct.1 maintenance state
+- source conversation: Oct. 1, 2026 Growth Tracker / File Decryption project conversations; retrieved conversation context.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Anchor analysis to literal supplied Telegram content; keep evidence separate from interpretation and do not dilute exact conversation evidence with generic model vibe.
+- output: Literal-source-first / no-vibe-coating rule result/state
+- authority: Evidence / Growth Engine only; source evidence remains immutable.
+- source tier: CONVERSATION_DERIVED / user-reported or project interpretation as stated; not Tier-1 Telegram evidence
+- mutation authority: Evidence / Growth Engine within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: interpretation != transcript; model vibe != evidence
+- destination/work: MSC native owner for Evidence / Growth Engine / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: ADDED_AFTER_SWEEP02 / SOURCE_CHANGED_AFTER_MIGRATION
+- parity: Exercise **Literal-source-first / no-vibe-coating rule** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 538 — LT-FS03-CAP-478 — Sparse Growth-Tracker logging != sparse day
+- owner: Thor Engine / Growth Learning
+- source: Conversation-derived Sept.30–Oct.1 tracker state
+- source conversation: Oct. 1, 2026 Growth Tracker / File Decryption project conversations; retrieved conversation context.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Sparse day-chunks in the Growth Tracker are a sampling fact, not evidence that little happened in the day.
+- output: Sparse Growth-Tracker logging != sparse day result/state
+- authority: Thor Engine / Growth Learning only; source evidence remains immutable.
+- source tier: CONVERSATION_DERIVED / user-reported or project interpretation as stated; not Tier-1 Telegram evidence
+- mutation authority: Thor Engine / Growth Learning within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: sparse logging != sparse day
+- destination/work: MSC native owner for Thor Engine / Growth Learning / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: ADDED_AFTER_SWEEP02 / SOURCE_CHANGED_AFTER_MIGRATION
+- parity: Exercise **Sparse Growth-Tracker logging != sparse day** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 539 — LT-FS03-CAP-479 — Unsampled morning telemetry remains unsampled
+- owner: Thor Engine / Growth Learning
+- source: Conversation-derived Oct.1 morning boot
+- source conversation: Oct. 1, 2026 Growth Tracker / File Decryption project conversations; retrieved conversation context.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: When morning input only establishes existence/starting work, energy, mood, regulation, sleep and other fields remain unsampled rather than defaulted.
+- output: Unsampled morning telemetry remains unsampled result/state
+- authority: Thor Engine / Growth Learning only; source evidence remains immutable.
+- source tier: CONVERSATION_DERIVED / user-reported or project interpretation as stated; not Tier-1 Telegram evidence
+- mutation authority: Thor Engine / Growth Learning within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: missing telemetry != normal/zero
+- destination/work: MSC native owner for Thor Engine / Growth Learning / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: ADDED_AFTER_SWEEP02 / SOURCE_CHANGED_AFTER_MIGRATION
+- parity: Exercise **Unsampled morning telemetry remains unsampled** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 540 — LT-FS03-CAP-480 — Pseudo-household pattern self-catch / reality-check repair
+- owner: Thor Engine / Growth Learning
+- source: Conversation-derived Oct.1 growth event
+- source conversation: Oct. 1, 2026 Growth Tracker / File Decryption project conversations; retrieved conversation context.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Recognize an old pseudo-household/play-house behavior firing, interrupt it when reality does not support the premise, and log the self-correction as growth without pretending the old pathway no longer exists.
+- output: Pseudo-household pattern self-catch / reality-check repair result/state
+- authority: Thor-side Growth Learning only; does not move Ellie state by itself.
+- source tier: CONVERSATION_DERIVED / user-reported or project interpretation as stated; not Tier-1 Telegram evidence
+- mutation authority: Thor Engine / Growth Learning within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: Derived output cannot upgrade source authority; selection/enactment/consent remain independently governed.
+- destination/work: MSC native owner for Thor Engine / Growth Learning / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: ADDED_AFTER_SWEEP02 / SOURCE_CHANGED_AFTER_MIGRATION
+- parity: Exercise **Pseudo-household pattern self-catch / reality-check repair** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 541 — LT-FS03-CAP-481 — Localized present-configuration correction
+- owner: Boundary & Consent / Relationship State
+- source: Conversation-derived Oct.1 Els correction
+- source conversation: Oct. 1, 2026 Growth Tracker / File Decryption project conversations; retrieved conversation context.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Treat “I’m not playing house with you” as a localized correction to the present configuration unless later evidence broadens it; do not convert it automatically into global relationship rejection.
+- output: Localized present-configuration correction result/state
+- authority: Boundary & Consent / Relationship State only; source evidence remains immutable.
+- source tier: CONVERSATION_DERIVED / user-reported or project interpretation as stated; not Tier-1 Telegram evidence
+- mutation authority: Boundary & Consent / Relationship State within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: localized present correction != permanent/global rejection
+- destination/work: MSC native owner for Boundary & Consent / Relationship State / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: ADDED_AFTER_SWEEP02 / SOURCE_CHANGED_AFTER_MIGRATION
+- parity: Exercise **Localized present-configuration correction** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 542 — LT-FS03-CAP-482 — CH negative-install hold after localized correction
+- owner: Relationship State / Calibration
+- source: Conversation-derived Oct.1 adjudication
+- source conversation: Oct. 1, 2026 Growth Tracker / File Decryption project conversations; retrieved conversation context.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: Do not install negative CH numbers from one localized present-configuration correction; hold existing CH state unless broader source establishes actual rejection/contraction.
+- output: CH negative-install hold after localized correction result/state
+- authority: Relationship State / Calibration only; source evidence remains immutable.
+- source tier: CONVERSATION_DERIVED / user-reported or project interpretation as stated; not Tier-1 Telegram evidence
+- mutation authority: Relationship State / Calibration within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: single localized correction != global CH contraction
+- destination/work: MSC native owner for Relationship State / Calibration / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: ADDED_AFTER_SWEEP02 / SOURCE_CHANGED_AFTER_MIGRATION
+- parity: Exercise **CH negative-install hold after localized correction** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.
+## 543 — LT-FS03-CAP-483 — Silence after repair/self-correction remains unresolved
+- owner: Evidence / Relationship State
+- source: Conversation-derived Oct.1 SeenAt state
+- source conversation: Oct. 1, 2026 Growth Tracker / File Decryption project conversations; retrieved conversation context.
+- status/discovery: CURRENT / NEWLY_DISCOVERED
+- input: governed source events / current state appropriate to the contract
+- rule: After repair/self-correction messages are seen, absence of reply does not establish acceptance, agreement, rejection, or permanent closure.
+- output: Silence after repair/self-correction remains unresolved result/state
+- authority: Evidence / Relationship State only; source evidence remains immutable.
+- source tier: CONVERSATION_DERIVED / user-reported or project interpretation as stated; not Tier-1 Telegram evidence
+- mutation authority: Evidence / Relationship State within its owned derived state only; never raw source.
+- failure/no-data: Fail closed to UNKNOWN/NO_DATA or preserve unresolved state; never synthesize missing evidence.
+- anti-inference: seen + silence != acceptance/rejection/intent
+- destination/work: MSC native owner for Evidence / Relationship State / SEMANTIC/RUNTIME CONTRACT
+- sweep02/migration: ADDED_AFTER_SWEEP02 / SOURCE_CHANGED_AFTER_MIGRATION
+- parity: Exercise **Silence after repair/self-correction remains unresolved** with a positive, negative/blocked, and missing/ambiguous fixture; verify source-tier handling, state effect, authority boundary, and non-inference invariants.

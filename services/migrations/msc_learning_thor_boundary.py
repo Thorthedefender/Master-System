@@ -127,7 +127,7 @@ def materialize_learning_thor_boundary_candidate(
     for spec in gates:
         gate_key = str(spec.get("gate_key") or "").strip()
         direction = str(spec.get("direction") or "").strip()
-        decision_id = (
+        source_marker = (
             "lt-boundary:"
             + source_revision_id
             + ":"
@@ -135,8 +135,11 @@ def materialize_learning_thor_boundary_candidate(
         )
         existing = current.get((gate_key, direction))
         if existing is not None:
-            if existing.get("source_decision_id") == decision_id:
-                intended.append((spec, decision_id, True))
+            if (
+                "source_marker=" + source_marker
+                in str(existing.get("note") or "")
+            ):
+                intended.append((spec, source_marker, True))
                 continue
             conflicts.append(
                 {
@@ -148,7 +151,7 @@ def materialize_learning_thor_boundary_candidate(
                     ),
                 }
             )
-        intended.append((spec, decision_id, False))
+        intended.append((spec, source_marker, False))
 
     if conflicts:
         return {
@@ -168,7 +171,7 @@ def materialize_learning_thor_boundary_candidate(
 
     created = []
     deduplicated = 0
-    for spec, decision_id, already_present in intended:
+    for spec, source_marker, already_present in intended:
         if already_present:
             deduplicated += 1
             continue
@@ -183,13 +186,14 @@ def materialize_learning_thor_boundary_candidate(
                 state=str(spec.get("state") or ""),
                 consent_required=bool(spec.get("consent_required")),
                 source_event_id=None,
-                source_decision_id=decision_id,
+                source_decision_id=None,
                 confidence=float(spec.get("confidence") or 1.0),
                 note=(
                     "Migrated Learning Thor canonical boundary authority; "
                     f"contract={source_contract}; horizon={source_horizon}; "
                     f"source={source_label}: {source_status}; "
-                    f"artifact={artifact_id}"
+                    f"artifact={artifact_id}; "
+                    f"source_marker={source_marker}"
                 ),
                 authority="boundary_consent",
                 actor=str(actor or "owner-admin"),

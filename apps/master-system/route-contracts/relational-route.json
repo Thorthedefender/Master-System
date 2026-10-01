@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.73.0",
+  "schema_version": "1.74.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -555,6 +555,8 @@
       "POST /api/relational/snapshots",
       "POST /api/relational/calibrations",
       "POST /api/relational/context",
+      "GET /api/relational/context/manual-prior-evaluations",
+      "POST /api/relational/context/manual-prior-evaluations",
       "POST /api/relational/telemetry",
       "POST /api/relational/forecasts",
       "POST /api/relational/forecasts/<id>/resolve",
@@ -5656,6 +5658,88 @@
         "POST /api/relational/gates/no-probe-recommendation-evaluations"
       ],
       "native_error": "MSC-RC-NO-PROBE-RECOMMENDATION-001"
+    },
+    "context_manual_engine": {
+      "schema": "MSC-CONTEXT-MANUAL-ENGINE-1.0",
+      "owner": "Context/Manual / Context Store",
+      "source_capability": "CAP-157",
+      "source_contract_class": "EXPLICIT",
+      "source_cluster": "RC7",
+      "authority_laws": [
+        "AUTH-014"
+      ],
+      "sweep02_status": "PARTIALLY_MIGRATED -> RECONCILED",
+      "work_type": "STATE MODEL",
+      "input": "active Context Store priors selected by relation + context key, with optional exact context-id selection",
+      "result_states": [
+        "VALIDATED_PRIOR_CONTEXT",
+        "UNKNOWN_NO_VALIDATED_PRIOR"
+      ],
+      "status_states": [
+        "VALIDATED",
+        "UNKNOWN_NO_DATA"
+      ],
+      "authority_policy": {
+        "prior_remains_context": true,
+        "prior_is_current_hidden_state_fact": false,
+        "downstream_presentation_can_redefine_result": false,
+        "unknown_prior_is_not_negative_evidence": true,
+        "context_evaluation_creates_observation": false,
+        "context_evaluation_creates_consent": false,
+        "context_evaluation_creates_formal_selection": false
+      },
+      "source_binding": {
+        "relation_must_exist": true,
+        "context_key_required": true,
+        "only_active_context_records_are_evaluated": true,
+        "explicit_context_ids_must_match_relation_and_context_key": true,
+        "explicit_empty_context_id_selection_rejected": true
+      },
+      "historical_receipt_policy": {
+        "selected_prior_manifest_frozen": true,
+        "later_prior_addition_invalidates_prior_receipt": false,
+        "later_prior_addition_creates_new_evaluation_fingerprint": true,
+        "prior_receipt_can_override_current_source_or_state": false
+      },
+      "separation": {
+        "evaluation_mutates_source_evidence": false,
+        "evaluation_mutates_relationship_state": false,
+        "evaluation_mutates_formal_selection": false,
+        "evaluation_mutates_wall_state": false,
+        "evaluation_mutates_gate_state": false,
+        "evaluation_mutates_consent": false,
+        "evaluation_mutates_calibration": false,
+        "evaluation_mutates_current_hidden_state": false
+      },
+      "provenance": {
+        "context_ids_persisted": true,
+        "context_key_persisted": true,
+        "source_tier_confidence_kind_and_ref_frozen": true,
+        "context_value_frozen_in_prior_manifest": true,
+        "created_and_updated_times_frozen": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_evaluation_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "persistence": {
+        "storage": "context_manual_prior_evaluations",
+        "prior_count_persisted": true,
+        "result_state_persisted": true,
+        "status_persisted": true,
+        "prior_manifest_persisted": true
+      },
+      "authority": {
+        "context_manual_owns_prior_interpretation_scope": true,
+        "auth_014_enforced": true,
+        "validated_prior_is_not_current_hidden_state_truth": true,
+        "downstream_presentation_can_redefine_result": false
+      },
+      "api": [
+        "GET /api/relational/context/manual-prior-evaluations",
+        "POST /api/relational/context/manual-prior-evaluations"
+      ],
+      "native_error": "MSC-RC-CONTEXT-MANUAL-001"
     }
   },
   "measurement_architecture": {
@@ -5688,7 +5772,7 @@
     "Boundary & Consent Engine": "versioned Boundary List registry snapshots + versioned gates with exclusive Boundary/Consent authority + first-class hard-boundary evaluator + first-class conditional-boundary evaluator that preserves closed/conditional restriction until Boundary/Consent authority explicitly versions reopening; pressure, probability, inspectability, frontier height, and condition progress cannot auto-open gates + first-class open/preference/unknown status distinction receipts that keep open channels from becoming blanket permission, keep preferences separate from consent, preserve give/receive directionality, and keep unknown as neither permission nor prohibition + first-class severe-intoxication safety evaluation that hard-closes physical/sexual contact under severe intoxication and cannot be overridden by action rung, prior behavior, preference, probability, inspectability, or frontier height + first-class room/sleep/private-space contextual gate receipts that preserve closed/conditional authority until explicit reopening evidence is reviewed by Boundary & Consent authority + first-class anti-romanticization interpretive receipts that preserve ambiguous warmth without inflating it into romance while retaining explicit romantic source coding at its actual source scope + first-class consent-probability safety receipts enforcing RC7 AUTH-009 so model probability cannot create consent or override authoritative gate state + first-class no-probe behavioral-guardrail receipts enforcing CO-017 plus AUTH-029/AUTH-035 so missing frontier evidence can be named without recommending pressure/testing and positive receive cannot become escalation permission",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
     "Historian / Pattern Engine": "outcome-blind, source-bounded historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + first-class contradictory-example retrieval + persisted replay/reanalysis mode-boundary receipts + explicit Growth-Tracker source-gap/runtime-class guards + versioned reconstruction-cursor resolution with stale-head reconciliation + pattern controls/contradictions/sampling-bias evaluation",
-    "Context / Manual Engine": "context records",
+    "Context / Manual Engine": "context records + first-class CAP-157 prior evaluation receipts enforcing AUTH-014 so validated priors remain contextual and cannot become current hidden-state facts or mutate evidence/relationship/wall/gate/consent/selection/calibration authority",
     "Thor Engine": "actor telemetry isolated from counterpart state",
     "Calibration Engine": "versioned calibration profiles + floors/live/upper bands",
     "Forecast Engine": "frozen forecasts with evidence cutoffs and error resolution",
@@ -5707,6 +5791,7 @@
     "an applicable active hard-closed Boundary/Consent gate overrides action-frontier probing, model probability, and inspectability without itself implying any positive consent state",
     "an applicable closed or conditional contextual gate remains restrictive until Boundary/Consent authority explicitly versions reopening; underlying progress or reopening evidence can trigger review but cannot auto-open the gate",
     "actor internal telemetry cannot silently move counterpart relational state",
+    "Context/Manual priors remain contextual under AUTH-014 and cannot become current hidden-state facts or independently mutate evidence, relationship, wall, gate, consent, selection, or calibration state",
     "missing observation is not evidence of inactivity",
     "timing and UI metadata do not change consent",
     "BehavioralSelection is distinct from FormalSelection",

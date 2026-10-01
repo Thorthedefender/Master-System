@@ -1218,6 +1218,375 @@ class RelationalHistorianTests(unittest.TestCase):
                 later_gap_id=later_gap["gap_id"],
             )
 
+    def test_morphology_compares_structure_without_numeric_similarity_score(self):
+        historical_coordinates = [
+            {
+                "node_key": "C",
+                "coordinate_key": "value",
+                "value": 40,
+                "live_value": 40,
+                "confidence": 0.8,
+                "observability": "observed",
+                "source_type": "derived",
+                "status": "active",
+                "ratchet_status": "settled",
+                "floor_value": 35,
+                "upper_value": 60,
+            }
+        ]
+        current_coordinates = [
+            {
+                "node_key": "C",
+                "coordinate_key": "value",
+                "value": 90,
+                "live_value": 90,
+                "confidence": 0.9,
+                "observability": "observed",
+                "source_type": "derived",
+                "status": "active",
+                "ratchet_status": "settled",
+                "floor_value": 70,
+                "upper_value": 95,
+            }
+        ]
+        historical, current, alignment = (
+            self.add_calendar_alignment(
+                historical_coordinates=historical_coordinates,
+                current_coordinates=current_coordinates,
+            )
+        )
+        historical_event = self.add_event(
+            "01",
+            "hist-pattern",
+            domain="affection",
+            event_date="2025-09-22",
+        )
+        current_event = self.add_event(
+            "02",
+            "current-pattern",
+            domain="affection",
+            event_date="2026-09-22",
+        )
+        self.assertNotEqual(
+            historical_event["event_id"],
+            current_event["event_id"],
+        )
+
+        morphology = (
+            self.historian.compare_calendar_morphology(
+                relation_id=self.relation_id,
+                alignment_id=alignment["alignment_id"],
+            )
+        )
+        repeat = self.historian.compare_calendar_morphology(
+            relation_id=self.relation_id,
+            alignment_id=alignment["alignment_id"],
+        )
+
+        self.assertEqual(
+            morphology["status"],
+            "MORPHOLOGY_STRUCTURAL_MATCH",
+        )
+        self.assertEqual(
+            morphology["state_comparison"]["status"],
+            "STRUCTURAL_MATCH",
+        )
+        self.assertEqual(
+            morphology["event_comparison"]["status"],
+            "STRUCTURAL_MATCH",
+        )
+        self.assertFalse(
+            morphology["state_comparison"][
+                "numeric_similarity_score_computed"
+            ]
+        )
+        self.assertFalse(
+            morphology["metadata"][
+                "numeric_state_magnitudes_compared"
+            ]
+        )
+        self.assertFalse(
+            morphology["metadata"][
+                "continuous_action_magnitudes_compared"
+            ]
+        )
+        self.assertFalse(
+            morphology["metadata"][
+                "formal_selection_inferred"
+            ]
+        )
+        self.assertFalse(
+            morphology["metadata"]["consent_inferred"]
+        )
+        self.assertFalse(
+            morphology["metadata"]["hidden_state_inferred"]
+        )
+        self.assertTrue(morphology["verification"]["ok"])
+        self.assertEqual(
+            repeat["morphology_id"],
+            morphology["morphology_id"],
+        )
+        self.assertTrue(repeat["deduplicated"])
+        self.assertEqual(
+            self.store.get_snapshot(historical["snapshot_id"])[
+                "coordinates"
+            ][0]["value"],
+            40,
+        )
+        self.assertEqual(
+            self.store.get_snapshot(current["snapshot_id"])[
+                "coordinates"
+            ][0]["value"],
+            90,
+        )
+
+    def test_morphology_reports_state_and_event_structural_differences(self):
+        historical_coordinates = [
+            {
+                "node_key": "C",
+                "coordinate_key": "value",
+                "value": 40,
+                "live_value": 40,
+                "confidence": 0.8,
+                "observability": "observed",
+                "source_type": "derived",
+                "status": "active",
+            }
+        ]
+        current_coordinates = [
+            {
+                "node_key": "C",
+                "coordinate_key": "value",
+                "value": 55,
+                "live_value": 55,
+                "confidence": 0.9,
+                "observability": "observed",
+                "source_type": "derived",
+                "status": "active",
+            },
+            {
+                "node_key": "Aff",
+                "coordinate_key": "value",
+                "value": 70,
+                "live_value": 70,
+                "confidence": 0.8,
+                "observability": "observed",
+                "source_type": "derived",
+                "status": "active",
+            },
+        ]
+        _, _, alignment = self.add_calendar_alignment(
+            historical_coordinates=historical_coordinates,
+            current_coordinates=current_coordinates,
+        )
+        historical_event = self.add_event(
+            "01",
+            "hist-morph",
+            channel="telegram",
+            event_date="2025-09-22",
+        )
+        current_event = self.add_event(
+            "02",
+            "current-morph",
+            channel="telegram",
+            event_date="2026-09-22",
+        )
+        self.store.record_action_observation(
+            relation_id=self.relation_id,
+            event_id=historical_event["event_id"],
+            domain="affection",
+            observed_or_received="observed",
+            response_mode="text",
+            escalation=False,
+            confidence=0.9,
+        )
+        self.store.record_action_observation(
+            relation_id=self.relation_id,
+            event_id=current_event["event_id"],
+            domain="affection",
+            observed_or_received="observed",
+            response_mode="sticker",
+            escalation=True,
+            confidence=0.9,
+        )
+
+        morphology = (
+            self.historian.compare_calendar_morphology(
+                relation_id=self.relation_id,
+                alignment_id=alignment["alignment_id"],
+            )
+        )
+        self.assertEqual(
+            morphology["status"],
+            "MORPHOLOGY_STRUCTURAL_DIFFERENCE",
+        )
+        self.assertEqual(
+            morphology["state_comparison"]["status"],
+            "STRUCTURAL_DIFFERENCE",
+        )
+        self.assertEqual(
+            morphology["event_comparison"]["status"],
+            "STRUCTURAL_DIFFERENCE",
+        )
+        self.assertIn(
+            "coordinate:Aff.value",
+            morphology["state_comparison"][
+                "current_only_features"
+            ],
+        )
+        self.assertIn(
+            "response_mode:sticker",
+            morphology["event_comparison"][
+                "current_only_features"
+            ],
+        )
+        self.assertIn(
+            "response_mode:text",
+            morphology["event_comparison"][
+                "historical_only_features"
+            ],
+        )
+        self.assertFalse(
+            morphology["metadata"]["outcome_inference_performed"]
+        )
+        self.assertFalse(
+            morphology["metadata"][
+                "observed_morphology_is_formal_choice"
+            ]
+        )
+
+    def test_morphology_is_partial_without_event_pattern_on_both_eras(self):
+        _, _, alignment = self.add_calendar_alignment(
+            day=24,
+        )
+        morphology = (
+            self.historian.compare_calendar_morphology(
+                relation_id=self.relation_id,
+                alignment_id=alignment["alignment_id"],
+            )
+        )
+        self.assertEqual(
+            morphology["status"],
+            "MORPHOLOGY_PARTIAL",
+        )
+        self.assertEqual(
+            morphology["historical_event_summary"][
+                "event_count"
+            ],
+            0,
+        )
+        self.assertEqual(
+            morphology["current_event_summary"]["event_count"],
+            0,
+        )
+        self.assertTrue(morphology["verification"]["ok"])
+
+    def test_morphology_freezes_knowledge_cutoff_and_versions_late_pattern_evidence(self):
+        _, _, alignment = self.add_calendar_alignment(
+            day=25,
+        )
+        self.add_event(
+            "01",
+            "hist-cutoff",
+            event_date="2025-09-25",
+        )
+        self.add_event(
+            "02",
+            "current-cutoff",
+            event_date="2026-09-25",
+        )
+        first = self.historian.compare_calendar_morphology(
+            relation_id=self.relation_id,
+            alignment_id=alignment["alignment_id"],
+        )
+        first_verification = (
+            self.historian.verify_morphology_comparison(
+                first["morphology_id"]
+            )
+        )
+        self.assertTrue(first_verification["ok"])
+
+        self.add_event(
+            "03",
+            "current-late",
+            channel="sms",
+            event_date="2026-09-25",
+        )
+        second = self.historian.compare_calendar_morphology(
+            relation_id=self.relation_id,
+            alignment_id=alignment["alignment_id"],
+        )
+        self.assertNotEqual(
+            second["morphology_id"],
+            first["morphology_id"],
+        )
+        self.assertNotEqual(
+            second["current_event_pattern_sha256"],
+            first["current_event_pattern_sha256"],
+        )
+        self.assertTrue(
+            self.historian.verify_morphology_comparison(
+                first["morphology_id"]
+            )["ok"]
+        )
+        self.assertTrue(second["verification"]["ok"])
+        self.assertTrue(
+            first["metadata"]["knowledge_cutoff_frozen"]
+        )
+        self.assertTrue(
+            first["metadata"][
+                "later_evidence_requires_new_comparison"
+            ]
+        )
+
+    def test_morphology_verification_detects_record_tamper(self):
+        _, _, alignment = self.add_calendar_alignment(
+            day=26,
+        )
+        self.add_event(
+            "01",
+            "hist-tamper",
+            event_date="2025-09-26",
+        )
+        self.add_event(
+            "02",
+            "current-tamper",
+            event_date="2026-09-26",
+        )
+        morphology = (
+            self.historian.compare_calendar_morphology(
+                relation_id=self.relation_id,
+                alignment_id=alignment["alignment_id"],
+            )
+        )
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_morphology_comparisons
+                SET morphology_fingerprint='tampered'
+                WHERE morphology_id=?
+                """,
+                (morphology["morphology_id"],),
+            )
+        verification = (
+            self.historian.verify_morphology_comparison(
+                morphology["morphology_id"]
+            )
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "morphology_fingerprint_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing morphology readback verification failed",
+        ):
+            self.historian.compare_calendar_morphology(
+                relation_id=self.relation_id,
+                alignment_id=alignment["alignment_id"],
+            )
+
     def test_multiple_turns_in_one_episode_do_not_become_independent_anchors(self):
         self.add_event("01", "burst-1", domain="affection")
         self.add_event("02", "burst-1", domain="affection")

@@ -1721,6 +1721,289 @@ class RelationalHistorianTests(unittest.TestCase):
                 alignment_id=alignment["alignment_id"],
             )
 
+    def test_negative_control_search_returns_only_declared_controls(self):
+        roles = [
+            ("case-1", "case", "same-burst"),
+            ("negative-1", "negative_control", "control-burst"),
+            ("negative-2", "negative_control", "control-burst"),
+            ("neutral-1", "neutral_control", "neutral-burst"),
+            ("contradiction-1", "contradictory", "contradiction-burst"),
+        ]
+        for index, (episode, role, independence) in enumerate(
+            roles,
+            start=1,
+        ):
+            self.add_event(
+                f"0{index}",
+                episode,
+                domain="affection",
+            )
+            self.historian.annotate_episode(
+                relation_id=self.relation_id,
+                episode_id=episode,
+                context_regime="normal",
+                domains=["affection"],
+                control_role=role,
+                independence_key=independence,
+            )
+
+        result = self.historian.search_negative_controls(
+            relation_id=self.relation_id,
+            candidate_key="candidate-r3-threshold",
+        )
+        self.assertEqual(
+            result["status"],
+            "NEGATIVE_CONTROLS_FOUND",
+        )
+        self.assertEqual(result["result_count"], 3)
+        self.assertEqual(
+            result["independent_control_count"],
+            2,
+        )
+        self.assertEqual(
+            {
+                item["control_role"]
+                for item in result["results"]
+            },
+            {"negative_control", "neutral_control"},
+        )
+        self.assertNotIn(
+            "contradiction-1",
+            result["result_episode_ids"],
+        )
+        self.assertFalse(
+            result["metadata"][
+                "correlated_episodes_multiply_control_weight"
+            ]
+        )
+        self.assertFalse(
+            result["metadata"][
+                "automatic_regime_match_performed"
+            ]
+        )
+        self.assertFalse(
+            result["metadata"][
+                "contradictory_example_retrieval_performed"
+            ]
+        )
+        self.assertFalse(
+            result["metadata"]["calibration_promoted"]
+        )
+        self.assertTrue(result["verification"]["ok"])
+
+        repeated = self.historian.search_negative_controls(
+            relation_id=self.relation_id,
+            candidate_key="candidate-r3-threshold",
+        )
+        self.assertEqual(
+            repeated["search_id"],
+            result["search_id"],
+        )
+        self.assertTrue(repeated["deduplicated"])
+
+    def test_negative_control_search_applies_only_explicit_filters(self):
+        fixtures = [
+            ("normal-aff", "normal", ["affection"]),
+            ("travel-aff", "travel", ["affection"]),
+            ("normal-romance", "normal", ["romance"]),
+        ]
+        for index, (episode, regime, domains) in enumerate(
+            fixtures,
+            start=1,
+        ):
+            self.add_event(f"0{index}", episode)
+            self.historian.annotate_episode(
+                relation_id=self.relation_id,
+                episode_id=episode,
+                context_regime=regime,
+                domains=domains,
+                control_role="negative_control",
+            )
+
+        result = self.historian.search_negative_controls(
+            relation_id=self.relation_id,
+            candidate_key="candidate-affection",
+            context_regime="normal",
+            domain="affection",
+        )
+        self.assertEqual(
+            result["result_episode_ids"],
+            ["normal-aff"],
+        )
+        self.assertEqual(
+            result["context_regime"],
+            "normal",
+        )
+        self.assertEqual(result["domain"], "affection")
+        self.assertTrue(
+            result["metadata"]["explicit_context_filter_only"]
+        )
+        self.assertTrue(
+            result["metadata"]["explicit_domain_filter_only"]
+        )
+        self.assertFalse(
+            result["verification"]["authority"][
+                "automatic_regime_match_performed"
+            ]
+        )
+
+    def test_negative_control_search_freezes_annotation_and_knowledge_cutoff(self):
+        self.add_event("01", "control-versioned")
+        self.historian.annotate_episode(
+            relation_id=self.relation_id,
+            episode_id="control-versioned",
+            context_regime="normal",
+            control_role="negative_control",
+        )
+        first = self.historian.search_negative_controls(
+            relation_id=self.relation_id,
+            candidate_key="candidate-versioned",
+        )
+        self.assertEqual(first["result_count"], 1)
+
+        self.historian.annotate_episode(
+            relation_id=self.relation_id,
+            episode_id="control-versioned",
+            context_regime="normal",
+            control_role="case",
+            note="later owner reclassification",
+        )
+        second = self.historian.search_negative_controls(
+            relation_id=self.relation_id,
+            candidate_key="candidate-versioned",
+        )
+        self.assertNotEqual(
+            second["search_id"],
+            first["search_id"],
+        )
+        self.assertEqual(
+            second["status"],
+            "NO_NEGATIVE_CONTROLS_FOUND",
+        )
+        self.assertEqual(second["result_count"], 0)
+        self.assertTrue(
+            self.historian.verify_negative_control_search(
+                first["search_id"]
+            )["ok"]
+        )
+        self.assertTrue(second["verification"]["ok"])
+        self.assertTrue(
+            first["metadata"]["annotation_version_cutoff_enforced"]
+        )
+
+    def test_negative_control_search_excludes_future_available_history(self):
+        self.add_event(
+            "01",
+            "available-control",
+            available_to_engine_at=(
+                "2026-09-15T12:01:00-05:00"
+            ),
+        )
+        self.historian.annotate_episode(
+            relation_id=self.relation_id,
+            episode_id="available-control",
+            context_regime="normal",
+            control_role="negative_control",
+        )
+        self.add_event(
+            "02",
+            "future-control",
+            available_to_engine_at=(
+                "2099-09-15T12:02:00-05:00"
+            ),
+        )
+        self.historian.annotate_episode(
+            relation_id=self.relation_id,
+            episode_id="future-control",
+            context_regime="normal",
+            control_role="negative_control",
+        )
+
+        result = self.historian.search_negative_controls(
+            relation_id=self.relation_id,
+            candidate_key="candidate-cutoff",
+        )
+        self.assertEqual(
+            result["result_episode_ids"],
+            ["available-control"],
+        )
+        self.assertTrue(
+            result["metadata"][
+                "available_to_engine_at_cutoff_enforced"
+            ]
+        )
+        self.assertTrue(
+            result["metadata"]["ingest_cutoff_enforced"]
+        )
+
+    def test_negative_control_search_empty_result_is_explicit(self):
+        self.add_event("01", "ordinary-case")
+        self.historian.annotate_episode(
+            relation_id=self.relation_id,
+            episode_id="ordinary-case",
+            context_regime="normal",
+            control_role="case",
+        )
+        result = self.historian.search_negative_controls(
+            relation_id=self.relation_id,
+            candidate_key="candidate-no-controls",
+        )
+        self.assertEqual(
+            result["status"],
+            "NO_NEGATIVE_CONTROLS_FOUND",
+        )
+        self.assertEqual(result["results"], [])
+        self.assertEqual(result["result_count"], 0)
+        self.assertEqual(
+            result["independent_control_count"],
+            0,
+        )
+        self.assertFalse(
+            result["metadata"][
+                "search_result_is_calibration_approval"
+            ]
+        )
+
+    def test_negative_control_search_tamper_blocks_dedupe(self):
+        self.add_event("01", "tamper-control")
+        self.historian.annotate_episode(
+            relation_id=self.relation_id,
+            episode_id="tamper-control",
+            context_regime="normal",
+            control_role="negative_control",
+        )
+        result = self.historian.search_negative_controls(
+            relation_id=self.relation_id,
+            candidate_key="candidate-tamper",
+        )
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_negative_control_searches
+                SET search_fingerprint='tampered'
+                WHERE search_id=?
+                """,
+                (result["search_id"],),
+            )
+        verification = (
+            self.historian.verify_negative_control_search(
+                result["search_id"]
+            )
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "negative_control_fingerprint_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing negative-control search readback verification failed",
+        ):
+            self.historian.search_negative_controls(
+                relation_id=self.relation_id,
+                candidate_key="candidate-tamper",
+            )
+
     def test_multiple_turns_in_one_episode_do_not_become_independent_anchors(self):
         self.add_event("01", "burst-1", domain="affection")
         self.add_event("02", "burst-1", domain="affection")

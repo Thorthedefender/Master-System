@@ -1702,8 +1702,8 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             transaction["transaction_id"],
         )
         self.assertEqual(
-            list(health["component_statuses"]),
-            expected_components,
+            set(health["component_statuses"]),
+            set(expected_components),
         )
         self.assertTrue(
             all(

@@ -9357,6 +9357,22 @@ class H(cognitive.H):
                     {"ok": True, "mode_boundary": item},
                 )
 
+            if route == "/api/relational/historian/reconstruction-cursors":
+                item = (
+                    RELATIONAL_HISTORIAN.resolve_historical_reconstruction_cursor(
+                        relation_id=body.get("relation_id"),
+                        note=body.get("note") or "",
+                        actor=actor,
+                    )
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "historical_reconstruction_cursor": item,
+                    },
+                )
+
             if route == "/api/relational/historian/growth-tracker-source-guards":
                 item = (
                     RELATIONAL_HISTORIAN.assess_growth_tracker_source_guard(
@@ -12357,6 +12373,50 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_historian_mode_boundary_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/historian/reconstruction-cursors":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = (
+                    RELATIONAL_HISTORIAN.list_historical_reconstruction_cursors(
+                        relation_id,
+                        limit=limit,
+                    )
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema":
+                            "MSC-HISTORIAN-RECONSTRUCTION-CURSOR-1.0",
+                        "relation_id": relation_id,
+                        "reconstruction_cursors": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error":
+                            "invalid_historical_reconstruction_cursor_query",
                         "detail": str(exc),
                     },
                 )

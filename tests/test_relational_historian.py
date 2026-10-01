@@ -34,6 +34,7 @@ class RelationalHistorianTests(unittest.TestCase):
         available_to_engine_at=None,
         runtime_eligible=True,
         event_origin="native",
+        event_date="2026-09-15",
     ):
         event = self.store.record_event(
             relation_id=self.relation_id,
@@ -45,10 +46,12 @@ class RelationalHistorianTests(unittest.TestCase):
             source_tier="tier1",
             modality="message",
             channel=channel,
-            event_time=f"2026-09-15T12:{int(suffix):02d}:00-05:00",
+            event_time=(
+                f"{event_date}T12:{int(suffix):02d}:00-05:00"
+            ),
             available_to_engine_at=(
                 available_to_engine_at
-                or f"2026-09-15T12:{int(suffix):02d}:00-05:00"
+                or f"{event_date}T12:{int(suffix):02d}:00-05:00"
             ),
             event_origin=event_origin,
             runtime_eligible=runtime_eligible,

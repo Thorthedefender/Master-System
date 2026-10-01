@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.53.0",
+  "schema_version": "1.54.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -3846,6 +3846,93 @@
         "receive_vs_reciprocity_distinction": "transaction 99 / CAP-129"
       },
       "native_error": "MSC-RC-RECIPROCITY-CLASSIFICATION-001"
+    },
+    "sustain_classification": {
+      "schema": "MSC-ACTION-SUSTAIN-1.0",
+      "owner": "Action Sensor / Continuity",
+      "source_capability": "CAP-126",
+      "source_contract_class": "EXPLICIT",
+      "source_cluster": "C07",
+      "sweep02_status": "PARTIALLY_MIGRATED -> RECONCILED",
+      "work_type": "ENGINE",
+      "input": "ordered multi-turn episode + explicit continuity semantics",
+      "result_states": [
+        "SUSTAINED",
+        "NOT_SUSTAINED",
+        "UNKNOWN"
+      ],
+      "status_states": [
+        "CLASSIFIED",
+        "UNKNOWN_UNRESOLVED",
+        "UNKNOWN_CONFLICT",
+        "UNKNOWN_NO_DATA"
+      ],
+      "continuity_policy": {
+        "sustain_definition": "voluntary continuation across fresh turns",
+        "sustained_requires_at_least_two_fresh_turns_and_two_governed_events": true,
+        "explicit_branch_end_without_voluntary_continuation": "NOT_SUSTAINED",
+        "unread_or_unseen": "UNKNOWN_UNRESOLVED",
+        "insufficient_resolution_window": "UNKNOWN_UNRESOLVED",
+        "missing_continuity_semantics": "UNKNOWN_NO_DATA",
+        "contradictory_sustain_and_branch_end": "UNKNOWN_CONFLICT",
+        "supplied_episode_order_preserved": true,
+        "classifier_reorders_episode": false
+      },
+      "anti_promotion": {
+        "single_response_is_sustain": false,
+        "receipt_is_sustain": false,
+        "same_domain_response_is_sustain": false,
+        "reciprocity_automatically_installs_sustain": false,
+        "unread_time_is_negative_sustain": false,
+        "unseen_time_is_negative_sustain": false,
+        "insufficient_resolution_window_is_failure": false,
+        "branch_end_without_observation_is_failure": false
+      },
+      "directionality_separation": {
+        "sustain_implies_initiation": false,
+        "sustain_implies_reinitiation": false,
+        "sustain_implies_escalation": false,
+        "sustain_implies_consent": false,
+        "sustain_implies_formal_selection": false
+      },
+      "provenance": {
+        "ordered_episode_event_ids_persisted": true,
+        "event_source_kind_ref_revision_and_evidence_unit_persisted": true,
+        "actor_target_per_event_persisted": true,
+        "event_time_available_to_engine_at_ingested_at_persisted": true,
+        "runtime_eligibility_persisted": true,
+        "source_tier_conservative_weakest_across_episode": true,
+        "source_manifest_sha256_persisted": true
+      },
+      "persistence": {
+        "storage": "action_sustain_classifications",
+        "fresh_turn_count_persisted": true,
+        "sustain_state_and_status_persisted": true,
+        "continuity_semantics_persisted": true,
+        "deterministic_classification_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true
+      },
+      "authority": {
+        "creates_source_evidence": false,
+        "mutates_source_evidence": false,
+        "mutates_wall_state": false,
+        "mutates_relationship_state": false,
+        "mutates_live_lane": false,
+        "mutates_historical_lane": false,
+        "infers_formal_selection": false,
+        "infers_consent": false,
+        "downstream_presentation_can_redefine_sustain": false
+      },
+      "api": [
+        "GET /api/relational/actions/sustain",
+        "POST /api/relational/actions/sustain"
+      ],
+      "deferred_capabilities": {
+        "reinitiation_classification": "transaction 97 / CAP-127",
+        "escalation_classification": "transaction 98 / CAP-128",
+        "receive_vs_reciprocity_distinction": "transaction 99 / CAP-129"
+      },
+      "native_error": "MSC-RC-SUSTAIN-CLASSIFICATION-001"
     }
   },
   "measurement_architecture": {
@@ -3874,7 +3961,7 @@
   "learning_thor_mapping": {
     "Evidence Engine": "Ingest/Provenance + relational evidence events",
     "Relationship State Engine": "versioned snapshots, R6 coordinates, formal/process state",
-    "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification + first-class S0–S10 sexual/erotic/intimate-physical action semantic classification + first-class initiator directionality classification with source-controlled mutual/co-emergent support + first-class RC0–RC5 reciprocity depth classification with response/non-reject separation",
+    "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification + first-class S0–S10 sexual/erotic/intimate-physical action semantic classification + first-class initiator directionality classification with source-controlled mutual/co-emergent support + first-class RC0–RC5 reciprocity depth classification with response/non-reject separation + first-class sustain continuity classification across fresh turns",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
     "Historian / Pattern Engine": "outcome-blind, source-bounded historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + first-class contradictory-example retrieval + persisted replay/reanalysis mode-boundary receipts + explicit Growth-Tracker source-gap/runtime-class guards + versioned reconstruction-cursor resolution with stale-head reconciliation + pattern controls/contradictions/sampling-bias evaluation",

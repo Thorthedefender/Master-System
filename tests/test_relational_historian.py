@@ -38,6 +38,7 @@ class RelationalHistorianTests(unittest.TestCase):
         event_date="2026-09-15",
         actor_person_id=None,
         target_person_id=None,
+        coverage=None,
     ):
         event = self.store.record_event(
             relation_id=self.relation_id,
@@ -61,7 +62,14 @@ class RelationalHistorianTests(unittest.TestCase):
             event_origin=event_origin,
             runtime_eligible=runtime_eligible,
             summary=f"event {suffix}",
-            coverage={"message_visible": True, "timing_exact": True},
+            coverage=(
+                coverage
+                if coverage is not None
+                else {
+                    "message_visible": True,
+                    "timing_exact": True,
+                }
+            ),
         )
         if domain:
             self.store.record_action_observation(
@@ -2755,6 +2763,325 @@ class RelationalHistorianTests(unittest.TestCase):
             self.historian.reconstruct_outcome_blind_history(
                 relation_id=self.relation_id,
                 historical_cutoff="2026-09-15T17:00:00+00:00",
+            )
+
+    def test_source_bounded_history_marks_explicit_unknown_as_partial(self):
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T16:00:00+00:00",
+        ):
+            self.add_event(
+                "01",
+                "partial-history",
+                event_date="2026-09-14",
+                coverage={
+                    "message_visible": True,
+                    "timing_exact": "unknown",
+                },
+            )
+        reconstruction = (
+            self.historian.reconstruct_outcome_blind_history(
+                relation_id=self.relation_id,
+                historical_cutoff="2026-09-15T17:00:00+00:00",
+            )
+        )
+        result = self.historian.assess_source_bounded_history(
+            relation_id=self.relation_id,
+            reconstruction_id=reconstruction["reconstruction_id"],
+        )
+        self.assertEqual(
+            result["status"],
+            "SOURCE_BOUNDED_PARTIAL_HISTORY",
+        )
+        self.assertEqual(
+            result["bounded_coverage_keys"],
+            ["timing_exact"],
+        )
+        self.assertEqual(
+            result["coverage_summary"]["timing_exact"][
+                "explicit_unknown_or_unavailable"
+            ],
+            1,
+        )
+        self.assertFalse(
+            result["metadata"][
+                "missing_coverage_counted_as_negative_evidence"
+            ]
+        )
+        self.assertTrue(
+            result["metadata"][
+                "missing_coverage_preserved_as_unknown"
+            ]
+        )
+        self.assertTrue(result["verification"]["ok"])
+
+    def test_source_bounded_history_marks_undeclared_coverage_as_partial(self):
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T16:00:00+00:00",
+        ):
+            self.add_event(
+                "01",
+                "coverage-a",
+                event_date="2026-09-14",
+                coverage={
+                    "message_visible": True,
+                    "timing_exact": True,
+                },
+            )
+            self.add_event(
+                "02",
+                "coverage-b",
+                event_date="2026-09-14",
+                coverage={
+                    "message_visible": True,
+                },
+            )
+        reconstruction = (
+            self.historian.reconstruct_outcome_blind_history(
+                relation_id=self.relation_id,
+                historical_cutoff="2026-09-15T17:00:00+00:00",
+            )
+        )
+        result = self.historian.assess_source_bounded_history(
+            relation_id=self.relation_id,
+            reconstruction_id=reconstruction["reconstruction_id"],
+        )
+        self.assertEqual(
+            result["status"],
+            "SOURCE_BOUNDED_PARTIAL_HISTORY",
+        )
+        self.assertIn(
+            "timing_exact",
+            result["bounded_coverage_keys"],
+        )
+        self.assertEqual(
+            result["coverage_summary"]["timing_exact"][
+                "not_declared_in_events"
+            ],
+            1,
+        )
+        self.assertFalse(
+            result["metadata"][
+                "undeclared_coverage_inferred_absent"
+            ]
+        )
+        self.assertFalse(
+            result["metadata"][
+                "undeclared_coverage_inferred_present"
+            ]
+        )
+
+    def test_source_bounded_available_history_never_asserts_global_completeness(self):
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T16:00:00+00:00",
+        ):
+            self.add_event(
+                "01",
+                "bounded-available",
+                event_date="2026-09-14",
+                coverage={
+                    "message_visible": True,
+                    "timing_exact": True,
+                },
+            )
+        reconstruction = (
+            self.historian.reconstruct_outcome_blind_history(
+                relation_id=self.relation_id,
+                historical_cutoff="2026-09-15T17:00:00+00:00",
+            )
+        )
+        result = self.historian.assess_source_bounded_history(
+            relation_id=self.relation_id,
+            reconstruction_id=reconstruction["reconstruction_id"],
+        )
+        self.assertEqual(
+            result["status"],
+            "SOURCE_BOUNDED_AVAILABLE_HISTORY",
+        )
+        self.assertEqual(
+            result["known_coverage_keys"],
+            ["message_visible", "timing_exact"],
+        )
+        self.assertFalse(
+            result["metadata"]["global_completeness_asserted"]
+        )
+        self.assertFalse(
+            result["metadata"][
+                "source_bounded_available_status_means_complete"
+            ]
+        )
+
+    def test_source_bounded_history_coverage_unspecified_and_empty_are_explicit(self):
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T16:00:00+00:00",
+        ):
+            self.add_event(
+                "01",
+                "coverage-unspecified",
+                event_date="2026-09-14",
+                coverage={},
+            )
+        reconstruction = (
+            self.historian.reconstruct_outcome_blind_history(
+                relation_id=self.relation_id,
+                historical_cutoff="2026-09-15T17:00:00+00:00",
+            )
+        )
+        unspecified = self.historian.assess_source_bounded_history(
+            relation_id=self.relation_id,
+            reconstruction_id=reconstruction["reconstruction_id"],
+        )
+        self.assertEqual(
+            unspecified["status"],
+            "SOURCE_BOUNDED_COVERAGE_UNSPECIFIED",
+        )
+        self.assertEqual(
+            len(unspecified["events_without_coverage"]),
+            1,
+        )
+
+        other_store = RelationalCalibrationStore(
+            self.temp_dir / "empty-source.db"
+        )
+        other_relation = other_store.upsert_relation(
+            person_a_id="person-a",
+            person_b_id="person-b",
+            label="empty history",
+        )
+        other_historian = RelationalHistorian(other_store)
+        empty_reconstruction = (
+            other_historian.reconstruct_outcome_blind_history(
+                relation_id=other_relation["relation_id"],
+                historical_cutoff="2026-09-15T17:00:00+00:00",
+            )
+        )
+        empty = other_historian.assess_source_bounded_history(
+            relation_id=other_relation["relation_id"],
+            reconstruction_id=
+                empty_reconstruction["reconstruction_id"],
+        )
+        self.assertEqual(
+            empty["status"],
+            "NO_HISTORICAL_SOURCE_AT_CUTOFF",
+        )
+        self.assertEqual(empty["event_count"], 0)
+        self.assertEqual(
+            empty["source_horizon"]["event_count"],
+            0,
+        )
+
+    def test_source_bounded_history_preserves_migrated_source_horizon(self):
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T16:00:00+00:00",
+        ):
+            first = self.add_event(
+                "01",
+                "migrated-a",
+                event_date="2026-09-13",
+                runtime_eligible=False,
+                event_origin="migrated_legacy_derivation",
+            )
+            second = self.add_event(
+                "02",
+                "migrated-b",
+                event_date="2026-09-14",
+                runtime_eligible=False,
+                event_origin="migrated_legacy_derivation",
+            )
+        reconstruction = (
+            self.historian.reconstruct_outcome_blind_history(
+                relation_id=self.relation_id,
+                historical_cutoff="2026-09-15T17:00:00+00:00",
+            )
+        )
+        result = self.historian.assess_source_bounded_history(
+            relation_id=self.relation_id,
+            reconstruction_id=reconstruction["reconstruction_id"],
+        )
+        self.assertEqual(
+            result["source_horizon"]["first_event_time"],
+            first["event_time"],
+        )
+        self.assertEqual(
+            result["source_horizon"]["last_event_time"],
+            second["event_time"],
+        )
+        self.assertEqual(
+            result["source_horizon"]["event_count"],
+            2,
+        )
+        self.assertEqual(
+            result["source_horizon"]["source_anchor_count"],
+            2,
+        )
+        self.assertTrue(
+            result["metadata"]["available_source_only"]
+        )
+        self.assertTrue(
+            result["metadata"]["source_horizon_preserved"]
+        )
+
+    def test_source_bounded_history_tamper_blocks_dedupe(self):
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T16:00:00+00:00",
+        ):
+            self.add_event(
+                "01",
+                "bounded-tamper",
+                event_date="2026-09-14",
+            )
+        reconstruction = (
+            self.historian.reconstruct_outcome_blind_history(
+                relation_id=self.relation_id,
+                historical_cutoff="2026-09-15T17:00:00+00:00",
+            )
+        )
+        result = self.historian.assess_source_bounded_history(
+            relation_id=self.relation_id,
+            reconstruction_id=reconstruction["reconstruction_id"],
+        )
+        repeated = self.historian.assess_source_bounded_history(
+            relation_id=self.relation_id,
+            reconstruction_id=reconstruction["reconstruction_id"],
+        )
+        self.assertEqual(
+            repeated["assessment_id"],
+            result["assessment_id"],
+        )
+        self.assertTrue(repeated["deduplicated"])
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_source_bounded_history_assessments
+                SET assessment_fingerprint='tampered'
+                WHERE assessment_id=?
+                """,
+                (result["assessment_id"],),
+            )
+        verification = (
+            self.historian.verify_source_bounded_history(
+                result["assessment_id"]
+            )
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "source_bounded_assessment_fingerprint_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing source-bounded history readback verification failed",
+        ):
+            self.historian.assess_source_bounded_history(
+                relation_id=self.relation_id,
+                reconstruction_id=
+                    reconstruction["reconstruction_id"],
             )
 
     def test_multiple_turns_in_one_episode_do_not_become_independent_anchors(self):

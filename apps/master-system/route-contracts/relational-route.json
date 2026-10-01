@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.36.0",
+  "schema_version": "1.37.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -584,7 +584,9 @@
       "GET /api/relational/historian/calendar-alignments",
       "POST /api/relational/historian/calendar-alignments",
       "GET /api/relational/historian/gaps",
-      "POST /api/relational/historian/gaps"
+      "POST /api/relational/historian/gaps",
+      "GET /api/relational/historian/gap-velocities",
+      "POST /api/relational/historian/gap-velocities"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -2210,6 +2212,90 @@
         "POST /api/relational/historian/gaps"
       ],
       "native_error": "MSC-RC-GAP-CALCULATION-001"
+    },
+    "gap_velocity": {
+      "schema": "MSC-RELATIONAL-GAP-VELOCITY-1.0",
+      "owner": "Historian / Comparison Engine",
+      "source_cluster": "C06 Historical Live Comparison",
+      "source_capability": "CAP-083",
+      "sweep02_status": "MSC_EQUIVALENT_UNKNOWN -> RECONCILED",
+      "work_type": "ANALYTICS",
+      "source_rule": {
+        "formula": "GapVelocity(d) = ΔC(d) - ΔH(d)",
+        "equivalent_identity": "Gap(later) - Gap(prior)",
+        "requires_gap_time_series": true,
+        "requires_two_verified_gap_records": true,
+        "normalization_per_day_applied": false,
+        "chronology_required_in_historical_lane": true,
+        "chronology_required_in_current_lane": true
+      },
+      "input": {
+        "relation_scoped_gap_records_required": true,
+        "prior_and_later_gap_must_be_distinct": true,
+        "both_source_gaps_must_verify": true,
+        "historical_lane_measurement_architecture_must_remain_stable": true,
+        "current_lane_measurement_architecture_must_remain_stable": true,
+        "historical_vs_current_cross_era_architectures_may_differ": true,
+        "cross_era_architecture_conversion_applied": false,
+        "same_coordinate_key_only": true
+      },
+      "storage": [
+        "relational_gap_velocities"
+      ],
+      "result_status": [
+        "GAP_VELOCITY_COMPLETE",
+        "GAP_VELOCITY_PARTIAL",
+        "GAP_VELOCITY_UNAVAILABLE"
+      ],
+      "unresolved_semantics": [
+        "PRIOR_GAP_COORDINATE_MISSING",
+        "LATER_GAP_COORDINATE_MISSING",
+        "BOTH_GAPS_UNAVAILABLE",
+        "PRIOR_GAP_UNAVAILABLE",
+        "LATER_GAP_UNAVAILABLE"
+      ],
+      "calculation": {
+        "delta_historical": "later historical value - prior historical value",
+        "delta_current": "later current value - prior current value",
+        "gap_velocity": "delta_current - delta_historical",
+        "identity_check": "gap_velocity == later gap - prior gap",
+        "per_day_derivative_inferred": false
+      },
+      "persistence": {
+        "prior_and_later_gap_ids_and_fingerprints_persisted": true,
+        "prior_and_later_alignment_ids_persisted": true,
+        "historical_and_current_date_pairs_persisted": true,
+        "measurement_architecture_preserved_per_lane": true,
+        "coordinate_results_persisted": true,
+        "numeric_and_unresolved_coordinate_keys_persisted": true,
+        "deterministic_velocity_fingerprint": true,
+        "repeated_same_pair_is_idempotent": true,
+        "existing_result_must_verify_before_dedupe": true
+      },
+      "authority": {
+        "creates_evidence": false,
+        "mutates_source_gap_records": false,
+        "mutates_historical_snapshot": false,
+        "mutates_live_snapshot": false,
+        "outcome_fit_calibration_performed": false,
+        "morphology_comparison_performed": false,
+        "morphology_comparison_owner": "transaction 80",
+        "historian_output_cannot_upgrade_source_authority": true
+      },
+      "verification": {
+        "both_source_gap_records_rechecked": true,
+        "chronology_rechecked": true,
+        "lane_architecture_stability_rechecked": true,
+        "coordinate_results_recomputed": true,
+        "gap_difference_identity_rechecked": true,
+        "velocity_fingerprint_rechecked": true,
+        "authority_boundary_rechecked": true
+      },
+      "api": [
+        "GET /api/relational/historian/gap-velocities",
+        "POST /api/relational/historian/gap-velocities"
+      ],
+      "native_error": "MSC-RC-GAP-VELOCITY-001"
     }
   },
   "measurement_architecture": {
@@ -2241,7 +2327,7 @@
     "Action Sensor Engine": "action observations + deterministic interaction decoder",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
-    "Historian / Pattern Engine": "historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + pattern controls/contradictions/sampling-bias evaluation",
+    "Historian / Pattern Engine": "historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + pattern controls/contradictions/sampling-bias evaluation",
     "Context / Manual Engine": "context records",
     "Thor Engine": "actor telemetry isolated from counterpart state",
     "Calibration Engine": "versioned calibration profiles + floors/live/upper bands",

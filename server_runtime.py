@@ -9181,6 +9181,18 @@ class H(cognitive.H):
                     {"ok": True, "gap_velocity": item},
                 )
 
+            if route == "/api/relational/historian/morphology-comparisons":
+                item = RELATIONAL_HISTORIAN.compare_calendar_morphology(
+                    relation_id=body.get("relation_id"),
+                    alignment_id=body.get("alignment_id"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {"ok": True, "morphology_comparison": item},
+                )
+
             if route == "/api/relational/historian/annotations":
                 item = RELATIONAL_HISTORIAN.annotate_episode(
                     relation_id=body.get("relation_id"),
@@ -11682,6 +11694,55 @@ class H(cognitive.H):
                         "ok": False,
                         "error":
                             "invalid_relational_gap_velocity_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/historian/morphology-comparisons":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            alignment_id = str(
+                (query.get("alignment_id") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = (
+                    RELATIONAL_HISTORIAN.list_morphology_comparisons(
+                        relation_id,
+                        alignment_id=alignment_id,
+                        limit=limit,
+                    )
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema":
+                            "MSC-RELATIONAL-MORPHOLOGY-COMPARISON-1.0",
+                        "relation_id": relation_id,
+                        "alignment_id": alignment_id,
+                        "morphology_comparisons": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error":
+                            "invalid_relational_morphology_query",
                         "detail": str(exc),
                     },
                 )

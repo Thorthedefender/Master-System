@@ -95,6 +95,25 @@ class IngestStore:
                     CREATE INDEX IF NOT EXISTS idx_artifacts_disposition
                     ON artifacts(disposition, status, created_at);
 
+                    CREATE TABLE IF NOT EXISTS artifact_decisions (
+                        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                        decision_id TEXT NOT NULL UNIQUE,
+                        job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+                        artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+                        action TEXT NOT NULL,
+                        route TEXT,
+                        person_ref TEXT,
+                        actor TEXT NOT NULL,
+                        note TEXT NOT NULL DEFAULT '',
+                        created_at TEXT NOT NULL
+                    );
+
+                    CREATE INDEX IF NOT EXISTS idx_artifact_decisions_artifact
+                    ON artifact_decisions(artifact_id, seq DESC);
+
+                    CREATE INDEX IF NOT EXISTS idx_artifact_decisions_job
+                    ON artifact_decisions(job_id, seq DESC);
+
                     CREATE TABLE IF NOT EXISTS evidence_anchors (
                         anchor_id TEXT PRIMARY KEY,
                         anchor_key TEXT NOT NULL UNIQUE,

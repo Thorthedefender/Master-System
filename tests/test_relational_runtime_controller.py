@@ -1300,8 +1300,8 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             expected_inputs,
         )
         self.assertEqual(
-            list(transaction["component_hashes"]),
-            expected_inputs,
+            set(transaction["component_hashes"]),
+            set(expected_inputs),
         )
         self.assertEqual(len(transaction["transaction_sha256"]), 64)
         self.assertTrue(

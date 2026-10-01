@@ -9774,6 +9774,32 @@ class H(cognitive.H):
                     {"ok": True, "correction": item},
                 )
 
+            if route == "/api/relational/actions/reciprocity":
+                semantics = (
+                    body.get("response_semantics")
+                    if isinstance(
+                        body.get("response_semantics"),
+                        dict,
+                    )
+                    else (
+                        body.get("response_semantics")
+                        if body.get("response_semantics") is not None
+                        else {}
+                    )
+                )
+                item = RELATIONAL_STORE.classify_reciprocity(
+                    relation_id=body.get("relation_id"),
+                    probe_event_id=body.get("probe_event_id"),
+                    response_event_id=body.get("response_event_id"),
+                    response_semantics=semantics,
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {"ok": True, "reciprocity_classification": item},
+                )
+
             if route == "/api/relational/actions/initiator":
                 sequence = (
                     body.get("actor_sequence")
@@ -12645,6 +12671,54 @@ class H(cognitive.H):
                 return self.json(200, RELATIONAL_OVERLAY.state(relation_id, limit=limit))
             except KeyError:
                 return self.json(404, {"ok": False, "error": "relational_entity_not_found"})
+        if parsed.path == "/api/relational/actions/reciprocity":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            probe_event_id = str(
+                (query.get("probe_event_id") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = (
+                    RELATIONAL_STORE.list_reciprocity_classifications(
+                        relation_id,
+                        probe_event_id=probe_event_id,
+                        limit=limit,
+                    )
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-ACTION-RECIPROCITY-1.0",
+                        "relation_id": relation_id,
+                        "probe_event_id": probe_event_id,
+                        "reciprocity_classifications": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error":
+                            "invalid_reciprocity_classification_query",
+                        "detail": str(exc),
+                    },
+                )
+
         if parsed.path == "/api/relational/actions/initiator":
             query = urllib.parse.parse_qs(parsed.query)
             relation_id = str(

@@ -291,9 +291,6 @@ jobs:
     timeout-minutes: 35
     needs:
       - scope-and-static
-      - ingest-and-migration-tests
-      - learning-thor-tests
-      - relational-tests
 
     steps:
       - name: Checkout PR33 branch
@@ -334,7 +331,13 @@ jobs:
           trap cleanup EXIT
           cleanup
 
-          docker run -d --name msc-pr33-smoke             -p 127.0.0.1:18033:8000             -e MSC_DEPLOYMENT_HOST=ci-pr33             master-system:pr33 >/dev/null
+          docker run -d --name msc-pr33-smoke \
+            -p 127.0.0.1:18033:8000 \
+            -e MSC_DEPLOYMENT_HOST=ci-pr33 \
+            -e MSC_REMOTE_ACCESS_MODE=tailscale \
+            -e MSC_REMOTE_HOSTNAME=msc-pr33-ci \
+            -e MSC_REMOTE_ACCESS_URL=https://msc-pr33-ci.example.ts.net/msc \
+            master-system:pr33 >/dev/null
 
           python - <<'PY' 2>&1 | tee runtime/pr33-validation/master-smoke.log
           import time

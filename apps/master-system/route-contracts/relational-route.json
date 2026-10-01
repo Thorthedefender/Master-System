@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.63.0",
+  "schema_version": "1.64.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -4465,7 +4465,6 @@
         "POST /api/relational/actions/horizontal-agency"
       ],
       "deferred_capabilities": {
-        "autonomous_shared_time_complaint_agency_without_formal_selection": "transaction 106 / CAP-260",
         "behavioral_selection_coordinate": "transaction 298 / CAP-105"
       },
       "native_error": "MSC-RC-HORIZONTAL-AGENCY-001"
@@ -4730,6 +4729,88 @@
         "POST /api/relational/actions/domain-separation"
       ],
       "native_error": "MSC-RC-DOMAIN-SEPARATION-001"
+    },
+    "shared_time_agency_assessment": {
+      "schema": "MSC-ACTION-SHARED-TIME-AGENCY-1.0",
+      "owner": "Action Sensor / Agency",
+      "source_capability": "CAP-260",
+      "source_contract_class": "EXPLICIT-HISTORICAL-RULE",
+      "source_cluster": "Historical manual reinforcement",
+      "sweep02_status": "PARTIALLY_MIGRATED -> RECONCILED",
+      "work_type": "ENGINE",
+      "input": "one source-grounded actor-authored event + explicit autonomy/shared-time tracking/dyadic-time complaint semantics",
+      "result_states": [
+        "AUTONOMOUS_SHARED_TIME_AGENCY_SUPPORTED",
+        "NO_AUTONOMOUS_AGENCY_CREDIT",
+        "NO_SHARED_TIME_AGENCY_SIGNAL",
+        "UNKNOWN_NO_DATA"
+      ],
+      "status_states": [
+        "CLASSIFIED",
+        "UNKNOWN_NO_DATA"
+      ],
+      "agency_policy": {
+        "independent_autonomous_authorship_required": true,
+        "shared_time_constraint_tracking_required": true,
+        "explicit_dyadic_time_complaint_required": true,
+        "supported_result_strengthens_agency_signal": true,
+        "supported_result_exposes_selection_proxy": true,
+        "selection_proxy_is_behavioral_selection_coordinate": false,
+        "selection_proxy_is_formal_selection": false
+      },
+      "source_binding": {
+        "event_required": true,
+        "event_actor_must_be_relation_participant": true,
+        "event_target_if_present_must_be_relation_participant": true,
+        "explicit_semantics_require_source_basis": true,
+        "source_tier_preserved_from_bound_event": true
+      },
+      "separation": {
+        "agency_signal_implies_r_rung": false,
+        "agency_signal_implies_s_rung": false,
+        "agency_signal_mutates_rc_initiation": false,
+        "agency_signal_mutates_gi_coordinate": false,
+        "agency_signal_writes_behavioral_selection": false,
+        "agency_signal_infers_formal_selection": false,
+        "agency_signal_mutates_relationship_state": false,
+        "agency_signal_mutates_wall_state": false,
+        "agency_signal_mutates_source_evidence": false,
+        "agency_signal_infers_consent": false
+      },
+      "provenance": {
+        "event_identity_and_revision_persisted": true,
+        "actor_target_binding_persisted": true,
+        "source_tier_persisted": true,
+        "agency_semantics_persisted": true,
+        "source_basis_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_assessment_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "persistence": {
+        "storage": "action_shared_time_agency_assessments",
+        "agency_state_persisted": true,
+        "agency_strength_supported_persisted": true,
+        "selection_proxy_supported_persisted": true,
+        "status_persisted": true
+      },
+      "authority": {
+        "downstream_presentation_can_redefine_agency_state": false,
+        "mutates_behavioral_selection": false,
+        "mutates_formal_selection": false,
+        "mutates_relationship_state": false,
+        "mutates_wall_state": false,
+        "mutates_source_evidence": false,
+        "mutates_live_lane": false,
+        "mutates_historical_lane": false,
+        "infers_consent": false
+      },
+      "api": [
+        "GET /api/relational/actions/shared-time-agency",
+        "POST /api/relational/actions/shared-time-agency"
+      ],
+      "native_error": "MSC-RC-SHARED-TIME-AGENCY-001"
     }
   },
   "measurement_architecture": {
@@ -4758,7 +4839,7 @@
   "learning_thor_mapping": {
     "Evidence Engine": "Ingest/Provenance + relational evidence events + first-class targeted-return attribution/credit guard",
     "Relationship State Engine": "versioned snapshots, R6 coordinates, formal/process state",
-    "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification + first-class S0–S10 sexual/erotic/intimate-physical action semantic classification + first-class initiator directionality classification with source-controlled mutual/co-emergent support + first-class RC0–RC5 reciprocity depth classification with response/non-reject separation + first-class sustain continuity classification across fresh turns + first-class re-initiation directionality classification across separate later episodes + first-class semantic-step escalation classification over verified R/S ladder assessments + first-class receive/non-rejection versus same-code reciprocity distinction receipts + first-class receive frontier state over verified positive-receive history + first-class actor-specific expressive frontier state over verified R/S action history + first-class cross-day horizontal agency progression over actor-specific episode history + first-class targeted branch steer/downshift classification with ReturnRung and DownshiftMagnitude + first-class same-event R/S domain-separation assessment for comfort/cuddle selection",
+    "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification + first-class S0–S10 sexual/erotic/intimate-physical action semantic classification + first-class initiator directionality classification with source-controlled mutual/co-emergent support + first-class RC0–RC5 reciprocity depth classification with response/non-reject separation + first-class sustain continuity classification across fresh turns + first-class re-initiation directionality classification across separate later episodes + first-class semantic-step escalation classification over verified R/S ladder assessments + first-class receive/non-rejection versus same-code reciprocity distinction receipts + first-class receive frontier state over verified positive-receive history + first-class actor-specific expressive frontier state over verified R/S action history + first-class cross-day horizontal agency progression over actor-specific episode history + first-class targeted branch steer/downshift classification with ReturnRung and DownshiftMagnitude + first-class same-event R/S domain-separation assessment for comfort/cuddle selection + first-class autonomous shared-time agency/selection-proxy assessment without FormalSelection write",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
     "Historian / Pattern Engine": "outcome-blind, source-bounded historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + first-class contradictory-example retrieval + persisted replay/reanalysis mode-boundary receipts + explicit Growth-Tracker source-gap/runtime-class guards + versioned reconstruction-cursor resolution with stale-head reconciliation + pattern controls/contradictions/sampling-bias evaluation",

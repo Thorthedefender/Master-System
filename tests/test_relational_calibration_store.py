@@ -1053,6 +1053,209 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
                 target_event_id=event["event_id"],
             )
 
+    def test_r_action_ladder_maps_all_r0_r10_semantics(self):
+        cases = [
+            (0, {"romantic_coding_present": False}),
+            (1, {"romantic_adjacent_play": True}),
+            (2, {"clear_light_flirting": True}),
+            (3, {"direct_romantic_affection_or_attraction": True}),
+            (4, {"direct_romantic_affection_premise_or_bid": True}),
+            (5, {"enacted_romantic_physical_affection": True}),
+            (6, {"sustained_romantic_intimacy": True}),
+            (7, {"explicit_romantic_feelings_or_desire": True}),
+            (8, {"explicit_romantic_pursuit": True}),
+            (9, {"explicit_partner_selection_bid": True}),
+            (10, {"mutual_relationship_selection_action": True}),
+        ]
+        for rung, features in cases:
+            event = self.event(f"r-ladder-{rung}")
+            item = self.store.classify_r_action_ladder(
+                relation_id=self.relation_id,
+                event_id=event["event_id"],
+                romantic_action_features=features,
+            )
+            self.assertEqual(
+                item["selected_rung_code"],
+                f"R{rung}",
+            )
+            self.assertEqual(item["status"], "CLASSIFIED")
+            self.assertEqual(
+                item["semantic_schema"],
+                "LT-RS-ACTION-SEM-0.1",
+            )
+            self.assertTrue(item["verification"]["ok"])
+
+    def test_r_action_ladder_preserves_actor_target_and_source_tier(self):
+        event = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="r-ladder-tier2",
+            source_revision_id="r-ladder-tier2-v1",
+            evidence_unit_id="r-ladder-tier2-unit",
+            event_time="2026-09-12T18:00:00+00:00",
+            available_to_engine_at="2026-09-12T18:00:00+00:00",
+            source_tier="tier2",
+            modality="telegram_screenshot",
+            actor_person_id="person-thor",
+            target_person_id="person-els",
+            summary="Explicit romantic feelings fixture.",
+        )
+        item = self.store.classify_r_action_ladder(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            romantic_action_features={
+                "explicit_romantic_feelings_or_desire": True,
+            },
+        )
+        self.assertEqual(item["selected_rung_code"], "R7")
+        self.assertEqual(item["actor_person_id"], "person-thor")
+        self.assertEqual(item["target_person_id"], "person-els")
+        self.assertEqual(item["source_tier"], "tier2")
+        self.assertEqual(
+            item["source_manifest"]["source_tier"],
+            "tier2",
+        )
+
+    def test_r_action_ladder_multiple_features_use_current_semantic_order_with_review_flag(self):
+        event = self.event("r-ladder-r5-r6")
+        item = self.store.classify_r_action_ladder(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            romantic_action_features={
+                "enacted_romantic_physical_affection": True,
+                "sustained_romantic_intimacy": True,
+            },
+        )
+        self.assertEqual(item["selected_rung_code"], "R6")
+        self.assertEqual(item["matched_rungs"], ["R5", "R6"])
+        self.assertIn(
+            "R5_R6_ORDER_REVIEW_PRESSURE",
+            item["review_flags"],
+        )
+        self.assertFalse(
+            item["metadata"]["rung_meanings_auto_rewritten"]
+        )
+        self.assertFalse(
+            item["metadata"]["threshold_calibration_performed"]
+        )
+
+    def test_r_action_ladder_unknown_no_data_does_not_invent_rung(self):
+        event = self.event("r-ladder-unknown")
+        item = self.store.classify_r_action_ladder(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            romantic_action_features={},
+        )
+        self.assertIsNone(item["selected_rung"])
+        self.assertIsNone(item["selected_rung_code"])
+        self.assertEqual(item["matched_rungs"], [])
+        self.assertEqual(item["status"], "UNKNOWN_NO_DATA")
+        self.assertIsNone(item["semantic_class"])
+
+    def test_r_action_ladder_r10_does_not_mutate_selection_consent_or_wall(self):
+        event = self.event("r-ladder-r10")
+        before = self.store.state(self.relation_id)
+        item = self.store.classify_r_action_ladder(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            romantic_action_features={
+                "mutual_relationship_selection_action": True,
+            },
+        )
+        after = self.store.state(self.relation_id)
+        self.assertEqual(item["selected_rung_code"], "R10")
+        self.assertTrue(
+            item["metadata"]["r10_feeds_dc_rel_evaluation_only"]
+        )
+        self.assertFalse(
+            item["metadata"]["r10_replaces_formal_selection"]
+        )
+        self.assertEqual(
+            before["formal_states"],
+            after["formal_states"],
+        )
+        self.assertEqual(
+            before["active_gates"],
+            after["active_gates"],
+        )
+        self.assertEqual(
+            before["snapshots"],
+            after["snapshots"],
+        )
+
+    def test_r_action_ladder_rejects_unknown_or_contradictory_features(self):
+        event = self.event("r-ladder-invalid")
+        with self.assertRaisesRegex(
+            ValueError,
+            "unsupported romantic action feature",
+        ):
+            self.store.classify_r_action_ladder(
+                relation_id=self.relation_id,
+                event_id=event["event_id"],
+                romantic_action_features={"invented_rung": True},
+            )
+        with self.assertRaisesRegex(
+            ValueError,
+            "romantic feature flags conflict",
+        ):
+            self.store.classify_r_action_ladder(
+                relation_id=self.relation_id,
+                event_id=event["event_id"],
+                romantic_action_features={
+                    "romantic_coding_present": False,
+                    "clear_light_flirting": True,
+                },
+            )
+
+    def test_r_action_ladder_verified_dedupe_and_tamper_block(self):
+        event = self.event("r-ladder-dedupe")
+        features = {
+            "direct_romantic_affection_premise_or_bid": True,
+        }
+        first = self.store.classify_r_action_ladder(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            romantic_action_features=features,
+        )
+        second = self.store.classify_r_action_ladder(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            romantic_action_features=features,
+        )
+        self.assertEqual(
+            first["assessment_id"],
+            second["assessment_id"],
+        )
+        self.assertTrue(second["deduplicated"])
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE r_action_ladder_assessments
+                SET selected_rung=10
+                WHERE assessment_id=?
+                """,
+                (first["assessment_id"],),
+            )
+        verification = (
+            self.store.verify_r_action_ladder_assessment(
+                first["assessment_id"]
+            )
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "r_action_selected_rung_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing ladder readback verification failed",
+        ):
+            self.store.classify_r_action_ladder(
+                relation_id=self.relation_id,
+                event_id=event["event_id"],
+                romantic_action_features=features,
+            )
+
     def test_action_sensor_keeps_content_and_dyadic_intensity_separate(self):
         event = self.event()
         action = self.store.record_action_observation(

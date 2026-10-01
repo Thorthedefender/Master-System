@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.57.0",
+  "schema_version": "1.58.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -4183,11 +4183,99 @@
         "POST /api/relational/actions/receive-reciprocity"
       ],
       "deferred_capabilities": {
-        "receive_frontier": "transaction 100 / CAP-130",
         "branch_steer_downshift": "transaction 103 / CAP-144",
         "no_targeted_return_no_credit": "transaction 104 / CAP-145"
       },
       "native_error": "MSC-RC-RECEIVE-RECIPROCITY-001"
+    },
+    "receive_frontier": {
+      "schema": "MSC-ACTION-RECEIVE-FRONTIER-1.0",
+      "owner": "Action Sensor / Frontier",
+      "source_capability": "CAP-130",
+      "source_contract_class": "REPEATED-BEHAVIOR",
+      "source_cluster": "C07",
+      "sweep02_status": "PARTIALLY_MIGRATED -> RECONCILED",
+      "work_type": "STATE MODEL",
+      "input": "ordered verified action history linking governed R/S probe assessments to verified Receive-vs-Reciprocity distinction receipts",
+      "frontier_definition": "highest governed R or S action rung positively received/opened by one receiver in the supplied verified history",
+      "result_states": {
+        "frontier_state": "R<n> or S<n> when a confirmed received rung exists; UNKNOWN otherwise",
+        "status_states": [
+          "CONFIRMED",
+          "UNKNOWN_UNRESOLVED",
+          "UNKNOWN_NO_DATA"
+        ],
+        "unresolved_lower_bound": "when unresolved evidence exists above a known positive-receive rung, the known rung is retained only as a confirmed lower bound"
+      },
+      "history_policy": {
+        "one_receiver_per_frontier_receipt": true,
+        "one_domain_per_frontier_receipt": true,
+        "history_order_preserved": true,
+        "classifier_reorders_history": false,
+        "action_assessment_must_classify_distinction_probe_event": true,
+        "positive_receive_response_actor_must_match_probe_receiver": true
+      },
+      "advancement_policy": {
+        "received_open_advances_frontier": true,
+        "same_code_reciprocity_required": false,
+        "non_rejection_only_advances_frontier": false,
+        "not_received_advances_frontier": false,
+        "not_received_lowers_frontier": false,
+        "unknown_history_erases_confirmed_lower_bound": false,
+        "highest_confirmed_received_rung_wins": true
+      },
+      "separation": {
+        "receive_frontier_is_expressive_frontier": false,
+        "receive_frontier_is_reciprocity_frontier": false,
+        "frontier_is_consent": false,
+        "frontier_is_formal_selection": false,
+        "frontier_grants_escalation_permission": false,
+        "frontier_is_recommendation_to_probe": false,
+        "inspectability_is_permission": false,
+        "threshold_calibration_performed": false
+      },
+      "provenance": {
+        "ordered_action_history_persisted": true,
+        "receive_distinction_ids_persisted": true,
+        "action_assessment_ids_persisted": true,
+        "probe_and_response_event_ids_persisted": true,
+        "receiver_identity_persisted": true,
+        "selected_rung_and_semantic_class_persisted": true,
+        "action_and_receive_source_manifest_hashes_persisted": true,
+        "action_assessment_and_receive_distinction_fingerprints_persisted": true,
+        "source_tier_conservative_weakest_across_supplied_history": true,
+        "source_manifest_sha256_persisted": true
+      },
+      "persistence": {
+        "storage": "action_receive_frontiers",
+        "receiver_domain_frontier_rung_and_state_persisted": true,
+        "confirmed_lower_bound_status_persisted": true,
+        "deterministic_frontier_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true
+      },
+      "authority": {
+        "creates_source_evidence": false,
+        "mutates_source_evidence": false,
+        "mutates_reciprocity_state": false,
+        "mutates_wall_state": false,
+        "mutates_relationship_state": false,
+        "mutates_live_lane": false,
+        "mutates_historical_lane": false,
+        "infers_formal_selection": false,
+        "infers_consent": false,
+        "downstream_presentation_can_redefine_receive_frontier": false
+      },
+      "api": [
+        "GET /api/relational/actions/receive-frontier",
+        "POST /api/relational/actions/receive-frontier"
+      ],
+      "deferred_capabilities": {
+        "expressive_frontier": "transaction 101 / CAP-131",
+        "horizontal_agency_progression": "transaction 102 / CAP-132",
+        "sept29_high_receive_agency_recalibration": "transaction 366 / LT-FS02-CAP-306",
+        "sept29_r_receive_frontier_els_r7": "transaction 367 / LT-FS02-CAP-307"
+      },
+      "native_error": "MSC-RC-RECEIVE-FRONTIER-001"
     }
   },
   "measurement_architecture": {
@@ -4216,7 +4304,7 @@
   "learning_thor_mapping": {
     "Evidence Engine": "Ingest/Provenance + relational evidence events",
     "Relationship State Engine": "versioned snapshots, R6 coordinates, formal/process state",
-    "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification + first-class S0–S10 sexual/erotic/intimate-physical action semantic classification + first-class initiator directionality classification with source-controlled mutual/co-emergent support + first-class RC0–RC5 reciprocity depth classification with response/non-reject separation + first-class sustain continuity classification across fresh turns + first-class re-initiation directionality classification across separate later episodes + first-class semantic-step escalation classification over verified R/S ladder assessments + first-class receive/non-rejection versus same-code reciprocity distinction receipts",
+    "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification + first-class S0–S10 sexual/erotic/intimate-physical action semantic classification + first-class initiator directionality classification with source-controlled mutual/co-emergent support + first-class RC0–RC5 reciprocity depth classification with response/non-reject separation + first-class sustain continuity classification across fresh turns + first-class re-initiation directionality classification across separate later episodes + first-class semantic-step escalation classification over verified R/S ladder assessments + first-class receive/non-rejection versus same-code reciprocity distinction receipts + first-class receive frontier state over verified positive-receive history",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
     "Historian / Pattern Engine": "outcome-blind, source-bounded historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + first-class contradictory-example retrieval + persisted replay/reanalysis mode-boundary receipts + explicit Growth-Tracker source-gap/runtime-class guards + versioned reconstruction-cursor resolution with stale-head reconciliation + pattern controls/contradictions/sampling-bias evaluation",

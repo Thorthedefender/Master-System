@@ -33,6 +33,8 @@ GAP_CALCULATION_SCHEMA = "MSC-RELATIONAL-GAP-CALCULATION-1.0"
 GAP_CALCULATION_ERROR = "MSC-RC-GAP-CALCULATION-001"
 GAP_VELOCITY_SCHEMA = "MSC-RELATIONAL-GAP-VELOCITY-1.0"
 GAP_VELOCITY_ERROR = "MSC-RC-GAP-VELOCITY-001"
+MORPHOLOGY_COMPARISON_SCHEMA = "MSC-RELATIONAL-MORPHOLOGY-COMPARISON-1.0"
+MORPHOLOGY_COMPARISON_ERROR = "MSC-RC-MORPHOLOGY-COMPARISON-001"
 
 
 def _decode(raw: str | None, default: Any) -> Any:
@@ -206,6 +208,49 @@ class RelationalHistorian:
                 CREATE INDEX IF NOT EXISTS idx_rel_gap_velocity_pair
                     ON relational_gap_velocities(
                         prior_gap_id,later_gap_id,created_at
+                    );
+
+
+                CREATE TABLE IF NOT EXISTS relational_morphology_comparisons (
+                    morphology_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    alignment_id TEXT NOT NULL,
+                    alignment_fingerprint TEXT NOT NULL,
+                    calendar_key TEXT NOT NULL,
+                    historical_calendar_date TEXT NOT NULL,
+                    current_calendar_date TEXT NOT NULL,
+                    historical_snapshot_id TEXT NOT NULL,
+                    current_snapshot_id TEXT NOT NULL,
+                    historical_snapshot_sha256 TEXT NOT NULL,
+                    current_snapshot_sha256 TEXT NOT NULL,
+                    knowledge_cutoff TEXT NOT NULL,
+                    historical_event_pattern_sha256 TEXT NOT NULL,
+                    current_event_pattern_sha256 TEXT NOT NULL,
+                    comparison_policy TEXT NOT NULL,
+                    historical_state_features_json TEXT NOT NULL,
+                    current_state_features_json TEXT NOT NULL,
+                    historical_event_features_json TEXT NOT NULL,
+                    current_event_features_json TEXT NOT NULL,
+                    state_comparison_json TEXT NOT NULL,
+                    event_comparison_json TEXT NOT NULL,
+                    historical_state_summary_json TEXT NOT NULL,
+                    current_state_summary_json TEXT NOT NULL,
+                    historical_event_summary_json TEXT NOT NULL,
+                    current_event_summary_json TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    morphology_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_morphology_comparisons
+                    ON relational_morphology_comparisons(
+                        relation_id,calendar_key,current_calendar_date,
+                        historical_calendar_date,created_at
+                    );
+                CREATE INDEX IF NOT EXISTS idx_rel_morphology_alignment
+                    ON relational_morphology_comparisons(
+                        alignment_id,knowledge_cutoff,created_at
                     );
                 """
             )
@@ -2957,6 +3002,1294 @@ class RelationalHistorian:
                 "historical_lane_mutated": False,
                 "live_lane_mutated": False,
                 "morphology_comparison_performed": False,
+            },
+        }
+
+    @staticmethod
+    def _morphology_item(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        for key in (
+            "historical_state_features_json",
+            "current_state_features_json",
+            "historical_event_features_json",
+            "current_event_features_json",
+            "state_comparison_json",
+            "event_comparison_json",
+            "historical_state_summary_json",
+            "current_state_summary_json",
+            "historical_event_summary_json",
+            "current_event_summary_json",
+        ):
+            item[key[:-5]] = _decode(
+                item.pop(key),
+                [] if "features" in key else {},
+            )
+        item["metadata"] = _decode(
+            item.pop("metadata_json"),
+            {},
+        )
+        item["schema"] = MORPHOLOGY_COMPARISON_SCHEMA
+        item["owner"] = "Historian/PatternEngine"
+        return item
+
+    @staticmethod
+    def _morphology_value_kind(value: Any) -> str:
+        if value is None:
+            return "unavailable"
+        if (
+            not isinstance(value, bool)
+            and isinstance(value, (int, float))
+            and math.isfinite(float(value))
+        ):
+            return "numeric"
+        return "non_numeric"
+
+    @classmethod
+    def _morphology_state_pattern(
+        cls,
+        snapshot: dict[str, Any],
+    ) -> tuple[list[str], dict[str, Any]]:
+        features: set[str] = set()
+        node_keys: set[str] = set()
+        coordinate_keys: set[str] = set()
+        value_kinds: Counter[str] = Counter()
+        observability_counts: Counter[str] = Counter()
+        status_counts: Counter[str] = Counter()
+        source_type_counts: Counter[str] = Counter()
+        ratchet_counts: Counter[str] = Counter()
+        floor_defined_count = 0
+        upper_defined_count = 0
+
+        for raw in snapshot.get("coordinates") or []:
+            node_key = str(raw.get("node_key") or "").strip()
+            coordinate_key = str(
+                raw.get("coordinate_key") or ""
+            ).strip()
+            if not node_key or not coordinate_key:
+                continue
+            key = node_key + "." + coordinate_key
+            node_keys.add(node_key)
+            coordinate_keys.add(key)
+            features.add("coordinate:" + key)
+
+            kind = cls._morphology_value_kind(
+                raw.get("value")
+            )
+            value_kinds[kind] += 1
+            features.add(
+                "value_kind:" + key + "=" + kind
+            )
+
+            for field, counts in (
+                ("observability", observability_counts),
+                ("status", status_counts),
+                ("source_type", source_type_counts),
+                ("ratchet_status", ratchet_counts),
+            ):
+                value = str(
+                    raw.get(field) or ""
+                ).strip().lower()
+                if not value:
+                    continue
+                counts[value] += 1
+                features.add(
+                    field + ":" + key + "=" + value
+                )
+
+            gate_state = str(
+                raw.get("gate_state") or ""
+            ).strip().lower()
+            if gate_state:
+                features.add(
+                    "gate_state:" + key + "=" + gate_state
+                )
+
+            if raw.get("floor_value") is not None:
+                floor_defined_count += 1
+                features.add(
+                    "floor_defined:" + key
+                )
+            if raw.get("upper_value") is not None:
+                upper_defined_count += 1
+                features.add(
+                    "upper_defined:" + key
+                )
+
+        summary = {
+            "snapshot_id": snapshot.get("snapshot_id"),
+            "model_epoch": snapshot.get("model_epoch"),
+            "measurement_architecture":
+                snapshot.get("measurement_architecture"),
+            "coordinate_count": len(coordinate_keys),
+            "node_count": len(node_keys),
+            "value_kind_counts": dict(
+                sorted(value_kinds.items())
+            ),
+            "observability_counts": dict(
+                sorted(observability_counts.items())
+            ),
+            "status_counts": dict(
+                sorted(status_counts.items())
+            ),
+            "source_type_counts": dict(
+                sorted(source_type_counts.items())
+            ),
+            "ratchet_status_counts": dict(
+                sorted(ratchet_counts.items())
+            ),
+            "floor_defined_count": floor_defined_count,
+            "upper_defined_count": upper_defined_count,
+            "numeric_magnitudes_included": False,
+        }
+        return sorted(features), summary
+
+    def _morphology_event_manifest(
+        self,
+        *,
+        relation_id: str,
+        calendar_date: str,
+        knowledge_cutoff: str,
+    ) -> dict[str, Any]:
+        with self.store.connect() as c:
+            events = c.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE relation_id=?
+                  AND substr(event_time,1,10)=?
+                  AND ingested_at<=?
+                ORDER BY event_time,ingest_sequence,event_id
+                """,
+                (
+                    relation_id,
+                    calendar_date,
+                    knowledge_cutoff,
+                ),
+            ).fetchall()
+            actions = c.execute(
+                """
+                SELECT a.*
+                FROM action_observations a
+                JOIN evidence_events e
+                  ON e.event_id=a.event_id
+                WHERE a.relation_id=?
+                  AND substr(e.event_time,1,10)=?
+                  AND e.ingested_at<=?
+                  AND a.created_at<=?
+                ORDER BY a.created_at,a.action_id
+                """,
+                (
+                    relation_id,
+                    calendar_date,
+                    knowledge_cutoff,
+                    knowledge_cutoff,
+                ),
+            ).fetchall()
+            annotation_rows = c.execute(
+                """
+                SELECT *
+                FROM relational_episode_annotations
+                WHERE relation_id=? AND created_at<=?
+                ORDER BY episode_id,version,created_at
+                """,
+                (relation_id, knowledge_cutoff),
+            ).fetchall()
+
+        event_items: list[dict[str, Any]] = []
+        episode_ids: set[str] = set()
+        for row in events:
+            episode_id = str(
+                row["episode_id"] or row["event_id"]
+            )
+            episode_ids.add(episode_id)
+            event_items.append(
+                {
+                    "event_id": str(row["event_id"]),
+                    "source_kind": str(row["source_kind"]),
+                    "source_ref": str(row["source_ref"]),
+                    "source_revision_id":
+                        str(row["source_revision_id"]),
+                    "evidence_unit_id":
+                        str(row["evidence_unit_id"]),
+                    "episode_id": episode_id,
+                    "event_origin": str(row["event_origin"]),
+                    "source_tier": str(row["source_tier"]),
+                    "runtime_eligible":
+                        bool(row["runtime_eligible"]),
+                    "modality": str(row["modality"]),
+                    "channel": (
+                        str(row["channel"])
+                        if row["channel"] is not None
+                        else None
+                    ),
+                    "actor_person_id": (
+                        str(row["actor_person_id"])
+                        if row["actor_person_id"] is not None
+                        else None
+                    ),
+                    "target_person_id": (
+                        str(row["target_person_id"])
+                        if row["target_person_id"] is not None
+                        else None
+                    ),
+                    "event_time": str(row["event_time"]),
+                    "available_to_engine_at":
+                        str(row["available_to_engine_at"]),
+                    "ingested_at": str(row["ingested_at"]),
+                }
+            )
+
+        action_items: list[dict[str, Any]] = []
+        for row in actions:
+            action_items.append(
+                {
+                    "action_id": str(row["action_id"]),
+                    "event_id": str(row["event_id"]),
+                    "domain": str(row["domain"]),
+                    "observed_or_received":
+                        str(row["observed_or_received"]),
+                    "response_occurred": (
+                        bool(row["response_occurred"])
+                        if row["response_occurred"]
+                        is not None else None
+                    ),
+                    "response_mode": (
+                        str(row["response_mode"])
+                        if row["response_mode"] is not None
+                        else None
+                    ),
+                    "comfort_state": (
+                        str(row["comfort_state"])
+                        if row["comfort_state"] is not None
+                        else None
+                    ),
+                    "reciprocity_level": (
+                        int(row["reciprocity_level"])
+                        if row["reciprocity_level"]
+                        is not None else None
+                    ),
+                    "initiator": (
+                        bool(row["initiator"])
+                        if row["initiator"] is not None
+                        else None
+                    ),
+                    "sustain": (
+                        bool(row["sustain"])
+                        if row["sustain"] is not None
+                        else None
+                    ),
+                    "reinitiation": (
+                        bool(row["reinitiation"])
+                        if row["reinitiation"] is not None
+                        else None
+                    ),
+                    "escalation": (
+                        bool(row["escalation"])
+                        if row["escalation"] is not None
+                        else None
+                    ),
+                    "target_class": (
+                        str(row["target_class"])
+                        if row["target_class"] is not None
+                        else None
+                    ),
+                    "constraint_state": (
+                        str(row["constraint_state"])
+                        if row["constraint_state"] is not None
+                        else None
+                    ),
+                    "gate_effect": (
+                        str(row["gate_effect"])
+                        if row["gate_effect"] is not None
+                        else None
+                    ),
+                    "created_at": str(row["created_at"]),
+                }
+            )
+
+        latest_annotations: dict[str, Any] = {}
+        for row in annotation_rows:
+            episode_id = str(row["episode_id"])
+            if episode_id not in episode_ids:
+                continue
+            latest_annotations[episode_id] = row
+        annotation_items: list[dict[str, Any]] = []
+        for episode_id in sorted(latest_annotations):
+            row = latest_annotations[episode_id]
+            annotation_items.append(
+                {
+                    "annotation_id": str(
+                        row["annotation_id"]
+                    ),
+                    "episode_id": episode_id,
+                    "version": int(row["version"]),
+                    "context_regime":
+                        str(row["context_regime"]),
+                    "domains": _decode(
+                        row["domains_json"],
+                        [],
+                    ),
+                    "control_role":
+                        str(row["control_role"]),
+                    "independence_key":
+                        str(row["independence_key"]),
+                    "sampling_frame": (
+                        str(row["sampling_frame"])
+                        if row["sampling_frame"] is not None
+                        else None
+                    ),
+                    "created_at": str(row["created_at"]),
+                }
+            )
+
+        return {
+            "calendar_date": calendar_date,
+            "knowledge_cutoff": knowledge_cutoff,
+            "events": event_items,
+            "actions": action_items,
+            "annotations": annotation_items,
+        }
+
+    @staticmethod
+    def _morphology_event_pattern(
+        manifest: dict[str, Any],
+    ) -> tuple[list[str], dict[str, Any]]:
+        features: set[str] = set()
+        channels: Counter[str] = Counter()
+        modalities: Counter[str] = Counter()
+        domains: Counter[str] = Counter()
+        context_regimes: Counter[str] = Counter()
+        control_roles: Counter[str] = Counter()
+        independence_keys: set[str] = set()
+        episode_ids: set[str] = set()
+
+        for event in manifest.get("events") or []:
+            episode_ids.add(str(event["episode_id"]))
+            modality = str(
+                event.get("modality") or ""
+            ).strip().lower()
+            if modality:
+                modalities[modality] += 1
+                features.add("modality:" + modality)
+            channel = str(
+                event.get("channel") or ""
+            ).strip().lower()
+            if channel:
+                channels[channel] += 1
+                features.add("channel:" + channel)
+            actor = event.get("actor_person_id")
+            target = event.get("target_person_id")
+            if actor and target:
+                direction = (
+                    "self"
+                    if str(actor) == str(target)
+                    else "actor_to_target"
+                )
+                features.add("direction:" + direction)
+
+        for action in manifest.get("actions") or []:
+            domain = str(
+                action.get("domain") or ""
+            ).strip().lower()
+            if domain:
+                domains[domain] += 1
+                features.add("domain:" + domain)
+            observed = str(
+                action.get("observed_or_received") or ""
+            ).strip().lower()
+            if observed:
+                features.add(
+                    "observed_or_received:" + observed
+                )
+            for field in (
+                "response_mode",
+                "comfort_state",
+                "target_class",
+                "constraint_state",
+                "gate_effect",
+            ):
+                value = str(
+                    action.get(field) or ""
+                ).strip().lower()
+                if value:
+                    features.add(
+                        field + ":" + value
+                    )
+            reciprocity = action.get("reciprocity_level")
+            if reciprocity is not None:
+                features.add(
+                    "reciprocity_level:"
+                    + str(int(reciprocity))
+                )
+            for field in (
+                "response_occurred",
+                "initiator",
+                "sustain",
+                "reinitiation",
+                "escalation",
+            ):
+                value = action.get(field)
+                if value is not None:
+                    features.add(
+                        field
+                        + ":"
+                        + ("true" if bool(value) else "false")
+                    )
+
+        for annotation in (
+            manifest.get("annotations") or []
+        ):
+            context = str(
+                annotation.get("context_regime") or ""
+            ).strip().lower()
+            if context:
+                context_regimes[context] += 1
+                features.add(
+                    "context_regime:" + context
+                )
+            role = str(
+                annotation.get("control_role") or ""
+            ).strip().lower()
+            if role:
+                control_roles[role] += 1
+                features.add("control_role:" + role)
+            independence = str(
+                annotation.get("independence_key") or ""
+            ).strip()
+            if independence:
+                independence_keys.add(independence)
+            for domain in annotation.get("domains") or []:
+                value = str(domain or "").strip().lower()
+                if value:
+                    domains[value] += 1
+                    features.add("domain:" + value)
+
+        for episode_id in episode_ids:
+            if episode_id not in {
+                str(item.get("episode_id"))
+                for item in manifest.get("annotations") or []
+            }:
+                independence_keys.add(episode_id)
+
+        summary = {
+            "event_count":
+                len(manifest.get("events") or []),
+            "action_count":
+                len(manifest.get("actions") or []),
+            "episode_count": len(episode_ids),
+            "independent_anchor_count":
+                len(independence_keys),
+            "channel_counts": dict(
+                sorted(channels.items())
+            ),
+            "modality_counts": dict(
+                sorted(modalities.items())
+            ),
+            "domain_counts": dict(
+                sorted(domains.items())
+            ),
+            "context_regime_counts": dict(
+                sorted(context_regimes.items())
+            ),
+            "control_role_counts": dict(
+                sorted(control_roles.items())
+            ),
+            "continuous_action_magnitudes_included":
+                False,
+        }
+        return sorted(features), summary
+
+    @staticmethod
+    def _morphology_feature_comparison(
+        historical_features: list[str],
+        current_features: list[str],
+    ) -> dict[str, Any]:
+        historical = set(historical_features)
+        current = set(current_features)
+        shared = sorted(historical & current)
+        historical_only = sorted(
+            historical - current
+        )
+        current_only = sorted(current - historical)
+        return {
+            "status": (
+                "STRUCTURAL_MATCH"
+                if not historical_only and not current_only
+                else "STRUCTURAL_DIFFERENCE"
+            ),
+            "shared_features": shared,
+            "historical_only_features":
+                historical_only,
+            "current_only_features": current_only,
+            "historical_feature_count":
+                len(historical),
+            "current_feature_count": len(current),
+            "shared_feature_count": len(shared),
+            "numeric_similarity_score_computed": False,
+        }
+
+    @staticmethod
+    def _morphology_status(
+        state_comparison: dict[str, Any],
+        event_comparison: dict[str, Any],
+        historical_event_summary: dict[str, Any],
+        current_event_summary: dict[str, Any],
+    ) -> str:
+        if (
+            int(historical_event_summary.get(
+                "event_count", 0
+            )) == 0
+            or int(current_event_summary.get(
+                "event_count", 0
+            )) == 0
+        ):
+            return "MORPHOLOGY_PARTIAL"
+        if (
+            state_comparison.get("status")
+            == "STRUCTURAL_MATCH"
+            and event_comparison.get("status")
+            == "STRUCTURAL_MATCH"
+        ):
+            return "MORPHOLOGY_STRUCTURAL_MATCH"
+        return "MORPHOLOGY_STRUCTURAL_DIFFERENCE"
+
+    @staticmethod
+    def _morphology_manifest_sha256(
+        manifest: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(manifest).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _morphology_fingerprint(
+        *,
+        relation_id: str,
+        alignment: dict[str, Any],
+        knowledge_cutoff: str,
+        historical_event_pattern_sha256: str,
+        current_event_pattern_sha256: str,
+        comparison_policy: str,
+        historical_state_features: list[str],
+        current_state_features: list[str],
+        historical_event_features: list[str],
+        current_event_features: list[str],
+        state_comparison: dict[str, Any],
+        event_comparison: dict[str, Any],
+        historical_state_summary: dict[str, Any],
+        current_state_summary: dict[str, Any],
+        historical_event_summary: dict[str, Any],
+        current_event_summary: dict[str, Any],
+        status: str,
+    ) -> str:
+        payload = {
+            "relation_id": relation_id,
+            "alignment_id": alignment["alignment_id"],
+            "alignment_fingerprint":
+                alignment["alignment_fingerprint"],
+            "historical_snapshot_sha256":
+                alignment["historical_snapshot_sha256"],
+            "current_snapshot_sha256":
+                alignment["current_snapshot_sha256"],
+            "knowledge_cutoff": knowledge_cutoff,
+            "historical_event_pattern_sha256":
+                historical_event_pattern_sha256,
+            "current_event_pattern_sha256":
+                current_event_pattern_sha256,
+            "comparison_policy": comparison_policy,
+            "historical_state_features":
+                historical_state_features,
+            "current_state_features":
+                current_state_features,
+            "historical_event_features":
+                historical_event_features,
+            "current_event_features":
+                current_event_features,
+            "state_comparison": state_comparison,
+            "event_comparison": event_comparison,
+            "historical_state_summary":
+                historical_state_summary,
+            "current_state_summary":
+                current_state_summary,
+            "historical_event_summary":
+                historical_event_summary,
+            "current_event_summary":
+                current_event_summary,
+            "status": status,
+        }
+        return hashlib.sha256(
+            _json(payload).encode("utf-8")
+        ).hexdigest()
+
+    def compare_calendar_morphology(
+        self,
+        *,
+        relation_id: str,
+        alignment_id: str,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = str(relation_id or "").strip()
+        alignment_id = str(alignment_id or "").strip()
+        if not relation_id or not alignment_id:
+            raise ValueError(
+                MORPHOLOGY_COMPARISON_ERROR
+                + ": relation_id and alignment_id are required"
+            )
+        self.store.get_relation(relation_id)
+        try:
+            alignment = self._calendar_alignment_by_id(
+                alignment_id
+            )
+        except KeyError as exc:
+            raise ValueError(
+                MORPHOLOGY_COMPARISON_ERROR
+                + ": governed calendar alignment not found"
+            ) from exc
+        if alignment["relation_id"] != relation_id:
+            raise ValueError(
+                MORPHOLOGY_COMPARISON_ERROR
+                + ": alignment belongs to another relation"
+            )
+        alignment_verification = (
+            self.verify_calendar_alignment(alignment_id)
+        )
+        if not alignment_verification["ok"]:
+            raise ValueError(
+                MORPHOLOGY_COMPARISON_ERROR
+                + ": calendar alignment verification failed"
+            )
+
+        historical = self.store.get_snapshot(
+            alignment["historical_snapshot_id"]
+        )
+        current = self.store.get_snapshot(
+            alignment["current_snapshot_id"]
+        )
+        knowledge_cutoff = now()
+        historical_manifest = (
+            self._morphology_event_manifest(
+                relation_id=relation_id,
+                calendar_date=alignment[
+                    "historical_calendar_date"
+                ],
+                knowledge_cutoff=knowledge_cutoff,
+            )
+        )
+        current_manifest = self._morphology_event_manifest(
+            relation_id=relation_id,
+            calendar_date=alignment[
+                "current_calendar_date"
+            ],
+            knowledge_cutoff=knowledge_cutoff,
+        )
+        historical_event_hash = (
+            self._morphology_manifest_sha256(
+                historical_manifest
+            )
+        )
+        current_event_hash = (
+            self._morphology_manifest_sha256(
+                current_manifest
+            )
+        )
+        (
+            historical_state_features,
+            historical_state_summary,
+        ) = self._morphology_state_pattern(historical)
+        (
+            current_state_features,
+            current_state_summary,
+        ) = self._morphology_state_pattern(current)
+        (
+            historical_event_features,
+            historical_event_summary,
+        ) = self._morphology_event_pattern(
+            historical_manifest
+        )
+        (
+            current_event_features,
+            current_event_summary,
+        ) = self._morphology_event_pattern(
+            current_manifest
+        )
+        state_comparison = (
+            self._morphology_feature_comparison(
+                historical_state_features,
+                current_state_features,
+            )
+        )
+        event_comparison = (
+            self._morphology_feature_comparison(
+                historical_event_features,
+                current_event_features,
+            )
+        )
+        status = self._morphology_status(
+            state_comparison,
+            event_comparison,
+            historical_event_summary,
+            current_event_summary,
+        )
+        comparison_policy = (
+            "DESCRIPTIVE_STRUCTURAL_FEATURE_SET_COMPARISON"
+        )
+
+        with self.store.connect() as c:
+            existing_rows = c.execute(
+                """
+                SELECT * FROM relational_morphology_comparisons
+                WHERE alignment_id=?
+                  AND historical_event_pattern_sha256=?
+                  AND current_event_pattern_sha256=?
+                ORDER BY created_at ASC
+                """,
+                (
+                    alignment_id,
+                    historical_event_hash,
+                    current_event_hash,
+                ),
+            ).fetchall()
+        for existing in existing_rows:
+            item = self._morphology_item(existing)
+            if (
+                item["historical_state_features"]
+                == historical_state_features
+                and item["current_state_features"]
+                == current_state_features
+            ):
+                verification = (
+                    self.verify_morphology_comparison(
+                        item["morphology_id"]
+                    )
+                )
+                if not verification["ok"]:
+                    raise RuntimeError(
+                        MORPHOLOGY_COMPARISON_ERROR
+                        + ": existing morphology readback verification failed"
+                    )
+                item["verification"] = verification
+                item["deduplicated"] = True
+                return item
+
+        morphology_id = (
+            "rel-morphology-" + uuid.uuid4().hex
+        )
+        metadata = {
+            "source_cluster":
+                "C06 Historical Live Comparison",
+            "source_capability": "CAP-084",
+            "source_input": "event/state patterns",
+            "calendar_alignment_required": True,
+            "structural_features_only": True,
+            "numeric_state_magnitudes_compared": False,
+            "continuous_action_magnitudes_compared":
+                False,
+            "numeric_similarity_score_computed": False,
+            "gap_arithmetic_recomputed": False,
+            "gap_velocity_recomputed": False,
+            "phase_shift_applied": False,
+            "outcome_inference_performed": False,
+            "formal_selection_inferred": False,
+            "consent_inferred": False,
+            "hidden_state_inferred": False,
+            "observed_morphology_is_formal_choice":
+                False,
+            "historical_lane_mutated": False,
+            "live_lane_mutated": False,
+            "source_evidence_mutated": False,
+            "creates_evidence": False,
+            "knowledge_cutoff_frozen": True,
+            "later_evidence_requires_new_comparison":
+                True,
+            "negative_control_search_performed": False,
+            "negative_control_owner": "transaction 81",
+        }
+        morphology_fingerprint = (
+            self._morphology_fingerprint(
+                relation_id=relation_id,
+                alignment=alignment,
+                knowledge_cutoff=knowledge_cutoff,
+                historical_event_pattern_sha256=
+                    historical_event_hash,
+                current_event_pattern_sha256=
+                    current_event_hash,
+                comparison_policy=comparison_policy,
+                historical_state_features=
+                    historical_state_features,
+                current_state_features=
+                    current_state_features,
+                historical_event_features=
+                    historical_event_features,
+                current_event_features=
+                    current_event_features,
+                state_comparison=state_comparison,
+                event_comparison=event_comparison,
+                historical_state_summary=
+                    historical_state_summary,
+                current_state_summary=
+                    current_state_summary,
+                historical_event_summary=
+                    historical_event_summary,
+                current_event_summary=
+                    current_event_summary,
+                status=status,
+            )
+        )
+
+        with self.store.connect() as c:
+            c.execute(
+                """
+                INSERT INTO relational_morphology_comparisons(
+                    morphology_id,relation_id,alignment_id,
+                    alignment_fingerprint,calendar_key,
+                    historical_calendar_date,current_calendar_date,
+                    historical_snapshot_id,current_snapshot_id,
+                    historical_snapshot_sha256,
+                    current_snapshot_sha256,knowledge_cutoff,
+                    historical_event_pattern_sha256,
+                    current_event_pattern_sha256,
+                    comparison_policy,
+                    historical_state_features_json,
+                    current_state_features_json,
+                    historical_event_features_json,
+                    current_event_features_json,
+                    state_comparison_json,event_comparison_json,
+                    historical_state_summary_json,
+                    current_state_summary_json,
+                    historical_event_summary_json,
+                    current_event_summary_json,status,
+                    morphology_fingerprint,note,metadata_json,
+                    created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    morphology_id,
+                    relation_id,
+                    alignment_id,
+                    alignment["alignment_fingerprint"],
+                    alignment["calendar_key"],
+                    alignment["historical_calendar_date"],
+                    alignment["current_calendar_date"],
+                    alignment["historical_snapshot_id"],
+                    alignment["current_snapshot_id"],
+                    alignment["historical_snapshot_sha256"],
+                    alignment["current_snapshot_sha256"],
+                    knowledge_cutoff,
+                    historical_event_hash,
+                    current_event_hash,
+                    comparison_policy,
+                    _json(historical_state_features),
+                    _json(current_state_features),
+                    _json(historical_event_features),
+                    _json(current_event_features),
+                    _json(state_comparison),
+                    _json(event_comparison),
+                    _json(historical_state_summary),
+                    _json(current_state_summary),
+                    _json(historical_event_summary),
+                    _json(current_event_summary),
+                    status,
+                    morphology_fingerprint,
+                    str(note or "").strip()[:8000],
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "HISTORIAN_MORPHOLOGY_COMPARED",
+                "historian_morphology_comparison",
+                morphology_id,
+                actor=actor,
+                payload={
+                    "alignment_id": alignment_id,
+                    "calendar_key":
+                        alignment["calendar_key"],
+                    "knowledge_cutoff": knowledge_cutoff,
+                    "status": status,
+                    "state_comparison_status":
+                        state_comparison["status"],
+                    "event_comparison_status":
+                        event_comparison["status"],
+                    "numeric_similarity_score_computed":
+                        False,
+                    "formal_selection_inferred": False,
+                    "consent_inferred": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT * FROM relational_morphology_comparisons
+                WHERE morphology_id=?
+                """,
+                (morphology_id,),
+            ).fetchone()
+
+        item = self._morphology_item(row)
+        verification = self.verify_morphology_comparison(
+            morphology_id
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                MORPHOLOGY_COMPARISON_ERROR
+                + ": morphology readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_morphology_comparisons(
+        self,
+        relation_id: str,
+        *,
+        alignment_id: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        self.store.get_relation(relation_id)
+        where = ["relation_id=?"]
+        args: list[Any] = [str(relation_id).strip()]
+        if alignment_id:
+            where.append("alignment_id=?")
+            args.append(str(alignment_id).strip())
+        args.append(max(1, min(1000, int(limit))))
+        with self.store.connect() as c:
+            rows = c.execute(
+                f"""
+                SELECT * FROM relational_morphology_comparisons
+                WHERE {" AND ".join(where)}
+                ORDER BY current_calendar_date DESC,
+                         historical_calendar_date DESC,
+                         knowledge_cutoff DESC,
+                         created_at DESC
+                LIMIT ?
+                """,
+                tuple(args),
+            ).fetchall()
+        return [
+            self._morphology_item(row)
+            for row in rows
+        ]
+
+    def verify_morphology_comparison(
+        self,
+        morphology_id: str,
+    ) -> dict[str, Any]:
+        morphology_id = str(
+            morphology_id or ""
+        ).strip()
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT * FROM relational_morphology_comparisons
+                WHERE morphology_id=?
+                """,
+                (morphology_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": MORPHOLOGY_COMPARISON_SCHEMA,
+                "errors": ["missing_morphology_comparison"],
+            }
+        item = self._morphology_item(row)
+        errors: list[str] = []
+        try:
+            alignment = self._calendar_alignment_by_id(
+                item["alignment_id"]
+            )
+        except KeyError:
+            return {
+                "ok": False,
+                "schema": MORPHOLOGY_COMPARISON_SCHEMA,
+                "morphology_id": morphology_id,
+                "errors": ["calendar_alignment_missing"],
+            }
+        alignment_verification = (
+            self.verify_calendar_alignment(
+                item["alignment_id"]
+            )
+        )
+        if not alignment_verification["ok"]:
+            errors.append("calendar_alignment_invalid")
+        if alignment["relation_id"] != item["relation_id"]:
+            errors.append("alignment_relation_mismatch")
+        for field in (
+            "alignment_fingerprint",
+            "calendar_key",
+            "historical_calendar_date",
+            "current_calendar_date",
+            "historical_snapshot_id",
+            "current_snapshot_id",
+            "historical_snapshot_sha256",
+            "current_snapshot_sha256",
+        ):
+            if alignment[field] != item[field]:
+                errors.append(field + "_mismatch")
+
+        try:
+            historical = self.store.get_snapshot(
+                item["historical_snapshot_id"]
+            )
+            current = self.store.get_snapshot(
+                item["current_snapshot_id"]
+            )
+        except KeyError:
+            return {
+                "ok": False,
+                "schema": MORPHOLOGY_COMPARISON_SCHEMA,
+                "morphology_id": morphology_id,
+                "errors": errors + ["morphology_snapshot_missing"],
+            }
+        if (
+            self._snapshot_alignment_sha256(historical)
+            != item["historical_snapshot_sha256"]
+        ):
+            errors.append("historical_snapshot_hash_mismatch")
+        if (
+            self._snapshot_alignment_sha256(current)
+            != item["current_snapshot_sha256"]
+        ):
+            errors.append("current_snapshot_hash_mismatch")
+
+        historical_manifest = (
+            self._morphology_event_manifest(
+                relation_id=item["relation_id"],
+                calendar_date=item[
+                    "historical_calendar_date"
+                ],
+                knowledge_cutoff=item["knowledge_cutoff"],
+            )
+        )
+        current_manifest = self._morphology_event_manifest(
+            relation_id=item["relation_id"],
+            calendar_date=item["current_calendar_date"],
+            knowledge_cutoff=item["knowledge_cutoff"],
+        )
+        historical_event_hash = (
+            self._morphology_manifest_sha256(
+                historical_manifest
+            )
+        )
+        current_event_hash = (
+            self._morphology_manifest_sha256(
+                current_manifest
+            )
+        )
+        if (
+            historical_event_hash
+            != item["historical_event_pattern_sha256"]
+        ):
+            errors.append(
+                "historical_event_pattern_hash_mismatch"
+            )
+        if (
+            current_event_hash
+            != item["current_event_pattern_sha256"]
+        ):
+            errors.append(
+                "current_event_pattern_hash_mismatch"
+            )
+
+        (
+            historical_state_features,
+            historical_state_summary,
+        ) = self._morphology_state_pattern(historical)
+        (
+            current_state_features,
+            current_state_summary,
+        ) = self._morphology_state_pattern(current)
+        (
+            historical_event_features,
+            historical_event_summary,
+        ) = self._morphology_event_pattern(
+            historical_manifest
+        )
+        (
+            current_event_features,
+            current_event_summary,
+        ) = self._morphology_event_pattern(
+            current_manifest
+        )
+        state_comparison = (
+            self._morphology_feature_comparison(
+                historical_state_features,
+                current_state_features,
+            )
+        )
+        event_comparison = (
+            self._morphology_feature_comparison(
+                historical_event_features,
+                current_event_features,
+            )
+        )
+        expected_status = self._morphology_status(
+            state_comparison,
+            event_comparison,
+            historical_event_summary,
+            current_event_summary,
+        )
+        expected_values = (
+            (
+                "historical_state_features",
+                historical_state_features,
+            ),
+            (
+                "current_state_features",
+                current_state_features,
+            ),
+            (
+                "historical_event_features",
+                historical_event_features,
+            ),
+            (
+                "current_event_features",
+                current_event_features,
+            ),
+            ("state_comparison", state_comparison),
+            ("event_comparison", event_comparison),
+            (
+                "historical_state_summary",
+                historical_state_summary,
+            ),
+            (
+                "current_state_summary",
+                current_state_summary,
+            ),
+            (
+                "historical_event_summary",
+                historical_event_summary,
+            ),
+            (
+                "current_event_summary",
+                current_event_summary,
+            ),
+        )
+        for field, expected in expected_values:
+            if item[field] != expected:
+                errors.append(field + "_mismatch")
+        if item["status"] != expected_status:
+            errors.append("morphology_status_mismatch")
+        if (
+            item["comparison_policy"]
+            != "DESCRIPTIVE_STRUCTURAL_FEATURE_SET_COMPARISON"
+        ):
+            errors.append("comparison_policy_mismatch")
+
+        expected_fingerprint = (
+            self._morphology_fingerprint(
+                relation_id=item["relation_id"],
+                alignment=alignment,
+                knowledge_cutoff=item[
+                    "knowledge_cutoff"
+                ],
+                historical_event_pattern_sha256=
+                    historical_event_hash,
+                current_event_pattern_sha256=
+                    current_event_hash,
+                comparison_policy=(
+                    "DESCRIPTIVE_STRUCTURAL_FEATURE_SET_COMPARISON"
+                ),
+                historical_state_features=
+                    historical_state_features,
+                current_state_features=
+                    current_state_features,
+                historical_event_features=
+                    historical_event_features,
+                current_event_features=
+                    current_event_features,
+                state_comparison=state_comparison,
+                event_comparison=event_comparison,
+                historical_state_summary=
+                    historical_state_summary,
+                current_state_summary=
+                    current_state_summary,
+                historical_event_summary=
+                    historical_event_summary,
+                current_event_summary=
+                    current_event_summary,
+                status=expected_status,
+            )
+        )
+        if (
+            item["morphology_fingerprint"]
+            != expected_fingerprint
+        ):
+            errors.append("morphology_fingerprint_mismatch")
+
+        metadata = item.get("metadata") or {}
+        if (
+            metadata.get("source_capability") != "CAP-084"
+            or metadata.get("source_input")
+            != "event/state patterns"
+            or metadata.get("calendar_alignment_required")
+            is not True
+            or metadata.get("structural_features_only")
+            is not True
+            or metadata.get(
+                "numeric_state_magnitudes_compared"
+            ) is not False
+            or metadata.get(
+                "continuous_action_magnitudes_compared"
+            ) is not False
+            or metadata.get(
+                "numeric_similarity_score_computed"
+            ) is not False
+            or metadata.get("gap_arithmetic_recomputed")
+            is not False
+            or metadata.get("gap_velocity_recomputed")
+            is not False
+            or metadata.get("phase_shift_applied")
+            is not False
+            or metadata.get("outcome_inference_performed")
+            is not False
+            or metadata.get("formal_selection_inferred")
+            is not False
+            or metadata.get("consent_inferred") is not False
+            or metadata.get("hidden_state_inferred")
+            is not False
+            or metadata.get(
+                "observed_morphology_is_formal_choice"
+            ) is not False
+            or metadata.get("historical_lane_mutated")
+            is not False
+            or metadata.get("live_lane_mutated")
+            is not False
+            or metadata.get("source_evidence_mutated")
+            is not False
+            or metadata.get("creates_evidence") is not False
+            or metadata.get("knowledge_cutoff_frozen")
+            is not True
+            or metadata.get(
+                "later_evidence_requires_new_comparison"
+            ) is not True
+            or metadata.get(
+                "negative_control_search_performed"
+            ) is not False
+        ):
+            errors.append(
+                "morphology_authority_boundary_mismatch"
+            )
+
+        return {
+            "ok": not errors,
+            "schema": MORPHOLOGY_COMPARISON_SCHEMA,
+            "owner": "Historian/PatternEngine",
+            "morphology_id": morphology_id,
+            "relation_id": item["relation_id"],
+            "alignment_id": item["alignment_id"],
+            "knowledge_cutoff": item["knowledge_cutoff"],
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "structural_features_only": True,
+                "numeric_similarity_score_computed": False,
+                "outcome_inference_performed": False,
+                "formal_selection_inferred": False,
+                "consent_inferred": False,
+                "hidden_state_inferred": False,
+                "creates_evidence": False,
+                "negative_control_search_performed": False,
             },
         }
 

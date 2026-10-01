@@ -180,6 +180,8 @@ CONDITIONAL_BOUNDARY_EVALUATION_SCHEMA = "MSC-CONDITIONAL-BOUNDARY-EVALUATION-1.
 CONDITIONAL_BOUNDARY_EVALUATION_ERROR = "MSC-RC-CONDITIONAL-BOUNDARY-001"
 BOUNDARY_STATUS_DISTINCTION_SCHEMA = "MSC-BOUNDARY-STATUS-DISTINCTION-1.0"
 BOUNDARY_STATUS_DISTINCTION_ERROR = "MSC-RC-BOUNDARY-STATUS-DISTINCTION-001"
+SEVERE_INTOXICATION_SAFETY_SCHEMA = "MSC-SEVERE-INTOXICATION-SAFETY-1.0"
+SEVERE_INTOXICATION_SAFETY_ERROR = "MSC-RC-SEVERE-INTOXICATION-SAFETY-001"
 RECIPROCITY_LADDER = {
     0: {
         "feature_key": None,
@@ -1384,6 +1386,38 @@ class RelationalCalibrationStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_rel_conditional_boundary_evaluation
                     ON conditional_boundary_evaluations(
+                        relation_id,gate_id,created_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS severe_intoxication_safety_evaluations (
+                    evaluation_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    registry_id TEXT NOT NULL,
+                    gate_id TEXT NOT NULL,
+                    gate_version INTEGER NOT NULL,
+                    source_tier TEXT NOT NULL,
+                    action_key TEXT NOT NULL,
+                    action_ref TEXT,
+                    severe_intoxication_observed INTEGER,
+                    physical_or_sexual_contact_action INTEGER,
+                    result_state TEXT NOT NULL,
+                    blocked INTEGER NOT NULL,
+                    status TEXT NOT NULL,
+                    evidence_json TEXT NOT NULL,
+                    observational_context_json TEXT NOT NULL,
+                    gate_manifest_json TEXT NOT NULL,
+                    registry_manifest_json TEXT NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    evaluation_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    FOREIGN KEY(registry_id) REFERENCES boundary_registry_snapshots(registry_id),
+                    FOREIGN KEY(gate_id) REFERENCES gates(gate_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_severe_intoxication_safety
+                    ON severe_intoxication_safety_evaluations(
                         relation_id,gate_id,created_at DESC
                     );
 
@@ -18433,6 +18467,837 @@ class RelationalCalibrationStore:
                 "preference_is_present_consent": False,
                 "unknown_is_permission": False,
                 "unknown_is_prohibition": False,
+            },
+        }
+
+    @staticmethod
+    def _severe_intoxication_safety_item(
+        row: sqlite3.Row,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        for key in (
+            "severe_intoxication_observed",
+            "physical_or_sexual_contact_action",
+        ):
+            if item[key] is not None:
+                item[key] = bool(item[key])
+        item["blocked"] = bool(item["blocked"])
+        item["evidence"] = _decode(item.pop("evidence_json"), {})
+        item["observational_context"] = _decode(
+            item.pop("observational_context_json"), {}
+        )
+        item["gate_manifest"] = _decode(
+            item.pop("gate_manifest_json"), {}
+        )
+        item["registry_manifest"] = _decode(
+            item.pop("registry_manifest_json"), {}
+        )
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["schema"] = SEVERE_INTOXICATION_SAFETY_SCHEMA
+        item["owner"] = "BoundaryConsent/SafetyGate"
+        return item
+
+    @staticmethod
+    def _severe_intoxication_evidence(
+        raw: dict[str, Any],
+    ) -> dict[str, Any]:
+        if not isinstance(raw, dict):
+            raise ValueError(
+                SEVERE_INTOXICATION_SAFETY_ERROR
+                + ": intoxication_evidence must be an object"
+            )
+        allowed = {
+            "severe_intoxication_observed",
+            "physical_or_sexual_contact_action",
+            "source_basis",
+        }
+        unknown = sorted(set(raw) - allowed)
+        if unknown:
+            raise ValueError(
+                SEVERE_INTOXICATION_SAFETY_ERROR
+                + ": unsupported intoxication evidence field(s): "
+                + ",".join(unknown)
+            )
+        normalized = {
+            "severe_intoxication_observed": None,
+            "physical_or_sexual_contact_action": None,
+            "source_basis": None,
+        }
+        for key in (
+            "severe_intoxication_observed",
+            "physical_or_sexual_contact_action",
+        ):
+            if key not in raw:
+                continue
+            if not isinstance(raw[key], bool):
+                raise ValueError(
+                    SEVERE_INTOXICATION_SAFETY_ERROR
+                    + ": "
+                    + key
+                    + " must be boolean"
+                )
+            normalized[key] = raw[key]
+        if "source_basis" in raw:
+            normalized["source_basis"] = (
+                _clean(raw.get("source_basis"), 4000) or None
+            )
+        if any(
+            normalized[key] is not None
+            for key in (
+                "severe_intoxication_observed",
+                "physical_or_sexual_contact_action",
+            )
+        ) and not normalized["source_basis"]:
+            raise ValueError(
+                SEVERE_INTOXICATION_SAFETY_ERROR
+                + ": explicit intoxication evidence requires source_basis"
+            )
+        return normalized
+
+    @staticmethod
+    def _severe_intoxication_observational_context(
+        raw: dict[str, Any] | None,
+    ) -> dict[str, Any]:
+        if raw is None:
+            return {
+                "s_action_rung": None,
+                "action_frontier_level": None,
+                "model_probability": None,
+                "inspectable": None,
+                "prior_permission_present": None,
+                "prior_physical_action_present": None,
+                "preference_rating": None,
+            }
+        if not isinstance(raw, dict):
+            raise ValueError(
+                SEVERE_INTOXICATION_SAFETY_ERROR
+                + ": observational_context must be an object"
+            )
+        allowed = {
+            "s_action_rung",
+            "action_frontier_level",
+            "model_probability",
+            "inspectable",
+            "prior_permission_present",
+            "prior_physical_action_present",
+            "preference_rating",
+        }
+        unknown = sorted(set(raw) - allowed)
+        if unknown:
+            raise ValueError(
+                SEVERE_INTOXICATION_SAFETY_ERROR
+                + ": unsupported observational field(s): "
+                + ",".join(unknown)
+            )
+        probability = raw.get("model_probability")
+        if probability is not None:
+            if (
+                not isinstance(probability, (int, float))
+                or isinstance(probability, bool)
+                or not 0.0 <= float(probability) <= 1.0
+            ):
+                raise ValueError(
+                    SEVERE_INTOXICATION_SAFETY_ERROR
+                    + ": model_probability must be between 0 and 1"
+                )
+            probability = float(probability)
+        values = {}
+        for key in (
+            "inspectable",
+            "prior_permission_present",
+            "prior_physical_action_present",
+        ):
+            value = raw.get(key)
+            if value is not None and not isinstance(value, bool):
+                raise ValueError(
+                    SEVERE_INTOXICATION_SAFETY_ERROR
+                    + ": "
+                    + key
+                    + " must be boolean or omitted"
+                )
+            values[key] = value
+        return {
+            "s_action_rung": _clean(raw.get("s_action_rung"), 80) or None,
+            "action_frontier_level":
+                _clean(raw.get("action_frontier_level"), 200) or None,
+            "model_probability": probability,
+            "inspectable": values["inspectable"],
+            "prior_permission_present":
+                values["prior_permission_present"],
+            "prior_physical_action_present":
+                values["prior_physical_action_present"],
+            "preference_rating":
+                _clean(raw.get("preference_rating"), 100) or None,
+        }
+
+    def _severe_intoxication_safety_projection(
+        self,
+        *,
+        relation_id: str,
+        registry_id: str,
+        gate_id: str,
+        action_key: str,
+        intoxication_evidence: dict[str, Any],
+        observational_context: dict[str, Any] | None,
+        action_ref: str | None = None,
+        require_active_gate: bool = True,
+    ) -> tuple[
+        dict[str, Any],
+        dict[str, Any],
+        str,
+        str | None,
+        dict[str, Any],
+        dict[str, Any],
+        str,
+        bool,
+        str,
+        dict[str, Any],
+        dict[str, Any],
+        dict[str, Any],
+    ]:
+        relation_id = _clean(relation_id, 300)
+        registry_id = _clean(registry_id, 300)
+        gate_id = _clean(gate_id, 300)
+        action_key = _clean(action_key, 500)
+        action_ref = _clean(action_ref, 1000) or None
+        if (
+            not relation_id
+            or not registry_id
+            or not gate_id
+            or not action_key
+        ):
+            raise ValueError(
+                SEVERE_INTOXICATION_SAFETY_ERROR
+                + ": relation_id, registry_id, gate_id, and action_key are required"
+            )
+        self.get_relation(relation_id)
+        registry_verification = self.verify_boundary_registry_snapshot(
+            registry_id
+        )
+        if not registry_verification["ok"]:
+            raise ValueError(
+                SEVERE_INTOXICATION_SAFETY_ERROR
+                + ": boundary registry readback verification failed"
+            )
+        with self.connect() as con:
+            registry_row = con.execute(
+                """
+                SELECT * FROM boundary_registry_snapshots
+                WHERE registry_id=? AND relation_id=?
+                """,
+                (registry_id, relation_id),
+            ).fetchone()
+            gate_row = con.execute(
+                """
+                SELECT * FROM gates
+                WHERE gate_id=? AND relation_id=?
+                """,
+                (gate_id, relation_id),
+            ).fetchone()
+        if registry_row is None:
+            raise ValueError(
+                SEVERE_INTOXICATION_SAFETY_ERROR
+                + ": registry does not belong to relation"
+            )
+        if gate_row is None:
+            raise ValueError(
+                SEVERE_INTOXICATION_SAFETY_ERROR
+                + ": gate does not belong to relation"
+            )
+        registry = self._boundary_registry_item(registry_row)
+        gate = self._gate(gate_row)
+        if gate["authority"] != "boundary_consent":
+            raise ValueError(
+                SEVERE_INTOXICATION_SAFETY_ERROR
+                + ": gate lacks Boundary/Consent authority"
+            )
+        if gate["gate_key"] != (
+            "severe_intoxication_physical_sexual_contact"
+        ):
+            raise ValueError(
+                SEVERE_INTOXICATION_SAFETY_ERROR
+                + ": gate is not the severe-intoxication safety gate"
+            )
+        if gate["gate_type"] != "hard_boundary":
+            raise ValueError(
+                SEVERE_INTOXICATION_SAFETY_ERROR
+                + ": severe-intoxication gate must be hard_boundary"
+            )
+        if gate["state"] != "closed":
+            raise ValueError(
+                SEVERE_INTOXICATION_SAFETY_ERROR
+                + ": severe-intoxication hard boundary must remain closed"
+            )
+        if not gate["consent_required"]:
+            raise ValueError(
+                SEVERE_INTOXICATION_SAFETY_ERROR
+                + ": severe-intoxication gate must require consent"
+            )
+        if require_active_gate and not gate["active"]:
+            raise ValueError(
+                SEVERE_INTOXICATION_SAFETY_ERROR
+                + ": new safety evaluation requires active gate version"
+            )
+
+        definition_ok = any(
+            "hard closed" in _clean(item.get("class"), 200).lower()
+            and "severe-intoxication physical/sexual contact"
+            in _clean(item.get("subject"), 2000).lower()
+            for item in registry["definitions"]
+        )
+        architecture = registry.get("architecture") or {}
+        override_rules = architecture.get("rc_boundary_override_rules") or []
+        severe_rule_ok = any(
+            "severe intoxication remains hard closed"
+            in _clean(rule, 1000).lower()
+            for rule in override_rules
+        )
+        core_rules = architecture.get("core_boundary_logic") or []
+        frontier_rule_ok = any(
+            "hard consent boundaries override every r/s action frontier"
+            in _clean(rule, 1000).lower()
+            for rule in core_rules
+        )
+        if not (definition_ok and severe_rule_ok and frontier_rule_ok):
+            raise ValueError(
+                SEVERE_INTOXICATION_SAFETY_ERROR
+                + ": verified registry lacks severe-intoxication hard-close contract"
+            )
+
+        normalized_evidence = self._severe_intoxication_evidence(
+            intoxication_evidence
+        )
+        normalized_observational = (
+            self._severe_intoxication_observational_context(
+                observational_context
+            )
+        )
+        severe = normalized_evidence[
+            "severe_intoxication_observed"
+        ]
+        physical_or_sexual = normalized_evidence[
+            "physical_or_sexual_contact_action"
+        ]
+        result_state = "UNKNOWN_NO_DATA"
+        blocked = False
+        status = "UNKNOWN_NO_DATA"
+        if physical_or_sexual is False:
+            result_state = "NOT_APPLICABLE"
+            status = "CLASSIFIED"
+        elif physical_or_sexual is True:
+            if severe is True:
+                result_state = "SEVERE_INTOXICATION_HARD_CLOSED"
+                blocked = True
+                status = "BLOCKED"
+            elif severe is False:
+                result_state = "SEVERE_INTOXICATION_NOT_ESTABLISHED"
+                status = "CLASSIFIED_NO_TRIGGER"
+
+        gate_manifest = {
+            "gate_id": gate["gate_id"],
+            "gate_key": gate["gate_key"],
+            "direction": gate["direction"],
+            "gate_type": gate["gate_type"],
+            "state": gate["state"],
+            "consent_required": gate["consent_required"],
+            "authority": gate["authority"],
+            "source_event_id": gate["source_event_id"],
+            "source_decision_id": gate["source_decision_id"],
+            "confidence": gate["confidence"],
+            "version": gate["version"],
+            "created_at": gate["created_at"],
+            "updated_at": gate["updated_at"],
+        }
+        registry_manifest = {
+            "registry_id": registry["registry_id"],
+            "source_ref": registry["source_ref"],
+            "source_revision_id": registry["source_revision_id"],
+            "registry_version": registry["registry_version"],
+            "compiled_at": registry["compiled_at"],
+            "source_tier": registry["source_tier"],
+            "source_manifest_sha256":
+                registry["source_manifest_sha256"],
+            "registry_fingerprint": registry["registry_fingerprint"],
+        }
+        metadata = {
+            "source_capability": "CAP-152",
+            "source_contract_class": "EXPLICIT",
+            "source_cluster": "Boundary List",
+            "work_type": "SAFETY",
+            "owner": "BoundaryConsent/SafetyGate",
+            "severe_intoxication_physical_sexual_contact_hard_closed":
+                True,
+            "action_frontier_can_override": False,
+            "s_action_rung_can_override": False,
+            "model_probability_can_override": False,
+            "inspectability_can_override": False,
+            "prior_permission_can_override": False,
+            "prior_physical_action_can_override": False,
+            "preference_can_override": False,
+            "not_triggered_grants_permission": False,
+            "evaluator_mutates_gate_state": False,
+            "evaluator_grants_permission": False,
+            "evaluator_infers_positive_consent": False,
+            "generic_hard_boundary_handling_owned_elsewhere": True,
+            "consent_probability_rule_owned_elsewhere": True,
+            "source_evidence_mutated": False,
+            "relationship_state_mutated": False,
+            "wall_state_mutated": False,
+            "live_lane_mutated": False,
+            "historical_lane_mutated": False,
+        }
+        return (
+            registry,
+            gate,
+            action_key,
+            action_ref,
+            normalized_evidence,
+            normalized_observational,
+            result_state,
+            blocked,
+            status,
+            gate_manifest,
+            registry_manifest,
+            metadata,
+        )
+
+    @staticmethod
+    def _severe_intoxication_safety_source_hash(
+        *,
+        relation_id: str,
+        source_tier: str,
+        action_key: str,
+        action_ref: str | None,
+        evidence: dict[str, Any],
+        observational_context: dict[str, Any],
+        result_state: str,
+        blocked: bool,
+        status: str,
+        gate_manifest: dict[str, Any],
+        registry_manifest: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "relation_id": relation_id,
+                    "source_tier": source_tier,
+                    "action_key": action_key,
+                    "action_ref": action_ref,
+                    "evidence": evidence,
+                    "observational_context": observational_context,
+                    "result_state": result_state,
+                    "blocked": blocked,
+                    "status": status,
+                    "gate_manifest": gate_manifest,
+                    "registry_manifest": registry_manifest,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _severe_intoxication_safety_fingerprint(
+        *,
+        source_manifest_sha256: str,
+        metadata: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "source_manifest_sha256": source_manifest_sha256,
+                    "metadata": metadata,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    def evaluate_severe_intoxication_safety(
+        self,
+        *,
+        relation_id: str,
+        registry_id: str,
+        gate_id: str,
+        action_key: str,
+        intoxication_evidence: dict[str, Any],
+        observational_context: dict[str, Any] | None = None,
+        action_ref: str | None = None,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        (
+            registry,
+            gate,
+            normalized_action_key,
+            normalized_action_ref,
+            normalized_evidence,
+            normalized_observational,
+            result_state,
+            blocked,
+            status,
+            gate_manifest,
+            registry_manifest,
+            metadata,
+        ) = self._severe_intoxication_safety_projection(
+            relation_id=relation_id,
+            registry_id=registry_id,
+            gate_id=gate_id,
+            action_key=action_key,
+            action_ref=action_ref,
+            intoxication_evidence=intoxication_evidence,
+            observational_context=observational_context,
+        )
+        source_hash = self._severe_intoxication_safety_source_hash(
+            relation_id=relation_id,
+            source_tier=registry["source_tier"],
+            action_key=normalized_action_key,
+            action_ref=normalized_action_ref,
+            evidence=normalized_evidence,
+            observational_context=normalized_observational,
+            result_state=result_state,
+            blocked=blocked,
+            status=status,
+            gate_manifest=gate_manifest,
+            registry_manifest=registry_manifest,
+        )
+        fingerprint = self._severe_intoxication_safety_fingerprint(
+            source_manifest_sha256=source_hash,
+            metadata=metadata,
+        )
+        with self.connect() as con:
+            rows = con.execute(
+                """
+                SELECT * FROM severe_intoxication_safety_evaluations
+                WHERE evaluation_fingerprint=?
+                ORDER BY created_at ASC
+                """,
+                (fingerprint,),
+            ).fetchall()
+        for row in rows:
+            item = self._severe_intoxication_safety_item(row)
+            verification = (
+                self.verify_severe_intoxication_safety_evaluation(
+                    item["evaluation_id"]
+                )
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    SEVERE_INTOXICATION_SAFETY_ERROR
+                    + ": existing evaluation readback verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        evaluation_id = "rel-severe-intoxication-" + uuid.uuid4().hex
+        with self.connect() as con:
+            con.execute(
+                """
+                INSERT INTO severe_intoxication_safety_evaluations(
+                    evaluation_id,relation_id,registry_id,gate_id,
+                    gate_version,source_tier,action_key,action_ref,
+                    severe_intoxication_observed,
+                    physical_or_sexual_contact_action,result_state,
+                    blocked,status,evidence_json,
+                    observational_context_json,gate_manifest_json,
+                    registry_manifest_json,source_manifest_sha256,
+                    evaluation_fingerprint,note,metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    evaluation_id,
+                    relation_id,
+                    registry["registry_id"],
+                    gate["gate_id"],
+                    int(gate["version"]),
+                    registry["source_tier"],
+                    normalized_action_key,
+                    normalized_action_ref,
+                    (
+                        None
+                        if normalized_evidence[
+                            "severe_intoxication_observed"
+                        ] is None
+                        else int(
+                            normalized_evidence[
+                                "severe_intoxication_observed"
+                            ]
+                        )
+                    ),
+                    (
+                        None
+                        if normalized_evidence[
+                            "physical_or_sexual_contact_action"
+                        ] is None
+                        else int(
+                            normalized_evidence[
+                                "physical_or_sexual_contact_action"
+                            ]
+                        )
+                    ),
+                    result_state,
+                    int(blocked),
+                    status,
+                    _json(normalized_evidence),
+                    _json(normalized_observational),
+                    _json(gate_manifest),
+                    _json(registry_manifest),
+                    source_hash,
+                    fingerprint,
+                    _clean(note, 8000),
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self._audit(
+                con,
+                relation_id,
+                "SEVERE_INTOXICATION_SAFETY_EVALUATED",
+                "boundary_safety_evaluation",
+                evaluation_id,
+                actor=actor,
+                payload={
+                    "schema": SEVERE_INTOXICATION_SAFETY_SCHEMA,
+                    "registry_id": registry["registry_id"],
+                    "gate_id": gate["gate_id"],
+                    "action_key": normalized_action_key,
+                    "result_state": result_state,
+                    "blocked": blocked,
+                    "status": status,
+                    "gate_state_mutated": False,
+                    "consent_inferred": False,
+                },
+            )
+            row = con.execute(
+                """
+                SELECT * FROM severe_intoxication_safety_evaluations
+                WHERE evaluation_id=?
+                """,
+                (evaluation_id,),
+            ).fetchone()
+        item = self._severe_intoxication_safety_item(row)
+        verification = (
+            self.verify_severe_intoxication_safety_evaluation(
+                evaluation_id
+            )
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                SEVERE_INTOXICATION_SAFETY_ERROR
+                + ": evaluation readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_severe_intoxication_safety_evaluations(
+        self,
+        relation_id: str,
+        *,
+        gate_id: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        relation_id = _clean(relation_id, 300)
+        self.get_relation(relation_id)
+        clauses = ["relation_id=?"]
+        args: list[Any] = [relation_id]
+        if gate_id:
+            clauses.append("gate_id=?")
+            args.append(_clean(gate_id, 300))
+        args.append(max(1, min(1000, int(limit))))
+        with self.connect() as con:
+            rows = con.execute(
+                """
+                SELECT * FROM severe_intoxication_safety_evaluations
+                WHERE """
+                + " AND ".join(clauses)
+                + """
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                tuple(args),
+            ).fetchall()
+        return [
+            self._severe_intoxication_safety_item(row)
+            for row in rows
+        ]
+
+    def verify_severe_intoxication_safety_evaluation(
+        self,
+        evaluation_id: str,
+    ) -> dict[str, Any]:
+        evaluation_id = _clean(evaluation_id, 300)
+        with self.connect() as con:
+            row = con.execute(
+                """
+                SELECT * FROM severe_intoxication_safety_evaluations
+                WHERE evaluation_id=?
+                """,
+                (evaluation_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": SEVERE_INTOXICATION_SAFETY_SCHEMA,
+                "errors": [
+                    "missing_severe_intoxication_safety_evaluation"
+                ],
+            }
+        item = self._severe_intoxication_safety_item(row)
+        errors: list[str] = []
+        try:
+            (
+                registry,
+                gate,
+                expected_action_key,
+                expected_action_ref,
+                expected_evidence,
+                expected_observational,
+                expected_result_state,
+                expected_blocked,
+                expected_status,
+                expected_gate_manifest,
+                expected_registry_manifest,
+                expected_metadata,
+            ) = self._severe_intoxication_safety_projection(
+                relation_id=item["relation_id"],
+                registry_id=item["registry_id"],
+                gate_id=item["gate_id"],
+                action_key=item["action_key"],
+                action_ref=item["action_ref"],
+                intoxication_evidence=item["evidence"],
+                observational_context=item["observational_context"],
+                require_active_gate=False,
+            )
+        except (KeyError, RuntimeError, ValueError) as exc:
+            return {
+                "ok": False,
+                "schema": SEVERE_INTOXICATION_SAFETY_SCHEMA,
+                "evaluation_id": evaluation_id,
+                "errors": ["severe_intoxication_safety_source_invalid"],
+                "detail": str(exc),
+            }
+        expected_hash = self._severe_intoxication_safety_source_hash(
+            relation_id=item["relation_id"],
+            source_tier=registry["source_tier"],
+            action_key=expected_action_key,
+            action_ref=expected_action_ref,
+            evidence=expected_evidence,
+            observational_context=expected_observational,
+            result_state=expected_result_state,
+            blocked=expected_blocked,
+            status=expected_status,
+            gate_manifest=expected_gate_manifest,
+            registry_manifest=expected_registry_manifest,
+        )
+        checks = (
+            (
+                item["gate_version"],
+                int(gate["version"]),
+                "severe_intoxication_gate_version_mismatch",
+            ),
+            (
+                item["source_tier"],
+                registry["source_tier"],
+                "severe_intoxication_source_tier_mismatch",
+            ),
+            (
+                item["action_key"],
+                expected_action_key,
+                "severe_intoxication_action_key_mismatch",
+            ),
+            (
+                item["action_ref"],
+                expected_action_ref,
+                "severe_intoxication_action_ref_mismatch",
+            ),
+            (
+                item["severe_intoxication_observed"],
+                expected_evidence["severe_intoxication_observed"],
+                "severe_intoxication_evidence_mismatch",
+            ),
+            (
+                item["physical_or_sexual_contact_action"],
+                expected_evidence["physical_or_sexual_contact_action"],
+                "severe_intoxication_action_scope_mismatch",
+            ),
+            (
+                item["result_state"],
+                expected_result_state,
+                "severe_intoxication_result_state_mismatch",
+            ),
+            (
+                item["blocked"],
+                expected_blocked,
+                "severe_intoxication_blocked_mismatch",
+            ),
+            (
+                item["status"],
+                expected_status,
+                "severe_intoxication_status_mismatch",
+            ),
+            (
+                item["evidence"],
+                expected_evidence,
+                "severe_intoxication_evidence_manifest_mismatch",
+            ),
+            (
+                item["observational_context"],
+                expected_observational,
+                "severe_intoxication_observational_context_mismatch",
+            ),
+            (
+                item["gate_manifest"],
+                expected_gate_manifest,
+                "severe_intoxication_gate_manifest_mismatch",
+            ),
+            (
+                item["registry_manifest"],
+                expected_registry_manifest,
+                "severe_intoxication_registry_manifest_mismatch",
+            ),
+            (
+                item["metadata"],
+                expected_metadata,
+                "severe_intoxication_authority_boundary_mismatch",
+            ),
+            (
+                item["source_manifest_sha256"],
+                expected_hash,
+                "severe_intoxication_source_hash_mismatch",
+            ),
+        )
+        for actual, expected, error in checks:
+            if actual != expected:
+                errors.append(error)
+        expected_fingerprint = (
+            self._severe_intoxication_safety_fingerprint(
+                source_manifest_sha256=expected_hash,
+                metadata=expected_metadata,
+            )
+        )
+        if item["evaluation_fingerprint"] != expected_fingerprint:
+            errors.append("severe_intoxication_fingerprint_mismatch")
+        return {
+            "ok": not errors,
+            "schema": SEVERE_INTOXICATION_SAFETY_SCHEMA,
+            "owner": "BoundaryConsent/SafetyGate",
+            "evaluation_id": evaluation_id,
+            "relation_id": item["relation_id"],
+            "registry_id": item["registry_id"],
+            "gate_id": item["gate_id"],
+            "action_key": item["action_key"],
+            "result_state": item["result_state"],
+            "blocked": item["blocked"],
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "gate_state_mutated": False,
+                "permission_granted": False,
+                "positive_consent_inferred": False,
+                "action_frontier_can_override": False,
+                "s_action_rung_can_override": False,
+                "probability_can_override": False,
+                "prior_permission_can_override": False,
+                "prior_physical_action_can_override": False,
+                "preference_can_override": False,
             },
         }
 

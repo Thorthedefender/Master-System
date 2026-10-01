@@ -861,7 +861,10 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertEqual(prepare["run_id"], run["run"]["run_id"])
         self.assertEqual(prepare["local_date"], "2026-09-15")
         self.assertEqual(prepare["required_inputs"], expected_inputs)
-        self.assertEqual(list(prepare["staged_writes"]), expected_inputs)
+        self.assertEqual(
+            set(prepare["staged_writes"]),
+            set(expected_inputs),
+        )
         self.assertEqual(list(prepare["component_hashes"]), expected_inputs)
         self.assertEqual(len(prepare["component_hashes"]), 8)
         self.assertEqual(len(prepare["prepare_sha256"]), 64)

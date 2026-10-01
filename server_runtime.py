@@ -126,6 +126,9 @@ from services.relational.msc_shared_interface_ontology import (
 from services.relational.msc_support_mode_consent_guard import (
     SupportModeConsentGuard,
 )
+from services.relational.msc_distress_discussion_boundary_guard import (
+    DistressDiscussionBoundaryGuard,
+)
 from services.relational.msc_relational_runtime import RelationalRuntimeController
 from services.relational.msc_relational_calibration_registry import RelationalCalibrationRegistry
 from services.relational.msc_relational_calibration_overlay import RelationalCalibrationOverlay
@@ -222,6 +225,9 @@ RELATIONAL_SHARED_INTERFACE_ONTOLOGY = SharedInterfaceOntologyEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_SUPPORT_MODE_CONSENT_GUARD = SupportModeConsentGuard(
+    RELATIONAL_STORE
+)
+RELATIONAL_DISTRESS_DISCUSSION_BOUNDARY_GUARD = DistressDiscussionBoundaryGuard(
     RELATIONAL_STORE
 )
 PROJECT_REGISTRY = ProjectRegistry(cognitive.integrated.master.STATE_DIR / "projects.sqlite3")
@@ -9998,6 +10004,23 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/gates/distress-discussion-boundary-guard-evaluations":
+                item = RELATIONAL_DISTRESS_DISCUSSION_BOUNDARY_GUARD.evaluate(
+                    relation_id=body.get("relation_id"),
+                    source_event_id=body.get("source_event_id"),
+                    gate_id=body.get("gate_id"),
+                    topic_key=body.get("topic_key"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "distress_discussion_boundary_guard_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/gates/no-probe-recommendation-evaluations":
                 item = RELATIONAL_STORE.evaluate_no_probe_recommendation(
                     relation_id=body.get("relation_id"),
@@ -13801,6 +13824,53 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_support_mode_consent_guard_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/gates/distress-discussion-boundary-guard-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = (
+                    RELATIONAL_DISTRESS_DISCUSSION_BOUNDARY_GUARD
+                    .list_evaluations(
+                        relation_id,
+                        limit=limit,
+                    )
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema":
+                            "MSC-DISTRESS-DISCLOSURE-DISCUSSION-BOUNDARY-GUARD-1.0",
+                        "relation_id": relation_id,
+                        "distress_discussion_boundary_guard_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_distress_discussion_boundary_guard_query",
                         "detail": str(exc),
                     },
                 )

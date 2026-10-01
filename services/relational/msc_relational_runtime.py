@@ -19794,9 +19794,20 @@ class RelationalRuntimeController:
                     """,
                     (utcnow(), relation_id, run_id),
                 )
+            failures = list(
+                persistence_validation.get("failures") or []
+            )
+            failure_detail = ",".join(
+                str(item) for item in failures
+            )
             raise RuntimeError(
                 PERSISTENCE_VALIDATION_ERROR
                 + ": prepared transaction failed commit invariants"
+                + (
+                    ": " + failure_detail
+                    if failure_detail
+                    else ""
+                )
             )
 
         (

@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.38.0",
+  "schema_version": "1.39.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -588,7 +588,9 @@
       "GET /api/relational/historian/gap-velocities",
       "POST /api/relational/historian/gap-velocities",
       "GET /api/relational/historian/morphology-comparisons",
-      "POST /api/relational/historian/morphology-comparisons"
+      "POST /api/relational/historian/morphology-comparisons",
+      "GET /api/relational/historian/negative-controls",
+      "POST /api/relational/historian/negative-controls"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -2418,6 +2420,87 @@
         "POST /api/relational/historian/morphology-comparisons"
       ],
       "native_error": "MSC-RC-MORPHOLOGY-COMPARISON-001"
+    },
+    "negative_control_search": {
+      "schema": "MSC-RELATIONAL-NEGATIVE-CONTROL-SEARCH-1.0",
+      "owner": "Historian / Pattern Engine",
+      "source_cluster": "C07 calibration archaeology",
+      "source_capability": "CAP-085",
+      "sweep02_status": "MSC_EQUIVALENT_UNKNOWN -> RECONCILED",
+      "work_type": "HISTORIAN",
+      "source_rule": {
+        "trigger": "calibration candidate",
+        "input": "historical episodes",
+        "control_roles": [
+          "negative_control",
+          "neutral_control"
+        ],
+        "candidate_key_is_trace_label_only": true,
+        "automatic_similarity_or_analogue_ranking_defined_by_source": false,
+        "explicit_context_filter_supported": true,
+        "explicit_domain_filter_supported": true
+      },
+      "historical_search": {
+        "knowledge_cutoff_frozen": true,
+        "ingest_cutoff_enforced": true,
+        "available_to_engine_at_cutoff_enforced": true,
+        "annotation_version_cutoff_enforced": true,
+        "runtime_ineligible_migrated_history_may_be_searched": true,
+        "source_anchors_preserved": true,
+        "coverage_preserved": true,
+        "independence_groups_preserved": true,
+        "correlated_episodes_multiply_control_weight": false
+      },
+      "storage": [
+        "relational_negative_control_searches"
+      ],
+      "result_status": [
+        "NEGATIVE_CONTROLS_FOUND",
+        "NO_NEGATIVE_CONTROLS_FOUND"
+      ],
+      "persistence": {
+        "candidate_key_persisted": true,
+        "filters_persisted": true,
+        "knowledge_cutoff_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "result_episode_ids_persisted": true,
+        "independent_control_keys_persisted": true,
+        "deterministic_search_fingerprint": true,
+        "unchanged_source_manifest_is_idempotent": true,
+        "later_annotation_or_source_change_creates_new_search": true,
+        "prior_knowledge_cutoff_remains_replayable": true
+      },
+      "authority": {
+        "creates_evidence": false,
+        "mutates_source_evidence": false,
+        "mutates_historical_lane": false,
+        "mutates_live_lane": false,
+        "search_result_is_calibration_approval": false,
+        "calibration_promoted": false,
+        "outcome_fit_calibration_performed": false,
+        "hidden_state_inferred": false,
+        "formal_selection_inferred": false,
+        "consent_inferred": false,
+        "automatic_regime_match_performed": false,
+        "regime_match_owner": "transaction 82",
+        "contradictory_example_retrieval_performed": false,
+        "contradictory_example_owner": "transaction 88",
+        "historian_output_cannot_upgrade_source_authority": true
+      },
+      "verification": {
+        "historical_controls_reconstructed_at_frozen_knowledge_cutoff": true,
+        "annotation_versions_reconstructed_at_cutoff": true,
+        "explicit_filters_reapplied": true,
+        "source_manifest_hash_rechecked": true,
+        "result_and_independence_partitions_rechecked": true,
+        "search_fingerprint_rechecked": true,
+        "authority_boundary_rechecked": true
+      },
+      "api": [
+        "GET /api/relational/historian/negative-controls",
+        "POST /api/relational/historian/negative-controls"
+      ],
+      "native_error": "MSC-RC-NEGATIVE-CONTROL-SEARCH-001"
     }
   },
   "measurement_architecture": {
@@ -2449,7 +2532,7 @@
     "Action Sensor Engine": "action observations + deterministic interaction decoder",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
-    "Historian / Pattern Engine": "historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + pattern controls/contradictions/sampling-bias evaluation",
+    "Historian / Pattern Engine": "historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + pattern controls/contradictions/sampling-bias evaluation",
     "Context / Manual Engine": "context records",
     "Thor Engine": "actor telemetry isolated from counterpart state",
     "Calibration Engine": "versioned calibration profiles + floors/live/upper bands",

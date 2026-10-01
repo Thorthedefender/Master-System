@@ -9774,6 +9774,29 @@ class H(cognitive.H):
                     {"ok": True, "correction": item},
                 )
 
+            if route == "/api/relational/actions/r-ladder":
+                features = (
+                    body.get("romantic_action_features")
+                    if isinstance(
+                        body.get("romantic_action_features"),
+                        dict,
+                    )
+                    else {}
+                )
+                item = RELATIONAL_STORE.classify_r_action_ladder(
+                    relation_id=body.get("relation_id"),
+                    event_id=body.get("event_id"),
+                    romantic_action_features=features,
+                    actor_person_id=body.get("actor_person_id"),
+                    target_person_id=body.get("target_person_id"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {"ok": True, "r_action_ladder": item},
+                )
+
             if route == "/api/relational/actions":
                 item = RELATIONAL_STORE.record_action_observation(
                     relation_id=body.get("relation_id"),
@@ -12572,6 +12595,53 @@ class H(cognitive.H):
                 return self.json(200, RELATIONAL_OVERLAY.state(relation_id, limit=limit))
             except KeyError:
                 return self.json(404, {"ok": False, "error": "relational_entity_not_found"})
+        if parsed.path == "/api/relational/actions/r-ladder":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            event_id = str(
+                (query.get("event_id") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = (
+                    RELATIONAL_STORE.list_r_action_ladder_assessments(
+                        relation_id,
+                        event_id=event_id,
+                        limit=limit,
+                    )
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-ACTION-R-LADDER-1.0",
+                        "relation_id": relation_id,
+                        "event_id": event_id,
+                        "r_action_ladder": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_r_action_ladder_query",
+                        "detail": str(exc),
+                    },
+                )
+
         if parsed.path == "/api/relational/replay":
             query = urllib.parse.parse_qs(parsed.query)
             relation_id = str((query.get("relation_id") or [""])[0]).strip()

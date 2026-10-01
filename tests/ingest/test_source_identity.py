@@ -73,10 +73,7 @@ class SourceIdentityTests(unittest.TestCase):
                 )
                 assert identity_a["duplicate_credit_decided"] is True
                 assert identity_a["evidence_anchor_id"]
-                assert identity_a["credit_status"] in {
-                    "CREDITED",
-                    "ZERO_CREDIT_DUPLICATE",
-                }
+                assert identity_a["credit_status"] == "canonical_anchor"
                 assert identity_a["derived_engines_may_rewrite"] is False
 
                 # Same exact bytes under another logical path share content
@@ -102,6 +99,10 @@ class SourceIdentityTests(unittest.TestCase):
                 assert identity_b["occurrence_sha256"] != identity_a["occurrence_sha256"]
                 assert identity_b["logical_path"] != identity_a["logical_path"]
                 assert identity_b["duplicate_credit_decided"] is True
+                assert (
+                    identity_b["credit_status"]
+                    == "zero_incremental_duplicate"
+                )
 
                 # Exact revisit is a no-op and identity remains stable.
                 revisit = n.process_source(

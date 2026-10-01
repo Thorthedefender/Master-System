@@ -9225,6 +9225,23 @@ class H(cognitive.H):
                     {"ok": True, "regime_analogue_search": item},
                 )
 
+            if route == "/api/relational/historian/outcome-blind-reconstructions":
+                item = (
+                    RELATIONAL_HISTORIAN.reconstruct_outcome_blind_history(
+                        relation_id=body.get("relation_id"),
+                        historical_cutoff=body.get("historical_cutoff"),
+                        note=body.get("note") or "",
+                        actor=actor,
+                    )
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "outcome_blind_reconstruction": item,
+                    },
+                )
+
             if route == "/api/relational/historian/annotations":
                 item = RELATIONAL_HISTORIAN.annotate_episode(
                     relation_id=body.get("relation_id"),
@@ -11873,6 +11890,55 @@ class H(cognitive.H):
                         "ok": False,
                         "error":
                             "invalid_relational_regime_analogue_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/historian/outcome-blind-reconstructions":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            historical_cutoff = str(
+                (query.get("historical_cutoff") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = (
+                    RELATIONAL_HISTORIAN.list_outcome_blind_reconstructions(
+                        relation_id,
+                        historical_cutoff=historical_cutoff,
+                        limit=limit,
+                    )
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema":
+                            "MSC-RELATIONAL-OUTCOME-BLIND-HISTORICAL-RECONSTRUCTION-1.0",
+                        "relation_id": relation_id,
+                        "historical_cutoff": historical_cutoff,
+                        "outcome_blind_reconstructions": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error":
+                            "invalid_outcome_blind_reconstruction_query",
                         "detail": str(exc),
                     },
                 )

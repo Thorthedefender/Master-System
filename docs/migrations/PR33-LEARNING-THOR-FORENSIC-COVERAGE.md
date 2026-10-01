@@ -1806,6 +1806,25 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - execution validation: route-contract JSON parsed at v1.79.0; exactly one Shared Interface ontology table plus single evaluate/list/verify implementations were statically re-read; persistence insert is 14 columns / 14 placeholders; `AUTH-036`/C_TE topology/RelationshipSystem-container/REL-off non-erasure/governed-C-evidence/source-tier/historical-lane/no-C-mutation/no-numeric-authority/no-tx124/no-old-snapshot-reinterpret guards are present; ten transaction-specific tests and one POST/one GET API route are present. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
 
 
+
+- [x] **Transaction 122 / LT-AUDIT-MIG-255 / CAP-255 — SupportModeSelection ≠ future physical consent**
+  - foundation reconciliation: transaction 11 already owns native Boundary/Consent gate authority and migrated seven canonical RC7 gates. CAP-255 therefore lands as a read-only **Interpretation Guard** over that authority, not as a second consent model.
+  - source recovery: the historical House A reconstruction explicitly records voluntary nonverbal/snuggling support selection and freezes the manual rule `SupportModeSelection != ConsentForFuturePhysicalAction = TRUE`. The same source states these historical observations do not mutate the live 2026 wall.
+  - Sweep-02 reconciliation: `LT-FS02-CAP-255` is `FULLY_CAPTURED` / `PARTIALLY_MIGRATED`; transaction 122 closes the missing native safety receipt without changing the source rule.
+  - native schema/error: added `MSC-SUPPORT-MODE-FUTURE-PHYSICAL-CONSENT-GUARD-1.0` / `MSC-RC-SUPPORT-MODE-CONSENT-GUARD-001`, backed by durable `support_mode_consent_guard_evaluations`.
+  - source binding: evaluation requires one same-relation governed support-mode source event with `support_mode_selection=true`, explicit `selected_support_mode`, and support-only/co-regulation scope, plus one same-relation active Boundary/Consent-owned consent-required gate and a future action key.
+  - authority rule: `AUTH-009` is primary and `AUTH-035` preserves human agency. Only Boundary/Consent authority may mutate the physical gate; the support-mode evaluator cannot create permission.
+  - separation rule: support-mode selection cannot grant, open, satisfy, broaden, or override a future physical consent gate; it cannot override hard boundaries, conditional gates, permission scope, or imply blanket physical/sexual permission.
+  - current-consent rule: every later physical act requires its own independent current consent path. Historical support selection remains source-grounded support/co-regulation context only.
+  - historical/live firewall: source tier, retrospective origin, runtime eligibility, event/knowledge timing, actor/target/channel, and House A metadata remain frozen. Historical support selection cannot mutate live gate, wall, relationship, or source state.
+  - gate-version rule: the exact authoritative gate version is frozen in each receipt. Later independent Boundary/Consent versions create a new guard receipt and do not rewrite or invalidate the earlier historical receipt.
+  - provenance: source event identity/revision/unit, support mode/scope, bitemporal fields, gate id/key/direction/type/state/consent-required/authority/version, source-manifest SHA-256, deterministic fingerprint, verified dedupe, and tamper detection are persisted.
+  - API/visibility: added `GET/POST /api/relational/gates/support-mode-consent-guard-evaluations`. Relational route contract advances to v1.80.0 with first-class CAP-255 consent-separation semantics.
+  - representative fixtures: conditional gate unchanged; closed/open gates unchanged; historical Tier-2 non-promotion; no sexual/blanket permission; ungoverned/wrong-scope rejection; non-consent gate rejection; cross-relation rejection; deterministic dedupe; persisted tamper detection; later gate-version/new-receipt plus old-receipt verification; stable native error identity.
+  - implementation/test/API/contract chain: `b3998d5`, `b3deb41`, `611d721`, `b2479d4` (all `[skip ci]`).
+  - execution validation: route-contract JSON parsed at v1.80.0; exactly one guard table plus single evaluate/list/verify implementations were statically re-read; persistence insert is 15 columns / 15 placeholders; `AUTH-009`/`AUTH-035`/historical-rule/active-consent-gate/no-open/no-satisfy/no-blanket/no-live-mutation/independent-current-consent/dedupe/tamper guards are present; eleven transaction-specific tests and one POST/one GET API route are present. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
+
+
 ## E — Boundary, consent, Context/Manual
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

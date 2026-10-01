@@ -9357,6 +9357,24 @@ class H(cognitive.H):
                     {"ok": True, "mode_boundary": item},
                 )
 
+            if route == "/api/relational/historian/growth-tracker-source-guards":
+                item = (
+                    RELATIONAL_HISTORIAN.assess_growth_tracker_source_guard(
+                        relation_id=body.get("relation_id"),
+                        local_date=body.get("local_date"),
+                        through_sequence=body.get("through_sequence"),
+                        note=body.get("note") or "",
+                        actor=actor,
+                    )
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "growth_tracker_source_guard": item,
+                    },
+                )
+
             if route == "/api/relational/historian/annotations":
                 item = RELATIONAL_HISTORIAN.annotate_episode(
                     relation_id=body.get("relation_id"),
@@ -12339,6 +12357,55 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_historian_mode_boundary_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/historian/growth-tracker-source-guards":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            local_date = str(
+                (query.get("local_date") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = (
+                    RELATIONAL_HISTORIAN.list_growth_tracker_source_guards(
+                        relation_id,
+                        local_date=local_date,
+                        limit=limit,
+                    )
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema":
+                            "MSC-HISTORIAN-GROWTH-TRACKER-SOURCE-GUARD-1.0",
+                        "relation_id": relation_id,
+                        "local_date": local_date,
+                        "source_guards": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error":
+                            "invalid_growth_tracker_source_guard_query",
                         "detail": str(exc),
                     },
                 )

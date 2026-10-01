@@ -9340,12 +9340,18 @@ class RelationalHistorian:
         context_regime: str | None,
         domain: str | None,
         runtime_eligible_only: bool,
+        explicit_episode_sample: bool | None = None,
     ) -> dict[str, Any]:
         requested_ids = [
             str(value or "").strip()
             for value in (episode_ids or [])
             if str(value or "").strip()
         ]
+        requested_sample_mode = (
+            bool(requested_ids)
+            if explicit_episode_sample is None
+            else bool(explicit_episode_sample)
+        )
         if len(requested_ids) != len(set(requested_ids)):
             requested_ids = list(dict.fromkeys(requested_ids))
         if len(requested_ids) > 1000:
@@ -9580,7 +9586,7 @@ class RelationalHistorian:
             "runtime_eligible_only":
                 bool(runtime_eligible_only),
             "explicit_episode_sample":
-                bool(requested_ids),
+                requested_sample_mode,
         }
         return {
             "query": query,
@@ -9871,15 +9877,14 @@ class RelationalHistorian:
         try:
             projection = self._sampling_bias_projection(
                 relation_id=item["relation_id"],
-                episode_ids=(
-                    item["episode_ids"]
-                    if query.get("explicit_episode_sample")
-                    else None
-                ),
+                episode_ids=item["episode_ids"],
                 context_regime=query.get("context_regime"),
                 domain=query.get("domain"),
                 runtime_eligible_only=bool(
                     query.get("runtime_eligible_only")
+                ),
+                explicit_episode_sample=bool(
+                    query.get("explicit_episode_sample")
                 ),
             )
         except ValueError:

@@ -7945,6 +7945,16 @@ class RelationalHistorian:
             event_id = str(row["event_id"] or "")
             if kind == "migration":
                 historical_snapshot_ids.append(snapshot_id)
+                if event_id in live_set:
+                    cross_lane_references.append(
+                        {
+                            "surface": "historical_snapshot",
+                            "reference_id": snapshot_id,
+                            "event_id": event_id,
+                            "reason":
+                                "live_event_referenced_by_historical_snapshot",
+                        }
+                    )
             else:
                 live_snapshot_ids.append(snapshot_id)
                 if event_id in historical_set:

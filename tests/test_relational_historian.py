@@ -2065,6 +2065,434 @@ class RelationalHistorianTests(unittest.TestCase):
                 candidate_key="candidate-tamper",
             )
 
+    def test_regime_analogue_retrieval_matches_relevant_regime_not_wording(self):
+        fixtures = [
+            (
+                "exact-history",
+                "normal",
+                ["affection", "romance"],
+                "contradictory",
+                "exact-anchor",
+            ),
+            (
+                "compatible-history",
+                "normal",
+                ["affection"],
+                "case",
+                "compatible-anchor",
+            ),
+            (
+                "travel-history",
+                "travel",
+                ["affection", "romance"],
+                "case",
+                "travel-anchor",
+            ),
+            (
+                "disjoint-history",
+                "normal",
+                ["logistics"],
+                "case",
+                "disjoint-anchor",
+            ),
+        ]
+        for index, (
+            episode,
+            regime,
+            domains,
+            role,
+            independence,
+        ) in enumerate(fixtures, start=1):
+            self.add_event(
+                f"0{index}",
+                episode,
+                domain=domains[0],
+                event_date="2026-09-14",
+            )
+            self.historian.annotate_episode(
+                relation_id=self.relation_id,
+                episode_id=episode,
+                context_regime=regime,
+                domains=domains,
+                control_role=role,
+                independence_key=independence,
+            )
+
+        self.add_event(
+            "05",
+            "current-packet",
+            domain="affection",
+            event_date="2026-09-15",
+        )
+        self.historian.annotate_episode(
+            relation_id=self.relation_id,
+            episode_id="current-packet",
+            context_regime="normal",
+            domains=["affection", "romance"],
+            control_role="case",
+        )
+
+        result = self.historian.retrieve_regime_analogues(
+            relation_id=self.relation_id,
+            current_episode_id="current-packet",
+        )
+        self.assertEqual(
+            result["status"],
+            "REGIME_ANALOGUES_FOUND",
+        )
+        self.assertEqual(
+            result["result_episode_ids"],
+            ["exact-history", "compatible-history"],
+        )
+        self.assertEqual(result["exact_match_count"], 1)
+        self.assertEqual(result["compatible_match_count"], 1)
+        self.assertEqual(result["context_only_match_count"], 0)
+        self.assertEqual(
+            [item["match_class"] for item in result["results"]],
+            [
+                "EXACT_RELEVANT_REGIME",
+                "COMPATIBLE_RELEVANT_REGIME",
+            ],
+        )
+        self.assertEqual(
+            result["results"][1]["shared_domains"],
+            ["affection"],
+        )
+        self.assertEqual(
+            result["results"][0]["control_role"],
+            "contradictory",
+        )
+        self.assertFalse(
+            result["metadata"]["control_role_used_for_selection"]
+        )
+        self.assertFalse(
+            result["metadata"][
+                "contradictory_role_used_for_ranking"
+            ]
+        )
+        self.assertFalse(
+            result["metadata"]["message_text_consulted"]
+        )
+        self.assertFalse(
+            result["metadata"]["summary_wording_consulted"]
+        )
+        self.assertFalse(
+            result["metadata"][
+                "superficial_wording_used_for_matching"
+            ]
+        )
+        self.assertFalse(
+            result["metadata"]["outcome_fields_consulted"]
+        )
+        self.assertFalse(
+            result["metadata"]["numeric_similarity_score_computed"]
+        )
+        self.assertTrue(result["verification"]["ok"])
+
+        repeated = self.historian.retrieve_regime_analogues(
+            relation_id=self.relation_id,
+            current_episode_id="current-packet",
+        )
+        self.assertEqual(
+            repeated["search_id"],
+            result["search_id"],
+        )
+        self.assertTrue(repeated["deduplicated"])
+
+    def test_regime_analogue_retrieval_includes_migrated_history(self):
+        self.add_event(
+            "01",
+            "migrated-history",
+            domain="affection",
+            runtime_eligible=False,
+            event_origin="migrated_legacy_derivation",
+            event_date="2026-09-14",
+        )
+        self.historian.annotate_episode(
+            relation_id=self.relation_id,
+            episode_id="migrated-history",
+            context_regime="normal",
+            domains=["affection"],
+            control_role="case",
+        )
+        self.add_event(
+            "02",
+            "current-native",
+            domain="affection",
+            event_date="2026-09-15",
+        )
+        self.historian.annotate_episode(
+            relation_id=self.relation_id,
+            episode_id="current-native",
+            context_regime="normal",
+            domains=["affection"],
+            control_role="case",
+        )
+
+        result = self.historian.retrieve_regime_analogues(
+            relation_id=self.relation_id,
+            current_episode_id="current-native",
+        )
+        self.assertEqual(
+            result["result_episode_ids"],
+            ["migrated-history"],
+        )
+        self.assertTrue(
+            result["metadata"][
+                "runtime_ineligible_migrated_history_may_be_searched"
+            ]
+        )
+        self.assertTrue(result["verification"]["ok"])
+
+    def test_regime_analogue_retrieval_freezes_knowledge_and_annotation_cutoff(self):
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T16:00:00+00:00",
+        ):
+            self.add_event(
+                "01",
+                "historical-available",
+                domain="affection",
+                available_to_engine_at=(
+                    "2026-09-14T12:01:00-05:00"
+                ),
+                event_date="2026-09-14",
+            )
+            self.add_event(
+                "02",
+                "historical-future",
+                domain="affection",
+                available_to_engine_at=(
+                    "2026-09-15T18:30:00+00:00"
+                ),
+                event_date="2026-09-14",
+            )
+            self.add_event(
+                "03",
+                "current-cutoff",
+                domain="affection",
+                available_to_engine_at=(
+                    "2026-09-15T12:03:00-05:00"
+                ),
+                event_date="2026-09-15",
+            )
+        with patch(
+            "services.relational.msc_relational_historian.now",
+            return_value="2026-09-15T17:10:00+00:00",
+        ):
+            for episode in (
+                "historical-available",
+                "historical-future",
+                "current-cutoff",
+            ):
+                self.historian.annotate_episode(
+                    relation_id=self.relation_id,
+                    episode_id=episode,
+                    context_regime="normal",
+                    domains=["affection"],
+                    control_role="case",
+                )
+
+        with patch(
+            "services.relational.msc_relational_historian.now",
+            return_value="2026-09-15T17:20:00+00:00",
+        ):
+            first = self.historian.retrieve_regime_analogues(
+                relation_id=self.relation_id,
+                current_episode_id="current-cutoff",
+            )
+        self.assertEqual(
+            first["result_episode_ids"],
+            ["historical-available"],
+        )
+
+        with patch(
+            "services.relational.msc_relational_historian.now",
+            return_value="2026-09-15T17:30:00+00:00",
+        ):
+            self.historian.annotate_episode(
+                relation_id=self.relation_id,
+                episode_id="historical-available",
+                context_regime="travel",
+                domains=["affection"],
+                control_role="case",
+                note="later regime reclassification",
+            )
+        with patch(
+            "services.relational.msc_relational_historian.now",
+            return_value="2026-09-15T19:00:00+00:00",
+        ):
+            second = self.historian.retrieve_regime_analogues(
+                relation_id=self.relation_id,
+                current_episode_id="current-cutoff",
+            )
+
+        self.assertNotEqual(
+            second["search_id"],
+            first["search_id"],
+        )
+        self.assertEqual(
+            second["result_episode_ids"],
+            ["historical-future"],
+        )
+        self.assertTrue(
+            self.historian.verify_regime_analogue_search(
+                first["search_id"]
+            )["ok"]
+        )
+        self.assertTrue(second["verification"]["ok"])
+        self.assertTrue(
+            first["metadata"]["knowledge_cutoff_frozen"]
+        )
+        self.assertTrue(
+            first["metadata"][
+                "available_to_engine_at_cutoff_enforced"
+            ]
+        )
+        self.assertTrue(
+            first["metadata"]["annotation_version_cutoff_enforced"]
+        )
+
+    def test_regime_analogue_retrieval_context_only_and_empty_states(self):
+        self.add_event(
+            "01",
+            "context-only-history",
+            event_date="2026-09-14",
+        )
+        self.historian.annotate_episode(
+            relation_id=self.relation_id,
+            episode_id="context-only-history",
+            context_regime="work",
+            control_role="case",
+        )
+        self.add_event(
+            "02",
+            "context-only-current",
+            event_date="2026-09-15",
+        )
+        self.historian.annotate_episode(
+            relation_id=self.relation_id,
+            episode_id="context-only-current",
+            context_regime="work",
+            control_role="case",
+        )
+        context_only = (
+            self.historian.retrieve_regime_analogues(
+                relation_id=self.relation_id,
+                current_episode_id="context-only-current",
+            )
+        )
+        self.assertEqual(
+            context_only["result_episode_ids"],
+            ["context-only-history"],
+        )
+        self.assertEqual(
+            context_only["results"][0]["match_class"],
+            "CONTEXT_ONLY_RELEVANT_REGIME",
+        )
+        self.assertEqual(
+            context_only["context_only_match_count"],
+            1,
+        )
+
+        self.add_event(
+            "03",
+            "travel-current-no-history",
+            domain="affection",
+            event_date="2026-09-16",
+        )
+        self.historian.annotate_episode(
+            relation_id=self.relation_id,
+            episode_id="travel-current-no-history",
+            context_regime="travel",
+            domains=["affection"],
+            control_role="case",
+        )
+        empty = self.historian.retrieve_regime_analogues(
+            relation_id=self.relation_id,
+            current_episode_id="travel-current-no-history",
+        )
+        self.assertEqual(
+            empty["status"],
+            "NO_REGIME_ANALOGUES_FOUND",
+        )
+        self.assertEqual(empty["results"], [])
+        self.assertEqual(empty["result_count"], 0)
+
+    def test_regime_analogue_retrieval_rejects_unknown_current_regime(self):
+        self.add_event(
+            "01",
+            "unknown-current",
+            event_date="2026-09-15",
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "current packet context_regime is unknown",
+        ):
+            self.historian.retrieve_regime_analogues(
+                relation_id=self.relation_id,
+                current_episode_id="unknown-current",
+            )
+
+    def test_regime_analogue_retrieval_tamper_blocks_dedupe(self):
+        self.add_event(
+            "01",
+            "tamper-history",
+            domain="affection",
+            event_date="2026-09-14",
+        )
+        self.historian.annotate_episode(
+            relation_id=self.relation_id,
+            episode_id="tamper-history",
+            context_regime="normal",
+            domains=["affection"],
+            control_role="case",
+        )
+        self.add_event(
+            "02",
+            "tamper-current",
+            domain="affection",
+            event_date="2026-09-15",
+        )
+        self.historian.annotate_episode(
+            relation_id=self.relation_id,
+            episode_id="tamper-current",
+            context_regime="normal",
+            domains=["affection"],
+            control_role="case",
+        )
+        result = self.historian.retrieve_regime_analogues(
+            relation_id=self.relation_id,
+            current_episode_id="tamper-current",
+        )
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_regime_analogue_searches
+                SET search_fingerprint='tampered'
+                WHERE search_id=?
+                """,
+                (result["search_id"],),
+            )
+        verification = (
+            self.historian.verify_regime_analogue_search(
+                result["search_id"]
+            )
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "regime_analogue_fingerprint_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing regime analogue readback verification failed",
+        ):
+            self.historian.retrieve_regime_analogues(
+                relation_id=self.relation_id,
+                current_episode_id="tamper-current",
+            )
+
     def test_multiple_turns_in_one_episode_do_not_become_independent_anchors(self):
         self.add_event("01", "burst-1", domain="affection")
         self.add_event("02", "burst-1", domain="affection")

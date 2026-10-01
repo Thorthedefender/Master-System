@@ -9865,6 +9865,29 @@ class H(cognitive.H):
                     {"ok": True, "sustain_classification": item},
                 )
 
+            if route == "/api/relational/actions/branch-steer":
+                item = RELATIONAL_STORE.classify_branch_steer(
+                    relation_id=body.get("relation_id"),
+                    receive_distinction_id=body.get(
+                        "receive_distinction_id"
+                    ),
+                    probe_assessment_id=body.get(
+                        "probe_assessment_id"
+                    ),
+                    response_assessment_id=body.get(
+                        "response_assessment_id"
+                    ),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "branch_steer_classification": item,
+                    },
+                )
+
             if route == "/api/relational/actions/horizontal-agency":
                 history = (
                     body.get("episode_history")
@@ -12977,6 +13000,46 @@ class H(cognitive.H):
                         "ok": False,
                         "error":
                             "invalid_sustain_classification_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/actions/branch-steer":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_STORE.list_branch_steer_classifications(
+                    relation_id,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-ACTION-BRANCH-STEER-1.0",
+                        "relation_id": relation_id,
+                        "branch_steer_classifications": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_branch_steer_query",
                         "detail": str(exc),
                     },
                 )

@@ -9364,6 +9364,7 @@ class RelationalHistorian:
             relation_id,
             context_regime=context_regime,
             domain=domain,
+            episode_ids=(requested_ids or None),
             limit=1000,
             runtime_eligible_only=runtime_eligible_only,
         )
@@ -9423,10 +9424,11 @@ class RelationalHistorian:
                 sampling_frame_counts[sampling_frame] += 1
             else:
                 sampling_frame_missing += 1
-            for anchor in item["source_anchors"]:
-                source_ref_counts[
-                    str(anchor.get("source_ref") or "")
-                ] += 1
+            for source_ref in {
+                str(anchor.get("source_ref") or "")
+                for anchor in item["source_anchors"]
+            }:
+                source_ref_counts[source_ref] += 1
             coverage = item.get("coverage") or {}
             if not coverage:
                 coverage_unspecified_episode_ids.append(
@@ -10017,6 +10019,7 @@ class RelationalHistorian:
         *,
         context_regime: str | None = None,
         domain: str | None = None,
+        episode_ids: list[str] | None = None,
         limit: int = 200,
         runtime_eligible_only: bool = False,
     ) -> dict[str, Any]:
@@ -10028,6 +10031,11 @@ class RelationalHistorian:
         annotations = {
             row["episode_id"]: self._annotation(row)
             for row in annotation_rows
+        }
+        requested_episode_ids = {
+            str(value or "").strip()
+            for value in (episode_ids or [])
+            if str(value or "").strip()
         }
         actions_by_event: dict[str, list[dict[str, Any]]] = defaultdict(list)
         for row in actions:
@@ -10075,6 +10083,12 @@ class RelationalHistorian:
 
         selected = []
         for episode in episodes.values():
+            if (
+                requested_episode_ids
+                and episode["episode_id"]
+                not in requested_episode_ids
+            ):
+                continue
             annotation = episode["annotation"]
             source_regimes = sorted(
                 episode["source_context_regimes"]
@@ -10163,6 +10177,11 @@ class RelationalHistorian:
             "query": {
                 "context_regime": context_regime,
                 "domain": domain,
+                "episode_ids": (
+                    sorted(requested_episode_ids)
+                    if requested_episode_ids
+                    else None
+                ),
                 "runtime_eligible_only": bool(runtime_eligible_only),
             },
             "episodes": selected,

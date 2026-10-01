@@ -6720,6 +6720,8 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertEqual(
             [(row["stage"], row["status"]) for row in stages],
             [
+                ("LOAD_BOOT_MANIFEST", "PASS"),
+                ("LOAD_EXECUTION_PLAN", "PASS"),
                 ("RESOLVE_LOCAL_DATE", "PASS"),
                 (
                     "RUN_ARTIFACT_RESOLVER_ANTI_STALENESS_CHECK",

@@ -1317,6 +1317,8 @@ class RelationalHistorian:
             item["current_calendar_date"],
             "current_calendar_date",
         )
+        if historical_date.year >= current_date.year:
+            errors.append("historical_current_era_order_mismatch")
         if (
             historical_date.month,
             historical_date.day,
@@ -1351,6 +1353,54 @@ class RelationalHistorian:
             != item["current_snapshot_sha256"]
         ):
             errors.append("current_snapshot_hash_mismatch")
+        if (
+            str(historical["model_epoch"])
+            != item["historical_model_epoch"]
+        ):
+            errors.append("historical_model_epoch_mismatch")
+        if (
+            str(current["model_epoch"])
+            != item["current_model_epoch"]
+        ):
+            errors.append("current_model_epoch_mismatch")
+        if (
+            str(historical["measurement_architecture"])
+            != item["historical_measurement_architecture"]
+        ):
+            errors.append(
+                "historical_measurement_architecture_mismatch"
+            )
+        if (
+            str(current["measurement_architecture"])
+            != item["current_measurement_architecture"]
+        ):
+            errors.append(
+                "current_measurement_architecture_mismatch"
+            )
+
+        fingerprint_payload = {
+            "relation_id": item["relation_id"],
+            "calendar_key": item["calendar_key"],
+            "historical_calendar_date":
+                item["historical_calendar_date"],
+            "current_calendar_date":
+                item["current_calendar_date"],
+            "historical_snapshot_id":
+                item["historical_snapshot_id"],
+            "current_snapshot_id":
+                item["current_snapshot_id"],
+            "historical_snapshot_sha256":
+                item["historical_snapshot_sha256"],
+            "current_snapshot_sha256":
+                item["current_snapshot_sha256"],
+        }
+        expected_fingerprint = hashlib.sha256(
+            _json(fingerprint_payload).encode("utf-8")
+        ).hexdigest()
+        if item["alignment_fingerprint"] != expected_fingerprint:
+            errors.append("alignment_fingerprint_mismatch")
+        if item["status"] != "ALIGNED_CALENDAR_LOCK":
+            errors.append("alignment_status_mismatch")
 
         historical_keys = self._snapshot_coordinate_keys(
             historical
@@ -1366,6 +1416,18 @@ class RelationalHistorian:
             "shared_coordinate_keys"
         ]:
             errors.append("shared_coordinate_coverage_mismatch")
+        if sorted(set(historical_keys) - set(current_keys)) != item[
+            "historical_only_coordinate_keys"
+        ]:
+            errors.append(
+                "historical_only_coordinate_coverage_mismatch"
+            )
+        if sorted(set(current_keys) - set(historical_keys)) != item[
+            "current_only_coordinate_keys"
+        ]:
+            errors.append(
+                "current_only_coordinate_coverage_mismatch"
+            )
 
         metadata = item.get("metadata") or {}
         if (

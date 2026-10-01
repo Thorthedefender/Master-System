@@ -338,6 +338,145 @@ Sole authority for hard boundaries, consent requirements, reopening/closure, and
                 "0",
             )
 
+    def test_boundary_list_extracts_registry_without_gate_execution(self):
+        with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
+            path = Path(td) / "Boundary List.md"
+            definitions = [
+                ("HARD CLOSED", "Severe intoxication", "Explicit NEVER condition."),
+                ("L7 STATUS REFERENCE", "Durable dyadic choice", "L7 DC = OFF."),
+                ("CURRENTLY CLOSED / CONDITIONAL", "Room sharing", "No reopening observed."),
+                ("RESET TRIGGER", "Dependency behavior", "Return resets repair."),
+                ("CONDITIONAL EXPECTATION", "Self regulation", "Independence required."),
+                ("BEHAVIORAL EXPECTATION", "Overwhelm management", "Communicate clearly."),
+                ("OPEN", "Friendship", "Explicitly wanted."),
+                ("OPEN", "Messaging", "Explicitly open."),
+                ("SATISFIED / OPENED", "Space request", "Satisfied."),
+                ("OPEN", "Shared event presence", "Planned."),
+                ("PERMISSIBLE FRAME", "Low pressure connection", "Accepted frame only."),
+                ("TOLERATED INSTANCE", "Attraction statement", "Not blanket permission."),
+                ("GENERAL PERMISSIVE SIGNAL", "Attention and flirting", "General only."),
+                ("INTERPRETIVE CONSTRAINT", "Warm cues", "Do not romanticize every cue."),
+                ("FORMAT CONSTRAINT", "Long distance commitment", "Disfavored."),
+                ("UNKNOWN / INDEPENDENT CONSENT REQUIRED", "Sober physical affection", "Unknown."),
+                ("UNKNOWN / NOT REOPENED", "Future dating", "Requires new evidence."),
+                ("UNKNOWN / NOT REOPENED", "Future room sharing", "Requires new evidence."),
+                ("EMPIRICAL / PENDING", "Action levels", "Frontier is not permission."),
+            ]
+            inventory_rows = "\n".join(
+                f"| {cls} | {subject} | {status} |"
+                for cls, subject, status in definitions
+            )
+            ratings = ["❤️", "👍", "?", "👎"]
+            preference_rows = "\n".join(
+                f"| Activity {i} | {ratings[i % 4]} | {ratings[(i + 1) % 4]} |"
+                for i in range(1, 63)
+            )
+            path.write_text(
+                f"""# Learning Thor — Boundary List
+
+**Version:** 0.2 — L7 Dyadic-Choice placement
+**Compiled:** September 12, 2026
+**Scope:** Combined relational/contextual boundary inventory + Echo/Shade BARQ Give/Receive preference matrix.
+
+## Interpretation Rules
+
+- **Hard boundary** = explicit prohibition that overrides action-frontier probing.
+- **Contextual gate** = currently closed or conditional because of safety/trust/context.
+- **Permission/open channel** = explicitly allowed or accepted in the observed context; not blanket permission for escalation.
+- **Preference** = general BARQ interest level; not present consent.
+- **Unknown** = neither permission nor prohibition.
+- **Receive** and **Give** are directional and must be modeled separately.
+- BARQ preference ratings never override explicit consent or safety boundaries.
+
+---
+
+# Part I — Relational / Contextual Boundary Inventory
+
+| Class | Boundary / Permission | Current Status |
+|---|---|---|
+{{inventory_rows}}
+
+### Layer-placement note — Sept. 12 v4.0
+
+### Core boundary logic
+
+- **Preference ≠ boundary**
+- **Permissible ≠ desired**
+- **Tolerated ≠ reciprocated**
+- **Open channel ≠ open escalation**
+- **Action frontier ≠ consent frontier**
+- **Hard consent boundaries override every R/S action frontier**
+
+---
+
+# Part II — Echo / Shade BARQ Give/Receive Preference Matrix
+
+| Activity | Receive | Give |
+|---|---:|---:|
+{{preference_rows}}
+
+## Directional Totals
+
+# Combined Boundary-Sensor Architecture
+
+1. **General preference intensity**
+2. **Direction**
+3. **Current contextual gate**
+4. **Dyadic consent**
+5. **Modality**
+6. **Current action-frontier level**
+7. **Source confidence**
+
+Do not numerically calibrate this list until the separate boundary-calibration session.
+
+# RC8 numerical-controller boundary override
+
+- `RC_obs > 0` is not consent.
+- `Initiation > 0` would not create blanket physical/sexual permission.
+- `Escalation > 0` would still be action-specific and gate-specific.
+- severe-intoxication physical/sexual contact remains `HARD CLOSED` regardless of wall or RC magnitude.
+- sober physical affection remains `INDEPENDENT CONSENT REQUIRED / UNRESOLVED` until separately established.
+- specific sexual consent remains action-specific.
+- L6 Enactment and L7 Durable Dyadic Choice are independent downstream layers.
+
+Explicit gate state always overrides numerical envelope state.
+""".format(
+                    inventory_rows=inventory_rows,
+                    preference_rows=preference_rows,
+                ),
+                encoding="utf-8",
+            )
+            result = analyze_content(
+                path,
+                relative_path=path.name,
+                media_type="text/markdown",
+            )
+            candidate = result[
+                "learning_thor_boundary_registry_candidate"
+            ]
+            self.assertEqual(candidate["status"], "candidate_ready")
+            self.assertEqual(candidate["definition_count"], 19)
+            self.assertEqual(candidate["preference_count"], 62)
+            self.assertEqual(
+                candidate["definitions"][0]["class"],
+                "HARD CLOSED",
+            )
+            self.assertEqual(
+                candidate["preference_matrix"][0]["receive"],
+                "like",
+            )
+            self.assertEqual(
+                candidate["preference_matrix"][0]["give"],
+                "unknown",
+            )
+            self.assertTrue(
+                candidate["architecture"][
+                    "give_receive_modeled_separately"
+                ]
+            )
+            self.assertFalse(candidate["gate_state_mutated"])
+            self.assertFalse(candidate["registry_is_gate_evaluator"])
+
     def test_daily_growth_tracker_extracts_historical_thor_regulation(self):
         with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
             path = Path(td) / "Daily Growth Tracker 2026-09-12.md"

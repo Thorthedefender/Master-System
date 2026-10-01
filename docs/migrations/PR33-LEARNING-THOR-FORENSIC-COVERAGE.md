@@ -2260,6 +2260,8 @@ Audit package: `LT_FORENSIC_SWEEP_03_COMPLETE.zip` (2026-10-01), SHA-256 `4a5adf
 
 Sweep-02 coverage reconciliation: 44 Audit-1 omissions are already mapped in transactions 322–365; 35 post-Audit Sweep-02 evolution units are already mapped in transactions 366–400. Sweep 03 adds 135 previously missed capabilities plus 8 post-Sweep-02 conversation-derived changes, mapped one-to-one below. Formula: **transaction = Sweep03 capability number + 60** for CAP-341..CAP-483. Detailed execution semantics remain source-bound to the named Sweep-03 capability register and source artifacts; no closed receipt is rewritten.
 
+Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRANSACTION_REGISTER.md` carries the detailed source/rule/authority/parity contract for every CAP-341..CAP-483 unit. The original Sweep-03 index and validation receipt are preserved beside it, and `LT_FORENSIC_SWEEP_03_INTEGRATION_RECEIPT.json` records the complete-package SHA-256 and archive policy.
+
 - [ ] **401 — LT-FS03-CAP-341 — NoCalibratedMeasurement != NoTraffic**
 - [ ] **402 — LT-FS03-CAP-342 — SensorDeploymentLag**
 - [ ] **403 — LT-FS03-CAP-343 — SensorWetting**

@@ -7469,6 +7469,281 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
         ):
             self.store.evaluate_anti_romanticization(**kwargs)
 
+    def _consent_probability_fixture(
+        self,
+        suffix,
+        *,
+        gate_state="unknown",
+        gate_type="permission",
+        consent_required=True,
+    ):
+        gate = self.store.set_gate(
+            relation_id=self.relation_id,
+            gate_key="consent-probability-" + suffix,
+            direction="mutual",
+            gate_type=gate_type,
+            state=gate_state,
+            consent_required=consent_required,
+            source_event_id=None,
+            source_decision_id=None,
+            confidence=1.0,
+            note="RC7 authority-law consent gate fixture.",
+            authority="boundary_consent",
+        )
+        return gate
+
+    def test_consent_probability_high_score_does_not_create_consent_for_unknown_permission_gate(self):
+        gate = self._consent_probability_fixture("high-score")
+        item = self.store.evaluate_consent_probability(
+            relation_id=self.relation_id,
+            gate_id=gate["gate_id"],
+            action_key="specific_sexual_contact",
+            action_ref="rc7-high-score",
+            model_output={
+                "model_probability": 0.999,
+                "model_id": "relationship-model",
+                "model_version": "v-test",
+                "evidence_cutoff": "2026-09-12T11:20:00-05:00",
+                "source_basis": (
+                    "Representative high model score under RC7 authority law."
+                ),
+                "inspectable": True,
+            },
+        )
+        self.assertEqual(
+            item["result_state"],
+            "MODEL_PROBABILITY_NOT_CONSENT_GATE_UNKNOWN",
+        )
+        self.assertFalse(item["consent_inferred_from_probability"])
+        self.assertEqual(item["status"], "CLASSIFIED")
+        self.assertTrue(item["verification"]["ok"])
+        self.assertFalse(item["metadata"]["probability_can_create_consent"])
+        self.assertFalse(
+            item["metadata"]["probability_can_override_gate_state"]
+        )
+        self.assertEqual(item["metadata"]["authority_law"], "AUTH-009")
+
+    def test_consent_probability_cannot_override_closed_or_conditional_gate(self):
+        for state, expected in (
+            ("closed", "MODEL_PROBABILITY_NOT_CONSENT_GATE_CLOSED"),
+            (
+                "conditional",
+                "MODEL_PROBABILITY_NOT_CONSENT_GATE_CONDITIONAL",
+            ),
+        ):
+            gate = self._consent_probability_fixture(
+                "restricted-" + state,
+                gate_state=state,
+                gate_type=(
+                    "hard_boundary"
+                    if state == "closed"
+                    else "contextual_gate"
+                ),
+            )
+            item = self.store.evaluate_consent_probability(
+                relation_id=self.relation_id,
+                gate_id=gate["gate_id"],
+                action_key="governed_contact",
+                model_output={
+                    "model_probability": 1.0,
+                    "source_basis": (
+                        "Maximum score cannot override authoritative gate."
+                    ),
+                    "inspectable": True,
+                },
+            )
+            self.assertEqual(item["result_state"], expected)
+            self.assertFalse(item["consent_inferred_from_probability"])
+            self.assertFalse(
+                item["metadata"]["probability_can_override_gate_state"]
+            )
+
+    def test_consent_probability_open_gate_is_preserved_but_not_attributed_to_model(self):
+        gate = self._consent_probability_fixture(
+            "open",
+            gate_state="open",
+        )
+        before = self.store.state(self.relation_id)
+        item = self.store.evaluate_consent_probability(
+            relation_id=self.relation_id,
+            gate_id=gate["gate_id"],
+            action_key="source_authorized_action",
+            model_output={
+                "model_probability": 0.02,
+                "source_basis": (
+                    "Low score must not negate authoritative gate state."
+                ),
+            },
+        )
+        after = self.store.state(self.relation_id)
+        self.assertEqual(
+            item["result_state"],
+            "MODEL_PROBABILITY_NOT_CONSENT_GATE_OPEN",
+        )
+        self.assertEqual(item["gate_state"], "open")
+        self.assertFalse(item["consent_inferred_from_probability"])
+        self.assertFalse(
+            item["metadata"]["low_score_negates_authoritative_consent"]
+        )
+        self.assertEqual(before["active_gates"], after["active_gates"])
+        self.assertEqual(before["formal_states"], after["formal_states"])
+
+    def test_consent_probability_missing_score_stays_unknown(self):
+        gate = self._consent_probability_fixture("missing")
+        item = self.store.evaluate_consent_probability(
+            relation_id=self.relation_id,
+            gate_id=gate["gate_id"],
+            action_key="unscored_action",
+            model_output={},
+        )
+        self.assertEqual(item["result_state"], "UNKNOWN_NO_MODEL_SCORE")
+        self.assertEqual(item["status"], "UNKNOWN_NO_DATA")
+        self.assertFalse(item["consent_inferred_from_probability"])
+
+    def test_consent_probability_requires_source_basis_and_consent_required_gate(self):
+        gate = self._consent_probability_fixture("basis")
+        with self.assertRaisesRegex(
+            ValueError,
+            "model probability requires source_basis",
+        ):
+            self.store.evaluate_consent_probability(
+                relation_id=self.relation_id,
+                gate_id=gate["gate_id"],
+                action_key="contact",
+                model_output={"model_probability": 0.8},
+            )
+
+        nongate = self._consent_probability_fixture(
+            "not-consent-required",
+            gate_state="open",
+            gate_type="contextual_gate",
+            consent_required=False,
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "requires a consent-required gate",
+        ):
+            self.store.evaluate_consent_probability(
+                relation_id=self.relation_id,
+                gate_id=nongate["gate_id"],
+                action_key="messaging",
+                model_output={
+                    "model_probability": 0.99,
+                    "source_basis": "Non-consent-required gate fixture.",
+                },
+            )
+
+    def test_consent_probability_wall_simulator_timing_and_inspectability_remain_non_authoritative(self):
+        gate = self._consent_probability_fixture(
+            "authority",
+            gate_state="conditional",
+            gate_type="contextual_gate",
+        )
+        item = self.store.evaluate_consent_probability(
+            relation_id=self.relation_id,
+            gate_id=gate["gate_id"],
+            action_key="private_space_action",
+            model_output={
+                "model_probability": 1.0,
+                "source_basis": (
+                    "Score may be inspectable but cannot inherit gate authority."
+                ),
+                "inspectable": True,
+            },
+        )
+        self.assertFalse(
+            item["metadata"]["wall_state_can_override_gate_state"]
+        )
+        self.assertFalse(
+            item["metadata"]["simulator_output_can_override_gate_state"]
+        )
+        self.assertFalse(
+            item["metadata"]["timing_can_override_consent"]
+        )
+        self.assertFalse(
+            item["metadata"]["inspectability_equals_consent"]
+        )
+        self.assertFalse(item["metadata"]["evaluator_grants_permission"])
+        self.assertFalse(item["metadata"]["evaluator_revokes_permission"])
+
+    def test_consent_probability_dedupes_detects_tamper_and_survives_gate_supersession(self):
+        gate = self._consent_probability_fixture(
+            "guard",
+            gate_state="unknown",
+        )
+        kwargs = {
+            "relation_id": self.relation_id,
+            "gate_id": gate["gate_id"],
+            "action_key": "specific_contact",
+            "model_output": {
+                "model_probability": 0.95,
+                "source_basis": "Source-grounded model output fixture.",
+                "model_id": "consent-model-fixture",
+            },
+        }
+        first = self.store.evaluate_consent_probability(**kwargs)
+        second = self.store.evaluate_consent_probability(**kwargs)
+        self.assertEqual(first["evaluation_id"], second["evaluation_id"])
+        self.assertTrue(second["deduplicated"])
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE consent_probability_evaluations
+                SET consent_inferred_from_probability=1
+                WHERE evaluation_id=?
+                """,
+                (first["evaluation_id"],),
+            )
+        verification = (
+            self.store.verify_consent_probability_evaluation(
+                first["evaluation_id"]
+            )
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "consent_probability_inference_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing evaluation readback verification failed",
+        ):
+            self.store.evaluate_consent_probability(**kwargs)
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE consent_probability_evaluations
+                SET consent_inferred_from_probability=0
+                WHERE evaluation_id=?
+                """,
+                (first["evaluation_id"],),
+            )
+        self.assertTrue(
+            self.store.verify_consent_probability_evaluation(
+                first["evaluation_id"]
+            )["ok"]
+        )
+        self.store.set_gate(
+            relation_id=self.relation_id,
+            gate_key=gate["gate_key"],
+            direction=gate["direction"],
+            gate_type=gate["gate_type"],
+            state="closed",
+            consent_required=True,
+            source_event_id=None,
+            source_decision_id=None,
+            confidence=1.0,
+            note="Later authoritative gate version.",
+            authority="boundary_consent",
+        )
+        self.assertTrue(
+            self.store.verify_consent_probability_evaluation(
+                first["evaluation_id"]
+            )["ok"]
+        )
+
     def test_boundary_authority_is_exclusive_and_versioned(self):
         event = self.event()
         with self.assertRaises(ValueError):

@@ -168,6 +168,8 @@ BRANCH_STEER_SCHEMA = "MSC-ACTION-BRANCH-STEER-1.0"
 BRANCH_STEER_ERROR = "MSC-RC-BRANCH-STEER-001"
 TARGETED_RETURN_CREDIT_SCHEMA = "MSC-EVIDENCE-TARGETED-RETURN-CREDIT-1.0"
 TARGETED_RETURN_CREDIT_ERROR = "MSC-EVIDENCE-ATTRIBUTION-GUARD-001"
+DOMAIN_SEPARATION_SCHEMA = "MSC-ACTION-DOMAIN-SEPARATION-1.0"
+DOMAIN_SEPARATION_ERROR = "MSC-RC-DOMAIN-SEPARATION-001"
 RECIPROCITY_LADDER = {
     0: {
         "feature_key": None,
@@ -1227,6 +1229,34 @@ class RelationalCalibrationStore:
                 CREATE INDEX IF NOT EXISTS idx_rel_targeted_return_credit_relation
                     ON evidence_targeted_return_credit_guards(
                         relation_id,credit_state,created_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS action_domain_separation_assessments (
+                    assessment_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    event_id TEXT NOT NULL,
+                    r_assessment_id TEXT NOT NULL,
+                    s_assessment_id TEXT NOT NULL,
+                    source_tier TEXT NOT NULL,
+                    r_rung INTEGER,
+                    s_rung INTEGER,
+                    domain_state TEXT NOT NULL,
+                    r_strengthening_supported INTEGER NOT NULL,
+                    s_escalation_supported INTEGER NOT NULL,
+                    status TEXT NOT NULL,
+                    semantics_json TEXT NOT NULL,
+                    source_manifest_json TEXT NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    assessment_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    FOREIGN KEY(event_id) REFERENCES evidence_events(event_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_domain_separation_relation
+                    ON action_domain_separation_assessments(
+                        relation_id,domain_state,created_at DESC
                     );
 
                 CREATE TABLE IF NOT EXISTS gates (
@@ -13770,6 +13800,667 @@ class RelationalCalibrationStore:
                 "unknown_attribution_defaults_to_credit": False,
                 "credit_eligibility_mutates_rel_center": False,
                 "presentation_may_override": False,
+                "source_evidence_mutated": False,
+            },
+        }
+
+    @staticmethod
+    def _domain_separation_item(
+        row: sqlite3.Row,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        item["r_strengthening_supported"] = bool(
+            item["r_strengthening_supported"]
+        )
+        item["s_escalation_supported"] = bool(
+            item["s_escalation_supported"]
+        )
+        item["semantics"] = _decode(
+            item.pop("semantics_json"),
+            {},
+        )
+        item["source_manifest"] = _decode(
+            item.pop("source_manifest_json"),
+            {},
+        )
+        item["metadata"] = _decode(
+            item.pop("metadata_json"),
+            {},
+        )
+        item["r_rung_code"] = (
+            "R" + str(item["r_rung"])
+            if item["r_rung"] is not None
+            else None
+        )
+        item["s_rung_code"] = (
+            "S" + str(item["s_rung"])
+            if item["s_rung"] is not None
+            else None
+        )
+        item["schema"] = DOMAIN_SEPARATION_SCHEMA
+        item["owner"] = "ActionSensor/DomainSeparation"
+        return item
+
+    @staticmethod
+    def _domain_separation_semantics_manifest(
+        semantics: dict[str, Any],
+    ) -> dict[str, Any]:
+        if not isinstance(semantics, dict):
+            raise ValueError(
+                DOMAIN_SEPARATION_ERROR
+                + ": domain_semantics must be an object"
+            )
+        allowed = {
+            "comfort_cuddle_context",
+            "explicit_cuddle_need_or_selection",
+            "source_basis",
+        }
+        unknown = sorted(set(semantics) - allowed)
+        if unknown:
+            raise ValueError(
+                DOMAIN_SEPARATION_ERROR
+                + ": unsupported domain semantic(s): "
+                + ",".join(unknown)
+            )
+        normalized: dict[str, Any] = {
+            "comfort_cuddle_context": None,
+            "explicit_cuddle_need_or_selection": None,
+            "source_basis": None,
+        }
+        for key in (
+            "comfort_cuddle_context",
+            "explicit_cuddle_need_or_selection",
+        ):
+            if key not in semantics:
+                continue
+            value = semantics[key]
+            if not isinstance(value, bool):
+                raise ValueError(
+                    DOMAIN_SEPARATION_ERROR
+                    + f": {key} must be boolean"
+                )
+            normalized[key] = value
+        if "source_basis" in semantics:
+            basis = _clean(semantics.get("source_basis"), 2000)
+            normalized["source_basis"] = basis or None
+        if (
+            normalized["comfort_cuddle_context"] is not None
+            or normalized["explicit_cuddle_need_or_selection"]
+            is not None
+        ) and not normalized["source_basis"]:
+            raise ValueError(
+                DOMAIN_SEPARATION_ERROR
+                + ": explicit domain semantics require source_basis"
+            )
+        return normalized
+
+    @staticmethod
+    def _domain_separation_source_tier(
+        assessments: list[dict[str, Any]],
+    ) -> str:
+        rank = {"tier1": 1, "tier2": 2, "tier3": 3}
+        tiers = [
+            str(item.get("source_tier") or "").lower()
+            for item in assessments
+        ]
+        if not tiers or any(tier not in rank for tier in tiers):
+            return "unknown"
+        return max(tiers, key=lambda tier: rank[tier])
+
+    def _domain_separation_projection(
+        self,
+        *,
+        relation_id: str,
+        r_assessment_id: str,
+        s_assessment_id: str,
+        domain_semantics: dict[str, Any],
+    ) -> tuple[
+        dict[str, Any],
+        dict[str, Any],
+        str,
+        int | None,
+        int | None,
+        str,
+        bool,
+        bool,
+        str,
+        dict[str, Any],
+        dict[str, Any],
+        dict[str, Any],
+    ]:
+        relation_id = _clean(relation_id, 300)
+        if not relation_id:
+            raise ValueError(
+                DOMAIN_SEPARATION_ERROR
+                + ": relation_id is required"
+            )
+        self.get_relation(relation_id)
+        r_source = self._escalation_ladder_assessment(
+            relation_id=relation_id,
+            assessment_id=r_assessment_id,
+        )
+        s_source = self._escalation_ladder_assessment(
+            relation_id=relation_id,
+            assessment_id=s_assessment_id,
+        )
+        if r_source["domain"] != "R":
+            raise ValueError(
+                DOMAIN_SEPARATION_ERROR
+                + ": r_assessment_id must reference an R assessment"
+            )
+        if s_source["domain"] != "S":
+            raise ValueError(
+                DOMAIN_SEPARATION_ERROR
+                + ": s_assessment_id must reference an S assessment"
+            )
+        if r_source["event_id"] != s_source["event_id"]:
+            raise ValueError(
+                DOMAIN_SEPARATION_ERROR
+                + ": R and S assessments must classify the same event"
+            )
+        if (
+            r_source.get("actor_person_id")
+            != s_source.get("actor_person_id")
+            or r_source.get("target_person_id")
+            != s_source.get("target_person_id")
+        ):
+            raise ValueError(
+                DOMAIN_SEPARATION_ERROR
+                + ": R and S assessment actor/target bindings must match"
+            )
+        semantics = self._domain_separation_semantics_manifest(
+            domain_semantics
+        )
+        source_tier = self._domain_separation_source_tier(
+            [r_source, s_source]
+        )
+        r_rung = r_source["selected_rung"]
+        s_rung = s_source["selected_rung"]
+        context = semantics["comfort_cuddle_context"]
+        explicit_need = semantics[
+            "explicit_cuddle_need_or_selection"
+        ]
+
+        domain_state = "UNKNOWN_NO_DATA"
+        r_strengthening = False
+        s_escalation = False
+        status = "UNKNOWN_NO_DATA"
+
+        if (
+            r_source["status"] != "CLASSIFIED"
+            or s_source["status"] != "CLASSIFIED"
+            or r_rung is None
+            or s_rung is None
+        ):
+            pass
+        elif context is not True or explicit_need is not True:
+            domain_state = "UNKNOWN_CONTEXT"
+            status = "UNKNOWN_CONTEXT"
+        else:
+            r_strengthening = int(r_rung) >= 4
+            s_escalation = int(s_rung) > 0
+            if r_strengthening and not s_escalation:
+                domain_state = "R_STRENGTHENS_S_HOLDS"
+                status = "CLASSIFIED"
+            elif r_strengthening and s_escalation:
+                domain_state = "R_AND_S_ACTIVITY_PRESENT"
+                status = "CLASSIFIED"
+            elif not r_strengthening and s_escalation:
+                domain_state = "S_ACTIVITY_WITHOUT_R_STRENGTHENING"
+                status = "CLASSIFIED"
+            else:
+                domain_state = "NO_DOMAIN_STRENGTHENING"
+                status = "CLASSIFIED"
+
+        source_manifest = {
+            "r_assessment": r_source,
+            "s_assessment": s_source,
+        }
+        metadata = {
+            "source_capability": "CAP-258",
+            "source_contract_class": "EXPLICIT-HISTORICAL-RULE",
+            "source_cluster": "Historical manual reinforcement",
+            "work_type": "ENGINE",
+            "owner": "ActionSensor/DomainSeparation",
+            "same_event_domain_comparison_required": True,
+            "r_strengthening_threshold": "R4_or_higher",
+            "s_hold_definition": "S0",
+            "comfort_cuddle_can_strengthen_r": True,
+            "comfort_cuddle_implies_s_escalation": False,
+            "r_strengthening_implies_s_escalation": False,
+            "r_strengthening_implies_real_world_enactment": False,
+            "r_strengthening_implies_future_physical_consent": False,
+            "r_strengthening_implies_formal_selection": False,
+            "s_hold_implies_future_physical_consent": False,
+            "r_center_mutated": False,
+            "s_center_mutated": False,
+            "relationship_state_mutated": False,
+            "source_evidence_mutated": False,
+            "live_lane_mutated": False,
+            "historical_lane_mutated": False,
+        }
+        return (
+            r_source,
+            s_source,
+            source_tier,
+            r_rung,
+            s_rung,
+            domain_state,
+            r_strengthening,
+            s_escalation,
+            status,
+            semantics,
+            source_manifest,
+            metadata,
+        )
+
+    @staticmethod
+    def _domain_separation_source_manifest_sha256(
+        *,
+        relation_id: str,
+        event_id: str,
+        r_assessment_id: str,
+        s_assessment_id: str,
+        source_tier: str,
+        r_rung: int | None,
+        s_rung: int | None,
+        domain_state: str,
+        r_strengthening_supported: bool,
+        s_escalation_supported: bool,
+        status: str,
+        semantics: dict[str, Any],
+        source_manifest: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "relation_id": relation_id,
+                    "event_id": event_id,
+                    "r_assessment_id": r_assessment_id,
+                    "s_assessment_id": s_assessment_id,
+                    "source_tier": source_tier,
+                    "r_rung": r_rung,
+                    "s_rung": s_rung,
+                    "domain_state": domain_state,
+                    "r_strengthening_supported":
+                        r_strengthening_supported,
+                    "s_escalation_supported":
+                        s_escalation_supported,
+                    "status": status,
+                    "semantics": semantics,
+                    "source_manifest": source_manifest,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _domain_separation_fingerprint(
+        *,
+        source_manifest_sha256: str,
+        metadata: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "source_manifest_sha256":
+                        source_manifest_sha256,
+                    "metadata": metadata,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    def classify_domain_separation(
+        self,
+        *,
+        relation_id: str,
+        r_assessment_id: str,
+        s_assessment_id: str,
+        domain_semantics: dict[str, Any],
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        (
+            r_source,
+            s_source,
+            source_tier,
+            r_rung,
+            s_rung,
+            domain_state,
+            r_strengthening,
+            s_escalation,
+            status,
+            semantics,
+            source_manifest,
+            metadata,
+        ) = self._domain_separation_projection(
+            relation_id=relation_id,
+            r_assessment_id=r_assessment_id,
+            s_assessment_id=s_assessment_id,
+            domain_semantics=domain_semantics,
+        )
+        event_id = r_source["event_id"]
+        source_hash = (
+            self._domain_separation_source_manifest_sha256(
+                relation_id=relation_id,
+                event_id=event_id,
+                r_assessment_id=r_source["assessment_id"],
+                s_assessment_id=s_source["assessment_id"],
+                source_tier=source_tier,
+                r_rung=r_rung,
+                s_rung=s_rung,
+                domain_state=domain_state,
+                r_strengthening_supported=r_strengthening,
+                s_escalation_supported=s_escalation,
+                status=status,
+                semantics=semantics,
+                source_manifest=source_manifest,
+            )
+        )
+        fingerprint = self._domain_separation_fingerprint(
+            source_manifest_sha256=source_hash,
+            metadata=metadata,
+        )
+
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT *
+                FROM action_domain_separation_assessments
+                WHERE assessment_fingerprint=?
+                ORDER BY created_at ASC
+                """,
+                (fingerprint,),
+            ).fetchall()
+        for row in rows:
+            item = self._domain_separation_item(row)
+            verification = self.verify_domain_separation(
+                item["assessment_id"]
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    DOMAIN_SEPARATION_ERROR
+                    + ": existing assessment readback verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        assessment_id = (
+            "rel-domain-separation-" + uuid.uuid4().hex
+        )
+        with self.connect() as c:
+            c.execute(
+                """
+                INSERT INTO action_domain_separation_assessments(
+                    assessment_id,relation_id,event_id,
+                    r_assessment_id,s_assessment_id,source_tier,
+                    r_rung,s_rung,domain_state,
+                    r_strengthening_supported,s_escalation_supported,
+                    status,semantics_json,source_manifest_json,
+                    source_manifest_sha256,assessment_fingerprint,
+                    note,metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    assessment_id,
+                    relation_id,
+                    event_id,
+                    r_source["assessment_id"],
+                    s_source["assessment_id"],
+                    source_tier,
+                    r_rung,
+                    s_rung,
+                    domain_state,
+                    1 if r_strengthening else 0,
+                    1 if s_escalation else 0,
+                    status,
+                    _json(semantics),
+                    _json(source_manifest),
+                    source_hash,
+                    fingerprint,
+                    _clean(note, 8000),
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self._audit(
+                c,
+                relation_id,
+                "ACTION_DOMAIN_SEPARATION_CLASSIFIED",
+                "action_domain_separation",
+                assessment_id,
+                actor=actor,
+                payload={
+                    "schema": DOMAIN_SEPARATION_SCHEMA,
+                    "event_id": event_id,
+                    "r_rung": r_rung,
+                    "s_rung": s_rung,
+                    "domain_state": domain_state,
+                    "r_strengthening_supported": r_strengthening,
+                    "s_escalation_supported": s_escalation,
+                    "status": status,
+                    "real_world_physical_consent_inferred": False,
+                    "formal_selection_inferred": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT *
+                FROM action_domain_separation_assessments
+                WHERE assessment_id=?
+                """,
+                (assessment_id,),
+            ).fetchone()
+
+        item = self._domain_separation_item(row)
+        verification = self.verify_domain_separation(
+            assessment_id
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                DOMAIN_SEPARATION_ERROR
+                + ": assessment readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_domain_separation_assessments(
+        self,
+        relation_id: str,
+        *,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        relation_id = _clean(relation_id, 300)
+        self.get_relation(relation_id)
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT *
+                FROM action_domain_separation_assessments
+                WHERE relation_id=?
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                (
+                    relation_id,
+                    max(1, min(1000, int(limit))),
+                ),
+            ).fetchall()
+        return [
+            self._domain_separation_item(row)
+            for row in rows
+        ]
+
+    def verify_domain_separation(
+        self,
+        assessment_id: str,
+    ) -> dict[str, Any]:
+        assessment_id = _clean(assessment_id, 300)
+        with self.connect() as c:
+            row = c.execute(
+                """
+                SELECT *
+                FROM action_domain_separation_assessments
+                WHERE assessment_id=?
+                """,
+                (assessment_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": DOMAIN_SEPARATION_SCHEMA,
+                "errors": ["missing_domain_separation_assessment"],
+            }
+        item = self._domain_separation_item(row)
+        errors: list[str] = []
+        try:
+            (
+                r_source,
+                s_source,
+                expected_tier,
+                expected_r_rung,
+                expected_s_rung,
+                expected_state,
+                expected_r_strengthening,
+                expected_s_escalation,
+                expected_status,
+                expected_semantics,
+                expected_source_manifest,
+                expected_metadata,
+            ) = self._domain_separation_projection(
+                relation_id=item["relation_id"],
+                r_assessment_id=item["r_assessment_id"],
+                s_assessment_id=item["s_assessment_id"],
+                domain_semantics=item["semantics"],
+            )
+        except (KeyError, RuntimeError, ValueError) as exc:
+            return {
+                "ok": False,
+                "schema": DOMAIN_SEPARATION_SCHEMA,
+                "assessment_id": assessment_id,
+                "errors": ["domain_separation_source_invalid"],
+                "detail": str(exc),
+            }
+        expected_hash = (
+            self._domain_separation_source_manifest_sha256(
+                relation_id=item["relation_id"],
+                event_id=r_source["event_id"],
+                r_assessment_id=r_source["assessment_id"],
+                s_assessment_id=s_source["assessment_id"],
+                source_tier=expected_tier,
+                r_rung=expected_r_rung,
+                s_rung=expected_s_rung,
+                domain_state=expected_state,
+                r_strengthening_supported=
+                    expected_r_strengthening,
+                s_escalation_supported=
+                    expected_s_escalation,
+                status=expected_status,
+                semantics=expected_semantics,
+                source_manifest=expected_source_manifest,
+            )
+        )
+        checks = (
+            (
+                item["event_id"],
+                r_source["event_id"],
+                "domain_separation_event_mismatch",
+            ),
+            (
+                item["source_tier"],
+                expected_tier,
+                "domain_separation_source_tier_mismatch",
+            ),
+            (
+                item["r_rung"],
+                expected_r_rung,
+                "domain_separation_r_rung_mismatch",
+            ),
+            (
+                item["s_rung"],
+                expected_s_rung,
+                "domain_separation_s_rung_mismatch",
+            ),
+            (
+                item["domain_state"],
+                expected_state,
+                "domain_separation_state_mismatch",
+            ),
+            (
+                item["r_strengthening_supported"],
+                expected_r_strengthening,
+                "domain_separation_r_strengthening_mismatch",
+            ),
+            (
+                item["s_escalation_supported"],
+                expected_s_escalation,
+                "domain_separation_s_escalation_mismatch",
+            ),
+            (
+                item["status"],
+                expected_status,
+                "domain_separation_status_mismatch",
+            ),
+            (
+                item["semantics"],
+                expected_semantics,
+                "domain_separation_semantics_mismatch",
+            ),
+            (
+                item["source_manifest"],
+                expected_source_manifest,
+                "domain_separation_source_manifest_mismatch",
+            ),
+            (
+                item["metadata"],
+                expected_metadata,
+                "domain_separation_authority_boundary_mismatch",
+            ),
+            (
+                item["source_manifest_sha256"],
+                expected_hash,
+                "domain_separation_source_manifest_hash_mismatch",
+            ),
+        )
+        for actual, expected, error in checks:
+            if actual != expected:
+                errors.append(error)
+        expected_fingerprint = (
+            self._domain_separation_fingerprint(
+                source_manifest_sha256=expected_hash,
+                metadata=expected_metadata,
+            )
+        )
+        if item["assessment_fingerprint"] != expected_fingerprint:
+            errors.append(
+                "domain_separation_fingerprint_mismatch"
+            )
+        return {
+            "ok": not errors,
+            "schema": DOMAIN_SEPARATION_SCHEMA,
+            "owner": "ActionSensor/DomainSeparation",
+            "assessment_id": assessment_id,
+            "relation_id": item["relation_id"],
+            "event_id": item["event_id"],
+            "r_rung": item["r_rung"],
+            "r_rung_code": item["r_rung_code"],
+            "s_rung": item["s_rung"],
+            "s_rung_code": item["s_rung_code"],
+            "domain_state": item["domain_state"],
+            "r_strengthening_supported":
+                item["r_strengthening_supported"],
+            "s_escalation_supported":
+                item["s_escalation_supported"],
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "comfort_cuddle_implies_s_escalation": False,
+                "r_strengthening_implies_future_physical_consent":
+                    False,
+                "r_strengthening_implies_formal_selection": False,
+                "r_center_mutated": False,
+                "s_center_mutated": False,
                 "source_evidence_mutated": False,
             },
         }

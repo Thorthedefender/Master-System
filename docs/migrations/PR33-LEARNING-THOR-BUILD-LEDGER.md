@@ -1381,8 +1381,20 @@ Transactions **107–123**. Exact source evidence, MSC destination, foundation h
 
 Transactions **124–164**. Exact source evidence, MSC destination, foundation hints, and parity test live in the forensic coverage ledger.
 
-- [ ] **124 — LT-AUDIT-MIG-093 — C shared-interface state**
-  - foundation to reconcile, not auto-close: transaction(s) 09
+- [x] **124 — LT-AUDIT-MIG-093 — C shared-interface state**
+  - foundation reconciled: transaction 09 already imports exact reviewed Learning Thor wall coordinates into immutable native relational snapshots; transaction 121 separately established canonical C_TE shared-interface ontology. CAP-093 now binds those existing authorities rather than inventing a second wall or ontology.
+  - **2026-10-01 result:** added `MSC-C-SHARED-INTERFACE-STATE-1.0` / `MSC-RC-C-SHARED-INTERFACE-STATE-001` with durable `c_shared_interface_state_evaluations`.
+  - source contract: the R/S Wall + Sept13 ontology define C as the shared connection/interface state. Evaluation requires one verified same-relation `ONTOLOGY_RESOLVED` C_TE receipt and one explicitly named same-relation snapshot.
+  - exact-state rule: the engine projects only the snapshot's existing `C.value`; it preserves `live_value`, observability, confidence, status/metadata, architecture, epoch, horizon, parent linkage, immutability, and migration lineage. Missing C is `UNKNOWN_NO_C_COORDINATE`, never fabricated zero.
+  - ontology/authority separation: `AUTH-036` owns C_TE meaning; `AUTH-032` prevents silent schema reinterpretation; `AUTH-038` preserves source horizon; `AUTH-039` preserves historical/live separation. CAP-162 remains the ontology layer, CAP-093 the explicit state projection, and Calibration keeps any numeric threshold/recalibration authority.
+  - no-inference rule: C state is not partner title, title is not C state, legacy `REL=OFF` does not sever C_TE, and downstream service contraction does not itself sever the shared interface.
+  - historical/live lanes: current authoritative migration seed, historical migration snapshot, native live/eod/pre/post/baseline, and generic native snapshot lanes are preserved distinctly. Historical snapshots are projected only by explicit receipt and are never rewritten in place.
+  - mutation boundary: evaluation does not mutate snapshot/C, relationship state, FormalSelection, enactment, gates, consent, or calibration and does not implement transaction 125 / CAP-094 F state.
+  - integrity/provenance: ontology receipt identity, snapshot id, lane, exact C value/live value/observability/confidence, frozen source manifest, SHA-256, deterministic fingerprint, verified dedupe, later-snapshot/new-receipt behavior, and tamper detection are persisted.
+  - API/visibility: added `GET/POST /api/relational/shared-interface/c-state-evaluations`; Relational route contract advances to v1.82.0.
+  - regression fixtures: exact live C projection/no mutation; missing-C unknown; historical migration projection/no rewrite; current authoritative migration seed lane; threshold/title/calibration separation; unresolved ontology rejection; cross-relation rejection; deterministic dedupe; state tamper detection; later snapshot/new receipt while old remains verifiable; ontology-receipt tamper blocking; stable native error identity.
+  - implementation/test/API/contract chain: `211b405`, `72c90d9`, `21d8850`, `0fbd03e`, `36e9fb8` (all `[skip ci]`).
+  - verification: route-contract JSON parsed at v1.82.0; one CAP-093 state table and single evaluate/list/verify paths, 17-column/17-placeholder persistence, verified-C_TE/explicit-snapshot/exact-C/no-threshold/no-recalibration/no-title/no-silent-rewrite/historical-live-lane/no-F-state guards, twelve targeted parity tests, and one POST/one GET API route were statically re-read. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
 - [ ] **125 — LT-AUDIT-MIG-094 — F state**
   - foundation to reconcile, not auto-close: transaction(s) 09
 - [ ] **126 — LT-AUDIT-MIG-095 — I state**

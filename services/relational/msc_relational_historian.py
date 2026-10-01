@@ -3556,8 +3556,10 @@ class RelationalHistorian:
     def _morphology_manifest_sha256(
         manifest: dict[str, Any],
     ) -> str:
+        payload = dict(manifest)
+        payload.pop("knowledge_cutoff", None)
         return hashlib.sha256(
-            _json(manifest).encode("utf-8")
+            _json(payload).encode("utf-8")
         ).hexdigest()
 
     @staticmethod

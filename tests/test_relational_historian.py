@@ -767,6 +767,14 @@ class RelationalHistorianTests(unittest.TestCase):
             "gap_fingerprint_mismatch",
             verification_2["errors"],
         )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing gap readback verification failed",
+        ):
+            self.historian.calculate_calendar_gap(
+                relation_id=self.relation_id,
+                alignment_id=alignment_2["alignment_id"],
+            )
 
     def test_multiple_turns_in_one_episode_do_not_become_independent_anchors(self):
         self.add_event("01", "burst-1", domain="affection")

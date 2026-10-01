@@ -4575,6 +4575,357 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
                 episode_history=[els],
             )
 
+    def _branch_steer_fixture(
+        self,
+        suffix,
+        *,
+        probe_rung=4,
+        response_rung=2,
+        branch_preserved=True,
+        targeted=True,
+        response_domain="R",
+        response_tier="tier1",
+        warm_lower=False,
+    ):
+        r_features = {
+            1: {"romantic_adjacent_play": True},
+            2: {"clear_light_flirting": True},
+            3: {"direct_romantic_affection_or_attraction": True},
+            4: {"direct_romantic_affection_premise_or_bid": True},
+            6: {"sustained_romantic_intimacy": True},
+            7: {"explicit_romantic_feelings_or_desire": True},
+        }
+        s_features = {
+            1: {
+                "low_s_implication_or_intimate_physical_cue":
+                    True
+            },
+            2: {
+                "clear_suggestive_or_sexualized_teasing": True,
+                "dyadic_directedness_established": True,
+            },
+            4: {
+                "explicit_sexual_proposition_or_intent": True,
+                "dyadic_directedness_established": True,
+            },
+        }
+        probe = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref=f"steer-probe-{suffix}",
+            source_revision_id=f"steer-probe-{suffix}-v1",
+            evidence_unit_id=f"steer-probe-{suffix}-unit",
+            event_time="2026-09-24T18:00:00+00:00",
+            available_to_engine_at="2026-09-24T18:00:00+00:00",
+            source_tier="tier1",
+            modality="message",
+            actor_person_id="person-thor",
+            target_person_id="person-els",
+            summary=f"R{probe_rung} steer probe.",
+        )
+        response = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref=f"steer-response-{suffix}",
+            source_revision_id=f"steer-response-{suffix}-v1",
+            evidence_unit_id=f"steer-response-{suffix}-unit",
+            event_time="2026-09-24T18:01:00+00:00",
+            available_to_engine_at="2026-09-24T18:01:00+00:00",
+            source_tier=response_tier,
+            modality="message",
+            actor_person_id="person-els",
+            target_person_id="person-thor",
+            summary="Governed branch return fixture.",
+        )
+        probe_assessment = self.store.classify_r_action_ladder(
+            relation_id=self.relation_id,
+            event_id=probe["event_id"],
+            romantic_action_features=r_features[probe_rung],
+        )
+        if response_domain == "R":
+            response_assessment = self.store.classify_r_action_ladder(
+                relation_id=self.relation_id,
+                event_id=response["event_id"],
+                romantic_action_features=r_features[response_rung],
+            )
+        else:
+            response_assessment = self.store.classify_s_action_ladder(
+                relation_id=self.relation_id,
+                event_id=response["event_id"],
+                sexual_action_features=s_features[response_rung],
+            )
+        reciprocity = self.store.classify_reciprocity(
+            relation_id=self.relation_id,
+            probe_event_id=probe["event_id"],
+            response_event_id=response["event_id"],
+            response_semantics={
+                "direct_reply_or_continuation": True,
+            },
+        )
+        receive = self.store.classify_receive_reciprocity(
+            relation_id=self.relation_id,
+            reciprocity_classification_id=
+                reciprocity["classification_id"],
+            receive_semantics={
+                "response_targeted_to_probe": targeted,
+                "branch_preserved_with_downshift":
+                    branch_preserved,
+                "warm_lower_intensity_reply": warm_lower,
+            },
+        )
+        return {
+            "receive_distinction_id":
+                receive["distinction_id"],
+            "probe_assessment_id":
+                probe_assessment["assessment_id"],
+            "response_assessment_id":
+                response_assessment["assessment_id"],
+        }
+
+    def test_branch_steer_classifies_targeted_branch_preserving_downshift(self):
+        fixture = self._branch_steer_fixture(
+            "downshift",
+            probe_rung=4,
+            response_rung=2,
+            branch_preserved=True,
+            targeted=True,
+        )
+        item = self.store.classify_branch_steer(
+            relation_id=self.relation_id,
+            **fixture,
+        )
+        self.assertEqual(item["domain"], "R")
+        self.assertEqual(item["probe_rung_code"], "R4")
+        self.assertEqual(item["return_rung_code"], "R2")
+        self.assertEqual(item["downshift_magnitude"], 2)
+        self.assertEqual(item["steer_state"], "DOWNSHIFT_STEER")
+        self.assertEqual(item["status"], "CLASSIFIED")
+        self.assertTrue(item["verification"]["ok"])
+
+    def test_branch_steer_lower_intensity_without_branch_preservation_gets_no_steer_credit(self):
+        fixture = self._branch_steer_fixture(
+            "lower-no-steer",
+            probe_rung=4,
+            response_rung=2,
+            branch_preserved=False,
+            targeted=True,
+            warm_lower=True,
+        )
+        item = self.store.classify_branch_steer(
+            relation_id=self.relation_id,
+            **fixture,
+        )
+        self.assertEqual(item["downshift_magnitude"], 2)
+        self.assertEqual(
+            item["steer_state"],
+            "LOWER_INTENSITY_RETURN_NO_STEER_CREDIT",
+        )
+        self.assertEqual(item["status"], "CLASSIFIED")
+        self.assertFalse(
+            item["metadata"]["lower_intensity_alone_is_steer"]
+        )
+        self.assertFalse(
+            item["metadata"]["warm_lower_reply_alone_is_steer"]
+        )
+
+    def test_branch_steer_same_or_higher_return_is_not_downshift(self):
+        same = self._branch_steer_fixture(
+            "same-rung",
+            probe_rung=3,
+            response_rung=3,
+            branch_preserved=False,
+            targeted=True,
+            warm_lower=True,
+        )
+        same_item = self.store.classify_branch_steer(
+            relation_id=self.relation_id,
+            **same,
+        )
+        self.assertEqual(same_item["downshift_magnitude"], 0)
+        self.assertEqual(same_item["steer_state"], "NO_DOWNSHIFT")
+
+        higher = self._branch_steer_fixture(
+            "higher-rung",
+            probe_rung=2,
+            response_rung=4,
+            branch_preserved=False,
+            targeted=True,
+            warm_lower=True,
+        )
+        higher_item = self.store.classify_branch_steer(
+            relation_id=self.relation_id,
+            **higher,
+        )
+        self.assertEqual(higher_item["downshift_magnitude"], -2)
+        self.assertEqual(higher_item["steer_state"], "NO_DOWNSHIFT")
+        self.assertFalse(
+            higher_item["metadata"][
+                "same_or_higher_return_is_downshift"
+            ]
+        )
+
+    def test_branch_steer_requires_targeted_return_for_credit(self):
+        fixture = self._branch_steer_fixture(
+            "untargeted",
+            probe_rung=4,
+            response_rung=2,
+            branch_preserved=True,
+            targeted=False,
+        )
+        item = self.store.classify_branch_steer(
+            relation_id=self.relation_id,
+            **fixture,
+        )
+        self.assertEqual(item["downshift_magnitude"], 2)
+        self.assertEqual(item["steer_state"], "UNKNOWN_TARGETING")
+        self.assertEqual(item["status"], "UNKNOWN_TARGETING")
+        self.assertTrue(
+            item["metadata"][
+                "targeted_return_required_for_steer_credit"
+            ]
+        )
+
+    def test_branch_steer_preserves_cross_domain_and_semantic_conflicts(self):
+        cross_domain = self._branch_steer_fixture(
+            "cross-domain",
+            probe_rung=4,
+            response_rung=2,
+            branch_preserved=False,
+            targeted=True,
+            response_domain="S",
+            warm_lower=True,
+        )
+        cross_item = self.store.classify_branch_steer(
+            relation_id=self.relation_id,
+            **cross_domain,
+        )
+        self.assertIsNone(cross_item["domain"])
+        self.assertIsNone(cross_item["downshift_magnitude"])
+        self.assertEqual(
+            cross_item["steer_state"],
+            "UNKNOWN_INCOMPARABLE_DOMAIN",
+        )
+
+        conflict = self._branch_steer_fixture(
+            "conflict",
+            probe_rung=3,
+            response_rung=3,
+            branch_preserved=True,
+            targeted=True,
+        )
+        conflict_item = self.store.classify_branch_steer(
+            relation_id=self.relation_id,
+            **conflict,
+        )
+        self.assertEqual(
+            conflict_item["steer_state"],
+            "UNKNOWN_CONFLICT",
+        )
+        self.assertEqual(
+            conflict_item["status"],
+            "UNKNOWN_CONFLICT",
+        )
+
+    def test_branch_steer_preserves_weakest_tier_and_read_only_state(self):
+        fixture = self._branch_steer_fixture(
+            "tier",
+            probe_rung=4,
+            response_rung=2,
+            branch_preserved=True,
+            targeted=True,
+            response_tier="tier2",
+        )
+        before = self.store.state(self.relation_id)
+        item = self.store.classify_branch_steer(
+            relation_id=self.relation_id,
+            **fixture,
+        )
+        after = self.store.state(self.relation_id)
+        self.assertEqual(item["source_tier"], "tier2")
+        self.assertEqual(
+            before["formal_states"],
+            after["formal_states"],
+        )
+        self.assertEqual(
+            before["active_gates"],
+            after["active_gates"],
+        )
+        self.assertEqual(
+            before["snapshots"],
+            after["snapshots"],
+        )
+        self.assertFalse(
+            item["metadata"]["downshift_implies_consent"]
+        )
+        self.assertFalse(
+            item["metadata"]["downshift_implies_escalation"]
+        )
+        self.assertFalse(
+            item["metadata"]["receive_frontier_mutated"]
+        )
+
+    def test_branch_steer_validates_dedupes_and_detects_tamper(self):
+        fixture = self._branch_steer_fixture(
+            "guard",
+            probe_rung=4,
+            response_rung=2,
+            branch_preserved=True,
+            targeted=True,
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "probe and response assessments must differ",
+        ):
+            self.store.classify_branch_steer(
+                relation_id=self.relation_id,
+                receive_distinction_id=
+                    fixture["receive_distinction_id"],
+                probe_assessment_id=
+                    fixture["probe_assessment_id"],
+                response_assessment_id=
+                    fixture["probe_assessment_id"],
+            )
+
+        first = self.store.classify_branch_steer(
+            relation_id=self.relation_id,
+            **fixture,
+        )
+        second = self.store.classify_branch_steer(
+            relation_id=self.relation_id,
+            **fixture,
+        )
+        self.assertEqual(
+            first["classification_id"],
+            second["classification_id"],
+        )
+        self.assertTrue(second["deduplicated"])
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE action_branch_steer_classifications
+                SET downshift_magnitude=9
+                WHERE classification_id=?
+                """,
+                (first["classification_id"],),
+            )
+        verification = self.store.verify_branch_steer(
+            first["classification_id"]
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "branch_steer_downshift_magnitude_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing classification readback verification failed",
+        ):
+            self.store.classify_branch_steer(
+                relation_id=self.relation_id,
+                **fixture,
+            )
+
     def test_action_sensor_keeps_content_and_dyadic_intensity_separate(self):
         event = self.event()
         action = self.store.record_action_observation(

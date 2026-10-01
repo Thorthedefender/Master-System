@@ -212,7 +212,7 @@ class LearningThorBoundaryAdapterTests(unittest.TestCase):
             state="open",
             consent_required=False,
             source_event_id=None,
-            source_decision_id="native-newer-authority",
+            source_decision_id=None,
             confidence=1.0,
             note="newer native authority",
             authority="boundary_consent",

@@ -9885,6 +9885,22 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/actions/shared-time-agency":
+                item = RELATIONAL_STORE.classify_shared_time_agency(
+                    relation_id=body.get("relation_id"),
+                    event_id=body.get("event_id"),
+                    agency_semantics=body.get("agency_semantics") or {},
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "shared_time_agency_assessment": item,
+                    },
+                )
+
             if route == "/api/relational/actions/domain-separation":
                 item = RELATIONAL_STORE.classify_domain_separation(
                     relation_id=body.get("relation_id"),
@@ -13085,6 +13101,58 @@ class H(cognitive.H):
                         "ok": False,
                         "error":
                             "invalid_targeted_return_credit_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/actions/shared-time-agency":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            actor_person_id = str(
+                (query.get("actor_person_id") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = (
+                    RELATIONAL_STORE
+                    .list_shared_time_agency_assessments(
+                        relation_id,
+                        actor_person_id=actor_person_id,
+                        limit=limit,
+                    )
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema":
+                            "MSC-ACTION-SHARED-TIME-AGENCY-1.0",
+                        "relation_id": relation_id,
+                        "shared_time_agency_assessments": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error":
+                            "invalid_shared_time_agency_query",
                         "detail": str(exc),
                     },
                 )

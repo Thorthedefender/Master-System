@@ -35,6 +35,8 @@ class RelationalHistorianTests(unittest.TestCase):
         runtime_eligible=True,
         event_origin="native",
         event_date="2026-09-15",
+        actor_person_id=None,
+        target_person_id=None,
     ):
         event = self.store.record_event(
             relation_id=self.relation_id,
@@ -46,6 +48,8 @@ class RelationalHistorianTests(unittest.TestCase):
             source_tier="tier1",
             modality="message",
             channel=channel,
+            actor_person_id=actor_person_id,
+            target_person_id=target_person_id,
             event_time=(
                 f"{event_date}T12:{int(suffix):02d}:00-05:00"
             ),
@@ -1453,6 +1457,79 @@ class RelationalHistorianTests(unittest.TestCase):
             morphology["metadata"][
                 "observed_morphology_is_formal_choice"
             ]
+        )
+
+    def test_morphology_preserves_actor_target_directionality(self):
+        _, _, alignment = self.add_calendar_alignment(
+            day=28,
+        )
+        historical_event = self.add_event(
+            "01",
+            "hist-direction",
+            event_date="2025-09-28",
+            actor_person_id="person-a",
+            target_person_id="person-b",
+        )
+        current_event = self.add_event(
+            "02",
+            "current-direction",
+            event_date="2026-09-28",
+            actor_person_id="person-b",
+            target_person_id="person-a",
+        )
+        self.store.record_action_observation(
+            relation_id=self.relation_id,
+            event_id=historical_event["event_id"],
+            domain="affection",
+            observed_or_received="observed",
+            actor_person_id="person-a",
+            target_person_id="person-b",
+            confidence=0.9,
+        )
+        self.store.record_action_observation(
+            relation_id=self.relation_id,
+            event_id=current_event["event_id"],
+            domain="affection",
+            observed_or_received="observed",
+            actor_person_id="person-b",
+            target_person_id="person-a",
+            confidence=0.9,
+        )
+
+        morphology = (
+            self.historian.compare_calendar_morphology(
+                relation_id=self.relation_id,
+                alignment_id=alignment["alignment_id"],
+            )
+        )
+        historical_only = morphology["event_comparison"][
+            "historical_only_features"
+        ]
+        current_only = morphology["event_comparison"][
+            "current_only_features"
+        ]
+        self.assertIn(
+            "event_direction:person-a->person-b",
+            historical_only,
+        )
+        self.assertIn(
+            "event_direction:person-b->person-a",
+            current_only,
+        )
+        self.assertIn(
+            "action_direction:person-a->person-b",
+            historical_only,
+        )
+        self.assertIn(
+            "action_direction:person-b->person-a",
+            current_only,
+        )
+        self.assertEqual(
+            morphology["event_comparison"]["status"],
+            "STRUCTURAL_DIFFERENCE",
+        )
+        self.assertFalse(
+            morphology["metadata"]["hidden_state_inferred"]
         )
 
     def test_morphology_is_partial_without_event_pattern_on_both_eras(self):

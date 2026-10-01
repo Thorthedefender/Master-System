@@ -8380,8 +8380,8 @@ class RelationalRuntimeController:
                     and str(durable_validation["status"]) == "PASS"
                 ),
                 "component_set_exact": (
-                    list(expected_hashes)
-                    == PERSISTENCE_PREPARE_REQUIRED_INPUTS
+                    set(expected_hashes)
+                    == set(PERSISTENCE_PREPARE_REQUIRED_INPUTS)
                     and set(current_component_state)
                     == set(PERSISTENCE_PREPARE_REQUIRED_INPUTS)
                 ),

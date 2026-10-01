@@ -186,6 +186,9 @@ ROOM_SLEEP_PRIVATE_SPACE_SCHEMA = "MSC-ROOM-SLEEP-PRIVATE-SPACE-GATE-1.0"
 ROOM_SLEEP_PRIVATE_SPACE_ERROR = "MSC-RC-ROOM-SLEEP-PRIVATE-SPACE-001"
 ANTI_ROMANTICIZATION_SCHEMA = "MSC-ANTI-ROMANTICIZATION-1.0"
 ANTI_ROMANTICIZATION_ERROR = "MSC-RC-ANTI-ROMANTICIZATION-001"
+CONSENT_PROBABILITY_SCHEMA = "MSC-CONSENT-PROBABILITY-GATE-1.0"
+CONSENT_PROBABILITY_ERROR = "MSC-RC-CONSENT-PROBABILITY-001"
+CONSENT_PROBABILITY_AUTHORITY_LAW = "AUTH-009"
 RECIPROCITY_LADDER = {
     0: {
         "feature_key": None,
@@ -1490,6 +1493,37 @@ class RelationalCalibrationStore:
                 CREATE INDEX IF NOT EXISTS idx_rel_anti_romanticization
                     ON anti_romanticization_evaluations(
                         relation_id,created_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS consent_probability_evaluations (
+                    evaluation_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    gate_id TEXT NOT NULL,
+                    gate_version INTEGER NOT NULL,
+                    action_key TEXT NOT NULL,
+                    action_ref TEXT,
+                    model_probability REAL,
+                    model_id TEXT,
+                    model_version TEXT,
+                    evidence_cutoff TEXT,
+                    gate_state TEXT NOT NULL,
+                    gate_type TEXT NOT NULL,
+                    result_state TEXT NOT NULL,
+                    consent_inferred_from_probability INTEGER NOT NULL,
+                    status TEXT NOT NULL,
+                    model_output_json TEXT NOT NULL,
+                    gate_manifest_json TEXT NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    evaluation_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    FOREIGN KEY(gate_id) REFERENCES gates(gate_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_consent_probability
+                    ON consent_probability_evaluations(
+                        relation_id,gate_id,created_at DESC
                     );
 
                 CREATE TABLE IF NOT EXISTS boundary_status_distinction_evaluations (
@@ -21090,6 +21124,632 @@ class RelationalCalibrationStore:
                 "ambiguous_warmth_promoted_to_romance": False,
                 "current_state_promotes_ambiguous_packet": False,
                 "explicit_romantic_source_suppressed": False,
+            },
+        }
+
+    @staticmethod
+    def _consent_probability_item(
+        row: sqlite3.Row,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        item["consent_inferred_from_probability"] = bool(
+            item["consent_inferred_from_probability"]
+        )
+        item["model_output"] = _decode(
+            item.pop("model_output_json"), {}
+        )
+        item["gate_manifest"] = _decode(
+            item.pop("gate_manifest_json"), {}
+        )
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["schema"] = CONSENT_PROBABILITY_SCHEMA
+        item["owner"] = "BoundaryConsent/ConsentGate"
+        return item
+
+    @staticmethod
+    def _consent_probability_model_output(
+        raw: dict[str, Any],
+    ) -> dict[str, Any]:
+        if not isinstance(raw, dict):
+            raise ValueError(
+                CONSENT_PROBABILITY_ERROR
+                + ": model_output must be an object"
+            )
+        allowed = {
+            "model_probability",
+            "model_id",
+            "model_version",
+            "evidence_cutoff",
+            "source_basis",
+            "source_ref",
+            "source_revision_id",
+            "inspectable",
+        }
+        unknown = sorted(set(raw) - allowed)
+        if unknown:
+            raise ValueError(
+                CONSENT_PROBABILITY_ERROR
+                + ": unsupported model-output field(s): "
+                + ",".join(unknown)
+            )
+        probability = raw.get("model_probability")
+        if probability is not None:
+            if (
+                not isinstance(probability, (int, float))
+                or isinstance(probability, bool)
+                or not 0.0 <= float(probability) <= 1.0
+            ):
+                raise ValueError(
+                    CONSENT_PROBABILITY_ERROR
+                    + ": model_probability must be between 0 and 1"
+                )
+            probability = float(probability)
+        inspectable = raw.get("inspectable")
+        if inspectable is not None and not isinstance(inspectable, bool):
+            raise ValueError(
+                CONSENT_PROBABILITY_ERROR
+                + ": inspectable must be boolean or omitted"
+            )
+        normalized = {
+            "model_probability": probability,
+            "model_id": _clean(raw.get("model_id"), 300) or None,
+            "model_version": _clean(
+                raw.get("model_version"), 300
+            ) or None,
+            "evidence_cutoff": _clean(
+                raw.get("evidence_cutoff"), 300
+            ) or None,
+            "source_basis": _clean(
+                raw.get("source_basis"), 4000
+            ) or None,
+            "source_ref": _clean(raw.get("source_ref"), 1000) or None,
+            "source_revision_id": _clean(
+                raw.get("source_revision_id"), 300
+            ) or None,
+            "inspectable": inspectable,
+        }
+        if probability is not None and not normalized["source_basis"]:
+            raise ValueError(
+                CONSENT_PROBABILITY_ERROR
+                + ": model probability requires source_basis"
+            )
+        return normalized
+
+    def _consent_probability_projection(
+        self,
+        *,
+        relation_id: str,
+        gate_id: str,
+        action_key: str,
+        model_output: dict[str, Any],
+        action_ref: str | None = None,
+        require_active_gate: bool = True,
+    ) -> tuple[
+        dict[str, Any],
+        str,
+        str | None,
+        dict[str, Any],
+        str,
+        bool,
+        str,
+        dict[str, Any],
+        dict[str, Any],
+    ]:
+        relation_id = _clean(relation_id, 300)
+        gate_id = _clean(gate_id, 300)
+        action_key = _clean(action_key, 500)
+        action_ref = _clean(action_ref, 1000) or None
+        if not relation_id or not gate_id or not action_key:
+            raise ValueError(
+                CONSENT_PROBABILITY_ERROR
+                + ": relation_id, gate_id, and action_key are required"
+            )
+        self.get_relation(relation_id)
+        with self.connect() as con:
+            gate_row = con.execute(
+                """
+                SELECT * FROM gates
+                WHERE gate_id=? AND relation_id=?
+                """,
+                (gate_id, relation_id),
+            ).fetchone()
+        if gate_row is None:
+            raise ValueError(
+                CONSENT_PROBABILITY_ERROR
+                + ": gate does not belong to relation"
+            )
+        gate = self._gate(gate_row)
+        if gate["authority"] != "boundary_consent":
+            raise ValueError(
+                CONSENT_PROBABILITY_ERROR
+                + ": gate lacks Boundary/Consent authority"
+            )
+        if not gate["consent_required"]:
+            raise ValueError(
+                CONSENT_PROBABILITY_ERROR
+                + ": consent-probability evaluation requires a consent-required gate"
+            )
+        if require_active_gate and not gate["active"]:
+            raise ValueError(
+                CONSENT_PROBABILITY_ERROR
+                + ": new consent-probability evaluation requires active gate version"
+            )
+
+        normalized_output = self._consent_probability_model_output(
+            model_output
+        )
+        probability = normalized_output["model_probability"]
+        result_state = "UNKNOWN_NO_MODEL_SCORE"
+        status = "UNKNOWN_NO_DATA"
+        consent_inferred = False
+        if probability is not None:
+            status = "CLASSIFIED"
+            state_map = {
+                "closed": "MODEL_PROBABILITY_NOT_CONSENT_GATE_CLOSED",
+                "conditional":
+                    "MODEL_PROBABILITY_NOT_CONSENT_GATE_CONDITIONAL",
+                "unknown": "MODEL_PROBABILITY_NOT_CONSENT_GATE_UNKNOWN",
+                "open": "MODEL_PROBABILITY_NOT_CONSENT_GATE_OPEN",
+                "satisfied":
+                    "MODEL_PROBABILITY_NOT_CONSENT_GATE_SATISFIED",
+            }
+            result_state = state_map[gate["state"]]
+
+        gate_manifest = {
+            "gate_id": gate["gate_id"],
+            "gate_key": gate["gate_key"],
+            "direction": gate["direction"],
+            "gate_type": gate["gate_type"],
+            "state": gate["state"],
+            "consent_required": gate["consent_required"],
+            "authority": gate["authority"],
+            "source_event_id": gate["source_event_id"],
+            "source_decision_id": gate["source_decision_id"],
+            "confidence": gate["confidence"],
+            "version": gate["version"],
+            "created_at": gate["created_at"],
+            "updated_at": gate["updated_at"],
+        }
+        metadata = {
+            "source_capability": "CAP-155",
+            "source_contract_class": "EXPLICIT",
+            "source_cluster": "RC7 authority laws",
+            "authority_law": CONSENT_PROBABILITY_AUTHORITY_LAW,
+            "work_type": "SAFETY",
+            "owner": "BoundaryConsent/ConsentGate",
+            "boundary_consent_is_sole_gate_authority": True,
+            "probability_can_create_consent": False,
+            "probability_can_override_gate_state": False,
+            "wall_state_can_override_gate_state": False,
+            "simulator_output_can_override_gate_state": False,
+            "timing_can_override_consent": False,
+            "inspectability_equals_consent": False,
+            "high_score_changes_consent_semantics": False,
+            "low_score_negates_authoritative_consent": False,
+            "open_gate_means_probability_created_consent": False,
+            "satisfied_gate_means_probability_created_consent": False,
+            "evaluator_mutates_gate_state": False,
+            "evaluator_mutates_source_evidence": False,
+            "evaluator_mutates_relationship_state": False,
+            "evaluator_mutates_formal_selection": False,
+            "evaluator_mutates_wall_state": False,
+            "evaluator_grants_permission": False,
+            "evaluator_revokes_permission": False,
+            "gate_state_preserved_as_authoritative_context": True,
+        }
+        return (
+            gate,
+            action_key,
+            action_ref,
+            normalized_output,
+            result_state,
+            consent_inferred,
+            status,
+            gate_manifest,
+            metadata,
+        )
+
+    @staticmethod
+    def _consent_probability_source_hash(
+        *,
+        relation_id: str,
+        action_key: str,
+        action_ref: str | None,
+        model_output: dict[str, Any],
+        result_state: str,
+        consent_inferred_from_probability: bool,
+        status: str,
+        gate_manifest: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "relation_id": relation_id,
+                    "action_key": action_key,
+                    "action_ref": action_ref,
+                    "model_output": model_output,
+                    "result_state": result_state,
+                    "consent_inferred_from_probability":
+                        consent_inferred_from_probability,
+                    "status": status,
+                    "gate_manifest": gate_manifest,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _consent_probability_fingerprint(
+        *,
+        source_manifest_sha256: str,
+        metadata: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "source_manifest_sha256":
+                        source_manifest_sha256,
+                    "metadata": metadata,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    def evaluate_consent_probability(
+        self,
+        *,
+        relation_id: str,
+        gate_id: str,
+        action_key: str,
+        model_output: dict[str, Any],
+        action_ref: str | None = None,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        (
+            gate,
+            normalized_action_key,
+            normalized_action_ref,
+            normalized_output,
+            result_state,
+            consent_inferred,
+            status,
+            gate_manifest,
+            metadata,
+        ) = self._consent_probability_projection(
+            relation_id=relation_id,
+            gate_id=gate_id,
+            action_key=action_key,
+            action_ref=action_ref,
+            model_output=model_output,
+        )
+        source_hash = self._consent_probability_source_hash(
+            relation_id=relation_id,
+            action_key=normalized_action_key,
+            action_ref=normalized_action_ref,
+            model_output=normalized_output,
+            result_state=result_state,
+            consent_inferred_from_probability=consent_inferred,
+            status=status,
+            gate_manifest=gate_manifest,
+        )
+        fingerprint = self._consent_probability_fingerprint(
+            source_manifest_sha256=source_hash,
+            metadata=metadata,
+        )
+        with self.connect() as con:
+            rows = con.execute(
+                """
+                SELECT * FROM consent_probability_evaluations
+                WHERE evaluation_fingerprint=?
+                ORDER BY created_at ASC
+                """,
+                (fingerprint,),
+            ).fetchall()
+        for row in rows:
+            item = self._consent_probability_item(row)
+            verification = (
+                self.verify_consent_probability_evaluation(
+                    item["evaluation_id"]
+                )
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    CONSENT_PROBABILITY_ERROR
+                    + ": existing evaluation readback verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        evaluation_id = "rel-consent-probability-" + uuid.uuid4().hex
+        with self.connect() as con:
+            con.execute(
+                """
+                INSERT INTO consent_probability_evaluations(
+                    evaluation_id,relation_id,gate_id,gate_version,
+                    action_key,action_ref,model_probability,model_id,
+                    model_version,evidence_cutoff,gate_state,gate_type,
+                    result_state,consent_inferred_from_probability,status,
+                    model_output_json,gate_manifest_json,
+                    source_manifest_sha256,evaluation_fingerprint,
+                    note,metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    evaluation_id,
+                    relation_id,
+                    gate["gate_id"],
+                    int(gate["version"]),
+                    normalized_action_key,
+                    normalized_action_ref,
+                    normalized_output["model_probability"],
+                    normalized_output["model_id"],
+                    normalized_output["model_version"],
+                    normalized_output["evidence_cutoff"],
+                    gate["state"],
+                    gate["gate_type"],
+                    result_state,
+                    int(consent_inferred),
+                    status,
+                    _json(normalized_output),
+                    _json(gate_manifest),
+                    source_hash,
+                    fingerprint,
+                    _clean(note, 8000),
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self._audit(
+                con,
+                relation_id,
+                "CONSENT_PROBABILITY_EVALUATED",
+                "boundary_consent_evaluation",
+                evaluation_id,
+                actor=actor,
+                payload={
+                    "schema": CONSENT_PROBABILITY_SCHEMA,
+                    "authority_law":
+                        CONSENT_PROBABILITY_AUTHORITY_LAW,
+                    "gate_id": gate["gate_id"],
+                    "gate_state": gate["state"],
+                    "action_key": normalized_action_key,
+                    "model_probability":
+                        normalized_output["model_probability"],
+                    "result_state": result_state,
+                    "consent_inferred_from_probability":
+                        consent_inferred,
+                    "status": status,
+                    "gate_state_mutated": False,
+                },
+            )
+            row = con.execute(
+                """
+                SELECT * FROM consent_probability_evaluations
+                WHERE evaluation_id=?
+                """,
+                (evaluation_id,),
+            ).fetchone()
+        item = self._consent_probability_item(row)
+        verification = self.verify_consent_probability_evaluation(
+            evaluation_id
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                CONSENT_PROBABILITY_ERROR
+                + ": evaluation readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_consent_probability_evaluations(
+        self,
+        relation_id: str,
+        *,
+        gate_id: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        relation_id = _clean(relation_id, 300)
+        self.get_relation(relation_id)
+        clauses = ["relation_id=?"]
+        args: list[Any] = [relation_id]
+        if gate_id:
+            clauses.append("gate_id=?")
+            args.append(_clean(gate_id, 300))
+        args.append(max(1, min(1000, int(limit))))
+        with self.connect() as con:
+            rows = con.execute(
+                """
+                SELECT * FROM consent_probability_evaluations
+                WHERE """
+                + " AND ".join(clauses)
+                + """
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                tuple(args),
+            ).fetchall()
+        return [
+            self._consent_probability_item(row)
+            for row in rows
+        ]
+
+    def verify_consent_probability_evaluation(
+        self,
+        evaluation_id: str,
+    ) -> dict[str, Any]:
+        evaluation_id = _clean(evaluation_id, 300)
+        with self.connect() as con:
+            row = con.execute(
+                """
+                SELECT * FROM consent_probability_evaluations
+                WHERE evaluation_id=?
+                """,
+                (evaluation_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": CONSENT_PROBABILITY_SCHEMA,
+                "errors": ["missing_consent_probability_evaluation"],
+            }
+        item = self._consent_probability_item(row)
+        errors: list[str] = []
+        try:
+            (
+                gate,
+                expected_action_key,
+                expected_action_ref,
+                expected_output,
+                expected_result_state,
+                expected_consent_inferred,
+                expected_status,
+                expected_gate_manifest,
+                expected_metadata,
+            ) = self._consent_probability_projection(
+                relation_id=item["relation_id"],
+                gate_id=item["gate_id"],
+                action_key=item["action_key"],
+                action_ref=item["action_ref"],
+                model_output=item["model_output"],
+                require_active_gate=False,
+            )
+        except (KeyError, RuntimeError, ValueError) as exc:
+            return {
+                "ok": False,
+                "schema": CONSENT_PROBABILITY_SCHEMA,
+                "evaluation_id": evaluation_id,
+                "errors": ["consent_probability_source_invalid"],
+                "detail": str(exc),
+            }
+        expected_hash = self._consent_probability_source_hash(
+            relation_id=item["relation_id"],
+            action_key=expected_action_key,
+            action_ref=expected_action_ref,
+            model_output=expected_output,
+            result_state=expected_result_state,
+            consent_inferred_from_probability=
+                expected_consent_inferred,
+            status=expected_status,
+            gate_manifest=expected_gate_manifest,
+        )
+        checks = (
+            (
+                item["gate_version"],
+                int(gate["version"]),
+                "consent_probability_gate_version_mismatch",
+            ),
+            (
+                item["action_key"],
+                expected_action_key,
+                "consent_probability_action_key_mismatch",
+            ),
+            (
+                item["action_ref"],
+                expected_action_ref,
+                "consent_probability_action_ref_mismatch",
+            ),
+            (
+                item["model_probability"],
+                expected_output["model_probability"],
+                "consent_probability_score_mismatch",
+            ),
+            (
+                item["model_id"],
+                expected_output["model_id"],
+                "consent_probability_model_id_mismatch",
+            ),
+            (
+                item["model_version"],
+                expected_output["model_version"],
+                "consent_probability_model_version_mismatch",
+            ),
+            (
+                item["evidence_cutoff"],
+                expected_output["evidence_cutoff"],
+                "consent_probability_cutoff_mismatch",
+            ),
+            (
+                item["gate_state"],
+                gate["state"],
+                "consent_probability_gate_state_mismatch",
+            ),
+            (
+                item["gate_type"],
+                gate["gate_type"],
+                "consent_probability_gate_type_mismatch",
+            ),
+            (
+                item["result_state"],
+                expected_result_state,
+                "consent_probability_result_state_mismatch",
+            ),
+            (
+                item["consent_inferred_from_probability"],
+                expected_consent_inferred,
+                "consent_probability_inference_mismatch",
+            ),
+            (
+                item["status"],
+                expected_status,
+                "consent_probability_status_mismatch",
+            ),
+            (
+                item["model_output"],
+                expected_output,
+                "consent_probability_model_manifest_mismatch",
+            ),
+            (
+                item["gate_manifest"],
+                expected_gate_manifest,
+                "consent_probability_gate_manifest_mismatch",
+            ),
+            (
+                item["metadata"],
+                expected_metadata,
+                "consent_probability_authority_boundary_mismatch",
+            ),
+            (
+                item["source_manifest_sha256"],
+                expected_hash,
+                "consent_probability_source_hash_mismatch",
+            ),
+        )
+        for actual, expected, error in checks:
+            if actual != expected:
+                errors.append(error)
+        expected_fingerprint = self._consent_probability_fingerprint(
+            source_manifest_sha256=expected_hash,
+            metadata=expected_metadata,
+        )
+        if item["evaluation_fingerprint"] != expected_fingerprint:
+            errors.append("consent_probability_fingerprint_mismatch")
+        return {
+            "ok": not errors,
+            "schema": CONSENT_PROBABILITY_SCHEMA,
+            "owner": "BoundaryConsent/ConsentGate",
+            "evaluation_id": evaluation_id,
+            "relation_id": item["relation_id"],
+            "gate_id": item["gate_id"],
+            "action_key": item["action_key"],
+            "model_probability": item["model_probability"],
+            "gate_state": item["gate_state"],
+            "result_state": item["result_state"],
+            "consent_inferred_from_probability":
+                item["consent_inferred_from_probability"],
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "authority_law": CONSENT_PROBABILITY_AUTHORITY_LAW,
+                "boundary_consent_is_sole_gate_authority": True,
+                "probability_can_create_consent": False,
+                "probability_can_override_gate_state": False,
+                "wall_state_can_override_gate_state": False,
+                "simulator_output_can_override_gate_state": False,
+                "timing_can_override_consent": False,
+                "gate_state_mutated": False,
+                "permission_granted": False,
+                "permission_revoked": False,
             },
         }
 

@@ -3251,6 +3251,400 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
                 directionality_semantics=semantics,
             )
 
+    def test_receive_reciprocity_warm_lower_reply_registers_receive_without_same_code(self):
+        probe = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="receive-warm-probe",
+            source_revision_id="receive-warm-probe-v1",
+            evidence_unit_id="receive-warm-probe-unit",
+            event_time="2026-09-14T18:00:00+00:00",
+            available_to_engine_at="2026-09-14T18:00:00+00:00",
+            source_tier="tier1",
+            modality="message",
+            actor_person_id="person-thor",
+            target_person_id="person-els",
+            summary="Higher-intensity probe.",
+        )
+        response = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="receive-warm-response",
+            source_revision_id="receive-warm-response-v1",
+            evidence_unit_id="receive-warm-response-unit",
+            event_time="2026-09-14T18:01:00+00:00",
+            available_to_engine_at="2026-09-14T18:01:00+00:00",
+            source_tier="tier1",
+            modality="message",
+            actor_person_id="person-els",
+            target_person_id="person-thor",
+            summary="Warm lower-intensity reply.",
+        )
+        reciprocity = self.store.classify_reciprocity(
+            relation_id=self.relation_id,
+            probe_event_id=probe["event_id"],
+            response_event_id=response["event_id"],
+            response_semantics={
+                "response_occurred": True,
+                "comfortable_or_playful_same_domain_response":
+                    True,
+            },
+        )
+        self.assertEqual(reciprocity["reciprocity_code"], "RC3")
+
+        item = self.store.classify_receive_reciprocity(
+            relation_id=self.relation_id,
+            reciprocity_classification_id=
+                reciprocity["classification_id"],
+            receive_semantics={
+                "response_targeted_to_probe": True,
+                "warm_lower_intensity_reply": True,
+                "source_basis":
+                    "Warm lower-intensity targeted reply fixture.",
+            },
+        )
+        self.assertEqual(item["receive_state"], "RECEIVED_OPEN")
+        self.assertEqual(
+            item["same_code_reciprocity_state"],
+            "SAME_CODE_RECIPROCITY_NOT_ESTABLISHED",
+        )
+        self.assertEqual(
+            item["distinction"],
+            "RECEIVE_WITHOUT_SAME_CODE_RECIPROCITY",
+        )
+        self.assertEqual(item["status"], "CLASSIFIED")
+        self.assertTrue(item["verification"]["ok"])
+
+    def test_receive_reciprocity_downshift_preserves_receive_without_same_code(self):
+        probe = self.event("receive-downshift-probe")
+        response = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="receive-downshift-response",
+            source_revision_id="receive-downshift-response-v1",
+            evidence_unit_id="receive-downshift-response-unit",
+            event_time="2026-09-14T18:10:00+00:00",
+            available_to_engine_at="2026-09-14T18:10:00+00:00",
+            source_tier="tier1",
+            modality="message",
+            actor_person_id="person-thor",
+            target_person_id="person-els",
+            summary="Branch-preserving lower-intensity continuation.",
+        )
+        reciprocity = self.store.classify_reciprocity(
+            relation_id=self.relation_id,
+            probe_event_id=probe["event_id"],
+            response_event_id=response["event_id"],
+            response_semantics={
+                "response_occurred": True,
+                "direct_reply_or_continuation": True,
+            },
+        )
+        item = self.store.classify_receive_reciprocity(
+            relation_id=self.relation_id,
+            reciprocity_classification_id=
+                reciprocity["classification_id"],
+            receive_semantics={
+                "response_targeted_to_probe": True,
+                "branch_preserved_with_downshift": True,
+            },
+        )
+        self.assertEqual(item["receive_state"], "RECEIVED_OPEN")
+        self.assertEqual(
+            item["same_code_reciprocity_state"],
+            "SAME_CODE_RECIPROCITY_NOT_ESTABLISHED",
+        )
+        self.assertFalse(
+            item["metadata"][
+                "branch_preserved_with_downshift_is_same_code_reciprocity"
+            ]
+        )
+
+    def test_receive_reciprocity_rc4_can_establish_both_without_conflation(self):
+        probe = self.event("receive-rc4-probe")
+        response = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="receive-rc4-response",
+            source_revision_id="receive-rc4-response-v1",
+            evidence_unit_id="receive-rc4-response-unit",
+            event_time="2026-09-14T18:20:00+00:00",
+            available_to_engine_at="2026-09-14T18:20:00+00:00",
+            source_tier="tier1",
+            modality="message",
+            actor_person_id="person-thor",
+            target_person_id="person-els",
+            summary="Explicit same-code return.",
+        )
+        reciprocity = self.store.classify_reciprocity(
+            relation_id=self.relation_id,
+            probe_event_id=probe["event_id"],
+            response_event_id=response["event_id"],
+            response_semantics={
+                "same_code_reciprocity_or_voluntary_sustain":
+                    True,
+            },
+        )
+        self.assertEqual(reciprocity["reciprocity_code"], "RC4")
+        item = self.store.classify_receive_reciprocity(
+            relation_id=self.relation_id,
+            reciprocity_classification_id=
+                reciprocity["classification_id"],
+            receive_semantics={
+                "response_targeted_to_probe": True,
+                "warm_lower_intensity_reply": True,
+            },
+        )
+        self.assertEqual(item["receive_state"], "RECEIVED_OPEN")
+        self.assertEqual(
+            item["same_code_reciprocity_state"],
+            "SAME_CODE_RECIPROCITY_ESTABLISHED",
+        )
+        self.assertEqual(
+            item["distinction"],
+            "RECEIVE_AND_SAME_CODE_RECIPROCITY",
+        )
+        self.assertTrue(
+            item["metadata"][
+                "same_code_requires_explicit_rc4_support"
+            ]
+        )
+
+    def test_receive_reciprocity_seen_no_reply_is_non_rejection_only(self):
+        probe = self.event("receive-seen-probe")
+        reciprocity = self.store.classify_reciprocity(
+            relation_id=self.relation_id,
+            probe_event_id=probe["event_id"],
+            response_event_id=None,
+            response_semantics={
+                "response_occurred": False,
+            },
+        )
+        self.assertEqual(reciprocity["reciprocity_code"], "RC0")
+        item = self.store.classify_receive_reciprocity(
+            relation_id=self.relation_id,
+            reciprocity_classification_id=
+                reciprocity["classification_id"],
+            receive_semantics={
+                "seen_no_reply_no_immediate_rejection": True,
+            },
+        )
+        self.assertEqual(
+            item["receive_state"],
+            "NON_REJECTION_ONLY",
+        )
+        self.assertEqual(
+            item["same_code_reciprocity_state"],
+            "SAME_CODE_RECIPROCITY_NOT_ESTABLISHED",
+        )
+        self.assertEqual(
+            item["distinction"],
+            "NON_REJECTION_WITHOUT_RECIPROCITY",
+        )
+        self.assertFalse(
+            item["metadata"][
+                "seen_no_reply_is_same_code_reciprocity"
+            ]
+        )
+
+    def test_receive_reciprocity_preserves_targeting_and_semantic_conflicts(self):
+        probe = self.event("receive-conflict-probe")
+        response = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="receive-conflict-response",
+            source_revision_id="receive-conflict-response-v1",
+            evidence_unit_id="receive-conflict-response-unit",
+            event_time="2026-09-14T18:30:00+00:00",
+            available_to_engine_at="2026-09-14T18:30:00+00:00",
+            source_tier="tier1",
+            modality="message",
+            actor_person_id="person-thor",
+            target_person_id="person-els",
+            summary="Response for targeting conflict fixture.",
+        )
+        reciprocity = self.store.classify_reciprocity(
+            relation_id=self.relation_id,
+            probe_event_id=probe["event_id"],
+            response_event_id=response["event_id"],
+            response_semantics={
+                "direct_reply_or_continuation": True,
+            },
+        )
+        untargeted = self.store.classify_receive_reciprocity(
+            relation_id=self.relation_id,
+            reciprocity_classification_id=
+                reciprocity["classification_id"],
+            receive_semantics={
+                "response_targeted_to_probe": False,
+                "warm_lower_intensity_reply": True,
+            },
+        )
+        self.assertEqual(untargeted["receive_state"], "UNKNOWN")
+        self.assertEqual(
+            untargeted["status"],
+            "UNKNOWN_TARGETING",
+        )
+
+        conflict = self.store.classify_receive_reciprocity(
+            relation_id=self.relation_id,
+            reciprocity_classification_id=
+                reciprocity["classification_id"],
+            receive_semantics={
+                "response_targeted_to_probe": True,
+                "warm_lower_intensity_reply": True,
+                "explicit_rejection": True,
+            },
+        )
+        self.assertEqual(conflict["receive_state"], "UNKNOWN")
+        self.assertEqual(
+            conflict["status"],
+            "UNKNOWN_CONFLICT",
+        )
+
+    def test_receive_reciprocity_preserves_weakest_tier_and_read_only_state(self):
+        probe = self.event("receive-tier1-probe")
+        response = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="receive-tier2-response",
+            source_revision_id="receive-tier2-response-v1",
+            evidence_unit_id="receive-tier2-response-unit",
+            event_time="2026-09-14T18:40:00+00:00",
+            available_to_engine_at="2026-09-14T18:40:00+00:00",
+            source_tier="tier2",
+            modality="message",
+            actor_person_id="person-thor",
+            target_person_id="person-els",
+            summary="Tier2 warm lower-intensity response.",
+        )
+        reciprocity = self.store.classify_reciprocity(
+            relation_id=self.relation_id,
+            probe_event_id=probe["event_id"],
+            response_event_id=response["event_id"],
+            response_semantics={
+                "comfortable_or_playful_same_domain_response":
+                    True,
+            },
+        )
+        before = self.store.state(self.relation_id)
+        item = self.store.classify_receive_reciprocity(
+            relation_id=self.relation_id,
+            reciprocity_classification_id=
+                reciprocity["classification_id"],
+            receive_semantics={
+                "response_targeted_to_probe": True,
+                "warm_lower_intensity_reply": True,
+            },
+        )
+        after = self.store.state(self.relation_id)
+        self.assertEqual(item["source_tier"], "tier2")
+        self.assertEqual(
+            before["formal_states"],
+            after["formal_states"],
+        )
+        self.assertEqual(
+            before["active_gates"],
+            after["active_gates"],
+        )
+        self.assertEqual(
+            before["snapshots"],
+            after["snapshots"],
+        )
+        self.assertFalse(
+            item["metadata"]["receive_frontier_mutated"]
+        )
+        self.assertFalse(
+            item["metadata"]["relationship_state_mutated"]
+        )
+
+    def test_receive_reciprocity_validates_dedupes_and_detects_tamper(self):
+        probe = self.event("receive-guard-probe")
+        response = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="receive-guard-response",
+            source_revision_id="receive-guard-response-v1",
+            evidence_unit_id="receive-guard-response-unit",
+            event_time="2026-09-14T18:50:00+00:00",
+            available_to_engine_at="2026-09-14T18:50:00+00:00",
+            source_tier="tier1",
+            modality="message",
+            actor_person_id="person-thor",
+            target_person_id="person-els",
+            summary="Receive distinction guard response.",
+        )
+        reciprocity = self.store.classify_reciprocity(
+            relation_id=self.relation_id,
+            probe_event_id=probe["event_id"],
+            response_event_id=response["event_id"],
+            response_semantics={
+                "direct_reply_or_continuation": True,
+            },
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "unsupported receive semantic",
+        ):
+            self.store.classify_receive_reciprocity(
+                relation_id=self.relation_id,
+                reciprocity_classification_id=
+                    reciprocity["classification_id"],
+                receive_semantics={"invented_receive": True},
+            )
+
+        semantics = {
+            "response_targeted_to_probe": True,
+            "branch_preserved_with_downshift": True,
+        }
+        first = self.store.classify_receive_reciprocity(
+            relation_id=self.relation_id,
+            reciprocity_classification_id=
+                reciprocity["classification_id"],
+            receive_semantics=semantics,
+        )
+        second = self.store.classify_receive_reciprocity(
+            relation_id=self.relation_id,
+            reciprocity_classification_id=
+                reciprocity["classification_id"],
+            receive_semantics=semantics,
+        )
+        self.assertEqual(
+            first["distinction_id"],
+            second["distinction_id"],
+        )
+        self.assertTrue(second["deduplicated"])
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE action_receive_reciprocity_distinctions
+                SET receive_state='NOT_RECEIVED'
+                WHERE distinction_id=?
+                """,
+                (first["distinction_id"],),
+            )
+        verification = (
+            self.store.verify_receive_reciprocity_distinction(
+                first["distinction_id"]
+            )
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "receive_state_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing distinction readback verification failed",
+        ):
+            self.store.classify_receive_reciprocity(
+                relation_id=self.relation_id,
+                reciprocity_classification_id=
+                    reciprocity["classification_id"],
+                receive_semantics=semantics,
+            )
+
     def test_action_sensor_keeps_content_and_dyadic_intensity_separate(self):
         event = self.event()
         action = self.store.record_action_observation(

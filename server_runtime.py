@@ -3428,6 +3428,11 @@ def _materialize_learning_thor_relational_candidate(
         if isinstance(payload.get("boundary_gate_candidate"), dict)
         else None
     )
+    boundary_registry = (
+        payload.get("boundary_registry_candidate")
+        if isinstance(payload.get("boundary_registry_candidate"), dict)
+        else None
+    )
     facets: dict[str, dict] = {}
     artifact_class = str(
         payload.get("artifact_class") or ""
@@ -3483,8 +3488,16 @@ def _materialize_learning_thor_relational_candidate(
             )
         )
     if (
-        isinstance(boundary, dict)
-        and boundary.get("schema") == "MSC-LT-BOUNDARY-GATE-CANDIDATE-1.0"
+        (
+            isinstance(boundary, dict)
+            and boundary.get("schema")
+            == "MSC-LT-BOUNDARY-GATE-CANDIDATE-1.0"
+        )
+        or (
+            isinstance(boundary_registry, dict)
+            and boundary_registry.get("schema")
+            == "MSC-LT-BOUNDARY-REGISTRY-CANDIDATE-1.0"
+        )
     ):
         facets["boundary_consent_adapter"] = (
             materialize_learning_thor_boundary_candidate(
@@ -4173,6 +4186,18 @@ def _project_learning_thor_relational_replay_candidate(
         )
         else None
     )
+    boundary_registry_candidate = (
+        content_analysis.get(
+            "learning_thor_boundary_registry_candidate"
+        )
+        if isinstance(
+            content_analysis.get(
+                "learning_thor_boundary_registry_candidate"
+            ),
+            dict,
+        )
+        else None
+    )
     if interaction_candidate is None and artifact_class in {
         "RAW_SCREENSHOT",
         "RAW_SCREENSHOT_CURRENT_RECOVERED",
@@ -4186,7 +4211,10 @@ def _project_learning_thor_relational_replay_candidate(
         replay_role = "timeline_historian_import"
     if not replay_role and interaction_candidate:
         replay_role = "interaction_action_sensor"
-    if not replay_role and boundary_candidate:
+    if (
+        not replay_role
+        and (boundary_candidate or boundary_registry_candidate)
+    ):
         replay_role = "boundary_consent_authority"
     if not replay_role:
         return None
@@ -4268,6 +4296,8 @@ def _project_learning_thor_relational_replay_candidate(
         "interaction_candidate": interaction_candidate,
         "wall_candidate": wall_candidate,
         "boundary_gate_candidate": boundary_candidate,
+        "boundary_registry_candidate":
+            boundary_registry_candidate,
         "content_analysis": {
             "status": content_analysis.get("status"),
             "format": content_analysis.get("format"),
@@ -4309,6 +4339,25 @@ def _project_learning_thor_relational_replay_candidate(
                 isinstance(boundary_candidate, dict)
                 and boundary_candidate.get("status") == "candidate_ready"
                 and int(boundary_candidate.get("gate_count") or 0) > 0
+            ),
+            "boundary_registry_write_allowed_after_review": bool(
+                isinstance(boundary_registry_candidate, dict)
+                and boundary_registry_candidate.get("status")
+                == "candidate_ready"
+                and int(
+                    boundary_registry_candidate.get(
+                        "definition_count"
+                    )
+                    or 0
+                )
+                == 19
+                and int(
+                    boundary_registry_candidate.get(
+                        "preference_count"
+                    )
+                    or 0
+                )
+                == 62
             ),
             "state_evidence_promoted_to_gate": False,
             "derived_interaction_runtime_eligible": bool(
@@ -4424,6 +4473,21 @@ def _project_learning_thor_relational_replay_candidate(
             ),
             "boundary_gate_count": int(
                 (boundary_candidate or {}).get("gate_count") or 0
+            ),
+            "boundary_registry_status": (
+                (boundary_registry_candidate or {}).get("status")
+            ),
+            "boundary_registry_definition_count": int(
+                (boundary_registry_candidate or {}).get(
+                    "definition_count"
+                )
+                or 0
+            ),
+            "boundary_registry_preference_count": int(
+                (boundary_registry_candidate or {}).get(
+                    "preference_count"
+                )
+                or 0
             ),
             "primary_ingest_route_changed": False,
             "owner_review_required": candidate_status == "pending",

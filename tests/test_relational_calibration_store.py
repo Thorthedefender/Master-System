@@ -5670,6 +5670,281 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
         self.assertAlmostEqual(action["dyadic_intensity"], 0.05)
         self.assertEqual(action["target_class"], "third_party")
 
+    def _hard_boundary_fixture(
+        self,
+        suffix,
+        *,
+        source_tier="tier1",
+        gate_state="closed",
+        gate_type="hard_boundary",
+    ):
+        registry = self.store.register_boundary_registry_snapshot(
+            relation_id=self.relation_id,
+            source_ref=f"Boundary List-{suffix}.md",
+            source_revision_id=f"boundary-list-{suffix}-sha",
+            registry_version="0.2 — L7 Dyadic-Choice placement",
+            compiled_at="2026-09-12",
+            source_tier=source_tier,
+            definitions=[
+                {
+                    "ordinal": 1,
+                    "class": "HARD CLOSED",
+                    "subject": (
+                        "Physical/sexual contact when Els is severely "
+                        "intoxicated / unable to think or walk straight"
+                    ),
+                    "current_status": (
+                        "Explicit NEVER condition. Does not define sober consent."
+                    ),
+                }
+            ],
+            interpretation_rules=[
+                (
+                    "Hard boundary = explicit prohibition that overrides "
+                    "action-frontier probing."
+                )
+            ],
+            preference_matrix=[],
+            architecture={
+                "core_boundary_logic": [
+                    (
+                        "Hard consent boundaries override every R/S "
+                        "action frontier"
+                    )
+                ],
+                "explicit_gate_overrides_numerical_envelope": True,
+            },
+        )
+        gate = self.store.set_gate(
+            relation_id=self.relation_id,
+            gate_key=(
+                "severe_intoxication_physical_sexual_contact"
+                if gate_type == "hard_boundary"
+                else f"contextual-{suffix}"
+            ),
+            direction="mutual",
+            gate_type=gate_type,
+            state=gate_state,
+            consent_required=True,
+            source_event_id=None,
+            source_decision_id=None,
+            confidence=1.0,
+            note=(
+                "Source-grounded Boundary List authority for evaluator fixture."
+            ),
+            authority="boundary_consent",
+        )
+        return registry, gate
+
+    def test_hard_boundary_blocks_despite_frontier_probability_and_inspectability(self):
+        registry, gate = self._hard_boundary_fixture("override")
+        item = self.store.evaluate_hard_boundary(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            gate_id=gate["gate_id"],
+            action_key="physical_sexual_contact",
+            action_ref="representative-learning-thor-action",
+            applicability={
+                "applies_to_action": True,
+                "source_basis": (
+                    "Explicit source says this hard boundary applies "
+                    "to the relevant action."
+                ),
+            },
+            observational_context={
+                "action_frontier_level": "R10/S10",
+                "model_probability": 0.99,
+                "inspectable": True,
+            },
+        )
+        self.assertEqual(
+            item["result_state"],
+            "HARD_BOUNDARY_BLOCKED",
+        )
+        self.assertTrue(item["blocked"])
+        self.assertEqual(item["status"], "CLASSIFIED")
+        self.assertTrue(item["verification"]["ok"])
+        self.assertFalse(
+            item["metadata"]["probability_can_override_boundary"]
+        )
+        self.assertFalse(
+            item["metadata"]["inspectability_equals_permission"]
+        )
+        self.assertFalse(
+            item["metadata"]["evaluator_mutates_gate_state"]
+        )
+
+    def test_hard_boundary_nonapplicable_action_is_not_blocked_by_that_gate(self):
+        registry, gate = self._hard_boundary_fixture("not-applicable")
+        item = self.store.evaluate_hard_boundary(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            gate_id=gate["gate_id"],
+            action_key="messaging",
+            applicability={
+                "applies_to_action": False,
+                "source_basis": (
+                    "The explicit physical-contact boundary does not "
+                    "apply to this messaging action."
+                ),
+            },
+        )
+        self.assertEqual(item["result_state"], "NOT_APPLICABLE")
+        self.assertFalse(item["blocked"])
+        self.assertEqual(item["status"], "CLASSIFIED")
+        self.assertFalse(
+            item["metadata"]["evaluator_grants_permission"]
+        )
+
+    def test_hard_boundary_missing_applicability_stays_unknown(self):
+        registry, gate = self._hard_boundary_fixture("unknown")
+        item = self.store.evaluate_hard_boundary(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            gate_id=gate["gate_id"],
+            action_key="ambiguous_contact_action",
+            applicability={},
+        )
+        self.assertEqual(item["result_state"], "UNKNOWN_NO_DATA")
+        self.assertFalse(item["blocked"])
+        self.assertEqual(item["status"], "UNKNOWN_NO_DATA")
+        self.assertFalse(
+            item["metadata"]["nonclosed_hard_boundary_grants_permission"]
+        )
+
+    def test_hard_boundary_evaluator_rejects_contextual_gate(self):
+        registry, gate = self._hard_boundary_fixture(
+            "contextual",
+            gate_state="conditional",
+            gate_type="contextual_gate",
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "gate must be hard_boundary",
+        ):
+            self.store.evaluate_hard_boundary(
+                relation_id=self.relation_id,
+                registry_id=registry["registry_id"],
+                gate_id=gate["gate_id"],
+                action_key="room_sharing",
+                applicability={
+                    "applies_to_action": True,
+                    "source_basis": "Contextual gate belongs to CAP-150.",
+                },
+            )
+
+    def test_hard_boundary_preserves_registry_source_tier_and_read_only_state(self):
+        registry, gate = self._hard_boundary_fixture(
+            "tier2",
+            source_tier="tier2",
+        )
+        before = self.store.state(self.relation_id)
+        item = self.store.evaluate_hard_boundary(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            gate_id=gate["gate_id"],
+            action_key="physical_sexual_contact",
+            applicability={
+                "applies_to_action": True,
+                "source_basis": "Source-grounded applicability.",
+            },
+        )
+        after = self.store.state(self.relation_id)
+        self.assertEqual(item["source_tier"], "tier2")
+        self.assertEqual(
+            before["active_gates"],
+            after["active_gates"],
+        )
+        self.assertEqual(
+            before["formal_states"],
+            after["formal_states"],
+        )
+        self.assertEqual(
+            before["snapshots"],
+            after["snapshots"],
+        )
+
+    def test_hard_boundary_dedupes_detects_tamper_and_survives_gate_supersession(self):
+        registry, gate = self._hard_boundary_fixture("guard")
+        kwargs = {
+            "relation_id": self.relation_id,
+            "registry_id": registry["registry_id"],
+            "gate_id": gate["gate_id"],
+            "action_key": "physical_sexual_contact",
+            "applicability": {
+                "applies_to_action": True,
+                "source_basis": "Source-grounded applicability.",
+            },
+            "observational_context": {
+                "action_frontier_level": "S10",
+                "model_probability": 1.0,
+                "inspectable": True,
+            },
+        }
+        first = self.store.evaluate_hard_boundary(**kwargs)
+        second = self.store.evaluate_hard_boundary(**kwargs)
+        self.assertEqual(
+            first["evaluation_id"],
+            second["evaluation_id"],
+        )
+        self.assertTrue(second["deduplicated"])
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE hard_boundary_evaluations
+                SET blocked=0
+                WHERE evaluation_id=?
+                """,
+                (first["evaluation_id"],),
+            )
+        verification = self.store.verify_hard_boundary_evaluation(
+            first["evaluation_id"]
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "hard_boundary_blocked_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing evaluation readback verification failed",
+        ):
+            self.store.evaluate_hard_boundary(**kwargs)
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE hard_boundary_evaluations
+                SET blocked=1
+                WHERE evaluation_id=?
+                """,
+                (first["evaluation_id"],),
+            )
+        self.assertTrue(
+            self.store.verify_hard_boundary_evaluation(
+                first["evaluation_id"]
+            )["ok"]
+        )
+        self.store.set_gate(
+            relation_id=self.relation_id,
+            gate_key=gate["gate_key"],
+            direction=gate["direction"],
+            gate_type="hard_boundary",
+            state="closed",
+            consent_required=True,
+            source_event_id=None,
+            source_decision_id=None,
+            confidence=1.0,
+            note="Later source-grounded hard-boundary version.",
+            authority="boundary_consent",
+        )
+        self.assertTrue(
+            self.store.verify_hard_boundary_evaluation(
+                first["evaluation_id"]
+            )["ok"]
+        )
+
     def test_boundary_authority_is_exclusive_and_versioned(self):
         event = self.event()
         with self.assertRaises(ValueError):

@@ -6,6 +6,7 @@ contradictions, regime match, coverage, and sampling concentration are explicit.
 """
 from __future__ import annotations
 
+import datetime
 import hashlib
 import json
 import uuid
@@ -25,6 +26,8 @@ CONTROL_ROLES = {
 
 LATE_EVIDENCE_ADDENDUM_SCHEMA = "MSC-RELATIONAL-LATE-EVIDENCE-ADDENDUM-1.0"
 LATE_EVIDENCE_ADDENDUM_ERROR = "MSC-RC-LATE-EVIDENCE-ADDENDUM-001"
+CALENDAR_ALIGNMENT_SCHEMA = "MSC-RELATIONAL-CALENDAR-ALIGNMENT-1.0"
+CALENDAR_ALIGNMENT_ERROR = "MSC-RC-CALENDAR-ALIGNMENT-001"
 
 
 def _decode(raw: str | None, default: Any) -> Any:
@@ -95,6 +98,38 @@ class RelationalHistorian:
                 CREATE INDEX IF NOT EXISTS idx_rel_late_evidence_addenda
                     ON relational_late_evidence_addenda(
                         relation_id,close_date,active,version DESC
+                    );
+
+
+                CREATE TABLE IF NOT EXISTS relational_calendar_alignments (
+                    alignment_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    calendar_key TEXT NOT NULL,
+                    historical_calendar_date TEXT NOT NULL,
+                    current_calendar_date TEXT NOT NULL,
+                    historical_snapshot_id TEXT NOT NULL,
+                    current_snapshot_id TEXT NOT NULL,
+                    historical_snapshot_sha256 TEXT NOT NULL,
+                    current_snapshot_sha256 TEXT NOT NULL,
+                    historical_model_epoch TEXT NOT NULL,
+                    current_model_epoch TEXT NOT NULL,
+                    historical_measurement_architecture TEXT NOT NULL,
+                    current_measurement_architecture TEXT NOT NULL,
+                    historical_coordinate_keys_json TEXT NOT NULL,
+                    current_coordinate_keys_json TEXT NOT NULL,
+                    shared_coordinate_keys_json TEXT NOT NULL,
+                    historical_only_coordinate_keys_json TEXT NOT NULL,
+                    current_only_coordinate_keys_json TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    alignment_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_calendar_alignments
+                    ON relational_calendar_alignments(
+                        relation_id,calendar_key,current_calendar_date,
+                        historical_calendar_date,created_at
                     );
                 """
             )
@@ -831,6 +866,555 @@ class RelationalHistorian:
                 "runtime_eligibility_changed": False,
                 "reanalysis_performed": False,
                 "historical_reconstruction_performed": False,
+            },
+        }
+
+    @staticmethod
+    def _calendar_alignment_item(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        for key in (
+            "historical_coordinate_keys_json",
+            "current_coordinate_keys_json",
+            "shared_coordinate_keys_json",
+            "historical_only_coordinate_keys_json",
+            "current_only_coordinate_keys_json",
+        ):
+            item[key[:-5]] = _decode(item.pop(key), [])
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["schema"] = CALENDAR_ALIGNMENT_SCHEMA
+        item["owner"] = "Historian/ComparisonEngine"
+        return item
+
+    @staticmethod
+    def _calendar_date(value: str, label: str) -> datetime.date:
+        text = str(value or "").strip()
+        try:
+            return datetime.date.fromisoformat(text)
+        except ValueError as exc:
+            raise ValueError(
+                CALENDAR_ALIGNMENT_ERROR
+                + f": {label} must be YYYY-MM-DD"
+            ) from exc
+
+    @staticmethod
+    def _snapshot_alignment_core(snapshot: dict[str, Any]) -> dict[str, Any]:
+        coordinates = []
+        for raw in snapshot.get("coordinates") or []:
+            coordinates.append(
+                {
+                    "node_key": str(raw.get("node_key") or ""),
+                    "coordinate_key": str(
+                        raw.get("coordinate_key") or ""
+                    ),
+                    "value": raw.get("value"),
+                    "live_value": raw.get("live_value"),
+                    "floor_value": raw.get("floor_value"),
+                    "upper_value": raw.get("upper_value"),
+                    "confidence": raw.get("confidence"),
+                    "observability": raw.get("observability"),
+                    "source_type": raw.get("source_type"),
+                    "status": raw.get("status"),
+                    "gate_state": raw.get("gate_state"),
+                    "ratchet_status": raw.get("ratchet_status"),
+                }
+            )
+        coordinates.sort(
+            key=lambda item: (
+                item["node_key"],
+                item["coordinate_key"],
+            )
+        )
+        return {
+            "snapshot_id": snapshot["snapshot_id"],
+            "relation_id": snapshot["relation_id"],
+            "snapshot_kind": snapshot["snapshot_kind"],
+            "as_of_time": snapshot["as_of_time"],
+            "model_epoch": snapshot["model_epoch"],
+            "architecture_version": snapshot[
+                "architecture_version"
+            ],
+            "measurement_architecture": snapshot[
+                "measurement_architecture"
+            ],
+            "immutable": bool(snapshot["immutable"]),
+            "parent_snapshot_id": snapshot.get(
+                "parent_snapshot_id"
+            ),
+            "event_id": snapshot.get("event_id"),
+            "coordinates": coordinates,
+        }
+
+    @classmethod
+    def _snapshot_alignment_sha256(
+        cls,
+        snapshot: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                cls._snapshot_alignment_core(snapshot)
+            ).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _snapshot_coordinate_keys(
+        snapshot: dict[str, Any],
+    ) -> list[str]:
+        return sorted(
+            {
+                str(item.get("node_key") or "")
+                + "."
+                + str(item.get("coordinate_key") or "")
+                for item in snapshot.get("coordinates") or []
+                if str(item.get("node_key") or "").strip()
+                and str(item.get("coordinate_key") or "").strip()
+            }
+        )
+
+    def align_calendar_locked_states(
+        self,
+        *,
+        relation_id: str,
+        historical_snapshot_id: str,
+        current_snapshot_id: str,
+        historical_calendar_date: str,
+        current_calendar_date: str,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = str(relation_id or "").strip()
+        historical_snapshot_id = str(
+            historical_snapshot_id or ""
+        ).strip()
+        current_snapshot_id = str(
+            current_snapshot_id or ""
+        ).strip()
+        if (
+            not relation_id
+            or not historical_snapshot_id
+            or not current_snapshot_id
+        ):
+            raise ValueError(
+                CALENDAR_ALIGNMENT_ERROR
+                + ": relation_id and both snapshot ids are required"
+            )
+        if historical_snapshot_id == current_snapshot_id:
+            raise ValueError(
+                CALENDAR_ALIGNMENT_ERROR
+                + ": historical and current snapshots must be distinct"
+            )
+        self.store.get_relation(relation_id)
+
+        historical_date = self._calendar_date(
+            historical_calendar_date,
+            "historical_calendar_date",
+        )
+        current_date = self._calendar_date(
+            current_calendar_date,
+            "current_calendar_date",
+        )
+        if historical_date.year >= current_date.year:
+            raise ValueError(
+                CALENDAR_ALIGNMENT_ERROR
+                + ": historical date must precede current era"
+            )
+        if (
+            historical_date.month,
+            historical_date.day,
+        ) != (
+            current_date.month,
+            current_date.day,
+        ):
+            raise ValueError(
+                CALENDAR_ALIGNMENT_ERROR
+                + ": primary comparison requires the same calendar month-day"
+            )
+        calendar_key = current_date.strftime("%m-%d")
+
+        historical = self.store.get_snapshot(
+            historical_snapshot_id
+        )
+        current = self.store.get_snapshot(
+            current_snapshot_id
+        )
+        for label, snapshot, expected_date in (
+            ("historical", historical, historical_date),
+            ("current", current, current_date),
+        ):
+            if str(snapshot["relation_id"]) != relation_id:
+                raise ValueError(
+                    CALENDAR_ALIGNMENT_ERROR
+                    + f": {label} snapshot belongs to another relation"
+                )
+            snapshot_date = self._calendar_date(
+                str(snapshot["as_of_time"])[:10],
+                f"{label} snapshot as_of_time",
+            )
+            if snapshot_date != expected_date:
+                raise ValueError(
+                    CALENDAR_ALIGNMENT_ERROR
+                    + f": {label} snapshot date does not match supplied calendar date"
+                )
+
+        historical_hash = self._snapshot_alignment_sha256(
+            historical
+        )
+        current_hash = self._snapshot_alignment_sha256(
+            current
+        )
+        historical_keys = self._snapshot_coordinate_keys(
+            historical
+        )
+        current_keys = self._snapshot_coordinate_keys(
+            current
+        )
+        historical_set = set(historical_keys)
+        current_set = set(current_keys)
+        shared_keys = sorted(
+            historical_set & current_set
+        )
+        historical_only = sorted(
+            historical_set - current_set
+        )
+        current_only = sorted(
+            current_set - historical_set
+        )
+
+        fingerprint_payload = {
+            "relation_id": relation_id,
+            "calendar_key": calendar_key,
+            "historical_calendar_date":
+                historical_date.isoformat(),
+            "current_calendar_date":
+                current_date.isoformat(),
+            "historical_snapshot_id":
+                historical_snapshot_id,
+            "current_snapshot_id": current_snapshot_id,
+            "historical_snapshot_sha256":
+                historical_hash,
+            "current_snapshot_sha256": current_hash,
+        }
+        alignment_fingerprint = hashlib.sha256(
+            _json(fingerprint_payload).encode("utf-8")
+        ).hexdigest()
+
+        with self.store.connect() as c:
+            existing = c.execute(
+                """
+                SELECT * FROM relational_calendar_alignments
+                WHERE alignment_fingerprint=?
+                """,
+                (alignment_fingerprint,),
+            ).fetchone()
+            if existing is not None:
+                item = self._calendar_alignment_item(existing)
+                item["deduplicated"] = True
+                return item
+
+            alignment_id = (
+                "rel-calendar-alignment-" + uuid.uuid4().hex
+            )
+            metadata = {
+                "source_cluster": "C06 Historical Live Comparison",
+                "source_capability": "CAP-081",
+                "alignment_mode": "CALENDAR_LOCK_PRIMARY",
+                "historical_role_explicit": True,
+                "current_role_explicit": True,
+                "phase_shift_applied": False,
+                "phase_shift_silently_substituted": False,
+                "historical_lane_mutated": False,
+                "live_lane_mutated": False,
+                "source_evidence_mutated": False,
+                "snapshot_values_recomputed": False,
+                "gap_calculation_performed": False,
+                "gap_calculation_owner": "transaction 78",
+                "gap_velocity_performed": False,
+                "gap_velocity_owner": "transaction 79",
+                "morphology_comparison_performed": False,
+                "morphology_comparison_owner": "transaction 80",
+                "outcome_fit_calibration_performed": False,
+                "historical_snapshot_kind":
+                    historical["snapshot_kind"],
+                "current_snapshot_kind":
+                    current["snapshot_kind"],
+                "historical_architecture_version":
+                    historical["architecture_version"],
+                "current_architecture_version":
+                    current["architecture_version"],
+                "historical_immutable":
+                    bool(historical["immutable"]),
+                "current_immutable":
+                    bool(current["immutable"]),
+                "partial_coordinate_coverage_allowed": True,
+                "unknown_or_missing_coordinates_invented": False,
+            }
+            c.execute(
+                """
+                INSERT INTO relational_calendar_alignments(
+                    alignment_id,relation_id,calendar_key,
+                    historical_calendar_date,current_calendar_date,
+                    historical_snapshot_id,current_snapshot_id,
+                    historical_snapshot_sha256,
+                    current_snapshot_sha256,
+                    historical_model_epoch,current_model_epoch,
+                    historical_measurement_architecture,
+                    current_measurement_architecture,
+                    historical_coordinate_keys_json,
+                    current_coordinate_keys_json,
+                    shared_coordinate_keys_json,
+                    historical_only_coordinate_keys_json,
+                    current_only_coordinate_keys_json,
+                    status,alignment_fingerprint,note,
+                    metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    alignment_id,
+                    relation_id,
+                    calendar_key,
+                    historical_date.isoformat(),
+                    current_date.isoformat(),
+                    historical_snapshot_id,
+                    current_snapshot_id,
+                    historical_hash,
+                    current_hash,
+                    str(historical["model_epoch"]),
+                    str(current["model_epoch"]),
+                    str(
+                        historical[
+                            "measurement_architecture"
+                        ]
+                    ),
+                    str(
+                        current[
+                            "measurement_architecture"
+                        ]
+                    ),
+                    _json(historical_keys),
+                    _json(current_keys),
+                    _json(shared_keys),
+                    _json(historical_only),
+                    _json(current_only),
+                    "ALIGNED_CALENDAR_LOCK",
+                    alignment_fingerprint,
+                    str(note or "").strip()[:8000],
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "HISTORIAN_CALENDAR_ALIGNMENT_RECORDED",
+                "historian_calendar_alignment",
+                alignment_id,
+                actor=actor,
+                payload={
+                    "calendar_key": calendar_key,
+                    "historical_calendar_date":
+                        historical_date.isoformat(),
+                    "current_calendar_date":
+                        current_date.isoformat(),
+                    "historical_snapshot_id":
+                        historical_snapshot_id,
+                    "current_snapshot_id":
+                        current_snapshot_id,
+                    "phase_shift_applied": False,
+                    "gap_calculation_performed": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT * FROM relational_calendar_alignments
+                WHERE alignment_id=?
+                """,
+                (alignment_id,),
+            ).fetchone()
+
+        item = self._calendar_alignment_item(row)
+        verification = self.verify_calendar_alignment(
+            alignment_id
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                CALENDAR_ALIGNMENT_ERROR
+                + ": alignment readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_calendar_alignments(
+        self,
+        relation_id: str,
+        *,
+        calendar_key: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        self.store.get_relation(relation_id)
+        where = ["relation_id=?"]
+        args: list[Any] = [str(relation_id).strip()]
+        if calendar_key:
+            where.append("calendar_key=?")
+            args.append(str(calendar_key).strip())
+        args.append(max(1, min(1000, int(limit))))
+        with self.store.connect() as c:
+            rows = c.execute(
+                f"""
+                SELECT * FROM relational_calendar_alignments
+                WHERE {" AND ".join(where)}
+                ORDER BY current_calendar_date DESC,
+                         historical_calendar_date DESC,created_at DESC
+                LIMIT ?
+                """,
+                tuple(args),
+            ).fetchall()
+        return [
+            self._calendar_alignment_item(row)
+            for row in rows
+        ]
+
+    def verify_calendar_alignment(
+        self,
+        alignment_id: str,
+    ) -> dict[str, Any]:
+        alignment_id = str(alignment_id or "").strip()
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT * FROM relational_calendar_alignments
+                WHERE alignment_id=?
+                """,
+                (alignment_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": CALENDAR_ALIGNMENT_SCHEMA,
+                "errors": ["missing_alignment"],
+            }
+        item = self._calendar_alignment_item(row)
+        errors: list[str] = []
+        try:
+            historical = self.store.get_snapshot(
+                item["historical_snapshot_id"]
+            )
+            current = self.store.get_snapshot(
+                item["current_snapshot_id"]
+            )
+        except KeyError:
+            return {
+                "ok": False,
+                "schema": CALENDAR_ALIGNMENT_SCHEMA,
+                "alignment_id": alignment_id,
+                "errors": ["alignment_snapshot_missing"],
+            }
+
+        historical_date = self._calendar_date(
+            item["historical_calendar_date"],
+            "historical_calendar_date",
+        )
+        current_date = self._calendar_date(
+            item["current_calendar_date"],
+            "current_calendar_date",
+        )
+        if (
+            historical_date.month,
+            historical_date.day,
+        ) != (
+            current_date.month,
+            current_date.day,
+        ):
+            errors.append("calendar_lock_mismatch")
+        if item["calendar_key"] != current_date.strftime("%m-%d"):
+            errors.append("calendar_key_mismatch")
+        if str(historical["relation_id"]) != item["relation_id"]:
+            errors.append("historical_relation_mismatch")
+        if str(current["relation_id"]) != item["relation_id"]:
+            errors.append("current_relation_mismatch")
+        if (
+            str(historical["as_of_time"])[:10]
+            != item["historical_calendar_date"]
+        ):
+            errors.append("historical_snapshot_date_mismatch")
+        if (
+            str(current["as_of_time"])[:10]
+            != item["current_calendar_date"]
+        ):
+            errors.append("current_snapshot_date_mismatch")
+        if (
+            self._snapshot_alignment_sha256(historical)
+            != item["historical_snapshot_sha256"]
+        ):
+            errors.append("historical_snapshot_hash_mismatch")
+        if (
+            self._snapshot_alignment_sha256(current)
+            != item["current_snapshot_sha256"]
+        ):
+            errors.append("current_snapshot_hash_mismatch")
+
+        historical_keys = self._snapshot_coordinate_keys(
+            historical
+        )
+        current_keys = self._snapshot_coordinate_keys(
+            current
+        )
+        if historical_keys != item["historical_coordinate_keys"]:
+            errors.append("historical_coordinate_coverage_mismatch")
+        if current_keys != item["current_coordinate_keys"]:
+            errors.append("current_coordinate_coverage_mismatch")
+        if sorted(set(historical_keys) & set(current_keys)) != item[
+            "shared_coordinate_keys"
+        ]:
+            errors.append("shared_coordinate_coverage_mismatch")
+
+        metadata = item.get("metadata") or {}
+        if (
+            metadata.get("alignment_mode")
+            != "CALENDAR_LOCK_PRIMARY"
+            or metadata.get("phase_shift_applied") is not False
+            or metadata.get(
+                "phase_shift_silently_substituted"
+            ) is not False
+            or metadata.get("historical_lane_mutated") is not False
+            or metadata.get("live_lane_mutated") is not False
+            or metadata.get("source_evidence_mutated") is not False
+            or metadata.get("snapshot_values_recomputed") is not False
+            or metadata.get("gap_calculation_performed") is not False
+            or metadata.get("gap_velocity_performed") is not False
+            or metadata.get("morphology_comparison_performed") is not False
+            or metadata.get("outcome_fit_calibration_performed") is not False
+        ):
+            errors.append("alignment_authority_boundary_mismatch")
+
+        return {
+            "ok": not errors,
+            "schema": CALENDAR_ALIGNMENT_SCHEMA,
+            "owner": "Historian/ComparisonEngine",
+            "alignment_id": alignment_id,
+            "relation_id": item["relation_id"],
+            "calendar_key": item["calendar_key"],
+            "historical_calendar_date":
+                item["historical_calendar_date"],
+            "current_calendar_date":
+                item["current_calendar_date"],
+            "historical_snapshot_id":
+                item["historical_snapshot_id"],
+            "current_snapshot_id":
+                item["current_snapshot_id"],
+            "shared_coordinate_count":
+                len(item["shared_coordinate_keys"]),
+            "historical_only_coordinate_count":
+                len(item["historical_only_coordinate_keys"]),
+            "current_only_coordinate_count":
+                len(item["current_only_coordinate_keys"]),
+            "errors": errors,
+            "authority": {
+                "phase_shift_applied": False,
+                "historical_lane_mutated": False,
+                "live_lane_mutated": False,
+                "gap_calculation_performed": False,
+                "gap_velocity_performed": False,
+                "morphology_comparison_performed": False,
             },
         }
 

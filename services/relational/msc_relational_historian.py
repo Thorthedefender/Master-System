@@ -31,6 +31,8 @@ CALENDAR_ALIGNMENT_SCHEMA = "MSC-RELATIONAL-CALENDAR-ALIGNMENT-1.0"
 CALENDAR_ALIGNMENT_ERROR = "MSC-RC-CALENDAR-ALIGNMENT-001"
 GAP_CALCULATION_SCHEMA = "MSC-RELATIONAL-GAP-CALCULATION-1.0"
 GAP_CALCULATION_ERROR = "MSC-RC-GAP-CALCULATION-001"
+GAP_VELOCITY_SCHEMA = "MSC-RELATIONAL-GAP-VELOCITY-1.0"
+GAP_VELOCITY_ERROR = "MSC-RC-GAP-VELOCITY-001"
 
 
 def _decode(raw: str | None, default: Any) -> Any:
@@ -168,6 +170,42 @@ class RelationalHistorian:
                 CREATE INDEX IF NOT EXISTS idx_rel_gap_alignment
                     ON relational_gap_calculations(
                         alignment_id,created_at
+                    );
+
+
+                CREATE TABLE IF NOT EXISTS relational_gap_velocities (
+                    velocity_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    prior_gap_id TEXT NOT NULL,
+                    later_gap_id TEXT NOT NULL,
+                    prior_gap_fingerprint TEXT NOT NULL,
+                    later_gap_fingerprint TEXT NOT NULL,
+                    prior_alignment_id TEXT NOT NULL,
+                    later_alignment_id TEXT NOT NULL,
+                    prior_historical_calendar_date TEXT NOT NULL,
+                    later_historical_calendar_date TEXT NOT NULL,
+                    prior_current_calendar_date TEXT NOT NULL,
+                    later_current_calendar_date TEXT NOT NULL,
+                    historical_measurement_architecture TEXT NOT NULL,
+                    current_measurement_architecture TEXT NOT NULL,
+                    calculation_policy TEXT NOT NULL,
+                    coordinate_results_json TEXT NOT NULL,
+                    numeric_coordinate_keys_json TEXT NOT NULL,
+                    unresolved_coordinate_keys_json TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    velocity_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_gap_velocities
+                    ON relational_gap_velocities(
+                        relation_id,later_current_calendar_date,
+                        prior_current_calendar_date,created_at
+                    );
+                CREATE INDEX IF NOT EXISTS idx_rel_gap_velocity_pair
+                    ON relational_gap_velocities(
+                        prior_gap_id,later_gap_id,created_at
                     );
                 """
             )
@@ -2151,6 +2189,754 @@ class RelationalHistorian:
                 "historical_lane_mutated": False,
                 "live_lane_mutated": False,
                 "gap_velocity_performed": False,
+                "morphology_comparison_performed": False,
+            },
+        }
+
+    @staticmethod
+    def _gap_velocity_item(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        for key in (
+            "coordinate_results_json",
+            "numeric_coordinate_keys_json",
+            "unresolved_coordinate_keys_json",
+        ):
+            item[key[:-5]] = _decode(item.pop(key), [])
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["schema"] = GAP_VELOCITY_SCHEMA
+        item["owner"] = "Historian/ComparisonEngine"
+        return item
+
+    def _gap_calculation_by_id(
+        self,
+        gap_id: str,
+    ) -> dict[str, Any]:
+        gap_id = str(gap_id or "").strip()
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT * FROM relational_gap_calculations
+                WHERE gap_id=?
+                """,
+                (gap_id,),
+            ).fetchone()
+        if row is None:
+            raise KeyError(gap_id)
+        return self._gap_calculation_item(row)
+
+    @staticmethod
+    def _gap_result_map(
+        gap: dict[str, Any],
+    ) -> dict[str, dict[str, Any]]:
+        return {
+            str(item.get("coordinate_key") or ""): item
+            for item in gap.get("coordinate_results") or []
+            if str(item.get("coordinate_key") or "").strip()
+        }
+
+    @classmethod
+    def _gap_velocity_results(
+        cls,
+        prior_gap: dict[str, Any],
+        later_gap: dict[str, Any],
+    ) -> list[dict[str, Any]]:
+        prior_map = cls._gap_result_map(prior_gap)
+        later_map = cls._gap_result_map(later_gap)
+        keys = sorted(set(prior_map) | set(later_map))
+        results: list[dict[str, Any]] = []
+        for key in keys:
+            prior = prior_map.get(key)
+            later = later_map.get(key)
+            if prior is None:
+                status = "PRIOR_GAP_COORDINATE_MISSING"
+            elif later is None:
+                status = "LATER_GAP_COORDINATE_MISSING"
+            elif (
+                prior.get("status") == "NUMERIC_GAP"
+                and later.get("status") == "NUMERIC_GAP"
+                and cls._gap_numeric(prior.get("gap"))
+                and cls._gap_numeric(later.get("gap"))
+                and cls._gap_numeric(prior.get("historical_value"))
+                and cls._gap_numeric(later.get("historical_value"))
+                and cls._gap_numeric(prior.get("current_value"))
+                and cls._gap_numeric(later.get("current_value"))
+            ):
+                status = "NUMERIC_GAP_VELOCITY"
+            elif (
+                prior.get("status") != "NUMERIC_GAP"
+                and later.get("status") != "NUMERIC_GAP"
+            ):
+                status = "BOTH_GAPS_UNAVAILABLE"
+            elif prior.get("status") != "NUMERIC_GAP":
+                status = "PRIOR_GAP_UNAVAILABLE"
+            else:
+                status = "LATER_GAP_UNAVAILABLE"
+
+            delta_historical = None
+            delta_current = None
+            velocity = None
+            prior_gap_value = (
+                prior.get("gap") if prior is not None else None
+            )
+            later_gap_value = (
+                later.get("gap") if later is not None else None
+            )
+            if status == "NUMERIC_GAP_VELOCITY":
+                delta_historical = (
+                    float(later["historical_value"])
+                    - float(prior["historical_value"])
+                )
+                delta_current = (
+                    float(later["current_value"])
+                    - float(prior["current_value"])
+                )
+                velocity = delta_current - delta_historical
+                gap_difference = (
+                    float(later_gap_value)
+                    - float(prior_gap_value)
+                )
+                if abs(velocity - gap_difference) > 1e-9:
+                    raise RuntimeError(
+                        GAP_VELOCITY_ERROR
+                        + ": gap velocity arithmetic identity failed"
+                    )
+                if velocity == 0.0:
+                    velocity = 0.0
+                if delta_current == 0.0:
+                    delta_current = 0.0
+                if delta_historical == 0.0:
+                    delta_historical = 0.0
+
+            results.append(
+                {
+                    "coordinate_key": key,
+                    "prior_gap_present": prior is not None,
+                    "later_gap_present": later is not None,
+                    "prior_gap": prior_gap_value,
+                    "later_gap": later_gap_value,
+                    "delta_historical": delta_historical,
+                    "delta_current": delta_current,
+                    "gap_velocity": velocity,
+                    "status": status,
+                    "prior_gap_status": (
+                        prior.get("status")
+                        if prior is not None else None
+                    ),
+                    "later_gap_status": (
+                        later.get("status")
+                        if later is not None else None
+                    ),
+                }
+            )
+        return results
+
+    @staticmethod
+    def _gap_velocity_status(
+        coordinate_results: list[dict[str, Any]],
+    ) -> str:
+        numeric_count = sum(
+            1
+            for item in coordinate_results
+            if item.get("status") == "NUMERIC_GAP_VELOCITY"
+        )
+        unresolved_count = len(coordinate_results) - numeric_count
+        if numeric_count == 0:
+            return "GAP_VELOCITY_UNAVAILABLE"
+        if unresolved_count:
+            return "GAP_VELOCITY_PARTIAL"
+        return "GAP_VELOCITY_COMPLETE"
+
+    @staticmethod
+    def _gap_velocity_fingerprint(
+        *,
+        relation_id: str,
+        prior_gap: dict[str, Any],
+        later_gap: dict[str, Any],
+        calculation_policy: str,
+        coordinate_results: list[dict[str, Any]],
+    ) -> str:
+        payload = {
+            "relation_id": relation_id,
+            "prior_gap_id": prior_gap["gap_id"],
+            "later_gap_id": later_gap["gap_id"],
+            "prior_gap_fingerprint":
+                prior_gap["gap_fingerprint"],
+            "later_gap_fingerprint":
+                later_gap["gap_fingerprint"],
+            "prior_alignment_id":
+                prior_gap["alignment_id"],
+            "later_alignment_id":
+                later_gap["alignment_id"],
+            "calculation_policy": calculation_policy,
+            "coordinate_results": coordinate_results,
+        }
+        return hashlib.sha256(
+            _json(payload).encode("utf-8")
+        ).hexdigest()
+
+    def calculate_gap_velocity(
+        self,
+        *,
+        relation_id: str,
+        prior_gap_id: str,
+        later_gap_id: str,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = str(relation_id or "").strip()
+        prior_gap_id = str(prior_gap_id or "").strip()
+        later_gap_id = str(later_gap_id or "").strip()
+        if (
+            not relation_id
+            or not prior_gap_id
+            or not later_gap_id
+        ):
+            raise ValueError(
+                GAP_VELOCITY_ERROR
+                + ": relation_id and both gap ids are required"
+            )
+        if prior_gap_id == later_gap_id:
+            raise ValueError(
+                GAP_VELOCITY_ERROR
+                + ": prior and later gaps must be distinct"
+            )
+        self.store.get_relation(relation_id)
+        try:
+            prior_gap = self._gap_calculation_by_id(
+                prior_gap_id
+            )
+            later_gap = self._gap_calculation_by_id(
+                later_gap_id
+            )
+        except KeyError as exc:
+            raise ValueError(
+                GAP_VELOCITY_ERROR
+                + ": governed gap calculation not found"
+            ) from exc
+        for label, gap in (
+            ("prior", prior_gap),
+            ("later", later_gap),
+        ):
+            if gap["relation_id"] != relation_id:
+                raise ValueError(
+                    GAP_VELOCITY_ERROR
+                    + f": {label} gap belongs to another relation"
+                )
+            verification = self.verify_gap_calculation(
+                gap["gap_id"]
+            )
+            if not verification["ok"]:
+                raise ValueError(
+                    GAP_VELOCITY_ERROR
+                    + f": {label} gap verification failed"
+                )
+
+        prior_historical_date = self._calendar_date(
+            prior_gap["historical_calendar_date"],
+            "prior historical date",
+        )
+        later_historical_date = self._calendar_date(
+            later_gap["historical_calendar_date"],
+            "later historical date",
+        )
+        prior_current_date = self._calendar_date(
+            prior_gap["current_calendar_date"],
+            "prior current date",
+        )
+        later_current_date = self._calendar_date(
+            later_gap["current_calendar_date"],
+            "later current date",
+        )
+        if (
+            later_historical_date <= prior_historical_date
+            or later_current_date <= prior_current_date
+        ):
+            raise ValueError(
+                GAP_VELOCITY_ERROR
+                + ": later gap must be later in both historical and current lanes"
+            )
+
+        if (
+            prior_gap["historical_measurement_architecture"]
+            != later_gap["historical_measurement_architecture"]
+        ):
+            raise ValueError(
+                GAP_VELOCITY_ERROR
+                + ": historical lane measurement architecture changed"
+            )
+        if (
+            prior_gap["current_measurement_architecture"]
+            != later_gap["current_measurement_architecture"]
+        ):
+            raise ValueError(
+                GAP_VELOCITY_ERROR
+                + ": current lane measurement architecture changed"
+            )
+
+        coordinate_results = self._gap_velocity_results(
+            prior_gap,
+            later_gap,
+        )
+        numeric_keys = [
+            item["coordinate_key"]
+            for item in coordinate_results
+            if item["status"] == "NUMERIC_GAP_VELOCITY"
+        ]
+        unresolved_keys = [
+            item["coordinate_key"]
+            for item in coordinate_results
+            if item["status"] != "NUMERIC_GAP_VELOCITY"
+        ]
+        status = self._gap_velocity_status(
+            coordinate_results
+        )
+        calculation_policy = (
+            "DELTA_CURRENT_MINUS_DELTA_HISTORICAL"
+        )
+        velocity_fingerprint = self._gap_velocity_fingerprint(
+            relation_id=relation_id,
+            prior_gap=prior_gap,
+            later_gap=later_gap,
+            calculation_policy=calculation_policy,
+            coordinate_results=coordinate_results,
+        )
+        historical_span_days = (
+            later_historical_date - prior_historical_date
+        ).days
+        current_span_days = (
+            later_current_date - prior_current_date
+        ).days
+
+        with self.store.connect() as c:
+            existing = c.execute(
+                """
+                SELECT * FROM relational_gap_velocities
+                WHERE prior_gap_id=? AND later_gap_id=?
+                ORDER BY created_at ASC
+                LIMIT 1
+                """,
+                (prior_gap_id, later_gap_id),
+            ).fetchone()
+            if existing is not None:
+                item = self._gap_velocity_item(existing)
+                verification = self.verify_gap_velocity(
+                    item["velocity_id"]
+                )
+                if (
+                    not verification["ok"]
+                    or item["velocity_fingerprint"]
+                    != velocity_fingerprint
+                ):
+                    raise RuntimeError(
+                        GAP_VELOCITY_ERROR
+                        + ": existing velocity readback verification failed"
+                    )
+                item["verification"] = verification
+                item["deduplicated"] = True
+                return item
+
+            velocity_id = (
+                "rel-gap-velocity-" + uuid.uuid4().hex
+            )
+            metadata = {
+                "source_cluster":
+                    "C06 Historical Live Comparison",
+                "source_capability": "CAP-083",
+                "formula":
+                    "GapVelocity(d) = ΔC(d) - ΔH(d)",
+                "equivalent_gap_difference":
+                    "Gap(later) - Gap(prior)",
+                "normalization_per_day_applied": False,
+                "historical_span_days":
+                    historical_span_days,
+                "current_span_days": current_span_days,
+                "requires_two_verified_gap_records": True,
+                "chronology_required_in_both_lanes": True,
+                "same_coordinate_key_only": True,
+                "historical_lane_architecture_stable":
+                    True,
+                "current_lane_architecture_stable": True,
+                "cross_era_architecture_conversion_applied":
+                    False,
+                "partial_history_preserved": True,
+                "unknown_or_missing_values_invented": False,
+                "source_evidence_mutated": False,
+                "historical_lane_mutated": False,
+                "live_lane_mutated": False,
+                "gap_records_mutated": False,
+                "creates_evidence": False,
+                "outcome_fit_calibration_performed": False,
+                "morphology_comparison_performed": False,
+                "morphology_comparison_owner":
+                    "transaction 80",
+            }
+            c.execute(
+                """
+                INSERT INTO relational_gap_velocities(
+                    velocity_id,relation_id,prior_gap_id,later_gap_id,
+                    prior_gap_fingerprint,later_gap_fingerprint,
+                    prior_alignment_id,later_alignment_id,
+                    prior_historical_calendar_date,
+                    later_historical_calendar_date,
+                    prior_current_calendar_date,
+                    later_current_calendar_date,
+                    historical_measurement_architecture,
+                    current_measurement_architecture,
+                    calculation_policy,coordinate_results_json,
+                    numeric_coordinate_keys_json,
+                    unresolved_coordinate_keys_json,status,
+                    velocity_fingerprint,note,metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    velocity_id,
+                    relation_id,
+                    prior_gap_id,
+                    later_gap_id,
+                    prior_gap["gap_fingerprint"],
+                    later_gap["gap_fingerprint"],
+                    prior_gap["alignment_id"],
+                    later_gap["alignment_id"],
+                    prior_gap["historical_calendar_date"],
+                    later_gap["historical_calendar_date"],
+                    prior_gap["current_calendar_date"],
+                    later_gap["current_calendar_date"],
+                    prior_gap[
+                        "historical_measurement_architecture"
+                    ],
+                    prior_gap[
+                        "current_measurement_architecture"
+                    ],
+                    calculation_policy,
+                    _json(coordinate_results),
+                    _json(numeric_keys),
+                    _json(unresolved_keys),
+                    status,
+                    velocity_fingerprint,
+                    str(note or "").strip()[:8000],
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "HISTORIAN_GAP_VELOCITY_CALCULATED",
+                "historian_gap_velocity",
+                velocity_id,
+                actor=actor,
+                payload={
+                    "prior_gap_id": prior_gap_id,
+                    "later_gap_id": later_gap_id,
+                    "numeric_coordinate_count":
+                        len(numeric_keys),
+                    "unresolved_coordinate_count":
+                        len(unresolved_keys),
+                    "normalization_per_day_applied": False,
+                    "morphology_comparison_performed": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT * FROM relational_gap_velocities
+                WHERE velocity_id=?
+                """,
+                (velocity_id,),
+            ).fetchone()
+
+        item = self._gap_velocity_item(row)
+        verification = self.verify_gap_velocity(
+            velocity_id
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                GAP_VELOCITY_ERROR
+                + ": velocity readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_gap_velocities(
+        self,
+        relation_id: str,
+        *,
+        prior_gap_id: str | None = None,
+        later_gap_id: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        self.store.get_relation(relation_id)
+        where = ["relation_id=?"]
+        args: list[Any] = [str(relation_id).strip()]
+        if prior_gap_id:
+            where.append("prior_gap_id=?")
+            args.append(str(prior_gap_id).strip())
+        if later_gap_id:
+            where.append("later_gap_id=?")
+            args.append(str(later_gap_id).strip())
+        args.append(max(1, min(1000, int(limit))))
+        with self.store.connect() as c:
+            rows = c.execute(
+                f"""
+                SELECT * FROM relational_gap_velocities
+                WHERE {" AND ".join(where)}
+                ORDER BY later_current_calendar_date DESC,
+                         prior_current_calendar_date DESC,
+                         created_at DESC
+                LIMIT ?
+                """,
+                tuple(args),
+            ).fetchall()
+        return [
+            self._gap_velocity_item(row)
+            for row in rows
+        ]
+
+    def verify_gap_velocity(
+        self,
+        velocity_id: str,
+    ) -> dict[str, Any]:
+        velocity_id = str(velocity_id or "").strip()
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT * FROM relational_gap_velocities
+                WHERE velocity_id=?
+                """,
+                (velocity_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": GAP_VELOCITY_SCHEMA,
+                "errors": ["missing_gap_velocity"],
+            }
+
+        item = self._gap_velocity_item(row)
+        errors: list[str] = []
+        try:
+            prior_gap = self._gap_calculation_by_id(
+                item["prior_gap_id"]
+            )
+            later_gap = self._gap_calculation_by_id(
+                item["later_gap_id"]
+            )
+        except KeyError:
+            return {
+                "ok": False,
+                "schema": GAP_VELOCITY_SCHEMA,
+                "velocity_id": velocity_id,
+                "errors": ["source_gap_missing"],
+            }
+
+        prior_verification = self.verify_gap_calculation(
+            item["prior_gap_id"]
+        )
+        later_verification = self.verify_gap_calculation(
+            item["later_gap_id"]
+        )
+        if not prior_verification["ok"]:
+            errors.append("prior_gap_invalid")
+        if not later_verification["ok"]:
+            errors.append("later_gap_invalid")
+        if prior_gap["relation_id"] != item["relation_id"]:
+            errors.append("prior_gap_relation_mismatch")
+        if later_gap["relation_id"] != item["relation_id"]:
+            errors.append("later_gap_relation_mismatch")
+
+        identity_pairs = (
+            (
+                "prior_gap_fingerprint",
+                prior_gap["gap_fingerprint"],
+            ),
+            (
+                "later_gap_fingerprint",
+                later_gap["gap_fingerprint"],
+            ),
+            (
+                "prior_alignment_id",
+                prior_gap["alignment_id"],
+            ),
+            (
+                "later_alignment_id",
+                later_gap["alignment_id"],
+            ),
+            (
+                "prior_historical_calendar_date",
+                prior_gap["historical_calendar_date"],
+            ),
+            (
+                "later_historical_calendar_date",
+                later_gap["historical_calendar_date"],
+            ),
+            (
+                "prior_current_calendar_date",
+                prior_gap["current_calendar_date"],
+            ),
+            (
+                "later_current_calendar_date",
+                later_gap["current_calendar_date"],
+            ),
+        )
+        for field, expected in identity_pairs:
+            if item[field] != expected:
+                errors.append(field + "_mismatch")
+
+        if (
+            prior_gap["historical_measurement_architecture"]
+            != later_gap["historical_measurement_architecture"]
+            or item["historical_measurement_architecture"]
+            != prior_gap["historical_measurement_architecture"]
+        ):
+            errors.append(
+                "historical_measurement_architecture_mismatch"
+            )
+        if (
+            prior_gap["current_measurement_architecture"]
+            != later_gap["current_measurement_architecture"]
+            or item["current_measurement_architecture"]
+            != prior_gap["current_measurement_architecture"]
+        ):
+            errors.append(
+                "current_measurement_architecture_mismatch"
+            )
+
+        try:
+            prior_historical_date = self._calendar_date(
+                prior_gap["historical_calendar_date"],
+                "prior historical date",
+            )
+            later_historical_date = self._calendar_date(
+                later_gap["historical_calendar_date"],
+                "later historical date",
+            )
+            prior_current_date = self._calendar_date(
+                prior_gap["current_calendar_date"],
+                "prior current date",
+            )
+            later_current_date = self._calendar_date(
+                later_gap["current_calendar_date"],
+                "later current date",
+            )
+            if (
+                later_historical_date <= prior_historical_date
+                or later_current_date <= prior_current_date
+            ):
+                errors.append("gap_velocity_chronology_mismatch")
+        except ValueError:
+            errors.append("gap_velocity_date_invalid")
+
+        expected_results = self._gap_velocity_results(
+            prior_gap,
+            later_gap,
+        )
+        expected_numeric_keys = [
+            result["coordinate_key"]
+            for result in expected_results
+            if result["status"] == "NUMERIC_GAP_VELOCITY"
+        ]
+        expected_unresolved_keys = [
+            result["coordinate_key"]
+            for result in expected_results
+            if result["status"] != "NUMERIC_GAP_VELOCITY"
+        ]
+        if item["coordinate_results"] != expected_results:
+            errors.append("coordinate_results_mismatch")
+        if item["numeric_coordinate_keys"] != expected_numeric_keys:
+            errors.append("numeric_coordinate_keys_mismatch")
+        if (
+            item["unresolved_coordinate_keys"]
+            != expected_unresolved_keys
+        ):
+            errors.append("unresolved_coordinate_keys_mismatch")
+        expected_status = self._gap_velocity_status(
+            expected_results
+        )
+        if item["status"] != expected_status:
+            errors.append("gap_velocity_status_mismatch")
+        if (
+            item["calculation_policy"]
+            != "DELTA_CURRENT_MINUS_DELTA_HISTORICAL"
+        ):
+            errors.append("calculation_policy_mismatch")
+
+        expected_fingerprint = self._gap_velocity_fingerprint(
+            relation_id=item["relation_id"],
+            prior_gap=prior_gap,
+            later_gap=later_gap,
+            calculation_policy=(
+                "DELTA_CURRENT_MINUS_DELTA_HISTORICAL"
+            ),
+            coordinate_results=expected_results,
+        )
+        if (
+            item["velocity_fingerprint"]
+            != expected_fingerprint
+        ):
+            errors.append("velocity_fingerprint_mismatch")
+
+        metadata = item.get("metadata") or {}
+        if (
+            metadata.get("formula")
+            != "GapVelocity(d) = ΔC(d) - ΔH(d)"
+            or metadata.get(
+                "equivalent_gap_difference"
+            ) != "Gap(later) - Gap(prior)"
+            or metadata.get(
+                "normalization_per_day_applied"
+            ) is not False
+            or metadata.get(
+                "requires_two_verified_gap_records"
+            ) is not True
+            or metadata.get(
+                "chronology_required_in_both_lanes"
+            ) is not True
+            or metadata.get(
+                "same_coordinate_key_only"
+            ) is not True
+            or metadata.get(
+                "cross_era_architecture_conversion_applied"
+            ) is not False
+            or metadata.get(
+                "unknown_or_missing_values_invented"
+            ) is not False
+            or metadata.get("source_evidence_mutated")
+            is not False
+            or metadata.get("historical_lane_mutated")
+            is not False
+            or metadata.get("live_lane_mutated") is not False
+            or metadata.get("gap_records_mutated") is not False
+            or metadata.get("creates_evidence") is not False
+            or metadata.get(
+                "outcome_fit_calibration_performed"
+            ) is not False
+            or metadata.get(
+                "morphology_comparison_performed"
+            ) is not False
+        ):
+            errors.append("gap_velocity_authority_boundary_mismatch")
+
+        return {
+            "ok": not errors,
+            "schema": GAP_VELOCITY_SCHEMA,
+            "owner": "Historian/ComparisonEngine",
+            "velocity_id": velocity_id,
+            "relation_id": item["relation_id"],
+            "prior_gap_id": item["prior_gap_id"],
+            "later_gap_id": item["later_gap_id"],
+            "status": item["status"],
+            "numeric_coordinate_count":
+                len(item["numeric_coordinate_keys"]),
+            "unresolved_coordinate_count":
+                len(item["unresolved_coordinate_keys"]),
+            "errors": errors,
+            "authority": {
+                "formula":
+                    "GapVelocity(d) = ΔC(d) - ΔH(d)",
+                "normalization_per_day_applied": False,
+                "source_evidence_mutated": False,
+                "historical_lane_mutated": False,
+                "live_lane_mutated": False,
                 "morphology_comparison_performed": False,
             },
         }

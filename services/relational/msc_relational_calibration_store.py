@@ -166,6 +166,8 @@ HORIZONTAL_AGENCY_SCHEMA = "MSC-ACTION-HORIZONTAL-AGENCY-1.0"
 HORIZONTAL_AGENCY_ERROR = "MSC-RC-HORIZONTAL-AGENCY-001"
 BRANCH_STEER_SCHEMA = "MSC-ACTION-BRANCH-STEER-1.0"
 BRANCH_STEER_ERROR = "MSC-RC-BRANCH-STEER-001"
+TARGETED_RETURN_CREDIT_SCHEMA = "MSC-EVIDENCE-TARGETED-RETURN-CREDIT-1.0"
+TARGETED_RETURN_CREDIT_ERROR = "MSC-EVIDENCE-ATTRIBUTION-GUARD-001"
 RECIPROCITY_LADDER = {
     0: {
         "feature_key": None,
@@ -1197,6 +1199,34 @@ class RelationalCalibrationStore:
                 CREATE INDEX IF NOT EXISTS idx_rel_branch_steer_relation
                     ON action_branch_steer_classifications(
                         relation_id,domain,steer_state,created_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS evidence_targeted_return_credit_guards (
+                    guard_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    topic_event_id TEXT NOT NULL,
+                    return_event_id TEXT,
+                    transition_event_id TEXT,
+                    source_tier TEXT NOT NULL,
+                    attribution_state TEXT NOT NULL,
+                    credit_state TEXT NOT NULL,
+                    credit_allowed INTEGER NOT NULL,
+                    status TEXT NOT NULL,
+                    attribution_manifest_json TEXT NOT NULL,
+                    source_manifest_json TEXT NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    guard_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    FOREIGN KEY(topic_event_id) REFERENCES evidence_events(event_id),
+                    FOREIGN KEY(return_event_id) REFERENCES evidence_events(event_id),
+                    FOREIGN KEY(transition_event_id) REFERENCES evidence_events(event_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_targeted_return_credit_relation
+                    ON evidence_targeted_return_credit_guards(
+                        relation_id,credit_state,created_at DESC
                     );
 
                 CREATE TABLE IF NOT EXISTS gates (
@@ -13008,6 +13038,738 @@ class RelationalCalibrationStore:
                 "downshift_implies_rejection": False,
                 "downshift_implies_consent": False,
                 "downshift_implies_escalation": False,
+                "source_evidence_mutated": False,
+            },
+        }
+
+    @staticmethod
+    def _targeted_return_credit_item(
+        row: sqlite3.Row,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        item["credit_allowed"] = bool(item["credit_allowed"])
+        item["attribution_manifest"] = _decode(
+            item.pop("attribution_manifest_json"),
+            {},
+        )
+        item["source_manifest"] = _decode(
+            item.pop("source_manifest_json"),
+            {},
+        )
+        item["metadata"] = _decode(
+            item.pop("metadata_json"),
+            {},
+        )
+        item["schema"] = TARGETED_RETURN_CREDIT_SCHEMA
+        item["owner"] = "EvidenceEngine/AttributionGuard"
+        return item
+
+    def _targeted_return_credit_event(
+        self,
+        *,
+        relation_id: str,
+        event_id: str | None,
+        label: str,
+        required: bool = False,
+    ) -> dict[str, Any] | None:
+        event_id = _clean(event_id, 300) if event_id else ""
+        if not event_id:
+            if required:
+                raise ValueError(
+                    TARGETED_RETURN_CREDIT_ERROR
+                    + f": {label}_event_id is required"
+                )
+            return None
+        with self.connect() as c:
+            row = c.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE relation_id=? AND event_id=?
+                """,
+                (relation_id, event_id),
+            ).fetchone()
+        if row is None:
+            raise KeyError(event_id)
+        return self._event(row)
+
+    @staticmethod
+    def _targeted_return_event_manifest(
+        event: dict[str, Any] | None,
+    ) -> dict[str, Any] | None:
+        if event is None:
+            return None
+        return {
+            "event_id": event["event_id"],
+            "source_kind": event["source_kind"],
+            "source_ref": event["source_ref"],
+            "source_revision_id": event["source_revision_id"],
+            "evidence_unit_id": event["evidence_unit_id"],
+            "episode_id": event.get("episode_id"),
+            "event_origin": event["event_origin"],
+            "source_tier": event["source_tier"],
+            "runtime_eligible": bool(event["runtime_eligible"]),
+            "modality": event["modality"],
+            "channel": event.get("channel"),
+            "actor_person_id": event.get("actor_person_id"),
+            "target_person_id": event.get("target_person_id"),
+            "event_time": event["event_time"],
+            "available_to_engine_at":
+                event["available_to_engine_at"],
+            "causal_parent_ids":
+                list(event.get("causal_parent_ids") or []),
+            "coverage": dict(event.get("coverage") or {}),
+            "source_cursor": dict(
+                event.get("source_cursor") or {}
+            ),
+        }
+
+    @staticmethod
+    def _targeted_return_attribution_manifest(
+        attribution: dict[str, Any],
+    ) -> dict[str, Any]:
+        if not isinstance(attribution, dict):
+            raise ValueError(
+                TARGETED_RETURN_CREDIT_ERROR
+                + ": attribution must be an object"
+            )
+        allowed = {
+            "targeted_return_established",
+            "observation_window_closed",
+            "attribution_basis",
+            "source_basis",
+        }
+        unknown = sorted(set(attribution) - allowed)
+        if unknown:
+            raise ValueError(
+                TARGETED_RETURN_CREDIT_ERROR
+                + ": unsupported attribution field(s): "
+                + ",".join(unknown)
+            )
+        targeted = attribution.get(
+            "targeted_return_established"
+        )
+        if targeted is not None and not isinstance(
+            targeted,
+            bool,
+        ):
+            raise ValueError(
+                TARGETED_RETURN_CREDIT_ERROR
+                + ": targeted_return_established must be boolean or null"
+            )
+        closed = attribution.get(
+            "observation_window_closed",
+            False,
+        )
+        if not isinstance(closed, bool):
+            raise ValueError(
+                TARGETED_RETURN_CREDIT_ERROR
+                + ": observation_window_closed must be boolean"
+            )
+        basis = _clean(
+            attribution.get("attribution_basis"),
+            200,
+        ).lower()
+        allowed_basis = {
+            "",
+            "explicit_reply_link",
+            "explicit_source_targeting",
+            "source_closed_window_no_targeted_return",
+            "reviewed_source_attribution",
+            "unknown",
+        }
+        if basis not in allowed_basis:
+            raise ValueError(
+                TARGETED_RETURN_CREDIT_ERROR
+                + ": unsupported attribution_basis"
+            )
+        source_basis = _clean(
+            attribution.get("source_basis"),
+            2000,
+        )
+        if targeted is not None and (
+            not basis
+            or basis == "unknown"
+            or not source_basis
+        ):
+            raise ValueError(
+                TARGETED_RETURN_CREDIT_ERROR
+                + ": explicit targeting claims require attribution_basis and source_basis"
+            )
+        return {
+            "targeted_return_established": targeted,
+            "observation_window_closed": closed,
+            "attribution_basis": basis or "unknown",
+            "source_basis": source_basis or None,
+        }
+
+    @staticmethod
+    def _targeted_return_credit_source_tier(
+        events: list[dict[str, Any]],
+    ) -> str:
+        rank = {"tier1": 1, "tier2": 2, "tier3": 3}
+        tiers = [
+            str(item.get("source_tier") or "").lower()
+            for item in events
+        ]
+        if not tiers or any(tier not in rank for tier in tiers):
+            return "unknown"
+        return max(tiers, key=lambda tier: rank[tier])
+
+    def _targeted_return_credit_projection(
+        self,
+        *,
+        relation_id: str,
+        topic_event_id: str,
+        return_event_id: str | None,
+        transition_event_id: str | None,
+        attribution: dict[str, Any],
+    ) -> tuple[
+        dict[str, Any],
+        dict[str, Any] | None,
+        dict[str, Any] | None,
+        str,
+        str,
+        bool,
+        str,
+        dict[str, Any],
+        dict[str, Any],
+        dict[str, Any],
+    ]:
+        relation_id = _clean(relation_id, 300)
+        if not relation_id:
+            raise ValueError(
+                TARGETED_RETURN_CREDIT_ERROR
+                + ": relation_id is required"
+            )
+        self.get_relation(relation_id)
+        topic = self._targeted_return_credit_event(
+            relation_id=relation_id,
+            event_id=topic_event_id,
+            label="topic",
+            required=True,
+        )
+        returned = self._targeted_return_credit_event(
+            relation_id=relation_id,
+            event_id=return_event_id,
+            label="return",
+        )
+        transition = self._targeted_return_credit_event(
+            relation_id=relation_id,
+            event_id=transition_event_id,
+            label="transition",
+        )
+        if returned and returned["event_id"] == topic["event_id"]:
+            raise ValueError(
+                TARGETED_RETURN_CREDIT_ERROR
+                + ": return event must differ from topic event"
+            )
+        if transition and transition["event_id"] == topic["event_id"]:
+            raise ValueError(
+                TARGETED_RETURN_CREDIT_ERROR
+                + ": transition event must differ from topic event"
+            )
+        normalized = self._targeted_return_attribution_manifest(
+            attribution
+        )
+        targeted = normalized[
+            "targeted_return_established"
+        ]
+        closed = bool(
+            normalized["observation_window_closed"]
+        )
+        if closed and transition is None:
+            raise ValueError(
+                TARGETED_RETURN_CREDIT_ERROR
+                + ": closed observation window requires transition_event_id"
+            )
+
+        attribution_state = "UNKNOWN_ATTRIBUTION"
+        credit_state = "NO_CREDIT_UNKNOWN_ATTRIBUTION"
+        credit_allowed = False
+        status = "UNKNOWN_NO_DATA"
+
+        if targeted is True:
+            if returned is None:
+                attribution_state = "TARGETING_CONFLICT"
+                credit_state = "NO_CREDIT_CONFLICT"
+                status = "UNKNOWN_CONFLICT"
+            else:
+                attribution_state = "TARGETED_RETURN_ESTABLISHED"
+                credit_state = "TARGETED_RETURN_CREDIT_ELIGIBLE"
+                credit_allowed = True
+                status = "CLASSIFIED"
+        elif targeted is False:
+            attribution_state = "NO_TARGETED_RETURN_ESTABLISHED"
+            if closed:
+                credit_state = "NO_TARGETED_RETURN_NO_CREDIT"
+                status = "CLASSIFIED"
+            else:
+                credit_state = "NO_CREDIT_UNRESOLVED_WINDOW"
+                status = "UNKNOWN_INCOMPLETE_WINDOW"
+
+        bound_events = [
+            event
+            for event in (topic, returned, transition)
+            if event is not None
+        ]
+        source_tier = self._targeted_return_credit_source_tier(
+            bound_events
+        )
+        source_manifest = {
+            "topic_event":
+                self._targeted_return_event_manifest(topic),
+            "return_event":
+                self._targeted_return_event_manifest(returned),
+            "transition_event":
+                self._targeted_return_event_manifest(transition),
+        }
+        metadata = {
+            "source_capability": "CAP-145",
+            "source_contract_class": "REPEATED-BEHAVIOR",
+            "source_cluster": "Live Wall 2026-09-24",
+            "work_type": "ENGINE",
+            "owner": "EvidenceEngine/AttributionGuard",
+            "targeted_return_required_for_rel_credit": True,
+            "no_targeted_return_gets_rel_credit": False,
+            "untargeted_return_gets_rel_credit": False,
+            "unknown_attribution_defaults_to_credit": False,
+            "credit_eligibility_mutates_rel_center": False,
+            "credit_eligibility_implies_reciprocity": False,
+            "credit_eligibility_implies_consent": False,
+            "credit_eligibility_implies_formal_selection": False,
+            "downstream_presentation_may_override": False,
+            "source_evidence_mutated": False,
+            "relationship_state_mutated": False,
+            "wall_state_mutated": False,
+            "historical_lane_mutated": False,
+            "live_lane_mutated": False,
+        }
+        return (
+            topic,
+            returned,
+            transition,
+            source_tier,
+            attribution_state,
+            credit_allowed,
+            status,
+            normalized,
+            source_manifest,
+            {
+                **metadata,
+                "credit_state": credit_state,
+            },
+        )
+
+    @staticmethod
+    def _targeted_return_credit_source_manifest_sha256(
+        *,
+        relation_id: str,
+        topic_event_id: str,
+        return_event_id: str | None,
+        transition_event_id: str | None,
+        attribution_manifest: dict[str, Any],
+        source_manifest: dict[str, Any],
+        source_tier: str,
+        attribution_state: str,
+        credit_state: str,
+        credit_allowed: bool,
+        status: str,
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "relation_id": relation_id,
+                    "topic_event_id": topic_event_id,
+                    "return_event_id": return_event_id,
+                    "transition_event_id": transition_event_id,
+                    "attribution_manifest":
+                        attribution_manifest,
+                    "source_manifest": source_manifest,
+                    "source_tier": source_tier,
+                    "attribution_state": attribution_state,
+                    "credit_state": credit_state,
+                    "credit_allowed": credit_allowed,
+                    "status": status,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _targeted_return_credit_fingerprint(
+        *,
+        source_manifest_sha256: str,
+        metadata: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "source_manifest_sha256":
+                        source_manifest_sha256,
+                    "metadata": metadata,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    def classify_targeted_return_credit(
+        self,
+        *,
+        relation_id: str,
+        topic_event_id: str,
+        attribution: dict[str, Any],
+        return_event_id: str | None = None,
+        transition_event_id: str | None = None,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        (
+            topic,
+            returned,
+            transition,
+            source_tier,
+            attribution_state,
+            credit_allowed,
+            status,
+            attribution_manifest,
+            source_manifest,
+            metadata,
+        ) = self._targeted_return_credit_projection(
+            relation_id=relation_id,
+            topic_event_id=topic_event_id,
+            return_event_id=return_event_id,
+            transition_event_id=transition_event_id,
+            attribution=attribution,
+        )
+        credit_state = metadata["credit_state"]
+        source_hash = (
+            self._targeted_return_credit_source_manifest_sha256(
+                relation_id=relation_id,
+                topic_event_id=topic["event_id"],
+                return_event_id=(
+                    returned["event_id"]
+                    if returned is not None
+                    else None
+                ),
+                transition_event_id=(
+                    transition["event_id"]
+                    if transition is not None
+                    else None
+                ),
+                attribution_manifest=attribution_manifest,
+                source_manifest=source_manifest,
+                source_tier=source_tier,
+                attribution_state=attribution_state,
+                credit_state=credit_state,
+                credit_allowed=credit_allowed,
+                status=status,
+            )
+        )
+        fingerprint = (
+            self._targeted_return_credit_fingerprint(
+                source_manifest_sha256=source_hash,
+                metadata=metadata,
+            )
+        )
+
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT *
+                FROM evidence_targeted_return_credit_guards
+                WHERE guard_fingerprint=?
+                ORDER BY created_at ASC
+                """,
+                (fingerprint,),
+            ).fetchall()
+        for row in rows:
+            item = self._targeted_return_credit_item(row)
+            verification = self.verify_targeted_return_credit(
+                item["guard_id"]
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    TARGETED_RETURN_CREDIT_ERROR
+                    + ": existing guard readback verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        guard_id = "rel-targeted-return-credit-" + uuid.uuid4().hex
+        with self.connect() as c:
+            c.execute(
+                """
+                INSERT INTO evidence_targeted_return_credit_guards(
+                    guard_id,relation_id,topic_event_id,
+                    return_event_id,transition_event_id,source_tier,
+                    attribution_state,credit_state,credit_allowed,status,
+                    attribution_manifest_json,source_manifest_json,
+                    source_manifest_sha256,guard_fingerprint,note,
+                    metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    guard_id,
+                    relation_id,
+                    topic["event_id"],
+                    (
+                        returned["event_id"]
+                        if returned is not None
+                        else None
+                    ),
+                    (
+                        transition["event_id"]
+                        if transition is not None
+                        else None
+                    ),
+                    source_tier,
+                    attribution_state,
+                    credit_state,
+                    1 if credit_allowed else 0,
+                    status,
+                    _json(attribution_manifest),
+                    _json(source_manifest),
+                    source_hash,
+                    fingerprint,
+                    _clean(note, 8000),
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self._audit(
+                c,
+                relation_id,
+                "TARGETED_RETURN_CREDIT_GUARDED",
+                "evidence_attribution",
+                guard_id,
+                actor=actor,
+                payload={
+                    "schema":
+                        TARGETED_RETURN_CREDIT_SCHEMA,
+                    "topic_event_id": topic["event_id"],
+                    "return_event_id": (
+                        returned["event_id"]
+                        if returned is not None
+                        else None
+                    ),
+                    "transition_event_id": (
+                        transition["event_id"]
+                        if transition is not None
+                        else None
+                    ),
+                    "attribution_state": attribution_state,
+                    "credit_state": credit_state,
+                    "credit_allowed": credit_allowed,
+                    "status": status,
+                    "relationship_state_mutated": False,
+                    "source_evidence_mutated": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT *
+                FROM evidence_targeted_return_credit_guards
+                WHERE guard_id=?
+                """,
+                (guard_id,),
+            ).fetchone()
+
+        item = self._targeted_return_credit_item(row)
+        verification = self.verify_targeted_return_credit(
+            guard_id
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                TARGETED_RETURN_CREDIT_ERROR
+                + ": guard readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_targeted_return_credit_guards(
+        self,
+        relation_id: str,
+        *,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        relation_id = _clean(relation_id, 300)
+        self.get_relation(relation_id)
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT *
+                FROM evidence_targeted_return_credit_guards
+                WHERE relation_id=?
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                (
+                    relation_id,
+                    max(1, min(1000, int(limit))),
+                ),
+            ).fetchall()
+        return [
+            self._targeted_return_credit_item(row)
+            for row in rows
+        ]
+
+    def verify_targeted_return_credit(
+        self,
+        guard_id: str,
+    ) -> dict[str, Any]:
+        guard_id = _clean(guard_id, 300)
+        with self.connect() as c:
+            row = c.execute(
+                """
+                SELECT *
+                FROM evidence_targeted_return_credit_guards
+                WHERE guard_id=?
+                """,
+                (guard_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": TARGETED_RETURN_CREDIT_SCHEMA,
+                "errors": ["missing_targeted_return_credit_guard"],
+            }
+        item = self._targeted_return_credit_item(row)
+        errors: list[str] = []
+        try:
+            (
+                topic,
+                returned,
+                transition,
+                expected_tier,
+                expected_attribution_state,
+                expected_credit_allowed,
+                expected_status,
+                expected_attribution,
+                expected_source_manifest,
+                expected_metadata,
+            ) = self._targeted_return_credit_projection(
+                relation_id=item["relation_id"],
+                topic_event_id=item["topic_event_id"],
+                return_event_id=item["return_event_id"],
+                transition_event_id=item["transition_event_id"],
+                attribution=item["attribution_manifest"],
+            )
+        except (KeyError, RuntimeError, ValueError) as exc:
+            return {
+                "ok": False,
+                "schema": TARGETED_RETURN_CREDIT_SCHEMA,
+                "guard_id": guard_id,
+                "errors": [
+                    "targeted_return_credit_source_invalid"
+                ],
+                "detail": str(exc),
+            }
+        expected_credit_state = expected_metadata[
+            "credit_state"
+        ]
+        expected_hash = (
+            self._targeted_return_credit_source_manifest_sha256(
+                relation_id=item["relation_id"],
+                topic_event_id=topic["event_id"],
+                return_event_id=(
+                    returned["event_id"]
+                    if returned is not None
+                    else None
+                ),
+                transition_event_id=(
+                    transition["event_id"]
+                    if transition is not None
+                    else None
+                ),
+                attribution_manifest=expected_attribution,
+                source_manifest=expected_source_manifest,
+                source_tier=expected_tier,
+                attribution_state=expected_attribution_state,
+                credit_state=expected_credit_state,
+                credit_allowed=expected_credit_allowed,
+                status=expected_status,
+            )
+        )
+        checks = (
+            (
+                item["source_tier"],
+                expected_tier,
+                "targeted_return_credit_source_tier_mismatch",
+            ),
+            (
+                item["attribution_state"],
+                expected_attribution_state,
+                "targeted_return_credit_attribution_state_mismatch",
+            ),
+            (
+                item["credit_state"],
+                expected_credit_state,
+                "targeted_return_credit_state_mismatch",
+            ),
+            (
+                item["credit_allowed"],
+                expected_credit_allowed,
+                "targeted_return_credit_allowed_mismatch",
+            ),
+            (
+                item["status"],
+                expected_status,
+                "targeted_return_credit_status_mismatch",
+            ),
+            (
+                item["attribution_manifest"],
+                expected_attribution,
+                "targeted_return_credit_attribution_manifest_mismatch",
+            ),
+            (
+                item["source_manifest"],
+                expected_source_manifest,
+                "targeted_return_credit_source_manifest_mismatch",
+            ),
+            (
+                item["metadata"],
+                expected_metadata,
+                "targeted_return_credit_authority_boundary_mismatch",
+            ),
+            (
+                item["source_manifest_sha256"],
+                expected_hash,
+                "targeted_return_credit_source_manifest_hash_mismatch",
+            ),
+        )
+        for actual, expected, error in checks:
+            if actual != expected:
+                errors.append(error)
+        expected_fingerprint = (
+            self._targeted_return_credit_fingerprint(
+                source_manifest_sha256=expected_hash,
+                metadata=expected_metadata,
+            )
+        )
+        if item["guard_fingerprint"] != expected_fingerprint:
+            errors.append(
+                "targeted_return_credit_fingerprint_mismatch"
+            )
+        return {
+            "ok": not errors,
+            "schema": TARGETED_RETURN_CREDIT_SCHEMA,
+            "owner": "EvidenceEngine/AttributionGuard",
+            "guard_id": guard_id,
+            "relation_id": item["relation_id"],
+            "topic_event_id": item["topic_event_id"],
+            "return_event_id": item["return_event_id"],
+            "transition_event_id": item["transition_event_id"],
+            "attribution_state": item["attribution_state"],
+            "credit_state": item["credit_state"],
+            "credit_allowed": item["credit_allowed"],
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "targeted_return_required_for_rel_credit": True,
+                "no_targeted_return_gets_rel_credit": False,
+                "unknown_attribution_defaults_to_credit": False,
+                "credit_eligibility_mutates_rel_center": False,
+                "presentation_may_override": False,
                 "source_evidence_mutated": False,
             },
         }

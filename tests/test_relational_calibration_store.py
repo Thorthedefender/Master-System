@@ -2862,6 +2862,395 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
                 separation_semantics=semantics,
             )
 
+    def test_escalation_classification_recognizes_independent_higher_r_class(self):
+        prior_event = self.event("escalation-r-prior")
+        current_event = self.event("escalation-r-current")
+        prior = self.store.classify_r_action_ladder(
+            relation_id=self.relation_id,
+            event_id=prior_event["event_id"],
+            romantic_action_features={
+                "clear_light_flirting": True,
+            },
+        )
+        current = self.store.classify_r_action_ladder(
+            relation_id=self.relation_id,
+            event_id=current_event["event_id"],
+            romantic_action_features={
+                "direct_romantic_affection_premise_or_bid": True,
+            },
+        )
+        item = self.store.classify_escalation(
+            relation_id=self.relation_id,
+            prior_assessment_id=prior["assessment_id"],
+            current_assessment_id=current["assessment_id"],
+            directionality_semantics={
+                "independent_introduction": True,
+                "volume_increase_only": False,
+                "source_basis":
+                    "Actor independently introduced a higher R class.",
+            },
+        )
+        self.assertEqual(item["domain"], "R")
+        self.assertEqual(item["prior_rung_code"], "R2")
+        self.assertEqual(item["current_rung_code"], "R4")
+        self.assertEqual(
+            item["escalation_state"],
+            "ESCALATED",
+        )
+        self.assertEqual(item["status"], "CLASSIFIED")
+        self.assertEqual(
+            item["escalator_person_id"],
+            "person-els",
+        )
+        self.assertTrue(item["verification"]["ok"])
+
+    def test_escalation_classification_does_not_promote_volume_or_same_class(self):
+        prior_event = self.event("escalation-volume-prior")
+        current_event = self.event("escalation-volume-current")
+        prior = self.store.classify_r_action_ladder(
+            relation_id=self.relation_id,
+            event_id=prior_event["event_id"],
+            romantic_action_features={
+                "direct_romantic_affection_or_attraction": True,
+            },
+        )
+        current = self.store.classify_r_action_ladder(
+            relation_id=self.relation_id,
+            event_id=current_event["event_id"],
+            romantic_action_features={
+                "direct_romantic_affection_or_attraction": True,
+            },
+        )
+        item = self.store.classify_escalation(
+            relation_id=self.relation_id,
+            prior_assessment_id=prior["assessment_id"],
+            current_assessment_id=current["assessment_id"],
+            directionality_semantics={
+                "independent_introduction": True,
+                "volume_increase_only": True,
+            },
+        )
+        self.assertEqual(
+            item["escalation_state"],
+            "NOT_ESCALATED",
+        )
+        self.assertEqual(item["status"], "CLASSIFIED")
+        self.assertIsNone(item["escalator_person_id"])
+        self.assertFalse(
+            item["metadata"][
+                "volume_increase_alone_is_escalation"
+            ]
+        )
+
+    def test_escalation_classification_requires_independent_introduction(self):
+        prior_event = self.event("escalation-independent-prior")
+        current_event = self.event("escalation-independent-current")
+        prior = self.store.classify_r_action_ladder(
+            relation_id=self.relation_id,
+            event_id=prior_event["event_id"],
+            romantic_action_features={
+                "romantic_adjacent_play": True,
+            },
+        )
+        current = self.store.classify_r_action_ladder(
+            relation_id=self.relation_id,
+            event_id=current_event["event_id"],
+            romantic_action_features={
+                "explicit_romantic_feelings_or_desire": True,
+            },
+        )
+        not_independent = self.store.classify_escalation(
+            relation_id=self.relation_id,
+            prior_assessment_id=prior["assessment_id"],
+            current_assessment_id=current["assessment_id"],
+            directionality_semantics={
+                "independent_introduction": False,
+            },
+        )
+        self.assertEqual(
+            not_independent["escalation_state"],
+            "NOT_ESCALATED",
+        )
+
+        unresolved = self.store.classify_escalation(
+            relation_id=self.relation_id,
+            prior_assessment_id=prior["assessment_id"],
+            current_assessment_id=current["assessment_id"],
+            directionality_semantics={},
+        )
+        self.assertEqual(
+            unresolved["escalation_state"],
+            "UNKNOWN",
+        )
+        self.assertEqual(
+            unresolved["status"],
+            "UNKNOWN_NO_DATA",
+        )
+
+    def test_escalation_classification_keeps_r_and_s_domains_incomparable(self):
+        r_event = self.event("escalation-cross-r")
+        s_event = self.event("escalation-cross-s")
+        prior = self.store.classify_r_action_ladder(
+            relation_id=self.relation_id,
+            event_id=r_event["event_id"],
+            romantic_action_features={
+                "romantic_adjacent_play": True,
+            },
+        )
+        current = self.store.classify_s_action_ladder(
+            relation_id=self.relation_id,
+            event_id=s_event["event_id"],
+            sexual_action_features={
+                "explicit_dyadic_sexual_language_or_teasing": True,
+                "dyadic_directedness_established": True,
+            },
+        )
+        item = self.store.classify_escalation(
+            relation_id=self.relation_id,
+            prior_assessment_id=prior["assessment_id"],
+            current_assessment_id=current["assessment_id"],
+            directionality_semantics={
+                "independent_introduction": True,
+            },
+        )
+        self.assertEqual(item["domain"], "MIXED")
+        self.assertEqual(
+            item["escalation_state"],
+            "UNKNOWN",
+        )
+        self.assertEqual(
+            item["status"],
+            "UNKNOWN_INCOMPARABLE_DOMAIN",
+        )
+        self.assertFalse(
+            item["metadata"][
+                "cross_domain_rungs_are_directly_comparable"
+            ]
+        )
+
+    def test_escalation_classification_preserves_missing_and_conflicting_semantics(self):
+        unknown_event = self.event("escalation-unknown-prior")
+        current_event = self.event("escalation-unknown-current")
+        prior = self.store.classify_r_action_ladder(
+            relation_id=self.relation_id,
+            event_id=unknown_event["event_id"],
+            romantic_action_features={},
+        )
+        current = self.store.classify_r_action_ladder(
+            relation_id=self.relation_id,
+            event_id=current_event["event_id"],
+            romantic_action_features={
+                "clear_light_flirting": True,
+            },
+        )
+        missing = self.store.classify_escalation(
+            relation_id=self.relation_id,
+            prior_assessment_id=prior["assessment_id"],
+            current_assessment_id=current["assessment_id"],
+            directionality_semantics={
+                "independent_introduction": True,
+            },
+        )
+        self.assertEqual(missing["status"], "UNKNOWN_NO_DATA")
+
+        low_event = self.event("escalation-conflict-prior")
+        high_event = self.event("escalation-conflict-current")
+        low = self.store.classify_r_action_ladder(
+            relation_id=self.relation_id,
+            event_id=low_event["event_id"],
+            romantic_action_features={
+                "romantic_adjacent_play": True,
+            },
+        )
+        high = self.store.classify_r_action_ladder(
+            relation_id=self.relation_id,
+            event_id=high_event["event_id"],
+            romantic_action_features={
+                "explicit_romantic_pursuit": True,
+            },
+        )
+        conflict = self.store.classify_escalation(
+            relation_id=self.relation_id,
+            prior_assessment_id=low["assessment_id"],
+            current_assessment_id=high["assessment_id"],
+            directionality_semantics={
+                "independent_introduction": True,
+                "volume_increase_only": True,
+            },
+        )
+        self.assertEqual(
+            conflict["escalation_state"],
+            "UNKNOWN",
+        )
+        self.assertEqual(
+            conflict["status"],
+            "UNKNOWN_CONFLICT",
+        )
+
+        unresolved = self.store.classify_escalation(
+            relation_id=self.relation_id,
+            prior_assessment_id=low["assessment_id"],
+            current_assessment_id=high["assessment_id"],
+            directionality_semantics={
+                "insufficient_comparison_evidence": True,
+            },
+        )
+        self.assertEqual(
+            unresolved["status"],
+            "UNKNOWN_UNRESOLVED",
+        )
+
+    def test_escalation_classification_preserves_weakest_tier_and_read_only_state(self):
+        prior_event = self.event("escalation-tier1")
+        current_event = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="escalation-tier2",
+            source_revision_id="escalation-tier2-v1",
+            evidence_unit_id="escalation-tier2-unit",
+            event_time="2026-09-13T19:00:00+00:00",
+            available_to_engine_at="2026-09-13T19:00:00+00:00",
+            source_tier="tier2",
+            modality="message",
+            actor_person_id="person-els",
+            target_person_id="person-thor",
+            summary="Tier2 higher semantic class.",
+        )
+        prior = self.store.classify_r_action_ladder(
+            relation_id=self.relation_id,
+            event_id=prior_event["event_id"],
+            romantic_action_features={
+                "clear_light_flirting": True,
+            },
+        )
+        current = self.store.classify_r_action_ladder(
+            relation_id=self.relation_id,
+            event_id=current_event["event_id"],
+            romantic_action_features={
+                "explicit_romantic_feelings_or_desire": True,
+            },
+        )
+        before = self.store.state(self.relation_id)
+        item = self.store.classify_escalation(
+            relation_id=self.relation_id,
+            prior_assessment_id=prior["assessment_id"],
+            current_assessment_id=current["assessment_id"],
+            directionality_semantics={
+                "independent_introduction": True,
+            },
+        )
+        after = self.store.state(self.relation_id)
+        self.assertEqual(item["source_tier"], "tier2")
+        self.assertEqual(
+            before["formal_states"],
+            after["formal_states"],
+        )
+        self.assertEqual(
+            before["active_gates"],
+            after["active_gates"],
+        )
+        self.assertEqual(
+            before["snapshots"],
+            after["snapshots"],
+        )
+        self.assertFalse(
+            item["metadata"]["source_evidence_mutated"]
+        )
+        self.assertFalse(
+            item["metadata"]["relationship_state_mutated"]
+        )
+
+    def test_escalation_classification_validates_dedupes_and_detects_tamper(self):
+        prior_event = self.event("escalation-guard-prior")
+        current_event = self.event("escalation-guard-current")
+        prior = self.store.classify_r_action_ladder(
+            relation_id=self.relation_id,
+            event_id=prior_event["event_id"],
+            romantic_action_features={
+                "romantic_adjacent_play": True,
+            },
+        )
+        current = self.store.classify_r_action_ladder(
+            relation_id=self.relation_id,
+            event_id=current_event["event_id"],
+            romantic_action_features={
+                "clear_light_flirting": True,
+            },
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "prior and current assessments must be distinct",
+        ):
+            self.store.classify_escalation(
+                relation_id=self.relation_id,
+                prior_assessment_id=prior["assessment_id"],
+                current_assessment_id=prior["assessment_id"],
+                directionality_semantics={},
+            )
+        with self.assertRaisesRegex(
+            ValueError,
+            "unsupported directionality semantic",
+        ):
+            self.store.classify_escalation(
+                relation_id=self.relation_id,
+                prior_assessment_id=prior["assessment_id"],
+                current_assessment_id=current["assessment_id"],
+                directionality_semantics={
+                    "invented_signal": True,
+                },
+            )
+
+        semantics = {
+            "independent_introduction": True,
+        }
+        first = self.store.classify_escalation(
+            relation_id=self.relation_id,
+            prior_assessment_id=prior["assessment_id"],
+            current_assessment_id=current["assessment_id"],
+            directionality_semantics=semantics,
+        )
+        second = self.store.classify_escalation(
+            relation_id=self.relation_id,
+            prior_assessment_id=prior["assessment_id"],
+            current_assessment_id=current["assessment_id"],
+            directionality_semantics=semantics,
+        )
+        self.assertEqual(
+            first["classification_id"],
+            second["classification_id"],
+        )
+        self.assertTrue(second["deduplicated"])
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE action_escalation_classifications
+                SET escalation_state='NOT_ESCALATED'
+                WHERE classification_id=?
+                """,
+                (first["classification_id"],),
+            )
+        verification = (
+            self.store.verify_escalation_classification(
+                first["classification_id"]
+            )
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "escalation_state_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing escalation readback verification failed",
+        ):
+            self.store.classify_escalation(
+                relation_id=self.relation_id,
+                prior_assessment_id=prior["assessment_id"],
+                current_assessment_id=current["assessment_id"],
+                directionality_semantics=semantics,
+            )
+
     def test_action_sensor_keeps_content_and_dyadic_intensity_separate(self):
         event = self.event()
         action = self.store.record_action_observation(

@@ -11536,9 +11536,16 @@ class RelationalRuntimeController:
 
             rows = c.execute(
                 """
-                SELECT * FROM relational_sleep_windows
-                WHERE relation_id=? AND subject_person_id=?
-                ORDER BY sleep_start,knowledge_available_at,created_at
+                SELECT w.*,
+                       s.available_to_engine_at AS start_known_at,
+                       e.available_to_engine_at AS end_known_at
+                FROM relational_sleep_windows w
+                JOIN evidence_events s
+                  ON s.event_id=w.start_event_id
+                LEFT JOIN evidence_events e
+                  ON e.event_id=NULLIF(w.end_event_id,'')
+                WHERE w.relation_id=? AND w.subject_person_id=?
+                ORDER BY w.sleep_start,w.knowledge_available_at,w.created_at
                 """,
                 (relation_id, subject),
             ).fetchall()
@@ -11551,12 +11558,12 @@ class RelationalRuntimeController:
                     resolved_channel,
                 }:
                     continue
-                known_at = self._temporal_instant(
-                    str(item["knowledge_available_at"]),
-                    "sleep window knowledge horizon",
+                start_known_utc = self._temporal_instant(
+                    str(item["start_known_at"]),
+                    "sleep window start AvailableToEngineAt",
                     SLEEP_WINDOW_ERROR,
                 )
-                if known_at > cutoff_utc:
+                if start_known_utc > cutoff_utc:
                     continue
                 sleep_start_utc = self._temporal_instant(
                     str(item["sleep_start"]),
@@ -11565,6 +11572,19 @@ class RelationalRuntimeController:
                 )
                 if sleep_start_utc > end_utc:
                     continue
+                effective_end_known = False
+                if item["end_event_id"]:
+                    end_known_utc = self._temporal_instant(
+                        str(item["end_known_at"]),
+                        "sleep window end AvailableToEngineAt",
+                        SLEEP_WINDOW_ERROR,
+                    )
+                    effective_end_known = end_known_utc <= cutoff_utc
+                item["_effective_status"] = (
+                    "CLOSED"
+                    if item["end_event_id"] and effective_end_known
+                    else "OPEN"
+                )
                 item["_sleep_start_utc"] = sleep_start_utc
                 item["_sleep_end_utc"] = (
                     self._temporal_instant(
@@ -11572,9 +11592,10 @@ class RelationalRuntimeController:
                         "sleep window end",
                         SLEEP_WINDOW_ERROR,
                     )
-                    if item["sleep_end"]
+                    if item["sleep_end"] and effective_end_known
                     else None
                 )
+                item["_end_known_for_view"] = effective_end_known
                 known.append(item)
 
             grouped: dict[str, list[dict[str, Any]]] = {}

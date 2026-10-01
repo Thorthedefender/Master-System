@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.51.0",
+  "schema_version": "1.52.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -3660,6 +3660,100 @@
         "escalation_classification": "transaction 98 / CAP-128"
       },
       "native_error": "MSC-RC-S-ACTION-LADDER-001"
+    },
+    "initiator_classification": {
+      "schema": "MSC-ACTION-INITIATOR-1.0",
+      "owner": "Action Sensor / Directionality",
+      "source_capability": "CAP-124",
+      "source_contract_class": "EXPLICIT",
+      "source_cluster": "C07; Action Sensor",
+      "sweep02_status": "PARTIALLY_MIGRATED -> RECONCILED",
+      "work_type": "ENGINE",
+      "input": "ordered actor sequence of provenance-bearing events, plus optional source-controlled initiator assertion",
+      "classification_states": [
+        "PERSON_INITIATED",
+        "MUTUAL_CO_EMERGENT_INITIATION",
+        "CONFLICTING_INITIATOR_EVIDENCE",
+        "UNKNOWN_INITIATOR"
+      ],
+      "status_states": [
+        "CLASSIFIED_FROM_SEQUENCE",
+        "CLASSIFIED_SOURCE_CONTROLLED",
+        "UNKNOWN_CONFLICT",
+        "UNKNOWN_NO_DATA"
+      ],
+      "chronology_policy": {
+        "supplied_actor_sequence_is_preserved": true,
+        "sequence_reordered_by_classifier": false,
+        "first_relation_participant_actor_opens_branch_when_no_source_controlled_override": true,
+        "later_actor_contribution_rewrites_initiator": false,
+        "later_driver_rewrites_initiator": false,
+        "response_strength_rewrites_initiator": false,
+        "reciprocity_rewrites_initiator": false,
+        "highest_rung_rewrites_initiator": false
+      },
+      "source_controlled_policy": {
+        "supported_modes": [
+          "PERSON",
+          "MUTUAL_CO_EMERGENT"
+        ],
+        "basis_required": true,
+        "person_mode_requires_relation_participant": true,
+        "explicit_person_conflicting_with_first_known_actor": "UNKNOWN_CONFLICT",
+        "mutual_co_emergent_requires_explicit_source_support": true,
+        "mutual_inferred_from_participation_alone": false
+      },
+      "directionality_separation": {
+        "directionality_inferred_from_rung": false,
+        "driver_is_independent_of_initiator": true,
+        "receive_is_independent_of_initiator": true,
+        "reciprocity_is_independent_of_initiator": true,
+        "sustain_is_independent_of_initiator": true,
+        "reinitiation_is_independent_of_initiator": true,
+        "escalation_is_independent_of_initiator": true,
+        "rung_semantic_order_is_not_initiation_order": true
+      },
+      "provenance": {
+        "ordered_event_ids_persisted": true,
+        "event_source_kind_ref_revision_and_evidence_unit_persisted": true,
+        "actor_target_per_event_persisted": true,
+        "event_time_available_to_engine_at_ingested_at_persisted": true,
+        "runtime_eligibility_persisted": true,
+        "source_tier_conservative_weakest_across_sequence": true,
+        "source_manifest_sha256_persisted": true
+      },
+      "persistence": {
+        "storage": "action_initiator_classifications",
+        "first_actor_person_id_persisted": true,
+        "initiator_person_id_persisted": true,
+        "initiation_mode_persisted": true,
+        "classification_and_status_persisted": true,
+        "source_controlled_basis_persisted": true,
+        "deterministic_classification_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true
+      },
+      "authority": {
+        "creates_source_evidence": false,
+        "mutates_source_evidence": false,
+        "mutates_wall_state": false,
+        "mutates_relationship_state": false,
+        "mutates_live_lane": false,
+        "mutates_historical_lane": false,
+        "infers_formal_selection": false,
+        "infers_consent": false,
+        "downstream_presentation_can_redefine_initiator": false
+      },
+      "api": [
+        "GET /api/relational/actions/initiator",
+        "POST /api/relational/actions/initiator"
+      ],
+      "deferred_capabilities": {
+        "reciprocity_classification": "transaction 95 / CAP-125",
+        "sustain_classification": "transaction 96 / CAP-126",
+        "reinitiation_classification": "transaction 97 / CAP-127",
+        "escalation_classification": "transaction 98 / CAP-128"
+      },
+      "native_error": "MSC-RC-INITIATOR-CLASSIFICATION-001"
     }
   },
   "measurement_architecture": {
@@ -3688,7 +3782,7 @@
   "learning_thor_mapping": {
     "Evidence Engine": "Ingest/Provenance + relational evidence events",
     "Relationship State Engine": "versioned snapshots, R6 coordinates, formal/process state",
-    "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification + first-class S0–S10 sexual/erotic/intimate-physical action semantic classification",
+    "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification + first-class S0–S10 sexual/erotic/intimate-physical action semantic classification + first-class initiator directionality classification with source-controlled mutual/co-emergent support",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
     "Historian / Pattern Engine": "outcome-blind, source-bounded historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + first-class contradictory-example retrieval + persisted replay/reanalysis mode-boundary receipts + explicit Growth-Tracker source-gap/runtime-class guards + versioned reconstruction-cursor resolution with stale-head reconciliation + pattern controls/contradictions/sampling-bias evaluation",

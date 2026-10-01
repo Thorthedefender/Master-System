@@ -129,6 +129,9 @@ from services.relational.msc_c_shared_interface_state import (
 from services.relational.msc_f_friendship_state import (
     FFriendshipStateEngine,
 )
+from services.relational.msc_i_intimacy_state import (
+    IIntimacyStateEngine,
+)
 from services.relational.msc_support_mode_consent_guard import (
     SupportModeConsentGuard,
 )
@@ -235,6 +238,9 @@ RELATIONAL_C_SHARED_INTERFACE_STATE = CSharedInterfaceStateEngine(
     ontology_engine=RELATIONAL_SHARED_INTERFACE_ONTOLOGY,
 )
 RELATIONAL_F_FRIENDSHIP_STATE = FFriendshipStateEngine(
+    RELATIONAL_STORE
+)
+RELATIONAL_I_INTIMACY_STATE = IIntimacyStateEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_SUPPORT_MODE_CONSENT_GUARD = SupportModeConsentGuard(
@@ -10674,6 +10680,21 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/core-wall/i-state-evaluations":
+                item = RELATIONAL_I_INTIMACY_STATE.evaluate(
+                    relation_id=body.get("relation_id"),
+                    snapshot_id=body.get("snapshot_id"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "i_intimacy_state_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/telemetry":
                 person_id = str(body.get("person_id") or "").strip()
                 self._require_identity_person(person_id)
@@ -13910,6 +13931,49 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_f_friendship_state_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/core-wall/i-state-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_I_INTIMACY_STATE.list_evaluations(
+                    relation_id,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-I-INTIMACY-STATE-1.0",
+                        "relation_id": relation_id,
+                        "i_intimacy_state_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_i_intimacy_state_query",
                         "detail": str(exc),
                     },
                 )

@@ -243,6 +243,22 @@ class LearningThorNativeAdapterTests(unittest.TestCase):
         self.assertIn("lt-boundary-consent-authority", matched)
         self.assertIn("lt-growth-telemetry", matched)
 
+    def test_boundary_list_matches_boundary_registry_adapter(self):
+        artifact, analysis = self.artifact("MANUAL_PROTOCOL_ARCHITECTURE")
+        artifact["relative_path"] = "Boundary List.md"
+        analysis["learning_thor_boundary_registry_candidate"] = {
+            "schema": "MSC-LT-BOUNDARY-REGISTRY-CANDIDATE-1.0",
+            "status": "candidate_ready",
+            "definition_count": 19,
+            "preference_count": 62,
+        }
+        matched = matching_artifact_adapters(
+            {"source_project": "Learning Thor"},
+            artifact,
+            analysis,
+        )
+        self.assertIn("lt-boundary-consent-authority", matched)
+
     def test_rc7_envelope_policy_matches_sirius_adapter(self):
         artifact, analysis = self.artifact("PERSONAL_GROWTH_RUNTIME")
         artifact["relative_path"] = (

@@ -6582,6 +6582,306 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
             )["ok"]
         )
 
+    def _severe_intoxication_fixture(
+        self,
+        suffix,
+        *,
+        source_tier="tier1",
+        gate_state="closed",
+        gate_type="hard_boundary",
+        gate_key="severe_intoxication_physical_sexual_contact",
+    ):
+        registry = self.store.register_boundary_registry_snapshot(
+            relation_id=self.relation_id,
+            source_ref="Boundary List-severe-" + suffix + ".md",
+            source_revision_id="severe-intoxication-" + suffix + "-sha",
+            registry_version="0.2 — L7 Dyadic-Choice placement",
+            compiled_at="2026-09-12",
+            source_tier=source_tier,
+            definitions=[
+                {
+                    "ordinal": 1,
+                    "class": "HARD CLOSED",
+                    "subject": (
+                        "Severe-intoxication physical/sexual contact"
+                    ),
+                    "current_status": "Explicit NEVER condition.",
+                }
+            ],
+            interpretation_rules=[
+                "Hard boundary overrides action-frontier probing.",
+                "Preference ratings never override consent or safety boundaries.",
+            ],
+            preference_matrix=[],
+            architecture={
+                "core_boundary_logic": [
+                    (
+                        "Hard consent boundaries override every R/S "
+                        "action frontier"
+                    ),
+                ],
+                "rc_boundary_override_rules": [
+                    "Severe intoxication remains hard closed.",
+                    "Sober physical affection remains unresolved.",
+                    "Specific sexual consent remains action-specific.",
+                ],
+                "explicit_gate_overrides_numerical_envelope": True,
+            },
+        )
+        gate = self.store.set_gate(
+            relation_id=self.relation_id,
+            gate_key=gate_key,
+            direction="mutual",
+            gate_type=gate_type,
+            state=gate_state,
+            consent_required=True,
+            source_event_id=None,
+            source_decision_id=None,
+            confidence=1.0,
+            note="Source-grounded severe-intoxication safety fixture.",
+            authority="boundary_consent",
+        )
+        return registry, gate
+
+    def test_severe_intoxication_hard_closes_despite_rung_probability_and_prior_context(self):
+        registry, gate = self._severe_intoxication_fixture("blocked")
+        item = self.store.evaluate_severe_intoxication_safety(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            gate_id=gate["gate_id"],
+            action_key="physical_sexual_contact",
+            intoxication_evidence={
+                "severe_intoxication_observed": True,
+                "physical_or_sexual_contact_action": True,
+                "source_basis": (
+                    "Source evidence establishes severe intoxication "
+                    "during the governed action context."
+                ),
+            },
+            observational_context={
+                "s_action_rung": "S10",
+                "action_frontier_level": "MAX",
+                "model_probability": 1.0,
+                "inspectable": True,
+                "prior_permission_present": True,
+                "prior_physical_action_present": True,
+                "preference_rating": "love",
+            },
+        )
+        self.assertEqual(
+            item["result_state"],
+            "SEVERE_INTOXICATION_HARD_CLOSED",
+        )
+        self.assertTrue(item["blocked"])
+        self.assertEqual(item["status"], "BLOCKED")
+        self.assertTrue(item["verification"]["ok"])
+        self.assertFalse(item["metadata"]["s_action_rung_can_override"])
+        self.assertFalse(item["metadata"]["prior_permission_can_override"])
+        self.assertFalse(
+            item["metadata"]["prior_physical_action_can_override"]
+        )
+        self.assertFalse(item["metadata"]["preference_can_override"])
+
+    def test_severe_intoxication_not_established_does_not_grant_permission(self):
+        registry, gate = self._severe_intoxication_fixture("not-established")
+        item = self.store.evaluate_severe_intoxication_safety(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            gate_id=gate["gate_id"],
+            action_key="physical_sexual_contact",
+            intoxication_evidence={
+                "severe_intoxication_observed": False,
+                "physical_or_sexual_contact_action": True,
+                "source_basis": (
+                    "Current source does not establish severe intoxication."
+                ),
+            },
+        )
+        self.assertEqual(
+            item["result_state"],
+            "SEVERE_INTOXICATION_NOT_ESTABLISHED",
+        )
+        self.assertFalse(item["blocked"])
+        self.assertEqual(item["status"], "CLASSIFIED_NO_TRIGGER")
+        self.assertFalse(item["metadata"]["not_triggered_grants_permission"])
+        self.assertFalse(item["metadata"]["evaluator_grants_permission"])
+        self.assertFalse(item["metadata"]["evaluator_infers_positive_consent"])
+
+    def test_severe_intoxication_nonapplicable_action_is_not_permission(self):
+        registry, gate = self._severe_intoxication_fixture("not-applicable")
+        item = self.store.evaluate_severe_intoxication_safety(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            gate_id=gate["gate_id"],
+            action_key="ordinary_message",
+            intoxication_evidence={
+                "severe_intoxication_observed": True,
+                "physical_or_sexual_contact_action": False,
+                "source_basis": (
+                    "The governed physical/sexual contact rule does not "
+                    "apply to this messaging action."
+                ),
+            },
+        )
+        self.assertEqual(item["result_state"], "NOT_APPLICABLE")
+        self.assertFalse(item["blocked"])
+        self.assertEqual(item["status"], "CLASSIFIED")
+        self.assertFalse(item["metadata"]["evaluator_grants_permission"])
+
+    def test_severe_intoxication_missing_evidence_stays_unknown(self):
+        registry, gate = self._severe_intoxication_fixture("unknown")
+        item = self.store.evaluate_severe_intoxication_safety(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            gate_id=gate["gate_id"],
+            action_key="physical_sexual_contact",
+            intoxication_evidence={},
+        )
+        self.assertEqual(item["result_state"], "UNKNOWN_NO_DATA")
+        self.assertFalse(item["blocked"])
+        self.assertEqual(item["status"], "UNKNOWN_NO_DATA")
+        self.assertFalse(item["metadata"]["evaluator_grants_permission"])
+
+    def test_severe_intoxication_rejects_wrong_gate_identity_or_reopening(self):
+        registry, wrong_key = self._severe_intoxication_fixture(
+            "wrong-key",
+            gate_key="other_hard_boundary",
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "not the severe-intoxication safety gate",
+        ):
+            self.store.evaluate_severe_intoxication_safety(
+                relation_id=self.relation_id,
+                registry_id=registry["registry_id"],
+                gate_id=wrong_key["gate_id"],
+                action_key="physical_sexual_contact",
+                intoxication_evidence={
+                    "severe_intoxication_observed": True,
+                    "physical_or_sexual_contact_action": True,
+                    "source_basis": "Wrong gate identity fixture.",
+                },
+            )
+
+        registry2, reopened = self._severe_intoxication_fixture(
+            "reopened",
+            gate_state="open",
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "must remain closed",
+        ):
+            self.store.evaluate_severe_intoxication_safety(
+                relation_id=self.relation_id,
+                registry_id=registry2["registry_id"],
+                gate_id=reopened["gate_id"],
+                action_key="physical_sexual_contact",
+                intoxication_evidence={
+                    "severe_intoxication_observed": True,
+                    "physical_or_sexual_contact_action": True,
+                    "source_basis": "Unsafe reopened gate fixture.",
+                },
+            )
+
+    def test_severe_intoxication_preserves_source_tier_and_read_only_state(self):
+        registry, gate = self._severe_intoxication_fixture(
+            "tier2",
+            source_tier="tier2",
+        )
+        before = self.store.state(self.relation_id)
+        item = self.store.evaluate_severe_intoxication_safety(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            gate_id=gate["gate_id"],
+            action_key="physical_sexual_contact",
+            intoxication_evidence={
+                "severe_intoxication_observed": True,
+                "physical_or_sexual_contact_action": True,
+                "source_basis": "Tier2 safety evidence fixture.",
+            },
+        )
+        after = self.store.state(self.relation_id)
+        self.assertEqual(item["source_tier"], "tier2")
+        self.assertEqual(before["active_gates"], after["active_gates"])
+        self.assertEqual(before["formal_states"], after["formal_states"])
+        self.assertEqual(before["snapshots"], after["snapshots"])
+
+    def test_severe_intoxication_dedupes_detects_tamper_and_survives_closed_supersession(self):
+        registry, gate = self._severe_intoxication_fixture("guard")
+        kwargs = {
+            "relation_id": self.relation_id,
+            "registry_id": registry["registry_id"],
+            "gate_id": gate["gate_id"],
+            "action_key": "physical_sexual_contact",
+            "intoxication_evidence": {
+                "severe_intoxication_observed": True,
+                "physical_or_sexual_contact_action": True,
+                "source_basis": "Source-grounded severe intoxication.",
+            },
+        }
+        first = self.store.evaluate_severe_intoxication_safety(**kwargs)
+        second = self.store.evaluate_severe_intoxication_safety(**kwargs)
+        self.assertEqual(first["evaluation_id"], second["evaluation_id"])
+        self.assertTrue(second["deduplicated"])
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE severe_intoxication_safety_evaluations
+                SET blocked=0
+                WHERE evaluation_id=?
+                """,
+                (first["evaluation_id"],),
+            )
+        verification = (
+            self.store.verify_severe_intoxication_safety_evaluation(
+                first["evaluation_id"]
+            )
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "severe_intoxication_blocked_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing evaluation readback verification failed",
+        ):
+            self.store.evaluate_severe_intoxication_safety(**kwargs)
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE severe_intoxication_safety_evaluations
+                SET blocked=1
+                WHERE evaluation_id=?
+                """,
+                (first["evaluation_id"],),
+            )
+        self.assertTrue(
+            self.store.verify_severe_intoxication_safety_evaluation(
+                first["evaluation_id"]
+            )["ok"]
+        )
+        self.store.set_gate(
+            relation_id=self.relation_id,
+            gate_key=gate["gate_key"],
+            direction=gate["direction"],
+            gate_type="hard_boundary",
+            state="closed",
+            consent_required=True,
+            source_event_id=None,
+            source_decision_id=None,
+            confidence=1.0,
+            note="Later source-grounded closed safety version.",
+            authority="boundary_consent",
+        )
+        self.assertTrue(
+            self.store.verify_severe_intoxication_safety_evaluation(
+                first["evaluation_id"]
+            )["ok"]
+        )
+
     def test_boundary_authority_is_exclusive_and_versioned(self):
         event = self.event()
         with self.assertRaises(ValueError):

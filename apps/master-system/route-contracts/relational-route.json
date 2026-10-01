@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.76.0",
+  "schema_version": "1.77.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -561,6 +561,8 @@
       "POST /api/relational/context/communication-style-prior-evaluations",
       "GET /api/relational/context/autonomy-preference-prior-evaluations",
       "POST /api/relational/context/autonomy-preference-prior-evaluations",
+      "GET /api/relational/context/ordinary-life-pattern-prior-evaluations",
+      "POST /api/relational/context/ordinary-life-pattern-prior-evaluations",
       "POST /api/relational/telemetry",
       "POST /api/relational/forecasts",
       "POST /api/relational/forecasts/<id>/resolve",
@@ -5942,6 +5944,120 @@
         "POST /api/relational/context/autonomy-preference-prior-evaluations"
       ],
       "native_error": "MSC-RC-AUTONOMY-PREFERENCE-001"
+    },
+    "ordinary_life_pattern_prior_engine": {
+      "schema": "MSC-ORDINARY-LIFE-PATTERN-PRIOR-1.0",
+      "owner": "Context/Manual / Ordinary-Life Model",
+      "source_capability": "CAP-160",
+      "source_contract_class": "REPEATED-BEHAVIOR",
+      "source_clusters": [
+        "C01",
+        "C04"
+      ],
+      "authority_laws": [
+        "AUTH-014"
+      ],
+      "work_type": "ENGINE",
+      "input": "active Context Store records under ordinary_life_pattern.<pattern_key> that explicitly declare validated_longitudinal_routine=true, carry the same pattern_key, provide pattern_value, and contribute one or more longitudinal anchors; optional exact context-id selection",
+      "repeated_behavior_threshold": {
+        "minimum_longitudinal_anchors": 2,
+        "one_recent_event_can_define_pattern": false,
+        "one_validated_anchor_is_sufficient": false,
+        "one_aggregate_record_may_represent_multiple_validated_anchors": true,
+        "multiple_validated_records_may_supply_the_threshold": true
+      },
+      "result_states": [
+        "VALIDATED_ORDINARY_LIFE_PATTERN_PRIOR",
+        "UNKNOWN_NO_LONGITUDINAL_ROUTINE_HISTORY",
+        "UNKNOWN_INSUFFICIENT_LONGITUDINAL_ROUTINE_HISTORY"
+      ],
+      "status_states": [
+        "VALIDATED",
+        "UNKNOWN_NO_DATA",
+        "UNKNOWN_INSUFFICIENT_HISTORY"
+      ],
+      "authority_policy": {
+        "validated_longitudinal_routine_required": true,
+        "raw_message_pattern_inference_allowed": false,
+        "unvalidated_context_can_become_pattern_prior": false,
+        "pattern_prior_remains_context": true,
+        "pattern_prior_is_current_hidden_state_fact": false,
+        "pattern_prior_is_current_activity": false,
+        "pattern_prior_is_current_availability": false,
+        "pattern_prior_is_current_intent": false,
+        "pattern_prior_is_consent": false,
+        "downstream_presentation_can_redefine_result": false,
+        "missing_or_insufficient_history_is_not_negative_evidence": true
+      },
+      "source_binding": {
+        "relation_must_exist": true,
+        "pattern_key_required": true,
+        "context_key_namespace": "ordinary_life_pattern.<pattern_key>",
+        "only_active_context_records_are_considered": true,
+        "validated_longitudinal_routine_flag_required": true,
+        "embedded_pattern_key_must_match_requested_pattern_key": true,
+        "pattern_value_required": true,
+        "longitudinal_anchor_count_must_be_positive_integer": true,
+        "explicit_context_ids_must_match_relation_pattern_key_and_validation": true,
+        "explicit_empty_context_id_selection_rejected": true
+      },
+      "historical_receipt_policy": {
+        "selected_routine_history_manifest_frozen": true,
+        "later_routine_history_invalidates_prior_receipt": false,
+        "later_routine_history_creates_new_evaluation_fingerprint": true,
+        "prior_receipt_can_override_current_source_or_state": false
+      },
+      "separation": {
+        "evaluation_mutates_source_evidence": false,
+        "evaluation_mutates_relationship_state": false,
+        "evaluation_mutates_formal_selection": false,
+        "evaluation_mutates_wall_state": false,
+        "evaluation_mutates_gate_state": false,
+        "evaluation_mutates_consent": false,
+        "evaluation_mutates_calibration": false,
+        "evaluation_mutates_current_hidden_state": false,
+        "evaluation_mutates_communication_style": false,
+        "evaluation_mutates_autonomy_preference": false,
+        "evaluation_creates_raw_message_observation": false,
+        "evaluation_creates_current_activity_or_availability_state": false
+      },
+      "scope_separation": {
+        "CAP-158 communication-style prior": "separate completed engine",
+        "CAP-159 autonomy-preference prior": "separate completed engine",
+        "CAP-161 dyadic attention priority candidate": "not implemented by CAP-160"
+      },
+      "provenance": {
+        "context_ids_persisted": true,
+        "pattern_key_and_context_key_persisted": true,
+        "validated_pattern_value_validation_basis_and_anchor_count_frozen": true,
+        "source_tier_confidence_kind_and_ref_frozen": true,
+        "context_value_frozen_in_routine_history_manifest": true,
+        "created_and_updated_times_frozen": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_evaluation_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "persistence": {
+        "storage": "ordinary_life_pattern_prior_evaluations",
+        "history_count_persisted": true,
+        "longitudinal_anchor_count_persisted": true,
+        "result_state_persisted": true,
+        "status_persisted": true,
+        "routine_history_manifest_persisted": true
+      },
+      "authority": {
+        "context_manual_owns_prior_interpretation_scope": true,
+        "ordinary_life_model_owns_pattern_prior_result": true,
+        "auth_014_enforced": true,
+        "validated_pattern_prior_is_not_current_activity_availability_intent_consent_or_hidden_state_truth": true,
+        "downstream_presentation_can_redefine_result": false
+      },
+      "api": [
+        "GET /api/relational/context/ordinary-life-pattern-prior-evaluations",
+        "POST /api/relational/context/ordinary-life-pattern-prior-evaluations"
+      ],
+      "native_error": "MSC-RC-ORDINARY-LIFE-PATTERN-001"
     }
   },
   "measurement_architecture": {
@@ -5974,7 +6090,7 @@
     "Boundary & Consent Engine": "versioned Boundary List registry snapshots + versioned gates with exclusive Boundary/Consent authority + first-class hard-boundary evaluator + first-class conditional-boundary evaluator that preserves closed/conditional restriction until Boundary/Consent authority explicitly versions reopening; pressure, probability, inspectability, frontier height, and condition progress cannot auto-open gates + first-class open/preference/unknown status distinction receipts that keep open channels from becoming blanket permission, keep preferences separate from consent, preserve give/receive directionality, and keep unknown as neither permission nor prohibition + first-class severe-intoxication safety evaluation that hard-closes physical/sexual contact under severe intoxication and cannot be overridden by action rung, prior behavior, preference, probability, inspectability, or frontier height + first-class room/sleep/private-space contextual gate receipts that preserve closed/conditional authority until explicit reopening evidence is reviewed by Boundary & Consent authority + first-class anti-romanticization interpretive receipts that preserve ambiguous warmth without inflating it into romance while retaining explicit romantic source coding at its actual source scope + first-class consent-probability safety receipts enforcing RC7 AUTH-009 so model probability cannot create consent or override authoritative gate state + first-class no-probe behavioral-guardrail receipts enforcing CO-017 plus AUTH-029/AUTH-035 so missing frontier evidence can be named without recommending pressure/testing and positive receive cannot become escalation permission",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
     "Historian / Pattern Engine": "outcome-blind, source-bounded historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + first-class contradictory-example retrieval + persisted replay/reanalysis mode-boundary receipts + explicit Growth-Tracker source-gap/runtime-class guards + versioned reconstruction-cursor resolution with stale-head reconciliation + pattern controls/contradictions/sampling-bias evaluation",
-    "Context / Manual Engine": "context records + first-class CAP-157 prior evaluation receipts enforcing AUTH-014 so validated priors remain contextual and cannot become current hidden-state facts or mutate evidence/relationship/wall/gate/consent/selection/calibration authority + first-class CAP-158 Style Model receipts that consume only explicitly validated communication-style history, never infer style from raw chat, and keep the result contextual under AUTH-014 + first-class CAP-159 Preference Model receipts that consume only explicitly validated autonomy preferences and preserve them as contextual priors rather than current choices, instructions, consent, or hidden-state facts",
+    "Context / Manual Engine": "context records + first-class CAP-157 prior evaluation receipts enforcing AUTH-014 so validated priors remain contextual and cannot become current hidden-state facts or mutate evidence/relationship/wall/gate/consent/selection/calibration authority + first-class CAP-158 Style Model receipts that consume only explicitly validated communication-style history, never infer style from raw chat, and keep the result contextual under AUTH-014 + first-class CAP-159 Preference Model receipts that consume only explicitly validated autonomy preferences and preserve them as contextual priors rather than current choices, instructions, consent, or hidden-state facts + first-class CAP-160 Ordinary-Life Model receipts that require repeated validated longitudinal routine history and preserve the result as contextual rather than current activity, availability, intent, consent, or hidden-state fact",
     "Thor Engine": "actor telemetry isolated from counterpart state",
     "Calibration Engine": "versioned calibration profiles + floors/live/upper bands",
     "Forecast Engine": "frozen forecasts with evidence cutoffs and error resolution",
@@ -5996,6 +6112,7 @@
     "Context/Manual priors remain contextual under AUTH-014 and cannot become current hidden-state facts or independently mutate evidence, relationship, wall, gate, consent, selection, or calibration state",
     "Communication-style priors under CAP-158 require explicitly validated style history; raw message text or generic Context/Manual records cannot silently become style priors, and the resulting prior remains contextual under AUTH-014 rather than a current hidden-state fact",
     "Autonomy-preference priors under CAP-159 require explicitly validated preference history; a historical preference may inform advice/interpretation but is not a current choice, instruction, consent state, or hidden-state fact and cannot override explicit current instruction or Boundary/Consent authority",
+    "Ordinary-life pattern priors under CAP-160 require repeated validated longitudinal routine history: one recent event or one longitudinal anchor is insufficient; a validated pattern remains contextual under AUTH-014 and cannot prove current activity, availability, intent, consent, or hidden-state truth",
     "missing observation is not evidence of inactivity",
     "timing and UI metadata do not change consent",
     "BehavioralSelection is distinct from FormalSelection",

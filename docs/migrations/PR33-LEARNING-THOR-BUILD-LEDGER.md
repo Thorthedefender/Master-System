@@ -61,13 +61,16 @@ The remaining job is to turn the Learning Thor source architecture into **execut
 
 **2026-10-01 PR33 executable validation run 36829945512 — FAIL, DO NOT CLOSE 00–81 YET:** the full validation was intentionally triggered once against commit `9ceafee`, then the workflow was restored to manual-only. Static/ledger/contract/syntax validation passed, and the PR33 Docker/Compose/runtime smoke path passed including ingest image build, integrated Master image build, `/api/health`, `/msc`, `/master/migrations`, and `/master/relational`. Executable regression shards did not pass: Learning Thor adapters/native-state ran 146 tests and failed with 18 failures + 17 errors; ingest/migration ran 195 tests and failed with 30 failures + 12 errors + 1 skip; relational runtime/Historian ran 259 tests and failed with 3 failures + 79 errors. Dominant failure clusters are (1) Sweep-02 source-inventory identity digest mismatch; (2) ingest subprocess import-path failures `ModuleNotFoundError: No module named 'services'`; (3) relational runtime schema/readback mismatch `no such column: formal_eod_head_id`; plus smaller Learning Thor adapter regressions including missing `deduplicated_events`, materialization returning false, stale adapter expectation `lt-system-definition`, and a raw-text mismatch test no longer raising. Because the executable suite failed, transaction 01 remains open and transactions 00–81 are **not** stamped executable-validated. Repair must target these failure clusters, then rerun this workflow to PASS before declaring the 00–81 validation block complete.
 
+**2026-10-01 PR33 executable validation run 36877564864 — PASS / TRANSACTIONS 00–81 EXECUTABLE-VALIDATED:** after the targeted repair passes, the full **PR33 Transactions 00-81 Full Validation** workflow completed successfully against tested commit `b9b3e6e`. Scope/ledger/syntax/contracts, ingest+migration regressions, Learning Thor adapters/native state, relational runtime+Historian regressions, and PR33 Docker/Compose/runtime build+smoke all concluded `success`; the final summary explicitly reported `PR33 transactions 00-81 full executable validation: PASS`. This supplies the outstanding executable-validation evidence for transaction 01. Transaction 01 is therefore closed, and transactions 00–81 are declared implemented + executable-validated by the durable receipt `docs/migrations/PR33-TRANSACTIONS-00-81-VALIDATION-RECEIPT.json`. The workflow was restored to manual-only immediately after the run; that restoration did not alter the tested implementation surface.
+
+
 - [x] **00 — branch syntax / regression cleanup**
   - verify the latest `server_runtime.py` native-runtime PASS gating actually landed
   - fix the duplicated `test_hash_approval_apply_and_rollback_over_http` definition in `tests/test_migration_runtime.py`
   - targeted Python syntax validation for files touched in this transaction
   - commit
 
-- [ ] **01 — runtime completion semantics**
+- [x] **01 — runtime completion semantics**
   - a failed/non-PASS Learning Thor runtime run must remain retryable
   - only a PASS run satisfies `native_runtime_bootstrap`
   - reconciliation must expose pending / failed / PASS distinctly

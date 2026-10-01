@@ -108,6 +108,9 @@ from services.financial.msc_financial_store import FinancialStore
 from services.calendar.msc_calendar_store import CalendarStore
 from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
 from services.relational.msc_context_manual_engine import ContextManualEngine
+from services.relational.msc_communication_style_prior import (
+    CommunicationStylePriorEngine,
+)
 from services.relational.msc_relational_runtime import RelationalRuntimeController
 from services.relational.msc_relational_calibration_registry import RelationalCalibrationRegistry
 from services.relational.msc_relational_calibration_overlay import RelationalCalibrationOverlay
@@ -194,6 +197,7 @@ FINANCIAL_STORE = FinancialStore(cognitive.integrated.master.STATE_DIR / "financ
 CALENDAR_STORE = CalendarStore(cognitive.integrated.master.STATE_DIR / "calendar-node.sqlite3")
 RELATIONAL_STORE = RelationalCalibrationStore(cognitive.integrated.master.STATE_DIR / "relational-calibration.sqlite3")
 RELATIONAL_CONTEXT_MANUAL = ContextManualEngine(RELATIONAL_STORE)
+RELATIONAL_COMMUNICATION_STYLE = CommunicationStylePriorEngine(RELATIONAL_STORE)
 PROJECT_REGISTRY = ProjectRegistry(cognitive.integrated.master.STATE_DIR / "projects.sqlite3")
 RELATIONAL_PREDICTIONS = RelationalPredictionRegister(RELATIONAL_STORE)
 RELATIONAL_HISTORIAN = RelationalHistorian(RELATIONAL_STORE)
@@ -10481,6 +10485,22 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/context/communication-style-prior-evaluations":
+                item = RELATIONAL_COMMUNICATION_STYLE.evaluate(
+                    relation_id=body.get("relation_id"),
+                    style_key=body.get("style_key"),
+                    context_ids=body.get("context_ids"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "communication_style_prior_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/telemetry":
                 person_id = str(body.get("person_id") or "").strip()
                 self._require_identity_person(person_id)
@@ -13400,6 +13420,53 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_context_manual_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/context/communication-style-prior-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            style_key = str(
+                (query.get("style_key") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_COMMUNICATION_STYLE.list_evaluations(
+                    relation_id,
+                    style_key=style_key,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-COMMUNICATION-STYLE-PRIOR-1.0",
+                        "relation_id": relation_id,
+                        "communication_style_prior_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_communication_style_prior_query",
                         "detail": str(exc),
                     },
                 )

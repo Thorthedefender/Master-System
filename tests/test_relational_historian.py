@@ -2493,6 +2493,270 @@ class RelationalHistorianTests(unittest.TestCase):
                 current_episode_id="tamper-current",
             )
 
+    def test_outcome_blind_reconstruction_excludes_future_and_late_available_evidence(self):
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T16:00:00+00:00",
+        ):
+            eligible = self.add_event(
+                "01",
+                "eligible-history",
+                domain="affection",
+                available_to_engine_at=(
+                    "2026-09-14T12:01:00-05:00"
+                ),
+                event_date="2026-09-14",
+            )
+            self.add_event(
+                "02",
+                "late-available-history",
+                domain="affection",
+                available_to_engine_at=(
+                    "2026-09-16T18:00:00+00:00"
+                ),
+                event_date="2026-09-14",
+            )
+        with patch(
+            "services.relational.msc_relational_historian.now",
+            return_value="2026-09-15T16:30:00+00:00",
+        ):
+            self.historian.annotate_episode(
+                relation_id=self.relation_id,
+                episode_id="eligible-history",
+                context_regime="normal",
+                domains=["affection"],
+                control_role="case",
+            )
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-16T19:00:00+00:00",
+        ):
+            self.add_event(
+                "03",
+                "future-outcome",
+                domain="affection",
+                event_date="2026-09-16",
+            )
+
+        result = (
+            self.historian.reconstruct_outcome_blind_history(
+                relation_id=self.relation_id,
+                historical_cutoff="2026-09-15T17:00:00+00:00",
+            )
+        )
+        self.assertEqual(
+            result["status"],
+            "HISTORICAL_RECONSTRUCTION_AVAILABLE",
+        )
+        self.assertEqual(
+            result["event_ids"],
+            [eligible["event_id"]],
+        )
+        self.assertEqual(result["event_count"], 1)
+        self.assertEqual(result["action_count"], 1)
+        self.assertEqual(result["episode_count"], 1)
+        self.assertFalse(
+            result["metadata"]["outcome_fields_consulted"]
+        )
+        self.assertFalse(
+            result["metadata"][
+                "forecast_outcome_tables_consulted"
+            ]
+        )
+        self.assertFalse(
+            result["metadata"]["live_snapshots_consulted"]
+        )
+        self.assertFalse(
+            result["metadata"]["hindsight_inference_performed"]
+        )
+        self.assertTrue(result["verification"]["ok"])
+
+        repeated = (
+            self.historian.reconstruct_outcome_blind_history(
+                relation_id=self.relation_id,
+                historical_cutoff="2026-09-15T17:00:00Z",
+            )
+        )
+        self.assertEqual(
+            repeated["reconstruction_id"],
+            result["reconstruction_id"],
+        )
+        self.assertTrue(repeated["deduplicated"])
+
+    def test_outcome_blind_reconstruction_includes_migrated_history(self):
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T16:00:00+00:00",
+        ):
+            migrated = self.add_event(
+                "01",
+                "migrated-history",
+                domain="affection",
+                runtime_eligible=False,
+                event_origin="migrated_legacy_derivation",
+                event_date="2026-09-14",
+            )
+        result = (
+            self.historian.reconstruct_outcome_blind_history(
+                relation_id=self.relation_id,
+                historical_cutoff="2026-09-15T17:00:00+00:00",
+            )
+        )
+        self.assertEqual(
+            result["event_ids"],
+            [migrated["event_id"]],
+        )
+        self.assertFalse(
+            result["events"][0]["runtime_eligible"]
+        )
+        self.assertTrue(
+            result["metadata"][
+                "runtime_ineligible_migrated_history_may_be_reconstructed"
+            ]
+        )
+        self.assertTrue(result["verification"]["ok"])
+
+    def test_outcome_blind_reconstruction_freezes_annotation_version(self):
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T16:00:00+00:00",
+        ):
+            self.add_event(
+                "01",
+                "annotation-history",
+                domain="affection",
+                event_date="2026-09-14",
+            )
+        with patch(
+            "services.relational.msc_relational_historian.now",
+            return_value="2026-09-15T16:30:00+00:00",
+        ):
+            first_annotation = self.historian.annotate_episode(
+                relation_id=self.relation_id,
+                episode_id="annotation-history",
+                context_regime="normal",
+                domains=["affection"],
+                control_role="case",
+            )
+        first = self.historian.reconstruct_outcome_blind_history(
+            relation_id=self.relation_id,
+            historical_cutoff="2026-09-15T17:00:00+00:00",
+        )
+        self.assertEqual(
+            first["annotation_versions"][0]["annotation_id"],
+            first_annotation["annotation_id"],
+        )
+        self.assertEqual(
+            first["annotation_versions"][0]["version"],
+            1,
+        )
+
+        with patch(
+            "services.relational.msc_relational_historian.now",
+            return_value="2026-09-15T18:00:00+00:00",
+        ):
+            self.historian.annotate_episode(
+                relation_id=self.relation_id,
+                episode_id="annotation-history",
+                context_regime="travel",
+                domains=["affection"],
+                control_role="case",
+                note="later knowledge must not leak backward",
+            )
+
+        repeated = (
+            self.historian.reconstruct_outcome_blind_history(
+                relation_id=self.relation_id,
+                historical_cutoff="2026-09-15T17:00:00+00:00",
+            )
+        )
+        self.assertEqual(
+            repeated["reconstruction_id"],
+            first["reconstruction_id"],
+        )
+        self.assertTrue(repeated["deduplicated"])
+        self.assertEqual(
+            repeated["annotation_versions"][0]["version"],
+            1,
+        )
+        self.assertTrue(
+            self.historian.verify_outcome_blind_reconstruction(
+                first["reconstruction_id"]
+            )["ok"]
+        )
+
+    def test_outcome_blind_reconstruction_empty_state_is_explicit(self):
+        result = (
+            self.historian.reconstruct_outcome_blind_history(
+                relation_id=self.relation_id,
+                historical_cutoff="2026-09-15T17:00:00+00:00",
+            )
+        )
+        self.assertEqual(
+            result["status"],
+            "NO_HISTORICAL_EVIDENCE_AT_CUTOFF",
+        )
+        self.assertEqual(result["events"], [])
+        self.assertEqual(result["event_ids"], [])
+        self.assertEqual(result["event_count"], 0)
+        self.assertEqual(result["episode_count"], 0)
+        self.assertTrue(result["verification"]["ok"])
+
+    def test_outcome_blind_reconstruction_requires_aware_cutoff(self):
+        with self.assertRaisesRegex(
+            ValueError,
+            "historical cutoff must be timezone-aware",
+        ):
+            self.historian.reconstruct_outcome_blind_history(
+                relation_id=self.relation_id,
+                historical_cutoff="2026-09-15T17:00:00",
+            )
+
+    def test_outcome_blind_reconstruction_tamper_blocks_dedupe(self):
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T16:00:00+00:00",
+        ):
+            self.add_event(
+                "01",
+                "tamper-history",
+                domain="affection",
+                event_date="2026-09-14",
+            )
+        result = (
+            self.historian.reconstruct_outcome_blind_history(
+                relation_id=self.relation_id,
+                historical_cutoff="2026-09-15T17:00:00+00:00",
+            )
+        )
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_outcome_blind_reconstructions
+                SET reconstruction_fingerprint='tampered'
+                WHERE reconstruction_id=?
+                """,
+                (result["reconstruction_id"],),
+            )
+        verification = (
+            self.historian.verify_outcome_blind_reconstruction(
+                result["reconstruction_id"]
+            )
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "outcome_blind_reconstruction_fingerprint_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing historical reconstruction readback verification failed",
+        ):
+            self.historian.reconstruct_outcome_blind_history(
+                relation_id=self.relation_id,
+                historical_cutoff="2026-09-15T17:00:00+00:00",
+            )
+
     def test_multiple_turns_in_one_episode_do_not_become_independent_anchors(self):
         self.add_event("01", "burst-1", domain="affection")
         self.add_event("02", "burst-1", domain="affection")

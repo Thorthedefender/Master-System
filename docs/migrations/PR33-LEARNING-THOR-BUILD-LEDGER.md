@@ -2263,7 +2263,7 @@ Sweep 02 expands the migration surface but does **not** move the active migratio
 
 ### Sweep 03 integration — third independent forensic sweep
 
-Sweep source: `LT-FORENSIC-SWEEP-03`, audit date **2026-10-01**, package `LT_FORENSIC_SWEEP_03_COMPLETE.zip`, package SHA-256 `4a5adf046aa55bdb9b600835022e49362ff14b0b490ffacb18c9498256e4b7a9`. The audit was produced against PR33 head `103bfa7bd03dc381791528dfce00127b04f59f18` — the exact Transaction-124 forensic-close head.
+Sweep source: `LT-FORENSIC-SWEEP-03`, audit date **2026-10-01**, package `LT_FORENSIC_SWEEP_03_COMPLETE.zip`, package SHA-256 `4a5adf046aa55bdb9b600835022e49362ff14b0b490ffacb18c9498256e4b7a9`. Canonical repo-side detailed register: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRANSACTION_REGISTER.md`; integration receipt: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_INTEGRATION_RECEIPT.json`. The audit was produced against PR33 head `103bfa7bd03dc381791528dfce00127b04f59f18` — the exact Transaction-124 forensic-close head.
 
 Sweep 03 validates **483 unique capabilities** over the same **569-file** current Library surface (**373 screenshots + 196 non-image artifacts**). Relative to Sweep 02: **339 fully captured**, **135 missing from Sweep 02**, **8 added after Sweep 02**, and **1 malformed Sweep-02 row repaired**. Migration-status counts at the audit horizon were 179 source capabilities previously missed, 111 parity-verified units needing fresh retest, 97 partially migrated, 53 migration gaps, and 43 source-changed-after-migration rows.
 

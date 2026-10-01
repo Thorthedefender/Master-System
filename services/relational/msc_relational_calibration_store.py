@@ -184,6 +184,8 @@ SEVERE_INTOXICATION_SAFETY_SCHEMA = "MSC-SEVERE-INTOXICATION-SAFETY-1.0"
 SEVERE_INTOXICATION_SAFETY_ERROR = "MSC-RC-SEVERE-INTOXICATION-SAFETY-001"
 ROOM_SLEEP_PRIVATE_SPACE_SCHEMA = "MSC-ROOM-SLEEP-PRIVATE-SPACE-GATE-1.0"
 ROOM_SLEEP_PRIVATE_SPACE_ERROR = "MSC-RC-ROOM-SLEEP-PRIVATE-SPACE-001"
+ANTI_ROMANTICIZATION_SCHEMA = "MSC-ANTI-ROMANTICIZATION-1.0"
+ANTI_ROMANTICIZATION_ERROR = "MSC-RC-ANTI-ROMANTICIZATION-001"
 RECIPROCITY_LADDER = {
     0: {
         "feature_key": None,
@@ -1455,6 +1457,39 @@ class RelationalCalibrationStore:
                 CREATE INDEX IF NOT EXISTS idx_rel_room_sleep_private_space
                     ON room_sleep_private_space_evaluations(
                         relation_id,gate_id,created_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS anti_romanticization_evaluations (
+                    evaluation_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    registry_id TEXT NOT NULL,
+                    source_tier TEXT NOT NULL,
+                    packet_key TEXT NOT NULL,
+                    packet_ref TEXT,
+                    ambiguous_packet INTEGER,
+                    warm_or_affectionate_cue INTEGER,
+                    explicit_romantic_coding INTEGER,
+                    explicit_nonromantic_context INTEGER,
+                    current_romantic_observability TEXT,
+                    formal_selection_established INTEGER,
+                    result_state TEXT NOT NULL,
+                    romantic_inference_allowed INTEGER NOT NULL,
+                    constraint_applied INTEGER NOT NULL,
+                    status TEXT NOT NULL,
+                    source_packet_json TEXT NOT NULL,
+                    current_state_json TEXT NOT NULL,
+                    registry_manifest_json TEXT NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    evaluation_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    FOREIGN KEY(registry_id) REFERENCES boundary_registry_snapshots(registry_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_anti_romanticization
+                    ON anti_romanticization_evaluations(
+                        relation_id,created_at DESC
                     );
 
                 CREATE TABLE IF NOT EXISTS boundary_status_distinction_evaluations (
@@ -20189,6 +20224,872 @@ class RelationalCalibrationStore:
                 "prior_room_sharing_can_reopen": False,
                 "probability_can_reopen": False,
                 "action_frontier_can_reopen": False,
+            },
+        }
+
+    @staticmethod
+    def _anti_romanticization_item(
+        row: sqlite3.Row,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        for key in (
+            "ambiguous_packet",
+            "warm_or_affectionate_cue",
+            "explicit_romantic_coding",
+            "explicit_nonromantic_context",
+            "formal_selection_established",
+        ):
+            if item[key] is not None:
+                item[key] = bool(item[key])
+        item["romantic_inference_allowed"] = bool(
+            item["romantic_inference_allowed"]
+        )
+        item["constraint_applied"] = bool(
+            item["constraint_applied"]
+        )
+        item["source_packet"] = _decode(
+            item.pop("source_packet_json"), {}
+        )
+        item["current_state"] = _decode(
+            item.pop("current_state_json"), {}
+        )
+        item["registry_manifest"] = _decode(
+            item.pop("registry_manifest_json"), {}
+        )
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["schema"] = ANTI_ROMANTICIZATION_SCHEMA
+        item["owner"] = "BoundaryConsent/InterpretiveGate"
+        return item
+
+    @staticmethod
+    def _anti_romanticization_source_packet(
+        raw: dict[str, Any],
+    ) -> dict[str, Any]:
+        if not isinstance(raw, dict):
+            raise ValueError(
+                ANTI_ROMANTICIZATION_ERROR
+                + ": source_packet must be an object"
+            )
+        allowed = {
+            "ambiguous_packet",
+            "warm_or_affectionate_cue",
+            "explicit_romantic_coding",
+            "explicit_nonromantic_context",
+            "source_basis",
+            "source_kind",
+            "source_ref",
+            "source_revision_id",
+            "evidence_unit_id",
+            "source_tier",
+        }
+        unknown = sorted(set(raw) - allowed)
+        if unknown:
+            raise ValueError(
+                ANTI_ROMANTICIZATION_ERROR
+                + ": unsupported source packet field(s): "
+                + ",".join(unknown)
+            )
+        normalized: dict[str, Any] = {
+            "ambiguous_packet": None,
+            "warm_or_affectionate_cue": None,
+            "explicit_romantic_coding": None,
+            "explicit_nonromantic_context": None,
+            "source_basis": None,
+            "source_kind": None,
+            "source_ref": None,
+            "source_revision_id": None,
+            "evidence_unit_id": None,
+            "source_tier": None,
+        }
+        for key in (
+            "ambiguous_packet",
+            "warm_or_affectionate_cue",
+            "explicit_romantic_coding",
+            "explicit_nonromantic_context",
+        ):
+            if key not in raw:
+                continue
+            if not isinstance(raw[key], bool):
+                raise ValueError(
+                    ANTI_ROMANTICIZATION_ERROR
+                    + ": "
+                    + key
+                    + " must be boolean"
+                )
+            normalized[key] = raw[key]
+        for key, limit in (
+            ("source_basis", 4000),
+            ("source_kind", 200),
+            ("source_ref", 1000),
+            ("source_revision_id", 300),
+            ("evidence_unit_id", 300),
+        ):
+            if key in raw:
+                normalized[key] = _clean(raw.get(key), limit) or None
+        if "source_tier" in raw:
+            tier = _clean(raw.get("source_tier"), 40).lower()
+            if tier and tier not in SOURCE_TIERS:
+                raise ValueError(
+                    ANTI_ROMANTICIZATION_ERROR
+                    + ": unsupported source_tier"
+                )
+            normalized["source_tier"] = tier or None
+        if any(
+            normalized[key] is not None
+            for key in (
+                "ambiguous_packet",
+                "warm_or_affectionate_cue",
+                "explicit_romantic_coding",
+                "explicit_nonromantic_context",
+            )
+        ) and not normalized["source_basis"]:
+            raise ValueError(
+                ANTI_ROMANTICIZATION_ERROR
+                + ": explicit packet semantics require source_basis"
+            )
+        if (
+            normalized["explicit_romantic_coding"] is True
+            and normalized["explicit_nonromantic_context"] is True
+        ):
+            raise ValueError(
+                ANTI_ROMANTICIZATION_ERROR
+                + ": packet cannot be explicitly romantic and explicitly nonromantic"
+            )
+        return normalized
+
+    @staticmethod
+    def _anti_romanticization_current_state(
+        raw: dict[str, Any] | None,
+    ) -> dict[str, Any]:
+        if raw is None:
+            return {
+                "romantic_observability": "unknown",
+                "formal_selection_established": None,
+                "relationship_state": None,
+                "state_basis": None,
+            }
+        if not isinstance(raw, dict):
+            raise ValueError(
+                ANTI_ROMANTICIZATION_ERROR
+                + ": current_state must be an object"
+            )
+        allowed = {
+            "romantic_observability",
+            "formal_selection_established",
+            "relationship_state",
+            "state_basis",
+        }
+        unknown = sorted(set(raw) - allowed)
+        if unknown:
+            raise ValueError(
+                ANTI_ROMANTICIZATION_ERROR
+                + ": unsupported current-state field(s): "
+                + ",".join(unknown)
+            )
+        observability = _clean(
+            raw.get("romantic_observability") or "unknown",
+            40,
+        ).lower()
+        if observability not in OBSERVABILITY:
+            raise ValueError(
+                ANTI_ROMANTICIZATION_ERROR
+                + ": unsupported romantic_observability"
+            )
+        formal = raw.get("formal_selection_established")
+        if formal is not None and not isinstance(formal, bool):
+            raise ValueError(
+                ANTI_ROMANTICIZATION_ERROR
+                + ": formal_selection_established must be boolean or omitted"
+            )
+        state = _clean(raw.get("relationship_state"), 300) or None
+        basis = _clean(raw.get("state_basis"), 4000) or None
+        if (
+            (
+                "romantic_observability" in raw
+                or formal is not None
+                or state is not None
+            )
+            and not basis
+        ):
+            raise ValueError(
+                ANTI_ROMANTICIZATION_ERROR
+                + ": explicit current state requires state_basis"
+            )
+        return {
+            "romantic_observability": observability,
+            "formal_selection_established": formal,
+            "relationship_state": state,
+            "state_basis": basis,
+        }
+
+    @staticmethod
+    def _anti_romanticization_conservative_tier(
+        registry_tier: str,
+        packet_tier: str | None,
+    ) -> str:
+        if not packet_tier:
+            return registry_tier
+        rank = {"tier1": 1, "tier2": 2, "tier3": 3}
+        return (
+            packet_tier
+            if rank[packet_tier] >= rank[registry_tier]
+            else registry_tier
+        )
+
+    def _anti_romanticization_projection(
+        self,
+        *,
+        relation_id: str,
+        registry_id: str,
+        packet_key: str,
+        source_packet: dict[str, Any],
+        current_state: dict[str, Any] | None,
+        packet_ref: str | None = None,
+    ) -> tuple[
+        dict[str, Any],
+        str,
+        str,
+        str | None,
+        dict[str, Any],
+        dict[str, Any],
+        str,
+        bool,
+        bool,
+        str,
+        dict[str, Any],
+        dict[str, Any],
+    ]:
+        relation_id = _clean(relation_id, 300)
+        registry_id = _clean(registry_id, 300)
+        packet_key = _clean(packet_key, 500)
+        packet_ref = _clean(packet_ref, 1000) or None
+        if not relation_id or not registry_id or not packet_key:
+            raise ValueError(
+                ANTI_ROMANTICIZATION_ERROR
+                + ": relation_id, registry_id, and packet_key are required"
+            )
+        self.get_relation(relation_id)
+        verification = self.verify_boundary_registry_snapshot(
+            registry_id
+        )
+        if not verification["ok"]:
+            raise ValueError(
+                ANTI_ROMANTICIZATION_ERROR
+                + ": boundary registry readback verification failed"
+            )
+        with self.connect() as con:
+            registry_row = con.execute(
+                """
+                SELECT * FROM boundary_registry_snapshots
+                WHERE registry_id=? AND relation_id=?
+                """,
+                (registry_id, relation_id),
+            ).fetchone()
+        if registry_row is None:
+            raise ValueError(
+                ANTI_ROMANTICIZATION_ERROR
+                + ": registry does not belong to relation"
+            )
+        registry = self._boundary_registry_item(registry_row)
+        rules = [
+            _clean(rule, 1000).lower()
+            for rule in registry["interpretation_rules"]
+        ]
+        core_rules = [
+            _clean(rule, 1000).lower()
+            for rule in (
+                (registry.get("architecture") or {}).get(
+                    "core_boundary_logic"
+                ) or []
+            )
+        ]
+        anti_inflation_contract = (
+            any(
+                "open channel" in rule
+                and "blanket escalation" in rule
+                for rule in rules
+            )
+            or any(
+                "open channel" in rule
+                and "open escalation" in rule
+                for rule in core_rules
+            )
+        )
+        if not anti_inflation_contract:
+            raise ValueError(
+                ANTI_ROMANTICIZATION_ERROR
+                + ": verified registry lacks anti-inflation boundary contract"
+            )
+
+        normalized_packet = self._anti_romanticization_source_packet(
+            source_packet
+        )
+        normalized_state = self._anti_romanticization_current_state(
+            current_state
+        )
+        source_tier = self._anti_romanticization_conservative_tier(
+            registry["source_tier"],
+            normalized_packet["source_tier"],
+        )
+
+        ambiguous = normalized_packet["ambiguous_packet"]
+        warm = normalized_packet["warm_or_affectionate_cue"]
+        explicit_romantic = normalized_packet[
+            "explicit_romantic_coding"
+        ]
+        explicit_nonromantic = normalized_packet[
+            "explicit_nonromantic_context"
+        ]
+        semantic_supplied = any(
+            value is not None
+            for value in (
+                ambiguous,
+                warm,
+                explicit_romantic,
+                explicit_nonromantic,
+            )
+        )
+
+        result_state = "UNKNOWN_NO_DATA"
+        romantic_inference_allowed = False
+        constraint_applied = False
+        status = "UNKNOWN_NO_DATA"
+        if semantic_supplied:
+            status = "CLASSIFIED"
+            if explicit_romantic is True:
+                result_state = "EXPLICIT_ROMANTIC_SOURCE_PRESERVED"
+                romantic_inference_allowed = True
+            elif explicit_nonromantic is True:
+                result_state = "NON_ROMANTIC_CONTEXT_PRESERVED"
+                constraint_applied = True
+            elif ambiguous is True or warm is True:
+                result_state = "AMBIGUOUS_WARMTH_NOT_ROMANTICIZED"
+                constraint_applied = True
+            else:
+                result_state = "NO_ROMANTIC_BASIS"
+                constraint_applied = True
+
+        registry_manifest = {
+            "registry_id": registry["registry_id"],
+            "source_ref": registry["source_ref"],
+            "source_revision_id": registry["source_revision_id"],
+            "registry_version": registry["registry_version"],
+            "compiled_at": registry["compiled_at"],
+            "source_tier": registry["source_tier"],
+            "source_manifest_sha256":
+                registry["source_manifest_sha256"],
+            "registry_fingerprint": registry["registry_fingerprint"],
+        }
+        metadata = {
+            "source_capability": "CAP-154",
+            "source_contract_class": "EXPLICIT",
+            "source_cluster": "Boundary List + C09",
+            "work_type": "ENGINE",
+            "owner": "BoundaryConsent/InterpretiveGate",
+            "do_not_romanticize_every_warm_cue": True,
+            "ambiguous_warmth_promoted_to_romance": False,
+            "current_romantic_state_can_promote_ambiguous_packet":
+                False,
+            "formal_selection_can_promote_ambiguous_packet": False,
+            "explicit_romantic_source_is_suppressed": False,
+            "explicit_romantic_source_implies_formal_selection":
+                False,
+            "explicit_romantic_source_implies_relationship_state":
+                False,
+            "explicit_romantic_source_implies_consent": False,
+            "warmth_implies_romantic_intent": False,
+            "affection_implies_partner_selection": False,
+            "open_route_implies_romance": False,
+            "interpretive_result_mutates_r_action_ladder": False,
+            "interpretive_result_mutates_source_evidence": False,
+            "interpretive_result_mutates_relationship_state": False,
+            "interpretive_result_mutates_formal_selection": False,
+            "interpretive_result_mutates_consent": False,
+            "interpretive_result_mutates_gate_state": False,
+            "interpretive_result_mutates_wall_state": False,
+            "current_state_is_context_not_source_upgrade": True,
+        }
+        return (
+            registry,
+            source_tier,
+            packet_key,
+            packet_ref,
+            normalized_packet,
+            normalized_state,
+            result_state,
+            romantic_inference_allowed,
+            constraint_applied,
+            status,
+            registry_manifest,
+            metadata,
+        )
+
+    @staticmethod
+    def _anti_romanticization_source_hash(
+        *,
+        relation_id: str,
+        source_tier: str,
+        packet_key: str,
+        packet_ref: str | None,
+        source_packet: dict[str, Any],
+        current_state: dict[str, Any],
+        result_state: str,
+        romantic_inference_allowed: bool,
+        constraint_applied: bool,
+        status: str,
+        registry_manifest: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "relation_id": relation_id,
+                    "source_tier": source_tier,
+                    "packet_key": packet_key,
+                    "packet_ref": packet_ref,
+                    "source_packet": source_packet,
+                    "current_state": current_state,
+                    "result_state": result_state,
+                    "romantic_inference_allowed":
+                        romantic_inference_allowed,
+                    "constraint_applied": constraint_applied,
+                    "status": status,
+                    "registry_manifest": registry_manifest,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _anti_romanticization_fingerprint(
+        *,
+        source_manifest_sha256: str,
+        metadata: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "source_manifest_sha256": source_manifest_sha256,
+                    "metadata": metadata,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    def evaluate_anti_romanticization(
+        self,
+        *,
+        relation_id: str,
+        registry_id: str,
+        packet_key: str,
+        source_packet: dict[str, Any],
+        current_state: dict[str, Any] | None = None,
+        packet_ref: str | None = None,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        (
+            registry,
+            source_tier,
+            normalized_packet_key,
+            normalized_packet_ref,
+            normalized_packet,
+            normalized_state,
+            result_state,
+            romantic_inference_allowed,
+            constraint_applied,
+            status,
+            registry_manifest,
+            metadata,
+        ) = self._anti_romanticization_projection(
+            relation_id=relation_id,
+            registry_id=registry_id,
+            packet_key=packet_key,
+            packet_ref=packet_ref,
+            source_packet=source_packet,
+            current_state=current_state,
+        )
+        source_hash = self._anti_romanticization_source_hash(
+            relation_id=relation_id,
+            source_tier=source_tier,
+            packet_key=normalized_packet_key,
+            packet_ref=normalized_packet_ref,
+            source_packet=normalized_packet,
+            current_state=normalized_state,
+            result_state=result_state,
+            romantic_inference_allowed=romantic_inference_allowed,
+            constraint_applied=constraint_applied,
+            status=status,
+            registry_manifest=registry_manifest,
+        )
+        fingerprint = self._anti_romanticization_fingerprint(
+            source_manifest_sha256=source_hash,
+            metadata=metadata,
+        )
+        with self.connect() as con:
+            rows = con.execute(
+                """
+                SELECT * FROM anti_romanticization_evaluations
+                WHERE evaluation_fingerprint=?
+                ORDER BY created_at ASC
+                """,
+                (fingerprint,),
+            ).fetchall()
+        for row in rows:
+            item = self._anti_romanticization_item(row)
+            verification = self.verify_anti_romanticization_evaluation(
+                item["evaluation_id"]
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    ANTI_ROMANTICIZATION_ERROR
+                    + ": existing evaluation readback verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        evaluation_id = "rel-anti-romanticization-" + uuid.uuid4().hex
+        with self.connect() as con:
+            con.execute(
+                """
+                INSERT INTO anti_romanticization_evaluations(
+                    evaluation_id,relation_id,registry_id,source_tier,
+                    packet_key,packet_ref,ambiguous_packet,
+                    warm_or_affectionate_cue,explicit_romantic_coding,
+                    explicit_nonromantic_context,
+                    current_romantic_observability,
+                    formal_selection_established,result_state,
+                    romantic_inference_allowed,constraint_applied,status,
+                    source_packet_json,current_state_json,
+                    registry_manifest_json,source_manifest_sha256,
+                    evaluation_fingerprint,note,metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    evaluation_id,
+                    relation_id,
+                    registry["registry_id"],
+                    source_tier,
+                    normalized_packet_key,
+                    normalized_packet_ref,
+                    (
+                        None
+                        if normalized_packet["ambiguous_packet"] is None
+                        else int(normalized_packet["ambiguous_packet"])
+                    ),
+                    (
+                        None
+                        if normalized_packet[
+                            "warm_or_affectionate_cue"
+                        ] is None
+                        else int(
+                            normalized_packet[
+                                "warm_or_affectionate_cue"
+                            ]
+                        )
+                    ),
+                    (
+                        None
+                        if normalized_packet[
+                            "explicit_romantic_coding"
+                        ] is None
+                        else int(
+                            normalized_packet[
+                                "explicit_romantic_coding"
+                            ]
+                        )
+                    ),
+                    (
+                        None
+                        if normalized_packet[
+                            "explicit_nonromantic_context"
+                        ] is None
+                        else int(
+                            normalized_packet[
+                                "explicit_nonromantic_context"
+                            ]
+                        )
+                    ),
+                    normalized_state["romantic_observability"],
+                    (
+                        None
+                        if normalized_state[
+                            "formal_selection_established"
+                        ] is None
+                        else int(
+                            normalized_state[
+                                "formal_selection_established"
+                            ]
+                        )
+                    ),
+                    result_state,
+                    int(romantic_inference_allowed),
+                    int(constraint_applied),
+                    status,
+                    _json(normalized_packet),
+                    _json(normalized_state),
+                    _json(registry_manifest),
+                    source_hash,
+                    fingerprint,
+                    _clean(note, 8000),
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self._audit(
+                con,
+                relation_id,
+                "ANTI_ROMANTICIZATION_EVALUATED",
+                "boundary_interpretive_evaluation",
+                evaluation_id,
+                actor=actor,
+                payload={
+                    "schema": ANTI_ROMANTICIZATION_SCHEMA,
+                    "registry_id": registry["registry_id"],
+                    "packet_key": normalized_packet_key,
+                    "result_state": result_state,
+                    "romantic_inference_allowed":
+                        romantic_inference_allowed,
+                    "constraint_applied": constraint_applied,
+                    "status": status,
+                    "source_evidence_mutated": False,
+                    "relationship_state_mutated": False,
+                },
+            )
+            row = con.execute(
+                """
+                SELECT * FROM anti_romanticization_evaluations
+                WHERE evaluation_id=?
+                """,
+                (evaluation_id,),
+            ).fetchone()
+        item = self._anti_romanticization_item(row)
+        verification = self.verify_anti_romanticization_evaluation(
+            evaluation_id
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                ANTI_ROMANTICIZATION_ERROR
+                + ": evaluation readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_anti_romanticization_evaluations(
+        self,
+        relation_id: str,
+        *,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        relation_id = _clean(relation_id, 300)
+        self.get_relation(relation_id)
+        with self.connect() as con:
+            rows = con.execute(
+                """
+                SELECT * FROM anti_romanticization_evaluations
+                WHERE relation_id=?
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                (
+                    relation_id,
+                    max(1, min(1000, int(limit))),
+                ),
+            ).fetchall()
+        return [
+            self._anti_romanticization_item(row)
+            for row in rows
+        ]
+
+    def verify_anti_romanticization_evaluation(
+        self,
+        evaluation_id: str,
+    ) -> dict[str, Any]:
+        evaluation_id = _clean(evaluation_id, 300)
+        with self.connect() as con:
+            row = con.execute(
+                """
+                SELECT * FROM anti_romanticization_evaluations
+                WHERE evaluation_id=?
+                """,
+                (evaluation_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": ANTI_ROMANTICIZATION_SCHEMA,
+                "errors": ["missing_anti_romanticization_evaluation"],
+            }
+        item = self._anti_romanticization_item(row)
+        errors: list[str] = []
+        try:
+            (
+                registry,
+                expected_source_tier,
+                expected_packet_key,
+                expected_packet_ref,
+                expected_packet,
+                expected_state,
+                expected_result_state,
+                expected_romantic_inference_allowed,
+                expected_constraint_applied,
+                expected_status,
+                expected_registry_manifest,
+                expected_metadata,
+            ) = self._anti_romanticization_projection(
+                relation_id=item["relation_id"],
+                registry_id=item["registry_id"],
+                packet_key=item["packet_key"],
+                packet_ref=item["packet_ref"],
+                source_packet=item["source_packet"],
+                current_state=item["current_state"],
+            )
+        except (KeyError, RuntimeError, ValueError) as exc:
+            return {
+                "ok": False,
+                "schema": ANTI_ROMANTICIZATION_SCHEMA,
+                "evaluation_id": evaluation_id,
+                "errors": ["anti_romanticization_source_invalid"],
+                "detail": str(exc),
+            }
+        expected_hash = self._anti_romanticization_source_hash(
+            relation_id=item["relation_id"],
+            source_tier=expected_source_tier,
+            packet_key=expected_packet_key,
+            packet_ref=expected_packet_ref,
+            source_packet=expected_packet,
+            current_state=expected_state,
+            result_state=expected_result_state,
+            romantic_inference_allowed=
+                expected_romantic_inference_allowed,
+            constraint_applied=expected_constraint_applied,
+            status=expected_status,
+            registry_manifest=expected_registry_manifest,
+        )
+        checks = (
+            (
+                item["source_tier"],
+                expected_source_tier,
+                "anti_romanticization_source_tier_mismatch",
+            ),
+            (
+                item["packet_key"],
+                expected_packet_key,
+                "anti_romanticization_packet_key_mismatch",
+            ),
+            (
+                item["packet_ref"],
+                expected_packet_ref,
+                "anti_romanticization_packet_ref_mismatch",
+            ),
+            (
+                item["ambiguous_packet"],
+                expected_packet["ambiguous_packet"],
+                "anti_romanticization_ambiguity_mismatch",
+            ),
+            (
+                item["warm_or_affectionate_cue"],
+                expected_packet["warm_or_affectionate_cue"],
+                "anti_romanticization_warmth_mismatch",
+            ),
+            (
+                item["explicit_romantic_coding"],
+                expected_packet["explicit_romantic_coding"],
+                "anti_romanticization_explicit_romantic_mismatch",
+            ),
+            (
+                item["explicit_nonromantic_context"],
+                expected_packet["explicit_nonromantic_context"],
+                "anti_romanticization_nonromantic_context_mismatch",
+            ),
+            (
+                item["current_romantic_observability"],
+                expected_state["romantic_observability"],
+                "anti_romanticization_current_state_mismatch",
+            ),
+            (
+                item["formal_selection_established"],
+                expected_state["formal_selection_established"],
+                "anti_romanticization_formal_selection_mismatch",
+            ),
+            (
+                item["result_state"],
+                expected_result_state,
+                "anti_romanticization_result_state_mismatch",
+            ),
+            (
+                item["romantic_inference_allowed"],
+                expected_romantic_inference_allowed,
+                "anti_romanticization_inference_boundary_mismatch",
+            ),
+            (
+                item["constraint_applied"],
+                expected_constraint_applied,
+                "anti_romanticization_constraint_mismatch",
+            ),
+            (
+                item["status"],
+                expected_status,
+                "anti_romanticization_status_mismatch",
+            ),
+            (
+                item["source_packet"],
+                expected_packet,
+                "anti_romanticization_packet_manifest_mismatch",
+            ),
+            (
+                item["current_state"],
+                expected_state,
+                "anti_romanticization_state_manifest_mismatch",
+            ),
+            (
+                item["registry_manifest"],
+                expected_registry_manifest,
+                "anti_romanticization_registry_manifest_mismatch",
+            ),
+            (
+                item["metadata"],
+                expected_metadata,
+                "anti_romanticization_authority_boundary_mismatch",
+            ),
+            (
+                item["source_manifest_sha256"],
+                expected_hash,
+                "anti_romanticization_source_hash_mismatch",
+            ),
+        )
+        for actual, expected, error in checks:
+            if actual != expected:
+                errors.append(error)
+        expected_fingerprint = self._anti_romanticization_fingerprint(
+            source_manifest_sha256=expected_hash,
+            metadata=expected_metadata,
+        )
+        if item["evaluation_fingerprint"] != expected_fingerprint:
+            errors.append("anti_romanticization_fingerprint_mismatch")
+        return {
+            "ok": not errors,
+            "schema": ANTI_ROMANTICIZATION_SCHEMA,
+            "owner": "BoundaryConsent/InterpretiveGate",
+            "evaluation_id": evaluation_id,
+            "relation_id": item["relation_id"],
+            "registry_id": item["registry_id"],
+            "packet_key": item["packet_key"],
+            "result_state": item["result_state"],
+            "romantic_inference_allowed":
+                item["romantic_inference_allowed"],
+            "constraint_applied": item["constraint_applied"],
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "source_evidence_mutated": False,
+                "relationship_state_mutated": False,
+                "formal_selection_inferred": False,
+                "consent_inferred": False,
+                "gate_state_mutated": False,
+                "wall_state_mutated": False,
+                "ambiguous_warmth_promoted_to_romance": False,
+                "current_state_promotes_ambiguous_packet": False,
+                "explicit_romantic_source_suppressed": False,
             },
         }
 

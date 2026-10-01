@@ -5207,6 +5207,256 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
                 attribution=attribution,
             )
 
+    def _domain_separation_fixture(
+        self,
+        suffix,
+        *,
+        r_rung=4,
+        s_rung=0,
+        source_tier="tier1",
+        comfort_context=True,
+        explicit_need=True,
+    ):
+        event = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="historical_manual_reinforcement",
+            source_ref=f"cuddle-domain-{suffix}",
+            source_revision_id=f"cuddle-domain-{suffix}-v1",
+            evidence_unit_id=f"cuddle-domain-{suffix}-unit",
+            event_time="2025-10-20T21:00:00+00:00",
+            available_to_engine_at="2026-09-27T15:45:00+00:00",
+            source_tier=source_tier,
+            modality="historical_message_reconstruction",
+            channel="direct_dm",
+            actor_person_id="person-els",
+            target_person_id="person-thor",
+            summary="Yeah, i need that — explicit comfort/snuggle selection.",
+        )
+        r_features = {
+            1: {"romantic_adjacent_play": True},
+            2: {"clear_light_flirting": True},
+            3: {"direct_romantic_affection_or_attraction": True},
+            4: {"direct_romantic_affection_premise_or_bid": True},
+            5: {"enacted_romantic_physical_affection": True},
+        }
+        s_features = {
+            0: {},
+            1: {"low_s_implication_or_intimate_physical_cue": True},
+            2: {
+                "clear_suggestive_or_sexualized_teasing": True,
+                "dyadic_directedness_established": True,
+            },
+        }
+        r_assessment = self.store.classify_r_action_ladder(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            romantic_action_features=r_features[r_rung],
+        )
+        s_assessment = self.store.classify_s_action_ladder(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            sexual_action_features=s_features[s_rung],
+        )
+        return {
+            "event": event,
+            "r_assessment": r_assessment,
+            "s_assessment": s_assessment,
+            "domain_semantics": {
+                "comfort_cuddle_context": comfort_context,
+                "explicit_cuddle_need_or_selection": explicit_need,
+                "source_basis":
+                    "Historical Oct. 20 cuddle-selection packet: comfort/co-regulation context.",
+            },
+        }
+
+    def test_domain_separation_cuddle_need_strengthens_r_while_s_holds(self):
+        fixture = self._domain_separation_fixture(
+            "r4-s0",
+            r_rung=4,
+            s_rung=0,
+        )
+        item = self.store.classify_domain_separation(
+            relation_id=self.relation_id,
+            r_assessment_id=
+                fixture["r_assessment"]["assessment_id"],
+            s_assessment_id=
+                fixture["s_assessment"]["assessment_id"],
+            domain_semantics=fixture["domain_semantics"],
+        )
+        self.assertEqual(item["r_rung_code"], "R4")
+        self.assertEqual(item["s_rung_code"], "S0")
+        self.assertEqual(
+            item["domain_state"],
+            "R_STRENGTHENS_S_HOLDS",
+        )
+        self.assertTrue(item["r_strengthening_supported"])
+        self.assertFalse(item["s_escalation_supported"])
+        self.assertEqual(item["status"], "CLASSIFIED")
+        self.assertTrue(item["verification"]["ok"])
+        self.assertFalse(
+            item["metadata"][
+                "r_strengthening_implies_future_physical_consent"
+            ]
+        )
+        self.assertFalse(
+            item["metadata"][
+                "r_strengthening_implies_formal_selection"
+            ]
+        )
+
+    def test_domain_separation_preserves_real_s_loading_instead_of_forcing_hold(self):
+        fixture = self._domain_separation_fixture(
+            "r4-s1",
+            r_rung=4,
+            s_rung=1,
+        )
+        item = self.store.classify_domain_separation(
+            relation_id=self.relation_id,
+            r_assessment_id=
+                fixture["r_assessment"]["assessment_id"],
+            s_assessment_id=
+                fixture["s_assessment"]["assessment_id"],
+            domain_semantics=fixture["domain_semantics"],
+        )
+        self.assertEqual(
+            item["domain_state"],
+            "R_AND_S_ACTIVITY_PRESENT",
+        )
+        self.assertTrue(item["r_strengthening_supported"])
+        self.assertTrue(item["s_escalation_supported"])
+
+    def test_domain_separation_requires_explicit_comfort_selection_context(self):
+        fixture = self._domain_separation_fixture(
+            "unknown-context",
+            r_rung=4,
+            s_rung=0,
+            comfort_context=False,
+        )
+        item = self.store.classify_domain_separation(
+            relation_id=self.relation_id,
+            r_assessment_id=
+                fixture["r_assessment"]["assessment_id"],
+            s_assessment_id=
+                fixture["s_assessment"]["assessment_id"],
+            domain_semantics=fixture["domain_semantics"],
+        )
+        self.assertEqual(item["domain_state"], "UNKNOWN_CONTEXT")
+        self.assertFalse(item["r_strengthening_supported"])
+        self.assertFalse(item["s_escalation_supported"])
+        self.assertEqual(item["status"], "UNKNOWN_CONTEXT")
+
+    def test_domain_separation_preserves_source_tier_and_read_only_authority(self):
+        fixture = self._domain_separation_fixture(
+            "tier2",
+            r_rung=4,
+            s_rung=0,
+            source_tier="tier2",
+        )
+        before = self.store.state(self.relation_id)
+        item = self.store.classify_domain_separation(
+            relation_id=self.relation_id,
+            r_assessment_id=
+                fixture["r_assessment"]["assessment_id"],
+            s_assessment_id=
+                fixture["s_assessment"]["assessment_id"],
+            domain_semantics=fixture["domain_semantics"],
+        )
+        after = self.store.state(self.relation_id)
+        self.assertEqual(item["source_tier"], "tier2")
+        self.assertEqual(
+            before["formal_states"],
+            after["formal_states"],
+        )
+        self.assertEqual(
+            before["active_gates"],
+            after["active_gates"],
+        )
+        self.assertEqual(
+            before["snapshots"],
+            after["snapshots"],
+        )
+        self.assertFalse(item["metadata"]["r_center_mutated"])
+        self.assertFalse(item["metadata"]["s_center_mutated"])
+        self.assertFalse(
+            item["metadata"]["relationship_state_mutated"]
+        )
+
+    def test_domain_separation_validates_dedupes_and_detects_tamper(self):
+        fixture = self._domain_separation_fixture(
+            "guard",
+            r_rung=4,
+            s_rung=0,
+        )
+        other = self._domain_separation_fixture(
+            "other-event",
+            r_rung=4,
+            s_rung=0,
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "R and S assessments must classify the same event",
+        ):
+            self.store.classify_domain_separation(
+                relation_id=self.relation_id,
+                r_assessment_id=
+                    fixture["r_assessment"]["assessment_id"],
+                s_assessment_id=
+                    other["s_assessment"]["assessment_id"],
+                domain_semantics=fixture["domain_semantics"],
+            )
+
+        first = self.store.classify_domain_separation(
+            relation_id=self.relation_id,
+            r_assessment_id=
+                fixture["r_assessment"]["assessment_id"],
+            s_assessment_id=
+                fixture["s_assessment"]["assessment_id"],
+            domain_semantics=fixture["domain_semantics"],
+        )
+        second = self.store.classify_domain_separation(
+            relation_id=self.relation_id,
+            r_assessment_id=
+                fixture["r_assessment"]["assessment_id"],
+            s_assessment_id=
+                fixture["s_assessment"]["assessment_id"],
+            domain_semantics=fixture["domain_semantics"],
+        )
+        self.assertEqual(
+            first["assessment_id"],
+            second["assessment_id"],
+        )
+        self.assertTrue(second["deduplicated"])
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE action_domain_separation_assessments
+                SET s_escalation_supported=1
+                WHERE assessment_id=?
+                """,
+                (first["assessment_id"],),
+            )
+        verification = self.store.verify_domain_separation(
+            first["assessment_id"]
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "domain_separation_s_escalation_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing assessment readback verification failed",
+        ):
+            self.store.classify_domain_separation(
+                relation_id=self.relation_id,
+                r_assessment_id=
+                    fixture["r_assessment"]["assessment_id"],
+                s_assessment_id=
+                    fixture["s_assessment"]["assessment_id"],
+                domain_semantics=fixture["domain_semantics"],
+            )
+
     def test_action_sensor_keeps_content_and_dyadic_intensity_separate(self):
         event = self.event()
         action = self.store.record_action_observation(

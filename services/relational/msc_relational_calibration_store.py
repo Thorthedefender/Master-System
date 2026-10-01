@@ -158,6 +158,8 @@ ESCALATION_CLASSIFICATION_SCHEMA = "MSC-ACTION-ESCALATION-1.0"
 ESCALATION_CLASSIFICATION_ERROR = "MSC-RC-ESCALATION-CLASSIFICATION-001"
 RECEIVE_RECIPROCITY_SCHEMA = "MSC-ACTION-RECEIVE-RECIPROCITY-1.0"
 RECEIVE_RECIPROCITY_ERROR = "MSC-RC-RECEIVE-RECIPROCITY-001"
+RECEIVE_FRONTIER_SCHEMA = "MSC-ACTION-RECEIVE-FRONTIER-1.0"
+RECEIVE_FRONTIER_ERROR = "MSC-RC-RECEIVE-FRONTIER-001"
 RECIPROCITY_LADDER = {
     0: {
         "feature_key": None,
@@ -1084,6 +1086,31 @@ class RelationalCalibrationStore:
                     ON action_receive_reciprocity_distinctions(
                         relation_id,receive_state,
                         same_code_reciprocity_state,created_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS action_receive_frontiers (
+                    frontier_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    receiver_person_id TEXT NOT NULL,
+                    domain TEXT NOT NULL,
+                    history_json TEXT NOT NULL,
+                    history_manifest_json TEXT NOT NULL,
+                    source_tier TEXT NOT NULL,
+                    frontier_rung INTEGER,
+                    frontier_semantic_class TEXT,
+                    frontier_state TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    frontier_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_receive_frontier_relation
+                    ON action_receive_frontiers(
+                        relation_id,receiver_person_id,domain,
+                        created_at DESC
                     );
 
                 CREATE TABLE IF NOT EXISTS gates (
@@ -9744,6 +9771,832 @@ class RelationalCalibrationStore:
                 "escalation_permission_inferred": False,
                 "formal_selection_inferred": False,
                 "consent_inferred": False,
+                "source_evidence_mutated": False,
+            },
+        }
+
+    @staticmethod
+    def _receive_frontier_item(
+        row: sqlite3.Row,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        item["history"] = _decode(
+            item.pop("history_json"),
+            [],
+        )
+        item["history_manifest"] = _decode(
+            item.pop("history_manifest_json"),
+            [],
+        )
+        item["metadata"] = _decode(
+            item.pop("metadata_json"),
+            {},
+        )
+        item["frontier_rung_code"] = (
+            item["domain"] + str(item["frontier_rung"])
+            if item["frontier_rung"] is not None
+            and item["domain"] in {"R", "S"}
+            else None
+        )
+        item["schema"] = RECEIVE_FRONTIER_SCHEMA
+        item["owner"] = "ActionSensor/Frontier"
+        return item
+
+    @staticmethod
+    def _receive_frontier_history(
+        history: list[dict[str, Any]],
+    ) -> list[dict[str, str]]:
+        if not isinstance(history, list) or not history:
+            raise ValueError(
+                RECEIVE_FRONTIER_ERROR
+                + ": action_history must be a non-empty list"
+            )
+        normalized: list[dict[str, str]] = []
+        seen: set[tuple[str, str]] = set()
+        for raw in history:
+            if not isinstance(raw, dict):
+                raise ValueError(
+                    RECEIVE_FRONTIER_ERROR
+                    + ": each action_history item must be an object"
+                )
+            allowed = {
+                "receive_reciprocity_distinction_id",
+                "action_assessment_id",
+            }
+            unknown = sorted(set(raw) - allowed)
+            if unknown:
+                raise ValueError(
+                    RECEIVE_FRONTIER_ERROR
+                    + ": unsupported action_history field(s): "
+                    + ",".join(unknown)
+                )
+            distinction_id = _clean(
+                raw.get(
+                    "receive_reciprocity_distinction_id"
+                ),
+                300,
+            )
+            assessment_id = _clean(
+                raw.get("action_assessment_id"),
+                300,
+            )
+            if not distinction_id or not assessment_id:
+                raise ValueError(
+                    RECEIVE_FRONTIER_ERROR
+                    + ": action_history requires distinction and assessment ids"
+                )
+            key = (distinction_id, assessment_id)
+            if key in seen:
+                raise ValueError(
+                    RECEIVE_FRONTIER_ERROR
+                    + ": duplicate action_history pair"
+                )
+            seen.add(key)
+            normalized.append(
+                {
+                    "receive_reciprocity_distinction_id":
+                        distinction_id,
+                    "action_assessment_id":
+                        assessment_id,
+                }
+            )
+        return normalized
+
+    def _receive_frontier_history_item(
+        self,
+        *,
+        relation_id: str,
+        item: dict[str, str],
+        ordinal: int,
+    ) -> dict[str, Any]:
+        distinction_id = item[
+            "receive_reciprocity_distinction_id"
+        ]
+        assessment_id = item["action_assessment_id"]
+
+        with self.connect() as c:
+            row = c.execute(
+                """
+                SELECT *
+                FROM action_receive_reciprocity_distinctions
+                WHERE relation_id=? AND distinction_id=?
+                """,
+                (relation_id, distinction_id),
+            ).fetchone()
+        if row is None:
+            raise KeyError(distinction_id)
+        distinction = self._receive_reciprocity_item(row)
+        verification = (
+            self.verify_receive_reciprocity_distinction(
+                distinction_id
+            )
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                RECEIVE_FRONTIER_ERROR
+                + ": source receive distinction readback verification failed"
+            )
+
+        assessment = self._escalation_ladder_assessment(
+            relation_id=relation_id,
+            assessment_id=assessment_id,
+        )
+        if (
+            assessment["event_id"]
+            != distinction["probe_event_id"]
+        ):
+            raise ValueError(
+                RECEIVE_FRONTIER_ERROR
+                + ": action assessment must classify the distinction probe event"
+            )
+
+        receiver_person_id = (
+            _clean(assessment.get("target_person_id"), 300)
+            or None
+        )
+        if not receiver_person_id:
+            raise ValueError(
+                RECEIVE_FRONTIER_ERROR
+                + ": governed probe assessment must identify receiver target"
+            )
+        relation = self.get_relation(relation_id)
+        participants = {
+            str(relation["person_a_id"]),
+            str(relation["person_b_id"]),
+        }
+        if receiver_person_id not in participants:
+            raise ValueError(
+                RECEIVE_FRONTIER_ERROR
+                + ": receiver target must be a relation participant"
+            )
+
+        reciprocity_manifest = (
+            distinction["source_manifest"].get(
+                "reciprocity",
+                {},
+            )
+            if isinstance(
+                distinction.get("source_manifest"),
+                dict,
+            )
+            else {}
+        )
+        response_actor = _clean(
+            reciprocity_manifest.get(
+                "response_actor_person_id"
+            ),
+            300,
+        ) or None
+        if (
+            distinction["receive_state"] == "RECEIVED_OPEN"
+            and response_actor
+            and response_actor != receiver_person_id
+        ):
+            raise ValueError(
+                RECEIVE_FRONTIER_ERROR
+                + ": positive receive response actor must match probe receiver"
+            )
+
+        return {
+            "ordinal": int(ordinal),
+            "receive_reciprocity_distinction_id":
+                distinction_id,
+            "action_assessment_id": assessment_id,
+            "probe_event_id":
+                distinction["probe_event_id"],
+            "response_event_id":
+                distinction["response_event_id"],
+            "receiver_person_id": receiver_person_id,
+            "domain": assessment["domain"],
+            "selected_rung":
+                assessment["selected_rung"],
+            "semantic_class":
+                assessment["semantic_class"],
+            "action_status": assessment["status"],
+            "receive_state":
+                distinction["receive_state"],
+            "receive_status": distinction["status"],
+            "same_code_reciprocity_state":
+                distinction[
+                    "same_code_reciprocity_state"
+                ],
+            "source_tier":
+                distinction["source_tier"],
+            "action_source_tier":
+                assessment["source_tier"],
+            "action_source_manifest_sha256":
+                assessment[
+                    "source_manifest_sha256"
+                ],
+            "action_assessment_fingerprint":
+                assessment[
+                    "assessment_fingerprint"
+                ],
+            "receive_source_manifest_sha256":
+                distinction[
+                    "source_manifest_sha256"
+                ],
+            "receive_distinction_fingerprint":
+                distinction[
+                    "distinction_fingerprint"
+                ],
+        }
+
+    @staticmethod
+    def _receive_frontier_source_tier(
+        manifests: list[dict[str, Any]],
+    ) -> str:
+        rank = {"tier1": 1, "tier2": 2, "tier3": 3}
+        tiers: list[str] = []
+        for item in manifests:
+            for key in ("source_tier", "action_source_tier"):
+                tier = str(item.get(key) or "").lower()
+                if tier:
+                    tiers.append(tier)
+        if not tiers or any(tier not in rank for tier in tiers):
+            return "unknown"
+        return max(tiers, key=lambda tier: rank[tier])
+
+    def _receive_frontier_projection(
+        self,
+        *,
+        relation_id: str,
+        action_history: list[dict[str, Any]],
+    ) -> tuple[
+        list[dict[str, str]],
+        list[dict[str, Any]],
+        str,
+        str,
+        str,
+        int | None,
+        str | None,
+        str,
+        str,
+        dict[str, Any],
+    ]:
+        relation_id = _clean(relation_id, 300)
+        if not relation_id:
+            raise ValueError(
+                RECEIVE_FRONTIER_ERROR
+                + ": relation_id is required"
+            )
+        self.get_relation(relation_id)
+        normalized_history = self._receive_frontier_history(
+            action_history
+        )
+        manifests = [
+            self._receive_frontier_history_item(
+                relation_id=relation_id,
+                item=item,
+                ordinal=index,
+            )
+            for index, item in enumerate(
+                normalized_history,
+                start=1,
+            )
+        ]
+        receivers = {
+            item["receiver_person_id"]
+            for item in manifests
+        }
+        domains = {
+            item["domain"]
+            for item in manifests
+        }
+        if len(receivers) != 1:
+            raise ValueError(
+                RECEIVE_FRONTIER_ERROR
+                + ": action_history must describe one receiver"
+            )
+        if len(domains) != 1:
+            raise ValueError(
+                RECEIVE_FRONTIER_ERROR
+                + ": action_history must describe one R or S domain"
+            )
+        receiver_person_id = next(iter(receivers))
+        domain = next(iter(domains))
+        if domain not in {"R", "S"}:
+            raise ValueError(
+                RECEIVE_FRONTIER_ERROR
+                + ": action_history domain must be R or S"
+            )
+
+        confirmed = [
+            item
+            for item in manifests
+            if item["receive_state"] == "RECEIVED_OPEN"
+            and item["receive_status"] == "CLASSIFIED"
+            and item["selected_rung"] is not None
+            and item["action_status"] == "CLASSIFIED"
+        ]
+        frontier_rung = (
+            max(int(item["selected_rung"]) for item in confirmed)
+            if confirmed
+            else None
+        )
+        frontier_semantic_class = None
+        if frontier_rung is not None:
+            top = next(
+                item
+                for item in confirmed
+                if int(item["selected_rung"]) == frontier_rung
+            )
+            frontier_semantic_class = top["semantic_class"]
+
+        unresolved_above = False
+        unresolved_any = False
+        for item in manifests:
+            receive_unknown = str(
+                item["receive_status"]
+            ).startswith("UNKNOWN")
+            positive_without_rung = (
+                item["receive_state"] == "RECEIVED_OPEN"
+                and (
+                    item["selected_rung"] is None
+                    or item["action_status"] != "CLASSIFIED"
+                )
+            )
+            if receive_unknown or positive_without_rung:
+                unresolved_any = True
+                rung = item["selected_rung"]
+                if (
+                    rung is None
+                    or frontier_rung is None
+                    or int(rung) > frontier_rung
+                ):
+                    unresolved_above = True
+
+        if frontier_rung is not None and not unresolved_above:
+            status = "CONFIRMED"
+            frontier_state = (
+                domain + str(frontier_rung)
+            )
+        elif frontier_rung is not None:
+            status = "UNKNOWN_UNRESOLVED"
+            frontier_state = (
+                domain + str(frontier_rung)
+            )
+        elif unresolved_any:
+            status = "UNKNOWN_UNRESOLVED"
+            frontier_state = "UNKNOWN"
+        else:
+            status = "UNKNOWN_NO_DATA"
+            frontier_state = "UNKNOWN"
+
+        source_tier = self._receive_frontier_source_tier(
+            manifests
+        )
+        metadata = {
+            "source_capability": "CAP-130",
+            "source_contract_class":
+                "REPEATED-BEHAVIOR",
+            "source_cluster": "C07",
+            "work_type": "STATE MODEL",
+            "owner": "ActionSensor/Frontier",
+            "frontier_definition":
+                "highest governed action rung positively received/opened by the receiver in supplied verified history",
+            "same_code_reciprocity_required": False,
+            "non_rejection_advances_frontier": False,
+            "not_received_lowers_frontier": False,
+            "unknown_history_erases_confirmed_lower_bound":
+                False,
+            "unresolved_above_confirmed_frontier":
+                unresolved_above,
+            "frontier_rung_is_confirmed_lower_bound":
+                bool(
+                    frontier_rung is not None
+                    and status == "UNKNOWN_UNRESOLVED"
+                ),
+            "history_order_preserved": True,
+            "classifier_reorders_history": False,
+            "receive_frontier_is_expressive_frontier":
+                False,
+            "receive_frontier_is_reciprocity_frontier":
+                False,
+            "frontier_is_consent": False,
+            "frontier_grants_escalation_permission": False,
+            "frontier_is_recommendation_to_probe": False,
+            "frontier_is_formal_selection": False,
+            "threshold_calibration_performed": False,
+            "source_evidence_mutated": False,
+            "reciprocity_state_mutated": False,
+            "wall_state_mutated": False,
+            "relationship_state_mutated": False,
+            "live_lane_mutated": False,
+            "historical_lane_mutated": False,
+        }
+        return (
+            normalized_history,
+            manifests,
+            receiver_person_id,
+            domain,
+            source_tier,
+            frontier_rung,
+            frontier_semantic_class,
+            frontier_state,
+            status,
+            metadata,
+        )
+
+    @staticmethod
+    def _receive_frontier_source_manifest_sha256(
+        *,
+        relation_id: str,
+        receiver_person_id: str,
+        domain: str,
+        history: list[dict[str, str]],
+        history_manifest: list[dict[str, Any]],
+        frontier_rung: int | None,
+        frontier_state: str,
+        status: str,
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "relation_id": relation_id,
+                    "receiver_person_id":
+                        receiver_person_id,
+                    "domain": domain,
+                    "history": history,
+                    "history_manifest":
+                        history_manifest,
+                    "frontier_rung": frontier_rung,
+                    "frontier_state": frontier_state,
+                    "status": status,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _receive_frontier_fingerprint(
+        *,
+        source_manifest_sha256: str,
+        source_tier: str,
+        frontier_semantic_class: str | None,
+        metadata: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "source_manifest_sha256":
+                        source_manifest_sha256,
+                    "source_tier": source_tier,
+                    "frontier_semantic_class":
+                        frontier_semantic_class,
+                    "metadata": metadata,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    def classify_receive_frontier(
+        self,
+        *,
+        relation_id: str,
+        action_history: list[dict[str, Any]],
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = _clean(relation_id, 300)
+        (
+            normalized_history,
+            history_manifest,
+            receiver_person_id,
+            domain,
+            source_tier,
+            frontier_rung,
+            frontier_semantic_class,
+            frontier_state,
+            status,
+            metadata,
+        ) = self._receive_frontier_projection(
+            relation_id=relation_id,
+            action_history=action_history,
+        )
+        source_hash = (
+            self._receive_frontier_source_manifest_sha256(
+                relation_id=relation_id,
+                receiver_person_id=receiver_person_id,
+                domain=domain,
+                history=normalized_history,
+                history_manifest=history_manifest,
+                frontier_rung=frontier_rung,
+                frontier_state=frontier_state,
+                status=status,
+            )
+        )
+        fingerprint = (
+            self._receive_frontier_fingerprint(
+                source_manifest_sha256=source_hash,
+                source_tier=source_tier,
+                frontier_semantic_class=
+                    frontier_semantic_class,
+                metadata=metadata,
+            )
+        )
+
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT * FROM action_receive_frontiers
+                WHERE frontier_fingerprint=?
+                ORDER BY created_at ASC
+                """,
+                (fingerprint,),
+            ).fetchall()
+        for row in rows:
+            item = self._receive_frontier_item(row)
+            verification = (
+                self.verify_receive_frontier(
+                    item["frontier_id"]
+                )
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    RECEIVE_FRONTIER_ERROR
+                    + ": existing frontier readback verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        frontier_id = (
+            "rel-receive-frontier-" + uuid.uuid4().hex
+        )
+        with self.connect() as c:
+            c.execute(
+                """
+                INSERT INTO action_receive_frontiers(
+                    frontier_id,relation_id,
+                    receiver_person_id,domain,
+                    history_json,history_manifest_json,
+                    source_tier,frontier_rung,
+                    frontier_semantic_class,
+                    frontier_state,status,
+                    source_manifest_sha256,
+                    frontier_fingerprint,note,
+                    metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    frontier_id,
+                    relation_id,
+                    receiver_person_id,
+                    domain,
+                    _json(normalized_history),
+                    _json(history_manifest),
+                    source_tier,
+                    frontier_rung,
+                    frontier_semantic_class,
+                    frontier_state,
+                    status,
+                    source_hash,
+                    fingerprint,
+                    _clean(note, 8000),
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self._audit(
+                c,
+                relation_id,
+                "RECEIVE_FRONTIER_CLASSIFIED",
+                "action_frontier",
+                frontier_id,
+                actor=actor,
+                payload={
+                    "schema": RECEIVE_FRONTIER_SCHEMA,
+                    "receiver_person_id":
+                        receiver_person_id,
+                    "domain": domain,
+                    "frontier_rung": frontier_rung,
+                    "frontier_state": frontier_state,
+                    "status": status,
+                    "source_tier": source_tier,
+                    "same_code_required": False,
+                    "consent_inferred": False,
+                    "probe_recommended": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT * FROM action_receive_frontiers
+                WHERE frontier_id=?
+                """,
+                (frontier_id,),
+            ).fetchone()
+
+        item = self._receive_frontier_item(row)
+        verification = self.verify_receive_frontier(
+            frontier_id
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                RECEIVE_FRONTIER_ERROR
+                + ": frontier readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_receive_frontiers(
+        self,
+        relation_id: str,
+        *,
+        receiver_person_id: str | None = None,
+        domain: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        relation_id = _clean(relation_id, 300)
+        self.get_relation(relation_id)
+        clauses = ["relation_id=?"]
+        args: list[Any] = [relation_id]
+        if receiver_person_id:
+            clauses.append("receiver_person_id=?")
+            args.append(_clean(receiver_person_id, 300))
+        if domain:
+            normalized_domain = _clean(domain, 10).upper()
+            if normalized_domain not in {"R", "S"}:
+                raise ValueError(
+                    RECEIVE_FRONTIER_ERROR
+                    + ": domain must be R or S"
+                )
+            clauses.append("domain=?")
+            args.append(normalized_domain)
+        args.append(max(1, min(1000, int(limit))))
+        with self.connect() as c:
+            rows = c.execute(
+                f"""
+                SELECT * FROM action_receive_frontiers
+                WHERE {' AND '.join(clauses)}
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                tuple(args),
+            ).fetchall()
+        return [
+            self._receive_frontier_item(row)
+            for row in rows
+        ]
+
+    def verify_receive_frontier(
+        self,
+        frontier_id: str,
+    ) -> dict[str, Any]:
+        frontier_id = _clean(frontier_id, 300)
+        with self.connect() as c:
+            row = c.execute(
+                """
+                SELECT * FROM action_receive_frontiers
+                WHERE frontier_id=?
+                """,
+                (frontier_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": RECEIVE_FRONTIER_SCHEMA,
+                "errors": ["missing_receive_frontier"],
+            }
+        item = self._receive_frontier_item(row)
+        errors: list[str] = []
+        try:
+            (
+                expected_history,
+                expected_manifest,
+                expected_receiver,
+                expected_domain,
+                expected_tier,
+                expected_rung,
+                expected_semantic_class,
+                expected_state,
+                expected_status,
+                expected_metadata,
+            ) = self._receive_frontier_projection(
+                relation_id=item["relation_id"],
+                action_history=item["history"],
+            )
+        except (KeyError, RuntimeError, ValueError) as exc:
+            return {
+                "ok": False,
+                "schema": RECEIVE_FRONTIER_SCHEMA,
+                "frontier_id": frontier_id,
+                "errors": [
+                    "receive_frontier_source_invalid"
+                ],
+                "detail": str(exc),
+            }
+        expected_hash = (
+            self._receive_frontier_source_manifest_sha256(
+                relation_id=item["relation_id"],
+                receiver_person_id=expected_receiver,
+                domain=expected_domain,
+                history=expected_history,
+                history_manifest=expected_manifest,
+                frontier_rung=expected_rung,
+                frontier_state=expected_state,
+                status=expected_status,
+            )
+        )
+        checks = (
+            (
+                item["receiver_person_id"],
+                expected_receiver,
+                "receive_frontier_receiver_mismatch",
+            ),
+            (
+                item["domain"],
+                expected_domain,
+                "receive_frontier_domain_mismatch",
+            ),
+            (
+                item["history"],
+                expected_history,
+                "receive_frontier_history_mismatch",
+            ),
+            (
+                item["history_manifest"],
+                expected_manifest,
+                "receive_frontier_manifest_mismatch",
+            ),
+            (
+                item["source_tier"],
+                expected_tier,
+                "receive_frontier_source_tier_mismatch",
+            ),
+            (
+                item["frontier_rung"],
+                expected_rung,
+                "receive_frontier_rung_mismatch",
+            ),
+            (
+                item["frontier_semantic_class"],
+                expected_semantic_class,
+                "receive_frontier_semantic_class_mismatch",
+            ),
+            (
+                item["frontier_state"],
+                expected_state,
+                "receive_frontier_state_mismatch",
+            ),
+            (
+                item["status"],
+                expected_status,
+                "receive_frontier_status_mismatch",
+            ),
+            (
+                item["metadata"],
+                expected_metadata,
+                "receive_frontier_authority_boundary_mismatch",
+            ),
+            (
+                item["source_manifest_sha256"],
+                expected_hash,
+                "receive_frontier_source_manifest_hash_mismatch",
+            ),
+        )
+        for actual, expected, error in checks:
+            if actual != expected:
+                errors.append(error)
+
+        expected_fingerprint = (
+            self._receive_frontier_fingerprint(
+                source_manifest_sha256=expected_hash,
+                source_tier=expected_tier,
+                frontier_semantic_class=
+                    expected_semantic_class,
+                metadata=expected_metadata,
+            )
+        )
+        if (
+            item["frontier_fingerprint"]
+            != expected_fingerprint
+        ):
+            errors.append(
+                "receive_frontier_fingerprint_mismatch"
+            )
+
+        return {
+            "ok": not errors,
+            "schema": RECEIVE_FRONTIER_SCHEMA,
+            "owner": "ActionSensor/Frontier",
+            "frontier_id": frontier_id,
+            "relation_id": item["relation_id"],
+            "receiver_person_id":
+                item["receiver_person_id"],
+            "domain": item["domain"],
+            "frontier_rung": item["frontier_rung"],
+            "frontier_rung_code":
+                item["frontier_rung_code"],
+            "frontier_state": item["frontier_state"],
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "same_code_reciprocity_required": False,
+                "non_rejection_advances_frontier": False,
+                "not_received_lowers_frontier": False,
+                "frontier_is_consent": False,
+                "frontier_grants_escalation_permission": False,
+                "frontier_is_recommendation_to_probe": False,
                 "source_evidence_mutated": False,
             },
         }

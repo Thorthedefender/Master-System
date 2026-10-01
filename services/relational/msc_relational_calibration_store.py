@@ -16106,6 +16106,7 @@ class RelationalCalibrationStore:
         action_ref: str | None,
         applicability: dict[str, Any],
         observational_context: dict[str, Any] | None,
+        require_active_gate: bool = True,
     ) -> tuple[
         dict[str, Any],
         dict[str, Any],
@@ -16186,7 +16187,7 @@ class RelationalCalibrationStore:
                 HARD_BOUNDARY_EVALUATION_ERROR
                 + ": gate must be hard_boundary"
             )
-        if not gate["active"]:
+        if require_active_gate and not gate["active"]:
             raise ValueError(
                 HARD_BOUNDARY_EVALUATION_ERROR
                 + ": hard-boundary evaluation requires active gate version"
@@ -16271,7 +16272,6 @@ class RelationalCalibrationStore:
                 gate["source_decision_id"],
             "confidence": gate["confidence"],
             "version": gate["version"],
-            "active": gate["active"],
             "created_at": gate["created_at"],
             "updated_at": gate["updated_at"],
         }
@@ -16629,6 +16629,7 @@ class RelationalCalibrationStore:
                 applicability=item["applicability"],
                 observational_context=
                     item["observational_context"],
+                require_active_gate=False,
             )
         except (KeyError, RuntimeError, ValueError) as exc:
             return {

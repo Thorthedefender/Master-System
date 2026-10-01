@@ -860,6 +860,325 @@ class RelationalHistorianTests(unittest.TestCase):
                 alignment_id=alignment_2["alignment_id"],
             )
 
+    def test_gap_velocity_matches_delta_current_minus_delta_historical(self):
+        prior_h, prior_c, _, prior_gap = self.add_calendar_gap(
+            day=22,
+            historical_value=40,
+            current_value=55,
+        )
+        later_h, later_c, _, later_gap = self.add_calendar_gap(
+            day=23,
+            historical_value=42,
+            current_value=60,
+        )
+        prior_h_before = self.store.get_snapshot(
+            prior_h["snapshot_id"]
+        )
+        prior_c_before = self.store.get_snapshot(
+            prior_c["snapshot_id"]
+        )
+        later_h_before = self.store.get_snapshot(
+            later_h["snapshot_id"]
+        )
+        later_c_before = self.store.get_snapshot(
+            later_c["snapshot_id"]
+        )
+
+        velocity = self.historian.calculate_gap_velocity(
+            relation_id=self.relation_id,
+            prior_gap_id=prior_gap["gap_id"],
+            later_gap_id=later_gap["gap_id"],
+        )
+        repeat = self.historian.calculate_gap_velocity(
+            relation_id=self.relation_id,
+            prior_gap_id=prior_gap["gap_id"],
+            later_gap_id=later_gap["gap_id"],
+        )
+
+        self.assertEqual(
+            velocity["status"],
+            "GAP_VELOCITY_COMPLETE",
+        )
+        self.assertEqual(
+            velocity["numeric_coordinate_keys"],
+            ["C.value"],
+        )
+        result = velocity["coordinate_results"][0]
+        self.assertEqual(result["prior_gap"], 15.0)
+        self.assertEqual(result["later_gap"], 18.0)
+        self.assertEqual(
+            result["delta_historical"],
+            2.0,
+        )
+        self.assertEqual(result["delta_current"], 5.0)
+        self.assertEqual(result["gap_velocity"], 3.0)
+        self.assertEqual(
+            result["gap_velocity"],
+            result["later_gap"] - result["prior_gap"],
+        )
+        self.assertFalse(
+            velocity["metadata"][
+                "normalization_per_day_applied"
+            ]
+        )
+        self.assertEqual(
+            velocity["metadata"]["historical_span_days"],
+            1,
+        )
+        self.assertEqual(
+            velocity["metadata"]["current_span_days"],
+            1,
+        )
+        self.assertFalse(
+            velocity["metadata"][
+                "cross_era_architecture_conversion_applied"
+            ]
+        )
+        self.assertFalse(
+            velocity["metadata"]["morphology_comparison_performed"]
+        )
+        self.assertTrue(velocity["verification"]["ok"])
+        self.assertEqual(
+            repeat["velocity_id"],
+            velocity["velocity_id"],
+        )
+        self.assertTrue(repeat["deduplicated"])
+        self.assertEqual(
+            self.store.get_snapshot(prior_h["snapshot_id"]),
+            prior_h_before,
+        )
+        self.assertEqual(
+            self.store.get_snapshot(prior_c["snapshot_id"]),
+            prior_c_before,
+        )
+        self.assertEqual(
+            self.store.get_snapshot(later_h["snapshot_id"]),
+            later_h_before,
+        )
+        self.assertEqual(
+            self.store.get_snapshot(later_c["snapshot_id"]),
+            later_c_before,
+        )
+
+    def test_gap_velocity_preserves_unresolved_gap_series(self):
+        prior_historical = [
+            {
+                "node_key": "C",
+                "coordinate_key": "value",
+                "value": 40,
+                "live_value": 40,
+                "confidence": 0.8,
+                "observability": "observed",
+                "source_type": "derived",
+                "status": "active",
+            },
+            {
+                "node_key": "Aff",
+                "coordinate_key": "value",
+                "value": None,
+                "live_value": None,
+                "confidence": 0.4,
+                "observability": "unknown",
+                "source_type": "derived",
+                "status": "unknown",
+            },
+        ]
+        prior_current = [
+            {
+                "node_key": "C",
+                "coordinate_key": "value",
+                "value": 55,
+                "live_value": 55,
+                "confidence": 0.8,
+                "observability": "observed",
+                "source_type": "derived",
+                "status": "active",
+            },
+            {
+                "node_key": "Aff",
+                "coordinate_key": "value",
+                "value": 70,
+                "live_value": 70,
+                "confidence": 0.8,
+                "observability": "observed",
+                "source_type": "derived",
+                "status": "active",
+            },
+        ]
+        later_historical = [
+            {
+                "node_key": "C",
+                "coordinate_key": "value",
+                "value": 42,
+                "live_value": 42,
+                "confidence": 0.8,
+                "observability": "observed",
+                "source_type": "derived",
+                "status": "active",
+            },
+            {
+                "node_key": "Aff",
+                "coordinate_key": "value",
+                "value": 65,
+                "live_value": 65,
+                "confidence": 0.8,
+                "observability": "observed",
+                "source_type": "derived",
+                "status": "active",
+            },
+        ]
+        later_current = [
+            {
+                "node_key": "C",
+                "coordinate_key": "value",
+                "value": 60,
+                "live_value": 60,
+                "confidence": 0.8,
+                "observability": "observed",
+                "source_type": "derived",
+                "status": "active",
+            },
+            {
+                "node_key": "Aff",
+                "coordinate_key": "value",
+                "value": 74,
+                "live_value": 74,
+                "confidence": 0.8,
+                "observability": "observed",
+                "source_type": "derived",
+                "status": "active",
+            },
+        ]
+        _, _, _, prior_gap = self.add_calendar_gap(
+            day=22,
+            historical_value=40,
+            current_value=55,
+            historical_coordinates=prior_historical,
+            current_coordinates=prior_current,
+        )
+        _, _, _, later_gap = self.add_calendar_gap(
+            day=23,
+            historical_value=42,
+            current_value=60,
+            historical_coordinates=later_historical,
+            current_coordinates=later_current,
+        )
+
+        velocity = self.historian.calculate_gap_velocity(
+            relation_id=self.relation_id,
+            prior_gap_id=prior_gap["gap_id"],
+            later_gap_id=later_gap["gap_id"],
+        )
+        results = {
+            item["coordinate_key"]: item
+            for item in velocity["coordinate_results"]
+        }
+        self.assertEqual(
+            velocity["status"],
+            "GAP_VELOCITY_PARTIAL",
+        )
+        self.assertEqual(
+            velocity["numeric_coordinate_keys"],
+            ["C.value"],
+        )
+        self.assertEqual(
+            velocity["unresolved_coordinate_keys"],
+            ["Aff.value"],
+        )
+        self.assertEqual(
+            results["Aff.value"]["status"],
+            "PRIOR_GAP_UNAVAILABLE",
+        )
+        self.assertIsNone(
+            results["Aff.value"]["gap_velocity"]
+        )
+        self.assertEqual(
+            results["C.value"]["gap_velocity"],
+            3.0,
+        )
+
+    def test_gap_velocity_requires_forward_chronology_and_stable_lane_architecture(self):
+        _, _, _, prior_gap = self.add_calendar_gap(
+            day=22,
+            historical_value=40,
+            current_value=55,
+        )
+        _, _, _, later_gap = self.add_calendar_gap(
+            day=23,
+            historical_value=42,
+            current_value=60,
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "later gap must be later in both historical and current lanes",
+        ):
+            self.historian.calculate_gap_velocity(
+                relation_id=self.relation_id,
+                prior_gap_id=later_gap["gap_id"],
+                later_gap_id=prior_gap["gap_id"],
+            )
+
+        _, _, _, changed_arch_gap = self.add_calendar_gap(
+            day=24,
+            historical_value=45,
+            current_value=62,
+            historical_measurement_architecture=(
+                "MSC-MUAC-0.3_R6"
+            ),
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "historical lane measurement architecture changed",
+        ):
+            self.historian.calculate_gap_velocity(
+                relation_id=self.relation_id,
+                prior_gap_id=later_gap["gap_id"],
+                later_gap_id=changed_arch_gap["gap_id"],
+            )
+
+    def test_gap_velocity_verification_detects_tamper_and_blocks_dedupe(self):
+        _, _, _, prior_gap = self.add_calendar_gap(
+            day=22,
+            historical_value=40,
+            current_value=55,
+        )
+        _, _, _, later_gap = self.add_calendar_gap(
+            day=23,
+            historical_value=42,
+            current_value=60,
+        )
+        velocity = self.historian.calculate_gap_velocity(
+            relation_id=self.relation_id,
+            prior_gap_id=prior_gap["gap_id"],
+            later_gap_id=later_gap["gap_id"],
+        )
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_gap_velocities
+                SET velocity_fingerprint='tampered'
+                WHERE velocity_id=?
+                """,
+                (velocity["velocity_id"],),
+            )
+        verification = self.historian.verify_gap_velocity(
+            velocity["velocity_id"]
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "velocity_fingerprint_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing velocity readback verification failed",
+        ):
+            self.historian.calculate_gap_velocity(
+                relation_id=self.relation_id,
+                prior_gap_id=prior_gap["gap_id"],
+                later_gap_id=later_gap["gap_id"],
+            )
+
     def test_multiple_turns_in_one_episode_do_not_become_independent_anchors(self):
         self.add_event("01", "burst-1", domain="affection")
         self.add_event("02", "burst-1", domain="affection")

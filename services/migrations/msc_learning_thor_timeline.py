@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from services.ingest.msc_source_tier import authoritative_source_tier
+from services.ingest.msc_source_tier import assign_source_tier, authoritative_source_tier
 
 
 SCHEMA = "MSC-LEARNING-THOR-TIMELINE-MATERIALIZATION-1.0"
@@ -92,8 +92,21 @@ def materialize_learning_thor_timeline_candidate(
             "reason": "timeline candidate contains no usable chronology",
         }
 
+    source_tier_assignment = payload.get("source_tier_assignment")
+    if authoritative_source_tier(source_tier_assignment) is None:
+        source_tier_assignment = assign_source_tier(
+            declared_source_tier=payload.get("source_tier"),
+            artifact_class=payload.get("artifact_class"),
+            raw_source=bool(payload.get("raw_source")),
+            trusted_manifest=bool(payload.get("trusted_manifest", True)),
+            source_kind=(
+                timeline.get("source_kind")
+                or payload.get("replay_role")
+            ),
+            content_origin=payload.get("content_origin"),
+        )
     source_tier = authoritative_source_tier(
-        payload.get("source_tier_assignment")
+        source_tier_assignment
     )
     if source_tier is None:
         return {

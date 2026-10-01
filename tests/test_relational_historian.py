@@ -140,6 +140,90 @@ class RelationalHistorianTests(unittest.TestCase):
             immutable=immutable,
         )
 
+    def add_calendar_gap(
+        self,
+        *,
+        day,
+        historical_value,
+        current_value,
+        historical_measurement_architecture="MSC-MUAC-0.2",
+        current_measurement_architecture="MSC-MUAC-0.3_R6",
+        historical_coordinates=None,
+        current_coordinates=None,
+    ):
+        if historical_coordinates is None:
+            historical_coordinates = [
+                {
+                    "node_key": "C",
+                    "coordinate_key": "value",
+                    "value": historical_value,
+                    "live_value": historical_value,
+                    "confidence": 0.8,
+                    "observability": (
+                        "observed"
+                        if historical_value is not None
+                        else "unknown"
+                    ),
+                    "source_type": "derived",
+                    "status": (
+                        "active"
+                        if historical_value is not None
+                        else "unknown"
+                    ),
+                }
+            ]
+        if current_coordinates is None:
+            current_coordinates = [
+                {
+                    "node_key": "C",
+                    "coordinate_key": "value",
+                    "value": current_value,
+                    "live_value": current_value,
+                    "confidence": 0.8,
+                    "observability": (
+                        "observed"
+                        if current_value is not None
+                        else "unknown"
+                    ),
+                    "source_type": "derived",
+                    "status": (
+                        "active"
+                        if current_value is not None
+                        else "unknown"
+                    ),
+                }
+            ]
+        historical = self.add_snapshot(
+            year=2025,
+            day=day,
+            kind="migration",
+            measurement_architecture=(
+                historical_measurement_architecture
+            ),
+            coordinates=historical_coordinates,
+        )
+        current = self.add_snapshot(
+            year=2026,
+            day=day,
+            kind="live",
+            measurement_architecture=(
+                current_measurement_architecture
+            ),
+            coordinates=current_coordinates,
+        )
+        alignment = self.historian.align_calendar_locked_states(
+            relation_id=self.relation_id,
+            historical_snapshot_id=historical["snapshot_id"],
+            current_snapshot_id=current["snapshot_id"],
+            historical_calendar_date=f"2025-09-{day:02d}",
+            current_calendar_date=f"2026-09-{day:02d}",
+        )
+        gap = self.historian.calculate_calendar_gap(
+            relation_id=self.relation_id,
+            alignment_id=alignment["alignment_id"],
+        )
+        return historical, current, alignment, gap
+
     def test_calendar_locked_alignment_matches_same_month_day_across_eras(self):
         historical = self.add_snapshot(
             year=2025,

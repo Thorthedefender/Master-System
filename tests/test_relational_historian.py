@@ -4509,6 +4509,199 @@ class RelationalHistorianTests(unittest.TestCase):
                 episode_ids=sample,
             )
 
+    def test_historical_reconstruction_cursor_selects_current_primary(self):
+        cursor = (
+            self.historian.resolve_historical_reconstruction_cursor(
+                relation_id=self.relation_id,
+            )
+        )
+        self.assertEqual(
+            cursor["status"],
+            "CURRENT_CURSOR_RESOLVED_WITH_STALE_SOURCE",
+        )
+        self.assertEqual(
+            cursor["complete_through"],
+            "2025-10-20 EOD (supplied horizon ~19:05)",
+        )
+        self.assertEqual(
+            cursor["visible_through"],
+            "2025-10-20 ~19:05",
+        )
+        self.assertEqual(
+            cursor["completeness"],
+            "COMPLETE_AT_SUPPLIED_SOURCE_HORIZON",
+        )
+        self.assertEqual(cursor["next_ingest"], "2025-10-21")
+        self.assertEqual(
+            cursor["controlling_source_id"],
+            "historical-reconstruction-current-oct20",
+        )
+        self.assertTrue(cursor["verification"]["ok"])
+
+    def test_historical_reconstruction_cursor_preserves_superseded_provenance(self):
+        cursor = (
+            self.historian.resolve_historical_reconstruction_cursor(
+                relation_id=self.relation_id,
+            )
+        )
+        by_id = {
+            item["source_id"]: item
+            for item in cursor["source_candidates"]
+        }
+        self.assertEqual(
+            by_id["historical-reconstruction-current-head-json"][
+                "source_state"
+            ],
+            "STALE_POINTER",
+        )
+        self.assertEqual(
+            by_id["historical-reconstruction-partial-oct20"][
+                "visible_through"
+            ],
+            "2025-10-20 ~17:02",
+        )
+        self.assertEqual(
+            by_id["historical-reconstruction-partial-oct20"][
+                "source_state"
+            ],
+            "SUPERSEDED_CURSOR",
+        )
+        self.assertIn(
+            "historical-reconstruction-current-head-json",
+            cursor["stale_source_ids"],
+        )
+        self.assertIn(
+            "historical-reconstruction-partial-oct20",
+            cursor["stale_source_ids"],
+        )
+
+    def test_historical_reconstruction_cursor_does_not_imply_future_completeness(self):
+        cursor = (
+            self.historian.resolve_historical_reconstruction_cursor(
+                relation_id=self.relation_id,
+            )
+        )
+        metadata = cursor["metadata"]
+        self.assertTrue(
+            metadata[
+                "complete_means_complete_at_supplied_source_horizon"
+            ]
+        )
+        self.assertTrue(
+            metadata["latest_visible_is_not_future_complete"]
+        )
+        self.assertFalse(metadata["later_dates_implied_complete"])
+        self.assertFalse(metadata["offscreen_material_inferred"])
+        self.assertFalse(metadata["missing_material_synthesized"])
+        self.assertTrue(
+            metadata["next_ingest_is_continuation_cursor"]
+        )
+
+    def test_historical_reconstruction_cursor_is_read_only(self):
+        before = self.store.state(self.relation_id)["summary"]
+        cursor = (
+            self.historian.resolve_historical_reconstruction_cursor(
+                relation_id=self.relation_id,
+            )
+        )
+        after = self.store.state(self.relation_id)["summary"]
+        self.assertEqual(before, after)
+        self.assertFalse(
+            cursor["metadata"]["source_evidence_mutated"]
+        )
+        self.assertFalse(
+            cursor["metadata"]["historical_lane_mutated"]
+        )
+        self.assertFalse(
+            cursor["metadata"]["live_lane_mutated"]
+        )
+        self.assertFalse(
+            cursor["metadata"]["counterpart_state_mutated"]
+        )
+
+    def test_historical_reconstruction_cursor_deduplicates_verified_source_manifest(self):
+        first = (
+            self.historian.resolve_historical_reconstruction_cursor(
+                relation_id=self.relation_id,
+            )
+        )
+        second = (
+            self.historian.resolve_historical_reconstruction_cursor(
+                relation_id=self.relation_id,
+            )
+        )
+        self.assertEqual(
+            first["cursor_id"],
+            second["cursor_id"],
+        )
+        self.assertTrue(second["deduplicated"])
+        listed = (
+            self.historian.list_historical_reconstruction_cursors(
+                self.relation_id
+            )
+        )
+        self.assertEqual(len(listed), 1)
+
+    def test_historical_reconstruction_cursor_requires_one_current_primary(self):
+        bad_sources = [
+            {
+                "source_id": "a",
+                "source_ref": "a.md",
+                "source_role": "reconstruction",
+                "source_state": "SUPERSEDED_CURSOR",
+                "precedence": 10,
+                "complete_through": "2025-10-19 EOD",
+                "visible_through": "2025-10-20 ~17:02",
+                "completeness": "PARTIAL",
+                "next_ingest": "2025-10-20 continuation",
+            }
+        ]
+        with patch(
+            "services.relational.msc_relational_historian."
+            "HISTORICAL_RECONSTRUCTION_CURSOR_SOURCES",
+            bad_sources,
+        ):
+            with self.assertRaisesRegex(
+                RuntimeError,
+                "exactly one current primary reconstruction source",
+            ):
+                self.historian.resolve_historical_reconstruction_cursor(
+                    relation_id=self.relation_id,
+                )
+
+    def test_historical_reconstruction_cursor_tamper_blocks_dedupe(self):
+        cursor = (
+            self.historian.resolve_historical_reconstruction_cursor(
+                relation_id=self.relation_id,
+            )
+        )
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_historical_reconstruction_cursors
+                SET visible_through='2099-01-01'
+                WHERE cursor_id=?
+                """,
+                (cursor["cursor_id"],),
+            )
+        verification = (
+            self.historian.verify_historical_reconstruction_cursor(
+                cursor["cursor_id"]
+            )
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "historical_reconstruction_cursor_visible_through_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing cursor readback verification failed",
+        ):
+            self.historian.resolve_historical_reconstruction_cursor(
+                relation_id=self.relation_id,
+            )
+
     def test_growth_tracker_source_guard_preserves_sept24_gap_and_runtime(self):
         before = self.store.state(self.relation_id)["summary"]
         guard = self.historian.assess_growth_tracker_source_guard(

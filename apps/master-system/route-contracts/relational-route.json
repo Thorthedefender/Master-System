@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.48.0",
+  "schema_version": "1.49.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -3362,6 +3362,98 @@
         "POST /api/relational/historian/growth-tracker-source-guards"
       ],
       "native_error": "MSC-RC-GROWTH-TRACKER-SOURCE-GUARD-001"
+    },
+    "historical_reconstruction_cursor": {
+      "schema": "MSC-HISTORIAN-RECONSTRUCTION-CURSOR-1.0",
+      "owner": "Historian / Reconstruction Cursor",
+      "source_cluster": "07_MASTER_TEXT_INGEST historical supplement",
+      "source_capability": "CAP-254",
+      "source_contract_class": "EXPLICIT",
+      "sweep02_status": "PARTIALLY_MIGRATED + SOURCE_CHANGED -> RECONCILED",
+      "work_type": "STATE MODEL",
+      "source_cutoff": "2026-09-30",
+      "source_reconciliation": {
+        "stale_pointer": {
+          "source": "Historical Reconstruction Current Head.json",
+          "source_state": "STALE_POINTER",
+          "complete_through": "2025-10-18 EOD",
+          "visible_through": "2025-10-19 ~14:52",
+          "completeness": "PARTIAL",
+          "next_ingest": "2025-10-19 continuation"
+        },
+        "superseded_cursor": {
+          "source": "Thor-Els Historical Reconstruction through 2025-10-20 PARTIAL.md",
+          "source_state": "SUPERSEDED_CURSOR",
+          "complete_through": "2025-10-19 EOD",
+          "visible_through": "2025-10-20 ~17:02",
+          "completeness": "PARTIAL",
+          "next_ingest": "2025-10-20 continuation"
+        },
+        "controlling_cursor": {
+          "source": "Thor-Els Historical Reconstruction CURRENT.md",
+          "source_state": "CURRENT_PRIMARY",
+          "complete_through": "2025-10-20 EOD (supplied horizon ~19:05)",
+          "visible_through": "2025-10-20 ~19:05",
+          "completeness": "COMPLETE_AT_SUPPLIED_SOURCE_HORIZON",
+          "next_ingest": "2025-10-21"
+        }
+      },
+      "resolution_policy": {
+        "exactly_one_current_primary_required": true,
+        "stale_sources_preserved": true,
+        "stale_pointer_does_not_override_current_primary": true,
+        "later_primary_source_supersedes_earlier_cursor": true,
+        "supersession_does_not_rewrite_old_source": true,
+        "complete_means_complete_at_supplied_source_horizon": true,
+        "latest_visible_is_not_future_complete": true,
+        "later_dates_implied_complete": false,
+        "offscreen_material_inferred": false,
+        "missing_material_synthesized": false,
+        "future_hard_anchor_is_not_reconstruction_completeness": true,
+        "next_ingest_is_continuation_cursor": true
+      },
+      "result_status": [
+        "CURRENT_CURSOR_RESOLVED_WITH_STALE_SOURCE",
+        "CURRENT_CURSOR_RESOLVED"
+      ],
+      "persistence": {
+        "storage": "relational_historical_reconstruction_cursors",
+        "source_cutoff_persisted": true,
+        "complete_through_persisted": true,
+        "visible_through_persisted": true,
+        "completeness_persisted": true,
+        "next_ingest_persisted": true,
+        "controlling_source_id_persisted": true,
+        "source_candidates_persisted": true,
+        "stale_source_ids_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_cursor_fingerprint": true,
+        "exact_manifest_deduplicates_after_verification": true
+      },
+      "verification": {
+        "controlling_source_reselected": true,
+        "stale_sources_rechecked": true,
+        "source_manifest_hash_rechecked": true,
+        "cursor_fields_rechecked": true,
+        "cursor_fingerprint_rechecked": true,
+        "authority_boundary_rechecked": true
+      },
+      "authority": {
+        "creates_evidence": false,
+        "mutates_source_evidence": false,
+        "mutates_historical_lane": false,
+        "mutates_live_lane": false,
+        "counterpart_state_mutated": false,
+        "hidden_state_inferred": false,
+        "formal_selection_inferred": false,
+        "consent_inferred": false,
+        "derived_cursor_cannot_upgrade_source_authority": true
+      },
+      "api": [
+        "GET /api/relational/historian/reconstruction-cursors",
+        "POST /api/relational/historian/reconstruction-cursors"
+      ],
+      "native_error": "MSC-RC-HISTORIAN-RECONSTRUCTION-CURSOR-001"
     }
   },
   "measurement_architecture": {
@@ -3393,7 +3485,7 @@
     "Action Sensor Engine": "action observations + deterministic interaction decoder",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
-    "Historian / Pattern Engine": "outcome-blind, source-bounded historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + first-class contradictory-example retrieval + persisted replay/reanalysis mode-boundary receipts + explicit Growth-Tracker source-gap/runtime-class guards + pattern controls/contradictions/sampling-bias evaluation",
+    "Historian / Pattern Engine": "outcome-blind, source-bounded historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + first-class contradictory-example retrieval + persisted replay/reanalysis mode-boundary receipts + explicit Growth-Tracker source-gap/runtime-class guards + versioned reconstruction-cursor resolution with stale-head reconciliation + pattern controls/contradictions/sampling-bias evaluation",
     "Context / Manual Engine": "context records",
     "Thor Engine": "actor telemetry isolated from counterpart state",
     "Calibration Engine": "versioned calibration profiles + floors/live/upper bands",
@@ -3583,7 +3675,8 @@
     "calendar-locked cross-era comparison pairs historical and current states on the same calendar month-day by default; primary alignment cannot silently substitute a phase-shifted or similar-stage date",
     "calendar alignment preserves each era's snapshot identity, model epoch, measurement architecture, snapshot kind, coordinate coverage, and content hash without recomputing source values",
     "partial or categorical historical state may align structurally with a richer current snapshot; missing coordinates remain explicit coverage gaps and are never fabricated",
-    "transaction 77 records the aligned pair only; Gap(d) calculation is transaction 78, gap velocity is transaction 79, and morphology comparison is transaction 80"
+    "transaction 77 records the aligned pair only; Gap(d) calculation is transaction 78, gap velocity is transaction 79, and morphology comparison is transaction 80",
+    "historical reconstruction cursors preserve stale/superseded source heads while selecting the explicit current primary; completeness is limited to the supplied source horizon and never implies later-date completeness"
   ],
   "public_facing": false,
   "learning_thor_migration": {

@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import json
+import math
 import uuid
 from collections import Counter, defaultdict
 from typing import Any
@@ -28,6 +29,8 @@ LATE_EVIDENCE_ADDENDUM_SCHEMA = "MSC-RELATIONAL-LATE-EVIDENCE-ADDENDUM-1.0"
 LATE_EVIDENCE_ADDENDUM_ERROR = "MSC-RC-LATE-EVIDENCE-ADDENDUM-001"
 CALENDAR_ALIGNMENT_SCHEMA = "MSC-RELATIONAL-CALENDAR-ALIGNMENT-1.0"
 CALENDAR_ALIGNMENT_ERROR = "MSC-RC-CALENDAR-ALIGNMENT-001"
+GAP_CALCULATION_SCHEMA = "MSC-RELATIONAL-GAP-CALCULATION-1.0"
+GAP_CALCULATION_ERROR = "MSC-RC-GAP-CALCULATION-001"
 
 
 def _decode(raw: str | None, default: Any) -> Any:
@@ -130,6 +133,41 @@ class RelationalHistorian:
                     ON relational_calendar_alignments(
                         relation_id,calendar_key,current_calendar_date,
                         historical_calendar_date,created_at
+                    );
+
+
+                CREATE TABLE IF NOT EXISTS relational_gap_calculations (
+                    gap_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    alignment_id TEXT NOT NULL,
+                    alignment_fingerprint TEXT NOT NULL,
+                    calendar_key TEXT NOT NULL,
+                    historical_calendar_date TEXT NOT NULL,
+                    current_calendar_date TEXT NOT NULL,
+                    historical_snapshot_id TEXT NOT NULL,
+                    current_snapshot_id TEXT NOT NULL,
+                    historical_snapshot_sha256 TEXT NOT NULL,
+                    current_snapshot_sha256 TEXT NOT NULL,
+                    historical_measurement_architecture TEXT NOT NULL,
+                    current_measurement_architecture TEXT NOT NULL,
+                    calculation_policy TEXT NOT NULL,
+                    coordinate_results_json TEXT NOT NULL,
+                    numeric_coordinate_keys_json TEXT NOT NULL,
+                    unresolved_coordinate_keys_json TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    gap_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_gap_calculations
+                    ON relational_gap_calculations(
+                        relation_id,calendar_key,current_calendar_date,
+                        historical_calendar_date,created_at
+                    );
+                CREATE INDEX IF NOT EXISTS idx_rel_gap_alignment
+                    ON relational_gap_calculations(
+                        alignment_id,created_at
                     );
                 """
             )
@@ -1475,6 +1513,628 @@ class RelationalHistorian:
                 "historical_lane_mutated": False,
                 "live_lane_mutated": False,
                 "gap_calculation_performed": False,
+                "gap_velocity_performed": False,
+                "morphology_comparison_performed": False,
+            },
+        }
+
+    @staticmethod
+    def _gap_calculation_item(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        for key in (
+            "coordinate_results_json",
+            "numeric_coordinate_keys_json",
+            "unresolved_coordinate_keys_json",
+        ):
+            item[key[:-5]] = _decode(item.pop(key), [])
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["schema"] = GAP_CALCULATION_SCHEMA
+        item["owner"] = "Historian/ComparisonEngine"
+        return item
+
+    def _calendar_alignment_by_id(
+        self,
+        alignment_id: str,
+    ) -> dict[str, Any]:
+        alignment_id = str(alignment_id or "").strip()
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT * FROM relational_calendar_alignments
+                WHERE alignment_id=?
+                """,
+                (alignment_id,),
+            ).fetchone()
+        if row is None:
+            raise KeyError(alignment_id)
+        return self._calendar_alignment_item(row)
+
+    @staticmethod
+    def _gap_coordinate_map(
+        snapshot: dict[str, Any],
+    ) -> dict[str, dict[str, Any]]:
+        result: dict[str, dict[str, Any]] = {}
+        for raw in snapshot.get("coordinates") or []:
+            node_key = str(raw.get("node_key") or "").strip()
+            coordinate_key = str(
+                raw.get("coordinate_key") or ""
+            ).strip()
+            if not node_key or not coordinate_key:
+                continue
+            result[node_key + "." + coordinate_key] = raw
+        return result
+
+    @staticmethod
+    def _gap_numeric(value: Any) -> bool:
+        if isinstance(value, bool):
+            return False
+        if not isinstance(value, (int, float)):
+            return False
+        return math.isfinite(float(value))
+
+    @classmethod
+    def _gap_coordinate_results(
+        cls,
+        historical: dict[str, Any],
+        current: dict[str, Any],
+    ) -> list[dict[str, Any]]:
+        historical_map = cls._gap_coordinate_map(historical)
+        current_map = cls._gap_coordinate_map(current)
+        keys = sorted(set(historical_map) | set(current_map))
+        results: list[dict[str, Any]] = []
+        for key in keys:
+            historical_coordinate = historical_map.get(key)
+            current_coordinate = current_map.get(key)
+            historical_value = (
+                historical_coordinate.get("value")
+                if historical_coordinate is not None
+                else None
+            )
+            current_value = (
+                current_coordinate.get("value")
+                if current_coordinate is not None
+                else None
+            )
+            historical_numeric = cls._gap_numeric(
+                historical_value
+            )
+            current_numeric = cls._gap_numeric(current_value)
+
+            if historical_coordinate is None:
+                status = "HISTORICAL_COORDINATE_MISSING"
+                gap = None
+            elif current_coordinate is None:
+                status = "CURRENT_COORDINATE_MISSING"
+                gap = None
+            elif historical_numeric and current_numeric:
+                status = "NUMERIC_GAP"
+                gap = float(current_value) - float(
+                    historical_value
+                )
+                if gap == 0.0:
+                    gap = 0.0
+            elif (
+                not historical_numeric
+                and not current_numeric
+            ):
+                status = "BOTH_VALUES_UNAVAILABLE"
+                gap = None
+            elif not historical_numeric:
+                status = "HISTORICAL_VALUE_UNAVAILABLE"
+                gap = None
+            else:
+                status = "CURRENT_VALUE_UNAVAILABLE"
+                gap = None
+
+            results.append(
+                {
+                    "coordinate_key": key,
+                    "historical_present":
+                        historical_coordinate is not None,
+                    "current_present":
+                        current_coordinate is not None,
+                    "historical_value": historical_value,
+                    "current_value": current_value,
+                    "gap": gap,
+                    "status": status,
+                    "historical_observability": (
+                        historical_coordinate.get(
+                            "observability"
+                        )
+                        if historical_coordinate is not None
+                        else None
+                    ),
+                    "current_observability": (
+                        current_coordinate.get("observability")
+                        if current_coordinate is not None
+                        else None
+                    ),
+                    "historical_status": (
+                        historical_coordinate.get("status")
+                        if historical_coordinate is not None
+                        else None
+                    ),
+                    "current_status": (
+                        current_coordinate.get("status")
+                        if current_coordinate is not None
+                        else None
+                    ),
+                }
+            )
+        return results
+
+    @staticmethod
+    def _gap_result_status(
+        coordinate_results: list[dict[str, Any]],
+    ) -> str:
+        numeric_count = sum(
+            1
+            for item in coordinate_results
+            if item.get("status") == "NUMERIC_GAP"
+        )
+        unresolved_count = (
+            len(coordinate_results) - numeric_count
+        )
+        if numeric_count == 0:
+            return "GAP_UNAVAILABLE"
+        if unresolved_count:
+            return "GAP_PARTIAL"
+        return "GAP_COMPLETE"
+
+    @staticmethod
+    def _gap_fingerprint(
+        *,
+        relation_id: str,
+        alignment: dict[str, Any],
+        calculation_policy: str,
+        coordinate_results: list[dict[str, Any]],
+    ) -> str:
+        payload = {
+            "relation_id": relation_id,
+            "alignment_id": alignment["alignment_id"],
+            "alignment_fingerprint":
+                alignment["alignment_fingerprint"],
+            "calendar_key": alignment["calendar_key"],
+            "historical_snapshot_id":
+                alignment["historical_snapshot_id"],
+            "current_snapshot_id":
+                alignment["current_snapshot_id"],
+            "historical_snapshot_sha256":
+                alignment["historical_snapshot_sha256"],
+            "current_snapshot_sha256":
+                alignment["current_snapshot_sha256"],
+            "calculation_policy": calculation_policy,
+            "coordinate_results": coordinate_results,
+        }
+        return hashlib.sha256(
+            _json(payload).encode("utf-8")
+        ).hexdigest()
+
+    def calculate_calendar_gap(
+        self,
+        *,
+        relation_id: str,
+        alignment_id: str,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = str(relation_id or "").strip()
+        alignment_id = str(alignment_id or "").strip()
+        if not relation_id or not alignment_id:
+            raise ValueError(
+                GAP_CALCULATION_ERROR
+                + ": relation_id and alignment_id are required"
+            )
+        self.store.get_relation(relation_id)
+        try:
+            alignment = self._calendar_alignment_by_id(
+                alignment_id
+            )
+        except KeyError as exc:
+            raise ValueError(
+                GAP_CALCULATION_ERROR
+                + ": governed calendar alignment not found"
+            ) from exc
+        if alignment["relation_id"] != relation_id:
+            raise ValueError(
+                GAP_CALCULATION_ERROR
+                + ": alignment belongs to another relation"
+            )
+
+        alignment_verification = (
+            self.verify_calendar_alignment(alignment_id)
+        )
+        if not alignment_verification["ok"]:
+            raise ValueError(
+                GAP_CALCULATION_ERROR
+                + ": calendar alignment verification failed"
+            )
+
+        historical = self.store.get_snapshot(
+            alignment["historical_snapshot_id"]
+        )
+        current = self.store.get_snapshot(
+            alignment["current_snapshot_id"]
+        )
+        coordinate_results = self._gap_coordinate_results(
+            historical,
+            current,
+        )
+        numeric_keys = [
+            item["coordinate_key"]
+            for item in coordinate_results
+            if item["status"] == "NUMERIC_GAP"
+        ]
+        unresolved_keys = [
+            item["coordinate_key"]
+            for item in coordinate_results
+            if item["status"] != "NUMERIC_GAP"
+        ]
+        status = self._gap_result_status(
+            coordinate_results
+        )
+        calculation_policy = (
+            "DIRECT_SAME_KEY_VALUE_SUBTRACTION"
+        )
+        gap_fingerprint = self._gap_fingerprint(
+            relation_id=relation_id,
+            alignment=alignment,
+            calculation_policy=calculation_policy,
+            coordinate_results=coordinate_results,
+        )
+
+        with self.store.connect() as c:
+            existing = c.execute(
+                """
+                SELECT * FROM relational_gap_calculations
+                WHERE gap_fingerprint=?
+                """,
+                (gap_fingerprint,),
+            ).fetchone()
+            if existing is not None:
+                item = self._gap_calculation_item(existing)
+                item["deduplicated"] = True
+                return item
+
+            gap_id = "rel-calendar-gap-" + uuid.uuid4().hex
+            metadata = {
+                "source_cluster":
+                    "C06 Historical Live Comparison",
+                "source_capability": "CAP-082",
+                "formula": "Gap(d) = C(d) - H(d)",
+                "calendar_alignment_required": True,
+                "alignment_id": alignment_id,
+                "same_coordinate_key_only": True,
+                "source_value_field": "value",
+                "cross_architecture_conversion_applied": False,
+                "historical_measurement_architecture":
+                    alignment[
+                        "historical_measurement_architecture"
+                    ],
+                "current_measurement_architecture":
+                    alignment[
+                        "current_measurement_architecture"
+                    ],
+                "partial_history_preserved": True,
+                "unknown_or_missing_values_invented": False,
+                "source_evidence_mutated": False,
+                "historical_lane_mutated": False,
+                "live_lane_mutated": False,
+                "snapshot_values_recomputed": False,
+                "creates_evidence": False,
+                "outcome_fit_calibration_performed": False,
+                "gap_velocity_performed": False,
+                "gap_velocity_owner": "transaction 79",
+                "morphology_comparison_performed": False,
+                "morphology_comparison_owner": "transaction 80",
+            }
+            c.execute(
+                """
+                INSERT INTO relational_gap_calculations(
+                    gap_id,relation_id,alignment_id,
+                    alignment_fingerprint,calendar_key,
+                    historical_calendar_date,current_calendar_date,
+                    historical_snapshot_id,current_snapshot_id,
+                    historical_snapshot_sha256,
+                    current_snapshot_sha256,
+                    historical_measurement_architecture,
+                    current_measurement_architecture,
+                    calculation_policy,coordinate_results_json,
+                    numeric_coordinate_keys_json,
+                    unresolved_coordinate_keys_json,status,
+                    gap_fingerprint,note,metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    gap_id,
+                    relation_id,
+                    alignment_id,
+                    alignment["alignment_fingerprint"],
+                    alignment["calendar_key"],
+                    alignment["historical_calendar_date"],
+                    alignment["current_calendar_date"],
+                    alignment["historical_snapshot_id"],
+                    alignment["current_snapshot_id"],
+                    alignment["historical_snapshot_sha256"],
+                    alignment["current_snapshot_sha256"],
+                    alignment[
+                        "historical_measurement_architecture"
+                    ],
+                    alignment[
+                        "current_measurement_architecture"
+                    ],
+                    calculation_policy,
+                    _json(coordinate_results),
+                    _json(numeric_keys),
+                    _json(unresolved_keys),
+                    status,
+                    gap_fingerprint,
+                    str(note or "").strip()[:8000],
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "HISTORIAN_CALENDAR_GAP_CALCULATED",
+                "historian_calendar_gap",
+                gap_id,
+                actor=actor,
+                payload={
+                    "alignment_id": alignment_id,
+                    "calendar_key": alignment[
+                        "calendar_key"
+                    ],
+                    "numeric_coordinate_count":
+                        len(numeric_keys),
+                    "unresolved_coordinate_count":
+                        len(unresolved_keys),
+                    "gap_velocity_performed": False,
+                    "morphology_comparison_performed": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT * FROM relational_gap_calculations
+                WHERE gap_id=?
+                """,
+                (gap_id,),
+            ).fetchone()
+
+        item = self._gap_calculation_item(row)
+        verification = self.verify_gap_calculation(gap_id)
+        if not verification["ok"]:
+            raise RuntimeError(
+                GAP_CALCULATION_ERROR
+                + ": gap readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_gap_calculations(
+        self,
+        relation_id: str,
+        *,
+        alignment_id: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        self.store.get_relation(relation_id)
+        where = ["relation_id=?"]
+        args: list[Any] = [str(relation_id).strip()]
+        if alignment_id:
+            where.append("alignment_id=?")
+            args.append(str(alignment_id).strip())
+        args.append(max(1, min(1000, int(limit))))
+        with self.store.connect() as c:
+            rows = c.execute(
+                f"""
+                SELECT * FROM relational_gap_calculations
+                WHERE {" AND ".join(where)}
+                ORDER BY current_calendar_date DESC,
+                         historical_calendar_date DESC,created_at DESC
+                LIMIT ?
+                """,
+                tuple(args),
+            ).fetchall()
+        return [
+            self._gap_calculation_item(row)
+            for row in rows
+        ]
+
+    def verify_gap_calculation(
+        self,
+        gap_id: str,
+    ) -> dict[str, Any]:
+        gap_id = str(gap_id or "").strip()
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT * FROM relational_gap_calculations
+                WHERE gap_id=?
+                """,
+                (gap_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": GAP_CALCULATION_SCHEMA,
+                "errors": ["missing_gap_calculation"],
+            }
+
+        item = self._gap_calculation_item(row)
+        errors: list[str] = []
+        try:
+            alignment = self._calendar_alignment_by_id(
+                item["alignment_id"]
+            )
+        except KeyError:
+            return {
+                "ok": False,
+                "schema": GAP_CALCULATION_SCHEMA,
+                "gap_id": gap_id,
+                "errors": ["calendar_alignment_missing"],
+            }
+
+        alignment_verification = (
+            self.verify_calendar_alignment(
+                item["alignment_id"]
+            )
+        )
+        if not alignment_verification["ok"]:
+            errors.append("calendar_alignment_invalid")
+        if alignment["relation_id"] != item["relation_id"]:
+            errors.append("alignment_relation_mismatch")
+        if (
+            alignment["alignment_fingerprint"]
+            != item["alignment_fingerprint"]
+        ):
+            errors.append("alignment_fingerprint_mismatch")
+        for key in (
+            "calendar_key",
+            "historical_calendar_date",
+            "current_calendar_date",
+            "historical_snapshot_id",
+            "current_snapshot_id",
+            "historical_snapshot_sha256",
+            "current_snapshot_sha256",
+            "historical_measurement_architecture",
+            "current_measurement_architecture",
+        ):
+            if alignment[key] != item[key]:
+                errors.append(key + "_mismatch")
+
+        try:
+            historical = self.store.get_snapshot(
+                item["historical_snapshot_id"]
+            )
+            current = self.store.get_snapshot(
+                item["current_snapshot_id"]
+            )
+        except KeyError:
+            return {
+                "ok": False,
+                "schema": GAP_CALCULATION_SCHEMA,
+                "gap_id": gap_id,
+                "errors": errors + ["gap_snapshot_missing"],
+            }
+
+        if (
+            self._snapshot_alignment_sha256(historical)
+            != item["historical_snapshot_sha256"]
+        ):
+            errors.append("historical_snapshot_hash_mismatch")
+        if (
+            self._snapshot_alignment_sha256(current)
+            != item["current_snapshot_sha256"]
+        ):
+            errors.append("current_snapshot_hash_mismatch")
+
+        expected_results = self._gap_coordinate_results(
+            historical,
+            current,
+        )
+        expected_numeric_keys = [
+            result["coordinate_key"]
+            for result in expected_results
+            if result["status"] == "NUMERIC_GAP"
+        ]
+        expected_unresolved_keys = [
+            result["coordinate_key"]
+            for result in expected_results
+            if result["status"] != "NUMERIC_GAP"
+        ]
+        if item["coordinate_results"] != expected_results:
+            errors.append("coordinate_results_mismatch")
+        if (
+            item["numeric_coordinate_keys"]
+            != expected_numeric_keys
+        ):
+            errors.append("numeric_coordinate_keys_mismatch")
+        if (
+            item["unresolved_coordinate_keys"]
+            != expected_unresolved_keys
+        ):
+            errors.append("unresolved_coordinate_keys_mismatch")
+        expected_status = self._gap_result_status(
+            expected_results
+        )
+        if item["status"] != expected_status:
+            errors.append("gap_status_mismatch")
+        if (
+            item["calculation_policy"]
+            != "DIRECT_SAME_KEY_VALUE_SUBTRACTION"
+        ):
+            errors.append("calculation_policy_mismatch")
+
+        expected_fingerprint = self._gap_fingerprint(
+            relation_id=item["relation_id"],
+            alignment=alignment,
+            calculation_policy=(
+                "DIRECT_SAME_KEY_VALUE_SUBTRACTION"
+            ),
+            coordinate_results=expected_results,
+        )
+        if item["gap_fingerprint"] != expected_fingerprint:
+            errors.append("gap_fingerprint_mismatch")
+
+        metadata = item.get("metadata") or {}
+        if (
+            metadata.get("formula")
+            != "Gap(d) = C(d) - H(d)"
+            or metadata.get(
+                "calendar_alignment_required"
+            ) is not True
+            or metadata.get(
+                "same_coordinate_key_only"
+            ) is not True
+            or metadata.get("source_value_field") != "value"
+            or metadata.get(
+                "cross_architecture_conversion_applied"
+            ) is not False
+            or metadata.get(
+                "unknown_or_missing_values_invented"
+            ) is not False
+            or metadata.get("source_evidence_mutated")
+            is not False
+            or metadata.get("historical_lane_mutated")
+            is not False
+            or metadata.get("live_lane_mutated") is not False
+            or metadata.get("snapshot_values_recomputed")
+            is not False
+            or metadata.get("creates_evidence") is not False
+            or metadata.get(
+                "outcome_fit_calibration_performed"
+            ) is not False
+            or metadata.get("gap_velocity_performed")
+            is not False
+            or metadata.get(
+                "morphology_comparison_performed"
+            ) is not False
+        ):
+            errors.append("gap_authority_boundary_mismatch")
+
+        return {
+            "ok": not errors,
+            "schema": GAP_CALCULATION_SCHEMA,
+            "owner": "Historian/ComparisonEngine",
+            "gap_id": gap_id,
+            "relation_id": item["relation_id"],
+            "alignment_id": item["alignment_id"],
+            "calendar_key": item["calendar_key"],
+            "status": item["status"],
+            "numeric_coordinate_count":
+                len(item["numeric_coordinate_keys"]),
+            "unresolved_coordinate_count":
+                len(item["unresolved_coordinate_keys"]),
+            "errors": errors,
+            "authority": {
+                "formula": "Gap(d) = C(d) - H(d)",
+                "cross_architecture_conversion_applied": False,
+                "source_evidence_mutated": False,
+                "historical_lane_mutated": False,
+                "live_lane_mutated": False,
                 "gap_velocity_performed": False,
                 "morphology_comparison_performed": False,
             },

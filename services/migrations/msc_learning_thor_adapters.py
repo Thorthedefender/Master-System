@@ -421,16 +421,21 @@ ADAPTERS: tuple[NativeAdapterSpec, ...] = (
     ),
     NativeAdapterSpec(
         adapter_id="lt-boundary-consent-authority",
-        title="Learning Thor Boundary / Consent Authority Adapter",
+        title="Learning Thor Boundary / Consent Registry + Authority Adapter",
         owner="relational_boundary_consent",
         implementation="services/migrations/msc_learning_thor_boundary.py",
         purpose=(
-            "Translate the canonical RC7 Current Gates authority section into "
-            "MSC native gate state after owner review. Selection, enactment, and "
-            "other evidence-state lines remain outside boundary authority."
+            "Translate Boundary List v0.2 into versioned native boundary-registry "
+            "state and the canonical RC7 Current Gates authority section into "
+            "MSC native gate state after owner review. Registry materialization "
+            "never evaluates or mutates gates; selection, enactment, and other "
+            "evidence-state lines remain outside boundary authority."
         ),
         owner_review_required=True,
-        authoritative_write_scope=("relational_gate",),
+        authoritative_write_scope=(
+            "boundary_registry",
+            "relational_gate",
+        ),
     ),
     NativeAdapterSpec(
         adapter_id="lt-project-identity",
@@ -720,11 +725,21 @@ def matching_artifact_adapters(
             boundary_candidate = analysis.get(
                 "learning_thor_boundary_gate_candidate"
             )
-            if (
+            registry_candidate = analysis.get(
+                "learning_thor_boundary_registry_candidate"
+            )
+            gate_ready = (
                 isinstance(boundary_candidate, dict)
                 and boundary_candidate.get("status") == "candidate_ready"
                 and int(boundary_candidate.get("gate_count") or 0) > 0
-            ):
+            )
+            registry_ready = (
+                isinstance(registry_candidate, dict)
+                and registry_candidate.get("status") == "candidate_ready"
+                and int(registry_candidate.get("definition_count") or 0) == 19
+                and int(registry_candidate.get("preference_count") or 0) == 62
+            )
+            if gate_ready or registry_ready:
                 matched.append(spec.adapter_id)
             continue
         if spec.adapter_id == "lt-longitudinal-manual-report":

@@ -18,12 +18,27 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from services.migrations.msc_learning_thor_wall import (
-    extract_learning_thor_wall_candidate,
-)
-from services.migrations.msc_learning_thor_context import (
-    extract_learning_thor_longitudinal_report_candidate,
-)
+try:
+    from services.migrations.msc_learning_thor_wall import (
+        extract_learning_thor_wall_candidate,
+    )
+    from services.migrations.msc_learning_thor_context import (
+        extract_learning_thor_longitudinal_report_candidate,
+    )
+except ModuleNotFoundError:
+    # Ingest is also exercised as a standalone service with only
+    # services/ingest on sys.path. Restore the repository root explicitly
+    # before importing the shared migration adapters.
+    import sys
+    _REPO_ROOT = Path(__file__).resolve().parents[2]
+    if str(_REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(_REPO_ROOT))
+    from services.migrations.msc_learning_thor_wall import (
+        extract_learning_thor_wall_candidate,
+    )
+    from services.migrations.msc_learning_thor_context import (
+        extract_learning_thor_longitudinal_report_candidate,
+    )
 
 
 SCHEMA = "MSC-INGEST-CONTENT-ANALYSIS-1.0"

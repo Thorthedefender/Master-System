@@ -1214,6 +1214,7 @@ def decode_interaction_observation(
     return {
         "schema": SCHEMA,
         "delivery": packet["delivery"],
+        "read_receipts": packet["read_receipts"],
         "presence": packet["presence"],
         "timing": packet["timing"],
         "channel": packet.get("channel"),

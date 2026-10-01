@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
 from services.relational.msc_relational_eod import RelationalEODCoordinator
@@ -1620,33 +1621,49 @@ class RelationalHistorianTests(unittest.TestCase):
         _, _, alignment = self.add_calendar_alignment(
             day=27,
         )
-        self.add_event(
-            "01",
-            "hist-knowledge",
-            channel="telegram",
-            event_date="2025-09-27",
-        )
-        self.add_event(
-            "02",
-            "current-knowledge",
-            channel="telegram",
-            event_date="2026-09-27",
-        )
-        self.add_event(
-            "03",
-            "current-future-available",
-            channel="sms",
-            event_date="2026-09-27",
-            available_to_engine_at=(
-                "2099-09-27T12:03:00-05:00"
-            ),
-        )
-        morphology = (
-            self.historian.compare_calendar_morphology(
-                relation_id=self.relation_id,
-                alignment_id=alignment["alignment_id"],
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-27T17:01:30+00:00",
+        ):
+            self.add_event(
+                "01",
+                "hist-knowledge",
+                channel="telegram",
+                event_date="2025-09-27",
             )
-        )
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-27T17:02:30+00:00",
+        ):
+            self.add_event(
+                "02",
+                "current-knowledge",
+                channel="telegram",
+                event_date="2026-09-27",
+            )
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-27T17:03:30+00:00",
+        ):
+            self.add_event(
+                "03",
+                "current-future-available",
+                channel="sms",
+                event_date="2026-09-27",
+                available_to_engine_at=(
+                    "2026-09-27T12:03:00-05:00"
+                ),
+            )
+        with patch(
+            "services.relational.msc_relational_historian.now",
+            return_value="2026-09-27T17:02:45+00:00",
+        ):
+            morphology = (
+                self.historian.compare_calendar_morphology(
+                    relation_id=self.relation_id,
+                    alignment_id=alignment["alignment_id"],
+                )
+            )
         self.assertEqual(
             morphology["historical_event_summary"][
                 "event_count"
@@ -1892,37 +1909,57 @@ class RelationalHistorianTests(unittest.TestCase):
         )
 
     def test_negative_control_search_excludes_future_available_history(self):
-        self.add_event(
-            "01",
-            "available-control",
-            available_to_engine_at=(
-                "2026-09-15T12:01:00-05:00"
-            ),
-        )
-        self.historian.annotate_episode(
-            relation_id=self.relation_id,
-            episode_id="available-control",
-            context_regime="normal",
-            control_role="negative_control",
-        )
-        self.add_event(
-            "02",
-            "future-control",
-            available_to_engine_at=(
-                "2099-09-15T12:02:00-05:00"
-            ),
-        )
-        self.historian.annotate_episode(
-            relation_id=self.relation_id,
-            episode_id="future-control",
-            context_regime="normal",
-            control_role="negative_control",
-        )
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T17:01:30+00:00",
+        ):
+            self.add_event(
+                "01",
+                "available-control",
+                available_to_engine_at=(
+                    "2026-09-15T12:01:00-05:00"
+                ),
+            )
+        with patch(
+            "services.relational.msc_relational_historian.now",
+            return_value="2026-09-15T17:01:40+00:00",
+        ):
+            self.historian.annotate_episode(
+                relation_id=self.relation_id,
+                episode_id="available-control",
+                context_regime="normal",
+                control_role="negative_control",
+            )
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T17:03:30+00:00",
+        ):
+            self.add_event(
+                "02",
+                "future-control",
+                available_to_engine_at=(
+                    "2026-09-15T12:03:00-05:00"
+                ),
+            )
+        with patch(
+            "services.relational.msc_relational_historian.now",
+            return_value="2026-09-15T17:03:40+00:00",
+        ):
+            self.historian.annotate_episode(
+                relation_id=self.relation_id,
+                episode_id="future-control",
+                context_regime="normal",
+                control_role="negative_control",
+            )
 
-        result = self.historian.search_negative_controls(
-            relation_id=self.relation_id,
-            candidate_key="candidate-cutoff",
-        )
+        with patch(
+            "services.relational.msc_relational_historian.now",
+            return_value="2026-09-15T17:02:00+00:00",
+        ):
+            result = self.historian.search_negative_controls(
+                relation_id=self.relation_id,
+                candidate_key="candidate-cutoff",
+            )
         self.assertEqual(
             result["result_episode_ids"],
             ["available-control"],

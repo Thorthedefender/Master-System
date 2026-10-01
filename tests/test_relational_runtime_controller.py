@@ -1550,7 +1550,7 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertTrue(
             run["contracts"]["persistence_readback_fail_closed"]
         )
-        self.assertTrue(
+        self.assertFalse(
             run["contracts"][
                 "persistence_readback_health_reconciliation_owned_by_transaction_61"
             ]

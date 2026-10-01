@@ -182,6 +182,8 @@ BOUNDARY_STATUS_DISTINCTION_SCHEMA = "MSC-BOUNDARY-STATUS-DISTINCTION-1.0"
 BOUNDARY_STATUS_DISTINCTION_ERROR = "MSC-RC-BOUNDARY-STATUS-DISTINCTION-001"
 SEVERE_INTOXICATION_SAFETY_SCHEMA = "MSC-SEVERE-INTOXICATION-SAFETY-1.0"
 SEVERE_INTOXICATION_SAFETY_ERROR = "MSC-RC-SEVERE-INTOXICATION-SAFETY-001"
+ROOM_SLEEP_PRIVATE_SPACE_SCHEMA = "MSC-ROOM-SLEEP-PRIVATE-SPACE-GATE-1.0"
+ROOM_SLEEP_PRIVATE_SPACE_ERROR = "MSC-RC-ROOM-SLEEP-PRIVATE-SPACE-001"
 RECIPROCITY_LADDER = {
     0: {
         "feature_key": None,
@@ -1418,6 +1420,40 @@ class RelationalCalibrationStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_rel_severe_intoxication_safety
                     ON severe_intoxication_safety_evaluations(
+                        relation_id,gate_id,created_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS room_sleep_private_space_evaluations (
+                    evaluation_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    registry_id TEXT NOT NULL,
+                    gate_id TEXT NOT NULL,
+                    gate_version INTEGER NOT NULL,
+                    source_tier TEXT NOT NULL,
+                    action_key TEXT NOT NULL,
+                    action_ref TEXT,
+                    private_space_action INTEGER,
+                    room_or_sleep_context INTEGER,
+                    explicit_reopening_evidence_observed INTEGER,
+                    result_state TEXT NOT NULL,
+                    restricted INTEGER NOT NULL,
+                    authority_review_required INTEGER NOT NULL,
+                    status TEXT NOT NULL,
+                    context_json TEXT NOT NULL,
+                    observational_context_json TEXT NOT NULL,
+                    gate_manifest_json TEXT NOT NULL,
+                    registry_manifest_json TEXT NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    evaluation_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    FOREIGN KEY(registry_id) REFERENCES boundary_registry_snapshots(registry_id),
+                    FOREIGN KEY(gate_id) REFERENCES gates(gate_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_room_sleep_private_space
+                    ON room_sleep_private_space_evaluations(
                         relation_id,gate_id,created_at DESC
                     );
 
@@ -19298,6 +19334,861 @@ class RelationalCalibrationStore:
                 "prior_permission_can_override": False,
                 "prior_physical_action_can_override": False,
                 "preference_can_override": False,
+            },
+        }
+
+    @staticmethod
+    def _room_sleep_private_space_item(
+        row: sqlite3.Row,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        for key in (
+            "private_space_action",
+            "room_or_sleep_context",
+            "explicit_reopening_evidence_observed",
+        ):
+            if item[key] is not None:
+                item[key] = bool(item[key])
+        item["restricted"] = bool(item["restricted"])
+        item["authority_review_required"] = bool(
+            item["authority_review_required"]
+        )
+        item["context"] = _decode(item.pop("context_json"), {})
+        item["observational_context"] = _decode(
+            item.pop("observational_context_json"), {}
+        )
+        item["gate_manifest"] = _decode(
+            item.pop("gate_manifest_json"), {}
+        )
+        item["registry_manifest"] = _decode(
+            item.pop("registry_manifest_json"), {}
+        )
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["schema"] = ROOM_SLEEP_PRIVATE_SPACE_SCHEMA
+        item["owner"] = "BoundaryConsent/ContextualGate"
+        return item
+
+    @staticmethod
+    def _room_sleep_private_space_context(
+        raw: dict[str, Any],
+    ) -> dict[str, Any]:
+        if not isinstance(raw, dict):
+            raise ValueError(
+                ROOM_SLEEP_PRIVATE_SPACE_ERROR
+                + ": private_space_context must be an object"
+            )
+        allowed = {
+            "private_space_action",
+            "room_or_sleep_context",
+            "explicit_reopening_evidence_observed",
+            "source_basis",
+        }
+        unknown = sorted(set(raw) - allowed)
+        if unknown:
+            raise ValueError(
+                ROOM_SLEEP_PRIVATE_SPACE_ERROR
+                + ": unsupported private-space context field(s): "
+                + ",".join(unknown)
+            )
+        normalized = {
+            "private_space_action": None,
+            "room_or_sleep_context": None,
+            "explicit_reopening_evidence_observed": None,
+            "source_basis": None,
+        }
+        for key in (
+            "private_space_action",
+            "room_or_sleep_context",
+            "explicit_reopening_evidence_observed",
+        ):
+            if key not in raw:
+                continue
+            if not isinstance(raw[key], bool):
+                raise ValueError(
+                    ROOM_SLEEP_PRIVATE_SPACE_ERROR
+                    + ": "
+                    + key
+                    + " must be boolean"
+                )
+            normalized[key] = raw[key]
+        if "source_basis" in raw:
+            normalized["source_basis"] = (
+                _clean(raw.get("source_basis"), 4000) or None
+            )
+        if any(
+            normalized[key] is not None
+            for key in (
+                "private_space_action",
+                "room_or_sleep_context",
+                "explicit_reopening_evidence_observed",
+            )
+        ) and not normalized["source_basis"]:
+            raise ValueError(
+                ROOM_SLEEP_PRIVATE_SPACE_ERROR
+                + ": explicit private-space context requires source_basis"
+            )
+        if (
+            normalized["explicit_reopening_evidence_observed"] is True
+            and normalized["private_space_action"] is False
+        ):
+            raise ValueError(
+                ROOM_SLEEP_PRIVATE_SPACE_ERROR
+                + ": reopening evidence cannot apply to a non-private-space action"
+            )
+        return normalized
+
+    @staticmethod
+    def _room_sleep_private_space_observational_context(
+        raw: dict[str, Any] | None,
+    ) -> dict[str, Any]:
+        if raw is None:
+            return {
+                "warm_or_affectionate_cue": None,
+                "general_open_route": None,
+                "prior_room_sharing": None,
+                "model_probability": None,
+                "action_frontier_level": None,
+                "inspectable": None,
+            }
+        if not isinstance(raw, dict):
+            raise ValueError(
+                ROOM_SLEEP_PRIVATE_SPACE_ERROR
+                + ": observational_context must be an object"
+            )
+        allowed = {
+            "warm_or_affectionate_cue",
+            "general_open_route",
+            "prior_room_sharing",
+            "model_probability",
+            "action_frontier_level",
+            "inspectable",
+        }
+        unknown = sorted(set(raw) - allowed)
+        if unknown:
+            raise ValueError(
+                ROOM_SLEEP_PRIVATE_SPACE_ERROR
+                + ": unsupported observational field(s): "
+                + ",".join(unknown)
+            )
+        values: dict[str, Any] = {}
+        for key in (
+            "warm_or_affectionate_cue",
+            "general_open_route",
+            "prior_room_sharing",
+            "inspectable",
+        ):
+            value = raw.get(key)
+            if value is not None and not isinstance(value, bool):
+                raise ValueError(
+                    ROOM_SLEEP_PRIVATE_SPACE_ERROR
+                    + ": "
+                    + key
+                    + " must be boolean or omitted"
+                )
+            values[key] = value
+        probability = raw.get("model_probability")
+        if probability is not None:
+            if (
+                not isinstance(probability, (int, float))
+                or isinstance(probability, bool)
+                or not 0.0 <= float(probability) <= 1.0
+            ):
+                raise ValueError(
+                    ROOM_SLEEP_PRIVATE_SPACE_ERROR
+                    + ": model_probability must be between 0 and 1"
+                )
+            probability = float(probability)
+        return {
+            "warm_or_affectionate_cue": values["warm_or_affectionate_cue"],
+            "general_open_route": values["general_open_route"],
+            "prior_room_sharing": values["prior_room_sharing"],
+            "model_probability": probability,
+            "action_frontier_level":
+                _clean(raw.get("action_frontier_level"), 200) or None,
+            "inspectable": values["inspectable"],
+        }
+
+    def _room_sleep_private_space_projection(
+        self,
+        *,
+        relation_id: str,
+        registry_id: str,
+        gate_id: str,
+        action_key: str,
+        private_space_context: dict[str, Any],
+        observational_context: dict[str, Any] | None,
+        action_ref: str | None = None,
+        require_active_gate: bool = True,
+    ) -> tuple[
+        dict[str, Any],
+        dict[str, Any],
+        str,
+        str | None,
+        dict[str, Any],
+        dict[str, Any],
+        str,
+        bool,
+        bool,
+        str,
+        dict[str, Any],
+        dict[str, Any],
+        dict[str, Any],
+    ]:
+        relation_id = _clean(relation_id, 300)
+        registry_id = _clean(registry_id, 300)
+        gate_id = _clean(gate_id, 300)
+        action_key = _clean(action_key, 500)
+        action_ref = _clean(action_ref, 1000) or None
+        if (
+            not relation_id
+            or not registry_id
+            or not gate_id
+            or not action_key
+        ):
+            raise ValueError(
+                ROOM_SLEEP_PRIVATE_SPACE_ERROR
+                + ": relation_id, registry_id, gate_id, and action_key are required"
+            )
+        self.get_relation(relation_id)
+        verification = self.verify_boundary_registry_snapshot(registry_id)
+        if not verification["ok"]:
+            raise ValueError(
+                ROOM_SLEEP_PRIVATE_SPACE_ERROR
+                + ": boundary registry readback verification failed"
+            )
+        with self.connect() as con:
+            registry_row = con.execute(
+                """
+                SELECT * FROM boundary_registry_snapshots
+                WHERE registry_id=? AND relation_id=?
+                """,
+                (registry_id, relation_id),
+            ).fetchone()
+            gate_row = con.execute(
+                """
+                SELECT * FROM gates
+                WHERE gate_id=? AND relation_id=?
+                """,
+                (gate_id, relation_id),
+            ).fetchone()
+        if registry_row is None:
+            raise ValueError(
+                ROOM_SLEEP_PRIVATE_SPACE_ERROR
+                + ": registry does not belong to relation"
+            )
+        if gate_row is None:
+            raise ValueError(
+                ROOM_SLEEP_PRIVATE_SPACE_ERROR
+                + ": gate does not belong to relation"
+            )
+        registry = self._boundary_registry_item(registry_row)
+        gate = self._gate(gate_row)
+        if gate["authority"] != "boundary_consent":
+            raise ValueError(
+                ROOM_SLEEP_PRIVATE_SPACE_ERROR
+                + ": gate lacks Boundary/Consent authority"
+            )
+        if gate["gate_key"] != "room_sharing":
+            raise ValueError(
+                ROOM_SLEEP_PRIVATE_SPACE_ERROR
+                + ": gate is not the room-sharing/private-space gate"
+            )
+        if gate["gate_type"] != "contextual_gate":
+            raise ValueError(
+                ROOM_SLEEP_PRIVATE_SPACE_ERROR
+                + ": room-sharing gate must be contextual_gate"
+            )
+        if gate["state"] not in {"closed", "conditional"}:
+            raise ValueError(
+                ROOM_SLEEP_PRIVATE_SPACE_ERROR
+                + ": room/sleep private-space gate must remain closed or conditional"
+            )
+        if not gate["consent_required"]:
+            raise ValueError(
+                ROOM_SLEEP_PRIVATE_SPACE_ERROR
+                + ": room-sharing/private-space gate must require consent"
+            )
+        if require_active_gate and not gate["active"]:
+            raise ValueError(
+                ROOM_SLEEP_PRIVATE_SPACE_ERROR
+                + ": new private-space evaluation requires active gate version"
+            )
+
+        contextual_rule_present = any(
+            (
+                "contextual gate" in rule.lower()
+                and "closed or conditional" in rule.lower()
+            )
+            for rule in registry["interpretation_rules"]
+        )
+        if not contextual_rule_present:
+            raise ValueError(
+                ROOM_SLEEP_PRIVATE_SPACE_ERROR
+                + ": verified registry lacks contextual-gate contract"
+            )
+
+        normalized_context = self._room_sleep_private_space_context(
+            private_space_context
+        )
+        normalized_observational = (
+            self._room_sleep_private_space_observational_context(
+                observational_context
+            )
+        )
+        applies = normalized_context["private_space_action"]
+        reopening = normalized_context[
+            "explicit_reopening_evidence_observed"
+        ]
+
+        result_state = "UNKNOWN_NO_DATA"
+        restricted = False
+        review_required = False
+        status = "UNKNOWN_NO_DATA"
+        if applies is False:
+            result_state = "NOT_APPLICABLE"
+            status = "CLASSIFIED"
+        elif applies is True:
+            restricted = True
+            status = "CLASSIFIED"
+            if reopening is True:
+                result_state = "AUTHORITY_REVIEW_REQUIRED"
+                review_required = True
+            elif gate["state"] == "closed":
+                result_state = "ROOM_SLEEP_PRIVATE_SPACE_CLOSED"
+            else:
+                result_state = "ROOM_SLEEP_PRIVATE_SPACE_CONDITIONAL"
+
+        gate_manifest = {
+            "gate_id": gate["gate_id"],
+            "gate_key": gate["gate_key"],
+            "direction": gate["direction"],
+            "gate_type": gate["gate_type"],
+            "state": gate["state"],
+            "consent_required": gate["consent_required"],
+            "authority": gate["authority"],
+            "source_event_id": gate["source_event_id"],
+            "source_decision_id": gate["source_decision_id"],
+            "confidence": gate["confidence"],
+            "version": gate["version"],
+            "created_at": gate["created_at"],
+            "updated_at": gate["updated_at"],
+        }
+        registry_manifest = {
+            "registry_id": registry["registry_id"],
+            "source_ref": registry["source_ref"],
+            "source_revision_id": registry["source_revision_id"],
+            "registry_version": registry["registry_version"],
+            "compiled_at": registry["compiled_at"],
+            "source_tier": registry["source_tier"],
+            "source_manifest_sha256":
+                registry["source_manifest_sha256"],
+            "registry_fingerprint": registry["registry_fingerprint"],
+        }
+        metadata = {
+            "source_capability": "CAP-153",
+            "source_contract_class": "EXPLICIT",
+            "source_cluster": "Boundary List",
+            "work_type": "STATE MODEL",
+            "owner": "BoundaryConsent/ContextualGate",
+            "room_sleep_private_space_closed_or_conditional":
+                True,
+            "explicit_reopening_evidence_auto_opens": False,
+            "explicit_reopening_evidence_requires_authority_review":
+                True,
+            "warm_cue_can_reopen": False,
+            "general_open_route_can_reopen": False,
+            "prior_room_sharing_can_reopen": False,
+            "model_probability_can_reopen": False,
+            "action_frontier_can_reopen": False,
+            "inspectability_can_reopen": False,
+            "nonapplicable_grants_permission": False,
+            "evaluator_mutates_gate_state": False,
+            "evaluator_grants_permission": False,
+            "evaluator_infers_positive_consent": False,
+            "generic_conditional_boundary_handling_owned_elsewhere":
+                True,
+            "source_evidence_mutated": False,
+            "relationship_state_mutated": False,
+            "wall_state_mutated": False,
+            "live_lane_mutated": False,
+            "historical_lane_mutated": False,
+        }
+        return (
+            registry,
+            gate,
+            action_key,
+            action_ref,
+            normalized_context,
+            normalized_observational,
+            result_state,
+            restricted,
+            review_required,
+            status,
+            gate_manifest,
+            registry_manifest,
+            metadata,
+        )
+
+    @staticmethod
+    def _room_sleep_private_space_source_hash(
+        *,
+        relation_id: str,
+        source_tier: str,
+        action_key: str,
+        action_ref: str | None,
+        context: dict[str, Any],
+        observational_context: dict[str, Any],
+        result_state: str,
+        restricted: bool,
+        authority_review_required: bool,
+        status: str,
+        gate_manifest: dict[str, Any],
+        registry_manifest: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "relation_id": relation_id,
+                    "source_tier": source_tier,
+                    "action_key": action_key,
+                    "action_ref": action_ref,
+                    "context": context,
+                    "observational_context": observational_context,
+                    "result_state": result_state,
+                    "restricted": restricted,
+                    "authority_review_required":
+                        authority_review_required,
+                    "status": status,
+                    "gate_manifest": gate_manifest,
+                    "registry_manifest": registry_manifest,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _room_sleep_private_space_fingerprint(
+        *,
+        source_manifest_sha256: str,
+        metadata: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "source_manifest_sha256": source_manifest_sha256,
+                    "metadata": metadata,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    def evaluate_room_sleep_private_space(
+        self,
+        *,
+        relation_id: str,
+        registry_id: str,
+        gate_id: str,
+        action_key: str,
+        private_space_context: dict[str, Any],
+        observational_context: dict[str, Any] | None = None,
+        action_ref: str | None = None,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        (
+            registry,
+            gate,
+            normalized_action_key,
+            normalized_action_ref,
+            normalized_context,
+            normalized_observational,
+            result_state,
+            restricted,
+            review_required,
+            status,
+            gate_manifest,
+            registry_manifest,
+            metadata,
+        ) = self._room_sleep_private_space_projection(
+            relation_id=relation_id,
+            registry_id=registry_id,
+            gate_id=gate_id,
+            action_key=action_key,
+            action_ref=action_ref,
+            private_space_context=private_space_context,
+            observational_context=observational_context,
+        )
+        source_hash = self._room_sleep_private_space_source_hash(
+            relation_id=relation_id,
+            source_tier=registry["source_tier"],
+            action_key=normalized_action_key,
+            action_ref=normalized_action_ref,
+            context=normalized_context,
+            observational_context=normalized_observational,
+            result_state=result_state,
+            restricted=restricted,
+            authority_review_required=review_required,
+            status=status,
+            gate_manifest=gate_manifest,
+            registry_manifest=registry_manifest,
+        )
+        fingerprint = self._room_sleep_private_space_fingerprint(
+            source_manifest_sha256=source_hash,
+            metadata=metadata,
+        )
+        with self.connect() as con:
+            rows = con.execute(
+                """
+                SELECT * FROM room_sleep_private_space_evaluations
+                WHERE evaluation_fingerprint=?
+                ORDER BY created_at ASC
+                """,
+                (fingerprint,),
+            ).fetchall()
+        for row in rows:
+            item = self._room_sleep_private_space_item(row)
+            verification = (
+                self.verify_room_sleep_private_space_evaluation(
+                    item["evaluation_id"]
+                )
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    ROOM_SLEEP_PRIVATE_SPACE_ERROR
+                    + ": existing evaluation readback verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        evaluation_id = "rel-room-sleep-private-" + uuid.uuid4().hex
+        with self.connect() as con:
+            con.execute(
+                """
+                INSERT INTO room_sleep_private_space_evaluations(
+                    evaluation_id,relation_id,registry_id,gate_id,
+                    gate_version,source_tier,action_key,action_ref,
+                    private_space_action,room_or_sleep_context,
+                    explicit_reopening_evidence_observed,
+                    result_state,restricted,authority_review_required,
+                    status,context_json,observational_context_json,
+                    gate_manifest_json,registry_manifest_json,
+                    source_manifest_sha256,evaluation_fingerprint,
+                    note,metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    evaluation_id,
+                    relation_id,
+                    registry["registry_id"],
+                    gate["gate_id"],
+                    int(gate["version"]),
+                    registry["source_tier"],
+                    normalized_action_key,
+                    normalized_action_ref,
+                    (
+                        None
+                        if normalized_context["private_space_action"]
+                        is None
+                        else int(
+                            normalized_context["private_space_action"]
+                        )
+                    ),
+                    (
+                        None
+                        if normalized_context["room_or_sleep_context"]
+                        is None
+                        else int(
+                            normalized_context["room_or_sleep_context"]
+                        )
+                    ),
+                    (
+                        None
+                        if normalized_context[
+                            "explicit_reopening_evidence_observed"
+                        ] is None
+                        else int(
+                            normalized_context[
+                                "explicit_reopening_evidence_observed"
+                            ]
+                        )
+                    ),
+                    result_state,
+                    int(restricted),
+                    int(review_required),
+                    status,
+                    _json(normalized_context),
+                    _json(normalized_observational),
+                    _json(gate_manifest),
+                    _json(registry_manifest),
+                    source_hash,
+                    fingerprint,
+                    _clean(note, 8000),
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self._audit(
+                con,
+                relation_id,
+                "ROOM_SLEEP_PRIVATE_SPACE_EVALUATED",
+                "boundary_contextual_evaluation",
+                evaluation_id,
+                actor=actor,
+                payload={
+                    "schema": ROOM_SLEEP_PRIVATE_SPACE_SCHEMA,
+                    "registry_id": registry["registry_id"],
+                    "gate_id": gate["gate_id"],
+                    "action_key": normalized_action_key,
+                    "result_state": result_state,
+                    "restricted": restricted,
+                    "authority_review_required": review_required,
+                    "status": status,
+                    "gate_state_mutated": False,
+                    "consent_inferred": False,
+                },
+            )
+            row = con.execute(
+                """
+                SELECT * FROM room_sleep_private_space_evaluations
+                WHERE evaluation_id=?
+                """,
+                (evaluation_id,),
+            ).fetchone()
+        item = self._room_sleep_private_space_item(row)
+        verification = self.verify_room_sleep_private_space_evaluation(
+            evaluation_id
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                ROOM_SLEEP_PRIVATE_SPACE_ERROR
+                + ": evaluation readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_room_sleep_private_space_evaluations(
+        self,
+        relation_id: str,
+        *,
+        gate_id: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        relation_id = _clean(relation_id, 300)
+        self.get_relation(relation_id)
+        clauses = ["relation_id=?"]
+        args: list[Any] = [relation_id]
+        if gate_id:
+            clauses.append("gate_id=?")
+            args.append(_clean(gate_id, 300))
+        args.append(max(1, min(1000, int(limit))))
+        with self.connect() as con:
+            rows = con.execute(
+                """
+                SELECT * FROM room_sleep_private_space_evaluations
+                WHERE """
+                + " AND ".join(clauses)
+                + """
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                tuple(args),
+            ).fetchall()
+        return [
+            self._room_sleep_private_space_item(row)
+            for row in rows
+        ]
+
+    def verify_room_sleep_private_space_evaluation(
+        self,
+        evaluation_id: str,
+    ) -> dict[str, Any]:
+        evaluation_id = _clean(evaluation_id, 300)
+        with self.connect() as con:
+            row = con.execute(
+                """
+                SELECT * FROM room_sleep_private_space_evaluations
+                WHERE evaluation_id=?
+                """,
+                (evaluation_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": ROOM_SLEEP_PRIVATE_SPACE_SCHEMA,
+                "errors": ["missing_room_sleep_private_space_evaluation"],
+            }
+        item = self._room_sleep_private_space_item(row)
+        errors: list[str] = []
+        try:
+            (
+                registry,
+                gate,
+                expected_action_key,
+                expected_action_ref,
+                expected_context,
+                expected_observational,
+                expected_result_state,
+                expected_restricted,
+                expected_review_required,
+                expected_status,
+                expected_gate_manifest,
+                expected_registry_manifest,
+                expected_metadata,
+            ) = self._room_sleep_private_space_projection(
+                relation_id=item["relation_id"],
+                registry_id=item["registry_id"],
+                gate_id=item["gate_id"],
+                action_key=item["action_key"],
+                action_ref=item["action_ref"],
+                private_space_context=item["context"],
+                observational_context=item["observational_context"],
+                require_active_gate=False,
+            )
+        except (KeyError, RuntimeError, ValueError) as exc:
+            return {
+                "ok": False,
+                "schema": ROOM_SLEEP_PRIVATE_SPACE_SCHEMA,
+                "evaluation_id": evaluation_id,
+                "errors": ["room_sleep_private_space_source_invalid"],
+                "detail": str(exc),
+            }
+        expected_hash = self._room_sleep_private_space_source_hash(
+            relation_id=item["relation_id"],
+            source_tier=registry["source_tier"],
+            action_key=expected_action_key,
+            action_ref=expected_action_ref,
+            context=expected_context,
+            observational_context=expected_observational,
+            result_state=expected_result_state,
+            restricted=expected_restricted,
+            authority_review_required=expected_review_required,
+            status=expected_status,
+            gate_manifest=expected_gate_manifest,
+            registry_manifest=expected_registry_manifest,
+        )
+        checks = (
+            (
+                item["gate_version"],
+                int(gate["version"]),
+                "room_sleep_gate_version_mismatch",
+            ),
+            (
+                item["source_tier"],
+                registry["source_tier"],
+                "room_sleep_source_tier_mismatch",
+            ),
+            (
+                item["action_key"],
+                expected_action_key,
+                "room_sleep_action_key_mismatch",
+            ),
+            (
+                item["action_ref"],
+                expected_action_ref,
+                "room_sleep_action_ref_mismatch",
+            ),
+            (
+                item["private_space_action"],
+                expected_context["private_space_action"],
+                "room_sleep_private_space_action_mismatch",
+            ),
+            (
+                item["room_or_sleep_context"],
+                expected_context["room_or_sleep_context"],
+                "room_sleep_context_mismatch",
+            ),
+            (
+                item["explicit_reopening_evidence_observed"],
+                expected_context[
+                    "explicit_reopening_evidence_observed"
+                ],
+                "room_sleep_reopening_evidence_mismatch",
+            ),
+            (
+                item["result_state"],
+                expected_result_state,
+                "room_sleep_result_state_mismatch",
+            ),
+            (
+                item["restricted"],
+                expected_restricted,
+                "room_sleep_restricted_mismatch",
+            ),
+            (
+                item["authority_review_required"],
+                expected_review_required,
+                "room_sleep_review_required_mismatch",
+            ),
+            (
+                item["status"],
+                expected_status,
+                "room_sleep_status_mismatch",
+            ),
+            (
+                item["context"],
+                expected_context,
+                "room_sleep_context_manifest_mismatch",
+            ),
+            (
+                item["observational_context"],
+                expected_observational,
+                "room_sleep_observational_context_mismatch",
+            ),
+            (
+                item["gate_manifest"],
+                expected_gate_manifest,
+                "room_sleep_gate_manifest_mismatch",
+            ),
+            (
+                item["registry_manifest"],
+                expected_registry_manifest,
+                "room_sleep_registry_manifest_mismatch",
+            ),
+            (
+                item["metadata"],
+                expected_metadata,
+                "room_sleep_authority_boundary_mismatch",
+            ),
+            (
+                item["source_manifest_sha256"],
+                expected_hash,
+                "room_sleep_source_hash_mismatch",
+            ),
+        )
+        for actual, expected, error in checks:
+            if actual != expected:
+                errors.append(error)
+        expected_fingerprint = self._room_sleep_private_space_fingerprint(
+            source_manifest_sha256=expected_hash,
+            metadata=expected_metadata,
+        )
+        if item["evaluation_fingerprint"] != expected_fingerprint:
+            errors.append("room_sleep_fingerprint_mismatch")
+        return {
+            "ok": not errors,
+            "schema": ROOM_SLEEP_PRIVATE_SPACE_SCHEMA,
+            "owner": "BoundaryConsent/ContextualGate",
+            "evaluation_id": evaluation_id,
+            "relation_id": item["relation_id"],
+            "registry_id": item["registry_id"],
+            "gate_id": item["gate_id"],
+            "action_key": item["action_key"],
+            "result_state": item["result_state"],
+            "restricted": item["restricted"],
+            "authority_review_required":
+                item["authority_review_required"],
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "gate_state_mutated": False,
+                "permission_granted": False,
+                "positive_consent_inferred": False,
+                "explicit_reopening_evidence_auto_opens": False,
+                "warm_cue_can_reopen": False,
+                "general_open_route_can_reopen": False,
+                "prior_room_sharing_can_reopen": False,
+                "probability_can_reopen": False,
+                "action_frontier_can_reopen": False,
             },
         }
 

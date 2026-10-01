@@ -602,6 +602,7 @@ class RelationalCalibrationStore:
                     dyadic_intensity REAL,
                     trigger_dependency REAL,
                     confidence REAL NOT NULL,
+                    source_action_key TEXT,
                     metadata_json TEXT NOT NULL,
                     created_at TEXT NOT NULL,
                     FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
@@ -612,6 +613,11 @@ class RelationalCalibrationStore:
                     ON action_observations(event_id,created_at);
                 CREATE INDEX IF NOT EXISTS idx_rel_action_domain
                     ON action_observations(relation_id,domain,created_at DESC);
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_rel_action_source_key
+                    ON action_observations(
+                        relation_id,event_id,source_action_key
+                    )
+                    WHERE source_action_key IS NOT NULL;
 
                 CREATE TABLE IF NOT EXISTS gates (
                     gate_id TEXT PRIMARY KEY,
@@ -976,6 +982,27 @@ class RelationalCalibrationStore:
                     "ALTER TABLE evidence_events "
                     "ADD COLUMN runtime_eligible INTEGER NOT NULL DEFAULT 1"
                 )
+
+            action_columns = {
+                str(row["name"])
+                for row in c.execute(
+                    "PRAGMA table_info(action_observations)"
+                ).fetchall()
+            }
+            if "source_action_key" not in action_columns:
+                c.execute(
+                    "ALTER TABLE action_observations "
+                    "ADD COLUMN source_action_key TEXT"
+                )
+            c.execute(
+                """
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_rel_action_source_key
+                ON action_observations(
+                    relation_id,event_id,source_action_key
+                )
+                WHERE source_action_key IS NOT NULL
+                """
+            )
 
             decision_columns = {
                 str(row["name"])
@@ -3564,33 +3591,37 @@ class RelationalCalibrationStore:
             if event is None or event["relation_id"] != relation_id:
                 raise KeyError(event_id)
             if source_action_key:
-                prior_rows = c.execute(
+                prior = c.execute(
                     """
                     SELECT * FROM action_observations
                     WHERE relation_id=? AND event_id=?
+                      AND source_action_key=?
                     ORDER BY created_at
+                    LIMIT 1
                     """,
-                    (relation_id, event_id),
-                ).fetchall()
-                for prior in prior_rows:
-                    prior_metadata = _decode(
-                        prior["metadata_json"],
-                        {},
-                    )
-                    if (
-                        isinstance(prior_metadata, dict)
-                        and prior_metadata.get("source_action_key")
-                        == source_action_key
-                    ):
-                        item = self._action(prior)
-                        item["deduplicated"] = True
-                        return item
+                    (
+                        relation_id,
+                        event_id,
+                        source_action_key,
+                    ),
+                ).fetchone()
+                if prior is not None:
+                    item = self._action(prior)
+                    item["deduplicated"] = True
+                    return item
             action_id = "rel-action-" + uuid.uuid4().hex
             c.execute(
                 """
-                INSERT INTO action_observations VALUES(
-                    ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
-                )
+                INSERT INTO action_observations(
+                    action_id,relation_id,event_id,decision_id,
+                    actor_person_id,target_person_id,domain,
+                    observed_or_received,response_occurred,response_mode,
+                    semantic_valence,comfort_state,directedness,
+                    reciprocity_level,initiator,sustain,reinitiation,
+                    escalation,target_class,constraint_state,gate_effect,
+                    content_intensity,dyadic_intensity,trigger_dependency,
+                    confidence,source_action_key,metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 (
                     action_id, relation_id, event_id,
@@ -3616,6 +3647,7 @@ class RelationalCalibrationStore:
                     None if dyadic_intensity is None else float(dyadic_intensity),
                     None if trigger_dependency is None else float(trigger_dependency),
                     confidence,
+                    source_action_key,
                     _json(metadata),
                     now(),
                 ),

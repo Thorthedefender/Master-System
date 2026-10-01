@@ -312,6 +312,7 @@ class LearningThorReplayProjectionTests(unittest.TestCase):
             evidence_unit_id="art-runtime-bootstrap",
             event_time="2026-09-15",
             available_to_engine_at="2026-09-28T12:00:00+00:00",
+            event_timezone="America/Chicago",
             source_tier="tier1",
             modality="document",
             summary="Approved Learning Thor source evidence",

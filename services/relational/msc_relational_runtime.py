@@ -15826,8 +15826,8 @@ class RelationalRuntimeController:
                 != int(run["source_horizon_sequence"] or 0)
                 or persistence_prepare_meta.get("required_inputs")
                 != PERSISTENCE_PREPARE_REQUIRED_INPUTS
-                or list(durable_staged_writes)
-                != PERSISTENCE_PREPARE_REQUIRED_INPUTS
+                or set(durable_staged_writes)
+                != set(PERSISTENCE_PREPARE_REQUIRED_INPUTS)
                 or persistence_prepare_meta.get("staged_writes")
                 != durable_staged_writes
                 or persistence_prepare_meta.get("component_hashes")

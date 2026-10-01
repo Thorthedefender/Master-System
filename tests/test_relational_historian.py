@@ -6,6 +6,7 @@ from unittest.mock import patch
 from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
 from services.relational.msc_relational_eod import RelationalEODCoordinator
 from services.relational.msc_relational_historian import RelationalHistorian
+from services.relational.msc_relational_runtime import RelationalRuntimeController
 
 
 class RelationalHistorianTests(unittest.TestCase):
@@ -3082,6 +3083,376 @@ class RelationalHistorianTests(unittest.TestCase):
                 relation_id=self.relation_id,
                 reconstruction_id=
                     reconstruction["reconstruction_id"],
+            )
+
+    def test_historical_live_lane_isolation_keeps_migrated_history_out_of_live_namespace(self):
+        runtime = RelationalRuntimeController(
+            self.store,
+            historian=self.historian,
+        )
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T16:00:00+00:00",
+        ):
+            historical = self.add_event(
+                "01",
+                "historical-lane",
+                event_date="2026-09-14",
+                runtime_eligible=False,
+                event_origin="migrated_legacy_derivation",
+                coverage={
+                    "historian_eligible": True,
+                    "runtime_eligible": False,
+                    "derived_chronology": True,
+                },
+            )
+            live = self.add_event(
+                "02",
+                "live-lane",
+                event_date="2026-09-15",
+            )
+            historical_snapshot = self.store.create_snapshot(
+                relation_id=self.relation_id,
+                snapshot_kind="migration",
+                as_of_time="2026-09-14T12:00:00-05:00",
+                event_id=historical["event_id"],
+                immutable=True,
+                coordinates=[],
+            )
+            live_snapshot = self.store.create_snapshot(
+                relation_id=self.relation_id,
+                snapshot_kind="live",
+                as_of_time="2026-09-15T12:00:00-05:00",
+                event_id=live["event_id"],
+                immutable=False,
+                coordinates=[],
+            )
+        runtime.record_temporal_sample(
+            relation_id=self.relation_id,
+            event_id=historical["event_id"],
+            channel="telegram",
+            context_regime="historical",
+            sample_kind="derived_timeline",
+            sample_seconds=None,
+            eligible=False,
+            exclusion_reason="historian_only",
+            observed_at="2026-09-14T12:01:00-05:00",
+        )
+        runtime.record_temporal_sample(
+            relation_id=self.relation_id,
+            event_id=live["event_id"],
+            channel="telegram",
+            context_regime="normal",
+            sample_kind="post_view_latency",
+            sample_seconds=60,
+            eligible=True,
+            observed_at="2026-09-15T12:03:00-05:00",
+        )
+
+        result = (
+            self.historian.assess_historical_live_lane_isolation(
+                relation_id=self.relation_id,
+            )
+        )
+        self.assertEqual(
+            result["status"],
+            "HISTORICAL_LIVE_LANES_ISOLATED",
+        )
+        self.assertEqual(
+            result["historical_event_ids"],
+            [historical["event_id"]],
+        )
+        self.assertEqual(
+            result["live_event_ids"],
+            [live["event_id"]],
+        )
+        self.assertEqual(result["cross_lane_references"], [])
+        self.assertIn(
+            historical_snapshot["snapshot_id"],
+            result["historical_snapshot_ids"],
+        )
+        self.assertIn(
+            live_snapshot["snapshot_id"],
+            result["live_snapshot_ids"],
+        )
+        all_patterns = self.historian.query_patterns(
+            self.relation_id,
+            runtime_eligible_only=False,
+        )
+        live_patterns = self.historian.query_patterns(
+            self.relation_id,
+            runtime_eligible_only=True,
+        )
+        self.assertIn(
+            "historical-lane",
+            {
+                item["episode_id"]
+                for item in all_patterns["episodes"]
+            },
+        )
+        self.assertNotIn(
+            "historical-lane",
+            {
+                item["episode_id"]
+                for item in live_patterns["episodes"]
+            },
+        )
+        self.assertTrue(result["verification"]["ok"])
+
+    def test_historical_live_lane_isolation_detects_runtime_eligible_historical_event(self):
+        RelationalRuntimeController(
+            self.store,
+            historian=self.historian,
+        )
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T16:00:00+00:00",
+        ):
+            historical = self.add_event(
+                "01",
+                "historical-runtime-leak",
+                event_date="2026-09-14",
+                runtime_eligible=True,
+                event_origin="migrated_legacy_derivation",
+                coverage={
+                    "historian_eligible": True,
+                    "derived_chronology": True,
+                },
+            )
+        result = (
+            self.historian.assess_historical_live_lane_isolation(
+                relation_id=self.relation_id,
+            )
+        )
+        self.assertEqual(
+            result["status"],
+            "HISTORICAL_LIVE_LANE_ISOLATION_VIOLATION",
+        )
+        self.assertTrue(
+            any(
+                item["event_id"] == historical["event_id"]
+                and item["reason"]
+                == "historian_eligible_event_is_runtime_eligible"
+                for item in result["cross_lane_references"]
+            )
+        )
+
+    def test_historical_live_lane_isolation_detects_eligible_temporal_sample(self):
+        runtime = RelationalRuntimeController(
+            self.store,
+            historian=self.historian,
+        )
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T16:00:00+00:00",
+        ):
+            historical = self.add_event(
+                "01",
+                "historical-temporal-leak",
+                event_date="2026-09-14",
+                runtime_eligible=False,
+                event_origin="migrated_legacy_derivation",
+                coverage={"historian_eligible": True},
+            )
+        runtime.record_temporal_sample(
+            relation_id=self.relation_id,
+            event_id=historical["event_id"],
+            channel="telegram",
+            context_regime="historical",
+            sample_kind="post_view_latency",
+            sample_seconds=120,
+            eligible=True,
+            observed_at="2026-09-14T12:03:00-05:00",
+        )
+        result = (
+            self.historian.assess_historical_live_lane_isolation(
+                relation_id=self.relation_id,
+            )
+        )
+        self.assertEqual(
+            result["status"],
+            "HISTORICAL_LIVE_LANE_ISOLATION_VIOLATION",
+        )
+        self.assertTrue(
+            any(
+                item["surface"] == "temporal_learning"
+                and item["event_id"] == historical["event_id"]
+                for item in result["cross_lane_references"]
+            )
+        )
+
+    def test_historical_live_lane_isolation_detects_live_state_references(self):
+        RelationalRuntimeController(
+            self.store,
+            historian=self.historian,
+        )
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T16:00:00+00:00",
+        ):
+            historical = self.add_event(
+                "01",
+                "historical-state-leak",
+                event_date="2026-09-14",
+                runtime_eligible=False,
+                event_origin="migrated_legacy_derivation",
+                coverage={"historian_eligible": True},
+            )
+            pre = self.store.create_snapshot(
+                relation_id=self.relation_id,
+                snapshot_kind="pre_event",
+                as_of_time="2026-09-15T11:00:00-05:00",
+                event_id=historical["event_id"],
+                coordinates=[],
+            )
+            post = self.store.create_snapshot(
+                relation_id=self.relation_id,
+                snapshot_kind="post_event",
+                as_of_time="2026-09-15T12:00:00-05:00",
+                event_id=historical["event_id"],
+                coordinates=[],
+            )
+            self.store.record_calibration(
+                relation_id=self.relation_id,
+                pre_snapshot_id=pre["snapshot_id"],
+                post_snapshot_id=post["snapshot_id"],
+                node_key="C",
+                coordinate_key="value",
+                before=1,
+                delta=1,
+                after=2,
+                confidence=0.8,
+                rationale="test isolation leak",
+                model_epoch="epoch-1",
+                event_id=historical["event_id"],
+            )
+            self.store.record_decision(
+                relation_id=self.relation_id,
+                engine="relationship_state",
+                decision_kind="test_lane_leak",
+                decision={"value": 1},
+                confidence=0.8,
+                source_tier="tier1",
+                model_epoch="epoch-1",
+                decision_schema="TEST-LANE-1.0",
+                prestate={"value": 0},
+                event_id=historical["event_id"],
+            )
+            self.store.create_forecast(
+                relation_id=self.relation_id,
+                evidence_cutoff="2026-09-15T17:00:00+00:00",
+                claims={"claim": "test"},
+                falsification={"rule": "test"},
+                basis_event_ids=[historical["event_id"]],
+                confidence=0.5,
+            )
+
+        result = (
+            self.historian.assess_historical_live_lane_isolation(
+                relation_id=self.relation_id,
+            )
+        )
+        self.assertEqual(
+            result["status"],
+            "HISTORICAL_LIVE_LANE_ISOLATION_VIOLATION",
+        )
+        surfaces = {
+            item["surface"]
+            for item in result["cross_lane_references"]
+        }
+        self.assertIn("live_snapshot", surfaces)
+        self.assertIn("calibration", surfaces)
+        self.assertIn("derived_decision", surfaces)
+        self.assertIn("forecast", surfaces)
+
+    def test_historical_live_lane_isolation_no_historical_namespace_is_explicit(self):
+        RelationalRuntimeController(
+            self.store,
+            historian=self.historian,
+        )
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T16:00:00+00:00",
+        ):
+            live = self.add_event(
+                "01",
+                "live-only",
+                event_date="2026-09-15",
+            )
+        result = (
+            self.historian.assess_historical_live_lane_isolation(
+                relation_id=self.relation_id,
+            )
+        )
+        self.assertEqual(
+            result["status"],
+            "NO_HISTORICAL_NAMESPACE_EVENTS",
+        )
+        self.assertEqual(result["historical_event_count"], 0)
+        self.assertEqual(
+            result["live_event_ids"],
+            [live["event_id"]],
+        )
+        self.assertEqual(result["cross_lane_reference_count"], 0)
+
+    def test_historical_live_lane_isolation_tamper_blocks_dedupe(self):
+        RelationalRuntimeController(
+            self.store,
+            historian=self.historian,
+        )
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T16:00:00+00:00",
+        ):
+            self.add_event(
+                "01",
+                "historical-tamper",
+                event_date="2026-09-14",
+                runtime_eligible=False,
+                event_origin="migrated_legacy_derivation",
+                coverage={"historian_eligible": True},
+            )
+        result = (
+            self.historian.assess_historical_live_lane_isolation(
+                relation_id=self.relation_id,
+            )
+        )
+        repeated = (
+            self.historian.assess_historical_live_lane_isolation(
+                relation_id=self.relation_id,
+            )
+        )
+        self.assertEqual(
+            repeated["receipt_id"],
+            result["receipt_id"],
+        )
+        self.assertTrue(repeated["deduplicated"])
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_historical_live_lane_receipts
+                SET isolation_fingerprint='tampered'
+                WHERE receipt_id=?
+                """,
+                (result["receipt_id"],),
+            )
+        verification = (
+            self.historian.verify_historical_live_lane_isolation(
+                result["receipt_id"]
+            )
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "historical_live_lane_fingerprint_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing lane-isolation receipt readback verification failed",
+        ):
+            self.historian.assess_historical_live_lane_isolation(
+                relation_id=self.relation_id,
             )
 
     def test_multiple_turns_in_one_episode_do_not_become_independent_anchors(self):

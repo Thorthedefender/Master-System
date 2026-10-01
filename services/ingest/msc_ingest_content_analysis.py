@@ -1040,8 +1040,8 @@ def _markdown_labeled_block(
 ) -> str:
     label_pattern = "|".join(re.escape(label) for label in labels)
     match = re.search(
-        rf"(?ims)^\\*\\*(?:{label_pattern}):?\\*\\*\\s*(.*?)"
-        rf"(?=^\\*\\*[^\\n]+\\*\\*|^##\\s+|\\Z)",
+        rf"(?ims)^\*\*(?:{label_pattern}):?\*\*\s*(.*?)"
+        rf"(?=^\*\*[^\n]+\*\*|^##\s+|\Z)",
         section,
     )
     return match.group(1).strip() if match else ""
@@ -1051,9 +1051,9 @@ def _markdown_conditions(block: str) -> list[str]:
     if not block:
         return []
     bullets = [
-        re.sub(r"^[-*]\\s+", "", line).strip()
+        re.sub(r"^[-*]\s+", "", line).strip()
         for line in block.splitlines()
-        if re.match(r"^\\s*[-*]\\s+\\S", line)
+        if re.match(r"^\s*[-*]\s+\S", line)
     ]
     if bullets:
         return [item[:2000] for item in bullets[:50] if item]
@@ -1075,7 +1075,7 @@ def _learning_thor_prediction_register_candidate(
         return None
 
     cutoff_match = re.search(
-        r"(?im)^\\*\\*Source horizon at registration:\\*\\*\\s*(.+?)\\s*$",
+        r"(?im)^\*\*Source horizon at registration:\*\*\s*(.+?)\s*$",
         text,
     )
     evidence_cutoff = (
@@ -1087,7 +1087,7 @@ def _learning_thor_prediction_register_candidate(
         re.search(r"(?i)naturalistic observation only", text)
     )
 
-    sections = re.split(r"(?m)^##\\s+", text)
+    sections = re.split(r"(?m)^##\s+", text)
     predictions: list[dict[str, Any]] = []
     incomplete: list[dict[str, Any]] = []
     for raw in sections[1:]:
@@ -1108,7 +1108,7 @@ def _learning_thor_prediction_register_candidate(
         hit_conditions = _markdown_conditions(hit_block)
         miss_conditions = _markdown_conditions(miss_block)
         code_match = re.search(
-            r"(LT-PRED-[A-Za-z0-9_.-]+|P\\d+)",
+            r"(LT-PRED-[A-Za-z0-9_.-]+|P\d+)",
             heading,
         )
         code = code_match.group(1) if code_match else ""

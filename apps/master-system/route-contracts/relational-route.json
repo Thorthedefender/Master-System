@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.55.0",
+  "schema_version": "1.56.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -3548,8 +3548,7 @@
         "s_action_ladder": "transaction 93 / CAP-123",
         "initiator_classification": "transaction 94 / CAP-124",
         "reciprocity_classification": "transaction 95 / CAP-125",
-        "sustain_classification": "transaction 96 / CAP-126",
-        "escalation_classification": "transaction 98 / CAP-128"
+        "sustain_classification": "transaction 96 / CAP-126"
       },
       "native_error": "MSC-RC-R-ACTION-LADDER-001"
     },
@@ -3654,8 +3653,7 @@
       "deferred_capabilities": {
         "initiator_classification": "transaction 94 / CAP-124",
         "reciprocity_classification": "transaction 95 / CAP-125",
-        "sustain_classification": "transaction 96 / CAP-126",
-        "escalation_classification": "transaction 98 / CAP-128"
+        "sustain_classification": "transaction 96 / CAP-126"
       },
       "native_error": "MSC-RC-S-ACTION-LADDER-001"
     },
@@ -3747,8 +3745,7 @@
       ],
       "deferred_capabilities": {
         "reciprocity_classification": "transaction 95 / CAP-125",
-        "sustain_classification": "transaction 96 / CAP-126",
-        "escalation_classification": "transaction 98 / CAP-128"
+        "sustain_classification": "transaction 96 / CAP-126"
       },
       "native_error": "MSC-RC-INITIATOR-CLASSIFICATION-001"
     },
@@ -3838,7 +3835,6 @@
       ],
       "deferred_capabilities": {
         "sustain_classification": "transaction 96 / CAP-126",
-        "escalation_classification": "transaction 98 / CAP-128",
         "receive_vs_reciprocity_distinction": "transaction 99 / CAP-129"
       },
       "native_error": "MSC-RC-RECIPROCITY-CLASSIFICATION-001"
@@ -3924,7 +3920,6 @@
         "POST /api/relational/actions/sustain"
       ],
       "deferred_capabilities": {
-        "escalation_classification": "transaction 98 / CAP-128",
         "receive_vs_reciprocity_distinction": "transaction 99 / CAP-129"
       },
       "native_error": "MSC-RC-SUSTAIN-CLASSIFICATION-001"
@@ -4009,10 +4004,102 @@
         "POST /api/relational/actions/reinitiation"
       ],
       "deferred_capabilities": {
-        "escalation_classification": "transaction 98 / CAP-128",
         "receive_vs_reciprocity_distinction": "transaction 99 / CAP-129"
       },
       "native_error": "MSC-RC-REINITIATION-CLASSIFICATION-001"
+    },
+    "escalation_classification": {
+      "schema": "MSC-ACTION-ESCALATION-1.0",
+      "owner": "Action Sensor / Directionality",
+      "source_capability": "CAP-128",
+      "source_contract_class": "EXPLICIT",
+      "source_cluster": "C07",
+      "sweep02_status": "PARTIALLY_MIGRATED -> RECONCILED",
+      "work_type": "ENGINE",
+      "input": "verified prior/current R or S ladder assessments + explicit directionality semantics",
+      "result_states": [
+        "ESCALATED",
+        "NOT_ESCALATED",
+        "UNKNOWN"
+      ],
+      "status_states": [
+        "CLASSIFIED",
+        "UNKNOWN_UNRESOLVED",
+        "UNKNOWN_CONFLICT",
+        "UNKNOWN_NO_DATA",
+        "UNKNOWN_INCOMPARABLE_DOMAIN"
+      ],
+      "directionality_policy": {
+        "definition": "actor independently introduces a higher semantic action class within the same governed R or S ladder",
+        "semantic_class_step_required": true,
+        "independent_introduction_required": true,
+        "current_actor_is_escalator_on_positive_classification": true,
+        "semantic_step_without_independence": "UNKNOWN_NO_DATA or NOT_ESCALATED when independence is explicitly false",
+        "same_or_lower_class": "NOT_ESCALATED",
+        "cross_domain_comparison": "UNKNOWN_INCOMPARABLE_DOMAIN",
+        "missing_governed_rung": "UNKNOWN_NO_DATA",
+        "insufficient_comparison_evidence": "UNKNOWN_UNRESOLVED",
+        "semantic_step_plus_volume_only_claim": "UNKNOWN_CONFLICT"
+      },
+      "anti_promotion": {
+        "volume_increase_alone_is_escalation": false,
+        "message_count_increase_is_escalation": false,
+        "duration_increase_is_escalation": false,
+        "reciprocity_implies_escalation": false,
+        "sustain_implies_escalation": false,
+        "reinitiation_implies_escalation": false,
+        "cross_domain_rungs_are_directly_comparable": false
+      },
+      "semantic_authority": {
+        "source_assessments_must_be_verified": true,
+        "r_ladder_schema": "MSC-ACTION-R-LADDER-1.0",
+        "s_ladder_schema": "MSC-ACTION-S-LADDER-1.0",
+        "rung_semantics_recalibrated_by_escalation_classifier": false,
+        "ladder_assessments_rewritten": false
+      },
+      "provenance": {
+        "prior_and_current_assessment_ids_persisted": true,
+        "prior_and_current_event_ids_persisted": true,
+        "assessment_source_manifest_hashes_persisted": true,
+        "actor_target_and_source_tier_preserved_through_assessments": true,
+        "source_tier_conservative_weakest_across_pair": true,
+        "source_manifest_sha256_persisted": true
+      },
+      "persistence": {
+        "storage": "action_escalation_classifications",
+        "domain_and_prior_current_rungs_persisted": true,
+        "escalator_person_id_persisted_when_established": true,
+        "escalation_state_and_status_persisted": true,
+        "directionality_semantics_persisted": true,
+        "deterministic_classification_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true
+      },
+      "authority": {
+        "creates_source_evidence": false,
+        "mutates_source_evidence": false,
+        "mutates_ladder_assessments": false,
+        "mutates_initiator_state": false,
+        "mutates_reinitiation_state": false,
+        "mutates_reciprocity_state": false,
+        "mutates_sustain_state": false,
+        "mutates_wall_state": false,
+        "mutates_relationship_state": false,
+        "mutates_live_lane": false,
+        "mutates_historical_lane": false,
+        "writes_local_global_escalation_policy": false,
+        "infers_formal_selection": false,
+        "infers_consent": false,
+        "downstream_presentation_can_redefine_escalation": false
+      },
+      "api": [
+        "GET /api/relational/actions/escalation",
+        "POST /api/relational/actions/escalation"
+      ],
+      "deferred_capabilities": {
+        "receive_vs_reciprocity_distinction": "transaction 99 / CAP-129",
+        "local_vs_global_escalation": "transaction 154 / CAP-135"
+      },
+      "native_error": "MSC-RC-ESCALATION-CLASSIFICATION-001"
     }
   },
   "measurement_architecture": {
@@ -4041,7 +4128,7 @@
   "learning_thor_mapping": {
     "Evidence Engine": "Ingest/Provenance + relational evidence events",
     "Relationship State Engine": "versioned snapshots, R6 coordinates, formal/process state",
-    "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification + first-class S0–S10 sexual/erotic/intimate-physical action semantic classification + first-class initiator directionality classification with source-controlled mutual/co-emergent support + first-class RC0–RC5 reciprocity depth classification with response/non-reject separation + first-class sustain continuity classification across fresh turns + first-class re-initiation directionality classification across separate later episodes",
+    "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification + first-class S0–S10 sexual/erotic/intimate-physical action semantic classification + first-class initiator directionality classification with source-controlled mutual/co-emergent support + first-class RC0–RC5 reciprocity depth classification with response/non-reject separation + first-class sustain continuity classification across fresh turns + first-class re-initiation directionality classification across separate later episodes + first-class semantic-step escalation classification over verified R/S ladder assessments",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
     "Historian / Pattern Engine": "outcome-blind, source-bounded historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + first-class contradictory-example retrieval + persisted replay/reanalysis mode-boundary receipts + explicit Growth-Tracker source-gap/runtime-class guards + versioned reconstruction-cursor resolution with stale-head reconciliation + pattern controls/contradictions/sampling-bias evaluation",

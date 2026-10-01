@@ -2293,6 +2293,307 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
                 response_semantics=semantics,
             )
 
+    def test_sustain_classification_requires_voluntary_continuation_across_fresh_turns(self):
+        events = [
+            self.event("sustain-positive-a"),
+            self.event("sustain-positive-b"),
+            self.event("sustain-positive-c"),
+        ]
+        item = self.store.classify_sustain(
+            relation_id=self.relation_id,
+            episode_event_ids=[
+                event["event_id"] for event in events
+            ],
+            continuity_semantics={
+                "voluntary_continuation_across_fresh_turns": True,
+                "fresh_turn_count": 3,
+            },
+        )
+        self.assertEqual(item["sustain_state"], "SUSTAINED")
+        self.assertEqual(item["status"], "CLASSIFIED")
+        self.assertEqual(item["fresh_turn_count"], 3)
+        self.assertTrue(
+            item["metadata"][
+                "sustain_means_voluntary_continuation_across_fresh_turns"
+            ]
+        )
+        self.assertTrue(item["verification"]["ok"])
+
+    def test_sustain_classification_explicit_branch_end_can_be_not_sustained(self):
+        event = self.event("sustain-ended")
+        item = self.store.classify_sustain(
+            relation_id=self.relation_id,
+            episode_event_ids=[event["event_id"]],
+            continuity_semantics={
+                "explicit_branch_end_without_voluntary_continuation":
+                    True,
+                "fresh_turn_count": 0,
+            },
+        )
+        self.assertEqual(
+            item["sustain_state"],
+            "NOT_SUSTAINED",
+        )
+        self.assertEqual(item["status"], "CLASSIFIED")
+        self.assertFalse(
+            item["metadata"][
+                "branch_end_without_observation_is_failure"
+            ]
+        )
+
+    def test_sustain_classification_unread_or_short_resolution_window_stays_unresolved(self):
+        event = self.event("sustain-unresolved")
+        unread = self.store.classify_sustain(
+            relation_id=self.relation_id,
+            episode_event_ids=[event["event_id"]],
+            continuity_semantics={
+                "unread_or_unseen": True,
+            },
+        )
+        self.assertEqual(unread["sustain_state"], "UNKNOWN")
+        self.assertEqual(
+            unread["status"],
+            "UNKNOWN_UNRESOLVED",
+        )
+        self.assertFalse(
+            unread["metadata"]["unread_time_is_negative_sustain"]
+        )
+
+        short_window = self.store.classify_sustain(
+            relation_id=self.relation_id,
+            episode_event_ids=[event["event_id"]],
+            continuity_semantics={
+                "insufficient_resolution_window": True,
+            },
+        )
+        self.assertEqual(
+            short_window["status"],
+            "UNKNOWN_UNRESOLVED",
+        )
+        self.assertFalse(
+            short_window["metadata"][
+                "insufficient_resolution_window_is_failure"
+            ]
+        )
+
+    def test_sustain_classification_does_not_promote_reciprocity_into_sustain(self):
+        probe = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="sustain-reciprocity-probe",
+            source_revision_id="sustain-reciprocity-probe-v1",
+            evidence_unit_id="sustain-reciprocity-probe-unit",
+            event_time="2026-09-12T20:10:00+00:00",
+            available_to_engine_at="2026-09-12T20:10:00+00:00",
+            source_tier="tier1",
+            modality="message",
+            actor_person_id="person-thor",
+            target_person_id="person-els",
+            summary="Probe.",
+        )
+        response = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="sustain-reciprocity-response",
+            source_revision_id="sustain-reciprocity-response-v1",
+            evidence_unit_id="sustain-reciprocity-response-unit",
+            event_time="2026-09-12T20:11:00+00:00",
+            available_to_engine_at="2026-09-12T20:11:00+00:00",
+            source_tier="tier1",
+            modality="message",
+            actor_person_id="person-els",
+            target_person_id="person-thor",
+            summary="Same-code reciprocity.",
+        )
+        reciprocity = self.store.classify_reciprocity(
+            relation_id=self.relation_id,
+            probe_event_id=probe["event_id"],
+            response_event_id=response["event_id"],
+            response_semantics={
+                "same_code_reciprocity_or_voluntary_sustain":
+                    True,
+            },
+        )
+        self.assertEqual(
+            reciprocity["reciprocity_code"],
+            "RC4",
+        )
+
+        sustain = self.store.classify_sustain(
+            relation_id=self.relation_id,
+            episode_event_ids=[
+                probe["event_id"],
+                response["event_id"],
+            ],
+            continuity_semantics={},
+        )
+        self.assertEqual(sustain["sustain_state"], "UNKNOWN")
+        self.assertEqual(sustain["status"], "UNKNOWN_NO_DATA")
+        self.assertFalse(
+            sustain["metadata"][
+                "reciprocity_automatically_installs_sustain"
+            ]
+        )
+
+    def test_sustain_classification_preserves_conflicting_continuity_evidence(self):
+        events = [
+            self.event("sustain-conflict-a"),
+            self.event("sustain-conflict-b"),
+        ]
+        item = self.store.classify_sustain(
+            relation_id=self.relation_id,
+            episode_event_ids=[
+                event["event_id"] for event in events
+            ],
+            continuity_semantics={
+                "voluntary_continuation_across_fresh_turns": True,
+                "explicit_branch_end_without_voluntary_continuation":
+                    True,
+                "fresh_turn_count": 2,
+            },
+        )
+        self.assertEqual(item["sustain_state"], "UNKNOWN")
+        self.assertEqual(item["status"], "UNKNOWN_CONFLICT")
+
+    def test_sustain_classification_preserves_weakest_tier_and_read_only_state(self):
+        first = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="sustain-tier1",
+            source_revision_id="sustain-tier1-v1",
+            evidence_unit_id="sustain-tier1-unit",
+            event_time="2026-09-12T20:20:00+00:00",
+            available_to_engine_at="2026-09-12T20:20:00+00:00",
+            source_tier="tier1",
+            modality="message",
+            actor_person_id="person-thor",
+            target_person_id="person-els",
+            summary="Tier1 turn.",
+        )
+        second = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="sustain-tier2",
+            source_revision_id="sustain-tier2-v1",
+            evidence_unit_id="sustain-tier2-unit",
+            event_time="2026-09-12T20:21:00+00:00",
+            available_to_engine_at="2026-09-12T20:21:00+00:00",
+            source_tier="tier2",
+            modality="message",
+            actor_person_id="person-els",
+            target_person_id="person-thor",
+            summary="Tier2 fresh continuation.",
+        )
+        before = self.store.state(self.relation_id)
+        item = self.store.classify_sustain(
+            relation_id=self.relation_id,
+            episode_event_ids=[
+                first["event_id"],
+                second["event_id"],
+            ],
+            continuity_semantics={
+                "voluntary_continuation_across_fresh_turns": True,
+                "fresh_turn_count": 2,
+            },
+        )
+        after = self.store.state(self.relation_id)
+        self.assertEqual(item["source_tier"], "tier2")
+        self.assertEqual(
+            before["formal_states"],
+            after["formal_states"],
+        )
+        self.assertEqual(
+            before["active_gates"],
+            after["active_gates"],
+        )
+        self.assertEqual(
+            before["snapshots"],
+            after["snapshots"],
+        )
+        self.assertFalse(
+            item["metadata"]["source_evidence_mutated"]
+        )
+        self.assertFalse(
+            item["metadata"]["relationship_state_mutated"]
+        )
+
+    def test_sustain_classification_validates_dedupes_and_detects_tamper(self):
+        events = [
+            self.event("sustain-guard-a"),
+            self.event("sustain-guard-b"),
+        ]
+        with self.assertRaisesRegex(
+            ValueError,
+            "episode_event_ids must be a list",
+        ):
+            self.store.classify_sustain(
+                relation_id=self.relation_id,
+                episode_event_ids=events[0]["event_id"],
+                continuity_semantics={},
+            )
+        with self.assertRaisesRegex(
+            ValueError,
+            "sustained continuation requires at least two fresh turns",
+        ):
+            self.store.classify_sustain(
+                relation_id=self.relation_id,
+                episode_event_ids=[events[0]["event_id"]],
+                continuity_semantics={
+                    "voluntary_continuation_across_fresh_turns": True,
+                    "fresh_turn_count": 1,
+                },
+            )
+
+        semantics = {
+            "voluntary_continuation_across_fresh_turns": True,
+            "fresh_turn_count": 2,
+        }
+        ids = [event["event_id"] for event in events]
+        first = self.store.classify_sustain(
+            relation_id=self.relation_id,
+            episode_event_ids=ids,
+            continuity_semantics=semantics,
+        )
+        second = self.store.classify_sustain(
+            relation_id=self.relation_id,
+            episode_event_ids=ids,
+            continuity_semantics=semantics,
+        )
+        self.assertEqual(
+            first["classification_id"],
+            second["classification_id"],
+        )
+        self.assertTrue(second["deduplicated"])
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE action_sustain_classifications
+                SET sustain_state='NOT_SUSTAINED'
+                WHERE classification_id=?
+                """,
+                (first["classification_id"],),
+            )
+        verification = (
+            self.store.verify_sustain_classification(
+                first["classification_id"]
+            )
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "sustain_state_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing sustain readback verification failed",
+        ):
+            self.store.classify_sustain(
+                relation_id=self.relation_id,
+                episode_event_ids=ids,
+                continuity_semantics=semantics,
+            )
+
     def test_action_sensor_keeps_content_and_dyadic_intensity_separate(self):
         event = self.event()
         action = self.store.record_action_observation(

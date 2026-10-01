@@ -5240,7 +5240,7 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
             5: {"enacted_romantic_physical_affection": True},
         }
         s_features = {
-            0: {},
+            0: {"s_domain_loading_present": False},
             1: {"low_s_implication_or_intimate_physical_cue": True},
             2: {
                 "clear_suggestive_or_sexualized_teasing": True,

@@ -201,7 +201,7 @@ class LearningThorNativeAdapterTests(unittest.TestCase):
             artifact,
             analysis,
         )
-        self.assertIn("lt-system-definition", matched)
+        self.assertNotIn("lt-system-definition", matched)
         self.assertIn("lt-project-state", matched)
         self.assertIn("lt-current-heads", matched)
         self.assertIn("lt-measurement-cutover", matched)

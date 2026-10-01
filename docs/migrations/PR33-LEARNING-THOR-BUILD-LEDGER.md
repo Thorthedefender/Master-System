@@ -766,8 +766,20 @@ Transactions **69–91**. Exact source evidence, MSC destination, foundation hin
   - regression fixtures: large numeric state-magnitude differences with identical structure remain a structural match; added Aff plus text→sticker/escalation becomes structural difference; A→B vs B→A direction reversal is preserved; absent event coverage is partial; late evidence versions comparison while prior cutoff remains replayable; future-available evidence is excluded; tampered persisted fingerprint is detected and blocks dedupe.
   - implementation/test/contract chain: `85a3c9b`, `92742f2`, `8b7a01f`, `de92c45`, `0c6ec3d`, `56086c0`, `1871410`, `00c7018`, `b7867a7`, `449c390`, `bd8faec`, `1f0c34b`, `ebf5ea5` (all `[skip ci]`); forensic close receipt `cecee6a`.
   - verification: route-contract JSON parsed at v1.38.0; morphology schema/table, single compare/verify implementations, 30-column/30-placeholder persistence insert, governed-alignment prerequisite, structural magnitude isolation, frozen ingest/AvailableToEngineAt cutoff, event/action directionality, no-score semantics, cutoff replayability, fingerprint/readback, seven parity fixtures, and two API routes were statically re-read. All thirteen implementation/test/contract commits have zero associated PR workflow runs. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
-- [ ] **81 — LT-AUDIT-MIG-085 — Negative-control search**
-  - foundation to reconcile, not auto-close: transaction(s) 06
+- [x] **81 — LT-AUDIT-MIG-085 — Negative-control search**
+  - foundation reconciled: transaction 06 supplied Historian pattern annotations/querying, but Sweep 02 still recorded CAP-085 as an UNKNOWN MSC equivalent requiring a first-class persisted historical negative-control search for calibration candidates.
+  - **2026-09-30 result:** added `MSC-RELATIONAL-NEGATIVE-CONTROL-SEARCH-1.0` / `MSC-RC-NEGATIVE-CONTROL-SEARCH-001`, with durable `relational_negative_control_searches` owned by Historian / Pattern Engine.
+  - source/search rule: C07 calibration archaeology requires negative controls in pattern evaluation. Native search returns only source/owner-declared `negative_control` and `neutral_control` episodes. The candidate key is a trace label only; optional context-regime/domain filters are honored only when explicitly supplied.
+  - transaction boundary: no automatic regime similarity or analogue ranking is performed (transaction 82), and contradictory-example retrieval remains transaction 88. Case and contradictory episodes never leak into CAP-085 results merely because they share context/domain.
+  - historical/bitemporal rule: historical search is not constrained by live-runtime eligibility, so migrated/runtime-ineligible source episodes remain searchable. Search freezes a knowledge cutoff and enforces `ingested_at`, `AvailableToEngineAt`, action creation time, and annotation-version availability at that cutoff.
+  - provenance/independence rule: each result retains episode/source anchors, annotation id/version, control role, domains/context, channel/modality, coverage, sampling frame, event-time span, and independence key. Multiple correlated episodes may remain visible but a shared independence key does not silently multiply independent-control weight.
+  - result semantics: `NEGATIVE_CONTROLS_FOUND` and `NO_NEGATIVE_CONTROLS_FOUND` are explicit states. An empty search is not automatically evidence for the candidate.
+  - integrity/idempotency: source-manifest hashing and deterministic search fingerprinting bind candidate/filter/cutoff/results. Unchanged control manifests deduplicate only after full readback verification; later source or annotation reclassification creates a new search while prior-cutoff readback remains reproducible.
+  - authority boundary: negative-control search creates no evidence, mutates no history/live state, performs no calibration promotion or outcome-fit calibration, and infers no hidden state, consent, or formal selection. Search output is explicitly not calibration approval.
+  - API/visibility: added `GET/POST /api/relational/historian/negative-controls`. Relational route contract advances to v1.39.0.
+  - regression fixtures: only negative/neutral controls return; correlated controls preserve one independent key; explicit context/domain filters are exact; later control→case reclassification versions the search without rewriting the earlier cutoff; future-available history is excluded; runtime-ineligible migrated history is included; empty search is explicit; fingerprint tamper is detected and blocks dedupe.
+  - implementation/test/contract chain: `40c7c5b`, `64f86c5`, `e8886e6`, `2c214a5`, `5156b1e` (all `[skip ci]`); forensic close receipt `96f2964`.
+  - verification: route-contract JSON parsed at v1.39.0; negative-control schema/table, single search/verify implementations, 18-column/18-placeholder persistence insert, explicit control-role isolation, bitemporal/annotation cutoff replay, runtime-ineligible historical inclusion, independence grouping, no-regime/no-contradiction boundary, no-calibration-promotion authority, tamper-aware dedupe, seven parity fixtures, and two API routes were statically re-read. All five implementation/test/contract commits have zero associated PR workflow runs. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 - [ ] **82 — LT-AUDIT-MIG-086 — Regime-match analogue retrieval**
   - foundation to reconcile, not auto-close: transaction(s) 06
 - [ ] **83 — LT-AUDIT-MIG-087 — Outcome-blind historical reconstruction**
@@ -1720,18 +1732,18 @@ This section does **not** invalidate prior completed transactions. It rebases th
 
 Sweep 02 expands the migration surface but does **not** move the active migration cursor ahead of the original sequential work.
 
-1. Resume the original migration sequence at **transaction 81** and continue **81–296**, one transaction at a time, applying the Sweep-02 reconciliation overlay when an affected legacy capability is reached.
+1. Resume the original migration sequence at **transaction 82** and continue **82–296**, one transaction at a time, applying the Sweep-02 reconciliation overlay when an affected legacy capability is reached.
 2. Transaction **317 was completed early/out of sequence on 2026-09-30 due to a ledger-ordering mistake**. Its source-inventory lock remains a valid receipt, but it does not advance or redefine the active cursor.
 3. After transaction 296, complete the remaining Sweep-02 reconciliation/capability units **318–400**. Transaction 317 is already satisfied at that point unless later source drift requires a fresh lock.
 4. Only after the expanded source/capability work is complete may acceptance/cutover transactions **297–316** close.
 
-**Active cursor after transaction 80 closeout: transaction 81.**
+**Active cursor after transaction 81 closeout: transaction 82.**
 
 ## Definition of PR #33 complete
 
 PR #33 is complete only when:
 
-1. transactions 00–400 have an explicit completed or evidence-backed disposition; active migration execution resumes from transaction 81 after the sequential completion of transaction 80, with the already-completed transaction 317 retained as an out-of-order source-lock receipt;
+1. transactions 00–400 have an explicit completed or evidence-backed disposition; active migration execution resumes from transaction 82 after the sequential completion of transaction 81, with the already-completed transaction 317 retained as an out-of-order source-lock receipt;
 2. all **340 Sweep-02 source-project capabilities** are mapped to an MSC-native owner and pass their unit parity test or have an explicit non-executable/superseded/experimental disposition;
 3. all 44 pre-existing Audit-1 omissions and all 35 post-Audit source-evolution capabilities have explicit migration receipts;
 4. all 23 prior rows marked partial/misclassified/outdated by Sweep 02 are reconciled against their current source definitions; closed historical receipts are not silently rewritten;
@@ -1749,7 +1761,7 @@ PR #33 is complete only when:
 When a new chat starts:
 
 1. read this ledger and `PR33-LEARNING-THOR-FORENSIC-COVERAGE.md`;
-2. resume the active migration cursor at the next sequential legacy transaction after the last sequentially completed unit; **after transaction 80, that cursor is transaction 81**. Ignore transaction 317's checked state when determining this cursor because 317 was completed early during Sweep-02 integration.
+2. resume the active migration cursor at the next sequential legacy transaction after the last sequentially completed unit; **after transaction 81, that cursor is transaction 82**. Ignore transaction 317's checked state when determining this cursor because 317 was completed early during Sweep-02 integration.
 3. inspect only that transaction's forensic unit/gap/test and the directly relevant MSC files;
 4. reconcile existing foundation and any Sweep-02 overlay attached to that capability before building anything new;
 5. complete **one transaction only**;

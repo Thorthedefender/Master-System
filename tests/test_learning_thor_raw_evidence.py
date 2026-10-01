@@ -90,7 +90,10 @@ class LearningThorRawEvidenceBridgeTests(unittest.TestCase):
             ).fetchone()
         self.assertIsNotNone(row)
         self.assertEqual(row["source_tier"], "tier1")
-        self.assertEqual(row["event_time"], "2026-09-15")
+        self.assertEqual(
+            row["event_time"],
+            "2026-09-15T00:00:00-05:00",
+        )
         self.assertTrue(bool(row["runtime_eligible"]))
         self.assertIsNone(row["actor_person_id"])
         self.assertIsNone(row["target_person_id"])

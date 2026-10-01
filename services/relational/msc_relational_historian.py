@@ -51,6 +51,8 @@ LATE_HISTORY_RECONSTRUCTION_SCHEMA = "MSC-RELATIONAL-LATE-HISTORY-RECONSTRUCTION
 LATE_HISTORY_RECONSTRUCTION_ERROR = "MSC-RC-LATE-HISTORY-RECONSTRUCTION-001"
 SAMPLING_BIAS_ASSESSMENT_SCHEMA = "MSC-RELATIONAL-SAMPLING-BIAS-ASSESSMENT-1.0"
 SAMPLING_BIAS_ASSESSMENT_ERROR = "MSC-RC-SAMPLING-BIAS-001"
+MODE_BOUNDARY_SCHEMA = "MSC-HISTORIAN-MODE-BOUNDARY-1.0"
+MODE_BOUNDARY_ERROR = "MSC-RC-HISTORIAN-MODE-BOUNDARY-001"
 
 
 def _decode(raw: str | None, default: Any) -> Any:
@@ -499,6 +501,33 @@ class RelationalHistorian:
                 CREATE INDEX IF NOT EXISTS idx_rel_sampling_bias_assessments
                     ON relational_sampling_bias_assessments(
                         relation_id,created_at
+                    );
+
+
+                CREATE TABLE IF NOT EXISTS relational_historian_mode_boundaries (
+                    boundary_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    requested_mode TEXT NOT NULL,
+                    through_sequence INTEGER,
+                    knowledge_cutoff TEXT,
+                    prior_decision_id TEXT,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    replay_fingerprint TEXT,
+                    decision_manifest_json TEXT NOT NULL,
+                    decision_ids_json TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    boundary_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_historian_mode_boundaries
+                    ON relational_historian_mode_boundaries(
+                        relation_id,requested_mode,created_at
+                    );
+                CREATE INDEX IF NOT EXISTS idx_rel_historian_mode_prior
+                    ON relational_historian_mode_boundaries(
+                        relation_id,prior_decision_id,created_at
                     );
                 """
             )
@@ -10557,6 +10586,757 @@ class RelationalHistorian:
                 "hidden_state_inferred": False,
                 "consent_inferred": False,
                 "formal_selection_inferred": False,
+            },
+        }
+
+    @staticmethod
+    def _mode_boundary_item(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        item["decision_manifest"] = _decode(
+            item.pop("decision_manifest_json"),
+            {},
+        )
+        item["decision_ids"] = _decode(
+            item.pop("decision_ids_json"),
+            [],
+        )
+        item["metadata"] = _decode(
+            item.pop("metadata_json"),
+            {},
+        )
+        item["schema"] = MODE_BOUNDARY_SCHEMA
+        item["owner"] = "Historian/ModeBoundary"
+        return item
+
+    @staticmethod
+    def _mode_boundary_manifest_sha256(
+        *,
+        relation_id: str,
+        requested_mode: str,
+        through_sequence: int | None,
+        knowledge_cutoff: str | None,
+        prior_decision_id: str | None,
+        replay_fingerprint: str | None,
+        decision_manifest: dict[str, Any],
+        decision_ids: list[str],
+    ) -> str:
+        payload = {
+            "relation_id": relation_id,
+            "requested_mode": requested_mode,
+            "through_sequence": through_sequence,
+            "knowledge_cutoff": knowledge_cutoff,
+            "prior_decision_id": prior_decision_id,
+            "replay_fingerprint": replay_fingerprint,
+            "decision_manifest": decision_manifest,
+            "decision_ids": decision_ids,
+        }
+        return hashlib.sha256(
+            _json(payload).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _mode_boundary_fingerprint(
+        *,
+        source_manifest_sha256: str,
+        status: str,
+        metadata: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "source_manifest_sha256":
+                        source_manifest_sha256,
+                    "status": status,
+                    "metadata": metadata,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _mode_boundary_prior_manifest(
+        prior: dict[str, Any],
+    ) -> dict[str, Any]:
+        return {
+            "decision_id": prior["decision_id"],
+            "event_id": prior.get("event_id"),
+            "engine": prior["engine"],
+            "decision_kind": prior["decision_kind"],
+            "version": int(prior["version"]),
+            "record_schema": prior.get("record_schema"),
+            "decision_schema": prior.get("decision_schema"),
+            "model_epoch": prior.get("model_epoch"),
+            "architecture_version": prior.get(
+                "architecture_version"
+            ),
+            "record_fingerprint": prior.get(
+                "record_fingerprint"
+            ),
+            "supersedes_decision_id": prior.get(
+                "supersedes_decision_id"
+            ),
+            "accepted": bool(prior.get("accepted")),
+        }
+
+    def assess_mode_boundary(
+        self,
+        *,
+        relation_id: str,
+        requested_mode: str,
+        through_sequence: int | None = None,
+        knowledge_cutoff: str | None = None,
+        prior_decision_id: str | None = None,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = str(relation_id or "").strip()
+        requested_mode = str(
+            requested_mode or ""
+        ).strip().lower()
+        prior_decision_id = (
+            str(prior_decision_id or "").strip()
+            or None
+        )
+        if not relation_id:
+            raise ValueError(
+                MODE_BOUNDARY_ERROR + ": relation_id is required"
+            )
+        if requested_mode not in {"replay", "reanalysis"}:
+            raise ValueError(
+                MODE_BOUNDARY_ERROR
+                + ": requested_mode must be explicit replay or reanalysis; "
+                "reinference is not an executable mode"
+            )
+        self.store.get_relation(relation_id)
+
+        effective_sequence: int | None = None
+        effective_cutoff: str | None = None
+        replay_fingerprint: str | None = None
+        decision_manifest: dict[str, Any]
+        decision_ids: list[str]
+        metadata = {
+            "source_cluster": "RC7",
+            "source_capability": "CAP-248",
+            "source_contract_class": "EXPLICIT",
+            "trigger": "historical rerun",
+            "source_input": "mode request + decision store",
+            "mode_request_must_be_explicit": True,
+            "implicit_reinference_allowed": False,
+            "mode_switch_is_implicit": False,
+            "creates_evidence": False,
+            "source_evidence_mutated": False,
+            "historical_lane_mutated": False,
+            "live_lane_mutated": False,
+            "calibration_auto_changed": False,
+            "snapshot_auto_changed": False,
+            "formal_selection_inferred": False,
+            "consent_inferred": False,
+            "hidden_state_inferred": False,
+        }
+
+        if requested_mode == "replay":
+            if prior_decision_id is not None:
+                raise ValueError(
+                    MODE_BOUNDARY_ERROR
+                    + ": replay does not accept prior_decision_id"
+                )
+            with self.store.connect() as c:
+                row = c.execute(
+                    """
+                    SELECT MAX(ingest_sequence) AS max_sequence
+                    FROM evidence_events
+                    WHERE relation_id=?
+                    """,
+                    (relation_id,),
+                ).fetchone()
+            current_sequence = int(
+                row["max_sequence"] or 0
+            )
+            if through_sequence is None:
+                effective_sequence = current_sequence
+            else:
+                effective_sequence = int(through_sequence)
+                if effective_sequence < 0:
+                    raise ValueError(
+                        MODE_BOUNDARY_ERROR
+                        + ": through_sequence must be non-negative"
+                    )
+                if effective_sequence > current_sequence:
+                    raise ValueError(
+                        MODE_BOUNDARY_ERROR
+                        + ": through_sequence exceeds current relation horizon"
+                    )
+            effective_cutoff = (
+                str(knowledge_cutoff or "").strip()
+                or now()
+            )
+            replay = self.store.replay(
+                relation_id,
+                through_sequence=effective_sequence,
+                knowledge_cutoff=effective_cutoff,
+            )
+            replay_fingerprint = replay[
+                "replay_fingerprint"
+            ]
+            decision_ids = [
+                str(item["decision_id"])
+                for item in replay["decisions"]
+            ]
+            decision_manifest = {
+                "mode": "replay",
+                "version_manifest":
+                    replay["version_manifest"],
+                "horizon": replay["horizon"],
+                "policy": replay["policy"],
+                "exclusions": replay["exclusions"],
+            }
+            status = "REPLAY_FROZEN_DECISIONS"
+            metadata.update(
+                {
+                    "replay_read_only": True,
+                    "replay_uses_frozen_decisions": True,
+                    "replay_reinference_performed": False,
+                    "replay_recalibration_performed": False,
+                    "replay_live_state_mutated": False,
+                    "replay_event_horizon_frozen": True,
+                    "replay_knowledge_cutoff_frozen": True,
+                    "new_interpretation_created": False,
+                    "new_interpretation_requires_explicit_reanalysis":
+                        True,
+                    "reanalysis_validation_required": False,
+                    "reanalysis_new_version_required": False,
+                }
+            )
+        else:
+            if through_sequence is not None or knowledge_cutoff:
+                raise ValueError(
+                    MODE_BOUNDARY_ERROR
+                    + ": reanalysis mode does not accept replay horizons"
+                )
+            if prior_decision_id is None:
+                raise ValueError(
+                    MODE_BOUNDARY_ERROR
+                    + ": reanalysis requires prior_decision_id"
+                )
+            with self.store.connect() as c:
+                row = c.execute(
+                    """
+                    SELECT * FROM derived_decisions
+                    WHERE relation_id=? AND decision_id=?
+                    """,
+                    (
+                        relation_id,
+                        prior_decision_id,
+                    ),
+                ).fetchone()
+            if row is None:
+                raise KeyError(prior_decision_id)
+            prior = self.store._decision(row)
+            if (
+                not prior["accepted"]
+                or not prior["active"]
+            ):
+                raise ValueError(
+                    MODE_BOUNDARY_ERROR
+                    + ": reanalysis requires the active accepted "
+                    "prior decision"
+                )
+            decision_manifest = {
+                "mode": "reanalysis",
+                "prior_decision":
+                    self._mode_boundary_prior_manifest(
+                        prior
+                    ),
+                "active_at_assessment": True,
+                "required_transition": {
+                    "owning_engine_validation": True,
+                    "changed_model_schema_or_architecture": True,
+                    "new_derived_decision_version": True,
+                    "explicit_supersession_link": True,
+                    "raw_source_rewrite": False,
+                    "automatic_calibration": False,
+                    "automatic_snapshot_rewrite": False,
+                    "automatic_live_state_mutation": False,
+                },
+            }
+            decision_ids = [prior_decision_id]
+            status = (
+                "REANALYSIS_EXPLICIT_VERSIONING_REQUIRED"
+            )
+            metadata.update(
+                {
+                    "replay_read_only": False,
+                    "replay_uses_frozen_decisions": False,
+                    "replay_reinference_performed": False,
+                    "replay_recalibration_performed": False,
+                    "replay_live_state_mutated": False,
+                    "replay_event_horizon_frozen": False,
+                    "replay_knowledge_cutoff_frozen": False,
+                    "new_interpretation_created": False,
+                    "new_interpretation_requires_explicit_reanalysis":
+                        True,
+                    "reanalysis_validation_required": True,
+                    "reanalysis_validation_owner":
+                        prior["engine"],
+                    "reanalysis_new_version_required": True,
+                    "reanalysis_executed_by_boundary": False,
+                }
+            )
+
+        source_manifest_sha256 = (
+            self._mode_boundary_manifest_sha256(
+                relation_id=relation_id,
+                requested_mode=requested_mode,
+                through_sequence=effective_sequence,
+                knowledge_cutoff=effective_cutoff,
+                prior_decision_id=prior_decision_id,
+                replay_fingerprint=replay_fingerprint,
+                decision_manifest=decision_manifest,
+                decision_ids=decision_ids,
+            )
+        )
+        boundary_fingerprint = (
+            self._mode_boundary_fingerprint(
+                source_manifest_sha256=
+                    source_manifest_sha256,
+                status=status,
+                metadata=metadata,
+            )
+        )
+
+        with self.store.connect() as c:
+            existing_rows = c.execute(
+                """
+                SELECT *
+                FROM relational_historian_mode_boundaries
+                WHERE boundary_fingerprint=?
+                ORDER BY created_at ASC
+                """,
+                (boundary_fingerprint,),
+            ).fetchall()
+        for row in existing_rows:
+            item = self._mode_boundary_item(row)
+            verification = self.verify_mode_boundary(
+                item["boundary_id"]
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    MODE_BOUNDARY_ERROR
+                    + ": existing mode-boundary readback "
+                    "verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        boundary_id = (
+            "rel-mode-boundary-" + uuid.uuid4().hex
+        )
+        with self.store.connect() as c:
+            c.execute(
+                """
+                INSERT INTO relational_historian_mode_boundaries(
+                    boundary_id,relation_id,requested_mode,
+                    through_sequence,knowledge_cutoff,
+                    prior_decision_id,source_manifest_sha256,
+                    replay_fingerprint,decision_manifest_json,
+                    decision_ids_json,status,boundary_fingerprint,
+                    note,metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    boundary_id,
+                    relation_id,
+                    requested_mode,
+                    effective_sequence,
+                    effective_cutoff,
+                    prior_decision_id,
+                    source_manifest_sha256,
+                    replay_fingerprint,
+                    _json(decision_manifest),
+                    _json(decision_ids),
+                    status,
+                    boundary_fingerprint,
+                    str(note or "").strip()[:8000],
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "HISTORIAN_MODE_BOUNDARY_ASSESSED",
+                "historian_mode_boundary",
+                boundary_id,
+                actor=actor,
+                payload={
+                    "requested_mode": requested_mode,
+                    "through_sequence":
+                        effective_sequence,
+                    "knowledge_cutoff":
+                        effective_cutoff,
+                    "prior_decision_id":
+                        prior_decision_id,
+                    "status": status,
+                    "implicit_reinference_allowed":
+                        False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT *
+                FROM relational_historian_mode_boundaries
+                WHERE boundary_id=?
+                """,
+                (boundary_id,),
+            ).fetchone()
+
+        item = self._mode_boundary_item(row)
+        verification = self.verify_mode_boundary(
+            boundary_id
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                MODE_BOUNDARY_ERROR
+                + ": mode-boundary readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_mode_boundaries(
+        self,
+        relation_id: str,
+        *,
+        requested_mode: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        self.store.get_relation(relation_id)
+        where = ["relation_id=?"]
+        args: list[Any] = [str(relation_id).strip()]
+        if requested_mode:
+            mode = str(requested_mode).strip().lower()
+            if mode not in {"replay", "reanalysis"}:
+                raise ValueError(
+                    MODE_BOUNDARY_ERROR
+                    + ": requested_mode must be replay or reanalysis"
+                )
+            where.append("requested_mode=?")
+            args.append(mode)
+        args.append(max(1, min(1000, int(limit))))
+        with self.store.connect() as c:
+            rows = c.execute(
+                f"""
+                SELECT *
+                FROM relational_historian_mode_boundaries
+                WHERE {" AND ".join(where)}
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                tuple(args),
+            ).fetchall()
+        return [
+            self._mode_boundary_item(row)
+            for row in rows
+        ]
+
+    def verify_mode_boundary(
+        self,
+        boundary_id: str,
+    ) -> dict[str, Any]:
+        boundary_id = str(boundary_id or "").strip()
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT *
+                FROM relational_historian_mode_boundaries
+                WHERE boundary_id=?
+                """,
+                (boundary_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": MODE_BOUNDARY_SCHEMA,
+                "errors": ["missing_mode_boundary"],
+            }
+        item = self._mode_boundary_item(row)
+        errors: list[str] = []
+        mode = item["requested_mode"]
+
+        if mode == "replay":
+            try:
+                replay = self.store.replay(
+                    item["relation_id"],
+                    through_sequence=item[
+                        "through_sequence"
+                    ],
+                    knowledge_cutoff=item[
+                        "knowledge_cutoff"
+                    ],
+                )
+            except (KeyError, ValueError):
+                return {
+                    "ok": False,
+                    "schema": MODE_BOUNDARY_SCHEMA,
+                    "boundary_id": boundary_id,
+                    "errors": [
+                        "mode_boundary_replay_reconstruction_failed"
+                    ],
+                }
+            expected_manifest = {
+                "mode": "replay",
+                "version_manifest":
+                    replay["version_manifest"],
+                "horizon": replay["horizon"],
+                "policy": replay["policy"],
+                "exclusions": replay["exclusions"],
+            }
+            expected_ids = [
+                str(value["decision_id"])
+                for value in replay["decisions"]
+            ]
+            expected_replay_fingerprint = (
+                replay["replay_fingerprint"]
+            )
+            expected_status = "REPLAY_FROZEN_DECISIONS"
+            if item["prior_decision_id"] is not None:
+                errors.append(
+                    "replay_prior_decision_boundary_mismatch"
+                )
+        elif mode == "reanalysis":
+            if (
+                item["through_sequence"] is not None
+                or item["knowledge_cutoff"] is not None
+                or not item["prior_decision_id"]
+            ):
+                errors.append(
+                    "reanalysis_horizon_boundary_mismatch"
+                )
+            with self.store.connect() as c:
+                prior_row = c.execute(
+                    """
+                    SELECT * FROM derived_decisions
+                    WHERE relation_id=? AND decision_id=?
+                    """,
+                    (
+                        item["relation_id"],
+                        item["prior_decision_id"],
+                    ),
+                ).fetchone()
+            if prior_row is None:
+                return {
+                    "ok": False,
+                    "schema": MODE_BOUNDARY_SCHEMA,
+                    "boundary_id": boundary_id,
+                    "errors": [
+                        "mode_boundary_prior_decision_missing"
+                    ],
+                }
+            prior = self.store._decision(prior_row)
+            expected_manifest = {
+                "mode": "reanalysis",
+                "prior_decision":
+                    self._mode_boundary_prior_manifest(
+                        prior
+                    ),
+                "active_at_assessment": True,
+                "required_transition": {
+                    "owning_engine_validation": True,
+                    "changed_model_schema_or_architecture": True,
+                    "new_derived_decision_version": True,
+                    "explicit_supersession_link": True,
+                    "raw_source_rewrite": False,
+                    "automatic_calibration": False,
+                    "automatic_snapshot_rewrite": False,
+                    "automatic_live_state_mutation": False,
+                },
+            }
+            expected_ids = [
+                str(item["prior_decision_id"])
+            ]
+            expected_replay_fingerprint = None
+            expected_status = (
+                "REANALYSIS_EXPLICIT_VERSIONING_REQUIRED"
+            )
+        else:
+            return {
+                "ok": False,
+                "schema": MODE_BOUNDARY_SCHEMA,
+                "boundary_id": boundary_id,
+                "errors": ["unsupported_mode_boundary_mode"],
+            }
+
+        expected_source_hash = (
+            self._mode_boundary_manifest_sha256(
+                relation_id=item["relation_id"],
+                requested_mode=mode,
+                through_sequence=item[
+                    "through_sequence"
+                ],
+                knowledge_cutoff=item[
+                    "knowledge_cutoff"
+                ],
+                prior_decision_id=item[
+                    "prior_decision_id"
+                ],
+                replay_fingerprint=
+                    expected_replay_fingerprint,
+                decision_manifest=expected_manifest,
+                decision_ids=expected_ids,
+            )
+        )
+        if item["decision_manifest"] != expected_manifest:
+            errors.append(
+                "mode_boundary_decision_manifest_mismatch"
+            )
+        if item["decision_ids"] != expected_ids:
+            errors.append(
+                "mode_boundary_decision_ids_mismatch"
+            )
+        if (
+            item["replay_fingerprint"]
+            != expected_replay_fingerprint
+        ):
+            errors.append(
+                "mode_boundary_replay_fingerprint_mismatch"
+            )
+        if item["status"] != expected_status:
+            errors.append("mode_boundary_status_mismatch")
+        if (
+            item["source_manifest_sha256"]
+            != expected_source_hash
+        ):
+            errors.append(
+                "mode_boundary_source_manifest_mismatch"
+            )
+
+        metadata = item.get("metadata") or {}
+        common_true = (
+            "mode_request_must_be_explicit",
+        )
+        common_false = (
+            "implicit_reinference_allowed",
+            "mode_switch_is_implicit",
+            "creates_evidence",
+            "source_evidence_mutated",
+            "historical_lane_mutated",
+            "live_lane_mutated",
+            "calibration_auto_changed",
+            "snapshot_auto_changed",
+            "formal_selection_inferred",
+            "consent_inferred",
+            "hidden_state_inferred",
+            "replay_reinference_performed",
+            "replay_recalibration_performed",
+            "replay_live_state_mutated",
+            "new_interpretation_created",
+        )
+        if (
+            metadata.get("source_cluster") != "RC7"
+            or metadata.get("source_capability")
+            != "CAP-248"
+            or metadata.get("source_contract_class")
+            != "EXPLICIT"
+            or metadata.get("trigger")
+            != "historical rerun"
+            or metadata.get("source_input")
+            != "mode request + decision store"
+            or any(
+                metadata.get(key) is not True
+                for key in common_true
+            )
+            or any(
+                metadata.get(key) is not False
+                for key in common_false
+            )
+        ):
+            errors.append(
+                "mode_boundary_authority_boundary_mismatch"
+            )
+
+        if mode == "replay":
+            replay_true = (
+                "replay_read_only",
+                "replay_uses_frozen_decisions",
+                "replay_event_horizon_frozen",
+                "replay_knowledge_cutoff_frozen",
+                "new_interpretation_requires_explicit_reanalysis",
+            )
+            replay_false = (
+                "reanalysis_validation_required",
+                "reanalysis_new_version_required",
+            )
+            if (
+                any(
+                    metadata.get(key) is not True
+                    for key in replay_true
+                )
+                or any(
+                    metadata.get(key) is not False
+                    for key in replay_false
+                )
+            ):
+                errors.append(
+                    "mode_boundary_replay_policy_mismatch"
+                )
+        else:
+            if (
+                metadata.get(
+                    "new_interpretation_requires_explicit_reanalysis"
+                ) is not True
+                or metadata.get(
+                    "reanalysis_validation_required"
+                ) is not True
+                or metadata.get(
+                    "reanalysis_new_version_required"
+                ) is not True
+                or metadata.get(
+                    "reanalysis_executed_by_boundary"
+                ) is not False
+                or metadata.get(
+                    "reanalysis_validation_owner"
+                )
+                != expected_manifest[
+                    "prior_decision"
+                ]["engine"]
+            ):
+                errors.append(
+                    "mode_boundary_reanalysis_policy_mismatch"
+                )
+
+        expected_fingerprint = (
+            self._mode_boundary_fingerprint(
+                source_manifest_sha256=
+                    expected_source_hash,
+                status=expected_status,
+                metadata=metadata,
+            )
+        )
+        if (
+            item["boundary_fingerprint"]
+            != expected_fingerprint
+        ):
+            errors.append(
+                "mode_boundary_fingerprint_mismatch"
+            )
+
+        return {
+            "ok": not errors,
+            "schema": MODE_BOUNDARY_SCHEMA,
+            "owner": "Historian/ModeBoundary",
+            "boundary_id": boundary_id,
+            "relation_id": item["relation_id"],
+            "requested_mode": mode,
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "implicit_reinference_allowed": False,
+                "mode_switch_is_implicit": False,
+                "creates_evidence": False,
+                "historical_lane_mutated": False,
+                "live_lane_mutated": False,
+                "calibration_auto_changed": False,
+                "snapshot_auto_changed": False,
             },
         }
 

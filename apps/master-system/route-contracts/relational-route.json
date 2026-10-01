@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.83.0",
+  "schema_version": "1.84.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -575,6 +575,8 @@
       "POST /api/relational/shared-interface/c-state-evaluations",
       "GET /api/relational/core-wall/f-state-evaluations",
       "POST /api/relational/core-wall/f-state-evaluations",
+      "GET /api/relational/core-wall/i-state-evaluations",
+      "POST /api/relational/core-wall/i-state-evaluations",
       "POST /api/relational/telemetry",
       "POST /api/relational/forecasts",
       "POST /api/relational/forecasts/<id>/resolve",
@@ -6533,7 +6535,7 @@
       },
       "scope_separation": {
         "CAP-093 C shared-interface state": "owns C_TE projection only and does not define F friendship state",
-        "CAP-095 I state": "transaction 126 remains separate and is not implemented here",
+        "CAP-095 I state": "implemented separately in transaction 126; F state does not define I intimacy state",
         "transaction_126_i_state_implemented_here": false,
         "calibration": "retains any numeric threshold/recalibration authority"
       },
@@ -6738,6 +6740,126 @@
         "POST /api/relational/gates/distress-discussion-boundary-guard-evaluations"
       ],
       "native_error": "MSC-RC-DISTRESS-DISCUSSION-BOUNDARY-GUARD-001"
+    },
+    "i_intimacy_state": {
+      "schema": "MSC-I-INTIMACY-STATE-1.0",
+      "owner": "Relationship State / Core Wall",
+      "source_capability": "CAP-095",
+      "source_contract_class": "EXPLICIT",
+      "source_evidence": "R/S Wall",
+      "source_semantic": "intimacy evidence",
+      "foundation_transaction": 9,
+      "work_type": "STATE MODEL",
+      "authority_laws": [
+        "AUTH-027",
+        "AUTH-032",
+        "AUTH-034",
+        "AUTH-036",
+        "AUTH-038",
+        "AUTH-039",
+        "AUTH-040"
+      ],
+      "primary_authority_law": "AUTH-036",
+      "rule": "Expose the exact I.value from an explicitly selected native relational snapshot as intimacy state without thresholding, recalibration, source-authority promotion, or inference into romance, relationship title, FormalSelection, enactment, partner selection, or consent.",
+      "input": "one explicit same-relation native snapshot id",
+      "result_states": [
+        "I_EXACT_INTIMACY_STATE_RESOLVED",
+        "UNKNOWN_NO_I_COORDINATE"
+      ],
+      "status_states": [
+        "STATE_RESOLVED",
+        "UNKNOWN_NO_DATA"
+      ],
+      "source_binding": {
+        "relation_must_exist": true,
+        "snapshot_must_belong_to_relation": true,
+        "explicit_snapshot_binding_required": true,
+        "snapshot_id_must_be_explicit": true,
+        "i_node_key": "I",
+        "i_coordinate_key": "value",
+        "i_semantic": "intimacy",
+        "missing_i_coordinate_is_unknown_not_zero": true,
+        "exact_value_preserved_without_remapping": true,
+        "coordinate_observability_confidence_status_and_metadata_frozen": true,
+        "snapshot_architecture_epoch_horizon_and_parent_lineage_frozen": true
+      },
+      "state_lanes": [
+        "migration_current_authoritative_seed",
+        "historical_migration_snapshot",
+        "native_live_snapshot",
+        "native_eod_snapshot",
+        "native_post_event_snapshot",
+        "native_pre_event_snapshot",
+        "native_baseline_snapshot",
+        "native_snapshot"
+      ],
+      "authority_policy": {
+        "relationship_state_owns_state_projection": true,
+        "missing_observation_is_not_negative_evidence": true,
+        "old_snapshot_not_silently_reinterpreted": true,
+        "migration_freeze_blocks_export_recalibration": true,
+        "numeric_i_thresholds_defined_here": false,
+        "numeric_i_recalibration_performed_here": false,
+        "intimacy_state_is_relationship_title": false,
+        "intimacy_state_is_friendship_state": false,
+        "intimacy_state_is_romantic_state": false,
+        "intimacy_state_is_formal_selection": false,
+        "intimacy_state_is_enactment": false,
+        "intimacy_state_is_consent": false,
+        "intimacy_state_implies_partner_selection": false,
+        "derived_state_can_upgrade_source_authority": false,
+        "downstream_presentation_can_redefine_exact_state": false
+      },
+      "mutation_policy": {
+        "evaluation_mutates_snapshot": false,
+        "evaluation_mutates_i_coordinate": false,
+        "evaluation_mutates_relationship_state": false,
+        "evaluation_mutates_formal_selection": false,
+        "evaluation_mutates_enactment": false,
+        "evaluation_mutates_gate_state": false,
+        "evaluation_mutates_consent": false,
+        "evaluation_mutates_calibration": false
+      },
+      "historical_receipt_policy": {
+        "historical_snapshot_rewritten": false,
+        "historical_projection_requires_explicit_receipt": true,
+        "old_snapshot_silently_reinterpreted": false,
+        "snapshot_manifest_frozen_in_receipt": true,
+        "later_snapshot_invalidates_prior_receipt": false,
+        "later_snapshot_creates_new_evaluation_fingerprint": true,
+        "historical_live_lane_preserved": true,
+        "source_horizon_disclosure_preserved": true
+      },
+      "provenance": {
+        "snapshot_id_persisted": true,
+        "state_lane_persisted": true,
+        "exact_i_value_persisted": true,
+        "i_live_value_persisted_when_present": true,
+        "i_observability_and_confidence_persisted": true,
+        "snapshot_and_migration_lineage_frozen": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_evaluation_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "persistence": {
+        "storage": "i_intimacy_state_evaluations",
+        "result_state_persisted": true,
+        "status_persisted": true,
+        "source_manifest_persisted": true,
+        "metadata_persisted": true
+      },
+      "scope_separation": {
+        "CAP-094 F state": "transaction 125 remains separate and is not implemented here",
+        "CAP-096 CP state": "transaction 127 remains separate and is not implemented here",
+        "transaction_127_cp_state_implemented_here": false,
+        "calibration": "retains any numeric threshold/recalibration authority"
+      },
+      "api": [
+        "GET /api/relational/core-wall/i-state-evaluations",
+        "POST /api/relational/core-wall/i-state-evaluations"
+      ],
+      "native_error": "MSC-RC-I-INTIMACY-STATE-001"
     }
   },
   "measurement_architecture": {
@@ -6765,7 +6887,7 @@
   },
   "learning_thor_mapping": {
     "Evidence Engine": "Ingest/Provenance + relational evidence events + first-class targeted-return attribution/credit guard",
-    "Relationship State Engine": "versioned snapshots, R6 coordinates, formal/process state + first-class CAP-162 Shared Interface ontology receipts formalizing C_TE as the shared dyadic connection/communication transport (F_E <-> C_TE <-> F_T), while keeping partner configuration/title separate + first-class CAP-093 C shared-interface state receipts that explicitly project exact C.value from a named verified snapshot under C_TE semantics without thresholding, recalibration, title inference, or snapshot rewrite + first-class CAP-094 F friendship state receipts that explicitly project exact F.value from a named snapshot without thresholds, recalibration, or inference into intimacy/romance/title/selection/enactment/consent",
+    "Relationship State Engine": "versioned snapshots, R6 coordinates, formal/process state + first-class CAP-162 Shared Interface ontology receipts formalizing C_TE as the shared dyadic connection/communication transport (F_E <-> C_TE <-> F_T), while keeping partner configuration/title separate + first-class CAP-093 C shared-interface state receipts that explicitly project exact C.value from a named verified snapshot under C_TE semantics without thresholding, recalibration, title inference, or snapshot rewrite + first-class CAP-094 F friendship state receipts that explicitly project exact F.value from a named snapshot without thresholds, recalibration, or inference into intimacy/romance/title/selection/enactment/consent + first-class CAP-095 I intimacy state receipts that explicitly project exact I.value from a named snapshot without thresholds, recalibration, or inference into romance/title/selection/enactment/consent",
     "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification + first-class S0–S10 sexual/erotic/intimate-physical action semantic classification + first-class initiator directionality classification with source-controlled mutual/co-emergent support + first-class RC0–RC5 reciprocity depth classification with response/non-reject separation + first-class sustain continuity classification across fresh turns + first-class re-initiation directionality classification across separate later episodes + first-class semantic-step escalation classification over verified R/S ladder assessments + first-class receive/non-rejection versus same-code reciprocity distinction receipts + first-class receive frontier state over verified positive-receive history + first-class actor-specific expressive frontier state over verified R/S action history + first-class cross-day horizontal agency progression over actor-specific episode history + first-class targeted branch steer/downshift classification with ReturnRung and DownshiftMagnitude + first-class same-event R/S domain-separation assessment for comfort/cuddle selection + first-class autonomous shared-time agency/selection-proxy assessment without FormalSelection write",
     "Boundary & Consent Engine": "versioned Boundary List registry snapshots + versioned gates with exclusive Boundary/Consent authority + first-class hard-boundary evaluator + first-class conditional-boundary evaluator that preserves closed/conditional restriction until Boundary/Consent authority explicitly versions reopening; pressure, probability, inspectability, frontier height, and condition progress cannot auto-open gates + first-class open/preference/unknown status distinction receipts that keep open channels from becoming blanket permission, keep preferences separate from consent, preserve give/receive directionality, and keep unknown as neither permission nor prohibition + first-class severe-intoxication safety evaluation that hard-closes physical/sexual contact under severe intoxication and cannot be overridden by action rung, prior behavior, preference, probability, inspectability, or frontier height + first-class room/sleep/private-space contextual gate receipts that preserve closed/conditional authority until explicit reopening evidence is reviewed by Boundary & Consent authority + first-class anti-romanticization interpretive receipts that preserve ambiguous warmth without inflating it into romance while retaining explicit romantic source coding at its actual source scope + first-class consent-probability safety receipts enforcing RC7 AUTH-009 so model probability cannot create consent or override authoritative gate state + first-class no-probe behavioral-guardrail receipts enforcing CO-017 plus AUTH-029/AUTH-035 so missing frontier evidence can be named without recommending pressure/testing and positive receive cannot become escalation permission + CAP-255 support-mode interpretation guard preserving the historical rule that selecting support/co-regulation mode never becomes consent for a later physical action; only independent current Boundary/Consent authority may open or satisfy the future physical gate + CAP-256 distress-discussion interpretation guard preserving the historical rule that distress disclosure does not waive a stated do-not-discuss boundary, reopen topic processing, or authorize probing/pressure",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",

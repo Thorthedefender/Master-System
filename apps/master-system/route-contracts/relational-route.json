@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.56.0",
+  "schema_version": "1.57.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -3834,8 +3834,7 @@
         "POST /api/relational/actions/reciprocity"
       ],
       "deferred_capabilities": {
-        "sustain_classification": "transaction 96 / CAP-126",
-        "receive_vs_reciprocity_distinction": "transaction 99 / CAP-129"
+        "sustain_classification": "transaction 96 / CAP-126"
       },
       "native_error": "MSC-RC-RECIPROCITY-CLASSIFICATION-001"
     },
@@ -3919,9 +3918,7 @@
         "GET /api/relational/actions/sustain",
         "POST /api/relational/actions/sustain"
       ],
-      "deferred_capabilities": {
-        "receive_vs_reciprocity_distinction": "transaction 99 / CAP-129"
-      },
+      "deferred_capabilities": {},
       "native_error": "MSC-RC-SUSTAIN-CLASSIFICATION-001"
     },
     "reinitiation_classification": {
@@ -4003,9 +4000,7 @@
         "GET /api/relational/actions/reinitiation",
         "POST /api/relational/actions/reinitiation"
       ],
-      "deferred_capabilities": {
-        "receive_vs_reciprocity_distinction": "transaction 99 / CAP-129"
-      },
+      "deferred_capabilities": {},
       "native_error": "MSC-RC-REINITIATION-CLASSIFICATION-001"
     },
     "escalation_classification": {
@@ -4096,10 +4091,103 @@
         "POST /api/relational/actions/escalation"
       ],
       "deferred_capabilities": {
-        "receive_vs_reciprocity_distinction": "transaction 99 / CAP-129",
         "local_vs_global_escalation": "transaction 154 / CAP-135"
       },
       "native_error": "MSC-RC-ESCALATION-CLASSIFICATION-001"
+    },
+    "receive_reciprocity_distinction": {
+      "schema": "MSC-ACTION-RECEIVE-RECIPROCITY-1.0",
+      "owner": "Action Sensor / Response Semantics",
+      "source_capability": "CAP-129",
+      "source_contract_class": "EXPLICIT",
+      "source_cluster": "C07 + repeated corrections",
+      "sweep02_status": "PARTIALLY_MIGRATED -> RECONCILED",
+      "work_type": "ENGINE",
+      "input": "verified reciprocity classification + explicit receive/non-rejection semantics",
+      "receive_states": [
+        "RECEIVED_OPEN",
+        "NON_REJECTION_ONLY",
+        "NOT_RECEIVED",
+        "UNKNOWN"
+      ],
+      "same_code_reciprocity_states": [
+        "SAME_CODE_RECIPROCITY_ESTABLISHED",
+        "SAME_CODE_RECIPROCITY_NOT_ESTABLISHED",
+        "UNKNOWN_CONFLICT"
+      ],
+      "distinction_states": [
+        "RECEIVE_AND_SAME_CODE_RECIPROCITY",
+        "RECEIVE_WITHOUT_SAME_CODE_RECIPROCITY",
+        "NON_REJECTION_WITHOUT_RECIPROCITY",
+        "NOT_RECEIVED",
+        "UNKNOWN"
+      ],
+      "status_states": [
+        "CLASSIFIED",
+        "UNKNOWN_CONFLICT",
+        "UNKNOWN_TARGETING",
+        "UNKNOWN_NO_DATA"
+      ],
+      "response_semantics_policy": {
+        "warm_lower_intensity_targeted_reply": "RECEIVED_OPEN",
+        "branch_preserved_with_downshift": "RECEIVED_OPEN",
+        "explicit_non_rejection": "NON_REJECTION_ONLY",
+        "seen_no_reply_no_immediate_rejection": "NON_REJECTION_ONLY",
+        "explicit_rejection": "NOT_RECEIVED",
+        "response_based_receive_requires_target_link": true,
+        "response_occurrence_alone_establishes_receive": false
+      },
+      "reciprocity_separation": {
+        "receive_or_non_rejection_is_same_code_reciprocity": false,
+        "warm_lower_intensity_reply_is_same_code_reciprocity": false,
+        "branch_preserved_with_downshift_is_same_code_reciprocity": false,
+        "seen_no_reply_is_same_code_reciprocity": false,
+        "same_code_requires_verified_rc4_support": true,
+        "rc5_alone_is_same_code_reciprocity": false
+      },
+      "source_authority": {
+        "source_reciprocity_readback_must_pass": true,
+        "source_reciprocity_classification_rewritten": false,
+        "source_evidence_mutated": false
+      },
+      "provenance": {
+        "reciprocity_classification_id_persisted": true,
+        "probe_and_response_event_ids_persisted": true,
+        "reciprocity_source_manifest_and_fingerprint_bound": true,
+        "source_tier_inherited_from_verified_reciprocity_receipt": true,
+        "receive_semantics_persisted": true,
+        "source_manifest_sha256_persisted": true
+      },
+      "persistence": {
+        "storage": "action_receive_reciprocity_distinctions",
+        "receive_state_persisted": true,
+        "same_code_reciprocity_state_persisted": true,
+        "explicit_distinction_persisted": true,
+        "deterministic_distinction_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true
+      },
+      "authority": {
+        "mutates_receive_frontier": false,
+        "mutates_reciprocity_classification": false,
+        "grants_escalation_permission": false,
+        "mutates_wall_state": false,
+        "mutates_relationship_state": false,
+        "mutates_live_lane": false,
+        "mutates_historical_lane": false,
+        "infers_formal_selection": false,
+        "infers_consent": false,
+        "downstream_presentation_can_redefine_distinction": false
+      },
+      "api": [
+        "GET /api/relational/actions/receive-reciprocity",
+        "POST /api/relational/actions/receive-reciprocity"
+      ],
+      "deferred_capabilities": {
+        "receive_frontier": "transaction 100 / CAP-130",
+        "branch_steer_downshift": "transaction 103 / CAP-144",
+        "no_targeted_return_no_credit": "transaction 104 / CAP-145"
+      },
+      "native_error": "MSC-RC-RECEIVE-RECIPROCITY-001"
     }
   },
   "measurement_architecture": {
@@ -4128,7 +4216,7 @@
   "learning_thor_mapping": {
     "Evidence Engine": "Ingest/Provenance + relational evidence events",
     "Relationship State Engine": "versioned snapshots, R6 coordinates, formal/process state",
-    "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification + first-class S0–S10 sexual/erotic/intimate-physical action semantic classification + first-class initiator directionality classification with source-controlled mutual/co-emergent support + first-class RC0–RC5 reciprocity depth classification with response/non-reject separation + first-class sustain continuity classification across fresh turns + first-class re-initiation directionality classification across separate later episodes + first-class semantic-step escalation classification over verified R/S ladder assessments",
+    "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification + first-class S0–S10 sexual/erotic/intimate-physical action semantic classification + first-class initiator directionality classification with source-controlled mutual/co-emergent support + first-class RC0–RC5 reciprocity depth classification with response/non-reject separation + first-class sustain continuity classification across fresh turns + first-class re-initiation directionality classification across separate later episodes + first-class semantic-step escalation classification over verified R/S ladder assessments + first-class receive/non-rejection versus same-code reciprocity distinction receipts",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
     "Historian / Pattern Engine": "outcome-blind, source-bounded historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + first-class contradictory-example retrieval + persisted replay/reanalysis mode-boundary receipts + explicit Growth-Tracker source-gap/runtime-class guards + versioned reconstruction-cursor resolution with stale-head reconciliation + pattern controls/contradictions/sampling-bias evaluation",

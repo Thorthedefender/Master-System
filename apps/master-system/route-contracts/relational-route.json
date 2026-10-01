@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.61.0",
+  "schema_version": "1.62.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -4182,9 +4182,6 @@
         "GET /api/relational/actions/receive-reciprocity",
         "POST /api/relational/actions/receive-reciprocity"
       ],
-      "deferred_capabilities": {
-        "no_targeted_return_no_credit": "transaction 104 / CAP-145"
-      },
       "native_error": "MSC-RC-RECEIVE-RECIPROCITY-001"
     },
     "receive_frontier": {
@@ -4567,10 +4564,87 @@
         "GET /api/relational/actions/branch-steer",
         "POST /api/relational/actions/branch-steer"
       ],
-      "deferred_capabilities": {
-        "no_targeted_return_no_credit": "transaction 104 / CAP-145"
-      },
       "native_error": "MSC-RC-BRANCH-STEER-001"
+    },
+    "targeted_return_credit_guard": {
+      "schema": "MSC-EVIDENCE-TARGETED-RETURN-CREDIT-1.0",
+      "owner": "Evidence Engine / Attribution Guard",
+      "source_capability": "CAP-145",
+      "source_contract_class": "REPEATED-BEHAVIOR",
+      "source_cluster": "Live Wall 2026-09-24",
+      "sweep02_status": "PARTIALLY_MIGRATED -> RECONCILED",
+      "work_type": "ENGINE",
+      "input": "source-grounded topic event + reply attribution + optional return event + source-grounded topic-transition close",
+      "result_states": [
+        "TARGETED_RETURN_CREDIT_ELIGIBLE",
+        "NO_TARGETED_RETURN_NO_CREDIT",
+        "NO_CREDIT_UNRESOLVED_WINDOW",
+        "NO_CREDIT_UNKNOWN_ATTRIBUTION",
+        "NO_CREDIT_CONFLICT"
+      ],
+      "status_states": [
+        "CLASSIFIED",
+        "UNKNOWN_INCOMPLETE_WINDOW",
+        "UNKNOWN_NO_DATA",
+        "UNKNOWN_CONFLICT"
+      ],
+      "credit_policy": {
+        "targeted_return_required_for_rel_credit": true,
+        "no_targeted_return_gets_rel_credit": false,
+        "untargeted_return_gets_rel_credit": false,
+        "unknown_attribution_defaults_to_credit": false,
+        "closed_source_window_without_targeted_return": "NO_TARGETED_RETURN_NO_CREDIT",
+        "explicitly_attributed_return": "TARGETED_RETURN_CREDIT_ELIGIBLE",
+        "eligibility_is_not_center_mutation": true
+      },
+      "source_binding": {
+        "topic_event_required": true,
+        "targeted_return_claim_requires_attribution_basis": true,
+        "targeted_return_claim_requires_source_basis": true,
+        "closed_observation_window_requires_transition_event": true,
+        "return_event_required_for_positive_targeting": true,
+        "source_tier_conservative_weakest_across_bound_events": true
+      },
+      "separation": {
+        "credit_eligibility_implies_reciprocity": false,
+        "credit_eligibility_implies_consent": false,
+        "credit_eligibility_implies_formal_selection": false,
+        "credit_guard_mutates_relationship_state": false,
+        "credit_guard_mutates_wall_state": false,
+        "credit_guard_mutates_source_evidence": false
+      },
+      "provenance": {
+        "topic_return_transition_event_ids_persisted": true,
+        "attribution_manifest_persisted": true,
+        "source_event_manifests_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_guard_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "persistence": {
+        "storage": "evidence_targeted_return_credit_guards",
+        "attribution_state_persisted": true,
+        "credit_state_persisted": true,
+        "credit_allowed_persisted": true,
+        "status_persisted": true
+      },
+      "authority": {
+        "downstream_presentation_can_redefine_credit": false,
+        "mutates_rel_center": false,
+        "mutates_relationship_state": false,
+        "mutates_wall_state": false,
+        "mutates_source_evidence": false,
+        "mutates_live_lane": false,
+        "mutates_historical_lane": false,
+        "infers_consent": false,
+        "infers_formal_selection": false
+      },
+      "api": [
+        "GET /api/relational/evidence/targeted-return-credit",
+        "POST /api/relational/evidence/targeted-return-credit"
+      ],
+      "native_error": "MSC-EVIDENCE-ATTRIBUTION-GUARD-001"
     }
   },
   "measurement_architecture": {
@@ -4597,7 +4671,7 @@
     "frozen_history_rewritten": false
   },
   "learning_thor_mapping": {
-    "Evidence Engine": "Ingest/Provenance + relational evidence events",
+    "Evidence Engine": "Ingest/Provenance + relational evidence events + first-class targeted-return attribution/credit guard",
     "Relationship State Engine": "versioned snapshots, R6 coordinates, formal/process state",
     "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification + first-class S0–S10 sexual/erotic/intimate-physical action semantic classification + first-class initiator directionality classification with source-controlled mutual/co-emergent support + first-class RC0–RC5 reciprocity depth classification with response/non-reject separation + first-class sustain continuity classification across fresh turns + first-class re-initiation directionality classification across separate later episodes + first-class semantic-step escalation classification over verified R/S ladder assessments + first-class receive/non-rejection versus same-code reciprocity distinction receipts + first-class receive frontier state over verified positive-receive history + first-class actor-specific expressive frontier state over verified R/S action history + first-class cross-day horizontal agency progression over actor-specific episode history + first-class targeted branch steer/downshift classification with ReturnRung and DownshiftMagnitude",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",

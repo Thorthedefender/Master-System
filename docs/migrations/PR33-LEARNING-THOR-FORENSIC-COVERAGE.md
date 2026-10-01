@@ -1766,6 +1766,25 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - execution validation: route-contract JSON parsed at v1.77.0; exactly one ordinary-life table plus single evaluate/list/verify implementations were statically re-read; persistence insert is 15 columns / 15 placeholders; repeated-behavior/two-anchor, no-raw-inference, no-current-activity/availability/intent/consent, unknown/insufficient-history, frozen-manifest, verified-dedupe, and tamper guards are present; ten transaction-specific tests and one POST/one GET API route are present; no CAP-160 Sweep-02 overlay exception is recorded. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
 
 
+
+- [x] **Transaction 120 / LT-AUDIT-MIG-161 / CAP-161 — Dyadic Attention Priority candidate**
+  - source reconciliation: CAP-161 is the Daily Growth Tracker 2026-09-13 `EXPERIMENTAL/CANDIDATE` Context/Manual **Attention Allocation Model** over multi-chat evidence. The source construct is `Dyadic Attention Priority / Interaction-Priority Allocation`, testing whether the active Thor↔Els lane receives preferential continuation under competing social channels.
+  - source authority boundary: the construct remains a Tier-2 candidate until separately corroborated by direct timing/exposure evidence. Transaction 120 does not invent or implement promotion out of candidate status.
+  - audit handling: the integrated Sweep-02 overlay contains no CAP-161 exception, so this unit closes against the current CAP-161 source contract.
+  - native schema/error: added `MSC-DYADIC-ATTENTION-PRIORITY-CANDIDATE-1.0` / `MSC-RC-DYADIC-ATTENTION-PRIORITY-001`, backed by durable `dyadic_attention_priority_evaluations`.
+  - candidate-input rule: eligible inputs are active Tier-2 `context_records` under `dyadic_attention_priority.<candidate_key>` that explicitly declare `validated_multi_chat_evidence=true`, carry the same candidate key, provide an allocation observation, and represent at least two competing channels.
+  - uncertainty rule: no eligible multi-chat context yields `UNKNOWN_NO_VALIDATED_MULTI_CHAT_EVIDENCE` / `UNKNOWN_NO_DATA`; qualifying evidence yields `TIER2_DYADIC_ATTENTION_PRIORITY_CANDIDATE_CONTEXT` / `EXPERIMENTAL_CANDIDATE_UNPROMOTED`.
+  - non-proof rule: the candidate cannot independently raise R/S or prove romance, exclusivity, partner choice, consent, or hidden-state truth. A single active channel or raw message cannot define the candidate.
+  - authority/separation: `AUTH-014` is frozen in every receipt. Evaluation cannot mutate source evidence, relationship/process/formal-selection state, walls, gates, consent, calibration, or current hidden state and cannot manufacture direct timing/exposure evidence.
+  - selection integrity: optional explicit context-id selection must resolve to active Tier-2 validated multi-chat evidence for the same relation and candidate key; empty, non-Tier-2, unvalidated, single-channel, or cross-candidate selection fails closed.
+  - historical receipt rule: selected allocation observations, competing-channel counts, validation basis/source contract, source tier/confidence/kind/ref, and timestamps are frozen. Later validated multi-chat context creates a new fingerprint without invalidating the prior receipt.
+  - provenance: relation/candidate/context identity, context ids, frozen evidence manifest, maximum competing-channel count, source-manifest SHA-256, deterministic fingerprint, verified dedupe, result/status, and tamper detection are persisted.
+  - API/visibility: added `GET/POST /api/relational/context/dyadic-attention-priority-evaluations`. Relational route contract advances to v1.78.0 with first-class CAP-161 experimental candidate semantics.
+  - representative fixtures: no evidence, valid Tier-2 competing-channel evidence, single-channel rejection, unvalidated/non-Tier-2 exclusion, cross-candidate selection rejection, deterministic dedupe, persisted tamper detection, later-context/new-receipt preservation, and stable native error identity are covered.
+  - implementation/test/API/contract chain: `c10e0ad`, `aa443eb`, `e9f08dc`, `1a4cc59` (all `[skip ci]`).
+  - execution validation: route-contract JSON parsed at v1.78.0; exactly one candidate table plus single evaluate/list/verify implementations were statically re-read; persistence insert is 15 columns / 15 placeholders; experimental-candidate/Tier-2/two-channel/no-raw-inference/no-promotion/no-RS/no-romance/no-exclusivity/no-partner-choice/no-consent/frozen-manifest/dedupe/tamper guards are present; nine transaction-specific tests and one POST/one GET API route are present; no CAP-161 Sweep-02 overlay exception is recorded. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
+
+
 ## E — Boundary, consent, Context/Manual
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

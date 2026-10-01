@@ -223,8 +223,11 @@ class LearningThorReplayProjectionTests(unittest.TestCase):
         self.assertEqual(state["summary"]["snapshots"], 0)
         event = state["events"][0]
         self.assertEqual(event["event_origin"], "migrated_legacy_source")
-        self.assertEqual(event["source_tier"], "tier1")
-        self.assertEqual(event["event_time"], "2026-09-15")
+        self.assertEqual(event["source_tier"], "tier3")
+        self.assertEqual(
+            event["event_time"],
+            "2026-09-15T00:00:00-05:00",
+        )
         self.assertEqual(event["actor_person_id"], "person-thor")
         self.assertEqual(event["target_person_id"], "person-ellie")
 

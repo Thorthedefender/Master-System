@@ -164,6 +164,8 @@ EXPRESSIVE_FRONTIER_SCHEMA = "MSC-ACTION-EXPRESSIVE-FRONTIER-1.0"
 EXPRESSIVE_FRONTIER_ERROR = "MSC-RC-EXPRESSIVE-FRONTIER-001"
 HORIZONTAL_AGENCY_SCHEMA = "MSC-ACTION-HORIZONTAL-AGENCY-1.0"
 HORIZONTAL_AGENCY_ERROR = "MSC-RC-HORIZONTAL-AGENCY-001"
+BRANCH_STEER_SCHEMA = "MSC-ACTION-BRANCH-STEER-1.0"
+BRANCH_STEER_ERROR = "MSC-RC-BRANCH-STEER-001"
 RECIPROCITY_LADDER = {
     0: {
         "feature_key": None,
@@ -1165,6 +1167,36 @@ class RelationalCalibrationStore:
                     ON action_horizontal_agency_progressions(
                         relation_id,actor_person_id,
                         progression_state,created_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS action_branch_steer_classifications (
+                    classification_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    receive_distinction_id TEXT NOT NULL,
+                    probe_assessment_id TEXT NOT NULL,
+                    response_assessment_id TEXT NOT NULL,
+                    domain TEXT,
+                    source_tier TEXT NOT NULL,
+                    probe_rung INTEGER,
+                    return_rung INTEGER,
+                    downshift_magnitude INTEGER,
+                    steer_state TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    source_manifest_json TEXT NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    classification_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    FOREIGN KEY(receive_distinction_id)
+                        REFERENCES action_receive_reciprocity_distinctions(
+                            distinction_id
+                        )
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_branch_steer_relation
+                    ON action_branch_steer_classifications(
+                        relation_id,domain,steer_state,created_at DESC
                     );
 
                 CREATE TABLE IF NOT EXISTS gates (
@@ -12239,6 +12271,743 @@ class RelationalCalibrationStore:
                 "formal_selection_inferred": False,
                 "consent_inferred": False,
                 "escalation_permission_inferred": False,
+                "source_evidence_mutated": False,
+            },
+        }
+
+    @staticmethod
+    def _branch_steer_item(
+        row: sqlite3.Row,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        item["source_manifest"] = _decode(
+            item.pop("source_manifest_json"),
+            {},
+        )
+        item["metadata"] = _decode(
+            item.pop("metadata_json"),
+            {},
+        )
+        item["probe_rung_code"] = (
+            item["domain"] + str(item["probe_rung"])
+            if item["domain"] in {"R", "S"}
+            and item["probe_rung"] is not None
+            else None
+        )
+        item["return_rung_code"] = (
+            item["domain"] + str(item["return_rung"])
+            if item["domain"] in {"R", "S"}
+            and item["return_rung"] is not None
+            else None
+        )
+        item["schema"] = BRANCH_STEER_SCHEMA
+        item["owner"] = "ActionSensor/SteerClassifier"
+        return item
+
+    def _branch_steer_receive_source(
+        self,
+        *,
+        relation_id: str,
+        distinction_id: str,
+    ) -> dict[str, Any]:
+        distinction_id = _clean(distinction_id, 300)
+        if not distinction_id:
+            raise ValueError(
+                BRANCH_STEER_ERROR
+                + ": receive_distinction_id is required"
+            )
+        with self.connect() as c:
+            row = c.execute(
+                """
+                SELECT *
+                FROM action_receive_reciprocity_distinctions
+                WHERE relation_id=? AND distinction_id=?
+                """,
+                (relation_id, distinction_id),
+            ).fetchone()
+        if row is None:
+            raise KeyError(distinction_id)
+        item = self._receive_reciprocity_item(row)
+        verification = (
+            self.verify_receive_reciprocity_distinction(
+                distinction_id
+            )
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                BRANCH_STEER_ERROR
+                + ": receive distinction readback verification failed"
+            )
+        return item
+
+    @staticmethod
+    def _branch_steer_source_tier(
+        sources: list[dict[str, Any]],
+    ) -> str:
+        rank = {"tier1": 1, "tier2": 2, "tier3": 3}
+        tiers = [
+            str(item.get("source_tier") or "").lower()
+            for item in sources
+        ]
+        if not tiers or any(tier not in rank for tier in tiers):
+            return "unknown"
+        return max(tiers, key=lambda tier: rank[tier])
+
+    def _branch_steer_projection(
+        self,
+        *,
+        relation_id: str,
+        receive_distinction_id: str,
+        probe_assessment_id: str,
+        response_assessment_id: str,
+    ) -> tuple[
+        dict[str, Any],
+        dict[str, Any],
+        dict[str, Any],
+        str | None,
+        str,
+        int | None,
+        int | None,
+        int | None,
+        str,
+        str,
+        dict[str, Any],
+        dict[str, Any],
+    ]:
+        relation_id = _clean(relation_id, 300)
+        if not relation_id:
+            raise ValueError(
+                BRANCH_STEER_ERROR
+                + ": relation_id is required"
+            )
+        self.get_relation(relation_id)
+        distinction = self._branch_steer_receive_source(
+            relation_id=relation_id,
+            distinction_id=receive_distinction_id,
+        )
+        probe = self._escalation_ladder_assessment(
+            relation_id=relation_id,
+            assessment_id=_clean(
+                probe_assessment_id,
+                300,
+            ),
+        )
+        response = self._escalation_ladder_assessment(
+            relation_id=relation_id,
+            assessment_id=_clean(
+                response_assessment_id,
+                300,
+            ),
+        )
+        if (
+            probe["assessment_id"]
+            == response["assessment_id"]
+        ):
+            raise ValueError(
+                BRANCH_STEER_ERROR
+                + ": probe and response assessments must differ"
+            )
+        if (
+            probe["event_id"]
+            != distinction["probe_event_id"]
+        ):
+            raise ValueError(
+                BRANCH_STEER_ERROR
+                + ": probe assessment must classify distinction probe event"
+            )
+        if not distinction["response_event_id"]:
+            raise ValueError(
+                BRANCH_STEER_ERROR
+                + ": branch steer classification requires response event"
+            )
+        if (
+            response["event_id"]
+            != distinction["response_event_id"]
+        ):
+            raise ValueError(
+                BRANCH_STEER_ERROR
+                + ": response assessment must classify distinction response event"
+            )
+        if (
+            response.get("actor_person_id")
+            != distinction["source_manifest"]
+                .get("reciprocity", {})
+                .get("response_actor_person_id")
+        ):
+            raise ValueError(
+                BRANCH_STEER_ERROR
+                + ": response actor must match receive distinction"
+            )
+
+        probe_domain = probe["domain"]
+        response_domain = response["domain"]
+        domain = (
+            probe_domain
+            if probe_domain == response_domain
+            else None
+        )
+        probe_rung = probe["selected_rung"]
+        return_rung = response["selected_rung"]
+        receive_semantics = distinction["receive_semantics"]
+        targeted = receive_semantics.get(
+            "response_targeted_to_probe"
+        )
+        branch_preserved = bool(
+            receive_semantics.get(
+                "branch_preserved_with_downshift"
+            )
+        )
+        warm_lower = bool(
+            receive_semantics.get(
+                "warm_lower_intensity_reply"
+            )
+        )
+
+        downshift_magnitude = None
+        steer_state = "UNKNOWN"
+        status = "UNKNOWN_NO_DATA"
+
+        if probe_domain != response_domain:
+            steer_state = "UNKNOWN_INCOMPARABLE_DOMAIN"
+            status = "UNKNOWN_INCOMPARABLE_DOMAIN"
+        elif (
+            probe["status"] != "CLASSIFIED"
+            or response["status"] != "CLASSIFIED"
+            or probe_rung is None
+            or return_rung is None
+        ):
+            steer_state = "UNKNOWN"
+            status = "UNKNOWN_NO_DATA"
+        else:
+            downshift_magnitude = int(probe_rung) - int(
+                return_rung
+            )
+            if branch_preserved and downshift_magnitude <= 0:
+                steer_state = "UNKNOWN_CONFLICT"
+                status = "UNKNOWN_CONFLICT"
+            elif downshift_magnitude > 0:
+                if targeted is not True:
+                    steer_state = "UNKNOWN_TARGETING"
+                    status = "UNKNOWN_TARGETING"
+                elif branch_preserved:
+                    steer_state = "DOWNSHIFT_STEER"
+                    status = "CLASSIFIED"
+                else:
+                    steer_state = (
+                        "LOWER_INTENSITY_RETURN_NO_STEER_CREDIT"
+                    )
+                    status = "CLASSIFIED"
+            else:
+                steer_state = "NO_DOWNSHIFT"
+                status = "CLASSIFIED"
+
+        metadata = {
+            "source_capability": "CAP-144",
+            "source_contract_class":
+                "REPEATED-BEHAVIOR",
+            "source_cluster": "Live Wall 2026-09-24",
+            "work_type": "ENGINE",
+            "owner": "ActionSensor/SteerClassifier",
+            "return_rung_persisted": True,
+            "downshift_magnitude_persisted": True,
+            "lower_intensity_alone_is_steer": False,
+            "targeted_return_required_for_steer_credit":
+                True,
+            "branch_preservation_required_for_steer_credit":
+                True,
+            "warm_lower_reply_alone_is_steer": False,
+            "same_or_higher_return_is_downshift": False,
+            "cross_domain_rungs_directly_comparable": False,
+            "steer_implies_rejection": False,
+            "downshift_implies_rejection": False,
+            "downshift_implies_reciprocity": False,
+            "downshift_implies_escalation": False,
+            "downshift_implies_consent": False,
+            "downshift_implies_formal_selection": False,
+            "receive_state_mutated": False,
+            "receive_frontier_mutated": False,
+            "expressive_frontier_mutated": False,
+            "horizontal_agency_mutated": False,
+            "wall_state_mutated": False,
+            "relationship_state_mutated": False,
+            "source_evidence_mutated": False,
+            "live_lane_mutated": False,
+            "historical_lane_mutated": False,
+            "warm_lower_intensity_reply":
+                warm_lower,
+            "branch_preserved_with_downshift":
+                branch_preserved,
+            "response_targeted_to_probe":
+                targeted,
+        }
+        source_manifest = {
+            "receive_distinction": {
+                "distinction_id":
+                    distinction["distinction_id"],
+                "probe_event_id":
+                    distinction["probe_event_id"],
+                "response_event_id":
+                    distinction["response_event_id"],
+                "receive_state":
+                    distinction["receive_state"],
+                "status": distinction["status"],
+                "receive_semantics":
+                    receive_semantics,
+                "source_tier":
+                    distinction["source_tier"],
+                "source_manifest_sha256":
+                    distinction[
+                        "source_manifest_sha256"
+                    ],
+                "distinction_fingerprint":
+                    distinction[
+                        "distinction_fingerprint"
+                    ],
+            },
+            "probe_assessment": probe,
+            "response_assessment": response,
+        }
+        source_tier = self._branch_steer_source_tier(
+            [distinction, probe, response]
+        )
+        return (
+            distinction,
+            probe,
+            response,
+            domain,
+            source_tier,
+            probe_rung,
+            return_rung,
+            downshift_magnitude,
+            steer_state,
+            status,
+            source_manifest,
+            metadata,
+        )
+
+    @staticmethod
+    def _branch_steer_source_manifest_sha256(
+        *,
+        relation_id: str,
+        receive_distinction_id: str,
+        probe_assessment_id: str,
+        response_assessment_id: str,
+        source_manifest: dict[str, Any],
+        domain: str | None,
+        probe_rung: int | None,
+        return_rung: int | None,
+        downshift_magnitude: int | None,
+        steer_state: str,
+        status: str,
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "relation_id": relation_id,
+                    "receive_distinction_id":
+                        receive_distinction_id,
+                    "probe_assessment_id":
+                        probe_assessment_id,
+                    "response_assessment_id":
+                        response_assessment_id,
+                    "source_manifest":
+                        source_manifest,
+                    "domain": domain,
+                    "probe_rung": probe_rung,
+                    "return_rung": return_rung,
+                    "downshift_magnitude":
+                        downshift_magnitude,
+                    "steer_state": steer_state,
+                    "status": status,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _branch_steer_fingerprint(
+        *,
+        source_manifest_sha256: str,
+        source_tier: str,
+        metadata: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "source_manifest_sha256":
+                        source_manifest_sha256,
+                    "source_tier": source_tier,
+                    "metadata": metadata,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    def classify_branch_steer(
+        self,
+        *,
+        relation_id: str,
+        receive_distinction_id: str,
+        probe_assessment_id: str,
+        response_assessment_id: str,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = _clean(relation_id, 300)
+        (
+            distinction,
+            probe,
+            response,
+            domain,
+            source_tier,
+            probe_rung,
+            return_rung,
+            downshift_magnitude,
+            steer_state,
+            status,
+            source_manifest,
+            metadata,
+        ) = self._branch_steer_projection(
+            relation_id=relation_id,
+            receive_distinction_id=
+                receive_distinction_id,
+            probe_assessment_id=probe_assessment_id,
+            response_assessment_id=
+                response_assessment_id,
+        )
+        source_hash = (
+            self._branch_steer_source_manifest_sha256(
+                relation_id=relation_id,
+                receive_distinction_id=
+                    distinction["distinction_id"],
+                probe_assessment_id=
+                    probe["assessment_id"],
+                response_assessment_id=
+                    response["assessment_id"],
+                source_manifest=source_manifest,
+                domain=domain,
+                probe_rung=probe_rung,
+                return_rung=return_rung,
+                downshift_magnitude=
+                    downshift_magnitude,
+                steer_state=steer_state,
+                status=status,
+            )
+        )
+        fingerprint = self._branch_steer_fingerprint(
+            source_manifest_sha256=source_hash,
+            source_tier=source_tier,
+            metadata=metadata,
+        )
+
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT *
+                FROM action_branch_steer_classifications
+                WHERE classification_fingerprint=?
+                ORDER BY created_at ASC
+                """,
+                (fingerprint,),
+            ).fetchall()
+        for row in rows:
+            item = self._branch_steer_item(row)
+            verification = self.verify_branch_steer(
+                item["classification_id"]
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    BRANCH_STEER_ERROR
+                    + ": existing classification readback verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        classification_id = (
+            "rel-branch-steer-" + uuid.uuid4().hex
+        )
+        with self.connect() as c:
+            c.execute(
+                """
+                INSERT INTO action_branch_steer_classifications(
+                    classification_id,relation_id,
+                    receive_distinction_id,
+                    probe_assessment_id,response_assessment_id,
+                    domain,source_tier,probe_rung,return_rung,
+                    downshift_magnitude,steer_state,status,
+                    source_manifest_json,
+                    source_manifest_sha256,
+                    classification_fingerprint,note,
+                    metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    classification_id,
+                    relation_id,
+                    distinction["distinction_id"],
+                    probe["assessment_id"],
+                    response["assessment_id"],
+                    domain,
+                    source_tier,
+                    probe_rung,
+                    return_rung,
+                    downshift_magnitude,
+                    steer_state,
+                    status,
+                    _json(source_manifest),
+                    source_hash,
+                    fingerprint,
+                    _clean(note, 8000),
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self._audit(
+                c,
+                relation_id,
+                "BRANCH_STEER_CLASSIFIED",
+                "action_steer",
+                classification_id,
+                actor=actor,
+                payload={
+                    "schema": BRANCH_STEER_SCHEMA,
+                    "receive_distinction_id":
+                        distinction["distinction_id"],
+                    "domain": domain,
+                    "probe_rung": probe_rung,
+                    "return_rung": return_rung,
+                    "downshift_magnitude":
+                        downshift_magnitude,
+                    "steer_state": steer_state,
+                    "status": status,
+                    "consent_inferred": False,
+                    "escalation_inferred": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT *
+                FROM action_branch_steer_classifications
+                WHERE classification_id=?
+                """,
+                (classification_id,),
+            ).fetchone()
+
+        item = self._branch_steer_item(row)
+        verification = self.verify_branch_steer(
+            classification_id
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                BRANCH_STEER_ERROR
+                + ": classification readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_branch_steer_classifications(
+        self,
+        relation_id: str,
+        *,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        relation_id = _clean(relation_id, 300)
+        self.get_relation(relation_id)
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT *
+                FROM action_branch_steer_classifications
+                WHERE relation_id=?
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                (
+                    relation_id,
+                    max(1, min(1000, int(limit))),
+                ),
+            ).fetchall()
+        return [
+            self._branch_steer_item(row)
+            for row in rows
+        ]
+
+    def verify_branch_steer(
+        self,
+        classification_id: str,
+    ) -> dict[str, Any]:
+        classification_id = _clean(
+            classification_id,
+            300,
+        )
+        with self.connect() as c:
+            row = c.execute(
+                """
+                SELECT *
+                FROM action_branch_steer_classifications
+                WHERE classification_id=?
+                """,
+                (classification_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": BRANCH_STEER_SCHEMA,
+                "errors": [
+                    "missing_branch_steer_classification"
+                ],
+            }
+        item = self._branch_steer_item(row)
+        errors: list[str] = []
+        try:
+            (
+                expected_distinction,
+                expected_probe,
+                expected_response,
+                expected_domain,
+                expected_tier,
+                expected_probe_rung,
+                expected_return_rung,
+                expected_downshift,
+                expected_state,
+                expected_status,
+                expected_manifest,
+                expected_metadata,
+            ) = self._branch_steer_projection(
+                relation_id=item["relation_id"],
+                receive_distinction_id=
+                    item["receive_distinction_id"],
+                probe_assessment_id=
+                    item["probe_assessment_id"],
+                response_assessment_id=
+                    item["response_assessment_id"],
+            )
+        except (KeyError, RuntimeError, ValueError) as exc:
+            return {
+                "ok": False,
+                "schema": BRANCH_STEER_SCHEMA,
+                "classification_id": classification_id,
+                "errors": [
+                    "branch_steer_source_invalid"
+                ],
+                "detail": str(exc),
+            }
+
+        expected_hash = (
+            self._branch_steer_source_manifest_sha256(
+                relation_id=item["relation_id"],
+                receive_distinction_id=
+                    expected_distinction["distinction_id"],
+                probe_assessment_id=
+                    expected_probe["assessment_id"],
+                response_assessment_id=
+                    expected_response["assessment_id"],
+                source_manifest=expected_manifest,
+                domain=expected_domain,
+                probe_rung=expected_probe_rung,
+                return_rung=expected_return_rung,
+                downshift_magnitude=
+                    expected_downshift,
+                steer_state=expected_state,
+                status=expected_status,
+            )
+        )
+        checks = (
+            (
+                item["domain"],
+                expected_domain,
+                "branch_steer_domain_mismatch",
+            ),
+            (
+                item["source_tier"],
+                expected_tier,
+                "branch_steer_source_tier_mismatch",
+            ),
+            (
+                item["probe_rung"],
+                expected_probe_rung,
+                "branch_steer_probe_rung_mismatch",
+            ),
+            (
+                item["return_rung"],
+                expected_return_rung,
+                "branch_steer_return_rung_mismatch",
+            ),
+            (
+                item["downshift_magnitude"],
+                expected_downshift,
+                "branch_steer_downshift_magnitude_mismatch",
+            ),
+            (
+                item["steer_state"],
+                expected_state,
+                "branch_steer_state_mismatch",
+            ),
+            (
+                item["status"],
+                expected_status,
+                "branch_steer_status_mismatch",
+            ),
+            (
+                item["source_manifest"],
+                expected_manifest,
+                "branch_steer_source_manifest_mismatch",
+            ),
+            (
+                item["metadata"],
+                expected_metadata,
+                "branch_steer_authority_boundary_mismatch",
+            ),
+            (
+                item["source_manifest_sha256"],
+                expected_hash,
+                "branch_steer_source_manifest_hash_mismatch",
+            ),
+        )
+        for actual, expected, error in checks:
+            if actual != expected:
+                errors.append(error)
+
+        expected_fingerprint = (
+            self._branch_steer_fingerprint(
+                source_manifest_sha256=expected_hash,
+                source_tier=expected_tier,
+                metadata=expected_metadata,
+            )
+        )
+        if (
+            item["classification_fingerprint"]
+            != expected_fingerprint
+        ):
+            errors.append(
+                "branch_steer_fingerprint_mismatch"
+            )
+
+        return {
+            "ok": not errors,
+            "schema": BRANCH_STEER_SCHEMA,
+            "owner": "ActionSensor/SteerClassifier",
+            "classification_id": classification_id,
+            "relation_id": item["relation_id"],
+            "domain": item["domain"],
+            "probe_rung": item["probe_rung"],
+            "return_rung": item["return_rung"],
+            "return_rung_code":
+                item["return_rung_code"],
+            "downshift_magnitude":
+                item["downshift_magnitude"],
+            "steer_state": item["steer_state"],
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "lower_intensity_alone_is_steer": False,
+                "targeted_return_required_for_steer_credit":
+                    True,
+                "branch_preservation_required_for_steer_credit":
+                    True,
+                "downshift_implies_rejection": False,
+                "downshift_implies_consent": False,
+                "downshift_implies_escalation": False,
                 "source_evidence_mutated": False,
             },
         }

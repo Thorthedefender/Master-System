@@ -146,6 +146,8 @@ R_ACTION_FEATURE_KEYS = {
 S_ACTION_LADDER_SCHEMA = "MSC-ACTION-S-LADDER-1.0"
 S_ACTION_LADDER_ERROR = "MSC-RC-S-ACTION-LADDER-001"
 S_ACTION_SEMANTIC_SOURCE_SCHEMA = "LT-RS-ACTION-SEM-0.1"
+INITIATOR_CLASSIFICATION_SCHEMA = "MSC-ACTION-INITIATOR-1.0"
+INITIATOR_CLASSIFICATION_ERROR = "MSC-RC-INITIATOR-CLASSIFICATION-001"
 S_ACTION_LADDER = {
     0: {
         "feature_key": None,
@@ -879,6 +881,31 @@ class RelationalCalibrationStore:
                 CREATE INDEX IF NOT EXISTS idx_rel_s_action_ladder_event
                     ON s_action_ladder_assessments(
                         event_id,created_at DESC
+                    );
+
+
+                CREATE TABLE IF NOT EXISTS action_initiator_classifications (
+                    classification_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    sequence_event_ids_json TEXT NOT NULL,
+                    sequence_manifest_json TEXT NOT NULL,
+                    source_tier TEXT NOT NULL,
+                    first_actor_person_id TEXT,
+                    initiator_person_id TEXT,
+                    initiation_mode TEXT NOT NULL,
+                    classification TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    source_controlled_json TEXT NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    classification_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_action_initiator_relation
+                    ON action_initiator_classifications(
+                        relation_id,created_at DESC
                     );
 
                 CREATE TABLE IF NOT EXISTS gates (
@@ -5119,6 +5146,658 @@ class RelationalCalibrationStore:
                 "directionality_inferred_from_rung": False,
                 "gate_state_mutated": False,
                 "wall_state_mutated": False,
+                "source_evidence_mutated": False,
+            },
+        }
+
+    @staticmethod
+    def _initiator_classification_item(
+        row: sqlite3.Row,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        item["sequence_event_ids"] = _decode(
+            item.pop("sequence_event_ids_json"),
+            [],
+        )
+        item["sequence_manifest"] = _decode(
+            item.pop("sequence_manifest_json"),
+            [],
+        )
+        item["source_controlled"] = _decode(
+            item.pop("source_controlled_json"),
+            {},
+        )
+        item["metadata"] = _decode(
+            item.pop("metadata_json"),
+            {},
+        )
+        item["schema"] = INITIATOR_CLASSIFICATION_SCHEMA
+        item["owner"] = "ActionSensor/Directionality"
+        return item
+
+    @staticmethod
+    def _initiator_source_tier(
+        sequence_manifest: list[dict[str, Any]],
+    ) -> str:
+        rank = {"tier1": 1, "tier2": 2, "tier3": 3}
+        tiers = [
+            str(item.get("source_tier") or "").lower()
+            for item in sequence_manifest
+        ]
+        if not tiers or any(tier not in rank for tier in tiers):
+            return "unknown"
+        return max(tiers, key=lambda tier: rank[tier])
+
+    @staticmethod
+    def _initiator_source_manifest_sha256(
+        *,
+        relation_id: str,
+        sequence_event_ids: list[str],
+        sequence_manifest: list[dict[str, Any]],
+        source_controlled: dict[str, Any],
+        classification: str,
+        initiation_mode: str,
+        initiator_person_id: str | None,
+        status: str,
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "relation_id": relation_id,
+                    "sequence_event_ids": sequence_event_ids,
+                    "sequence_manifest": sequence_manifest,
+                    "source_controlled": source_controlled,
+                    "classification": classification,
+                    "initiation_mode": initiation_mode,
+                    "initiator_person_id": initiator_person_id,
+                    "status": status,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _initiator_classification_fingerprint(
+        *,
+        source_manifest_sha256: str,
+        source_tier: str,
+        first_actor_person_id: str | None,
+        metadata: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "source_manifest_sha256":
+                        source_manifest_sha256,
+                    "source_tier": source_tier,
+                    "first_actor_person_id":
+                        first_actor_person_id,
+                    "metadata": metadata,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    def _initiator_projection(
+        self,
+        *,
+        relation_id: str,
+        sequence_event_ids: list[str],
+        source_controlled: dict[str, Any],
+    ) -> tuple[
+        list[dict[str, Any]],
+        str,
+        str | None,
+        str | None,
+        str,
+        str,
+        str,
+        dict[str, Any],
+    ]:
+        relation = self.get_relation(relation_id)
+        participants = {
+            str(relation["person_a_id"]),
+            str(relation["person_b_id"]),
+        }
+        if not isinstance(sequence_event_ids, list) or not sequence_event_ids:
+            raise ValueError(
+                INITIATOR_CLASSIFICATION_ERROR
+                + ": actor_sequence must contain at least one event id"
+            )
+        cleaned_ids = [
+            _clean(value, 300)
+            for value in sequence_event_ids
+        ]
+        if any(not value for value in cleaned_ids):
+            raise ValueError(
+                INITIATOR_CLASSIFICATION_ERROR
+                + ": actor_sequence event ids must be non-empty"
+            )
+        if len(set(cleaned_ids)) != len(cleaned_ids):
+            raise ValueError(
+                INITIATOR_CLASSIFICATION_ERROR
+                + ": actor_sequence cannot repeat an event"
+            )
+
+        sequence_manifest: list[dict[str, Any]] = []
+        with self.connect() as c:
+            for ordinal, event_id in enumerate(cleaned_ids):
+                row = c.execute(
+                    """
+                    SELECT * FROM evidence_events
+                    WHERE relation_id=? AND event_id=?
+                    """,
+                    (relation_id, event_id),
+                ).fetchone()
+                if row is None:
+                    raise KeyError(event_id)
+                event = self._event(row)
+                sequence_manifest.append(
+                    {
+                        "ordinal": ordinal,
+                        "event_id": event["event_id"],
+                        "actor_person_id":
+                            event.get("actor_person_id"),
+                        "target_person_id":
+                            event.get("target_person_id"),
+                        "event_time": event["event_time"],
+                        "available_to_engine_at":
+                            event["available_to_engine_at"],
+                        "ingested_at": event["ingested_at"],
+                        "source_kind": event["source_kind"],
+                        "source_ref": event["source_ref"],
+                        "source_revision_id":
+                            event["source_revision_id"],
+                        "evidence_unit_id":
+                            event["evidence_unit_id"],
+                        "event_origin": event["event_origin"],
+                        "source_tier": event["source_tier"],
+                        "runtime_eligible":
+                            bool(event["runtime_eligible"]),
+                    }
+                )
+
+        first_actor = (
+            _clean(
+                sequence_manifest[0].get("actor_person_id"),
+                300,
+            )
+            or None
+        )
+        source_controlled = dict(source_controlled or {})
+        allowed = {"mode", "person_id", "basis"}
+        unknown = sorted(set(source_controlled) - allowed)
+        if unknown:
+            raise ValueError(
+                INITIATOR_CLASSIFICATION_ERROR
+                + ": unsupported source-controlled field(s): "
+                + ",".join(unknown)
+            )
+        mode = _clean(
+            source_controlled.get("mode"),
+            80,
+        ).upper()
+        explicit_person = (
+            _clean(source_controlled.get("person_id"), 300)
+            or None
+        )
+        basis = _clean(
+            source_controlled.get("basis"),
+            2000,
+        )
+        if mode and mode not in {
+            "PERSON",
+            "MUTUAL_CO_EMERGENT",
+        }:
+            raise ValueError(
+                INITIATOR_CLASSIFICATION_ERROR
+                + ": source-controlled mode must be "
+                "PERSON or MUTUAL_CO_EMERGENT"
+            )
+        if mode and not basis:
+            raise ValueError(
+                INITIATOR_CLASSIFICATION_ERROR
+                + ": source-controlled directionality requires basis"
+            )
+        if mode == "PERSON":
+            if not explicit_person:
+                raise ValueError(
+                    INITIATOR_CLASSIFICATION_ERROR
+                    + ": PERSON mode requires person_id"
+                )
+            if explicit_person not in participants:
+                raise ValueError(
+                    INITIATOR_CLASSIFICATION_ERROR
+                    + ": source-controlled initiator is not a relation participant"
+                )
+        elif explicit_person:
+            raise ValueError(
+                INITIATOR_CLASSIFICATION_ERROR
+                + ": person_id is only valid for PERSON mode"
+            )
+
+        if mode == "MUTUAL_CO_EMERGENT":
+            initiator_person_id = None
+            initiation_mode = "MUTUAL_CO_EMERGENT"
+            classification = "MUTUAL_CO_EMERGENT_INITIATION"
+            status = "CLASSIFIED_SOURCE_CONTROLLED"
+        elif mode == "PERSON":
+            if (
+                first_actor is not None
+                and first_actor in participants
+                and first_actor != explicit_person
+            ):
+                initiator_person_id = None
+                initiation_mode = "UNKNOWN"
+                classification = "CONFLICTING_INITIATOR_EVIDENCE"
+                status = "UNKNOWN_CONFLICT"
+            else:
+                initiator_person_id = explicit_person
+                initiation_mode = "PERSON"
+                classification = "PERSON_INITIATED"
+                status = "CLASSIFIED_SOURCE_CONTROLLED"
+        elif first_actor in participants:
+            initiator_person_id = first_actor
+            initiation_mode = "PERSON"
+            classification = "PERSON_INITIATED"
+            status = "CLASSIFIED_FROM_SEQUENCE"
+        else:
+            initiator_person_id = None
+            initiation_mode = "UNKNOWN"
+            classification = "UNKNOWN_INITIATOR"
+            status = "UNKNOWN_NO_DATA"
+
+        source_tier = self._initiator_source_tier(
+            sequence_manifest
+        )
+        metadata = {
+            "source_capability": "CAP-124",
+            "source_contract_class": "EXPLICIT",
+            "source_cluster": "C07; Action Sensor",
+            "work_type": "ENGINE",
+            "owner": "ActionSensor/Directionality",
+            "chronology_preserved": True,
+            "actor_sequence_reordered": False,
+            "highest_rung_used_to_infer_initiator": False,
+            "rung_used_to_infer_initiator": False,
+            "driver_used_to_infer_initiator": False,
+            "response_used_to_infer_initiator": False,
+            "reciprocity_used_to_infer_initiator": False,
+            "sustain_used_to_infer_initiator": False,
+            "later_autonomous_contribution_rewrites_initiator":
+                False,
+            "mutual_initiation_inferred_from_participation":
+                False,
+            "mutual_requires_source_controlled_support": True,
+            "directionality_is_independent_of_rung": True,
+            "driver_is_independent_of_initiator": True,
+            "receive_is_independent_of_initiator": True,
+            "formal_selection_inferred": False,
+            "consent_inferred": False,
+            "wall_state_mutated": False,
+            "relationship_state_mutated": False,
+            "source_evidence_mutated": False,
+            "live_lane_mutated": False,
+            "historical_lane_mutated": False,
+        }
+        normalized_source_controlled = {
+            "mode": mode or None,
+            "person_id": explicit_person,
+            "basis": basis or None,
+        }
+        return (
+            sequence_manifest,
+            source_tier,
+            first_actor,
+            initiator_person_id,
+            initiation_mode,
+            classification,
+            status,
+            {
+                "metadata": metadata,
+                "source_controlled":
+                    normalized_source_controlled,
+            },
+        )
+
+    def classify_initiator(
+        self,
+        *,
+        relation_id: str,
+        actor_sequence: list[str],
+        source_controlled: dict[str, Any] | None = None,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = _clean(relation_id, 300)
+        if not relation_id:
+            raise ValueError(
+                INITIATOR_CLASSIFICATION_ERROR
+                + ": relation_id is required"
+            )
+        cleaned_ids = [
+            _clean(value, 300)
+            for value in (actor_sequence or [])
+        ]
+        (
+            sequence_manifest,
+            source_tier,
+            first_actor,
+            initiator_person_id,
+            initiation_mode,
+            classification,
+            status,
+            projection,
+        ) = self._initiator_projection(
+            relation_id=relation_id,
+            sequence_event_ids=cleaned_ids,
+            source_controlled=source_controlled or {},
+        )
+        metadata = projection["metadata"]
+        normalized_source_controlled = (
+            projection["source_controlled"]
+        )
+        source_manifest_sha256 = (
+            self._initiator_source_manifest_sha256(
+                relation_id=relation_id,
+                sequence_event_ids=cleaned_ids,
+                sequence_manifest=sequence_manifest,
+                source_controlled=
+                    normalized_source_controlled,
+                classification=classification,
+                initiation_mode=initiation_mode,
+                initiator_person_id=initiator_person_id,
+                status=status,
+            )
+        )
+        fingerprint = (
+            self._initiator_classification_fingerprint(
+                source_manifest_sha256=
+                    source_manifest_sha256,
+                source_tier=source_tier,
+                first_actor_person_id=first_actor,
+                metadata=metadata,
+            )
+        )
+
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT * FROM action_initiator_classifications
+                WHERE classification_fingerprint=?
+                ORDER BY created_at ASC
+                """,
+                (fingerprint,),
+            ).fetchall()
+        for row in rows:
+            item = self._initiator_classification_item(row)
+            verification = (
+                self.verify_initiator_classification(
+                    item["classification_id"]
+                )
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    INITIATOR_CLASSIFICATION_ERROR
+                    + ": existing initiator readback verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        classification_id = (
+            "rel-initiator-" + uuid.uuid4().hex
+        )
+        with self.connect() as c:
+            c.execute(
+                """
+                INSERT INTO action_initiator_classifications(
+                    classification_id,relation_id,
+                    sequence_event_ids_json,sequence_manifest_json,
+                    source_tier,first_actor_person_id,
+                    initiator_person_id,initiation_mode,
+                    classification,status,source_controlled_json,
+                    source_manifest_sha256,
+                    classification_fingerprint,note,
+                    metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    classification_id,
+                    relation_id,
+                    _json(cleaned_ids),
+                    _json(sequence_manifest),
+                    source_tier,
+                    first_actor,
+                    initiator_person_id,
+                    initiation_mode,
+                    classification,
+                    status,
+                    _json(normalized_source_controlled),
+                    source_manifest_sha256,
+                    fingerprint,
+                    _clean(note, 8000),
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self._audit(
+                c,
+                relation_id,
+                "INITIATOR_CLASSIFIED",
+                "action_directionality",
+                classification_id,
+                actor=actor,
+                payload={
+                    "schema":
+                        INITIATOR_CLASSIFICATION_SCHEMA,
+                    "sequence_event_ids": cleaned_ids,
+                    "classification": classification,
+                    "status": status,
+                    "initiator_person_id":
+                        initiator_person_id,
+                    "initiation_mode": initiation_mode,
+                    "source_tier": source_tier,
+                    "driver_inferred": False,
+                    "reciprocity_inferred": False,
+                    "formal_selection_inferred": False,
+                    "consent_inferred": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT * FROM action_initiator_classifications
+                WHERE classification_id=?
+                """,
+                (classification_id,),
+            ).fetchone()
+
+        item = self._initiator_classification_item(row)
+        verification = self.verify_initiator_classification(
+            classification_id
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                INITIATOR_CLASSIFICATION_ERROR
+                + ": initiator readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_initiator_classifications(
+        self,
+        relation_id: str,
+        *,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        relation_id = _clean(relation_id, 300)
+        self.get_relation(relation_id)
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT * FROM action_initiator_classifications
+                WHERE relation_id=?
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                (
+                    relation_id,
+                    max(1, min(1000, int(limit))),
+                ),
+            ).fetchall()
+        return [
+            self._initiator_classification_item(row)
+            for row in rows
+        ]
+
+    def verify_initiator_classification(
+        self,
+        classification_id: str,
+    ) -> dict[str, Any]:
+        classification_id = _clean(
+            classification_id,
+            300,
+        )
+        with self.connect() as c:
+            row = c.execute(
+                """
+                SELECT * FROM action_initiator_classifications
+                WHERE classification_id=?
+                """,
+                (classification_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": INITIATOR_CLASSIFICATION_SCHEMA,
+                "errors": ["missing_initiator_classification"],
+            }
+        item = self._initiator_classification_item(row)
+        errors: list[str] = []
+
+        (
+            expected_sequence_manifest,
+            expected_source_tier,
+            expected_first_actor,
+            expected_initiator,
+            expected_mode,
+            expected_classification,
+            expected_status,
+            expected_projection,
+        ) = self._initiator_projection(
+            relation_id=item["relation_id"],
+            sequence_event_ids=item["sequence_event_ids"],
+            source_controlled=item["source_controlled"],
+        )
+        expected_metadata = expected_projection["metadata"]
+        expected_source_controlled = (
+            expected_projection["source_controlled"]
+        )
+        expected_hash = (
+            self._initiator_source_manifest_sha256(
+                relation_id=item["relation_id"],
+                sequence_event_ids=item["sequence_event_ids"],
+                sequence_manifest=expected_sequence_manifest,
+                source_controlled=
+                    expected_source_controlled,
+                classification=expected_classification,
+                initiation_mode=expected_mode,
+                initiator_person_id=expected_initiator,
+                status=expected_status,
+            )
+        )
+        checks = (
+            (
+                item["sequence_manifest"],
+                expected_sequence_manifest,
+                "initiator_sequence_manifest_mismatch",
+            ),
+            (
+                item["source_tier"],
+                expected_source_tier,
+                "initiator_source_tier_mismatch",
+            ),
+            (
+                item["first_actor_person_id"],
+                expected_first_actor,
+                "initiator_first_actor_mismatch",
+            ),
+            (
+                item["initiator_person_id"],
+                expected_initiator,
+                "initiator_person_mismatch",
+            ),
+            (
+                item["initiation_mode"],
+                expected_mode,
+                "initiator_mode_mismatch",
+            ),
+            (
+                item["classification"],
+                expected_classification,
+                "initiator_classification_mismatch",
+            ),
+            (
+                item["status"],
+                expected_status,
+                "initiator_status_mismatch",
+            ),
+            (
+                item["source_controlled"],
+                expected_source_controlled,
+                "initiator_source_controlled_mismatch",
+            ),
+            (
+                item["metadata"],
+                expected_metadata,
+                "initiator_authority_boundary_mismatch",
+            ),
+            (
+                item["source_manifest_sha256"],
+                expected_hash,
+                "initiator_source_manifest_hash_mismatch",
+            ),
+        )
+        for actual, expected, error in checks:
+            if actual != expected:
+                errors.append(error)
+
+        expected_fingerprint = (
+            self._initiator_classification_fingerprint(
+                source_manifest_sha256=expected_hash,
+                source_tier=expected_source_tier,
+                first_actor_person_id=expected_first_actor,
+                metadata=expected_metadata,
+            )
+        )
+        if (
+            item["classification_fingerprint"]
+            != expected_fingerprint
+        ):
+            errors.append(
+                "initiator_classification_fingerprint_mismatch"
+            )
+
+        return {
+            "ok": not errors,
+            "schema": INITIATOR_CLASSIFICATION_SCHEMA,
+            "owner": "ActionSensor/Directionality",
+            "classification_id": classification_id,
+            "relation_id": item["relation_id"],
+            "classification": item["classification"],
+            "status": item["status"],
+            "initiation_mode": item["initiation_mode"],
+            "initiator_person_id":
+                item["initiator_person_id"],
+            "errors": errors,
+            "authority": {
+                "directionality_is_independent_of_rung":
+                    True,
+                "driver_is_independent_of_initiator":
+                    True,
+                "mutual_inferred_from_participation":
+                    False,
+                "formal_selection_inferred": False,
+                "consent_inferred": False,
                 "source_evidence_mutated": False,
             },
         }

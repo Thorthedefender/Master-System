@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.40.0",
+  "schema_version": "1.41.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -2606,6 +2606,109 @@
         "POST /api/relational/historian/regime-analogues"
       ],
       "native_error": "MSC-RC-REGIME-ANALOGUE-001"
+    },
+    "outcome_blind_historical_reconstruction": {
+      "schema": "MSC-RELATIONAL-OUTCOME-BLIND-HISTORICAL-RECONSTRUCTION-1.0",
+      "owner": "Historian / Historical Decoder",
+      "source_cluster": "C05/C06",
+      "source_capability": "CAP-087",
+      "source_contract_class": "IMPLICIT-CONTRACT",
+      "sweep02_status": "MSC_EQUIVALENT_UNKNOWN -> RECONCILED",
+      "work_type": "HISTORIAN",
+      "source_rule": {
+        "trigger": "historical request",
+        "input": "historical source + bitemporal cutoff",
+        "historical_screenshot_reconstruction_uses_current_protocol": true,
+        "hindsight_contamination_forbidden": true,
+        "anti_outcome_inference_required": true,
+        "live_state_mutation_forbidden": true
+      },
+      "decoder_projection": {
+        "policy": "CURRENT_NATIVE_DECODER_OVER_FROZEN_BITEMPORAL_HISTORY_V1",
+        "source": "persisted native evidence/action/annotation schemas",
+        "current_decoder_rules_may_interpret_frozen_historical_evidence": true,
+        "later_outcomes_may_not_redefine_prior_knowledge": true,
+        "raw_text_copied_into_receipt": false,
+        "source_text_referenced_by_hash": true
+      },
+      "bitemporal_cutoff": {
+        "event_time_cutoff_enforced": true,
+        "available_to_engine_at_cutoff_enforced": true,
+        "ingest_cutoff_enforced": true,
+        "action_creation_cutoff_enforced": true,
+        "annotation_version_cutoff_enforced": true,
+        "post_cutoff_event_time_consulted": false,
+        "post_cutoff_availability_consulted": false,
+        "post_cutoff_ingest_consulted": false,
+        "runtime_ineligible_migrated_history_may_be_reconstructed": true
+      },
+      "reconstruction_state": {
+        "events_preserved": true,
+        "event_ids_preserved": true,
+        "text_payload_hash_refs_preserved": true,
+        "actions_preserved": true,
+        "latest_annotation_version_at_cutoff_preserved": true,
+        "episode_source_anchors_preserved": true,
+        "channel_and_modality_preserved": true,
+        "event_time_span_preserved": true,
+        "present_day_annotation_active_flag_leaks_backward": false
+      },
+      "storage": [
+        "relational_outcome_blind_reconstructions"
+      ],
+      "result_status": [
+        "HISTORICAL_RECONSTRUCTION_AVAILABLE",
+        "NO_HISTORICAL_EVIDENCE_AT_CUTOFF"
+      ],
+      "persistence": {
+        "historical_cutoff_persisted": true,
+        "decoder_policy_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "events_and_episode_projection_persisted": true,
+        "event_action_episode_counts_persisted": true,
+        "deterministic_reconstruction_fingerprint": true,
+        "unchanged_source_manifest_is_idempotent": true,
+        "existing_receipt_must_verify_before_dedupe": true,
+        "later_post_cutoff_source_does_not_rewrite_prior_receipt": true
+      },
+      "authority": {
+        "creates_evidence": false,
+        "mutates_source_evidence": false,
+        "mutates_historical_lane": false,
+        "mutates_live_lane": false,
+        "forecast_outcome_tables_consulted": false,
+        "live_snapshots_consulted": false,
+        "future_relationship_state_consulted": false,
+        "outcome_fields_consulted": false,
+        "hindsight_inference_performed": false,
+        "calibration_promoted": false,
+        "forecast_rewritten": false,
+        "hidden_state_inferred": false,
+        "formal_selection_inferred": false,
+        "consent_inferred": false,
+        "source_bounded_partial_history_assessed": false,
+        "source_bounded_partial_history_owner": "transaction 84",
+        "late_source_addendum_performed": false,
+        "late_source_addendum_owner": "transaction 86",
+        "historian_output_cannot_upgrade_source_authority": true
+      },
+      "verification": {
+        "source_state_reconstructed_from_persisted_cutoff": true,
+        "event_time_cutoff_rechecked": true,
+        "available_to_engine_at_cutoff_rechecked": true,
+        "ingest_cutoff_rechecked": true,
+        "action_creation_cutoff_rechecked": true,
+        "annotation_version_cutoff_rechecked": true,
+        "source_manifest_hash_rechecked": true,
+        "event_action_episode_counts_rechecked": true,
+        "reconstruction_fingerprint_rechecked": true,
+        "authority_boundary_rechecked": true
+      },
+      "api": [
+        "GET /api/relational/historian/outcome-blind-reconstructions",
+        "POST /api/relational/historian/outcome-blind-reconstructions"
+      ],
+      "native_error": "MSC-RC-OUTCOME-BLIND-HISTORY-001"
     }
   },
   "measurement_architecture": {

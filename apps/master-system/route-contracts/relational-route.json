@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.42.0",
+  "schema_version": "1.43.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -2807,6 +2807,96 @@
         "POST /api/relational/historian/source-bounded-histories"
       ],
       "native_error": "MSC-RC-SOURCE-BOUNDED-HISTORY-001"
+    },
+    "historical_live_lane_isolation": {
+      "schema": "MSC-RELATIONAL-HISTORICAL-LIVE-LANE-ISOLATION-1.0",
+      "owner": "Historian / Lane Manager",
+      "source_cluster": "C05/C06",
+      "source_capability": "CAP-089",
+      "source_contract_class": "EXPLICIT",
+      "sweep02_status": "MSC_EQUIVALENT_UNKNOWN -> RECONCILED",
+      "work_type": "STATE MODEL",
+      "source_rule": {
+        "trigger": "historical ingest",
+        "input": "historical namespace + live namespace",
+        "historical_lane_never_mutates_live_lane": true,
+        "historical_and_live_lanes_remain_separate_when_compared": true,
+        "historical_live_comparison_read_only": true
+      },
+      "namespace_model": {
+        "historical_event_marker": "coverage.historian_eligible=true",
+        "historical_runtime_eligible": false,
+        "live_event_marker": "runtime_eligible=true and not historian-marked",
+        "historical_snapshot_kind": "migration",
+        "migrated_legacy_derivation_remains_historian_queryable": true,
+        "runtime_eligible_query_excludes_historical_lane": true
+      },
+      "isolation_checks": {
+        "historian_marked_event_runtime_eligibility_checked": true,
+        "eligible_temporal_sample_cross_lane_checked": true,
+        "live_snapshot_event_reference_checked": true,
+        "calibration_event_reference_checked": true,
+        "boundary_gate_event_reference_checked": true,
+        "non_historian_decision_event_reference_checked": true,
+        "forecast_basis_event_reference_checked": true,
+        "historian_decision_historical_reference_allowed": true
+      },
+      "storage": [
+        "relational_historical_live_lane_receipts"
+      ],
+      "result_status": [
+        "HISTORICAL_LIVE_LANES_ISOLATED",
+        "HISTORICAL_LIVE_LANE_ISOLATION_VIOLATION",
+        "NO_HISTORICAL_NAMESPACE_EVENTS"
+      ],
+      "persistence": {
+        "observed_at_persisted": true,
+        "historical_and_live_event_ids_persisted": true,
+        "historical_and_live_temporal_sample_ids_persisted": true,
+        "historical_and_live_snapshot_ids_persisted": true,
+        "cross_lane_references_persisted": true,
+        "excluded_nonlive_nonhistorical_events_persisted": true,
+        "deterministic_namespace_manifest": true,
+        "deterministic_isolation_fingerprint": true,
+        "unchanged_namespace_is_idempotent": true,
+        "existing_receipt_must_verify_before_dedupe": true
+      },
+      "authority": {
+        "creates_evidence": false,
+        "mutates_source_evidence": false,
+        "mutates_historical_lane": false,
+        "mutates_live_lane": false,
+        "historical_events_enter_live_runtime": false,
+        "historical_temporal_samples_enter_live_learning": false,
+        "historical_events_mutate_live_snapshots": false,
+        "historical_events_mutate_calibration": false,
+        "historical_events_mutate_gates": false,
+        "historical_events_feed_live_forecasts": false,
+        "calendar_lock_comparison_owner": "transactions 77-80",
+        "late_source_addendum_performed": false,
+        "late_source_addendum_owner": "transaction 86",
+        "sampling_bias_assessed": false,
+        "sampling_bias_owner": "transaction 87",
+        "calibration_promoted": false,
+        "hidden_state_inferred": false,
+        "formal_selection_inferred": false,
+        "consent_inferred": false
+      },
+      "verification": {
+        "point_in_time_projection_recomputed": true,
+        "namespace_membership_recomputed": true,
+        "temporal_sample_lane_rechecked": true,
+        "snapshot_lane_rechecked": true,
+        "calibration_gate_decision_forecast_references_rechecked": true,
+        "namespace_manifest_rechecked": true,
+        "isolation_fingerprint_rechecked": true,
+        "authority_boundary_rechecked": true
+      },
+      "api": [
+        "GET /api/relational/historian/lane-isolation-receipts",
+        "POST /api/relational/historian/lane-isolation-receipts"
+      ],
+      "native_error": "MSC-RC-HISTORICAL-LIVE-LANE-001"
     }
   },
   "measurement_architecture": {

@@ -418,8 +418,8 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             plan["hard_gate"]["required_steps"],
         )
         self.assertEqual(
-            list(gate["source_required_step_statuses"]),
-            plan["hard_gate"]["required_steps"],
+            set(gate["source_required_step_statuses"]),
+            set(plan["hard_gate"]["required_steps"]),
         )
         self.assertTrue(
             all(

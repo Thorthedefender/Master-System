@@ -1709,6 +1709,24 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - implementation/test/API/contract chain: `7d2d41f`, `692578d`, `8ae8ab5`, `ca4895a` (all `[skip ci]`).
   - execution validation: route-contract JSON parsed at v1.74.0; exactly one Context/Manual evaluation table plus single evaluate/list/verify implementations were statically re-read; persistence insert is 13 columns / 13 placeholders; `AUTH-014`, unknown-without-prior, frozen-manifest, non-mutation, verified-dedupe, and historical-receipt guards are present; seven transaction-specific tests and one POST/one GET API route are present. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
 
+
+- [x] **Transaction 117 / LT-AUDIT-MIG-158 / CAP-158 — Communication-style prior**
+  - source reconciliation: the source contract classifies CAP-158 as an EXPLICIT Context/Manual **Style Model** ENGINE over validated style history. `AUTH-014` remains the governing authority law: a prior is contextual and is not current hidden-state fact.
+  - Sweep-02 reconciliation: CAP-158 was marked `MISCLASSIFIED` and `PARTIALLY_MIGRATED`. Generic Context Store persistence and CAP-157 prior handling existed, but they did not supply a style-specific engine that distinguishes validated style history from ordinary context.
+  - native schema/error: added `MSC-COMMUNICATION-STYLE-PRIOR-1.0` / `MSC-RC-COMMUNICATION-STYLE-001`, backed by durable `communication_style_prior_evaluations`.
+  - validated-history rule: only active `context_records` under `communication_style.<style_key>` with `validated_style_history=true`, matching embedded `style_key`, and an explicit `style_value` are eligible. Generic Context/Manual records and raw message text cannot silently become style history.
+  - uncertainty rule: absence of validated history yields `UNKNOWN_NO_VALIDATED_STYLE_HISTORY` / `UNKNOWN_NO_DATA`; missing history is not negative evidence and does not trigger inferred communication style.
+  - authority/separation: `AUTH-014` is frozen in every receipt. Evaluation cannot mutate source evidence, relationship/process/formal-selection state, walls, Boundary/Consent gates, consent, calibration, current hidden state, autonomy preference, or ordinary-life pattern.
+  - scope boundary: CAP-158 is communication style only. CAP-159 autonomy preference, CAP-160 ordinary-life pattern, and CAP-161 attention allocation remain separate later audit units.
+  - selection integrity: optional explicit context-id selection must resolve to active validated style history for the same relation and style key; empty, unvalidated, or cross-style selection fails closed.
+  - historical receipt rule: selected validated history, style values, validation basis, source tier/confidence/kind/ref, and timestamps are frozen in the receipt. Later validated history creates a new evaluation fingerprint without invalidating the prior receipt.
+  - provenance: relation/style/context identity, context ids, frozen style-history manifest, source-manifest SHA-256, deterministic fingerprint, verified dedupe, result/status, and tamper detection are persisted.
+  - API/visibility: added `GET/POST /api/relational/context/communication-style-prior-evaluations`. Relational route contract advances to v1.75.0 with first-class CAP-158 Style Model semantics.
+  - representative fixtures: missing validated history, validated Tier-2 history, unvalidated-history exclusion, cross-style selection rejection, deterministic dedupe, persisted tamper detection, later-history/new-receipt preservation, and stable native error identity are covered.
+  - implementation/test/API/contract chain: `75c2c0e`, `4c4146f`, `dad9b24`, `6dd4881` (all `[skip ci]`).
+  - execution validation: route-contract JSON parsed at v1.75.0; exactly one style-prior table plus single evaluate/list/verify implementations were statically re-read; persistence insert is 14 columns / 14 placeholders; `AUTH-014`, explicit validated-history, no-raw-inference, unknown-without-history, no-preference/no-ordinary-life mutation, frozen-manifest, verified-dedupe, and tamper guards are present; eight transaction-specific tests and one POST/one GET API route are present. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
+
+
 ## E — Boundary, consent, Context/Manual
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

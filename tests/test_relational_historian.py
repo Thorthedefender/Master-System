@@ -4509,6 +4509,227 @@ class RelationalHistorianTests(unittest.TestCase):
                 episode_ids=sample,
             )
 
+    def test_growth_tracker_source_guard_preserves_sept24_gap_and_runtime(self):
+        before = self.store.state(self.relation_id)["summary"]
+        guard = self.historian.assess_growth_tracker_source_guard(
+            relation_id=self.relation_id,
+            local_date="2026-09-24",
+        )
+        after = self.store.state(self.relation_id)["summary"]
+
+        self.assertEqual(
+            guard["status"],
+            "MISSING_NARRATIVE_RUNTIME_AVAILABLE",
+        )
+        self.assertEqual(guard["narrative_source_count"], 0)
+        self.assertEqual(guard["runtime_source_count"], 3)
+        self.assertEqual(
+            guard["source_projection"]["growth_tracker_narrative"]["status"],
+            "ORIGINAL_MISSING_AT_AUDIT_CUTOFF",
+        )
+        self.assertEqual(
+            guard["source_projection"]["growth_runtime"]["inventory_status"],
+            "AVAILABLE_IN_SOURCE_INVENTORY",
+        )
+        self.assertFalse(
+            guard["source_projection"]["distinction"][
+                "runtime_artifacts_fill_narrative_gap"
+            ]
+        )
+        self.assertEqual(before, after)
+        self.assertTrue(guard["verification"]["ok"])
+
+    def test_growth_tracker_source_guard_preserves_sept25_gap_and_runtime(self):
+        guard = self.historian.assess_growth_tracker_source_guard(
+            relation_id=self.relation_id,
+            local_date="2026-09-25",
+        )
+        self.assertEqual(
+            guard["status"],
+            "MISSING_NARRATIVE_RUNTIME_AVAILABLE",
+        )
+        self.assertEqual(guard["narrative_source_count"], 0)
+        self.assertEqual(guard["runtime_source_count"], 1)
+        runtime = guard["source_projection"]["growth_runtime"]
+        self.assertEqual(len(runtime["artifacts"]), 1)
+        self.assertTrue(
+            runtime["artifacts"][0]["relative_path"].endswith(
+                "GE_Next_Day_Boot_Checkpoint_2026-09-25.json"
+            )
+        )
+
+    def test_growth_tracker_source_guard_keeps_indexed_runtime_separate(self):
+        runtime = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref=(
+                "Growth Engine Runtime/Daily/"
+                "GE_Daily_State_2026-09-24.json"
+            ),
+            source_revision_id="runtime-v1",
+            evidence_unit_id="runtime-sept24",
+            event_time="2026-09-24T08:00:00-05:00",
+            available_to_engine_at="2026-09-24T08:00:00-05:00",
+            source_tier="tier2",
+            modality="growth_runtime",
+            summary="Growth runtime state only.",
+            metadata={
+                "package": {
+                    "artifact_class":
+                        "GROWTH_ENGINE_RUNTIME_OR_CONFIG",
+                    "project_relative_path": (
+                        "Growth Engine Runtime/Daily/"
+                        "GE_Daily_State_2026-09-24.json"
+                    ),
+                }
+            },
+        )
+        guard = self.historian.assess_growth_tracker_source_guard(
+            relation_id=self.relation_id,
+            local_date="2026-09-24",
+        )
+        runtime_projection = (
+            guard["source_projection"]["growth_runtime"]
+        )
+        narrative_projection = (
+            guard["source_projection"][
+                "growth_tracker_narrative"
+            ]
+        )
+        self.assertIn(
+            runtime["event_id"],
+            guard["indexed_event_ids"],
+        )
+        self.assertEqual(
+            runtime_projection["indexed_events"][0]["source_class"],
+            "growth_runtime",
+        )
+        self.assertEqual(
+            narrative_projection["indexed_recovery_events"],
+            [],
+        )
+        self.assertFalse(
+            guard["metadata"][
+                "runtime_artifact_promoted_to_narrative"
+            ]
+        )
+
+    def test_growth_tracker_source_guard_does_not_invent_gap_on_other_dates(self):
+        guard = self.historian.assess_growth_tracker_source_guard(
+            relation_id=self.relation_id,
+            local_date="2026-09-23",
+        )
+        self.assertEqual(
+            guard["status"],
+            "NO_MIGRATED_SOURCE_GAP_ASSERTION",
+        )
+        self.assertEqual(
+            guard["source_projection"]["growth_tracker_narrative"]["status"],
+            "UNKNOWN_NOT_ASSERTED",
+        )
+        self.assertFalse(
+            guard["source_projection"]["distinction"][
+                "absence_outside_registered_gap_proves_missing"
+            ]
+        )
+
+    def test_growth_tracker_source_guard_freezes_receipt_before_later_recovery(self):
+        original = self.historian.assess_growth_tracker_source_guard(
+            relation_id=self.relation_id,
+            local_date="2026-09-24",
+        )
+        recovered = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="Daily Growth Tracker 2026-09-24.md",
+            source_revision_id="recovered-v1",
+            evidence_unit_id="recovered-growth-tracker-sept24",
+            event_time="2026-09-24T20:00:00-05:00",
+            available_to_engine_at="2026-09-30T12:00:00-05:00",
+            source_tier="tier2",
+            modality="growth_tracker_narrative",
+            summary="Later recovered source artifact.",
+            metadata={
+                "package": {
+                    "artifact_class": "PERSONAL_GROWTH_RUNTIME",
+                    "project_relative_path":
+                        "Daily Growth Tracker 2026-09-24.md",
+                }
+            },
+        )
+        old_verification = (
+            self.historian.verify_growth_tracker_source_guard(
+                original["assessment_id"]
+            )
+        )
+        self.assertTrue(old_verification["ok"])
+
+        current = self.historian.assess_growth_tracker_source_guard(
+            relation_id=self.relation_id,
+            local_date="2026-09-24",
+        )
+        self.assertEqual(
+            current["status"],
+            "SOURCE_GAP_RECOVERY_REQUIRES_RECONCILIATION",
+        )
+        self.assertIn(
+            recovered["event_id"],
+            current["indexed_event_ids"],
+        )
+        self.assertTrue(
+            current["metadata"]["source_gap_preserved"]
+        )
+        self.assertFalse(
+            current["metadata"][
+                "indexed_recovery_auto_rewrites_audit_gap"
+            ]
+        )
+
+    def test_growth_tracker_source_guard_rejects_future_sequence(self):
+        with self.assertRaisesRegex(
+            ValueError,
+            "through_sequence exceeds current relation horizon",
+        ):
+            self.historian.assess_growth_tracker_source_guard(
+                relation_id=self.relation_id,
+                local_date="2026-09-24",
+                through_sequence=1,
+            )
+
+    def test_growth_tracker_source_guard_tamper_blocks_dedupe(self):
+        guard = self.historian.assess_growth_tracker_source_guard(
+            relation_id=self.relation_id,
+            local_date="2026-09-24",
+        )
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_growth_tracker_source_guards
+                SET source_projection_json='{}'
+                WHERE assessment_id=?
+                """,
+                (guard["assessment_id"],),
+            )
+        verification = (
+            self.historian.verify_growth_tracker_source_guard(
+                guard["assessment_id"]
+            )
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "growth_tracker_source_projection_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing source-guard readback verification failed",
+        ):
+            self.historian.assess_growth_tracker_source_guard(
+                relation_id=self.relation_id,
+                local_date="2026-09-24",
+                through_sequence=guard["through_sequence"],
+            )
+
     def test_mode_boundary_replay_freezes_decision_version_at_cutoff(self):
         event = self.add_event("01", "mode-replay")
         first = self.store.record_decision(

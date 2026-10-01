@@ -150,6 +150,8 @@ INITIATOR_CLASSIFICATION_SCHEMA = "MSC-ACTION-INITIATOR-1.0"
 INITIATOR_CLASSIFICATION_ERROR = "MSC-RC-INITIATOR-CLASSIFICATION-001"
 RECIPROCITY_CLASSIFICATION_SCHEMA = "MSC-ACTION-RECIPROCITY-1.0"
 RECIPROCITY_CLASSIFICATION_ERROR = "MSC-RC-RECIPROCITY-CLASSIFICATION-001"
+SUSTAIN_CLASSIFICATION_SCHEMA = "MSC-ACTION-SUSTAIN-1.0"
+SUSTAIN_CLASSIFICATION_ERROR = "MSC-RC-SUSTAIN-CLASSIFICATION-001"
 RECIPROCITY_LADDER = {
     0: {
         "feature_key": None,
@@ -972,6 +974,29 @@ class RelationalCalibrationStore:
                 CREATE INDEX IF NOT EXISTS idx_rel_action_reciprocity_probe
                     ON action_reciprocity_classifications(
                         probe_event_id,response_event_id,created_at DESC
+                    );
+
+
+                CREATE TABLE IF NOT EXISTS action_sustain_classifications (
+                    classification_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    episode_event_ids_json TEXT NOT NULL,
+                    episode_manifest_json TEXT NOT NULL,
+                    source_tier TEXT NOT NULL,
+                    fresh_turn_count INTEGER NOT NULL,
+                    sustain_state TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    continuity_semantics_json TEXT NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    classification_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_action_sustain_relation
+                    ON action_sustain_classifications(
+                        relation_id,sustain_state,created_at DESC
                     );
 
                 CREATE TABLE IF NOT EXISTS gates (
@@ -6658,6 +6683,650 @@ class RelationalCalibrationStore:
                 "reciprocity_implies_reinitiation": False,
                 "reciprocity_implies_escalation": False,
                 "reciprocity_implies_consent": False,
+                "source_evidence_mutated": False,
+            },
+        }
+
+    @staticmethod
+    def _sustain_classification_item(
+        row: sqlite3.Row,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        item["episode_event_ids"] = _decode(
+            item.pop("episode_event_ids_json"),
+            [],
+        )
+        item["episode_manifest"] = _decode(
+            item.pop("episode_manifest_json"),
+            [],
+        )
+        item["continuity_semantics"] = _decode(
+            item.pop("continuity_semantics_json"),
+            {},
+        )
+        item["metadata"] = _decode(
+            item.pop("metadata_json"),
+            {},
+        )
+        item["schema"] = SUSTAIN_CLASSIFICATION_SCHEMA
+        item["owner"] = "ActionSensor/Continuity"
+        return item
+
+    @staticmethod
+    def _sustain_event_manifest(
+        event: dict[str, Any],
+        *,
+        ordinal: int,
+    ) -> dict[str, Any]:
+        return {
+            "ordinal": int(ordinal),
+            "event_id": event["event_id"],
+            "actor_person_id":
+                event.get("actor_person_id"),
+            "target_person_id":
+                event.get("target_person_id"),
+            "event_time": event["event_time"],
+            "available_to_engine_at":
+                event["available_to_engine_at"],
+            "ingested_at": event["ingested_at"],
+            "source_kind": event["source_kind"],
+            "source_ref": event["source_ref"],
+            "source_revision_id":
+                event["source_revision_id"],
+            "evidence_unit_id":
+                event["evidence_unit_id"],
+            "event_origin": event["event_origin"],
+            "source_tier": event["source_tier"],
+            "runtime_eligible":
+                bool(event["runtime_eligible"]),
+        }
+
+    @staticmethod
+    def _sustain_source_tier(
+        episode_manifest: list[dict[str, Any]],
+    ) -> str:
+        rank = {"tier1": 1, "tier2": 2, "tier3": 3}
+        tiers = [
+            str(item.get("source_tier") or "").lower()
+            for item in episode_manifest
+        ]
+        if not tiers or any(tier not in rank for tier in tiers):
+            return "unknown"
+        return max(tiers, key=lambda tier: rank[tier])
+
+    @staticmethod
+    def _sustain_semantics_manifest(
+        semantics: dict[str, Any],
+    ) -> dict[str, Any]:
+        if not isinstance(semantics, dict):
+            raise ValueError(
+                SUSTAIN_CLASSIFICATION_ERROR
+                + ": continuity_semantics must be an object"
+            )
+        allowed = {
+            "voluntary_continuation_across_fresh_turns",
+            "explicit_branch_end_without_voluntary_continuation",
+            "unread_or_unseen",
+            "insufficient_resolution_window",
+            "fresh_turn_count",
+        }
+        unknown = sorted(set(semantics) - allowed)
+        if unknown:
+            raise ValueError(
+                SUSTAIN_CLASSIFICATION_ERROR
+                + ": unsupported continuity semantic(s): "
+                + ",".join(unknown)
+            )
+        normalized: dict[str, Any] = {
+            "voluntary_continuation_across_fresh_turns": None,
+            "explicit_branch_end_without_voluntary_continuation": None,
+            "unread_or_unseen": False,
+            "insufficient_resolution_window": False,
+            "fresh_turn_count": 0,
+        }
+        for key in (
+            "voluntary_continuation_across_fresh_turns",
+            "explicit_branch_end_without_voluntary_continuation",
+            "unread_or_unseen",
+            "insufficient_resolution_window",
+        ):
+            if key not in semantics:
+                continue
+            value = semantics[key]
+            if not isinstance(value, bool):
+                raise ValueError(
+                    SUSTAIN_CLASSIFICATION_ERROR
+                    + f": {key} must be boolean"
+                )
+            normalized[key] = value
+        if "fresh_turn_count" in semantics:
+            try:
+                count = int(semantics["fresh_turn_count"])
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    SUSTAIN_CLASSIFICATION_ERROR
+                    + ": fresh_turn_count must be an integer"
+                ) from exc
+            if count < 0:
+                raise ValueError(
+                    SUSTAIN_CLASSIFICATION_ERROR
+                    + ": fresh_turn_count must be non-negative"
+                )
+            normalized["fresh_turn_count"] = count
+        return normalized
+
+    @staticmethod
+    def _sustain_projection(
+        *,
+        continuity_semantics: dict[str, Any],
+        episode_event_count: int,
+    ) -> tuple[
+        str,
+        str,
+        int,
+        dict[str, Any],
+    ]:
+        voluntary = continuity_semantics.get(
+            "voluntary_continuation_across_fresh_turns"
+        )
+        ended = continuity_semantics.get(
+            "explicit_branch_end_without_voluntary_continuation"
+        )
+        unread = bool(
+            continuity_semantics.get("unread_or_unseen")
+        )
+        unresolved_window = bool(
+            continuity_semantics.get(
+                "insufficient_resolution_window"
+            )
+        )
+        fresh_turn_count = int(
+            continuity_semantics.get("fresh_turn_count") or 0
+        )
+
+        if voluntary is True and ended is True:
+            sustain_state = "UNKNOWN"
+            status = "UNKNOWN_CONFLICT"
+        elif unread or unresolved_window:
+            sustain_state = "UNKNOWN"
+            status = "UNKNOWN_UNRESOLVED"
+        elif voluntary is True:
+            if fresh_turn_count < 2 or episode_event_count < 2:
+                raise ValueError(
+                    SUSTAIN_CLASSIFICATION_ERROR
+                    + ": sustained continuation requires at least two fresh turns/events"
+                )
+            sustain_state = "SUSTAINED"
+            status = "CLASSIFIED"
+        elif ended is True:
+            sustain_state = "NOT_SUSTAINED"
+            status = "CLASSIFIED"
+        else:
+            sustain_state = "UNKNOWN"
+            status = "UNKNOWN_NO_DATA"
+
+        metadata = {
+            "source_capability": "CAP-126",
+            "source_contract_class": "EXPLICIT",
+            "source_cluster": "C07",
+            "work_type": "ENGINE",
+            "owner": "ActionSensor/Continuity",
+            "sustain_means_voluntary_continuation_across_fresh_turns":
+                True,
+            "single_response_is_sustain": False,
+            "receipt_is_sustain": False,
+            "same_domain_response_is_sustain": False,
+            "reciprocity_automatically_installs_sustain": False,
+            "unread_time_is_negative_sustain": False,
+            "unseen_time_is_negative_sustain": False,
+            "insufficient_resolution_window_is_failure": False,
+            "branch_end_without_observation_is_failure": False,
+            "sustain_implies_initiation": False,
+            "sustain_implies_reinitiation": False,
+            "sustain_implies_escalation": False,
+            "sustain_implies_consent": False,
+            "sustain_implies_formal_selection": False,
+            "source_evidence_mutated": False,
+            "wall_state_mutated": False,
+            "relationship_state_mutated": False,
+            "live_lane_mutated": False,
+            "historical_lane_mutated": False,
+        }
+        return (
+            sustain_state,
+            status,
+            fresh_turn_count,
+            metadata,
+        )
+
+    @staticmethod
+    def _sustain_source_manifest_sha256(
+        *,
+        relation_id: str,
+        episode_event_ids: list[str],
+        episode_manifest: list[dict[str, Any]],
+        continuity_semantics: dict[str, Any],
+        sustain_state: str,
+        status: str,
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "relation_id": relation_id,
+                    "episode_event_ids": episode_event_ids,
+                    "episode_manifest": episode_manifest,
+                    "continuity_semantics":
+                        continuity_semantics,
+                    "sustain_state": sustain_state,
+                    "status": status,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _sustain_classification_fingerprint(
+        *,
+        source_manifest_sha256: str,
+        source_tier: str,
+        fresh_turn_count: int,
+        metadata: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "source_manifest_sha256":
+                        source_manifest_sha256,
+                    "source_tier": source_tier,
+                    "fresh_turn_count":
+                        int(fresh_turn_count),
+                    "metadata": metadata,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    def classify_sustain(
+        self,
+        *,
+        relation_id: str,
+        episode_event_ids: list[str],
+        continuity_semantics: dict[str, Any],
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = _clean(relation_id, 300)
+        if not relation_id:
+            raise ValueError(
+                SUSTAIN_CLASSIFICATION_ERROR
+                + ": relation_id is required"
+            )
+        if not isinstance(episode_event_ids, list):
+            raise ValueError(
+                SUSTAIN_CLASSIFICATION_ERROR
+                + ": episode_event_ids must be a list"
+            )
+        cleaned_ids = [
+            _clean(value, 300)
+            for value in episode_event_ids
+        ]
+        if not cleaned_ids or any(not value for value in cleaned_ids):
+            raise ValueError(
+                SUSTAIN_CLASSIFICATION_ERROR
+                + ": episode_event_ids must contain governed event ids"
+            )
+        if len(set(cleaned_ids)) != len(cleaned_ids):
+            raise ValueError(
+                SUSTAIN_CLASSIFICATION_ERROR
+                + ": episode_event_ids cannot repeat an event"
+            )
+        normalized_semantics = (
+            self._sustain_semantics_manifest(
+                continuity_semantics
+            )
+        )
+        self.get_relation(relation_id)
+
+        episode_manifest: list[dict[str, Any]] = []
+        with self.connect() as c:
+            for ordinal, event_id in enumerate(cleaned_ids):
+                row = c.execute(
+                    """
+                    SELECT * FROM evidence_events
+                    WHERE relation_id=? AND event_id=?
+                    """,
+                    (relation_id, event_id),
+                ).fetchone()
+                if row is None:
+                    raise KeyError(event_id)
+                episode_manifest.append(
+                    self._sustain_event_manifest(
+                        self._event(row),
+                        ordinal=ordinal,
+                    )
+                )
+
+        (
+            sustain_state,
+            status,
+            fresh_turn_count,
+            metadata,
+        ) = self._sustain_projection(
+            continuity_semantics=normalized_semantics,
+            episode_event_count=len(episode_manifest),
+        )
+        source_tier = self._sustain_source_tier(
+            episode_manifest
+        )
+        source_manifest_sha256 = (
+            self._sustain_source_manifest_sha256(
+                relation_id=relation_id,
+                episode_event_ids=cleaned_ids,
+                episode_manifest=episode_manifest,
+                continuity_semantics=
+                    normalized_semantics,
+                sustain_state=sustain_state,
+                status=status,
+            )
+        )
+        fingerprint = (
+            self._sustain_classification_fingerprint(
+                source_manifest_sha256=
+                    source_manifest_sha256,
+                source_tier=source_tier,
+                fresh_turn_count=fresh_turn_count,
+                metadata=metadata,
+            )
+        )
+
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT * FROM action_sustain_classifications
+                WHERE classification_fingerprint=?
+                ORDER BY created_at ASC
+                """,
+                (fingerprint,),
+            ).fetchall()
+        for row in rows:
+            item = self._sustain_classification_item(row)
+            verification = (
+                self.verify_sustain_classification(
+                    item["classification_id"]
+                )
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    SUSTAIN_CLASSIFICATION_ERROR
+                    + ": existing sustain readback verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        classification_id = (
+            "rel-sustain-" + uuid.uuid4().hex
+        )
+        with self.connect() as c:
+            c.execute(
+                """
+                INSERT INTO action_sustain_classifications(
+                    classification_id,relation_id,
+                    episode_event_ids_json,episode_manifest_json,
+                    source_tier,fresh_turn_count,
+                    sustain_state,status,
+                    continuity_semantics_json,
+                    source_manifest_sha256,
+                    classification_fingerprint,note,
+                    metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    classification_id,
+                    relation_id,
+                    _json(cleaned_ids),
+                    _json(episode_manifest),
+                    source_tier,
+                    fresh_turn_count,
+                    sustain_state,
+                    status,
+                    _json(normalized_semantics),
+                    source_manifest_sha256,
+                    fingerprint,
+                    _clean(note, 8000),
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self._audit(
+                c,
+                relation_id,
+                "SUSTAIN_CLASSIFIED",
+                "action_continuity",
+                classification_id,
+                actor=actor,
+                payload={
+                    "schema":
+                        SUSTAIN_CLASSIFICATION_SCHEMA,
+                    "episode_event_ids": cleaned_ids,
+                    "fresh_turn_count":
+                        fresh_turn_count,
+                    "sustain_state": sustain_state,
+                    "status": status,
+                    "source_tier": source_tier,
+                    "unread_as_failure": False,
+                    "reciprocity_state_written": False,
+                    "reinitiation_state_written": False,
+                    "escalation_state_written": False,
+                    "consent_inferred": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT * FROM action_sustain_classifications
+                WHERE classification_id=?
+                """,
+                (classification_id,),
+            ).fetchone()
+
+        item = self._sustain_classification_item(row)
+        verification = (
+            self.verify_sustain_classification(
+                classification_id
+            )
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                SUSTAIN_CLASSIFICATION_ERROR
+                + ": sustain readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_sustain_classifications(
+        self,
+        relation_id: str,
+        *,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        relation_id = _clean(relation_id, 300)
+        self.get_relation(relation_id)
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT * FROM action_sustain_classifications
+                WHERE relation_id=?
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                (
+                    relation_id,
+                    max(1, min(1000, int(limit))),
+                ),
+            ).fetchall()
+        return [
+            self._sustain_classification_item(row)
+            for row in rows
+        ]
+
+    def verify_sustain_classification(
+        self,
+        classification_id: str,
+    ) -> dict[str, Any]:
+        classification_id = _clean(
+            classification_id,
+            300,
+        )
+        with self.connect() as c:
+            row = c.execute(
+                """
+                SELECT * FROM action_sustain_classifications
+                WHERE classification_id=?
+                """,
+                (classification_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": SUSTAIN_CLASSIFICATION_SCHEMA,
+                "errors": ["missing_sustain_classification"],
+            }
+        item = self._sustain_classification_item(row)
+        errors: list[str] = []
+
+        expected_manifest: list[dict[str, Any]] = []
+        with self.connect() as c:
+            for ordinal, event_id in enumerate(
+                item["episode_event_ids"]
+            ):
+                row = c.execute(
+                    """
+                    SELECT * FROM evidence_events
+                    WHERE relation_id=? AND event_id=?
+                    """,
+                    (item["relation_id"], event_id),
+                ).fetchone()
+                if row is None:
+                    return {
+                        "ok": False,
+                        "schema":
+                            SUSTAIN_CLASSIFICATION_SCHEMA,
+                        "classification_id":
+                            classification_id,
+                        "errors": [
+                            "sustain_source_event_missing"
+                        ],
+                    }
+                expected_manifest.append(
+                    self._sustain_event_manifest(
+                        self._event(row),
+                        ordinal=ordinal,
+                    )
+                )
+
+        expected_tier = self._sustain_source_tier(
+            expected_manifest
+        )
+        (
+            expected_state,
+            expected_status,
+            expected_fresh_turn_count,
+            expected_metadata,
+        ) = self._sustain_projection(
+            continuity_semantics=
+                item["continuity_semantics"],
+            episode_event_count=len(expected_manifest),
+        )
+        expected_hash = (
+            self._sustain_source_manifest_sha256(
+                relation_id=item["relation_id"],
+                episode_event_ids=
+                    item["episode_event_ids"],
+                episode_manifest=expected_manifest,
+                continuity_semantics=
+                    item["continuity_semantics"],
+                sustain_state=expected_state,
+                status=expected_status,
+            )
+        )
+        checks = (
+            (
+                item["episode_manifest"],
+                expected_manifest,
+                "sustain_episode_manifest_mismatch",
+            ),
+            (
+                item["source_tier"],
+                expected_tier,
+                "sustain_source_tier_mismatch",
+            ),
+            (
+                int(item["fresh_turn_count"]),
+                expected_fresh_turn_count,
+                "sustain_fresh_turn_count_mismatch",
+            ),
+            (
+                item["sustain_state"],
+                expected_state,
+                "sustain_state_mismatch",
+            ),
+            (
+                item["status"],
+                expected_status,
+                "sustain_status_mismatch",
+            ),
+            (
+                item["metadata"],
+                expected_metadata,
+                "sustain_authority_boundary_mismatch",
+            ),
+            (
+                item["source_manifest_sha256"],
+                expected_hash,
+                "sustain_source_manifest_hash_mismatch",
+            ),
+        )
+        for actual, expected, error in checks:
+            if actual != expected:
+                errors.append(error)
+
+        expected_fingerprint = (
+            self._sustain_classification_fingerprint(
+                source_manifest_sha256=expected_hash,
+                source_tier=expected_tier,
+                fresh_turn_count=
+                    expected_fresh_turn_count,
+                metadata=expected_metadata,
+            )
+        )
+        if (
+            item["classification_fingerprint"]
+            != expected_fingerprint
+        ):
+            errors.append(
+                "sustain_classification_fingerprint_mismatch"
+            )
+
+        return {
+            "ok": not errors,
+            "schema": SUSTAIN_CLASSIFICATION_SCHEMA,
+            "owner": "ActionSensor/Continuity",
+            "classification_id": classification_id,
+            "relation_id": item["relation_id"],
+            "sustain_state": item["sustain_state"],
+            "status": item["status"],
+            "fresh_turn_count":
+                item["fresh_turn_count"],
+            "errors": errors,
+            "authority": {
+                "single_response_is_sustain": False,
+                "reciprocity_automatically_installs_sustain":
+                    False,
+                "unread_time_is_negative_sustain": False,
+                "insufficient_resolution_window_is_failure":
+                    False,
+                "sustain_implies_reinitiation": False,
+                "sustain_implies_escalation": False,
+                "sustain_implies_consent": False,
                 "source_evidence_mutated": False,
             },
         }

@@ -5253,7 +5253,12 @@ class RelationalRuntimeController:
                         "processed_horizon_sequence"
                     ),
                 "target_processed_horizon_sequence":
-                    int(source_horizon),
+                    int(
+                        event_register.get(
+                            "packet_cursor_sequence"
+                        )
+                        or 0
+                    ),
             },
             "staged_timeline_index": {
                 "component": "timeline_index",
@@ -5654,7 +5659,12 @@ class RelationalRuntimeController:
                     )
                     or 0
                 )
-                >= source_horizon
+                == int(
+                    event_register.get(
+                        "packet_cursor_sequence"
+                    )
+                    or 0
+                )
                 and int(
                     event_register.get(
                         "target_processed_horizon_sequence"
@@ -8431,7 +8441,24 @@ class RelationalRuntimeController:
                         )
                         or 0
                     )
-                    >= expected_horizon
+                    <= int(
+                        register_row[
+                            "packet_cursor_sequence"
+                        ]
+                        or 0
+                    )
+                    and int(
+                        register_row[
+                            "processed_horizon_sequence"
+                        ]
+                        or 0
+                    )
+                    >= int(
+                        event_register_stage.get(
+                            "current_processed_horizon_sequence"
+                        )
+                        or 0
+                    )
                 ),
                 "runtime_event_horizon_matches_commit": (
                     head_row is not None

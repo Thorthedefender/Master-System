@@ -1146,8 +1146,18 @@ Transactions **92–106**. Exact source evidence, MSC destination, foundation hi
 
 Transactions **107–123**. Exact source evidence, MSC destination, foundation hints, and parity test live in the forensic coverage ledger.
 
-- [ ] **107 — LT-AUDIT-MIG-148 — Boundary registry**
-  - foundation to reconcile, not auto-close: transaction(s) 11
+- [x] **107 — LT-AUDIT-MIG-148 — Boundary registry**
+  - foundation reconciled: transaction 11 migrated the RC7 handoff's seven current Boundary/Consent gates, but CAP-148 requires the broader canonical `Boundary List.md` v0.2 registry itself to remain versioned and inspectable independently of active gate execution.
+  - **2026-10-01 result:** added `MSC-BOUNDARY-REGISTRY-1.0` / `MSC-RC-BOUNDARY-REGISTRY-001` with durable `boundary_registry_snapshots`, owned by BoundaryConsent/BoundaryRegistry.
+  - source-shape rule: Boundary List extraction requires source version/compiled markers, exactly 19 relational/contextual definition rows, seven interpretation rules, 62 directional Give/Receive preference rows, seven boundary-sensor dimensions, six core boundary-logic rules, seven RC override bullets, and the explicit-gate-overrides-numerical-envelope statement.
+  - separation rule: registry persistence is state-model input, not gate evaluation. It does not open/close gates, grant permission, infer consent, mutate relationship/wall state, numerically calibrate preferences, or rewrite source evidence. CAP-149+ retain evaluator behavior.
+  - directionality/authority rule: Give and Receive ratings remain separate; preference is not present consent; open channel is not blanket escalation permission; action frontier is not consent frontier; hard boundaries retain override precedence. Only Boundary/Consent authority owns gate mutation.
+  - migration rule: the existing `lt-boundary-consent-authority` adapter now routes both RC7 current-gate candidates and Boundary List registry candidates. Registry materialization requires owner approval, project relation binding, artifact identity, and exact 19/62 shape; registry and active-gate stores remain separate.
+  - provenance rule: source ref/revision, registry version, compiled date, source tier, definitions, interpretation rules, directional preferences, architecture, source manifest hash, deterministic fingerprint, verified dedupe, and tamper detection are persisted.
+  - API/visibility: added read-only `GET /api/relational/boundary-registry`; no generic POST registry write exists. Relational route contract advances to v1.65.0 with owner-reviewed migration as the only write surface.
+  - regression fixtures: exact source-shape extraction; zero-gate-mutation materialization; deterministic dedupe; persisted authority tamper detection; and Boundary List adapter routing.
+  - implementation/test/API/contract chain: `5e4c06e`, `25d00dd`, `8a9018d`, `2a5ab5b`, `efbcbbe`, `eb59ec4`, `638039f`, `7e5a2fc`, `d911cd5`, `eb1cdc8`, `c40f764`, `490407f` (all `[skip ci]`); forensic close receipt `75c679a`.
+  - verification: route-contract JSON parsed at v1.65.0; one registry table and single register/list/verify paths, 18-column/18-placeholder persistence insert, exact 19/62 source guards, explicit-gate override guard, consistent consent-inference metadata key, registry migration routing/projection, four targeted test surfaces, and one GET/zero POST registry APIs were statically re-read. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
 - [ ] **108 — LT-AUDIT-MIG-149 — Hard-boundary handling**
   - foundation to reconcile, not auto-close: transaction(s) 11
 - [ ] **109 — LT-AUDIT-MIG-150 — Conditional-boundary handling**

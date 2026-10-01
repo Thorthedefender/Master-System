@@ -1727,6 +1727,25 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - execution validation: route-contract JSON parsed at v1.75.0; exactly one style-prior table plus single evaluate/list/verify implementations were statically re-read; persistence insert is 14 columns / 14 placeholders; `AUTH-014`, explicit validated-history, no-raw-inference, unknown-without-history, no-preference/no-ordinary-life mutation, frozen-manifest, verified-dedupe, and tamper guards are present; eight transaction-specific tests and one POST/one GET API route are present. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
 
 
+
+- [x] **Transaction 118 / LT-AUDIT-MIG-159 / CAP-159 — Autonomy-preference prior**
+  - source reconciliation: CAP-159 is an EXPLICIT Context/Manual **Preference Model** ENGINE used for advice/interpretation over validated preference. `AUTH-014` remains controlling: a prior remains context and is not current hidden-state fact.
+  - audit handling: no CAP-159 Sweep-02 overlay exception is present in the integrated audit; transaction 118 therefore closes against the current CAP-159 source contract without borrowing CAP-158's misclassification status.
+  - native schema/error: added `MSC-AUTONOMY-PREFERENCE-PRIOR-1.0` / `MSC-RC-AUTONOMY-PREFERENCE-001`, backed by durable `autonomy_preference_prior_evaluations`.
+  - validated-preference rule: only active `context_records` under `autonomy_preference.<preference_key>` with `validated_preference=true`, matching embedded `preference_key`, and an explicit `preference_value` are eligible. Generic context and raw message text cannot silently become autonomy preference.
+  - uncertainty rule: absence of validated preference yields `UNKNOWN_NO_VALIDATED_PREFERENCE` / `UNKNOWN_NO_DATA`; missing preference is not negative evidence and does not fabricate a preference.
+  - autonomy/authority rule: a historical preference may inform advice/interpretation but is not a current choice, current instruction, consent state, or hidden-state fact; it cannot override an explicit current instruction or Boundary/Consent authority.
+  - authority/separation: `AUTH-014` is frozen in every receipt. Evaluation cannot mutate source evidence, relationship/process/formal-selection state, walls, gates, consent, calibration, current hidden state, communication style, or ordinary-life pattern.
+  - scope boundary: CAP-159 is autonomy preference only. CAP-160 ordinary-life pattern and CAP-161 attention allocation remain separate later audit units; CAP-158 communication style remains a separate completed engine.
+  - selection integrity: optional explicit context-id selection must resolve to active validated preference for the same relation and preference key; empty, unvalidated, or cross-preference selection fails closed.
+  - historical receipt rule: selected validated preference, preference values, validation basis, source tier/confidence/kind/ref, and timestamps are frozen in the receipt. Later validated preference creates a new evaluation fingerprint without invalidating the prior receipt.
+  - provenance: relation/preference/context identity, context ids, frozen preference-history manifest, source-manifest SHA-256, deterministic fingerprint, verified dedupe, result/status, and tamper detection are persisted.
+  - API/visibility: added `GET/POST /api/relational/context/autonomy-preference-prior-evaluations`. Relational route contract advances to v1.76.0 with first-class CAP-159 Preference Model semantics.
+  - representative fixtures: missing validated preference, validated Tier-2 preference, unvalidated-preference exclusion, cross-preference selection rejection, deterministic dedupe, persisted tamper detection, later-preference/new-receipt preservation, and stable native error identity are covered.
+  - implementation/test/API/contract chain: `e35fa51`, `c4be4e3`, `6339589`, `10775fb` (all `[skip ci]`).
+  - execution validation: route-contract JSON parsed at v1.76.0; exactly one autonomy-preference table plus single evaluate/list/verify implementations were statically re-read; persistence insert is 14 columns / 14 placeholders; `AUTH-014`, explicit validated-preference, no-raw-inference, unknown-without-preference, current-choice/current-instruction/consent separation, Boundary/Consent non-override, no-style/no-ordinary-life mutation, frozen-manifest, verified-dedupe, and tamper guards are present; eight transaction-specific tests and one POST/one GET API route are present. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
+
+
 ## E — Boundary, consent, Context/Manual
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

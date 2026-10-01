@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.35.0",
+  "schema_version": "1.36.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -582,7 +582,9 @@
       "GET /api/relational/temporal/branch-resolutions",
       "POST /api/relational/temporal/branch-resolutions",
       "GET /api/relational/historian/calendar-alignments",
-      "POST /api/relational/historian/calendar-alignments"
+      "POST /api/relational/historian/calendar-alignments",
+      "GET /api/relational/historian/gaps",
+      "POST /api/relational/historian/gaps"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -2133,6 +2135,81 @@
         "POST /api/relational/historian/calendar-alignments"
       ],
       "native_error": "MSC-RC-CALENDAR-ALIGNMENT-001"
+    },
+    "gap_calculation": {
+      "schema": "MSC-RELATIONAL-GAP-CALCULATION-1.0",
+      "owner": "Historian / Comparison Engine",
+      "source_cluster": "C06 Historical Live Comparison",
+      "source_capability": "CAP-082",
+      "sweep02_status": "PARTIALLY_CAPTURED -> RECONCILED",
+      "work_type": "ANALYTICS",
+      "source_rule": {
+        "formula": "Gap(d) = C(d) - H(d)",
+        "requires_governed_calendar_alignment": true,
+        "same_coordinate_key_only": true,
+        "source_value_field": "value",
+        "silent_phase_shift_substitution_allowed": false,
+        "cross_architecture_conversion_applied": false
+      },
+      "input": {
+        "relation_scoped_alignment_required": true,
+        "calendar_alignment_must_verify": true,
+        "alignment_snapshot_identity_preserved": true,
+        "alignment_snapshot_hashes_preserved": true,
+        "partial_coordinate_coverage_allowed": true,
+        "unknown_or_missing_numeric_values_invented": false
+      },
+      "storage": [
+        "relational_gap_calculations"
+      ],
+      "result_status": [
+        "GAP_COMPLETE",
+        "GAP_PARTIAL",
+        "GAP_UNAVAILABLE"
+      ],
+      "unresolved_semantics": [
+        "HISTORICAL_COORDINATE_MISSING",
+        "CURRENT_COORDINATE_MISSING",
+        "BOTH_VALUES_UNAVAILABLE",
+        "HISTORICAL_VALUE_UNAVAILABLE",
+        "CURRENT_VALUE_UNAVAILABLE"
+      ],
+      "persistence": {
+        "alignment_id_and_fingerprint_persisted": true,
+        "snapshot_ids_and_hashes_persisted": true,
+        "measurement_architecture_preserved_per_era": true,
+        "coordinate_results_persisted": true,
+        "numeric_and_unresolved_coordinate_keys_persisted": true,
+        "deterministic_gap_fingerprint": true,
+        "repeated_same_gap_is_idempotent": true,
+        "readback_recomputes_from_immutable_snapshot_inputs": true
+      },
+      "authority": {
+        "creates_evidence": false,
+        "recomputes_snapshot_values": false,
+        "mutates_historical_snapshot": false,
+        "mutates_live_snapshot": false,
+        "outcome_fit_calibration_performed": false,
+        "gap_velocity_performed": false,
+        "gap_velocity_owner": "transaction 79",
+        "morphology_comparison_performed": false,
+        "morphology_comparison_owner": "transaction 80",
+        "historian_output_cannot_upgrade_source_authority": true
+      },
+      "verification": {
+        "governed_alignment_rechecked": true,
+        "alignment_identity_rechecked": true,
+        "snapshot_hashes_rechecked": true,
+        "coordinate_results_recomputed": true,
+        "result_partitions_rechecked": true,
+        "gap_fingerprint_rechecked": true,
+        "authority_boundary_rechecked": true
+      },
+      "api": [
+        "GET /api/relational/historian/gaps",
+        "POST /api/relational/historian/gaps"
+      ],
+      "native_error": "MSC-RC-GAP-CALCULATION-001"
     }
   },
   "measurement_architecture": {
@@ -2164,7 +2241,7 @@
     "Action Sensor Engine": "action observations + deterministic interaction decoder",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
-    "Historian / Pattern Engine": "historical reconstruction lane + calendar-locked cross-era snapshot alignment + pattern controls/contradictions/sampling-bias evaluation",
+    "Historian / Pattern Engine": "historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + pattern controls/contradictions/sampling-bias evaluation",
     "Context / Manual Engine": "context records",
     "Thor Engine": "actor telemetry isolated from counterpart state",
     "Calibration Engine": "versioned calibration profiles + floors/live/upper bands",

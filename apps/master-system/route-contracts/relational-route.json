@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.46.0",
+  "schema_version": "1.47.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -3187,6 +3187,98 @@
         "POST /api/relational/historian/contradictory-examples"
       ],
       "native_error": "MSC-RC-CONTRADICTORY-EXAMPLE-001"
+    },
+    "replay_reanalysis_mode_boundary": {
+      "schema": "MSC-HISTORIAN-MODE-BOUNDARY-1.0",
+      "owner": "Historian / Mode Boundary",
+      "source_cluster": "RC7",
+      "source_capability": "CAP-248",
+      "source_contract_class": "EXPLICIT",
+      "sweep02_status": "MSC_EQUIVALENT_UNKNOWN -> RECONCILED",
+      "work_type": "HISTORIAN",
+      "source_rule": {
+        "trigger": "historical rerun",
+        "input": "mode request + decision store",
+        "authority": "Replay uses frozen decisions; new inference requires explicit reanalysis/version.",
+        "implicit_reinference_allowed": false,
+        "requested_mode_must_be_explicit": true,
+        "supported_modes": [
+          "replay",
+          "reanalysis"
+        ]
+      },
+      "replay_mode": {
+        "read_only": true,
+        "frozen_decision_versions": true,
+        "event_horizon_frozen_by_ingest_sequence": true,
+        "knowledge_horizon_frozen": true,
+        "new_interpretation_created": false,
+        "recalibration_performed": false,
+        "live_state_mutated": false,
+        "replay_fingerprint_bound": true,
+        "historical_version_exact": true
+      },
+      "reanalysis_mode": {
+        "boundary_receipt_executes_reanalysis": false,
+        "prior_decision_required": true,
+        "prior_decision_must_be_active_accepted_at_assessment": true,
+        "owning_engine_validation_required": true,
+        "changed_model_schema_or_architecture_required": true,
+        "new_derived_decision_version_required": true,
+        "explicit_supersession_link_required": true,
+        "raw_source_rewrite": false,
+        "automatic_calibration": false,
+        "automatic_snapshot_rewrite": false,
+        "automatic_live_state_mutation": false
+      },
+      "storage": [
+        "relational_historian_mode_boundaries"
+      ],
+      "result_status": [
+        "REPLAY_FROZEN_DECISIONS",
+        "REANALYSIS_EXPLICIT_VERSIONING_REQUIRED"
+      ],
+      "persistence": {
+        "requested_mode_persisted": true,
+        "replay_event_horizon_persisted": true,
+        "replay_knowledge_cutoff_persisted": true,
+        "prior_decision_id_persisted": true,
+        "replay_fingerprint_persisted_when_replay": true,
+        "decision_manifest_persisted": true,
+        "decision_ids_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_boundary_fingerprint": true,
+        "exact_request_deduplicates_after_verification": true,
+        "prior_receipt_survives_later_valid_reanalysis": true
+      },
+      "verification": {
+        "replay_reconstructed_at_frozen_sequence_and_knowledge_cutoff": true,
+        "replay_fingerprint_rechecked": true,
+        "replay_decision_versions_rechecked": true,
+        "reanalysis_prior_decision_lineage_rechecked": true,
+        "source_manifest_hash_rechecked": true,
+        "boundary_fingerprint_rechecked": true,
+        "authority_boundary_rechecked": true
+      },
+      "authority": {
+        "creates_evidence": false,
+        "mutates_source_evidence": false,
+        "mutates_historical_lane": false,
+        "mutates_live_lane": false,
+        "calibration_auto_changed": false,
+        "snapshot_auto_changed": false,
+        "implicit_reinference_allowed": false,
+        "mode_switch_is_implicit": false,
+        "hidden_state_inferred": false,
+        "formal_selection_inferred": false,
+        "consent_inferred": false,
+        "historian_output_cannot_upgrade_source_authority": true
+      },
+      "api": [
+        "GET /api/relational/historian/mode-boundaries",
+        "POST /api/relational/historian/mode-boundaries"
+      ],
+      "native_error": "MSC-RC-HISTORIAN-MODE-BOUNDARY-001"
     }
   },
   "measurement_architecture": {
@@ -3218,7 +3310,7 @@
     "Action Sensor Engine": "action observations + deterministic interaction decoder",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
-    "Historian / Pattern Engine": "outcome-blind, source-bounded historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + first-class contradictory-example retrieval + pattern controls/contradictions/sampling-bias evaluation",
+    "Historian / Pattern Engine": "outcome-blind, source-bounded historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + first-class contradictory-example retrieval + persisted replay/reanalysis mode-boundary receipts + pattern controls/contradictions/sampling-bias evaluation",
     "Context / Manual Engine": "context records",
     "Thor Engine": "actor telemetry isolated from counterpart state",
     "Calibration Engine": "versioned calibration profiles + floors/live/upper bands",

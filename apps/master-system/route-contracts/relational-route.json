@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.37.0",
+  "schema_version": "1.38.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -586,7 +586,9 @@
       "GET /api/relational/historian/gaps",
       "POST /api/relational/historian/gaps",
       "GET /api/relational/historian/gap-velocities",
-      "POST /api/relational/historian/gap-velocities"
+      "POST /api/relational/historian/gap-velocities",
+      "GET /api/relational/historian/morphology-comparisons",
+      "POST /api/relational/historian/morphology-comparisons"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -2296,6 +2298,122 @@
         "POST /api/relational/historian/gap-velocities"
       ],
       "native_error": "MSC-RC-GAP-VELOCITY-001"
+    },
+    "morphology_comparison": {
+      "schema": "MSC-RELATIONAL-MORPHOLOGY-COMPARISON-1.0",
+      "owner": "Historian / Pattern Engine",
+      "source_cluster": "C06 Historical Live Comparison",
+      "source_capability": "CAP-084",
+      "sweep02_status": "MSC_EQUIVALENT_UNKNOWN -> RECONCILED",
+      "work_type": "ANALYTICS",
+      "source_rule": {
+        "trigger": "paired eras",
+        "input": "event/state patterns",
+        "requires_governed_calendar_alignment": true,
+        "descriptive_structural_comparison": true,
+        "numeric_similarity_score_defined_by_source": false,
+        "phase_shift_substitution_allowed": false,
+        "outcome_inference_allowed": false
+      },
+      "state_pattern": {
+        "compared_features": [
+          "coordinate topology",
+          "value availability kind",
+          "observability class",
+          "status class",
+          "source type",
+          "ratchet status",
+          "gate-state label",
+          "floor presence",
+          "upper-bound presence"
+        ],
+        "numeric_state_magnitudes_compared": false,
+        "gap_arithmetic_recomputed": false,
+        "gap_velocity_recomputed": false
+      },
+      "event_pattern": {
+        "calendar_date_scoped": true,
+        "knowledge_cutoff_frozen": true,
+        "source_event_identity_manifest_hashed": true,
+        "action_pattern_features": [
+          "domain",
+          "observed_or_received",
+          "response_mode",
+          "comfort_state",
+          "reciprocity_level",
+          "initiator",
+          "sustain",
+          "reinitiation",
+          "escalation",
+          "target_class",
+          "constraint_state",
+          "gate_effect"
+        ],
+        "context_pattern_features": [
+          "channel",
+          "modality",
+          "context_regime",
+          "control_role",
+          "independence grouping"
+        ],
+        "continuous_action_magnitudes_compared": false,
+        "later_evidence_retroactively_rewrites_prior_comparison": false,
+        "later_evidence_requires_new_comparison": true
+      },
+      "storage": [
+        "relational_morphology_comparisons"
+      ],
+      "result_status": [
+        "MORPHOLOGY_STRUCTURAL_MATCH",
+        "MORPHOLOGY_STRUCTURAL_DIFFERENCE",
+        "MORPHOLOGY_PARTIAL"
+      ],
+      "comparison_output": {
+        "shared_features": true,
+        "historical_only_features": true,
+        "current_only_features": true,
+        "state_and_event_comparisons_kept_separate": true,
+        "numeric_similarity_score_computed": false
+      },
+      "persistence": {
+        "alignment_identity_and_snapshot_hashes_persisted": true,
+        "knowledge_cutoff_persisted": true,
+        "historical_and_current_event_pattern_hashes_persisted": true,
+        "state_and_event_feature_sets_persisted": true,
+        "descriptive_summaries_persisted": true,
+        "deterministic_morphology_fingerprint": true,
+        "unchanged_source_pattern_is_idempotent": true,
+        "prior_knowledge_cutoff_remains_replayable": true
+      },
+      "authority": {
+        "creates_evidence": false,
+        "mutates_source_evidence": false,
+        "mutates_historical_snapshot": false,
+        "mutates_live_snapshot": false,
+        "hidden_state_inferred": false,
+        "formal_selection_inferred": false,
+        "consent_inferred": false,
+        "observed_morphology_is_formal_choice": false,
+        "outcome_fit_calibration_performed": false,
+        "negative_control_search_performed": false,
+        "negative_control_owner": "transaction 81",
+        "historian_output_cannot_upgrade_source_authority": true
+      },
+      "verification": {
+        "governed_alignment_rechecked": true,
+        "snapshot_hashes_rechecked": true,
+        "event_patterns_reconstructed_at_frozen_knowledge_cutoff": true,
+        "state_features_recomputed": true,
+        "event_features_recomputed": true,
+        "feature_set_comparisons_recomputed": true,
+        "morphology_fingerprint_rechecked": true,
+        "authority_boundary_rechecked": true
+      },
+      "api": [
+        "GET /api/relational/historian/morphology-comparisons",
+        "POST /api/relational/historian/morphology-comparisons"
+      ],
+      "native_error": "MSC-RC-MORPHOLOGY-COMPARISON-001"
     }
   },
   "measurement_architecture": {
@@ -2327,7 +2445,7 @@
     "Action Sensor Engine": "action observations + deterministic interaction decoder",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
-    "Historian / Pattern Engine": "historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + pattern controls/contradictions/sampling-bias evaluation",
+    "Historian / Pattern Engine": "historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + pattern controls/contradictions/sampling-bias evaluation",
     "Context / Manual Engine": "context records",
     "Thor Engine": "actor telemetry isolated from counterpart state",
     "Calibration Engine": "versioned calibration profiles + floors/live/upper bands",

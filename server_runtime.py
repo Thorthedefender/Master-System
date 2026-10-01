@@ -123,6 +123,9 @@ from services.relational.msc_dyadic_attention_priority_candidate import (
 from services.relational.msc_shared_interface_ontology import (
     SharedInterfaceOntologyEngine,
 )
+from services.relational.msc_c_shared_interface_state import (
+    CSharedInterfaceStateEngine,
+)
 from services.relational.msc_support_mode_consent_guard import (
     SupportModeConsentGuard,
 )
@@ -223,6 +226,10 @@ RELATIONAL_DYADIC_ATTENTION_PRIORITY = DyadicAttentionPriorityCandidateEngine(
 )
 RELATIONAL_SHARED_INTERFACE_ONTOLOGY = SharedInterfaceOntologyEngine(
     RELATIONAL_STORE
+)
+RELATIONAL_C_SHARED_INTERFACE_STATE = CSharedInterfaceStateEngine(
+    RELATIONAL_STORE,
+    ontology_engine=RELATIONAL_SHARED_INTERFACE_ONTOLOGY,
 )
 RELATIONAL_SUPPORT_MODE_CONSENT_GUARD = SupportModeConsentGuard(
     RELATIONAL_STORE
@@ -10630,6 +10637,22 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/shared-interface/c-state-evaluations":
+                item = RELATIONAL_C_SHARED_INTERFACE_STATE.evaluate(
+                    relation_id=body.get("relation_id"),
+                    ontology_evaluation_id=body.get("ontology_evaluation_id"),
+                    snapshot_id=body.get("snapshot_id"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "c_shared_interface_state_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/telemetry":
                 person_id = str(body.get("person_id") or "").strip()
                 self._require_identity_person(person_id)
@@ -13780,6 +13803,49 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_shared_interface_ontology_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/shared-interface/c-state-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_C_SHARED_INTERFACE_STATE.list_evaluations(
+                    relation_id,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-C-SHARED-INTERFACE-STATE-1.0",
+                        "relation_id": relation_id,
+                        "c_shared_interface_state_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_c_shared_interface_state_query",
                         "detail": str(exc),
                     },
                 )

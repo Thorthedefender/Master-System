@@ -7311,15 +7311,24 @@ class RelationalHistorian:
         )
 
         with self.store.connect() as c:
-            existing = c.execute(
+            existing_rows = c.execute(
                 """
                 SELECT *
                 FROM relational_source_bounded_history_assessments
-                WHERE assessment_fingerprint=?
+                WHERE relation_id=?
+                  AND reconstruction_id=?
+                  AND reconstruction_fingerprint=?
+                  AND coverage_policy=?
+                ORDER BY created_at ASC
                 """,
-                (assessment_fingerprint,),
-            ).fetchone()
-        if existing is not None:
+                (
+                    relation_id,
+                    reconstruction_id,
+                    reconstruction["reconstruction_fingerprint"],
+                    coverage_policy,
+                ),
+            ).fetchall()
+        for existing in existing_rows:
             item = self._source_bounded_history_item(existing)
             verification = self.verify_source_bounded_history(
                 item["assessment_id"]
@@ -7330,9 +7339,13 @@ class RelationalHistorian:
                     + ": existing source-bounded history "
                     "readback verification failed"
                 )
-            item["verification"] = verification
-            item["deduplicated"] = True
-            return item
+            if (
+                item["assessment_fingerprint"]
+                == assessment_fingerprint
+            ):
+                item["verification"] = verification
+                item["deduplicated"] = True
+                return item
 
         assessment_id = (
             "rel-source-bounded-history-"

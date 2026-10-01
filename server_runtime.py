@@ -111,6 +111,9 @@ from services.relational.msc_context_manual_engine import ContextManualEngine
 from services.relational.msc_communication_style_prior import (
     CommunicationStylePriorEngine,
 )
+from services.relational.msc_autonomy_preference_prior import (
+    AutonomyPreferencePriorEngine,
+)
 from services.relational.msc_relational_runtime import RelationalRuntimeController
 from services.relational.msc_relational_calibration_registry import RelationalCalibrationRegistry
 from services.relational.msc_relational_calibration_overlay import RelationalCalibrationOverlay
@@ -198,6 +201,7 @@ CALENDAR_STORE = CalendarStore(cognitive.integrated.master.STATE_DIR / "calendar
 RELATIONAL_STORE = RelationalCalibrationStore(cognitive.integrated.master.STATE_DIR / "relational-calibration.sqlite3")
 RELATIONAL_CONTEXT_MANUAL = ContextManualEngine(RELATIONAL_STORE)
 RELATIONAL_COMMUNICATION_STYLE = CommunicationStylePriorEngine(RELATIONAL_STORE)
+RELATIONAL_AUTONOMY_PREFERENCE = AutonomyPreferencePriorEngine(RELATIONAL_STORE)
 PROJECT_REGISTRY = ProjectRegistry(cognitive.integrated.master.STATE_DIR / "projects.sqlite3")
 RELATIONAL_PREDICTIONS = RelationalPredictionRegister(RELATIONAL_STORE)
 RELATIONAL_HISTORIAN = RelationalHistorian(RELATIONAL_STORE)
@@ -10501,6 +10505,22 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/context/autonomy-preference-prior-evaluations":
+                item = RELATIONAL_AUTONOMY_PREFERENCE.evaluate(
+                    relation_id=body.get("relation_id"),
+                    preference_key=body.get("preference_key"),
+                    context_ids=body.get("context_ids"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "autonomy_preference_prior_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/telemetry":
                 person_id = str(body.get("person_id") or "").strip()
                 self._require_identity_person(person_id)
@@ -13467,6 +13487,53 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_communication_style_prior_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/context/autonomy-preference-prior-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            preference_key = str(
+                (query.get("preference_key") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_AUTONOMY_PREFERENCE.list_evaluations(
+                    relation_id,
+                    preference_key=preference_key,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-AUTONOMY-PREFERENCE-PRIOR-1.0",
+                        "relation_id": relation_id,
+                        "autonomy_preference_prior_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_autonomy_preference_prior_query",
                         "detail": str(exc),
                     },
                 )

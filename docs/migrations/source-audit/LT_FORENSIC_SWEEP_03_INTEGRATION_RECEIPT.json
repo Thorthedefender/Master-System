@@ -1,0 +1,134 @@
+{
+  "schema": "MSC-LT-FORENSIC-SWEEP-03-INTEGRATION-RECEIPT-1.0",
+  "sweep_id": "LT-FORENSIC-SWEEP-03",
+  "audit_date": "2026-10-01",
+  "source_package": {
+    "filename": "LT_FORENSIC_SWEEP_03_COMPLETE.zip",
+    "sha256": "4a5adf046aa55bdb9b600835022e49362ff14b0b490ffacb18c9498256e4b7a9",
+    "supplied_as_project_conversation_upload": true
+  },
+  "audit_horizon": {
+    "pr": 33,
+    "branch": "learning-thor-migration-v1",
+    "observed_head_sha": "103bfa7bd03dc381791528dfce00127b04f59f18",
+    "observed_head_note": "exact Transaction-124 forensic-close head",
+    "state": "OPEN_DRAFT_NOT_MERGED",
+    "commits": 1079,
+    "changed_files": 133
+  },
+  "frozen_counts": {
+    "library_files": 569,
+    "screenshots": 373,
+    "non_image_artifacts": 196,
+    "capabilities": 483,
+    "sweep02_rows_mapped": 340,
+    "missing_from_sweep02_as_independent_capabilities": 135,
+    "added_after_sweep02": 8,
+    "malformed_sweep02_rows_repaired": 1,
+    "checked_prior_units_at_audit": 111,
+    "unchecked_prior_units_at_audit": 150
+  },
+  "validation": {
+    "rows": 483,
+    "unique_ids": 483,
+    "duplicate_ids": 0,
+    "blank_capability_names": 0,
+    "blank_parity_tests": 0,
+    "blank_migration_status": 0,
+    "blank_sweep02_coverage": 0,
+    "sweep02_coverage": {
+      "FULLY_CAPTURED": 339,
+      "MISSING_FROM_SWEEP02": 135,
+      "ADDED_AFTER_SWEEP02": 8,
+      "MISCLASSIFIED": 1
+    },
+    "migration_status": {
+      "SOURCE_CAPABILITY_PREVIOUSLY_MISSED": 179,
+      "PARITY_VERIFIED_NEEDS_FRESH_RETEST": 111,
+      "PARTIALLY_MIGRATED": 97,
+      "MIGRATION_GAP": 53,
+      "SOURCE_CHANGED_AFTER_MIGRATION": 43
+    }
+  },
+  "reconciliation": {
+    "audit1_cursor_after_integration": 125,
+    "audit1_continue_range": "125-296",
+    "sweep02_existing_range": "317-400",
+    "sweep02_early_source_lock_transaction": 317,
+    "sweep03_new_transaction_range": "401-543",
+    "sweep03_capability_range": "LT-FS03-CAP-341..LT-FS03-CAP-483",
+    "mapping_rule": "transaction = sweep03 capability numeric suffix + 60",
+    "acceptance_range": "297-316",
+    "acceptance_runs_after": "transactions 125-296, remaining 318-400, then 401-543",
+    "github_actions_invoked_for_integration": false,
+    "note": "Sweep-02 already mapped its 44 Audit-1 omissions in 322-365 and its 35 post-Audit source-evolution units in 366-400. Sweep-03 therefore adds 143 genuinely new units only. CAP-178 malformed Sweep-02 row is repaired as an overlay on transaction 188."
+  },
+  "eta_r_aff_repair": {
+    "transaction": 188,
+    "sweep03_id": "LT-FS03-CAP-178",
+    "canonical_name": "eta_R|Aff transmission efficiency",
+    "rule": "eta_R|Aff = quality of Els R return / gross Thor R input",
+    "safety": [
+      "use natural in-band R/Aff samples",
+      "favorable receive does not move the R center",
+      "favorable receive does not create same-code reciprocity",
+      "derived eta metric is not hidden desire",
+      "derived eta metric is not evidence"
+    ]
+  },
+  "files": [
+    {
+      "name": "LT_FORENSIC_SWEEP_03_INDEX.md",
+      "sha256": "76555923a26965f5e83ea5b3706803a0cf2eff7b564ee3fdec32cfdbc74f7cb2"
+    },
+    {
+      "name": "Volume_A_Executive_Delta_Summary.md",
+      "sha256": "87b8b158da83921c12ce6b349d31a48f45d6815f1fac39e9166e791d22814978"
+    },
+    {
+      "name": "Volume_B_Current_System_Capability_Inventory.md",
+      "sha256": "057cecb48463f41f9d178087642e522d0fbf0eb5a9b3c8a7bcbedd96f6174c6e"
+    },
+    {
+      "name": "Volume_C_Evidence_Provenance_Decode_Conversation_Recovery.md",
+      "sha256": "14676537af57b688dc1b04091997877626cdf69eeac07061cf898cc76b11d8d5"
+    },
+    {
+      "name": "Volume_D_Relationship_Ellie_Boundary_Consent.md",
+      "sha256": "74f52f9229354142674fc3b926bc45799f38600b317a777a69faa55d4ba83883"
+    },
+    {
+      "name": "Volume_E_Thor_Growth_Learning.md",
+      "sha256": "919a5f9db958e2f33ca97c0bd25472af8b989fed42551ee1de244b26c47da5bc"
+    },
+    {
+      "name": "Volume_F_Historian_Calibration_Forecast_Simulator.md",
+      "sha256": "f919501f16dc704cdeff08211327aa0ab23ac120a9946f9f37babd6c0e588f43"
+    },
+    {
+      "name": "Volume_G_Runtime_Persistence_EOD_UI.md",
+      "sha256": "89bf00d71169b45968dd2f6e45c9811a52fba70bb9c96a3d36d1e966481ea99a"
+    },
+    {
+      "name": "Volume_H_Change_Supersession_Register.md",
+      "sha256": "6e1f2bda038a45aec2771bb9ccc623a6da545f3f8b7b99d7dab6ee0c3a77d365"
+    },
+    {
+      "name": "Volume_I_Source_Recovery_Register.md",
+      "sha256": "de2aeb798b0d56ad291d5f8fc3f707a086f3ebfd8acbb39175ed62f5cd353b4d"
+    },
+    {
+      "name": "Volume_J_MSC_Migration_Reconciliation_Ledger.md",
+      "sha256": "949d6e1c37bdb4fb306e9b07e1798fda549413bf9ac4027e14299791060e411f"
+    },
+    {
+      "name": "LT_FORENSIC_SWEEP_03_CAPABILITY_REGISTER.csv",
+      "sha256": "8ce68bcfe2934975e4bb020ff036b66b46bbbe2cf7d8926542a0aed1c0ac60ce"
+    }
+  ],
+  "known_limits": [
+    "No enumerable verbatim archive of every Project conversation was exposed.",
+    "Original 2025 historical screenshot pixels were not verified as members of the current /Learning Thor Library.",
+    "Not every one of 373 screenshot pixels was independently redecoded during Sweep 03; the screenshot source surface was inventoried and linked through source-derived timelines/decoders."
+  ]
+}

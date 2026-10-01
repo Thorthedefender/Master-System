@@ -3143,6 +3143,43 @@ class RelationalHistorian:
         }
         return sorted(features), summary
 
+    @staticmethod
+    def _morphology_at_or_before(
+        value: Any,
+        cutoff: str,
+    ) -> bool:
+        def parse(raw: Any) -> datetime.datetime:
+            text = str(raw or "").strip()
+            if text.endswith(("Z", "z")):
+                text = text[:-1] + "+00:00"
+            parsed = datetime.datetime.fromisoformat(text)
+            if (
+                parsed.tzinfo is None
+                or parsed.utcoffset() is None
+            ):
+                raise ValueError(
+                    MORPHOLOGY_COMPARISON_ERROR
+                    + ": morphology knowledge timestamps must be timezone-aware"
+                )
+            return parsed.astimezone(
+                datetime.timezone.utc
+            )
+
+        try:
+            return parse(value) <= parse(cutoff)
+        except (TypeError, ValueError) as exc:
+            if (
+                isinstance(exc, ValueError)
+                and str(exc).startswith(
+                    MORPHOLOGY_COMPARISON_ERROR
+                )
+            ):
+                raise
+            raise ValueError(
+                MORPHOLOGY_COMPARISON_ERROR
+                + ": invalid morphology knowledge timestamp"
+            ) from exc
+
     def _morphology_event_manifest(
         self,
         *,
@@ -3194,9 +3231,26 @@ class RelationalHistorian:
                 (relation_id, knowledge_cutoff),
             ).fetchall()
 
+        eligible_events = [
+            row
+            for row in events
+            if self._morphology_at_or_before(
+                row["ingested_at"],
+                knowledge_cutoff,
+            )
+            and self._morphology_at_or_before(
+                row["available_to_engine_at"],
+                knowledge_cutoff,
+            )
+        ]
+        eligible_event_ids = {
+            str(row["event_id"])
+            for row in eligible_events
+        }
+
         event_items: list[dict[str, Any]] = []
         episode_ids: set[str] = set()
-        for row in events:
+        for row in eligible_events:
             episode_id = str(
                 row["episode_id"] or row["event_id"]
             )
@@ -3240,6 +3294,8 @@ class RelationalHistorian:
 
         action_items: list[dict[str, Any]] = []
         for row in actions:
+            if str(row["event_id"]) not in eligible_event_ids:
+                continue
             action_items.append(
                 {
                     "action_id": str(row["action_id"]),
@@ -3801,6 +3857,9 @@ class RelationalHistorian:
             "source_evidence_mutated": False,
             "creates_evidence": False,
             "knowledge_cutoff_frozen": True,
+            "available_to_engine_at_cutoff_enforced":
+                True,
+            "ingest_cutoff_enforced": True,
             "later_evidence_requires_new_comparison":
                 True,
             "negative_control_search_performed": False,
@@ -4261,6 +4320,11 @@ class RelationalHistorian:
             is not False
             or metadata.get("creates_evidence") is not False
             or metadata.get("knowledge_cutoff_frozen")
+            is not True
+            or metadata.get(
+                "available_to_engine_at_cutoff_enforced"
+            ) is not True
+            or metadata.get("ingest_cutoff_enforced")
             is not True
             or metadata.get(
                 "later_evidence_requires_new_comparison"

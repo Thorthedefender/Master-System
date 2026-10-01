@@ -17,7 +17,7 @@
   },
   "identity_lock": {
     "algorithm": "sha256",
-    "digest": "9c01da28d91d1e1e4e469dcddbe86ee5fad7785425622737c1cd58dde428e1e9",
+    "digest": "51359cf12bf34f31a8eb254033e449ec55add1d9d691b587636bb865e6db95ad",
     "canonicalization": "UTF-8 lines sorted by path: path\\tfile_id\\tlibrary_file_id\\tversion_id\\tmime_type\\tsize_bytes\\tmodified_at\\tmodel_generated",
     "scope": "library identity/path/size/version metadata; NOT a substitute for per-file content-byte hashes",
     "record_count": 569

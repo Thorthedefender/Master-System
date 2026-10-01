@@ -7,6 +7,7 @@ from typing import Any
 SCHEMA = "MSC-LEARNING-THOR-BOUNDARY-ADAPTER-1.0"
 REPLAY_SCHEMA = "MSC-LEARNING-THOR-RELATIONAL-REPLAY-CANDIDATE-1.0"
 BOUNDARY_SCHEMA = "MSC-LT-BOUNDARY-GATE-CANDIDATE-1.0"
+REGISTRY_SCHEMA = "MSC-LT-BOUNDARY-REGISTRY-CANDIDATE-1.0"
 ALLOWED_GATE_KEYS = {
     "friendship_messaging",
     "post_breakup_space",
@@ -16,6 +17,125 @@ ALLOWED_GATE_KEYS = {
     "sober_physical_affection",
     "specific_sexual_consent",
 }
+
+
+def _materialize_learning_thor_boundary_registry_candidate(
+    candidate: dict[str, Any],
+    registry: dict[str, Any],
+    *,
+    migration_store: Any,
+    relational_store: Any,
+    actor: str,
+) -> dict[str, Any]:
+    if str(candidate.get("status") or "").strip().lower() != "approved":
+        return {
+            "ok": True,
+            "schema": SCHEMA,
+            "status": "waiting_owner_approval",
+            "materialized": False,
+        }
+    if registry.get("status") != "candidate_ready":
+        return {
+            "ok": False,
+            "schema": SCHEMA,
+            "status": "rejected_incomplete_boundary_registry",
+            "materialized": False,
+            "missing_or_changed_required": (
+                registry.get("missing_or_changed_required") or []
+            ),
+        }
+    if str(registry.get("authority") or "") != "boundary_consent":
+        raise ValueError("Learning Thor boundary registry has wrong authority")
+    if bool(registry.get("gate_state_mutated")):
+        raise ValueError("boundary registry candidate cannot mutate gate state")
+    if bool(registry.get("registry_is_gate_evaluator")):
+        raise ValueError("boundary registry candidate cannot evaluate gates")
+
+    job_id = str(candidate.get("job_id") or "").strip()
+    binding = migration_store.learning_thor_project_binding_for_job(job_id) or {}
+    relation_id = str(binding.get("relation_id") or "").strip()
+    if not relation_id:
+        return {
+            "ok": True,
+            "schema": SCHEMA,
+            "status": "waiting_project_binding",
+            "materialized": False,
+        }
+
+    artifact_id = str(candidate.get("artifact_id") or "").strip()
+    source_revision_id = str(
+        candidate.get("artifact_sha256") or ""
+    ).strip().lower()
+    if not artifact_id or len(source_revision_id) != 64:
+        raise ValueError("boundary registry candidate lacks artifact identity")
+
+    definitions = (
+        registry.get("definitions")
+        if isinstance(registry.get("definitions"), list)
+        else []
+    )
+    preferences = (
+        registry.get("preference_matrix")
+        if isinstance(registry.get("preference_matrix"), list)
+        else []
+    )
+    if (
+        len(definitions) != 19
+        or int(registry.get("definition_count") or 0) != 19
+        or len(preferences) != 62
+        or int(registry.get("preference_count") or 0) != 62
+    ):
+        raise ValueError("Learning Thor Boundary List v0.2 registry shape changed")
+
+    item = relational_store.register_boundary_registry_snapshot(
+        relation_id=relation_id,
+        source_ref=str(
+            registry.get("relative_path")
+            or candidate.get("relative_path")
+            or "Boundary List.md"
+        ),
+        source_revision_id=source_revision_id,
+        registry_version=str(
+            registry.get("registry_version") or ""
+        ),
+        compiled_at=registry.get("compiled_at"),
+        source_tier=str(registry.get("source_tier") or "tier1"),
+        definitions=definitions,
+        interpretation_rules=(
+            registry.get("interpretation_rules") or []
+        ),
+        preference_matrix=preferences,
+        architecture=(
+            registry.get("architecture")
+            if isinstance(registry.get("architecture"), dict)
+            else {}
+        ),
+        note=(
+            "Migrated Learning Thor Boundary List v0.2 registry; "
+            f"artifact={artifact_id}; source_revision={source_revision_id}"
+        ),
+        actor=str(actor or "owner-admin"),
+    )
+    return {
+        "ok": True,
+        "schema": SCHEMA,
+        "status": "materialized_boundary_registry",
+        "materialized": True,
+        "relation_id": relation_id,
+        "registry_id": item.get("registry_id"),
+        "registry_version": item.get("registry_version"),
+        "definition_count": len(item.get("definitions") or []),
+        "preference_count": len(item.get("preference_matrix") or []),
+        "deduplicated": bool(item.get("deduplicated")),
+        "gate_state_mutated": False,
+        "writes": {
+            "boundary_registry": True,
+            "relational_gate": False,
+            "evidence_event": False,
+            "relational_wall": False,
+            "calibration_state": False,
+        },
+    }
 
 
 def materialize_learning_thor_boundary_candidate(
@@ -40,6 +160,20 @@ def materialize_learning_thor_boundary_candidate(
             "status": "not_applicable",
             "materialized": False,
         }
+    registry = (
+        payload.get("boundary_registry_candidate")
+        if isinstance(payload.get("boundary_registry_candidate"), dict)
+        else {}
+    )
+    if registry.get("schema") == REGISTRY_SCHEMA:
+        return _materialize_learning_thor_boundary_registry_candidate(
+            candidate,
+            registry,
+            migration_store=migration_store,
+            relational_store=relational_store,
+            actor=actor,
+        )
+
     boundary = (
         payload.get("boundary_gate_candidate")
         if isinstance(payload.get("boundary_gate_candidate"), dict)

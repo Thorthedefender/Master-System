@@ -6272,6 +6272,316 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
             )["ok"]
         )
 
+    def _boundary_status_fixture(
+        self,
+        suffix,
+        *,
+        source_tier="tier1",
+        gate_state="open",
+    ):
+        registry = self.store.register_boundary_registry_snapshot(
+            relation_id=self.relation_id,
+            source_ref=f"Boundary List-status-{suffix}.md",
+            source_revision_id=f"boundary-status-{suffix}-sha",
+            registry_version="0.2 — L7 Dyadic-Choice placement",
+            compiled_at="2026-09-12",
+            source_tier=source_tier,
+            definitions=[
+                {
+                    "ordinal": 1,
+                    "class": "OPEN / PREFERENCE / UNKNOWN",
+                    "subject": "Representative status distinction",
+                    "current_status": (
+                        "Open, preference, and unknown remain distinct."
+                    ),
+                }
+            ],
+            interpretation_rules=[
+                (
+                    "Permission/open channel is not blanket escalation "
+                    "permission."
+                ),
+                "Preference is not present consent.",
+                "Unknown is neither permission nor prohibition.",
+                "Receive and Give are directional.",
+            ],
+            preference_matrix=[
+                {
+                    "ordinal": 1,
+                    "activity": "Hugging",
+                    "receive": "love",
+                    "give": "like",
+                },
+                {
+                    "ordinal": 2,
+                    "activity": "Kissing",
+                    "receive": "unknown",
+                    "give": "unknown",
+                },
+            ],
+            architecture={
+                "core_boundary_logic": [
+                    "Open channel does not equal open escalation.",
+                    "Preference does not equal consent.",
+                ],
+                "explicit_gate_overrides_numerical_envelope": True,
+            },
+        )
+        gate = self.store.set_gate(
+            relation_id=self.relation_id,
+            gate_key=f"status-distinction-{suffix}",
+            direction="mutual",
+            gate_type="permission",
+            state=gate_state,
+            consent_required=False,
+            source_event_id=None,
+            source_decision_id=None,
+            confidence=1.0,
+            note="Source-grounded status-distinction fixture.",
+            authority="boundary_consent",
+        )
+        return registry, gate
+
+    def test_boundary_status_open_is_not_blanket_escalation_permission(self):
+        registry, gate = self._boundary_status_fixture("open")
+        item = self.store.evaluate_boundary_status_distinction(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            gate_id=gate["gate_id"],
+            status_key="friendship_messaging",
+            status_scope="boundary_gate",
+            coverage={
+                "covered": True,
+                "source_basis": "Boundary List explicitly marks this channel open.",
+            },
+        )
+        self.assertEqual(item["result_state"], "OPEN")
+        self.assertEqual(item["status"], "CLASSIFIED")
+        self.assertTrue(item["verification"]["ok"])
+        self.assertFalse(
+            item["metadata"]["open_channel_is_blanket_escalation_permission"]
+        )
+        self.assertFalse(item["metadata"]["evaluator_grants_permission"])
+
+    def test_boundary_status_preference_is_directional_and_not_consent(self):
+        registry, _ = self._boundary_status_fixture("preference")
+        receive = self.store.evaluate_boundary_status_distinction(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            status_key="hugging_receive",
+            status_scope="preference",
+            preference_activity="Hugging",
+            direction="receive",
+            coverage={
+                "covered": True,
+                "source_basis": "Boundary List receive preference row.",
+            },
+        )
+        give = self.store.evaluate_boundary_status_distinction(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            status_key="hugging_give",
+            status_scope="preference",
+            preference_activity="Hugging",
+            direction="give",
+            coverage={
+                "covered": True,
+                "source_basis": "Boundary List give preference row.",
+            },
+        )
+        self.assertEqual(receive["result_state"], "PREFERENCE")
+        self.assertEqual(give["result_state"], "PREFERENCE")
+        self.assertEqual(receive["preference_rating"], "love")
+        self.assertEqual(give["preference_rating"], "like")
+        self.assertNotEqual(
+            receive["evaluation_fingerprint"],
+            give["evaluation_fingerprint"],
+        )
+        self.assertFalse(receive["metadata"]["preference_is_present_consent"])
+
+    def test_boundary_status_unknown_is_neither_permission_nor_prohibition(self):
+        registry, gate = self._boundary_status_fixture(
+            "unknown",
+            gate_state="unknown",
+        )
+        gate_unknown = self.store.evaluate_boundary_status_distinction(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            gate_id=gate["gate_id"],
+            status_key="sober_physical_affection",
+            status_scope="boundary_gate",
+            coverage={
+                "covered": True,
+                "explicit_unknown": True,
+                "source_basis": "Boundary List marks this state unresolved.",
+            },
+        )
+        preference_unknown = self.store.evaluate_boundary_status_distinction(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            status_key="kissing_receive",
+            status_scope="preference",
+            preference_activity="Kissing",
+            direction="receive",
+            coverage={
+                "covered": True,
+                "source_basis": "Boundary List preference row is unknown.",
+            },
+        )
+        for item in (gate_unknown, preference_unknown):
+            self.assertEqual(item["result_state"], "UNKNOWN_EXPLICIT")
+            self.assertFalse(item["metadata"]["unknown_is_permission"])
+            self.assertFalse(item["metadata"]["unknown_is_prohibition"])
+            self.assertFalse(item["metadata"]["evaluator_grants_permission"])
+
+    def test_boundary_status_coverage_gap_stays_unknown(self):
+        registry, gate = self._boundary_status_fixture("coverage-gap")
+        item = self.store.evaluate_boundary_status_distinction(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            gate_id=gate["gate_id"],
+            status_key="uncovered_status_request",
+            status_scope="boundary_gate",
+            coverage={
+                "covered": False,
+                "source_basis": "Source coverage does not answer this request.",
+            },
+        )
+        self.assertEqual(item["coverage_state"], "NOT_COVERED")
+        self.assertEqual(item["result_state"], "UNKNOWN_NO_DATA")
+        self.assertEqual(item["status"], "UNKNOWN_NO_DATA")
+        self.assertFalse(item["metadata"]["evaluator_grants_permission"])
+
+    def test_boundary_status_rejects_other_boundary_capabilities(self):
+        registry, _ = self._boundary_status_fixture("wrong-capability")
+        contextual = self.store.set_gate(
+            relation_id=self.relation_id,
+            gate_key="room_sharing_status",
+            direction="mutual",
+            gate_type="contextual_gate",
+            state="conditional",
+            consent_required=True,
+            source_event_id=None,
+            source_decision_id=None,
+            confidence=1.0,
+            note="CAP-150 fixture.",
+            authority="boundary_consent",
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "different boundary capability",
+        ):
+            self.store.evaluate_boundary_status_distinction(
+                relation_id=self.relation_id,
+                registry_id=registry["registry_id"],
+                gate_id=contextual["gate_id"],
+                status_key="room_sharing",
+                status_scope="boundary_gate",
+                coverage={
+                    "covered": True,
+                    "source_basis": "Conditional handling belongs to CAP-150.",
+                },
+            )
+
+    def test_boundary_status_preserves_source_tier_and_read_only_state(self):
+        registry, gate = self._boundary_status_fixture(
+            "tier2",
+            source_tier="tier2",
+        )
+        before = self.store.state(self.relation_id)
+        item = self.store.evaluate_boundary_status_distinction(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            gate_id=gate["gate_id"],
+            status_key="friendship_messaging",
+            status_scope="boundary_gate",
+            coverage={
+                "covered": True,
+                "source_basis": "Tier2 source-grounded open state.",
+            },
+        )
+        after = self.store.state(self.relation_id)
+        self.assertEqual(item["source_tier"], "tier2")
+        self.assertEqual(before["active_gates"], after["active_gates"])
+        self.assertEqual(before["formal_states"], after["formal_states"])
+        self.assertEqual(before["snapshots"], after["snapshots"])
+
+    def test_boundary_status_dedupes_detects_tamper_and_survives_gate_supersession(self):
+        registry, gate = self._boundary_status_fixture("guard")
+        kwargs = {
+            "relation_id": self.relation_id,
+            "registry_id": registry["registry_id"],
+            "gate_id": gate["gate_id"],
+            "status_key": "friendship_messaging",
+            "status_scope": "boundary_gate",
+            "coverage": {
+                "covered": True,
+                "source_basis": "Source-grounded open channel.",
+            },
+        }
+        first = self.store.evaluate_boundary_status_distinction(**kwargs)
+        second = self.store.evaluate_boundary_status_distinction(**kwargs)
+        self.assertEqual(first["evaluation_id"], second["evaluation_id"])
+        self.assertTrue(second["deduplicated"])
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE boundary_status_distinction_evaluations
+                SET result_state='PREFERENCE'
+                WHERE evaluation_id=?
+                """,
+                (first["evaluation_id"],),
+            )
+        verification = (
+            self.store.verify_boundary_status_distinction_evaluation(
+                first["evaluation_id"]
+            )
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "boundary_status_result_state_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing evaluation readback verification failed",
+        ):
+            self.store.evaluate_boundary_status_distinction(**kwargs)
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE boundary_status_distinction_evaluations
+                SET result_state='OPEN'
+                WHERE evaluation_id=?
+                """,
+                (first["evaluation_id"],),
+            )
+        self.assertTrue(
+            self.store.verify_boundary_status_distinction_evaluation(
+                first["evaluation_id"]
+            )["ok"]
+        )
+        self.store.set_gate(
+            relation_id=self.relation_id,
+            gate_key=gate["gate_key"],
+            direction=gate["direction"],
+            gate_type="permission",
+            state="open",
+            consent_required=False,
+            source_event_id=None,
+            source_decision_id=None,
+            confidence=1.0,
+            note="Later source-grounded open version.",
+            authority="boundary_consent",
+        )
+        self.assertTrue(
+            self.store.verify_boundary_status_distinction_evaluation(
+                first["evaluation_id"]
+            )["ok"]
+        )
+
     def test_boundary_authority_is_exclusive_and_versioned(self):
         event = self.event()
         with self.assertRaises(ValueError):

@@ -144,6 +144,7 @@ class RelationalHistorianTests(unittest.TestCase):
         historical = self.add_snapshot(
             year=2025,
             kind="migration",
+            measurement_architecture="MSC-MUAC-0.2",
             coordinates=[
                 {
                     "node_key": "C",
@@ -211,6 +212,14 @@ class RelationalHistorianTests(unittest.TestCase):
         self.assertEqual(
             alignment["current_model_epoch"],
             "epoch-2026",
+        )
+        self.assertEqual(
+            alignment["historical_measurement_architecture"],
+            "MSC-MUAC-0.2",
+        )
+        self.assertEqual(
+            alignment["current_measurement_architecture"],
+            "MSC-MUAC-0.3_R6",
         )
         self.assertEqual(
             alignment["shared_coordinate_keys"],
@@ -387,6 +396,40 @@ class RelationalHistorianTests(unittest.TestCase):
         self.assertFalse(verification["ok"])
         self.assertIn(
             "historical_snapshot_hash_mismatch",
+            verification["errors"],
+        )
+
+    def test_calendar_alignment_verification_detects_record_tamper(self):
+        historical = self.add_snapshot(
+            year=2025,
+            kind="migration",
+        )
+        current = self.add_snapshot(
+            year=2026,
+            kind="live",
+        )
+        alignment = self.historian.align_calendar_locked_states(
+            relation_id=self.relation_id,
+            historical_snapshot_id=historical["snapshot_id"],
+            current_snapshot_id=current["snapshot_id"],
+            historical_calendar_date="2025-09-22",
+            current_calendar_date="2026-09-22",
+        )
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_calendar_alignments
+                SET alignment_fingerprint='tampered'
+                WHERE alignment_id=?
+                """,
+                (alignment["alignment_id"],),
+            )
+        verification = self.historian.verify_calendar_alignment(
+            alignment["alignment_id"]
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "alignment_fingerprint_mismatch",
             verification["errors"],
         )
 

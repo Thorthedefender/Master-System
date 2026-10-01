@@ -1550,6 +1550,300 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
                 sexual_action_features=features,
             )
 
+    def test_initiator_classification_uses_first_actor_in_sequence(self):
+        first = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="init-first",
+            source_revision_id="init-first-v1",
+            evidence_unit_id="init-first-unit",
+            event_time="2026-09-12T18:00:00+00:00",
+            available_to_engine_at="2026-09-12T18:00:00+00:00",
+            source_tier="tier1",
+            modality="message",
+            actor_person_id="person-thor",
+            target_person_id="person-els",
+            summary="Thor opens the branch.",
+        )
+        second = self.event("init-second")
+        item = self.store.classify_initiator(
+            relation_id=self.relation_id,
+            actor_sequence=[
+                first["event_id"],
+                second["event_id"],
+            ],
+        )
+        self.assertEqual(item["classification"], "PERSON_INITIATED")
+        self.assertEqual(item["status"], "CLASSIFIED_FROM_SEQUENCE")
+        self.assertEqual(item["initiator_person_id"], "person-thor")
+        self.assertEqual(item["first_actor_person_id"], "person-thor")
+        self.assertEqual(item["initiation_mode"], "PERSON")
+        self.assertTrue(item["verification"]["ok"])
+
+    def test_initiator_classification_later_actor_does_not_rewrite_opener(self):
+        first = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="init-open",
+            source_revision_id="init-open-v1",
+            evidence_unit_id="init-open-unit",
+            event_time="2026-09-12T18:10:00+00:00",
+            available_to_engine_at="2026-09-12T18:10:00+00:00",
+            source_tier="tier1",
+            modality="message",
+            actor_person_id="person-thor",
+            target_person_id="person-els",
+            summary="Thor opens.",
+        )
+        later = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="init-later",
+            source_revision_id="init-later-v1",
+            evidence_unit_id="init-later-unit",
+            event_time="2026-09-12T18:11:00+00:00",
+            available_to_engine_at="2026-09-12T18:11:00+00:00",
+            source_tier="tier1",
+            modality="message",
+            actor_person_id="person-els",
+            target_person_id="person-thor",
+            summary="Els later drives the branch.",
+        )
+        item = self.store.classify_initiator(
+            relation_id=self.relation_id,
+            actor_sequence=[
+                first["event_id"],
+                later["event_id"],
+            ],
+        )
+        self.assertEqual(item["initiator_person_id"], "person-thor")
+        self.assertFalse(
+            item["metadata"][
+                "later_autonomous_contribution_rewrites_initiator"
+            ]
+        )
+        self.assertFalse(
+            item["metadata"]["driver_used_to_infer_initiator"]
+        )
+        self.assertFalse(
+            item["metadata"]["highest_rung_used_to_infer_initiator"]
+        )
+
+    def test_initiator_classification_supports_explicit_mutual_only(self):
+        first = self.event("init-mutual-a")
+        second = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="init-mutual-b",
+            source_revision_id="init-mutual-b-v1",
+            evidence_unit_id="init-mutual-b-unit",
+            event_time="2026-09-12T18:20:00+00:00",
+            available_to_engine_at="2026-09-12T18:20:00+00:00",
+            source_tier="tier1",
+            modality="message",
+            actor_person_id="person-thor",
+            target_person_id="person-els",
+            summary="Co-emergent source packet.",
+        )
+        ordinary = self.store.classify_initiator(
+            relation_id=self.relation_id,
+            actor_sequence=[
+                first["event_id"],
+                second["event_id"],
+            ],
+        )
+        self.assertNotEqual(
+            ordinary["initiation_mode"],
+            "MUTUAL_CO_EMERGENT",
+        )
+
+        mutual = self.store.classify_initiator(
+            relation_id=self.relation_id,
+            actor_sequence=[
+                first["event_id"],
+                second["event_id"],
+            ],
+            source_controlled={
+                "mode": "MUTUAL_CO_EMERGENT",
+                "basis": "Source packet explicitly marks co-emergent opening.",
+            },
+        )
+        self.assertEqual(
+            mutual["classification"],
+            "MUTUAL_CO_EMERGENT_INITIATION",
+        )
+        self.assertEqual(
+            mutual["status"],
+            "CLASSIFIED_SOURCE_CONTROLLED",
+        )
+        self.assertIsNone(mutual["initiator_person_id"])
+        self.assertFalse(
+            mutual["metadata"][
+                "mutual_initiation_inferred_from_participation"
+            ]
+        )
+
+    def test_initiator_classification_preserves_conflicting_explicit_source(self):
+        first = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="init-conflict",
+            source_revision_id="init-conflict-v1",
+            evidence_unit_id="init-conflict-unit",
+            event_time="2026-09-12T18:30:00+00:00",
+            available_to_engine_at="2026-09-12T18:30:00+00:00",
+            source_tier="tier1",
+            modality="message",
+            actor_person_id="person-thor",
+            target_person_id="person-els",
+            summary="Sequence says Thor first.",
+        )
+        item = self.store.classify_initiator(
+            relation_id=self.relation_id,
+            actor_sequence=[first["event_id"]],
+            source_controlled={
+                "mode": "PERSON",
+                "person_id": "person-els",
+                "basis": "Conflicting source-controlled initiator fixture.",
+            },
+        )
+        self.assertEqual(
+            item["classification"],
+            "CONFLICTING_INITIATOR_EVIDENCE",
+        )
+        self.assertEqual(item["status"], "UNKNOWN_CONFLICT")
+        self.assertIsNone(item["initiator_person_id"])
+        self.assertEqual(item["first_actor_person_id"], "person-thor")
+
+    def test_initiator_classification_missing_first_actor_stays_unknown(self):
+        event = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="init-unknown",
+            source_revision_id="init-unknown-v1",
+            evidence_unit_id="init-unknown-unit",
+            event_time="2026-09-12T18:40:00+00:00",
+            available_to_engine_at="2026-09-12T18:40:00+00:00",
+            source_tier="tier1",
+            modality="message",
+            summary="Actor unavailable in source.",
+        )
+        item = self.store.classify_initiator(
+            relation_id=self.relation_id,
+            actor_sequence=[event["event_id"]],
+        )
+        self.assertEqual(item["classification"], "UNKNOWN_INITIATOR")
+        self.assertEqual(item["status"], "UNKNOWN_NO_DATA")
+        self.assertIsNone(item["initiator_person_id"])
+
+    def test_initiator_classification_preserves_weakest_tier_and_read_only_state(self):
+        first = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="init-tier1",
+            source_revision_id="init-tier1-v1",
+            evidence_unit_id="init-tier1-unit",
+            event_time="2026-09-12T18:50:00+00:00",
+            available_to_engine_at="2026-09-12T18:50:00+00:00",
+            source_tier="tier1",
+            modality="message",
+            actor_person_id="person-thor",
+            target_person_id="person-els",
+            summary="Tier1 opening.",
+        )
+        second = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="init-tier2",
+            source_revision_id="init-tier2-v1",
+            evidence_unit_id="init-tier2-unit",
+            event_time="2026-09-12T18:51:00+00:00",
+            available_to_engine_at="2026-09-12T18:51:00+00:00",
+            source_tier="tier2",
+            modality="message",
+            actor_person_id="person-els",
+            target_person_id="person-thor",
+            summary="Tier2 continuation.",
+        )
+        before = self.store.state(self.relation_id)
+        item = self.store.classify_initiator(
+            relation_id=self.relation_id,
+            actor_sequence=[
+                first["event_id"],
+                second["event_id"],
+            ],
+        )
+        after = self.store.state(self.relation_id)
+        self.assertEqual(item["source_tier"], "tier2")
+        self.assertEqual(before["active_gates"], after["active_gates"])
+        self.assertEqual(before["snapshots"], after["snapshots"])
+        self.assertFalse(item["metadata"]["wall_state_mutated"])
+        self.assertFalse(item["metadata"]["relationship_state_mutated"])
+        self.assertFalse(item["metadata"]["source_evidence_mutated"])
+
+    def test_initiator_classification_validates_inputs_dedupes_and_detects_tamper(self):
+        event = self.event("init-guard")
+        with self.assertRaisesRegex(
+            ValueError,
+            "actor_sequence must be a list",
+        ):
+            self.store.classify_initiator(
+                relation_id=self.relation_id,
+                actor_sequence=event["event_id"],
+            )
+        with self.assertRaisesRegex(
+            ValueError,
+            "source-controlled directionality requires basis",
+        ):
+            self.store.classify_initiator(
+                relation_id=self.relation_id,
+                actor_sequence=[event["event_id"]],
+                source_controlled={
+                    "mode": "PERSON",
+                    "person_id": "person-els",
+                },
+            )
+
+        first = self.store.classify_initiator(
+            relation_id=self.relation_id,
+            actor_sequence=[event["event_id"]],
+        )
+        second = self.store.classify_initiator(
+            relation_id=self.relation_id,
+            actor_sequence=[event["event_id"]],
+        )
+        self.assertEqual(
+            first["classification_id"],
+            second["classification_id"],
+        )
+        self.assertTrue(second["deduplicated"])
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE action_initiator_classifications
+                SET initiator_person_id='person-thor'
+                WHERE classification_id=?
+                """,
+                (first["classification_id"],),
+            )
+        verification = self.store.verify_initiator_classification(
+            first["classification_id"]
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "initiator_person_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing initiator readback verification failed",
+        ):
+            self.store.classify_initiator(
+                relation_id=self.relation_id,
+                actor_sequence=[event["event_id"]],
+            )
+
     def test_action_sensor_keeps_content_and_dyadic_intensity_separate(self):
         event = self.event()
         action = self.store.record_action_observation(

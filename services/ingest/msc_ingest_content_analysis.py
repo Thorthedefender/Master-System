@@ -850,6 +850,220 @@ def _learning_thor_growth_telemetry_candidate(
     }
 
 
+def _learning_thor_boundary_registry_candidate(
+    text: str,
+    *,
+    relative_path: str,
+) -> dict[str, Any] | None:
+    """Extract Boundary List v0.2 as registry state, not executable gates."""
+    normalized_path = str(relative_path or "").replace("\\", "/").lower()
+    if not normalized_path.endswith("boundary list.md"):
+        return None
+
+    version_match = re.search(
+        r"(?m)^\*\*Version:\*\*\s*(.+?)\s*$",
+        text,
+    )
+    compiled_match = re.search(
+        r"(?m)^\*\*Compiled:\*\*\s*(.+?)\s*$",
+        text,
+    )
+    rules_match = re.search(
+        r"(?ms)^## Interpretation Rules\s*$\n(.*?)(?=^---\s*$)",
+        text,
+    )
+    inventory_match = re.search(
+        r"(?ms)^# Part I — Relational / Contextual Boundary Inventory\s*$\n(.*?)(?=^### Layer-placement note)",
+        text,
+    )
+    preference_match = re.search(
+        r"(?ms)^# Part II — Echo / Shade BARQ Give/Receive Preference Matrix\s*$\n(.*?)(?=^## Directional Totals)",
+        text,
+    )
+    combined_match = re.search(
+        r"(?ms)^# Combined Boundary-Sensor Architecture\s*$\n(.*?)(?=^# RC8 numerical-controller boundary override)",
+        text,
+    )
+    rc_override_match = re.search(
+        r"(?ms)^# RC8 numerical-controller boundary override\s*$\n(.*)$",
+        text,
+    )
+
+    missing: list[str] = []
+    if version_match is None:
+        missing.append("version")
+    if compiled_match is None:
+        missing.append("compiled")
+    if rules_match is None:
+        missing.append("interpretation_rules")
+    if inventory_match is None:
+        missing.append("relational_contextual_inventory")
+    if preference_match is None:
+        missing.append("preference_matrix")
+    if combined_match is None:
+        missing.append("combined_boundary_sensor_architecture")
+    if rc_override_match is None:
+        missing.append("rc_boundary_override")
+
+    rules = []
+    if rules_match is not None:
+        rules = [
+            re.sub(r"^[-*]\s+", "", line).strip()
+            for line in rules_match.group(1).splitlines()
+            if re.match(r"^\s*[-*]\s+\S", line)
+        ]
+
+    def table_rows(section: str) -> list[list[str]]:
+        rows: list[list[str]] = []
+        for line in section.splitlines():
+            stripped = line.strip()
+            if not stripped.startswith("|"):
+                continue
+            cells = [
+                cell.strip()
+                for cell in stripped.strip("|").split("|")
+            ]
+            if not cells or all(
+                re.fullmatch(r":?-{3,}:?", cell or "")
+                for cell in cells
+            ):
+                continue
+            rows.append(cells)
+        return rows
+
+    definitions: list[dict[str, Any]] = []
+    if inventory_match is not None:
+        rows = table_rows(inventory_match.group(1))
+        for cells in rows:
+            if len(cells) != 3:
+                continue
+            if cells[0].lower() == "class":
+                continue
+            definitions.append(
+                {
+                    "ordinal": len(definitions) + 1,
+                    "class": cells[0],
+                    "subject": cells[1],
+                    "current_status": cells[2],
+                }
+            )
+
+    rating_map = {
+        "❤️": "love",
+        "👍": "like",
+        "👎": "dislike",
+        "?": "unknown",
+    }
+    preferences: list[dict[str, Any]] = []
+    invalid_preferences: list[str] = []
+    if preference_match is not None:
+        rows = table_rows(preference_match.group(1))
+        for cells in rows:
+            if len(cells) != 3:
+                continue
+            if cells[0].lower() == "activity":
+                continue
+            receive = rating_map.get(cells[1])
+            give = rating_map.get(cells[2])
+            if receive is None or give is None:
+                invalid_preferences.append(cells[0])
+                continue
+            preferences.append(
+                {
+                    "ordinal": len(preferences) + 1,
+                    "activity": cells[0],
+                    "receive": receive,
+                    "give": give,
+                }
+            )
+
+    sensor_dimensions: list[str] = []
+    if combined_match is not None:
+        for line in combined_match.group(1).splitlines():
+            match = re.match(
+                r"^\s*\d+\.\s+\*\*(.+?)\*\*",
+                line,
+            )
+            if match:
+                sensor_dimensions.append(match.group(1).strip())
+
+    core_logic_match = re.search(
+        r"(?ms)^### Core boundary logic\s*$\n(.*?)(?=^---\s*$)",
+        text,
+    )
+    core_logic = []
+    if core_logic_match is not None:
+        core_logic = [
+            re.sub(r"^[-*]\s+", "", line).strip()
+            for line in core_logic_match.group(1).splitlines()
+            if re.match(r"^\s*[-*]\s+\S", line)
+        ]
+
+    rc_rules = []
+    if rc_override_match is not None:
+        rc_rules = [
+            re.sub(r"^[-*]\s+", "", line).strip()
+            for line in rc_override_match.group(1).splitlines()
+            if re.match(r"^\s*[-*]\s+\S", line)
+        ]
+
+    if len(rules) != 7:
+        missing.append("interpretation_rule_count")
+    if len(definitions) != 19:
+        missing.append("definition_count")
+    if len(preferences) != 62:
+        missing.append("preference_count")
+    if invalid_preferences:
+        missing.append("invalid_preference_rating")
+    if len(sensor_dimensions) != 7:
+        missing.append("sensor_dimension_count")
+    if len(core_logic) != 6:
+        missing.append("core_boundary_logic_count")
+    if len(rc_rules) != 8:
+        missing.append("rc_override_rule_count")
+
+    return {
+        "schema": "MSC-LT-BOUNDARY-REGISTRY-CANDIDATE-1.0",
+        "status": "candidate_ready" if not missing else "candidate_incomplete",
+        "relative_path": str(relative_path or ""),
+        "source_contract": "Boundary List v0.2",
+        "registry_version": (
+            version_match.group(1).strip()
+            if version_match is not None
+            else None
+        ),
+        "compiled_at": (
+            "2026-09-12"
+            if compiled_match is not None
+            and "September 12, 2026" in compiled_match.group(1)
+            else None
+        ),
+        "authority": "boundary_consent",
+        "source_tier": "tier1",
+        "definitions": definitions,
+        "interpretation_rules": rules,
+        "preference_matrix": preferences,
+        "architecture": {
+            "sensor_dimensions": sensor_dimensions,
+            "core_boundary_logic": core_logic,
+            "rc_boundary_override_rules": rc_rules,
+            "preference_is_present_consent": False,
+            "give_receive_modeled_separately": True,
+            "hard_boundaries_override_action_frontiers": True,
+            "explicit_gate_overrides_numerical_envelope": True,
+            "numeric_calibration_performed": False,
+        },
+        "definition_count": len(definitions),
+        "preference_count": len(preferences),
+        "missing_or_changed_required": sorted(set(missing)),
+        "invalid_preferences": invalid_preferences,
+        "owner_review_required": True,
+        "authoritative": False,
+        "gate_state_mutated": False,
+        "registry_is_gate_evaluator": False,
+    }
+
+
 def _learning_thor_boundary_gate_candidate(
     text: str,
     *,
@@ -2686,6 +2900,7 @@ def analyze_content(
     control_state_candidate = None
     calibration_state_candidate = None
     boundary_gate_candidate = None
+    boundary_registry_candidate = None
     growth_telemetry_candidate = None
     longitudinal_report_candidate = None
     sirius_behavioral_envelope_candidate = None
@@ -2709,6 +2924,12 @@ def analyze_content(
     boundary_gate_candidate = _learning_thor_boundary_gate_candidate(
         text,
         relative_path=relative_path,
+    )
+    boundary_registry_candidate = (
+        _learning_thor_boundary_registry_candidate(
+            text,
+            relative_path=relative_path,
+        )
     )
     growth_telemetry_candidate = _learning_thor_growth_telemetry_candidate(
         text,
@@ -2784,6 +3005,9 @@ def analyze_content(
         "learning_thor_timeline_candidate": timeline_candidate,
         "learning_thor_wall_candidate": wall_candidate,
         "learning_thor_boundary_gate_candidate": boundary_gate_candidate,
+        "learning_thor_boundary_registry_candidate": (
+            boundary_registry_candidate
+        ),
         "learning_thor_growth_telemetry_candidate": growth_telemetry_candidate,
         "learning_thor_longitudinal_report_candidate": (
             longitudinal_report_candidate

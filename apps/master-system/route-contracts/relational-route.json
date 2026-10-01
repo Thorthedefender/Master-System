@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.59.0",
+  "schema_version": "1.60.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -4270,7 +4270,6 @@
         "POST /api/relational/actions/receive-frontier"
       ],
       "deferred_capabilities": {
-        "horizontal_agency_progression": "transaction 102 / CAP-132",
         "sept29_high_receive_agency_recalibration": "transaction 366 / LT-FS02-CAP-306",
         "sept29_r_receive_frontier_els_r7": "transaction 367 / LT-FS02-CAP-307"
       },
@@ -4365,10 +4364,115 @@
         "POST /api/relational/actions/expressive-frontier"
       ],
       "deferred_capabilities": {
-        "horizontal_agency_progression": "transaction 102 / CAP-132",
         "els_expressive_high_r_initiation_not_established": "transaction 373 / LT-FS02-CAP-313"
       },
       "native_error": "MSC-RC-EXPRESSIVE-FRONTIER-001"
+    },
+    "horizontal_agency_progression": {
+      "schema": "MSC-ACTION-HORIZONTAL-AGENCY-1.0",
+      "owner": "Action Sensor / Agency Model",
+      "source_capability": "CAP-132",
+      "source_contract_class": "REPEATED-BEHAVIOR",
+      "source_cluster": "C07",
+      "sweep02_status": "PARTIALLY_MIGRATED -> RECONCILED",
+      "work_type": "STATE MODEL",
+      "input": "ordered actor-specific episode history with provenance-bearing events, explicit agency roles, and explicit independent/autonomous evidence state",
+      "agency_roles": [
+        "branch_originator",
+        "rung_introducer",
+        "rung_returner",
+        "lane_driver",
+        "initiator",
+        "sustainer",
+        "returner",
+        "reinitiator",
+        "escalator"
+      ],
+      "progression_states": [
+        "CROSS_DAY_HORIZONTAL_AGENCY_ESTABLISHED",
+        "HORIZONTAL_AGENCY_OBSERVED",
+        "NO_HORIZONTAL_AGENCY_ESTABLISHED",
+        "UNKNOWN"
+      ],
+      "status_states": [
+        "CLASSIFIED",
+        "UNKNOWN_UNRESOLVED"
+      ],
+      "progression_policy": {
+        "cross_day_established_requires_independent_episode_count_at_least": 2,
+        "cross_day_established_requires_distinct_day_count_at_least": 2,
+        "one_independent_episode": "HORIZONTAL_AGENCY_OBSERVED",
+        "multiple_independent_episodes_on_one_day": "HORIZONTAL_AGENCY_OBSERVED",
+        "no_independent_episode_and_no_unresolved_evidence": "NO_HORIZONTAL_AGENCY_ESTABLISHED",
+        "unresolved_evidence_preserved_without_overwriting_established_credit": true,
+        "role_diversity_required": false,
+        "agency_roles_are_ordinal": false
+      },
+      "horizontal_vertical_separation": {
+        "horizontal_agency_can_precede_vertical_intensity": true,
+        "expressive_rung_required": false,
+        "expressive_rung_height_used": false,
+        "higher_r_or_s_rung_is_stronger_agency": false,
+        "later_autonomous_agency_rewrites_original_initiator": false,
+        "receive_required": false,
+        "reciprocity_required": false,
+        "sustain_required": false
+      },
+      "history_policy": {
+        "one_actor_per_progression_receipt": true,
+        "actor_must_be_relation_participant": true,
+        "actor_must_author_at_least_one_event_per_episode": true,
+        "episode_ids_unique": true,
+        "events_cannot_be_shared_between_agency_episodes": true,
+        "event_episode_binding_must_not_conflict": true,
+        "actor_event_calendar_days_derived_from_governed_event_time": true,
+        "history_order_preserved": true
+      },
+      "provenance": {
+        "ordered_episode_history_persisted": true,
+        "ordered_event_manifests_persisted": true,
+        "actor_identity_persisted": true,
+        "event_and_episode_ids_persisted": true,
+        "role_sets_and_independence_semantics_persisted": true,
+        "source_basis_persisted": true,
+        "source_tier_conservative_weakest_across_supplied_history": true,
+        "source_manifest_sha256_persisted": true
+      },
+      "persistence": {
+        "storage": "action_horizontal_agency_progressions",
+        "independent_episode_count_persisted": true,
+        "distinct_day_count_persisted": true,
+        "agency_role_set_persisted": true,
+        "progression_state_and_status_persisted": true,
+        "deterministic_progression_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true
+      },
+      "authority": {
+        "creates_source_evidence": false,
+        "mutates_source_evidence": false,
+        "mutates_expressive_frontier": false,
+        "mutates_receive_frontier": false,
+        "mutates_original_initiator": false,
+        "writes_behavioral_selection": false,
+        "infers_formal_selection": false,
+        "infers_consent": false,
+        "grants_escalation_permission": false,
+        "recommends_probe_or_pressure": false,
+        "mutates_wall_state": false,
+        "mutates_relationship_state": false,
+        "mutates_live_lane": false,
+        "mutates_historical_lane": false,
+        "downstream_presentation_can_redefine_horizontal_agency": false
+      },
+      "api": [
+        "GET /api/relational/actions/horizontal-agency",
+        "POST /api/relational/actions/horizontal-agency"
+      ],
+      "deferred_capabilities": {
+        "autonomous_shared_time_complaint_agency_without_formal_selection": "transaction 106 / CAP-260",
+        "behavioral_selection_coordinate": "transaction 298 / CAP-105"
+      },
+      "native_error": "MSC-RC-HORIZONTAL-AGENCY-001"
     }
   },
   "measurement_architecture": {
@@ -4397,7 +4501,7 @@
   "learning_thor_mapping": {
     "Evidence Engine": "Ingest/Provenance + relational evidence events",
     "Relationship State Engine": "versioned snapshots, R6 coordinates, formal/process state",
-    "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification + first-class S0–S10 sexual/erotic/intimate-physical action semantic classification + first-class initiator directionality classification with source-controlled mutual/co-emergent support + first-class RC0–RC5 reciprocity depth classification with response/non-reject separation + first-class sustain continuity classification across fresh turns + first-class re-initiation directionality classification across separate later episodes + first-class semantic-step escalation classification over verified R/S ladder assessments + first-class receive/non-rejection versus same-code reciprocity distinction receipts + first-class receive frontier state over verified positive-receive history + first-class actor-specific expressive frontier state over verified R/S action history",
+    "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification + first-class S0–S10 sexual/erotic/intimate-physical action semantic classification + first-class initiator directionality classification with source-controlled mutual/co-emergent support + first-class RC0–RC5 reciprocity depth classification with response/non-reject separation + first-class sustain continuity classification across fresh turns + first-class re-initiation directionality classification across separate later episodes + first-class semantic-step escalation classification over verified R/S ladder assessments + first-class receive/non-rejection versus same-code reciprocity distinction receipts + first-class receive frontier state over verified positive-receive history + first-class actor-specific expressive frontier state over verified R/S action history + first-class cross-day horizontal agency progression over actor-specific episode history",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
     "Historian / Pattern Engine": "outcome-blind, source-bounded historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + first-class contradictory-example retrieval + persisted replay/reanalysis mode-boundary receipts + explicit Growth-Tracker source-gap/runtime-class guards + versioned reconstruction-cursor resolution with stale-head reconciliation + pattern controls/contradictions/sampling-bias evaluation",

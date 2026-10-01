@@ -178,6 +178,8 @@ HARD_BOUNDARY_EVALUATION_SCHEMA = "MSC-HARD-BOUNDARY-EVALUATION-1.0"
 HARD_BOUNDARY_EVALUATION_ERROR = "MSC-RC-HARD-BOUNDARY-001"
 CONDITIONAL_BOUNDARY_EVALUATION_SCHEMA = "MSC-CONDITIONAL-BOUNDARY-EVALUATION-1.0"
 CONDITIONAL_BOUNDARY_EVALUATION_ERROR = "MSC-RC-CONDITIONAL-BOUNDARY-001"
+BOUNDARY_STATUS_DISTINCTION_SCHEMA = "MSC-BOUNDARY-STATUS-DISTINCTION-1.0"
+BOUNDARY_STATUS_DISTINCTION_ERROR = "MSC-RC-BOUNDARY-STATUS-DISTINCTION-001"
 RECIPROCITY_LADDER = {
     0: {
         "feature_key": None,
@@ -1383,6 +1385,39 @@ class RelationalCalibrationStore:
                 CREATE INDEX IF NOT EXISTS idx_rel_conditional_boundary_evaluation
                     ON conditional_boundary_evaluations(
                         relation_id,gate_id,created_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS boundary_status_distinction_evaluations (
+                    evaluation_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    registry_id TEXT NOT NULL,
+                    gate_id TEXT,
+                    gate_version INTEGER,
+                    source_tier TEXT NOT NULL,
+                    status_key TEXT NOT NULL,
+                    status_scope TEXT NOT NULL,
+                    preference_activity TEXT,
+                    direction TEXT,
+                    preference_rating TEXT,
+                    coverage_state TEXT NOT NULL,
+                    result_state TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    coverage_json TEXT NOT NULL,
+                    gate_manifest_json TEXT NOT NULL,
+                    preference_manifest_json TEXT NOT NULL,
+                    registry_manifest_json TEXT NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    evaluation_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    FOREIGN KEY(registry_id) REFERENCES boundary_registry_snapshots(registry_id),
+                    FOREIGN KEY(gate_id) REFERENCES gates(gate_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_boundary_status_distinction
+                    ON boundary_status_distinction_evaluations(
+                        relation_id,status_scope,created_at DESC
                     );
 
                 CREATE TABLE IF NOT EXISTS gates (
@@ -17692,6 +17727,712 @@ class RelationalCalibrationStore:
                 "pressure_can_break_gate": False,
                 "probability_can_override": False,
                 "inspectability_can_override": False,
+            },
+        }
+
+    @staticmethod
+    def _boundary_status_distinction_item(
+        row: sqlite3.Row,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        item["coverage"] = _decode(item.pop("coverage_json"), {})
+        item["gate_manifest"] = _decode(item.pop("gate_manifest_json"), {})
+        item["preference_manifest"] = _decode(
+            item.pop("preference_manifest_json"), {}
+        )
+        item["registry_manifest"] = _decode(
+            item.pop("registry_manifest_json"), {}
+        )
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["schema"] = BOUNDARY_STATUS_DISTINCTION_SCHEMA
+        item["owner"] = "BoundaryConsent/GateEvaluator"
+        return item
+
+    @staticmethod
+    def _boundary_status_coverage(
+        raw: dict[str, Any],
+    ) -> dict[str, Any]:
+        if not isinstance(raw, dict):
+            raise ValueError(
+                BOUNDARY_STATUS_DISTINCTION_ERROR
+                + ": coverage must be an object"
+            )
+        allowed = {"covered", "explicit_unknown", "source_basis"}
+        unknown = sorted(set(raw) - allowed)
+        if unknown:
+            raise ValueError(
+                BOUNDARY_STATUS_DISTINCTION_ERROR
+                + ": unsupported coverage field(s): "
+                + ",".join(unknown)
+            )
+        normalized = {
+            "covered": None,
+            "explicit_unknown": None,
+            "source_basis": None,
+        }
+        for key in ("covered", "explicit_unknown"):
+            if key not in raw:
+                continue
+            if not isinstance(raw[key], bool):
+                raise ValueError(
+                    BOUNDARY_STATUS_DISTINCTION_ERROR
+                    + f": {key} must be boolean"
+                )
+            normalized[key] = raw[key]
+        if "source_basis" in raw:
+            normalized["source_basis"] = (
+                _clean(raw.get("source_basis"), 4000) or None
+            )
+        if any(
+            normalized[key] is not None
+            for key in ("covered", "explicit_unknown")
+        ) and not normalized["source_basis"]:
+            raise ValueError(
+                BOUNDARY_STATUS_DISTINCTION_ERROR
+                + ": explicit coverage requires source_basis"
+            )
+        return normalized
+
+    def _boundary_status_distinction_projection(
+        self,
+        *,
+        relation_id: str,
+        registry_id: str,
+        status_key: str,
+        status_scope: str,
+        coverage: dict[str, Any],
+        gate_id: str | None = None,
+        preference_activity: str | None = None,
+        direction: str | None = None,
+        require_active_gate: bool = True,
+    ) -> tuple[
+        dict[str, Any],
+        dict[str, Any] | None,
+        str,
+        str,
+        str | None,
+        str | None,
+        str | None,
+        dict[str, Any],
+        str,
+        str,
+        str,
+        dict[str, Any],
+        dict[str, Any],
+        dict[str, Any],
+        dict[str, Any],
+    ]:
+        relation_id = _clean(relation_id, 300)
+        registry_id = _clean(registry_id, 300)
+        status_key = _clean(status_key, 500)
+        status_scope = _clean(status_scope, 80).lower()
+        gate_id = _clean(gate_id, 300) or None
+        preference_activity = _clean(preference_activity, 500) or None
+        direction = _clean(direction, 40).lower() or None
+        if not relation_id or not registry_id or not status_key:
+            raise ValueError(
+                BOUNDARY_STATUS_DISTINCTION_ERROR
+                + ": relation_id, registry_id, and status_key are required"
+            )
+        if status_scope not in {"boundary_gate", "preference"}:
+            raise ValueError(
+                BOUNDARY_STATUS_DISTINCTION_ERROR
+                + ": status_scope must be boundary_gate or preference"
+            )
+        self.get_relation(relation_id)
+        verification = self.verify_boundary_registry_snapshot(registry_id)
+        if not verification["ok"]:
+            raise ValueError(
+                BOUNDARY_STATUS_DISTINCTION_ERROR
+                + ": boundary registry readback verification failed"
+            )
+        with self.connect() as con:
+            registry_row = con.execute(
+                """
+                SELECT * FROM boundary_registry_snapshots
+                WHERE registry_id=? AND relation_id=?
+                """,
+                (registry_id, relation_id),
+            ).fetchone()
+        if registry_row is None:
+            raise ValueError(
+                BOUNDARY_STATUS_DISTINCTION_ERROR
+                + ": registry does not belong to relation"
+            )
+        registry = self._boundary_registry_item(registry_row)
+        rules = [rule.lower() for rule in registry["interpretation_rules"]]
+        required_rules = (
+            ("open channel", "blanket escalation"),
+            ("preference", "present consent"),
+            ("unknown", "neither permission nor prohibition"),
+            ("receive", "give"),
+        )
+        for terms in required_rules:
+            if not any(all(term in rule for term in terms) for rule in rules):
+                raise ValueError(
+                    BOUNDARY_STATUS_DISTINCTION_ERROR
+                    + ": verified registry lacks open/preference/unknown distinction contract"
+                )
+
+        normalized_coverage = self._boundary_status_coverage(coverage)
+        gate = None
+        gate_manifest: dict[str, Any] = {}
+        preference_manifest: dict[str, Any] = {}
+        preference_rating = None
+
+        if status_scope == "boundary_gate":
+            if not gate_id:
+                raise ValueError(
+                    BOUNDARY_STATUS_DISTINCTION_ERROR
+                    + ": boundary_gate scope requires gate_id"
+                )
+            if preference_activity is not None or direction is not None:
+                raise ValueError(
+                    BOUNDARY_STATUS_DISTINCTION_ERROR
+                    + ": boundary_gate scope cannot include preference fields"
+                )
+            with self.connect() as con:
+                gate_row = con.execute(
+                    """
+                    SELECT * FROM gates
+                    WHERE gate_id=? AND relation_id=?
+                    """,
+                    (gate_id, relation_id),
+                ).fetchone()
+            if gate_row is None:
+                raise ValueError(
+                    BOUNDARY_STATUS_DISTINCTION_ERROR
+                    + ": gate does not belong to relation"
+                )
+            gate = self._gate(gate_row)
+            if gate["authority"] != "boundary_consent":
+                raise ValueError(
+                    BOUNDARY_STATUS_DISTINCTION_ERROR
+                    + ": gate lacks Boundary/Consent authority"
+                )
+            if require_active_gate and not gate["active"]:
+                raise ValueError(
+                    BOUNDARY_STATUS_DISTINCTION_ERROR
+                    + ": new distinction evaluation requires active gate version"
+                )
+            if gate["state"] not in {"open", "unknown"}:
+                raise ValueError(
+                    BOUNDARY_STATUS_DISTINCTION_ERROR
+                    + ": gate state belongs to a different boundary capability"
+                )
+            gate_manifest = {
+                "gate_id": gate["gate_id"],
+                "gate_key": gate["gate_key"],
+                "direction": gate["direction"],
+                "gate_type": gate["gate_type"],
+                "state": gate["state"],
+                "consent_required": gate["consent_required"],
+                "authority": gate["authority"],
+                "version": gate["version"],
+                "created_at": gate["created_at"],
+                "updated_at": gate["updated_at"],
+            }
+        else:
+            if gate_id is not None:
+                raise ValueError(
+                    BOUNDARY_STATUS_DISTINCTION_ERROR
+                    + ": preference scope cannot include gate_id"
+                )
+            if not preference_activity or direction not in {"receive", "give"}:
+                raise ValueError(
+                    BOUNDARY_STATUS_DISTINCTION_ERROR
+                    + ": preference scope requires preference_activity and receive/give direction"
+                )
+            match = next(
+                (
+                    item
+                    for item in registry["preference_matrix"]
+                    if _clean(item.get("activity"), 500).lower()
+                    == preference_activity.lower()
+                ),
+                None,
+            )
+            if match is not None:
+                preference_rating = _clean(match.get(direction), 80).lower()
+                preference_manifest = {
+                    "ordinal": match.get("ordinal"),
+                    "activity": match.get("activity"),
+                    "direction": direction,
+                    "rating": preference_rating,
+                }
+            else:
+                preference_manifest = {
+                    "activity": preference_activity,
+                    "direction": direction,
+                    "rating": None,
+                }
+
+        covered = normalized_coverage["covered"]
+        explicit_unknown = normalized_coverage["explicit_unknown"]
+        coverage_state = "UNKNOWN_NO_DATA"
+        result_state = "UNKNOWN_NO_DATA"
+        status = "UNKNOWN_NO_DATA"
+        if (
+            explicit_unknown is True
+            and gate is not None
+            and gate["state"] == "open"
+            and covered is True
+        ):
+            raise ValueError(
+                BOUNDARY_STATUS_DISTINCTION_ERROR
+                + ": explicit_unknown contradicts an explicitly open covered gate"
+            )
+        if explicit_unknown is True:
+            coverage_state = "EXPLICIT_UNKNOWN"
+            result_state = "UNKNOWN_EXPLICIT"
+            status = "UNKNOWN_EXPLICIT"
+        elif covered is True:
+            coverage_state = "COVERED"
+            if status_scope == "boundary_gate":
+                if gate is not None and gate["state"] == "open":
+                    result_state = "OPEN"
+                    status = "CLASSIFIED"
+                else:
+                    result_state = "UNKNOWN_EXPLICIT"
+                    status = "UNKNOWN_EXPLICIT"
+            elif preference_rating and preference_rating != "unknown":
+                result_state = "PREFERENCE"
+                status = "CLASSIFIED"
+            elif preference_rating == "unknown":
+                result_state = "UNKNOWN_EXPLICIT"
+                status = "UNKNOWN_EXPLICIT"
+        elif covered is False:
+            coverage_state = "NOT_COVERED"
+
+        registry_manifest = {
+            "registry_id": registry["registry_id"],
+            "source_ref": registry["source_ref"],
+            "source_revision_id": registry["source_revision_id"],
+            "registry_version": registry["registry_version"],
+            "compiled_at": registry["compiled_at"],
+            "source_tier": registry["source_tier"],
+            "source_manifest_sha256": registry["source_manifest_sha256"],
+            "registry_fingerprint": registry["registry_fingerprint"],
+        }
+        metadata = {
+            "source_capability": "CAP-151",
+            "source_contract_class": "EXPLICIT",
+            "source_cluster": "Boundary List",
+            "work_type": "STATE MODEL",
+            "owner": "BoundaryConsent/GateEvaluator",
+            "open_channel_is_blanket_escalation_permission": False,
+            "preference_is_present_consent": False,
+            "unknown_is_permission": False,
+            "unknown_is_prohibition": False,
+            "preference_direction_preserved": True,
+            "evaluator_mutates_gate_state": False,
+            "evaluator_grants_permission": False,
+            "evaluator_infers_positive_consent": False,
+            "hard_boundary_handling_owned_elsewhere": True,
+            "conditional_boundary_handling_owned_elsewhere": True,
+            "specific_severe_intoxication_detection_owned_elsewhere": True,
+            "source_evidence_mutated": False,
+            "relationship_state_mutated": False,
+            "wall_state_mutated": False,
+            "live_lane_mutated": False,
+            "historical_lane_mutated": False,
+        }
+        return (
+            registry,
+            gate,
+            status_key,
+            status_scope,
+            preference_activity,
+            direction,
+            preference_rating,
+            normalized_coverage,
+            coverage_state,
+            result_state,
+            status,
+            gate_manifest,
+            preference_manifest,
+            registry_manifest,
+            metadata,
+        )
+
+    @staticmethod
+    def _boundary_status_distinction_source_hash(
+        *,
+        relation_id: str,
+        source_tier: str,
+        status_key: str,
+        status_scope: str,
+        preference_activity: str | None,
+        direction: str | None,
+        preference_rating: str | None,
+        coverage: dict[str, Any],
+        coverage_state: str,
+        result_state: str,
+        status: str,
+        gate_manifest: dict[str, Any],
+        preference_manifest: dict[str, Any],
+        registry_manifest: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "relation_id": relation_id,
+                    "source_tier": source_tier,
+                    "status_key": status_key,
+                    "status_scope": status_scope,
+                    "preference_activity": preference_activity,
+                    "direction": direction,
+                    "preference_rating": preference_rating,
+                    "coverage": coverage,
+                    "coverage_state": coverage_state,
+                    "result_state": result_state,
+                    "status": status,
+                    "gate_manifest": gate_manifest,
+                    "preference_manifest": preference_manifest,
+                    "registry_manifest": registry_manifest,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _boundary_status_distinction_fingerprint(
+        *,
+        source_manifest_sha256: str,
+        metadata: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "source_manifest_sha256": source_manifest_sha256,
+                    "metadata": metadata,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    def evaluate_boundary_status_distinction(
+        self,
+        *,
+        relation_id: str,
+        registry_id: str,
+        status_key: str,
+        status_scope: str,
+        coverage: dict[str, Any],
+        gate_id: str | None = None,
+        preference_activity: str | None = None,
+        direction: str | None = None,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        (
+            registry,
+            gate,
+            normalized_status_key,
+            normalized_status_scope,
+            normalized_preference_activity,
+            normalized_direction,
+            preference_rating,
+            normalized_coverage,
+            coverage_state,
+            result_state,
+            status,
+            gate_manifest,
+            preference_manifest,
+            registry_manifest,
+            metadata,
+        ) = self._boundary_status_distinction_projection(
+            relation_id=relation_id,
+            registry_id=registry_id,
+            status_key=status_key,
+            status_scope=status_scope,
+            coverage=coverage,
+            gate_id=gate_id,
+            preference_activity=preference_activity,
+            direction=direction,
+        )
+        source_hash = self._boundary_status_distinction_source_hash(
+            relation_id=relation_id,
+            source_tier=registry["source_tier"],
+            status_key=normalized_status_key,
+            status_scope=normalized_status_scope,
+            preference_activity=normalized_preference_activity,
+            direction=normalized_direction,
+            preference_rating=preference_rating,
+            coverage=normalized_coverage,
+            coverage_state=coverage_state,
+            result_state=result_state,
+            status=status,
+            gate_manifest=gate_manifest,
+            preference_manifest=preference_manifest,
+            registry_manifest=registry_manifest,
+        )
+        fingerprint = self._boundary_status_distinction_fingerprint(
+            source_manifest_sha256=source_hash,
+            metadata=metadata,
+        )
+        with self.connect() as con:
+            rows = con.execute(
+                """
+                SELECT * FROM boundary_status_distinction_evaluations
+                WHERE evaluation_fingerprint=?
+                ORDER BY created_at ASC
+                """,
+                (fingerprint,),
+            ).fetchall()
+        for row in rows:
+            item = self._boundary_status_distinction_item(row)
+            verification = self.verify_boundary_status_distinction_evaluation(
+                item["evaluation_id"]
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    BOUNDARY_STATUS_DISTINCTION_ERROR
+                    + ": existing evaluation readback verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        evaluation_id = "rel-boundary-status-" + uuid.uuid4().hex
+        gate_version = int(gate["version"]) if gate is not None else None
+        stored_gate_id = gate["gate_id"] if gate is not None else None
+        with self.connect() as con:
+            con.execute(
+                """
+                INSERT INTO boundary_status_distinction_evaluations(
+                    evaluation_id,relation_id,registry_id,gate_id,
+                    gate_version,source_tier,status_key,status_scope,
+                    preference_activity,direction,preference_rating,
+                    coverage_state,result_state,status,coverage_json,
+                    gate_manifest_json,preference_manifest_json,
+                    registry_manifest_json,source_manifest_sha256,
+                    evaluation_fingerprint,note,metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    evaluation_id,
+                    relation_id,
+                    registry["registry_id"],
+                    stored_gate_id,
+                    gate_version,
+                    registry["source_tier"],
+                    normalized_status_key,
+                    normalized_status_scope,
+                    normalized_preference_activity,
+                    normalized_direction,
+                    preference_rating,
+                    coverage_state,
+                    result_state,
+                    status,
+                    _json(normalized_coverage),
+                    _json(gate_manifest),
+                    _json(preference_manifest),
+                    _json(registry_manifest),
+                    source_hash,
+                    fingerprint,
+                    _clean(note, 8000),
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self._audit(
+                con,
+                relation_id,
+                "BOUNDARY_STATUS_DISTINCTION_EVALUATED",
+                "boundary_status_evaluation",
+                evaluation_id,
+                actor=actor,
+                payload={
+                    "schema": BOUNDARY_STATUS_DISTINCTION_SCHEMA,
+                    "registry_id": registry["registry_id"],
+                    "gate_id": stored_gate_id,
+                    "status_key": normalized_status_key,
+                    "status_scope": normalized_status_scope,
+                    "result_state": result_state,
+                    "status": status,
+                    "gate_state_mutated": False,
+                    "consent_inferred": False,
+                },
+            )
+            row = con.execute(
+                """
+                SELECT * FROM boundary_status_distinction_evaluations
+                WHERE evaluation_id=?
+                """,
+                (evaluation_id,),
+            ).fetchone()
+        item = self._boundary_status_distinction_item(row)
+        verification = self.verify_boundary_status_distinction_evaluation(
+            evaluation_id
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                BOUNDARY_STATUS_DISTINCTION_ERROR
+                + ": evaluation readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_boundary_status_distinction_evaluations(
+        self,
+        relation_id: str,
+        *,
+        status_scope: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        relation_id = _clean(relation_id, 300)
+        self.get_relation(relation_id)
+        clauses = ["relation_id=?"]
+        args: list[Any] = [relation_id]
+        if status_scope:
+            normalized_scope = _clean(status_scope, 80).lower()
+            if normalized_scope not in {"boundary_gate", "preference"}:
+                raise ValueError(
+                    BOUNDARY_STATUS_DISTINCTION_ERROR
+                    + ": unsupported status_scope"
+                )
+            clauses.append("status_scope=?")
+            args.append(normalized_scope)
+        args.append(max(1, min(1000, int(limit))))
+        with self.connect() as con:
+            rows = con.execute(
+                f"""
+                SELECT * FROM boundary_status_distinction_evaluations
+                WHERE {' AND '.join(clauses)}
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                tuple(args),
+            ).fetchall()
+        return [
+            self._boundary_status_distinction_item(row)
+            for row in rows
+        ]
+
+    def verify_boundary_status_distinction_evaluation(
+        self,
+        evaluation_id: str,
+    ) -> dict[str, Any]:
+        evaluation_id = _clean(evaluation_id, 300)
+        with self.connect() as con:
+            row = con.execute(
+                """
+                SELECT * FROM boundary_status_distinction_evaluations
+                WHERE evaluation_id=?
+                """,
+                (evaluation_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": BOUNDARY_STATUS_DISTINCTION_SCHEMA,
+                "errors": ["missing_boundary_status_distinction_evaluation"],
+            }
+        item = self._boundary_status_distinction_item(row)
+        errors: list[str] = []
+        try:
+            (
+                registry,
+                gate,
+                expected_status_key,
+                expected_status_scope,
+                expected_preference_activity,
+                expected_direction,
+                expected_preference_rating,
+                expected_coverage,
+                expected_coverage_state,
+                expected_result_state,
+                expected_status,
+                expected_gate_manifest,
+                expected_preference_manifest,
+                expected_registry_manifest,
+                expected_metadata,
+            ) = self._boundary_status_distinction_projection(
+                relation_id=item["relation_id"],
+                registry_id=item["registry_id"],
+                status_key=item["status_key"],
+                status_scope=item["status_scope"],
+                coverage=item["coverage"],
+                gate_id=item["gate_id"],
+                preference_activity=item["preference_activity"],
+                direction=item["direction"],
+                require_active_gate=False,
+            )
+        except (KeyError, RuntimeError, ValueError) as exc:
+            return {
+                "ok": False,
+                "schema": BOUNDARY_STATUS_DISTINCTION_SCHEMA,
+                "evaluation_id": evaluation_id,
+                "errors": ["boundary_status_distinction_source_invalid"],
+                "detail": str(exc),
+            }
+        expected_gate_version = (
+            int(gate["version"]) if gate is not None else None
+        )
+        expected_hash = self._boundary_status_distinction_source_hash(
+            relation_id=item["relation_id"],
+            source_tier=registry["source_tier"],
+            status_key=expected_status_key,
+            status_scope=expected_status_scope,
+            preference_activity=expected_preference_activity,
+            direction=expected_direction,
+            preference_rating=expected_preference_rating,
+            coverage=expected_coverage,
+            coverage_state=expected_coverage_state,
+            result_state=expected_result_state,
+            status=expected_status,
+            gate_manifest=expected_gate_manifest,
+            preference_manifest=expected_preference_manifest,
+            registry_manifest=expected_registry_manifest,
+        )
+        checks = (
+            (item["gate_version"], expected_gate_version, "boundary_status_gate_version_mismatch"),
+            (item["source_tier"], registry["source_tier"], "boundary_status_source_tier_mismatch"),
+            (item["status_key"], expected_status_key, "boundary_status_key_mismatch"),
+            (item["status_scope"], expected_status_scope, "boundary_status_scope_mismatch"),
+            (item["preference_activity"], expected_preference_activity, "boundary_status_preference_activity_mismatch"),
+            (item["direction"], expected_direction, "boundary_status_direction_mismatch"),
+            (item["preference_rating"], expected_preference_rating, "boundary_status_preference_rating_mismatch"),
+            (item["coverage_state"], expected_coverage_state, "boundary_status_coverage_state_mismatch"),
+            (item["result_state"], expected_result_state, "boundary_status_result_state_mismatch"),
+            (item["status"], expected_status, "boundary_status_status_mismatch"),
+            (item["coverage"], expected_coverage, "boundary_status_coverage_mismatch"),
+            (item["gate_manifest"], expected_gate_manifest, "boundary_status_gate_manifest_mismatch"),
+            (item["preference_manifest"], expected_preference_manifest, "boundary_status_preference_manifest_mismatch"),
+            (item["registry_manifest"], expected_registry_manifest, "boundary_status_registry_manifest_mismatch"),
+            (item["metadata"], expected_metadata, "boundary_status_authority_boundary_mismatch"),
+            (item["source_manifest_sha256"], expected_hash, "boundary_status_source_hash_mismatch"),
+        )
+        for actual, expected, error in checks:
+            if actual != expected:
+                errors.append(error)
+        expected_fingerprint = self._boundary_status_distinction_fingerprint(
+            source_manifest_sha256=expected_hash,
+            metadata=expected_metadata,
+        )
+        if item["evaluation_fingerprint"] != expected_fingerprint:
+            errors.append("boundary_status_fingerprint_mismatch")
+        return {
+            "ok": not errors,
+            "schema": BOUNDARY_STATUS_DISTINCTION_SCHEMA,
+            "owner": "BoundaryConsent/GateEvaluator",
+            "evaluation_id": evaluation_id,
+            "relation_id": item["relation_id"],
+            "registry_id": item["registry_id"],
+            "gate_id": item["gate_id"],
+            "status_key": item["status_key"],
+            "status_scope": item["status_scope"],
+            "result_state": item["result_state"],
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "gate_state_mutated": False,
+                "permission_granted": False,
+                "positive_consent_inferred": False,
+                "open_is_blanket_escalation_permission": False,
+                "preference_is_present_consent": False,
+                "unknown_is_permission": False,
+                "unknown_is_prohibition": False,
             },
         }
 

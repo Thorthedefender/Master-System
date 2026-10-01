@@ -852,6 +852,15 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
             decision_schema="MSC-EVIDENCE-ATTRIBUTION-1.0",
             prestate={"speaker": "unknown"},
         )
+        with self.store.connect() as c:
+            c.execute(
+                "UPDATE derived_decisions SET created_at=? WHERE decision_id=?",
+                (
+                    "2026-09-15T14:00:00+00:00",
+                    original["decision_id"],
+                ),
+            )
+
         correction = self.store.ingest_user_correction(
             relation_id=self.relation_id,
             claim={

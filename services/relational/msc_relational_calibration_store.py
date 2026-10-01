@@ -170,6 +170,8 @@ TARGETED_RETURN_CREDIT_SCHEMA = "MSC-EVIDENCE-TARGETED-RETURN-CREDIT-1.0"
 TARGETED_RETURN_CREDIT_ERROR = "MSC-EVIDENCE-ATTRIBUTION-GUARD-001"
 DOMAIN_SEPARATION_SCHEMA = "MSC-ACTION-DOMAIN-SEPARATION-1.0"
 DOMAIN_SEPARATION_ERROR = "MSC-RC-DOMAIN-SEPARATION-001"
+SHARED_TIME_AGENCY_SCHEMA = "MSC-ACTION-SHARED-TIME-AGENCY-1.0"
+SHARED_TIME_AGENCY_ERROR = "MSC-RC-SHARED-TIME-AGENCY-001"
 RECIPROCITY_LADDER = {
     0: {
         "feature_key": None,
@@ -1257,6 +1259,33 @@ class RelationalCalibrationStore:
                 CREATE INDEX IF NOT EXISTS idx_rel_domain_separation_relation
                     ON action_domain_separation_assessments(
                         relation_id,domain_state,created_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS action_shared_time_agency_assessments (
+                    assessment_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    event_id TEXT NOT NULL,
+                    actor_person_id TEXT NOT NULL,
+                    target_person_id TEXT,
+                    source_tier TEXT NOT NULL,
+                    agency_state TEXT NOT NULL,
+                    agency_strength_supported INTEGER NOT NULL,
+                    selection_proxy_supported INTEGER NOT NULL,
+                    status TEXT NOT NULL,
+                    semantics_json TEXT NOT NULL,
+                    source_manifest_json TEXT NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    assessment_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    FOREIGN KEY(event_id) REFERENCES evidence_events(event_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_shared_time_agency_relation
+                    ON action_shared_time_agency_assessments(
+                        relation_id,actor_person_id,
+                        agency_state,created_at DESC
                     );
 
                 CREATE TABLE IF NOT EXISTS gates (
@@ -14461,6 +14490,659 @@ class RelationalCalibrationStore:
                 "r_strengthening_implies_formal_selection": False,
                 "r_center_mutated": False,
                 "s_center_mutated": False,
+                "source_evidence_mutated": False,
+            },
+        }
+
+    @staticmethod
+    def _shared_time_agency_item(
+        row: sqlite3.Row,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        item["agency_strength_supported"] = bool(
+            item["agency_strength_supported"]
+        )
+        item["selection_proxy_supported"] = bool(
+            item["selection_proxy_supported"]
+        )
+        item["semantics"] = _decode(
+            item.pop("semantics_json"),
+            {},
+        )
+        item["source_manifest"] = _decode(
+            item.pop("source_manifest_json"),
+            {},
+        )
+        item["metadata"] = _decode(
+            item.pop("metadata_json"),
+            {},
+        )
+        item["schema"] = SHARED_TIME_AGENCY_SCHEMA
+        item["owner"] = "ActionSensor/Agency"
+        return item
+
+    @staticmethod
+    def _shared_time_agency_semantics_manifest(
+        semantics: dict[str, Any],
+    ) -> dict[str, Any]:
+        if not isinstance(semantics, dict):
+            raise ValueError(
+                SHARED_TIME_AGENCY_ERROR
+                + ": agency_semantics must be an object"
+            )
+        allowed = {
+            "independent_autonomous",
+            "shared_time_constraint_tracking",
+            "explicit_dyadic_time_complaint",
+            "source_basis",
+        }
+        unknown = sorted(set(semantics) - allowed)
+        if unknown:
+            raise ValueError(
+                SHARED_TIME_AGENCY_ERROR
+                + ": unsupported agency semantic(s): "
+                + ",".join(unknown)
+            )
+        normalized: dict[str, Any] = {
+            "independent_autonomous": None,
+            "shared_time_constraint_tracking": None,
+            "explicit_dyadic_time_complaint": None,
+            "source_basis": None,
+        }
+        for key in (
+            "independent_autonomous",
+            "shared_time_constraint_tracking",
+            "explicit_dyadic_time_complaint",
+        ):
+            if key not in semantics:
+                continue
+            value = semantics[key]
+            if not isinstance(value, bool):
+                raise ValueError(
+                    SHARED_TIME_AGENCY_ERROR
+                    + f": {key} must be boolean"
+                )
+            normalized[key] = value
+        if "source_basis" in semantics:
+            basis = _clean(
+                semantics.get("source_basis"),
+                2000,
+            )
+            normalized["source_basis"] = basis or None
+        if any(
+            normalized[key] is not None
+            for key in (
+                "independent_autonomous",
+                "shared_time_constraint_tracking",
+                "explicit_dyadic_time_complaint",
+            )
+        ) and not normalized["source_basis"]:
+            raise ValueError(
+                SHARED_TIME_AGENCY_ERROR
+                + ": explicit agency semantics require source_basis"
+            )
+        return normalized
+
+    def _shared_time_agency_projection(
+        self,
+        *,
+        relation_id: str,
+        event_id: str,
+        agency_semantics: dict[str, Any],
+    ) -> tuple[
+        dict[str, Any],
+        str,
+        str | None,
+        str,
+        str,
+        bool,
+        bool,
+        str,
+        dict[str, Any],
+        dict[str, Any],
+        dict[str, Any],
+    ]:
+        relation_id = _clean(relation_id, 300)
+        event_id = _clean(event_id, 300)
+        if not relation_id or not event_id:
+            raise ValueError(
+                SHARED_TIME_AGENCY_ERROR
+                + ": relation_id and event_id are required"
+            )
+        relation = self.get_relation(relation_id)
+        with self.connect() as c:
+            row = c.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE relation_id=? AND event_id=?
+                """,
+                (relation_id, event_id),
+            ).fetchone()
+        if row is None:
+            raise KeyError(event_id)
+        event = self._event(row)
+        actor_person_id = _clean(
+            event.get("actor_person_id"),
+            300,
+        )
+        target_person_id = (
+            _clean(event.get("target_person_id"), 300)
+            or None
+        )
+        participants = {
+            str(relation["person_a_id"]),
+            str(relation["person_b_id"]),
+        }
+        if actor_person_id not in participants:
+            raise ValueError(
+                SHARED_TIME_AGENCY_ERROR
+                + ": event actor must be a relation participant"
+            )
+        if (
+            target_person_id is not None
+            and target_person_id not in participants
+        ):
+            raise ValueError(
+                SHARED_TIME_AGENCY_ERROR
+                + ": event target must be a relation participant"
+            )
+        semantics = (
+            self._shared_time_agency_semantics_manifest(
+                agency_semantics
+            )
+        )
+        independent = semantics["independent_autonomous"]
+        tracking = semantics[
+            "shared_time_constraint_tracking"
+        ]
+        complaint = semantics[
+            "explicit_dyadic_time_complaint"
+        ]
+
+        agency_state = "UNKNOWN_NO_DATA"
+        agency_strength = False
+        selection_proxy = False
+        status = "UNKNOWN_NO_DATA"
+        if (
+            independent is None
+            or tracking is None
+            or complaint is None
+        ):
+            pass
+        elif independent is not True:
+            agency_state = "NO_AUTONOMOUS_AGENCY_CREDIT"
+            status = "CLASSIFIED"
+        elif tracking is not True or complaint is not True:
+            agency_state = "NO_SHARED_TIME_AGENCY_SIGNAL"
+            status = "CLASSIFIED"
+        else:
+            agency_state = (
+                "AUTONOMOUS_SHARED_TIME_AGENCY_SUPPORTED"
+            )
+            agency_strength = True
+            selection_proxy = True
+            status = "CLASSIFIED"
+
+        source_manifest = {
+            "event_id": event["event_id"],
+            "source_kind": event["source_kind"],
+            "source_ref": event["source_ref"],
+            "source_revision_id":
+                event.get("source_revision_id"),
+            "evidence_unit_id":
+                event.get("evidence_unit_id"),
+            "event_time": event["event_time"],
+            "available_to_engine_at":
+                event["available_to_engine_at"],
+            "source_tier": event["source_tier"],
+            "actor_person_id": actor_person_id,
+            "target_person_id": target_person_id,
+            "episode_id": event.get("episode_id"),
+            "summary": event.get("summary"),
+        }
+        metadata = {
+            "source_capability": "CAP-260",
+            "source_contract_class":
+                "EXPLICIT-HISTORICAL-RULE",
+            "source_cluster":
+                "Historical manual reinforcement",
+            "work_type": "ENGINE",
+            "owner": "ActionSensor/Agency",
+            "selection_proxy_definition":
+                "partner-shaped shared-time seeking eligible for agency interpretation only",
+            "selection_proxy_is_behavioral_selection_coordinate":
+                False,
+            "selection_proxy_is_formal_selection":
+                False,
+            "agency_signal_can_precede_formal_selection":
+                True,
+            "agency_signal_requires_autonomous_authorship":
+                True,
+            "agency_signal_requires_shared_time_tracking":
+                True,
+            "agency_signal_requires_explicit_dyadic_time_complaint":
+                True,
+            "r_rung_inferred": False,
+            "s_rung_inferred": False,
+            "rc_initiation_mutated": False,
+            "gi_coordinate_mutated": False,
+            "behavioral_selection_written": False,
+            "formal_selection_inferred": False,
+            "relationship_state_mutated": False,
+            "wall_state_mutated": False,
+            "source_evidence_mutated": False,
+            "live_lane_mutated": False,
+            "historical_lane_mutated": False,
+            "consent_inferred": False,
+        }
+        return (
+            event,
+            actor_person_id,
+            target_person_id,
+            event["source_tier"],
+            agency_state,
+            agency_strength,
+            selection_proxy,
+            status,
+            semantics,
+            source_manifest,
+            metadata,
+        )
+
+    @staticmethod
+    def _shared_time_agency_source_manifest_sha256(
+        *,
+        relation_id: str,
+        event_id: str,
+        actor_person_id: str,
+        target_person_id: str | None,
+        source_tier: str,
+        agency_state: str,
+        agency_strength_supported: bool,
+        selection_proxy_supported: bool,
+        status: str,
+        semantics: dict[str, Any],
+        source_manifest: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "relation_id": relation_id,
+                    "event_id": event_id,
+                    "actor_person_id": actor_person_id,
+                    "target_person_id": target_person_id,
+                    "source_tier": source_tier,
+                    "agency_state": agency_state,
+                    "agency_strength_supported":
+                        agency_strength_supported,
+                    "selection_proxy_supported":
+                        selection_proxy_supported,
+                    "status": status,
+                    "semantics": semantics,
+                    "source_manifest": source_manifest,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _shared_time_agency_fingerprint(
+        *,
+        source_manifest_sha256: str,
+        metadata: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "source_manifest_sha256":
+                        source_manifest_sha256,
+                    "metadata": metadata,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    def classify_shared_time_agency(
+        self,
+        *,
+        relation_id: str,
+        event_id: str,
+        agency_semantics: dict[str, Any],
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        (
+            event,
+            actor_person_id,
+            target_person_id,
+            source_tier,
+            agency_state,
+            agency_strength,
+            selection_proxy,
+            status,
+            semantics,
+            source_manifest,
+            metadata,
+        ) = self._shared_time_agency_projection(
+            relation_id=relation_id,
+            event_id=event_id,
+            agency_semantics=agency_semantics,
+        )
+        source_hash = (
+            self._shared_time_agency_source_manifest_sha256(
+                relation_id=relation_id,
+                event_id=event["event_id"],
+                actor_person_id=actor_person_id,
+                target_person_id=target_person_id,
+                source_tier=source_tier,
+                agency_state=agency_state,
+                agency_strength_supported=
+                    agency_strength,
+                selection_proxy_supported=
+                    selection_proxy,
+                status=status,
+                semantics=semantics,
+                source_manifest=source_manifest,
+            )
+        )
+        fingerprint = self._shared_time_agency_fingerprint(
+            source_manifest_sha256=source_hash,
+            metadata=metadata,
+        )
+
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT *
+                FROM action_shared_time_agency_assessments
+                WHERE assessment_fingerprint=?
+                ORDER BY created_at ASC
+                """,
+                (fingerprint,),
+            ).fetchall()
+        for row in rows:
+            item = self._shared_time_agency_item(row)
+            verification = self.verify_shared_time_agency(
+                item["assessment_id"]
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    SHARED_TIME_AGENCY_ERROR
+                    + ": existing assessment readback verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        assessment_id = (
+            "rel-shared-time-agency-" + uuid.uuid4().hex
+        )
+        with self.connect() as c:
+            c.execute(
+                """
+                INSERT INTO action_shared_time_agency_assessments(
+                    assessment_id,relation_id,event_id,
+                    actor_person_id,target_person_id,source_tier,
+                    agency_state,agency_strength_supported,
+                    selection_proxy_supported,status,
+                    semantics_json,source_manifest_json,
+                    source_manifest_sha256,assessment_fingerprint,
+                    note,metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    assessment_id,
+                    relation_id,
+                    event["event_id"],
+                    actor_person_id,
+                    target_person_id,
+                    source_tier,
+                    agency_state,
+                    1 if agency_strength else 0,
+                    1 if selection_proxy else 0,
+                    status,
+                    _json(semantics),
+                    _json(source_manifest),
+                    source_hash,
+                    fingerprint,
+                    _clean(note, 8000),
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self._audit(
+                c,
+                relation_id,
+                "SHARED_TIME_AGENCY_CLASSIFIED",
+                "action_agency",
+                assessment_id,
+                actor=actor,
+                payload={
+                    "schema": SHARED_TIME_AGENCY_SCHEMA,
+                    "event_id": event["event_id"],
+                    "actor_person_id": actor_person_id,
+                    "agency_state": agency_state,
+                    "agency_strength_supported":
+                        agency_strength,
+                    "selection_proxy_supported":
+                        selection_proxy,
+                    "status": status,
+                    "behavioral_selection_written": False,
+                    "formal_selection_inferred": False,
+                    "r_rung_inferred": False,
+                    "s_rung_inferred": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT *
+                FROM action_shared_time_agency_assessments
+                WHERE assessment_id=?
+                """,
+                (assessment_id,),
+            ).fetchone()
+
+        item = self._shared_time_agency_item(row)
+        verification = self.verify_shared_time_agency(
+            assessment_id
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                SHARED_TIME_AGENCY_ERROR
+                + ": assessment readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_shared_time_agency_assessments(
+        self,
+        relation_id: str,
+        *,
+        actor_person_id: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        relation_id = _clean(relation_id, 300)
+        self.get_relation(relation_id)
+        clauses = ["relation_id=?"]
+        args: list[Any] = [relation_id]
+        if actor_person_id:
+            clauses.append("actor_person_id=?")
+            args.append(_clean(actor_person_id, 300))
+        args.append(max(1, min(1000, int(limit))))
+        with self.connect() as c:
+            rows = c.execute(
+                f"""
+                SELECT *
+                FROM action_shared_time_agency_assessments
+                WHERE {' AND '.join(clauses)}
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                tuple(args),
+            ).fetchall()
+        return [
+            self._shared_time_agency_item(row)
+            for row in rows
+        ]
+
+    def verify_shared_time_agency(
+        self,
+        assessment_id: str,
+    ) -> dict[str, Any]:
+        assessment_id = _clean(assessment_id, 300)
+        with self.connect() as c:
+            row = c.execute(
+                """
+                SELECT *
+                FROM action_shared_time_agency_assessments
+                WHERE assessment_id=?
+                """,
+                (assessment_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": SHARED_TIME_AGENCY_SCHEMA,
+                "errors": ["missing_shared_time_agency_assessment"],
+            }
+        item = self._shared_time_agency_item(row)
+        errors: list[str] = []
+        try:
+            (
+                event,
+                expected_actor,
+                expected_target,
+                expected_tier,
+                expected_state,
+                expected_agency_strength,
+                expected_selection_proxy,
+                expected_status,
+                expected_semantics,
+                expected_source_manifest,
+                expected_metadata,
+            ) = self._shared_time_agency_projection(
+                relation_id=item["relation_id"],
+                event_id=item["event_id"],
+                agency_semantics=item["semantics"],
+            )
+        except (KeyError, RuntimeError, ValueError) as exc:
+            return {
+                "ok": False,
+                "schema": SHARED_TIME_AGENCY_SCHEMA,
+                "assessment_id": assessment_id,
+                "errors": ["shared_time_agency_source_invalid"],
+                "detail": str(exc),
+            }
+        expected_hash = (
+            self._shared_time_agency_source_manifest_sha256(
+                relation_id=item["relation_id"],
+                event_id=event["event_id"],
+                actor_person_id=expected_actor,
+                target_person_id=expected_target,
+                source_tier=expected_tier,
+                agency_state=expected_state,
+                agency_strength_supported=
+                    expected_agency_strength,
+                selection_proxy_supported=
+                    expected_selection_proxy,
+                status=expected_status,
+                semantics=expected_semantics,
+                source_manifest=expected_source_manifest,
+            )
+        )
+        checks = (
+            (
+                item["actor_person_id"],
+                expected_actor,
+                "shared_time_agency_actor_mismatch",
+            ),
+            (
+                item["target_person_id"],
+                expected_target,
+                "shared_time_agency_target_mismatch",
+            ),
+            (
+                item["source_tier"],
+                expected_tier,
+                "shared_time_agency_source_tier_mismatch",
+            ),
+            (
+                item["agency_state"],
+                expected_state,
+                "shared_time_agency_state_mismatch",
+            ),
+            (
+                item["agency_strength_supported"],
+                expected_agency_strength,
+                "shared_time_agency_strength_mismatch",
+            ),
+            (
+                item["selection_proxy_supported"],
+                expected_selection_proxy,
+                "shared_time_selection_proxy_mismatch",
+            ),
+            (
+                item["status"],
+                expected_status,
+                "shared_time_agency_status_mismatch",
+            ),
+            (
+                item["semantics"],
+                expected_semantics,
+                "shared_time_agency_semantics_mismatch",
+            ),
+            (
+                item["source_manifest"],
+                expected_source_manifest,
+                "shared_time_agency_source_manifest_mismatch",
+            ),
+            (
+                item["metadata"],
+                expected_metadata,
+                "shared_time_agency_authority_boundary_mismatch",
+            ),
+            (
+                item["source_manifest_sha256"],
+                expected_hash,
+                "shared_time_agency_source_manifest_hash_mismatch",
+            ),
+        )
+        for actual, expected, error in checks:
+            if actual != expected:
+                errors.append(error)
+        expected_fingerprint = (
+            self._shared_time_agency_fingerprint(
+                source_manifest_sha256=expected_hash,
+                metadata=expected_metadata,
+            )
+        )
+        if item["assessment_fingerprint"] != expected_fingerprint:
+            errors.append(
+                "shared_time_agency_fingerprint_mismatch"
+            )
+        return {
+            "ok": not errors,
+            "schema": SHARED_TIME_AGENCY_SCHEMA,
+            "owner": "ActionSensor/Agency",
+            "assessment_id": assessment_id,
+            "relation_id": item["relation_id"],
+            "event_id": item["event_id"],
+            "actor_person_id": item["actor_person_id"],
+            "target_person_id": item["target_person_id"],
+            "agency_state": item["agency_state"],
+            "agency_strength_supported":
+                item["agency_strength_supported"],
+            "selection_proxy_supported":
+                item["selection_proxy_supported"],
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "selection_proxy_is_formal_selection": False,
+                "behavioral_selection_written": False,
+                "formal_selection_inferred": False,
+                "r_rung_inferred": False,
+                "s_rung_inferred": False,
+                "wall_state_mutated": False,
+                "relationship_state_mutated": False,
                 "source_evidence_mutated": False,
             },
         }

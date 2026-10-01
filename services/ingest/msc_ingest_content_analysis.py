@@ -1019,8 +1019,14 @@ def _learning_thor_boundary_registry_candidate(
         missing.append("sensor_dimension_count")
     if len(core_logic) != 6:
         missing.append("core_boundary_logic_count")
-    if len(rc_rules) != 8:
+    if len(rc_rules) != 7:
         missing.append("rc_override_rule_count")
+    if (
+        rc_override_match is None
+        or "Explicit gate state always overrides numerical envelope state."
+        not in rc_override_match.group(1)
+    ):
+        missing.append("explicit_gate_override_rule")
 
     return {
         "schema": "MSC-LT-BOUNDARY-REGISTRY-CANDIDATE-1.0",

@@ -9566,7 +9566,7 @@ class RelationalHistorian:
                 dict(sorted(sampling_frame_counts.items())),
             "sampling_frame_missing_episode_count":
                 sampling_frame_missing,
-            "source_ref_anchor_counts":
+            "source_ref_episode_counts":
                 dict(sorted(source_ref_counts.items())),
             "top_channel_share": top_channel_share,
             "top_modality_share": top_modality_share,

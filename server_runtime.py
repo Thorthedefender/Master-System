@@ -9949,6 +9949,27 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/gates/status-distinction-evaluations":
+                item = RELATIONAL_STORE.evaluate_boundary_status_distinction(
+                    relation_id=body.get("relation_id"),
+                    registry_id=body.get("registry_id"),
+                    status_key=body.get("status_key"),
+                    status_scope=body.get("status_scope"),
+                    coverage=body.get("coverage") or {},
+                    gate_id=body.get("gate_id"),
+                    preference_activity=body.get("preference_activity"),
+                    direction=body.get("direction"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "boundary_status_distinction": item,
+                    },
+                )
+
             if route == "/api/relational/gates/conditional-boundary-evaluations":
                 item = RELATIONAL_STORE.evaluate_conditional_boundary(
                     relation_id=body.get("relation_id"),
@@ -13209,6 +13230,58 @@ class H(cognitive.H):
                         "ok": False,
                         "error":
                             "invalid_targeted_return_credit_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/gates/status-distinction-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            status_scope = str(
+                (query.get("status_scope") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = (
+                    RELATIONAL_STORE
+                    .list_boundary_status_distinction_evaluations(
+                        relation_id,
+                        status_scope=status_scope,
+                        limit=limit,
+                    )
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema":
+                            "MSC-BOUNDARY-STATUS-DISTINCTION-1.0",
+                        "relation_id": relation_id,
+                        "boundary_status_distinction_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error":
+                            "invalid_boundary_status_distinction_query",
                         "detail": str(exc),
                     },
                 )

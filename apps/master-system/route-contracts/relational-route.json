@@ -2338,6 +2338,7 @@
         "available_to_engine_at_cutoff_enforced": true,
         "source_event_identity_manifest_hashed": true,
         "action_pattern_features": [
+          "actor→target direction",
           "domain",
           "observed_or_received",
           "response_mode",
@@ -2354,6 +2355,7 @@
         "context_pattern_features": [
           "channel",
           "modality",
+          "event actor→target direction",
           "context_regime",
           "control_role",
           "independence grouping"

@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.39.0",
+  "schema_version": "1.40.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -590,7 +590,9 @@
       "GET /api/relational/historian/morphology-comparisons",
       "POST /api/relational/historian/morphology-comparisons",
       "GET /api/relational/historian/negative-controls",
-      "POST /api/relational/historian/negative-controls"
+      "POST /api/relational/historian/negative-controls",
+      "GET /api/relational/historian/regime-analogues",
+      "POST /api/relational/historian/regime-analogues"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -2501,6 +2503,109 @@
         "POST /api/relational/historian/negative-controls"
       ],
       "native_error": "MSC-RC-NEGATIVE-CONTROL-SEARCH-001"
+    },
+    "regime_analogue_search": {
+      "schema": "MSC-RELATIONAL-REGIME-ANALOGUE-SEARCH-1.0",
+      "owner": "Historian / Pattern Engine",
+      "source_cluster": "RC7",
+      "source_capability": "CAP-086",
+      "sweep02_status": "MSC_EQUIVALENT_UNKNOWN -> RECONCILED",
+      "work_type": "HISTORIAN",
+      "source_rule": {
+        "trigger": "current packet",
+        "input": "current regime + history",
+        "required_pattern_fixture": "PAT-075",
+        "parity_rule": "analogues match on relevant regime rather than superficial wording",
+        "current_packet_is_source_grounded_episode": true
+      },
+      "matching": {
+        "exact_context_regime_required": true,
+        "explicit_domain_overlap_required_when_current_has_domains": true,
+        "exact_domain_set_class": "EXACT_RELEVANT_REGIME",
+        "partial_explicit_domain_overlap_class": "COMPATIBLE_RELEVANT_REGIME",
+        "current_domain_unspecified_class": "CONTEXT_ONLY_RELEVANT_REGIME",
+        "disjoint_explicit_domains_match": false,
+        "message_text_consulted": false,
+        "summary_wording_consulted": false,
+        "superficial_wording_used_for_matching": false,
+        "outcome_fields_consulted": false,
+        "control_role_used_for_selection": false,
+        "contradictory_role_used_for_ranking": false,
+        "numeric_similarity_score_computed": false,
+        "ordering": "match class, then most recent eligible historical event time, then episode id"
+      },
+      "historical_search": {
+        "knowledge_cutoff_frozen": true,
+        "ingest_cutoff_enforced": true,
+        "available_to_engine_at_cutoff_enforced": true,
+        "action_creation_cutoff_enforced": true,
+        "annotation_version_cutoff_enforced": true,
+        "historical_event_time_must_precede_current_packet": true,
+        "runtime_ineligible_migrated_history_may_be_searched": true,
+        "source_anchors_preserved": true,
+        "coverage_preserved": true,
+        "independence_groups_preserved": true,
+        "correlated_analogues_multiply_weight": false
+      },
+      "storage": [
+        "relational_regime_analogue_searches"
+      ],
+      "result_status": [
+        "REGIME_ANALOGUES_FOUND",
+        "NO_REGIME_ANALOGUES_FOUND"
+      ],
+      "result_match_classes": [
+        "EXACT_RELEVANT_REGIME",
+        "COMPATIBLE_RELEVANT_REGIME",
+        "CONTEXT_ONLY_RELEVANT_REGIME"
+      ],
+      "persistence": {
+        "current_episode_id_persisted": true,
+        "current_regime_signature_persisted": true,
+        "knowledge_cutoff_persisted": true,
+        "match_policy_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "result_episode_ids_persisted": true,
+        "independent_analogue_keys_persisted": true,
+        "match_class_counts_persisted": true,
+        "deterministic_search_fingerprint": true,
+        "unchanged_source_manifest_is_idempotent": true,
+        "later_source_or_annotation_change_creates_new_search_when_result_changes": true,
+        "prior_knowledge_cutoff_remains_replayable": true,
+        "existing_receipt_must_verify_before_dedupe": true
+      },
+      "authority": {
+        "creates_evidence": false,
+        "mutates_source_evidence": false,
+        "mutates_historical_lane": false,
+        "mutates_live_lane": false,
+        "calibration_promoted": false,
+        "hidden_state_inferred": false,
+        "formal_selection_inferred": false,
+        "consent_inferred": false,
+        "contradictory_example_retrieval_performed": false,
+        "contradictory_example_owner": "transaction 88",
+        "outcome_blind_reconstruction_performed": false,
+        "outcome_blind_reconstruction_owner": "transaction 83",
+        "historian_output_cannot_upgrade_source_authority": true
+      },
+      "verification": {
+        "current_signature_reconstructed_at_frozen_knowledge_cutoff": true,
+        "historical_candidates_reconstructed_at_frozen_knowledge_cutoff": true,
+        "annotation_versions_reconstructed_at_cutoff": true,
+        "event_time_precedence_rechecked": true,
+        "context_and_domain_match_recomputed": true,
+        "wording_and_outcome_nonuse_rechecked": true,
+        "source_manifest_hash_rechecked": true,
+        "result_and_independence_partitions_rechecked": true,
+        "search_fingerprint_rechecked": true,
+        "authority_boundary_rechecked": true
+      },
+      "api": [
+        "GET /api/relational/historian/regime-analogues",
+        "POST /api/relational/historian/regime-analogues"
+      ],
+      "native_error": "MSC-RC-REGIME-ANALOGUE-001"
     }
   },
   "measurement_architecture": {
@@ -2532,7 +2637,7 @@
     "Action Sensor Engine": "action observations + deterministic interaction decoder",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
-    "Historian / Pattern Engine": "historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + pattern controls/contradictions/sampling-bias evaluation",
+    "Historian / Pattern Engine": "historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + pattern controls/contradictions/sampling-bias evaluation",
     "Context / Manual Engine": "context records",
     "Thor Engine": "actor telemetry isolated from counterpart state",
     "Calibration Engine": "versioned calibration profiles + floors/live/upper bands",

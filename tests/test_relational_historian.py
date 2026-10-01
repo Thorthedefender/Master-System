@@ -433,6 +433,341 @@ class RelationalHistorianTests(unittest.TestCase):
             verification["errors"],
         )
 
+    def test_calendar_gap_calculates_only_supported_same_key_numeric_values(self):
+        historical = self.add_snapshot(
+            year=2025,
+            kind="migration",
+            measurement_architecture="MSC-MUAC-0.2",
+            coordinates=[
+                {
+                    "node_key": "C",
+                    "coordinate_key": "value",
+                    "value": 40,
+                    "live_value": 40,
+                    "confidence": 0.8,
+                    "observability": "observed",
+                    "source_type": "derived",
+                    "status": "active",
+                },
+                {
+                    "node_key": "Aff",
+                    "coordinate_key": "value",
+                    "value": None,
+                    "live_value": None,
+                    "confidence": 0.4,
+                    "observability": "unknown",
+                    "source_type": "derived",
+                    "status": "unknown",
+                },
+            ],
+        )
+        current = self.add_snapshot(
+            year=2026,
+            kind="live",
+            coordinates=[
+                {
+                    "node_key": "C",
+                    "coordinate_key": "value",
+                    "value": 55,
+                    "live_value": 55,
+                    "confidence": 0.9,
+                    "observability": "observed",
+                    "source_type": "derived",
+                    "status": "active",
+                },
+                {
+                    "node_key": "Aff",
+                    "coordinate_key": "value",
+                    "value": 70,
+                    "live_value": 70,
+                    "confidence": 0.8,
+                    "observability": "observed",
+                    "source_type": "derived",
+                    "status": "active",
+                },
+                {
+                    "node_key": "R",
+                    "coordinate_key": "traffic",
+                    "value": 12,
+                    "live_value": 12,
+                    "confidence": 0.7,
+                    "observability": "observed",
+                    "source_type": "derived",
+                    "status": "active",
+                },
+            ],
+        )
+        historical_before = self.store.get_snapshot(
+            historical["snapshot_id"]
+        )
+        current_before = self.store.get_snapshot(
+            current["snapshot_id"]
+        )
+        alignment = self.historian.align_calendar_locked_states(
+            relation_id=self.relation_id,
+            historical_snapshot_id=historical["snapshot_id"],
+            current_snapshot_id=current["snapshot_id"],
+            historical_calendar_date="2025-09-22",
+            current_calendar_date="2026-09-22",
+        )
+
+        gap = self.historian.calculate_calendar_gap(
+            relation_id=self.relation_id,
+            alignment_id=alignment["alignment_id"],
+        )
+        repeat = self.historian.calculate_calendar_gap(
+            relation_id=self.relation_id,
+            alignment_id=alignment["alignment_id"],
+        )
+
+        self.assertEqual(gap["status"], "GAP_PARTIAL")
+        self.assertEqual(
+            gap["numeric_coordinate_keys"],
+            ["C.value"],
+        )
+        self.assertEqual(
+            gap["unresolved_coordinate_keys"],
+            ["Aff.value", "R.traffic"],
+        )
+        results = {
+            item["coordinate_key"]: item
+            for item in gap["coordinate_results"]
+        }
+        self.assertEqual(
+            results["C.value"]["gap"],
+            15.0,
+        )
+        self.assertEqual(
+            results["C.value"]["status"],
+            "NUMERIC_GAP",
+        )
+        self.assertIsNone(results["Aff.value"]["gap"])
+        self.assertEqual(
+            results["Aff.value"]["status"],
+            "HISTORICAL_VALUE_UNAVAILABLE",
+        )
+        self.assertIsNone(results["R.traffic"]["gap"])
+        self.assertEqual(
+            results["R.traffic"]["status"],
+            "HISTORICAL_COORDINATE_MISSING",
+        )
+        self.assertEqual(
+            gap["historical_measurement_architecture"],
+            "MSC-MUAC-0.2",
+        )
+        self.assertEqual(
+            gap["current_measurement_architecture"],
+            "MSC-MUAC-0.3_R6",
+        )
+        self.assertFalse(
+            gap["metadata"][
+                "cross_architecture_conversion_applied"
+            ]
+        )
+        self.assertFalse(
+            gap["metadata"]["gap_velocity_performed"]
+        )
+        self.assertFalse(
+            gap["metadata"]["morphology_comparison_performed"]
+        )
+        self.assertTrue(gap["verification"]["ok"])
+        self.assertEqual(
+            self.store.get_snapshot(historical["snapshot_id"]),
+            historical_before,
+        )
+        self.assertEqual(
+            self.store.get_snapshot(current["snapshot_id"]),
+            current_before,
+        )
+        self.assertEqual(repeat["gap_id"], gap["gap_id"])
+        self.assertTrue(repeat["deduplicated"])
+
+    def test_calendar_gap_unavailable_when_no_shared_numeric_value_exists(self):
+        historical = self.add_snapshot(
+            year=2025,
+            kind="migration",
+            coordinates=[
+                {
+                    "node_key": "C",
+                    "coordinate_key": "value",
+                    "value": None,
+                    "live_value": None,
+                    "confidence": 0.4,
+                    "observability": "unknown",
+                    "source_type": "derived",
+                    "status": "unknown",
+                }
+            ],
+        )
+        current = self.add_snapshot(
+            year=2026,
+            kind="live",
+            coordinates=[
+                {
+                    "node_key": "C",
+                    "coordinate_key": "value",
+                    "value": None,
+                    "live_value": None,
+                    "confidence": 0.4,
+                    "observability": "unknown",
+                    "source_type": "derived",
+                    "status": "unknown",
+                }
+            ],
+        )
+        alignment = self.historian.align_calendar_locked_states(
+            relation_id=self.relation_id,
+            historical_snapshot_id=historical["snapshot_id"],
+            current_snapshot_id=current["snapshot_id"],
+            historical_calendar_date="2025-09-22",
+            current_calendar_date="2026-09-22",
+        )
+        gap = self.historian.calculate_calendar_gap(
+            relation_id=self.relation_id,
+            alignment_id=alignment["alignment_id"],
+        )
+        self.assertEqual(gap["status"], "GAP_UNAVAILABLE")
+        self.assertEqual(gap["numeric_coordinate_keys"], [])
+        self.assertEqual(
+            gap["unresolved_coordinate_keys"],
+            ["C.value"],
+        )
+        self.assertEqual(
+            gap["coordinate_results"][0]["status"],
+            "BOTH_VALUES_UNAVAILABLE",
+        )
+        self.assertIsNone(
+            gap["coordinate_results"][0]["gap"]
+        )
+
+    def test_calendar_gap_fails_closed_on_invalid_alignment(self):
+        historical = self.add_snapshot(
+            year=2025,
+            kind="migration",
+        )
+        current = self.add_snapshot(
+            year=2026,
+            kind="live",
+        )
+        alignment = self.historian.align_calendar_locked_states(
+            relation_id=self.relation_id,
+            historical_snapshot_id=historical["snapshot_id"],
+            current_snapshot_id=current["snapshot_id"],
+            historical_calendar_date="2025-09-22",
+            current_calendar_date="2026-09-22",
+        )
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_calendar_alignments
+                SET alignment_fingerprint='tampered'
+                WHERE alignment_id=?
+                """,
+                (alignment["alignment_id"],),
+            )
+        with self.assertRaisesRegex(
+            ValueError,
+            "calendar alignment verification failed",
+        ):
+            self.historian.calculate_calendar_gap(
+                relation_id=self.relation_id,
+                alignment_id=alignment["alignment_id"],
+            )
+        self.assertEqual(
+            self.historian.list_gap_calculations(
+                self.relation_id
+            ),
+            [],
+        )
+
+    def test_calendar_gap_verification_detects_source_and_record_tamper(self):
+        historical = self.add_snapshot(
+            year=2025,
+            kind="migration",
+        )
+        current = self.add_snapshot(
+            year=2026,
+            kind="live",
+        )
+        alignment = self.historian.align_calendar_locked_states(
+            relation_id=self.relation_id,
+            historical_snapshot_id=historical["snapshot_id"],
+            current_snapshot_id=current["snapshot_id"],
+            historical_calendar_date="2025-09-22",
+            current_calendar_date="2026-09-22",
+        )
+        gap = self.historian.calculate_calendar_gap(
+            relation_id=self.relation_id,
+            alignment_id=alignment["alignment_id"],
+        )
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE snapshot_coordinates
+                SET value_json='99'
+                WHERE snapshot_id=?
+                  AND node_key='C'
+                  AND coordinate_key='value'
+                """,
+                (current["snapshot_id"],),
+            )
+        verification = self.historian.verify_gap_calculation(
+            gap["gap_id"]
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "calendar_alignment_invalid",
+            verification["errors"],
+        )
+        self.assertIn(
+            "current_snapshot_hash_mismatch",
+            verification["errors"],
+        )
+        self.assertIn(
+            "coordinate_results_mismatch",
+            verification["errors"],
+        )
+
+        historical_2 = self.add_snapshot(
+            year=2024,
+            kind="migration",
+        )
+        current_2 = self.add_snapshot(
+            year=2026,
+            kind="live",
+        )
+        alignment_2 = self.historian.align_calendar_locked_states(
+            relation_id=self.relation_id,
+            historical_snapshot_id=historical_2["snapshot_id"],
+            current_snapshot_id=current_2["snapshot_id"],
+            historical_calendar_date="2024-09-22",
+            current_calendar_date="2026-09-22",
+        )
+        gap_2 = self.historian.calculate_calendar_gap(
+            relation_id=self.relation_id,
+            alignment_id=alignment_2["alignment_id"],
+        )
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_gap_calculations
+                SET gap_fingerprint='tampered'
+                WHERE gap_id=?
+                """,
+                (gap_2["gap_id"],),
+            )
+        verification_2 = (
+            self.historian.verify_gap_calculation(
+                gap_2["gap_id"]
+            )
+        )
+        self.assertFalse(verification_2["ok"])
+        self.assertIn(
+            "gap_fingerprint_mismatch",
+            verification_2["errors"],
+        )
+
     def test_multiple_turns_in_one_episode_do_not_become_independent_anchors(self):
         self.add_event("01", "burst-1", domain="affection")
         self.add_event("02", "burst-1", domain="affection")

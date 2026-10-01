@@ -1746,6 +1746,26 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - execution validation: route-contract JSON parsed at v1.76.0; exactly one autonomy-preference table plus single evaluate/list/verify implementations were statically re-read; persistence insert is 14 columns / 14 placeholders; `AUTH-014`, explicit validated-preference, no-raw-inference, unknown-without-preference, current-choice/current-instruction/consent separation, Boundary/Consent non-override, no-style/no-ordinary-life mutation, frozen-manifest, verified-dedupe, and tamper guards are present; eight transaction-specific tests and one POST/one GET API route are present. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
 
 
+
+- [x] **Transaction 119 / LT-AUDIT-MIG-160 / CAP-160 — Ordinary-life pattern prior**
+  - source reconciliation: CAP-160 is a C01/C04 `REPEATED-BEHAVIOR` Context/Manual **Ordinary-Life Model** ENGINE over longitudinal routines. `AUTH-014` remains controlling: a prior remains context and is not current hidden-state fact.
+  - audit handling: the integrated Sweep-02 overlay contains no CAP-160 exception, so transaction 119 closes against the current CAP-160 source contract without importing another capability's reclassification state.
+  - native schema/error: added `MSC-ORDINARY-LIFE-PATTERN-PRIOR-1.0` / `MSC-RC-ORDINARY-LIFE-PATTERN-001`, backed by durable `ordinary_life_pattern_prior_evaluations`.
+  - repeated-behavior rule: eligible inputs are active `context_records` under `ordinary_life_pattern.<pattern_key>` that explicitly declare `validated_longitudinal_routine=true`, carry the same `pattern_key`, provide `pattern_value`, and contribute one or more longitudinal anchors.
+  - repetition threshold: one recent event or one longitudinal anchor cannot define an ordinary-life pattern. At least two validated anchors are required, supplied either by one validated aggregate or multiple validated routine-history records.
+  - uncertainty rule: no eligible history yields `UNKNOWN_NO_LONGITUDINAL_ROUTINE_HISTORY` / `UNKNOWN_NO_DATA`; one validated anchor yields `UNKNOWN_INSUFFICIENT_LONGITUDINAL_ROUTINE_HISTORY` / `UNKNOWN_INSUFFICIENT_HISTORY`.
+  - authority rule: a validated ordinary-life pattern remains contextual and is not current activity, current availability, current intent, consent, or hidden-state truth; downstream presentation cannot redefine it.
+  - authority/separation: `AUTH-014` is frozen in every receipt. Evaluation cannot mutate source evidence, relationship/process/formal-selection state, walls, gates, consent, calibration, current hidden state, communication style, or autonomy preference.
+  - scope boundary: CAP-160 is ordinary-life pattern only. CAP-158 communication style and CAP-159 autonomy preference remain separate completed engines; CAP-161 dyadic attention allocation remains a later transaction.
+  - selection integrity: optional explicit context-id selection must resolve to active validated longitudinal routine history for the same relation and pattern key; empty, unvalidated, or cross-pattern selection fails closed.
+  - historical receipt rule: selected routine history, pattern values, longitudinal anchor counts, validation basis, source tier/confidence/kind/ref, and timestamps are frozen in the receipt. Later routine history creates a new evaluation fingerprint without invalidating the prior receipt.
+  - provenance: relation/pattern/context identity, context ids, frozen routine-history manifest, anchor count, source-manifest SHA-256, deterministic fingerprint, verified dedupe, result/status, and tamper detection are persisted.
+  - API/visibility: added `GET/POST /api/relational/context/ordinary-life-pattern-prior-evaluations`. Relational route contract advances to v1.77.0 with first-class CAP-160 Ordinary-Life Model semantics.
+  - representative fixtures: no history, insufficient single-anchor history, validated aggregate repeated history, multiple one-anchor records forming repeated history, unvalidated-history exclusion, cross-pattern selection rejection, deterministic dedupe, persisted tamper detection, later-history/new-receipt preservation, and stable native error identity are covered.
+  - implementation/test/API/contract chain: `49f2df2`, `97ddd45`, `5d6bd06`, `30ef717` (all `[skip ci]`).
+  - execution validation: route-contract JSON parsed at v1.77.0; exactly one ordinary-life table plus single evaluate/list/verify implementations were statically re-read; persistence insert is 15 columns / 15 placeholders; repeated-behavior/two-anchor, no-raw-inference, no-current-activity/availability/intent/consent, unknown/insufficient-history, frozen-manifest, verified-dedupe, and tamper guards are present; ten transaction-specific tests and one POST/one GET API route are present; no CAP-160 Sweep-02 overlay exception is recorded. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
+
+
 ## E — Boundary, consent, Context/Manual
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

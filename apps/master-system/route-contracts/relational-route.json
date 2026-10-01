@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.50.0",
+  "schema_version": "1.51.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -3553,6 +3553,113 @@
         "escalation_classification": "transaction 98 / CAP-128"
       },
       "native_error": "MSC-RC-R-ACTION-LADDER-001"
+    },
+    "s_action_ladder": {
+      "schema": "MSC-ACTION-S-LADDER-1.0",
+      "owner": "Action Sensor / S Ladder",
+      "source_schema": "LT-RS-ACTION-SEM-0.1",
+      "source_capability": "CAP-123",
+      "source_contract_class": "EXPLICIT",
+      "sweep02_status": "PARTIALLY_MIGRATED -> RECONCILED",
+      "work_type": "ENGINE",
+      "input": "sexual/erotic/intimate-physical action features on a provenance-bearing event",
+      "semantic_schema_status": "PROVISIONAL / RUN-ELIGIBLE / REVIEW-CONTROLLED",
+      "ladder": {
+        "S0": "No S-domain action",
+        "S1": "Low-S implication / intimate-physical cue",
+        "S2": "Clear suggestive / sexualized teasing",
+        "S3": "Explicit dyadic sexual language / teasing",
+        "S4": "Explicit sexual proposition / intent",
+        "S5": "Sexualized physical contact",
+        "S6": "Nudity / intentional erotic exposure",
+        "S7": "Non-penetrative sexual activity",
+        "S8": "Penetrative sexual activity",
+        "S9": "Sustained / multi-act high-S enactment",
+        "S10": "Highest mutual sexual-action band"
+      },
+      "feature_policy": {
+        "semantic_features_are_explicit": true,
+        "raw_text_keyword_inference": false,
+        "no_supported_feature_and_no_explicit_no_s_loading": "UNKNOWN_NO_DATA",
+        "explicit_no_s_loading": "S0",
+        "multiple_supported_features": "select highest rung under current v0.1 semantic order and preserve all matched rungs",
+        "high_s_content_without_dyadic_directedness": "CONTENT_ONLY_NO_DYADIC_RUNG",
+        "high_s_content_auto_promotes_to_high_s_dyadic": false,
+        "s9_s10_differentiation_review_pressure_preserved": true,
+        "unknown_feature_fails_closed": true,
+        "contradictory_no_s_loading_plus_s_feature_fails_closed": true
+      },
+      "governing_separation": {
+        "action_rung_is_wall_magnitude": false,
+        "action_rung_is_rc_mode": false,
+        "action_rung_is_consent": false,
+        "action_rung_is_relationship_state": false,
+        "s_content_is_s_dyadic": false,
+        "initiator_inferred_from_rung": false,
+        "driver_inferred_from_rung": false,
+        "receive_inferred_from_rung": false,
+        "reciprocity_inferred_from_rung": false,
+        "sustain_inferred_from_rung": false,
+        "reinitiation_inferred_from_rung": false,
+        "escalation_inferred_from_rung": false
+      },
+      "consent_and_gate_rule": {
+        "no_s_rung_establishes_consent": true,
+        "conversational_s1_s4_grants_physical_s5_plus_permission": false,
+        "prior_physical_action_grants_current_consent": false,
+        "general_preferences_grant_dyadic_consent": false,
+        "severe_intoxication_hard_boundary_overrides_every_rung": true,
+        "action_frontier_is_consent_frontier": false
+      },
+      "semantic_stability": {
+        "threshold_values_are_run_local_calibration_not_semantics": true,
+        "threshold_calibration_performed_by_this_classifier": false,
+        "rung_meanings_auto_rewritten": false,
+        "semantic_rebucket_requires_explicit_review_and_version_increment": true
+      },
+      "persistence": {
+        "storage": "s_action_ladder_assessments",
+        "source_event_provenance_persisted": true,
+        "source_tier_preserved": true,
+        "actor_target_preserved_separately": true,
+        "normalized_feature_manifest_persisted": true,
+        "matched_rungs_persisted": true,
+        "selected_rung_persisted": true,
+        "semantic_class_and_definition_persisted": true,
+        "review_flags_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_assessment_fingerprint": true,
+        "exact_equivalent_request_deduplicates_after_verification": true
+      },
+      "authority": {
+        "creates_source_evidence": false,
+        "mutates_source_evidence": false,
+        "mutates_wall_state": false,
+        "mutates_gate_state": false,
+        "mutates_formal_selection": false,
+        "mutates_relationship_state": false,
+        "mutates_live_lane": false,
+        "mutates_historical_lane": false,
+        "infers_consent": false,
+        "downstream_presentation_can_redefine_rung": false
+      },
+      "result_status": [
+        "CLASSIFIED",
+        "UNKNOWN_NO_DATA",
+        "CONTENT_ONLY_NO_DYADIC_RUNG"
+      ],
+      "api": [
+        "GET /api/relational/actions/s-ladder",
+        "POST /api/relational/actions/s-ladder"
+      ],
+      "deferred_capabilities": {
+        "initiator_classification": "transaction 94 / CAP-124",
+        "reciprocity_classification": "transaction 95 / CAP-125",
+        "sustain_classification": "transaction 96 / CAP-126",
+        "reinitiation_classification": "transaction 97 / CAP-127",
+        "escalation_classification": "transaction 98 / CAP-128"
+      },
+      "native_error": "MSC-RC-S-ACTION-LADDER-001"
     }
   },
   "measurement_architecture": {
@@ -3581,7 +3688,7 @@
   "learning_thor_mapping": {
     "Evidence Engine": "Ingest/Provenance + relational evidence events",
     "Relationship State Engine": "versioned snapshots, R6 coordinates, formal/process state",
-    "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification",
+    "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification + first-class S0–S10 sexual/erotic/intimate-physical action semantic classification",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
     "Historian / Pattern Engine": "outcome-blind, source-bounded historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + first-class contradictory-example retrieval + persisted replay/reanalysis mode-boundary receipts + explicit Growth-Tracker source-gap/runtime-class guards + versioned reconstruction-cursor resolution with stale-head reconciliation + pattern controls/contradictions/sampling-bias evaluation",

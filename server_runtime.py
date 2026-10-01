@@ -9278,6 +9278,24 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/historian/late-history-reconstructions":
+                item = (
+                    RELATIONAL_HISTORIAN
+                    .reconstruct_late_historical_addendum(
+                        relation_id=body.get("relation_id"),
+                        addendum_id=body.get("addendum_id"),
+                        note=body.get("note") or "",
+                        actor=actor,
+                    )
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "late_history_reconstruction": item,
+                    },
+                )
+
             if route == "/api/relational/historian/annotations":
                 item = RELATIONAL_HISTORIAN.annotate_episode(
                     relation_id=body.get("relation_id"),
@@ -12070,6 +12088,56 @@ class H(cognitive.H):
                         "ok": False,
                         "error":
                             "invalid_historical_live_lane_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/historian/late-history-reconstructions":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            addendum_id = str(
+                (query.get("addendum_id") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = (
+                    RELATIONAL_HISTORIAN
+                    .list_late_historical_reconstructions(
+                        relation_id,
+                        addendum_id=addendum_id,
+                        limit=limit,
+                    )
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema":
+                            "MSC-RELATIONAL-LATE-HISTORY-RECONSTRUCTION-1.0",
+                        "relation_id": relation_id,
+                        "addendum_id": addendum_id,
+                        "late_history_reconstructions": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error":
+                            "invalid_late_history_reconstruction_query",
                         "detail": str(exc),
                     },
                 )

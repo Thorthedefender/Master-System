@@ -277,7 +277,7 @@ class CPChosenPersonStateEngineTests(unittest.TestCase):
             con.execute(
                 """
                 UPDATE cp_chosen_person_state_evaluations
-                SET f_confidence=0.01
+                SET cp_confidence=0.01
                 WHERE evaluation_id=?
                 """,
                 (first["evaluation_id"],),

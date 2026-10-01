@@ -2602,11 +2602,32 @@ class RelationalRuntimeController:
                         "MSC-RC-EVENT-REGISTER-001: "
                         "invalid persisted status"
                     )
+                synchronized_to_closed_day = False
                 if item["status"] != day_status:
-                    raise RuntimeError(
-                        "MSC-RC-EVENT-REGISTER-001: "
-                        "daily-state/register status disagreement"
-                    )
+                    if item["status"] == "OPEN" and day_status == "CLOSED":
+                        c.execute(
+                            """
+                            UPDATE relational_current_day_event_registers
+                            SET status='CLOSED',updated_at=?
+                            WHERE event_register_id=?
+                            """,
+                            (utcnow(), item["event_register_id"]),
+                        )
+                        existing = c.execute(
+                            """
+                            SELECT *
+                            FROM relational_current_day_event_registers
+                            WHERE event_register_id=?
+                            """,
+                            (item["event_register_id"],),
+                        ).fetchone()
+                        item = self._event_register_item(existing)
+                        synchronized_to_closed_day = True
+                    else:
+                        raise RuntimeError(
+                            "MSC-RC-EVENT-REGISTER-001: "
+                            "daily-state/register status disagreement"
+                        )
                 refreshed = False
                 if item["status"] == "OPEN":
                     persisted_cursor = int(
@@ -2659,6 +2680,8 @@ class RelationalRuntimeController:
                         "refreshed_from_event_store": refreshed,
                         "prior_day_packets_copied": False,
                         "processed_horizon_advanced_on_load": False,
+                        "synchronized_to_closed_day":
+                            synchronized_to_closed_day,
                     }
                 )
                 return item

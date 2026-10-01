@@ -3957,6 +3957,285 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
                 action_history=history,
             )
 
+    def _expressive_frontier_assessment(
+        self,
+        suffix,
+        *,
+        rung=None,
+        actor_person_id="person-els",
+        source_tier="tier1",
+        domain="R",
+    ):
+        target_person_id = (
+            "person-thor"
+            if actor_person_id == "person-els"
+            else "person-els"
+        )
+        event = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref=f"expressive-frontier-{suffix}",
+            source_revision_id=f"expressive-frontier-{suffix}-v1",
+            evidence_unit_id=f"expressive-frontier-{suffix}-unit",
+            event_time="2026-09-16T18:00:00+00:00",
+            available_to_engine_at="2026-09-16T18:00:00+00:00",
+            source_tier=source_tier,
+            modality="message",
+            actor_person_id=actor_person_id,
+            target_person_id=target_person_id,
+            summary="Expressive-frontier governed action fixture.",
+        )
+        if domain == "R":
+            features = {
+                0: {"romantic_coding_present": False},
+                1: {"romantic_adjacent_play": True},
+                2: {"clear_light_flirting": True},
+                3: {"direct_romantic_affection_or_attraction": True},
+                4: {"direct_romantic_affection_premise_or_bid": True},
+                7: {"explicit_romantic_feelings_or_desire": True},
+            }
+            item = self.store.classify_r_action_ladder(
+                relation_id=self.relation_id,
+                event_id=event["event_id"],
+                romantic_action_features=(
+                    {} if rung is None else features[rung]
+                ),
+            )
+        else:
+            features = {
+                0: {"s_domain_loading_present": False},
+                1: {
+                    "low_s_implication_or_intimate_physical_cue":
+                        True
+                },
+                2: {
+                    "clear_suggestive_or_sexualized_teasing": True,
+                    "dyadic_directedness_established": True,
+                },
+                4: {
+                    "explicit_sexual_proposition_or_intent": True,
+                    "dyadic_directedness_established": True,
+                },
+            }
+            item = self.store.classify_s_action_ladder(
+                relation_id=self.relation_id,
+                event_id=event["event_id"],
+                sexual_action_features=(
+                    {} if rung is None else features[rung]
+                ),
+            )
+        return {
+            "action_assessment_id": item["assessment_id"],
+        }
+
+    def test_expressive_frontier_tracks_highest_self_generated_rung(self):
+        r2 = self._expressive_frontier_assessment(
+            "highest-r2",
+            rung=2,
+        )
+        r4 = self._expressive_frontier_assessment(
+            "highest-r4",
+            rung=4,
+        )
+        item = self.store.classify_expressive_frontier(
+            relation_id=self.relation_id,
+            actor_history=[r2, r4],
+        )
+        self.assertEqual(item["actor_person_id"], "person-els")
+        self.assertEqual(item["domain"], "R")
+        self.assertEqual(item["frontier_rung"], 4)
+        self.assertEqual(item["frontier_rung_code"], "R4")
+        self.assertEqual(item["frontier_state"], "R4")
+        self.assertEqual(item["status"], "CONFIRMED")
+        self.assertTrue(item["verification"]["ok"])
+
+    def test_expressive_frontier_does_not_require_receive_or_reciprocity(self):
+        r3 = self._expressive_frontier_assessment(
+            "no-receive-r3",
+            rung=3,
+        )
+        item = self.store.classify_expressive_frontier(
+            relation_id=self.relation_id,
+            actor_history=[r3],
+        )
+        self.assertEqual(item["frontier_rung_code"], "R3")
+        self.assertFalse(item["metadata"]["receive_required"])
+        self.assertFalse(item["metadata"]["reciprocity_required"])
+        self.assertFalse(item["metadata"]["sustain_required"])
+
+    def test_expressive_frontier_is_actor_specific(self):
+        els = self._expressive_frontier_assessment(
+            "actor-els-r2",
+            rung=2,
+            actor_person_id="person-els",
+        )
+        thor = self._expressive_frontier_assessment(
+            "actor-thor-r4",
+            rung=4,
+            actor_person_id="person-thor",
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "actor_history must describe one actor",
+        ):
+            self.store.classify_expressive_frontier(
+                relation_id=self.relation_id,
+                actor_history=[els, thor],
+            )
+
+    def test_expressive_frontier_unresolved_action_keeps_confirmed_lower_bound(self):
+        r4 = self._expressive_frontier_assessment(
+            "unresolved-r4",
+            rung=4,
+        )
+        unknown = self._expressive_frontier_assessment(
+            "unresolved-unknown",
+            rung=None,
+        )
+        item = self.store.classify_expressive_frontier(
+            relation_id=self.relation_id,
+            actor_history=[r4, unknown],
+        )
+        self.assertEqual(item["frontier_rung_code"], "R4")
+        self.assertEqual(
+            item["status"],
+            "UNKNOWN_UNRESOLVED",
+        )
+        self.assertTrue(
+            item["metadata"][
+                "frontier_rung_is_confirmed_lower_bound"
+            ]
+        )
+        self.assertFalse(
+            item["metadata"][
+                "unknown_history_erases_confirmed_lower_bound"
+            ]
+        )
+
+    def test_expressive_frontier_can_confirm_explicit_zero_action_rung(self):
+        r0 = self._expressive_frontier_assessment(
+            "r0",
+            rung=0,
+        )
+        item = self.store.classify_expressive_frontier(
+            relation_id=self.relation_id,
+            actor_history=[r0],
+        )
+        self.assertEqual(item["frontier_rung"], 0)
+        self.assertEqual(item["frontier_rung_code"], "R0")
+        self.assertEqual(item["status"], "CONFIRMED")
+
+    def test_expressive_frontier_preserves_weakest_tier_and_read_only_state(self):
+        r2 = self._expressive_frontier_assessment(
+            "tier-r2",
+            rung=2,
+        )
+        r7 = self._expressive_frontier_assessment(
+            "tier-r7",
+            rung=7,
+            source_tier="tier2",
+        )
+        before = self.store.state(self.relation_id)
+        item = self.store.classify_expressive_frontier(
+            relation_id=self.relation_id,
+            actor_history=[r2, r7],
+        )
+        after = self.store.state(self.relation_id)
+        self.assertEqual(item["source_tier"], "tier2")
+        self.assertEqual(item["frontier_rung_code"], "R7")
+        self.assertEqual(
+            before["formal_states"],
+            after["formal_states"],
+        )
+        self.assertEqual(
+            before["active_gates"],
+            after["active_gates"],
+        )
+        self.assertEqual(
+            before["snapshots"],
+            after["snapshots"],
+        )
+        self.assertFalse(
+            item["metadata"]["rung_height_infers_agency"]
+        )
+        self.assertFalse(
+            item["metadata"][
+                "expressive_frontier_is_agency_progression"
+            ]
+        )
+        self.assertFalse(
+            item["metadata"]["frontier_is_consent"]
+        )
+
+    def test_expressive_frontier_validates_dedupes_and_detects_tamper(self):
+        r2 = self._expressive_frontier_assessment(
+            "guard-r2",
+            rung=2,
+        )
+        s2 = self._expressive_frontier_assessment(
+            "guard-s2",
+            rung=2,
+            domain="S",
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "actor_history must describe one R or S domain",
+        ):
+            self.store.classify_expressive_frontier(
+                relation_id=self.relation_id,
+                actor_history=[r2, s2],
+            )
+        with self.assertRaisesRegex(
+            ValueError,
+            "duplicate action assessment",
+        ):
+            self.store.classify_expressive_frontier(
+                relation_id=self.relation_id,
+                actor_history=[r2, r2],
+            )
+
+        first = self.store.classify_expressive_frontier(
+            relation_id=self.relation_id,
+            actor_history=[r2],
+        )
+        second = self.store.classify_expressive_frontier(
+            relation_id=self.relation_id,
+            actor_history=[r2],
+        )
+        self.assertEqual(
+            first["frontier_id"],
+            second["frontier_id"],
+        )
+        self.assertTrue(second["deduplicated"])
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE action_expressive_frontiers
+                SET frontier_rung=7
+                WHERE frontier_id=?
+                """,
+                (first["frontier_id"],),
+            )
+        verification = (
+            self.store.verify_expressive_frontier(
+                first["frontier_id"]
+            )
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "expressive_frontier_rung_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing frontier readback verification failed",
+        ):
+            self.store.classify_expressive_frontier(
+                relation_id=self.relation_id,
+                actor_history=[r2],
+            )
+
     def test_action_sensor_keeps_content_and_dyadic_intensity_separate(self):
         event = self.event()
         action = self.store.record_action_observation(

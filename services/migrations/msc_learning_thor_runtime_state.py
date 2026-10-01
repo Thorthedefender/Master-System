@@ -367,6 +367,59 @@ def _verification(data: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _readback_verified(data: dict[str, Any]) -> bool:
+    evidence: list[Any] = []
+    for value in _values(
+        data,
+        (
+            "readback_verification",
+            "writeback_verification",
+            "readback_verified",
+        ),
+    ):
+        evidence.append(value)
+    persistence_values = _values(
+        data,
+        (
+            "persistence",
+            "persistence_state",
+            "persistence_metadata",
+        ),
+    )
+    for value in persistence_values:
+        if isinstance(value, dict):
+            if "readback_verified" in value:
+                evidence.append(value.get("readback_verified"))
+            if "verification_status" in value:
+                evidence.append(value.get("verification_status"))
+
+    saw_pass = False
+    for value in evidence:
+        if isinstance(value, dict):
+            for key in (
+                "verified",
+                "readback_verified",
+                "ok",
+                "status",
+                "result",
+                "verification_status",
+            ):
+                if key in value:
+                    evidence.append(value.get(key))
+            continue
+        if isinstance(value, bool):
+            if value is False:
+                return False
+            saw_pass = True
+            continue
+        marker = str(value or "").strip().upper()
+        if marker in _FAIL_MARKERS:
+            return False
+        if marker in _PASS_MARKERS:
+            saw_pass = True
+    return saw_pass
+
+
 def decode_learning_thor_runtime_checkpoint(
     data: dict[str, Any],
 ) -> dict[str, Any]:
@@ -447,7 +500,7 @@ def decode_learning_thor_runtime_checkpoint(
             missing.append("writeback_receipt")
         if not persistence:
             missing.append("persistence_metadata")
-        if verification.get("verified") is not True:
+        if not _readback_verified(data):
             missing.append("verified_readback")
 
     complete = not missing

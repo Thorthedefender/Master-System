@@ -9133,6 +9133,29 @@ class H(cognitive.H):
                     {"ok": True, "addendum": item},
                 )
 
+            if route == "/api/relational/historian/calendar-alignments":
+                item = RELATIONAL_HISTORIAN.align_calendar_locked_states(
+                    relation_id=body.get("relation_id"),
+                    historical_snapshot_id=body.get(
+                        "historical_snapshot_id"
+                    ),
+                    current_snapshot_id=body.get(
+                        "current_snapshot_id"
+                    ),
+                    historical_calendar_date=body.get(
+                        "historical_calendar_date"
+                    ),
+                    current_calendar_date=body.get(
+                        "current_calendar_date"
+                    ),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {"ok": True, "alignment": item},
+                )
+
             if route == "/api/relational/historian/annotations":
                 item = RELATIONAL_HISTORIAN.annotate_episode(
                     relation_id=body.get("relation_id"),
@@ -11492,6 +11515,53 @@ class H(cognitive.H):
                     ),
                 },
             )
+        if parsed.path == "/api/relational/historian/calendar-alignments":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            calendar_key = str(
+                (query.get("calendar_key") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_HISTORIAN.list_calendar_alignments(
+                    relation_id,
+                    calendar_key=calendar_key,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema":
+                            "MSC-RELATIONAL-CALENDAR-ALIGNMENT-1.0",
+                        "relation_id": relation_id,
+                        "calendar_key": calendar_key,
+                        "alignments": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error":
+                            "invalid_relational_calendar_alignment_query",
+                        "detail": str(exc),
+                    },
+                )
+
         if parsed.path == "/api/relational/historian/addenda":
             query = urllib.parse.parse_qs(parsed.query)
             relation_id = str(

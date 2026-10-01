@@ -1,8 +1,8 @@
-"""CAP-096 CP chosen_person state projection.
+"""CAP-096 CP chosen-person state projection.
 
 Transaction 09 already imports exact reviewed Learning Thor wall coordinates into
 immutable native relational snapshots. Transaction 127 exposes an explicitly
-selected snapshot's exact CP.value coordinate as chosen_person state without
+selected snapshot's exact CP.value coordinate as chosen-person state without
 inventing thresholds, recalibrating CP, or rewriting the source snapshot.
 
 Historical snapshots may be projected only through an explicit evaluation
@@ -45,7 +45,7 @@ def _now() -> str:
 
 
 class CPChosenPersonStateEngine:
-    """Project the exact native CP coordinate as chosen_person state."""
+    """Project the exact native CP coordinate as chosen-person state."""
 
     def __init__(self, store: Any) -> None:
         self.store = store
@@ -99,27 +99,30 @@ class CPChosenPersonStateEngine:
             "source_capability": "CAP-096",
             "source_contract_class": "EXPLICIT",
             "source_evidence": "R/S Wall",
-            "source_semantic": "chosen_person evidence",
+            "source_semantic": "chosen-person/differentiation evidence",
             "work_type": "STATE MODEL",
             "owner": "RelationshipState/CoreWall",
             "authority_laws": list(AUTHORITY_LAWS),
             "primary_authority_law": PRIMARY_AUTHORITY_LAW,
             "explicit_snapshot_binding_required": True,
-            "exact_i_coordinate_preserved": True,
-            "numeric_i_thresholds_defined_here": False,
-            "numeric_i_recalibration_performed_here": False,
+            "exact_cp_coordinate_preserved": True,
+            "numeric_cp_thresholds_defined_here": False,
+            "numeric_cp_recalibration_performed_here": False,
             "chosen_person_state_is_relationship_title": False,
             "chosen_person_state_is_friendship_state": False,
+            "chosen_person_state_is_intimacy_state": False,
             "chosen_person_state_is_romantic_state": False,
             "chosen_person_state_is_formal_selection": False,
+            "chosen_person_state_is_exclusivity": False,
+            "chosen_person_state_is_declared_partner_choice": False,
             "chosen_person_state_is_enactment": False,
             "chosen_person_state_is_consent": False,
             "chosen_person_state_implies_partner_selection": False,
-            "missing_i_coordinate_is_zero": False,
-            "missing_i_coordinate_is_unknown": True,
+            "missing_cp_coordinate_is_zero": False,
+            "missing_cp_coordinate_is_unknown": True,
             "derived_state_can_upgrade_source_authority": False,
             "evaluation_mutates_snapshot": False,
-            "evaluation_mutates_i_coordinate": False,
+            "evaluation_mutates_cp_coordinate": False,
             "evaluation_mutates_relationship_state": False,
             "evaluation_mutates_formal_selection": False,
             "evaluation_mutates_enactment": False,
@@ -305,7 +308,7 @@ class CPChosenPersonStateEngine:
         source_manifest = {
             "snapshot": snapshot,
             "projection": {
-                "semantic": "chosen_person",
+                "semantic": "chosen-person/differentiation",
                 "node_key": "CP",
                 "coordinate_key": "value",
                 "state_lane": lane,
@@ -349,7 +352,7 @@ class CPChosenPersonStateEngine:
             item["deduplicated"] = True
             return item
 
-        evaluation_id = "rel-f-chosen_person-state-" + uuid.uuid4().hex
+        evaluation_id = "rel-cp-chosen-person-state-" + uuid.uuid4().hex
         with self.store.connect() as con:
             con.execute(
                 """
@@ -446,7 +449,7 @@ class CPChosenPersonStateEngine:
             errors.append("snapshot_id_mismatch")
         if snapshot.get("relation_id") != item["relation_id"]:
             errors.append("snapshot_relation_mismatch")
-        if projection.get("semantic") != "chosen_person":
+        if projection.get("semantic") != "chosen-person":
             errors.append("chosen_person_semantic_mismatch")
         if projection.get("node_key") != "CP":
             errors.append("node_key_mismatch")

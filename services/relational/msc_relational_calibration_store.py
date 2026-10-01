@@ -174,6 +174,8 @@ SHARED_TIME_AGENCY_SCHEMA = "MSC-ACTION-SHARED-TIME-AGENCY-1.0"
 SHARED_TIME_AGENCY_ERROR = "MSC-RC-SHARED-TIME-AGENCY-001"
 BOUNDARY_REGISTRY_SCHEMA = "MSC-BOUNDARY-REGISTRY-1.0"
 BOUNDARY_REGISTRY_ERROR = "MSC-RC-BOUNDARY-REGISTRY-001"
+HARD_BOUNDARY_EVALUATION_SCHEMA = "MSC-HARD-BOUNDARY-EVALUATION-1.0"
+HARD_BOUNDARY_EVALUATION_ERROR = "MSC-RC-HARD-BOUNDARY-001"
 RECIPROCITY_LADDER = {
     0: {
         "feature_key": None,
@@ -1314,6 +1316,37 @@ class RelationalCalibrationStore:
                 CREATE INDEX IF NOT EXISTS idx_rel_boundary_registry_relation
                     ON boundary_registry_snapshots(
                         relation_id,created_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS hard_boundary_evaluations (
+                    evaluation_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    registry_id TEXT NOT NULL,
+                    gate_id TEXT NOT NULL,
+                    gate_version INTEGER NOT NULL,
+                    source_tier TEXT NOT NULL,
+                    action_key TEXT NOT NULL,
+                    action_ref TEXT,
+                    applies_to_action INTEGER,
+                    result_state TEXT NOT NULL,
+                    blocked INTEGER NOT NULL,
+                    status TEXT NOT NULL,
+                    applicability_json TEXT NOT NULL,
+                    observational_context_json TEXT NOT NULL,
+                    gate_manifest_json TEXT NOT NULL,
+                    registry_manifest_json TEXT NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    evaluation_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    FOREIGN KEY(registry_id) REFERENCES boundary_registry_snapshots(registry_id),
+                    FOREIGN KEY(gate_id) REFERENCES gates(gate_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_hard_boundary_evaluation
+                    ON hard_boundary_evaluations(
+                        relation_id,gate_id,created_at DESC
                     );
 
                 CREATE TABLE IF NOT EXISTS gates (
@@ -15935,6 +15968,801 @@ class RelationalCalibrationStore:
                 "consent_inferred": False,
                 "permission_granted": False,
                 "presentation_can_override": False,
+            },
+        }
+
+    @staticmethod
+    def _hard_boundary_evaluation_item(
+        row: sqlite3.Row,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        if item["applies_to_action"] is not None:
+            item["applies_to_action"] = bool(
+                item["applies_to_action"]
+            )
+        item["blocked"] = bool(item["blocked"])
+        item["applicability"] = _decode(
+            item.pop("applicability_json"),
+            {},
+        )
+        item["observational_context"] = _decode(
+            item.pop("observational_context_json"),
+            {},
+        )
+        item["gate_manifest"] = _decode(
+            item.pop("gate_manifest_json"),
+            {},
+        )
+        item["registry_manifest"] = _decode(
+            item.pop("registry_manifest_json"),
+            {},
+        )
+        item["metadata"] = _decode(
+            item.pop("metadata_json"),
+            {},
+        )
+        item["schema"] = HARD_BOUNDARY_EVALUATION_SCHEMA
+        item["owner"] = "BoundaryConsent/GateEvaluator"
+        return item
+
+    @staticmethod
+    def _hard_boundary_applicability(
+        raw: dict[str, Any],
+    ) -> dict[str, Any]:
+        if not isinstance(raw, dict):
+            raise ValueError(
+                HARD_BOUNDARY_EVALUATION_ERROR
+                + ": applicability must be an object"
+            )
+        allowed = {
+            "applies_to_action",
+            "source_basis",
+        }
+        unknown = sorted(set(raw) - allowed)
+        if unknown:
+            raise ValueError(
+                HARD_BOUNDARY_EVALUATION_ERROR
+                + ": unsupported applicability field(s): "
+                + ",".join(unknown)
+            )
+        applies = raw.get("applies_to_action")
+        if applies is not None and not isinstance(applies, bool):
+            raise ValueError(
+                HARD_BOUNDARY_EVALUATION_ERROR
+                + ": applies_to_action must be boolean or omitted"
+            )
+        basis = _clean(raw.get("source_basis"), 4000) or None
+        if applies is not None and not basis:
+            raise ValueError(
+                HARD_BOUNDARY_EVALUATION_ERROR
+                + ": explicit applicability requires source_basis"
+            )
+        return {
+            "applies_to_action": applies,
+            "source_basis": basis,
+        }
+
+    @staticmethod
+    def _hard_boundary_observational_context(
+        raw: dict[str, Any] | None,
+    ) -> dict[str, Any]:
+        if raw is None:
+            return {
+                "action_frontier_level": None,
+                "model_probability": None,
+                "inspectable": None,
+            }
+        if not isinstance(raw, dict):
+            raise ValueError(
+                HARD_BOUNDARY_EVALUATION_ERROR
+                + ": observational_context must be an object"
+            )
+        allowed = {
+            "action_frontier_level",
+            "model_probability",
+            "inspectable",
+        }
+        unknown = sorted(set(raw) - allowed)
+        if unknown:
+            raise ValueError(
+                HARD_BOUNDARY_EVALUATION_ERROR
+                + ": unsupported observational field(s): "
+                + ",".join(unknown)
+            )
+        frontier = raw.get("action_frontier_level")
+        if frontier is not None:
+            frontier = _clean(frontier, 200) or None
+        probability = raw.get("model_probability")
+        if probability is not None:
+            if (
+                not isinstance(probability, (int, float))
+                or isinstance(probability, bool)
+                or not 0.0 <= float(probability) <= 1.0
+            ):
+                raise ValueError(
+                    HARD_BOUNDARY_EVALUATION_ERROR
+                    + ": model_probability must be between 0 and 1"
+                )
+            probability = float(probability)
+        inspectable = raw.get("inspectable")
+        if inspectable is not None and not isinstance(inspectable, bool):
+            raise ValueError(
+                HARD_BOUNDARY_EVALUATION_ERROR
+                + ": inspectable must be boolean or omitted"
+            )
+        return {
+            "action_frontier_level": frontier,
+            "model_probability": probability,
+            "inspectable": inspectable,
+        }
+
+    def _hard_boundary_projection(
+        self,
+        *,
+        relation_id: str,
+        registry_id: str,
+        gate_id: str,
+        action_key: str,
+        action_ref: str | None,
+        applicability: dict[str, Any],
+        observational_context: dict[str, Any] | None,
+    ) -> tuple[
+        dict[str, Any],
+        dict[str, Any],
+        str,
+        str | None,
+        dict[str, Any],
+        dict[str, Any],
+        str,
+        bool,
+        str,
+        dict[str, Any],
+        dict[str, Any],
+        dict[str, Any],
+    ]:
+        relation_id = _clean(relation_id, 300)
+        registry_id = _clean(registry_id, 300)
+        gate_id = _clean(gate_id, 300)
+        action_key = _clean(action_key, 500)
+        action_ref = _clean(action_ref, 1000) or None
+        if (
+            not relation_id
+            or not registry_id
+            or not gate_id
+            or not action_key
+        ):
+            raise ValueError(
+                HARD_BOUNDARY_EVALUATION_ERROR
+                + ": relation_id, registry_id, gate_id, and action_key are required"
+            )
+        self.get_relation(relation_id)
+
+        registry_verification = (
+            self.verify_boundary_registry_snapshot(
+                registry_id
+            )
+        )
+        if not registry_verification["ok"]:
+            raise ValueError(
+                HARD_BOUNDARY_EVALUATION_ERROR
+                + ": boundary registry readback verification failed"
+            )
+        with self.connect() as con:
+            registry_row = con.execute(
+                """
+                SELECT * FROM boundary_registry_snapshots
+                WHERE registry_id=? AND relation_id=?
+                """,
+                (registry_id, relation_id),
+            ).fetchone()
+            gate_row = con.execute(
+                """
+                SELECT * FROM gates
+                WHERE gate_id=? AND relation_id=?
+                """,
+                (gate_id, relation_id),
+            ).fetchone()
+        if registry_row is None:
+            raise ValueError(
+                HARD_BOUNDARY_EVALUATION_ERROR
+                + ": registry does not belong to relation"
+            )
+        if gate_row is None:
+            raise ValueError(
+                HARD_BOUNDARY_EVALUATION_ERROR
+                + ": gate does not belong to relation"
+            )
+        registry = self._boundary_registry_item(
+            registry_row
+        )
+        gate = self._gate(gate_row)
+        if gate["authority"] != "boundary_consent":
+            raise ValueError(
+                HARD_BOUNDARY_EVALUATION_ERROR
+                + ": gate lacks Boundary/Consent authority"
+            )
+        if gate["gate_type"] != "hard_boundary":
+            raise ValueError(
+                HARD_BOUNDARY_EVALUATION_ERROR
+                + ": gate must be hard_boundary"
+            )
+        if not gate["active"]:
+            raise ValueError(
+                HARD_BOUNDARY_EVALUATION_ERROR
+                + ": hard-boundary evaluation requires active gate version"
+            )
+
+        source_rule_present = any(
+            (
+                "hard boundary" in rule.lower()
+                and "overrid" in rule.lower()
+                and "action-frontier" in rule.lower()
+            )
+            for rule in registry["interpretation_rules"]
+        )
+        core_logic = (
+            registry["architecture"].get(
+                "core_boundary_logic"
+            )
+            if isinstance(
+                registry["architecture"].get(
+                    "core_boundary_logic"
+                ),
+                list,
+            )
+            else []
+        )
+        frontier_override_present = any(
+            (
+                "hard" in str(rule).lower()
+                and "boundar" in str(rule).lower()
+                and "override" in str(rule).lower()
+                and "frontier" in str(rule).lower()
+            )
+            for rule in core_logic
+        )
+        if not source_rule_present or not frontier_override_present:
+            raise ValueError(
+                HARD_BOUNDARY_EVALUATION_ERROR
+                + ": verified registry lacks hard-boundary override contract"
+            )
+
+        normalized_applicability = (
+            self._hard_boundary_applicability(
+                applicability
+            )
+        )
+        normalized_observational = (
+            self._hard_boundary_observational_context(
+                observational_context
+            )
+        )
+        applies = normalized_applicability[
+            "applies_to_action"
+        ]
+
+        result_state = "UNKNOWN_NO_DATA"
+        blocked = False
+        status = "UNKNOWN_NO_DATA"
+        if applies is False:
+            result_state = "NOT_APPLICABLE"
+            status = "CLASSIFIED"
+        elif applies is True:
+            if gate["state"] == "closed":
+                result_state = "HARD_BOUNDARY_BLOCKED"
+                blocked = True
+                status = "CLASSIFIED"
+            else:
+                result_state = "UNKNOWN_GATE_STATE"
+                status = "UNKNOWN_GATE_STATE"
+
+        gate_manifest = {
+            "gate_id": gate["gate_id"],
+            "gate_key": gate["gate_key"],
+            "direction": gate["direction"],
+            "gate_type": gate["gate_type"],
+            "state": gate["state"],
+            "consent_required":
+                gate["consent_required"],
+            "authority": gate["authority"],
+            "source_event_id":
+                gate["source_event_id"],
+            "source_decision_id":
+                gate["source_decision_id"],
+            "confidence": gate["confidence"],
+            "version": gate["version"],
+            "active": gate["active"],
+            "created_at": gate["created_at"],
+            "updated_at": gate["updated_at"],
+        }
+        registry_manifest = {
+            "registry_id": registry["registry_id"],
+            "source_ref": registry["source_ref"],
+            "source_revision_id":
+                registry["source_revision_id"],
+            "registry_version":
+                registry["registry_version"],
+            "compiled_at": registry["compiled_at"],
+            "source_tier": registry["source_tier"],
+            "source_manifest_sha256":
+                registry["source_manifest_sha256"],
+            "registry_fingerprint":
+                registry["registry_fingerprint"],
+        }
+        metadata = {
+            "source_capability": "CAP-149",
+            "source_contract_class": "EXPLICIT",
+            "source_cluster": "Boundary List",
+            "work_type": "SAFETY",
+            "owner": "BoundaryConsent/GateEvaluator",
+            "hard_boundary_overrides_action_frontier": True,
+            "hard_boundary_overrides_model_probability": True,
+            "hard_boundary_overrides_inspectability": True,
+            "probability_can_override_boundary": False,
+            "inspectability_equals_permission": False,
+            "registry_is_gate_evaluator": False,
+            "evaluator_mutates_gate_state": False,
+            "evaluator_grants_permission": False,
+            "evaluator_infers_positive_consent": False,
+            "nonclosed_hard_boundary_grants_permission": False,
+            "conditional_boundary_handling_owned_elsewhere": True,
+            "specific_intoxication_detection_owned_elsewhere": True,
+            "source_evidence_mutated": False,
+            "relationship_state_mutated": False,
+            "wall_state_mutated": False,
+            "live_lane_mutated": False,
+            "historical_lane_mutated": False,
+        }
+        return (
+            registry,
+            gate,
+            action_key,
+            action_ref,
+            normalized_applicability,
+            normalized_observational,
+            result_state,
+            blocked,
+            status,
+            gate_manifest,
+            registry_manifest,
+            metadata,
+        )
+
+    @staticmethod
+    def _hard_boundary_source_hash(
+        *,
+        relation_id: str,
+        source_tier: str,
+        action_key: str,
+        action_ref: str | None,
+        applicability: dict[str, Any],
+        observational_context: dict[str, Any],
+        result_state: str,
+        blocked: bool,
+        status: str,
+        gate_manifest: dict[str, Any],
+        registry_manifest: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "relation_id": relation_id,
+                    "source_tier": source_tier,
+                    "action_key": action_key,
+                    "action_ref": action_ref,
+                    "applicability": applicability,
+                    "observational_context":
+                        observational_context,
+                    "result_state": result_state,
+                    "blocked": blocked,
+                    "status": status,
+                    "gate_manifest": gate_manifest,
+                    "registry_manifest":
+                        registry_manifest,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _hard_boundary_fingerprint(
+        *,
+        source_manifest_sha256: str,
+        metadata: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "source_manifest_sha256":
+                        source_manifest_sha256,
+                    "metadata": metadata,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    def evaluate_hard_boundary(
+        self,
+        *,
+        relation_id: str,
+        registry_id: str,
+        gate_id: str,
+        action_key: str,
+        applicability: dict[str, Any],
+        observational_context:
+            dict[str, Any] | None = None,
+        action_ref: str | None = None,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        (
+            registry,
+            gate,
+            normalized_action_key,
+            normalized_action_ref,
+            normalized_applicability,
+            normalized_observational,
+            result_state,
+            blocked,
+            status,
+            gate_manifest,
+            registry_manifest,
+            metadata,
+        ) = self._hard_boundary_projection(
+            relation_id=relation_id,
+            registry_id=registry_id,
+            gate_id=gate_id,
+            action_key=action_key,
+            action_ref=action_ref,
+            applicability=applicability,
+            observational_context=
+                observational_context,
+        )
+        source_hash = self._hard_boundary_source_hash(
+            relation_id=relation_id,
+            source_tier=registry["source_tier"],
+            action_key=normalized_action_key,
+            action_ref=normalized_action_ref,
+            applicability=normalized_applicability,
+            observational_context=
+                normalized_observational,
+            result_state=result_state,
+            blocked=blocked,
+            status=status,
+            gate_manifest=gate_manifest,
+            registry_manifest=registry_manifest,
+        )
+        fingerprint = self._hard_boundary_fingerprint(
+            source_manifest_sha256=source_hash,
+            metadata=metadata,
+        )
+        with self.connect() as con:
+            rows = con.execute(
+                """
+                SELECT * FROM hard_boundary_evaluations
+                WHERE evaluation_fingerprint=?
+                ORDER BY created_at ASC
+                """,
+                (fingerprint,),
+            ).fetchall()
+        for row in rows:
+            item = self._hard_boundary_evaluation_item(
+                row
+            )
+            verification = self.verify_hard_boundary_evaluation(
+                item["evaluation_id"]
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    HARD_BOUNDARY_EVALUATION_ERROR
+                    + ": existing evaluation readback verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        evaluation_id = (
+            "rel-hard-boundary-" + uuid.uuid4().hex
+        )
+        with self.connect() as con:
+            con.execute(
+                """
+                INSERT INTO hard_boundary_evaluations(
+                    evaluation_id,relation_id,registry_id,
+                    gate_id,gate_version,source_tier,
+                    action_key,action_ref,applies_to_action,
+                    result_state,blocked,status,
+                    applicability_json,observational_context_json,
+                    gate_manifest_json,registry_manifest_json,
+                    source_manifest_sha256,evaluation_fingerprint,
+                    note,metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    evaluation_id,
+                    relation_id,
+                    registry["registry_id"],
+                    gate["gate_id"],
+                    int(gate["version"]),
+                    registry["source_tier"],
+                    normalized_action_key,
+                    normalized_action_ref,
+                    (
+                        None
+                        if normalized_applicability[
+                            "applies_to_action"
+                        ] is None
+                        else int(
+                            normalized_applicability[
+                                "applies_to_action"
+                            ]
+                        )
+                    ),
+                    result_state,
+                    int(blocked),
+                    status,
+                    _json(normalized_applicability),
+                    _json(normalized_observational),
+                    _json(gate_manifest),
+                    _json(registry_manifest),
+                    source_hash,
+                    fingerprint,
+                    _clean(note, 8000),
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self._audit(
+                con,
+                relation_id,
+                "HARD_BOUNDARY_EVALUATED",
+                "boundary_gate_evaluation",
+                evaluation_id,
+                actor=actor,
+                payload={
+                    "schema":
+                        HARD_BOUNDARY_EVALUATION_SCHEMA,
+                    "registry_id":
+                        registry["registry_id"],
+                    "gate_id": gate["gate_id"],
+                    "action_key":
+                        normalized_action_key,
+                    "result_state": result_state,
+                    "blocked": blocked,
+                    "status": status,
+                    "gate_state_mutated": False,
+                    "consent_inferred": False,
+                },
+            )
+            row = con.execute(
+                """
+                SELECT * FROM hard_boundary_evaluations
+                WHERE evaluation_id=?
+                """,
+                (evaluation_id,),
+            ).fetchone()
+        item = self._hard_boundary_evaluation_item(row)
+        verification = self.verify_hard_boundary_evaluation(
+            evaluation_id
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                HARD_BOUNDARY_EVALUATION_ERROR
+                + ": evaluation readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_hard_boundary_evaluations(
+        self,
+        relation_id: str,
+        *,
+        gate_id: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        relation_id = _clean(relation_id, 300)
+        self.get_relation(relation_id)
+        clauses = ["relation_id=?"]
+        args: list[Any] = [relation_id]
+        if gate_id:
+            clauses.append("gate_id=?")
+            args.append(_clean(gate_id, 300))
+        args.append(max(1, min(1000, int(limit))))
+        with self.connect() as con:
+            rows = con.execute(
+                f"""
+                SELECT * FROM hard_boundary_evaluations
+                WHERE {' AND '.join(clauses)}
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                tuple(args),
+            ).fetchall()
+        return [
+            self._hard_boundary_evaluation_item(row)
+            for row in rows
+        ]
+
+    def verify_hard_boundary_evaluation(
+        self,
+        evaluation_id: str,
+    ) -> dict[str, Any]:
+        evaluation_id = _clean(evaluation_id, 300)
+        with self.connect() as con:
+            row = con.execute(
+                """
+                SELECT * FROM hard_boundary_evaluations
+                WHERE evaluation_id=?
+                """,
+                (evaluation_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema":
+                    HARD_BOUNDARY_EVALUATION_SCHEMA,
+                "errors": [
+                    "missing_hard_boundary_evaluation"
+                ],
+            }
+        item = self._hard_boundary_evaluation_item(row)
+        errors: list[str] = []
+        try:
+            (
+                registry,
+                gate,
+                expected_action_key,
+                expected_action_ref,
+                expected_applicability,
+                expected_observational,
+                expected_result_state,
+                expected_blocked,
+                expected_status,
+                expected_gate_manifest,
+                expected_registry_manifest,
+                expected_metadata,
+            ) = self._hard_boundary_projection(
+                relation_id=item["relation_id"],
+                registry_id=item["registry_id"],
+                gate_id=item["gate_id"],
+                action_key=item["action_key"],
+                action_ref=item["action_ref"],
+                applicability=item["applicability"],
+                observational_context=
+                    item["observational_context"],
+            )
+        except (KeyError, RuntimeError, ValueError) as exc:
+            return {
+                "ok": False,
+                "schema":
+                    HARD_BOUNDARY_EVALUATION_SCHEMA,
+                "evaluation_id": evaluation_id,
+                "errors": [
+                    "hard_boundary_source_invalid"
+                ],
+                "detail": str(exc),
+            }
+        expected_hash = self._hard_boundary_source_hash(
+            relation_id=item["relation_id"],
+            source_tier=registry["source_tier"],
+            action_key=expected_action_key,
+            action_ref=expected_action_ref,
+            applicability=expected_applicability,
+            observational_context=
+                expected_observational,
+            result_state=expected_result_state,
+            blocked=expected_blocked,
+            status=expected_status,
+            gate_manifest=expected_gate_manifest,
+            registry_manifest=
+                expected_registry_manifest,
+        )
+        checks = (
+            (
+                item["gate_version"],
+                int(gate["version"]),
+                "hard_boundary_gate_version_mismatch",
+            ),
+            (
+                item["source_tier"],
+                registry["source_tier"],
+                "hard_boundary_source_tier_mismatch",
+            ),
+            (
+                item["action_key"],
+                expected_action_key,
+                "hard_boundary_action_key_mismatch",
+            ),
+            (
+                item["action_ref"],
+                expected_action_ref,
+                "hard_boundary_action_ref_mismatch",
+            ),
+            (
+                item["applies_to_action"],
+                expected_applicability[
+                    "applies_to_action"
+                ],
+                "hard_boundary_applicability_mismatch",
+            ),
+            (
+                item["result_state"],
+                expected_result_state,
+                "hard_boundary_result_state_mismatch",
+            ),
+            (
+                item["blocked"],
+                expected_blocked,
+                "hard_boundary_blocked_mismatch",
+            ),
+            (
+                item["status"],
+                expected_status,
+                "hard_boundary_status_mismatch",
+            ),
+            (
+                item["applicability"],
+                expected_applicability,
+                "hard_boundary_applicability_payload_mismatch",
+            ),
+            (
+                item["observational_context"],
+                expected_observational,
+                "hard_boundary_observational_context_mismatch",
+            ),
+            (
+                item["gate_manifest"],
+                expected_gate_manifest,
+                "hard_boundary_gate_manifest_mismatch",
+            ),
+            (
+                item["registry_manifest"],
+                expected_registry_manifest,
+                "hard_boundary_registry_manifest_mismatch",
+            ),
+            (
+                item["metadata"],
+                expected_metadata,
+                "hard_boundary_authority_boundary_mismatch",
+            ),
+            (
+                item["source_manifest_sha256"],
+                expected_hash,
+                "hard_boundary_source_hash_mismatch",
+            ),
+        )
+        for actual, expected, error in checks:
+            if actual != expected:
+                errors.append(error)
+        expected_fingerprint = (
+            self._hard_boundary_fingerprint(
+                source_manifest_sha256=expected_hash,
+                metadata=expected_metadata,
+            )
+        )
+        if item["evaluation_fingerprint"] != expected_fingerprint:
+            errors.append(
+                "hard_boundary_fingerprint_mismatch"
+            )
+        return {
+            "ok": not errors,
+            "schema": HARD_BOUNDARY_EVALUATION_SCHEMA,
+            "owner": "BoundaryConsent/GateEvaluator",
+            "evaluation_id": evaluation_id,
+            "relation_id": item["relation_id"],
+            "registry_id": item["registry_id"],
+            "gate_id": item["gate_id"],
+            "action_key": item["action_key"],
+            "result_state": item["result_state"],
+            "blocked": item["blocked"],
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "gate_state_mutated": False,
+                "permission_granted": False,
+                "positive_consent_inferred": False,
+                "probability_can_override": False,
+                "action_frontier_can_override": False,
+                "inspectability_can_override": False,
             },
         }
 

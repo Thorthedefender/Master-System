@@ -3346,6 +3346,18 @@ class RelationalHistorianTests(unittest.TestCase):
                 basis_event_ids=[historical["event_id"]],
                 confidence=0.5,
             )
+            live = self.add_event(
+                "02",
+                "live-to-history-leak",
+                event_date="2026-09-15",
+            )
+            self.store.create_snapshot(
+                relation_id=self.relation_id,
+                snapshot_kind="migration",
+                as_of_time="2026-09-15T13:00:00-05:00",
+                event_id=live["event_id"],
+                coordinates=[],
+            )
 
         result = (
             self.historian.assess_historical_live_lane_isolation(
@@ -3361,6 +3373,7 @@ class RelationalHistorianTests(unittest.TestCase):
             for item in result["cross_lane_references"]
         }
         self.assertIn("live_snapshot", surfaces)
+        self.assertIn("historical_snapshot", surfaces)
         self.assertIn("calibration", surfaces)
         self.assertIn("derived_decision", surfaces)
         self.assertIn("forecast", surfaces)

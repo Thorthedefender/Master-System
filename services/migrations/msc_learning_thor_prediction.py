@@ -7,11 +7,33 @@ non-observational project/model artifacts.
 """
 from __future__ import annotations
 
+import datetime
+import re
 from typing import Any
 
 
 CANDIDATE_SCHEMA = "MSC-LT-PREDICTION-REGISTER-CANDIDATE-1.0"
 MATERIALIZATION_SCHEMA = "MSC-LT-PREDICTION-MATERIALIZATION-1.0"
+
+
+def _normalized_cutoff(raw: Any, *, relative_path: str) -> str:
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    normalized = text[:-1] + "+00:00" if text.endswith(("Z", "z")) else text
+    try:
+        parsed = datetime.datetime.fromisoformat(normalized)
+        if parsed.tzinfo is not None and parsed.utcoffset() is not None:
+            return parsed.isoformat()
+    except ValueError:
+        pass
+    date_match = re.search(r"(20\d{2}-\d{2}-\d{2})", str(relative_path or ""))
+    clock = re.search(r"(?i)\b(\d{1,2}):(\d{2})\s*(CDT|CST)\b", text)
+    if date_match is None or clock is None:
+        return text
+    hour, minute, zone = clock.groups()
+    offset = "-05:00" if zone.upper() == "CDT" else "-06:00"
+    return f"{date_match.group(1)}T{int(hour):02d}:{minute}:00{offset}"
 
 
 def materialize_learning_thor_predictions(
@@ -87,9 +109,10 @@ def materialize_learning_thor_predictions(
         prediction_text = str(
             item.get("prediction_text") or ""
         ).strip()
-        evidence_cutoff = str(
-            item.get("evidence_cutoff") or ""
-        ).strip()
+        evidence_cutoff = _normalized_cutoff(
+            item.get("evidence_cutoff"),
+            relative_path=str(candidate.get("relative_path") or ""),
+        )
         hit_conditions = [
             value
             for value in (item.get("hit_conditions") or [])

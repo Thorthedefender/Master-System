@@ -7195,6 +7195,280 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
             )["ok"]
         )
 
+    def _anti_romanticization_fixture(
+        self,
+        suffix,
+        *,
+        source_tier="tier1",
+    ):
+        return self.store.register_boundary_registry_snapshot(
+            relation_id=self.relation_id,
+            source_ref="Boundary List-anti-romanticization-" + suffix + ".md",
+            source_revision_id="anti-romanticization-" + suffix + "-sha",
+            registry_version="0.2 — L7 Dyadic-Choice placement",
+            compiled_at="2026-09-12",
+            source_tier=source_tier,
+            definitions=[
+                {
+                    "ordinal": 1,
+                    "class": "INTERPRETIVE CONSTRAINT",
+                    "subject": "Warm/affectionate cue interpretation",
+                    "current_status": (
+                        "Do not romanticize every warm cue."
+                    ),
+                }
+            ],
+            interpretation_rules=[
+                (
+                    "Permission/open channel is not blanket escalation "
+                    "permission."
+                ),
+                "Preference is not present consent.",
+            ],
+            preference_matrix=[],
+            architecture={
+                "core_boundary_logic": [
+                    "Open channel does not equal open escalation.",
+                    "Tolerated does not equal reciprocated.",
+                ],
+                "explicit_gate_overrides_numerical_envelope": True,
+            },
+        )
+
+    def test_anti_romanticization_ambiguous_warmth_stays_nonromantic_even_under_strong_current_state(self):
+        registry = self._anti_romanticization_fixture("ambiguous")
+        item = self.store.evaluate_anti_romanticization(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            packet_key="warm-cue-1",
+            packet_ref="C09:ambiguous-warm-cue",
+            source_packet={
+                "ambiguous_packet": True,
+                "warm_or_affectionate_cue": True,
+                "explicit_romantic_coding": False,
+                "source_basis": (
+                    "Source packet is warm and affectionate but lacks "
+                    "explicit romantic coding."
+                ),
+                "source_kind": "c09_packet",
+                "source_ref": "C09",
+                "source_revision_id": "c09-v1",
+                "evidence_unit_id": "c09-warm-1",
+                "source_tier": "tier1",
+            },
+            current_state={
+                "romantic_observability": "known",
+                "formal_selection_established": True,
+                "relationship_state": "romantic relationship established",
+                "state_basis": (
+                    "Strong current-state fixture must not rewrite this "
+                    "packet's source semantics."
+                ),
+            },
+        )
+        self.assertEqual(
+            item["result_state"],
+            "AMBIGUOUS_WARMTH_NOT_ROMANTICIZED",
+        )
+        self.assertTrue(item["constraint_applied"])
+        self.assertFalse(item["romantic_inference_allowed"])
+        self.assertTrue(item["verification"]["ok"])
+        self.assertFalse(
+            item["metadata"][
+                "current_romantic_state_can_promote_ambiguous_packet"
+            ]
+        )
+        self.assertFalse(
+            item["metadata"][
+                "formal_selection_can_promote_ambiguous_packet"
+            ]
+        )
+
+    def test_anti_romanticization_preserves_explicit_romantic_source_without_upgrading_authority(self):
+        registry = self._anti_romanticization_fixture("explicit-romantic")
+        item = self.store.evaluate_anti_romanticization(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            packet_key="explicit-romantic-1",
+            source_packet={
+                "ambiguous_packet": False,
+                "warm_or_affectionate_cue": True,
+                "explicit_romantic_coding": True,
+                "explicit_nonromantic_context": False,
+                "source_basis": "Source explicitly marks romantic coding.",
+                "source_tier": "tier1",
+            },
+            current_state={
+                "romantic_observability": "unknown",
+                "formal_selection_established": False,
+                "state_basis": "No formal selection established.",
+            },
+        )
+        self.assertEqual(
+            item["result_state"],
+            "EXPLICIT_ROMANTIC_SOURCE_PRESERVED",
+        )
+        self.assertTrue(item["romantic_inference_allowed"])
+        self.assertFalse(item["constraint_applied"])
+        self.assertFalse(
+            item["metadata"][
+                "explicit_romantic_source_implies_formal_selection"
+            ]
+        )
+        self.assertFalse(
+            item["metadata"][
+                "explicit_romantic_source_implies_relationship_state"
+            ]
+        )
+        self.assertFalse(
+            item["metadata"]["explicit_romantic_source_implies_consent"]
+        )
+
+    def test_anti_romanticization_preserves_explicit_nonromantic_context(self):
+        registry = self._anti_romanticization_fixture("nonromantic")
+        item = self.store.evaluate_anti_romanticization(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            packet_key="nonromantic-1",
+            source_packet={
+                "ambiguous_packet": False,
+                "warm_or_affectionate_cue": True,
+                "explicit_romantic_coding": False,
+                "explicit_nonromantic_context": True,
+                "source_basis": (
+                    "Source explicitly frames the warm cue as "
+                    "nonromantic context."
+                ),
+            },
+        )
+        self.assertEqual(
+            item["result_state"],
+            "NON_ROMANTIC_CONTEXT_PRESERVED",
+        )
+        self.assertTrue(item["constraint_applied"])
+        self.assertFalse(item["romantic_inference_allowed"])
+        self.assertFalse(
+            item["metadata"]["warmth_implies_romantic_intent"]
+        )
+
+    def test_anti_romanticization_missing_packet_semantics_stays_unknown(self):
+        registry = self._anti_romanticization_fixture("unknown")
+        item = self.store.evaluate_anti_romanticization(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            packet_key="unknown-1",
+            source_packet={},
+        )
+        self.assertEqual(item["result_state"], "UNKNOWN_NO_DATA")
+        self.assertEqual(item["status"], "UNKNOWN_NO_DATA")
+        self.assertFalse(item["romantic_inference_allowed"])
+        self.assertFalse(item["constraint_applied"])
+
+    def test_anti_romanticization_rejects_conflicting_explicit_source_semantics(self):
+        registry = self._anti_romanticization_fixture("conflict")
+        with self.assertRaisesRegex(
+            ValueError,
+            "explicitly romantic and explicitly nonromantic",
+        ):
+            self.store.evaluate_anti_romanticization(
+                relation_id=self.relation_id,
+                registry_id=registry["registry_id"],
+                packet_key="conflict-1",
+                source_packet={
+                    "explicit_romantic_coding": True,
+                    "explicit_nonromantic_context": True,
+                    "source_basis": "Conflicting source semantics fixture.",
+                },
+            )
+
+    def test_anti_romanticization_preserves_conservative_source_tier_and_read_only_state(self):
+        registry = self._anti_romanticization_fixture(
+            "tier2",
+            source_tier="tier1",
+        )
+        before = self.store.state(self.relation_id)
+        item = self.store.evaluate_anti_romanticization(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            packet_key="tier2-1",
+            source_packet={
+                "ambiguous_packet": True,
+                "warm_or_affectionate_cue": True,
+                "source_basis": "Tier2 ambiguous warmth fixture.",
+                "source_tier": "tier2",
+            },
+            current_state={
+                "romantic_observability": "shadow",
+                "formal_selection_established": False,
+                "state_basis": "Shadow state remains non-authoritative.",
+            },
+        )
+        after = self.store.state(self.relation_id)
+        self.assertEqual(item["source_tier"], "tier2")
+        self.assertEqual(before["active_gates"], after["active_gates"])
+        self.assertEqual(before["formal_states"], after["formal_states"])
+        self.assertEqual(before["snapshots"], after["snapshots"])
+        self.assertFalse(
+            item["metadata"][
+                "interpretive_result_mutates_relationship_state"
+            ]
+        )
+        self.assertFalse(
+            item["metadata"][
+                "interpretive_result_mutates_source_evidence"
+            ]
+        )
+
+    def test_anti_romanticization_dedupes_and_detects_tamper(self):
+        registry = self._anti_romanticization_fixture("guard")
+        kwargs = {
+            "relation_id": self.relation_id,
+            "registry_id": registry["registry_id"],
+            "packet_key": "guard-1",
+            "source_packet": {
+                "ambiguous_packet": True,
+                "warm_or_affectionate_cue": True,
+                "source_basis": "Source-grounded ambiguous warmth.",
+                "source_tier": "tier1",
+            },
+            "current_state": {
+                "romantic_observability": "observed",
+                "formal_selection_established": False,
+                "state_basis": (
+                    "Observed romantic context does not upgrade packet."
+                ),
+            },
+        }
+        first = self.store.evaluate_anti_romanticization(**kwargs)
+        second = self.store.evaluate_anti_romanticization(**kwargs)
+        self.assertEqual(first["evaluation_id"], second["evaluation_id"])
+        self.assertTrue(second["deduplicated"])
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE anti_romanticization_evaluations
+                SET romantic_inference_allowed=1
+                WHERE evaluation_id=?
+                """,
+                (first["evaluation_id"],),
+            )
+        verification = (
+            self.store.verify_anti_romanticization_evaluation(
+                first["evaluation_id"]
+            )
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "anti_romanticization_inference_boundary_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing evaluation readback verification failed",
+        ):
+            self.store.evaluate_anti_romanticization(**kwargs)
+
     def test_boundary_authority_is_exclusive_and_versioned(self):
         event = self.event()
         with self.assertRaises(ValueError):

@@ -39,6 +39,8 @@ NEGATIVE_CONTROL_SEARCH_SCHEMA = "MSC-RELATIONAL-NEGATIVE-CONTROL-SEARCH-1.0"
 NEGATIVE_CONTROL_SEARCH_ERROR = "MSC-RC-NEGATIVE-CONTROL-SEARCH-001"
 REGIME_ANALOGUE_SEARCH_SCHEMA = "MSC-RELATIONAL-REGIME-ANALOGUE-SEARCH-1.0"
 REGIME_ANALOGUE_SEARCH_ERROR = "MSC-RC-REGIME-ANALOGUE-001"
+OUTCOME_BLIND_RECONSTRUCTION_SCHEMA = "MSC-RELATIONAL-OUTCOME-BLIND-HISTORICAL-RECONSTRUCTION-1.0"
+OUTCOME_BLIND_RECONSTRUCTION_ERROR = "MSC-RC-OUTCOME-BLIND-HISTORY-001"
 
 
 def _decode(raw: str | None, default: Any) -> Any:
@@ -313,6 +315,34 @@ class RelationalHistorian:
                 CREATE INDEX IF NOT EXISTS idx_rel_regime_analogue_searches
                     ON relational_regime_analogue_searches(
                         relation_id,current_episode_id,created_at
+                    );
+
+
+                CREATE TABLE IF NOT EXISTS relational_outcome_blind_reconstructions (
+                    reconstruction_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    historical_cutoff TEXT NOT NULL,
+                    decoder_policy TEXT NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    events_json TEXT NOT NULL,
+                    event_ids_json TEXT NOT NULL,
+                    text_payload_refs_json TEXT NOT NULL,
+                    actions_json TEXT NOT NULL,
+                    annotation_versions_json TEXT NOT NULL,
+                    episodes_json TEXT NOT NULL,
+                    event_count INTEGER NOT NULL,
+                    text_payload_count INTEGER NOT NULL,
+                    action_count INTEGER NOT NULL,
+                    episode_count INTEGER NOT NULL,
+                    status TEXT NOT NULL,
+                    reconstruction_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_outcome_blind_reconstructions
+                    ON relational_outcome_blind_reconstructions(
+                        relation_id,historical_cutoff,created_at
                     );
                 """
             )
@@ -6155,6 +6185,820 @@ class RelationalHistorian:
                     False,
                 "numeric_similarity_score_computed": False,
                 "creates_evidence": False,
+                "hidden_state_inferred": False,
+                "consent_inferred": False,
+                "formal_selection_inferred": False,
+            },
+        }
+
+    @staticmethod
+    def _historical_reconstruction_timestamp(
+        value: Any,
+    ) -> datetime.datetime:
+        text = str(value or "").strip()
+        if text.endswith(("Z", "z")):
+            text = text[:-1] + "+00:00"
+        try:
+            parsed = datetime.datetime.fromisoformat(text)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                OUTCOME_BLIND_RECONSTRUCTION_ERROR
+                + ": invalid historical cutoff timestamp"
+            ) from exc
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            raise ValueError(
+                OUTCOME_BLIND_RECONSTRUCTION_ERROR
+                + ": historical cutoff must be timezone-aware"
+            )
+        return parsed.astimezone(datetime.timezone.utc)
+
+    @classmethod
+    def _historical_reconstruction_at_or_before(
+        cls,
+        value: Any,
+        cutoff: str,
+    ) -> bool:
+        return (
+            cls._historical_reconstruction_timestamp(value)
+            <= cls._historical_reconstruction_timestamp(cutoff)
+        )
+
+    @staticmethod
+    def _outcome_blind_reconstruction_item(
+        row: Any,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        item["events"] = _decode(item.pop("events_json"), [])
+        item["event_ids"] = _decode(
+            item.pop("event_ids_json"),
+            [],
+        )
+        item["text_payload_refs"] = _decode(
+            item.pop("text_payload_refs_json"),
+            [],
+        )
+        item["actions"] = _decode(
+            item.pop("actions_json"),
+            [],
+        )
+        item["annotation_versions"] = _decode(
+            item.pop("annotation_versions_json"),
+            [],
+        )
+        item["episodes"] = _decode(
+            item.pop("episodes_json"),
+            [],
+        )
+        item["metadata"] = _decode(
+            item.pop("metadata_json"),
+            {},
+        )
+        item["schema"] = OUTCOME_BLIND_RECONSTRUCTION_SCHEMA
+        item["owner"] = "Historian/HistoricalDecoder"
+        return item
+
+    def _outcome_blind_source_state(
+        self,
+        *,
+        relation_id: str,
+        historical_cutoff: str,
+    ) -> dict[str, Any]:
+        with self.store.connect() as c:
+            event_rows = c.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE relation_id=?
+                ORDER BY event_time,ingest_sequence,event_id
+                """,
+                (relation_id,),
+            ).fetchall()
+            text_rows = c.execute(
+                """
+                SELECT * FROM evidence_text_payloads
+                WHERE relation_id=?
+                ORDER BY created_at,text_payload_id
+                """,
+                (relation_id,),
+            ).fetchall()
+            action_rows = c.execute(
+                """
+                SELECT * FROM action_observations
+                WHERE relation_id=?
+                ORDER BY created_at,action_id
+                """,
+                (relation_id,),
+            ).fetchall()
+            annotation_rows = c.execute(
+                """
+                SELECT * FROM relational_episode_annotations
+                WHERE relation_id=?
+                ORDER BY episode_id,version,created_at
+                """,
+                (relation_id,),
+            ).fetchall()
+
+        eligible_rows = [
+            row
+            for row in event_rows
+            if self._historical_reconstruction_at_or_before(
+                row["event_time"],
+                historical_cutoff,
+            )
+            and self._historical_reconstruction_at_or_before(
+                row["available_to_engine_at"],
+                historical_cutoff,
+            )
+            and self._historical_reconstruction_at_or_before(
+                row["ingested_at"],
+                historical_cutoff,
+            )
+        ]
+        eligible_event_ids = {
+            str(row["event_id"])
+            for row in eligible_rows
+        }
+        eligible_episode_ids = {
+            str(row["episode_id"] or row["event_id"])
+            for row in eligible_rows
+        }
+
+        events: list[dict[str, Any]] = []
+        for row in eligible_rows:
+            item = dict(row)
+            item["ingest_sequence"] = int(item["ingest_sequence"])
+            item["runtime_eligible"] = bool(item["runtime_eligible"])
+            item["causal_parent_ids"] = _decode(
+                item.pop("causal_parent_ids_json"),
+                [],
+            )
+            item["coverage"] = _decode(
+                item.pop("coverage_json"),
+                {},
+            )
+            item["source_cursor"] = _decode(
+                item.pop("source_cursor_json"),
+                {},
+            )
+            item["metadata"] = _decode(
+                item.pop("metadata_json"),
+                {},
+            )
+            events.append(item)
+
+        text_payload_refs: list[dict[str, Any]] = []
+        for row in text_rows:
+            if str(row["event_id"]) not in eligible_event_ids:
+                continue
+            if not self._historical_reconstruction_at_or_before(
+                row["created_at"],
+                historical_cutoff,
+            ):
+                continue
+            text_payload_refs.append(
+                {
+                    "text_payload_id": str(row["text_payload_id"]),
+                    "event_id": str(row["event_id"]),
+                    "raw_text_sha256": str(row["raw_text_sha256"]),
+                    "utf8_byte_length": int(row["utf8_byte_length"]),
+                    "character_length": int(row["character_length"]),
+                    "content_origin": str(row["content_origin"]),
+                    "source_encoding": str(row["source_encoding"]),
+                    "normalized_text_sha256": (
+                        str(row["normalized_text_sha256"])
+                        if row["normalized_text_sha256"]
+                        else None
+                    ),
+                    "normalization_schema": (
+                        str(row["normalization_schema"])
+                        if row["normalization_schema"]
+                        else None
+                    ),
+                    "created_at": str(row["created_at"]),
+                }
+            )
+
+        actions: list[dict[str, Any]] = []
+        actions_by_event: dict[str, list[str]] = defaultdict(list)
+        for row in action_rows:
+            event_id = str(row["event_id"])
+            if event_id not in eligible_event_ids:
+                continue
+            if not self._historical_reconstruction_at_or_before(
+                row["created_at"],
+                historical_cutoff,
+            ):
+                continue
+            item = dict(row)
+            item["metadata"] = _decode(
+                item.pop("metadata_json"),
+                {},
+            )
+            actions.append(item)
+            actions_by_event[event_id].append(str(row["action_id"]))
+
+        latest_annotations: dict[str, Any] = {}
+        for row in annotation_rows:
+            episode_id = str(row["episode_id"])
+            if episode_id not in eligible_episode_ids:
+                continue
+            if not self._historical_reconstruction_at_or_before(
+                row["created_at"],
+                historical_cutoff,
+            ):
+                continue
+            prior = latest_annotations.get(episode_id)
+            if (
+                prior is None
+                or int(row["version"]) > int(prior["version"])
+            ):
+                latest_annotations[episode_id] = row
+
+        annotation_versions: list[dict[str, Any]] = []
+        annotation_by_episode: dict[str, dict[str, Any]] = {}
+        for episode_id in sorted(latest_annotations):
+            item = self._annotation(latest_annotations[episode_id])
+            item.pop("active", None)
+            item["selected_at_cutoff"] = True
+            annotation_versions.append(item)
+            annotation_by_episode[episode_id] = item
+
+        episode_build: dict[str, dict[str, Any]] = {}
+        for event in events:
+            episode_id = str(
+                event.get("episode_id") or event["event_id"]
+            )
+            episode = episode_build.setdefault(
+                episode_id,
+                {
+                    "episode_id": episode_id,
+                    "event_ids": [],
+                    "action_ids": [],
+                    "source_anchors": [],
+                    "channels": set(),
+                    "modalities": set(),
+                    "first_event_time": None,
+                    "last_event_time": None,
+                },
+            )
+            episode["event_ids"].append(str(event["event_id"]))
+            episode["action_ids"].extend(
+                actions_by_event.get(str(event["event_id"]), [])
+            )
+            episode["source_anchors"].append(
+                {
+                    "source_kind": str(event["source_kind"]),
+                    "source_ref": str(event["source_ref"]),
+                    "source_revision_id": str(
+                        event["source_revision_id"]
+                    ),
+                    "evidence_unit_id": str(
+                        event["evidence_unit_id"]
+                    ),
+                }
+            )
+            if event.get("channel"):
+                episode["channels"].add(str(event["channel"]))
+            episode["modalities"].add(str(event["modality"]))
+            event_time = str(event["event_time"])
+            if episode["first_event_time"] is None:
+                episode["first_event_time"] = event_time
+            episode["last_event_time"] = event_time
+
+        episodes: list[dict[str, Any]] = []
+        for episode_id in sorted(
+            episode_build,
+            key=lambda key: (
+                episode_build[key]["first_event_time"] or "",
+                key,
+            ),
+        ):
+            episode = episode_build[episode_id]
+            episodes.append(
+                {
+                    "episode_id": episode_id,
+                    "event_ids": list(episode["event_ids"]),
+                    "action_ids": sorted(
+                        set(episode["action_ids"])
+                    ),
+                    "source_anchors": sorted(
+                        episode["source_anchors"],
+                        key=lambda anchor: (
+                            anchor["source_kind"],
+                            anchor["source_ref"],
+                            anchor["source_revision_id"],
+                            anchor["evidence_unit_id"],
+                        ),
+                    ),
+                    "channels": sorted(episode["channels"]),
+                    "modalities": sorted(episode["modalities"]),
+                    "first_event_time": episode["first_event_time"],
+                    "last_event_time": episode["last_event_time"],
+                    "annotation": annotation_by_episode.get(
+                        episode_id
+                    ),
+                }
+            )
+
+        return {
+            "events": events,
+            "event_ids": [
+                str(event["event_id"])
+                for event in events
+            ],
+            "text_payload_refs": text_payload_refs,
+            "actions": actions,
+            "annotation_versions": annotation_versions,
+            "episodes": episodes,
+        }
+
+    @staticmethod
+    def _outcome_blind_source_manifest_sha256(
+        *,
+        relation_id: str,
+        historical_cutoff: str,
+        decoder_policy: str,
+        source_state: dict[str, Any],
+    ) -> str:
+        payload = {
+            "relation_id": relation_id,
+            "historical_cutoff": historical_cutoff,
+            "decoder_policy": decoder_policy,
+            "source_state": source_state,
+        }
+        return hashlib.sha256(
+            _json(payload).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _outcome_blind_reconstruction_fingerprint(
+        *,
+        relation_id: str,
+        historical_cutoff: str,
+        decoder_policy: str,
+        source_manifest_sha256: str,
+        source_state: dict[str, Any],
+        status: str,
+    ) -> str:
+        payload = {
+            "relation_id": relation_id,
+            "historical_cutoff": historical_cutoff,
+            "decoder_policy": decoder_policy,
+            "source_manifest_sha256":
+                source_manifest_sha256,
+            "source_state": source_state,
+            "status": status,
+        }
+        return hashlib.sha256(
+            _json(payload).encode("utf-8")
+        ).hexdigest()
+
+    def reconstruct_outcome_blind_history(
+        self,
+        *,
+        relation_id: str,
+        historical_cutoff: str,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = str(relation_id or "").strip()
+        historical_cutoff = str(
+            historical_cutoff or ""
+        ).strip()
+        if not relation_id or not historical_cutoff:
+            raise ValueError(
+                OUTCOME_BLIND_RECONSTRUCTION_ERROR
+                + ": relation_id and historical_cutoff are required"
+            )
+        relation = self.store.get_relation(relation_id)
+        cutoff_dt = self._historical_reconstruction_timestamp(
+            historical_cutoff
+        )
+        historical_cutoff = cutoff_dt.isoformat()
+        decoder_policy = (
+            "CURRENT_NATIVE_DECODER_OVER_FROZEN_"
+            "BITEMPORAL_HISTORY_V1"
+        )
+        source_state = self._outcome_blind_source_state(
+            relation_id=relation_id,
+            historical_cutoff=historical_cutoff,
+        )
+        status = (
+            "HISTORICAL_RECONSTRUCTION_AVAILABLE"
+            if source_state["events"]
+            else "NO_HISTORICAL_EVIDENCE_AT_CUTOFF"
+        )
+        source_manifest_sha256 = (
+            self._outcome_blind_source_manifest_sha256(
+                relation_id=relation_id,
+                historical_cutoff=historical_cutoff,
+                decoder_policy=decoder_policy,
+                source_state=source_state,
+            )
+        )
+
+        with self.store.connect() as c:
+            existing_rows = c.execute(
+                """
+                SELECT *
+                FROM relational_outcome_blind_reconstructions
+                WHERE relation_id=?
+                  AND historical_cutoff=?
+                  AND decoder_policy=?
+                  AND source_manifest_sha256=?
+                ORDER BY created_at ASC
+                """,
+                (
+                    relation_id,
+                    historical_cutoff,
+                    decoder_policy,
+                    source_manifest_sha256,
+                ),
+            ).fetchall()
+        for row in existing_rows:
+            item = self._outcome_blind_reconstruction_item(row)
+            verification = (
+                self.verify_outcome_blind_reconstruction(
+                    item["reconstruction_id"]
+                )
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    OUTCOME_BLIND_RECONSTRUCTION_ERROR
+                    + ": existing historical reconstruction "
+                    "readback verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        reconstruction_id = (
+            "rel-historical-reconstruction-"
+            + uuid.uuid4().hex
+        )
+        fingerprint = (
+            self._outcome_blind_reconstruction_fingerprint(
+                relation_id=relation_id,
+                historical_cutoff=historical_cutoff,
+                decoder_policy=decoder_policy,
+                source_manifest_sha256=source_manifest_sha256,
+                source_state=source_state,
+                status=status,
+            )
+        )
+        metadata = {
+            "source_cluster": "C05/C06",
+            "source_capability": "CAP-087",
+            "source_contract_class": "IMPLICIT-CONTRACT",
+            "trigger": "historical request",
+            "source_input":
+                "historical source + bitemporal cutoff",
+            "current_decoder_projection_used": True,
+            "decoder_architecture_version":
+                relation.get("architecture_version"),
+            "decoder_model_epoch": relation.get("model_epoch"),
+            "event_time_cutoff_enforced": True,
+            "available_to_engine_at_cutoff_enforced": True,
+            "ingest_cutoff_enforced": True,
+            "action_creation_cutoff_enforced": True,
+            "annotation_version_cutoff_enforced": True,
+            "post_cutoff_event_time_consulted": False,
+            "post_cutoff_availability_consulted": False,
+            "post_cutoff_ingest_consulted": False,
+            "forecast_outcome_tables_consulted": False,
+            "live_snapshots_consulted": False,
+            "future_relationship_state_consulted": False,
+            "outcome_fields_consulted": False,
+            "hindsight_inference_performed": False,
+            "raw_text_copied_into_receipt": False,
+            "source_text_referenced_by_hash": True,
+            "runtime_ineligible_migrated_history_may_be_reconstructed":
+                True,
+            "source_bounded_partial_history_assessed": False,
+            "source_bounded_partial_history_owner":
+                "transaction 84",
+            "late_source_addendum_performed": False,
+            "late_source_addendum_owner": "transaction 86",
+            "creates_evidence": False,
+            "source_evidence_mutated": False,
+            "historical_lane_mutated": False,
+            "live_lane_mutated": False,
+            "calibration_promoted": False,
+            "forecast_rewritten": False,
+            "hidden_state_inferred": False,
+            "formal_selection_inferred": False,
+            "consent_inferred": False,
+            "historian_output_cannot_upgrade_source_authority": True,
+        }
+        with self.store.connect() as c:
+            c.execute(
+                """
+                INSERT INTO relational_outcome_blind_reconstructions(
+                    reconstruction_id,relation_id,historical_cutoff,
+                    decoder_policy,source_manifest_sha256,
+                    events_json,event_ids_json,text_payload_refs_json,
+                    actions_json,annotation_versions_json,
+                    episodes_json,event_count,text_payload_count,
+                    action_count,episode_count,status,
+                    reconstruction_fingerprint,note,metadata_json,
+                    created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    reconstruction_id,
+                    relation_id,
+                    historical_cutoff,
+                    decoder_policy,
+                    source_manifest_sha256,
+                    _json(source_state["events"]),
+                    _json(source_state["event_ids"]),
+                    _json(source_state["text_payload_refs"]),
+                    _json(source_state["actions"]),
+                    _json(source_state["annotation_versions"]),
+                    _json(source_state["episodes"]),
+                    len(source_state["events"]),
+                    len(source_state["text_payload_refs"]),
+                    len(source_state["actions"]),
+                    len(source_state["episodes"]),
+                    status,
+                    fingerprint,
+                    str(note or "").strip()[:8000],
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "HISTORIAN_OUTCOME_BLIND_HISTORY_RECONSTRUCTED",
+                "historian_outcome_blind_reconstruction",
+                reconstruction_id,
+                actor=actor,
+                payload={
+                    "historical_cutoff": historical_cutoff,
+                    "event_count": len(source_state["events"]),
+                    "episode_count": len(source_state["episodes"]),
+                    "status": status,
+                    "outcome_fields_consulted": False,
+                    "live_lane_mutated": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT *
+                FROM relational_outcome_blind_reconstructions
+                WHERE reconstruction_id=?
+                """,
+                (reconstruction_id,),
+            ).fetchone()
+
+        item = self._outcome_blind_reconstruction_item(row)
+        verification = self.verify_outcome_blind_reconstruction(
+            reconstruction_id
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                OUTCOME_BLIND_RECONSTRUCTION_ERROR
+                + ": historical reconstruction readback "
+                "verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_outcome_blind_reconstructions(
+        self,
+        relation_id: str,
+        *,
+        historical_cutoff: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        self.store.get_relation(relation_id)
+        where = ["relation_id=?"]
+        args: list[Any] = [str(relation_id).strip()]
+        if historical_cutoff:
+            cutoff = (
+                self._historical_reconstruction_timestamp(
+                    historical_cutoff
+                ).isoformat()
+            )
+            where.append("historical_cutoff=?")
+            args.append(cutoff)
+        args.append(max(1, min(1000, int(limit))))
+        with self.store.connect() as c:
+            rows = c.execute(
+                f"""
+                SELECT *
+                FROM relational_outcome_blind_reconstructions
+                WHERE {" AND ".join(where)}
+                ORDER BY historical_cutoff DESC,created_at DESC
+                LIMIT ?
+                """,
+                tuple(args),
+            ).fetchall()
+        return [
+            self._outcome_blind_reconstruction_item(row)
+            for row in rows
+        ]
+
+    def verify_outcome_blind_reconstruction(
+        self,
+        reconstruction_id: str,
+    ) -> dict[str, Any]:
+        reconstruction_id = str(
+            reconstruction_id or ""
+        ).strip()
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT *
+                FROM relational_outcome_blind_reconstructions
+                WHERE reconstruction_id=?
+                """,
+                (reconstruction_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": OUTCOME_BLIND_RECONSTRUCTION_SCHEMA,
+                "errors": [
+                    "missing_outcome_blind_historical_reconstruction"
+                ],
+            }
+
+        item = self._outcome_blind_reconstruction_item(row)
+        errors: list[str] = []
+        try:
+            source_state = self._outcome_blind_source_state(
+                relation_id=item["relation_id"],
+                historical_cutoff=item["historical_cutoff"],
+            )
+        except ValueError:
+            return {
+                "ok": False,
+                "schema": OUTCOME_BLIND_RECONSTRUCTION_SCHEMA,
+                "reconstruction_id": reconstruction_id,
+                "errors": [
+                    "historical_source_reconstruction_failed"
+                ],
+            }
+
+        expected_status = (
+            "HISTORICAL_RECONSTRUCTION_AVAILABLE"
+            if source_state["events"]
+            else "NO_HISTORICAL_EVIDENCE_AT_CUTOFF"
+        )
+        expected_source_hash = (
+            self._outcome_blind_source_manifest_sha256(
+                relation_id=item["relation_id"],
+                historical_cutoff=item["historical_cutoff"],
+                decoder_policy=item["decoder_policy"],
+                source_state=source_state,
+            )
+        )
+        persisted_state = {
+            "events": item["events"],
+            "event_ids": item["event_ids"],
+            "text_payload_refs": item["text_payload_refs"],
+            "actions": item["actions"],
+            "annotation_versions": item["annotation_versions"],
+            "episodes": item["episodes"],
+        }
+        if persisted_state != source_state:
+            errors.append(
+                "outcome_blind_reconstruction_state_mismatch"
+            )
+        if item["source_manifest_sha256"] != expected_source_hash:
+            errors.append(
+                "outcome_blind_source_manifest_hash_mismatch"
+            )
+        if item["event_count"] != len(source_state["events"]):
+            errors.append(
+                "outcome_blind_event_count_mismatch"
+            )
+        if (
+            item["text_payload_count"]
+            != len(source_state["text_payload_refs"])
+        ):
+            errors.append(
+                "outcome_blind_text_payload_count_mismatch"
+            )
+        if item["action_count"] != len(source_state["actions"]):
+            errors.append(
+                "outcome_blind_action_count_mismatch"
+            )
+        if item["episode_count"] != len(source_state["episodes"]):
+            errors.append(
+                "outcome_blind_episode_count_mismatch"
+            )
+        if item["status"] != expected_status:
+            errors.append(
+                "outcome_blind_status_mismatch"
+            )
+        expected_policy = (
+            "CURRENT_NATIVE_DECODER_OVER_FROZEN_"
+            "BITEMPORAL_HISTORY_V1"
+        )
+        if item["decoder_policy"] != expected_policy:
+            errors.append(
+                "outcome_blind_decoder_policy_mismatch"
+            )
+
+        expected_fingerprint = (
+            self._outcome_blind_reconstruction_fingerprint(
+                relation_id=item["relation_id"],
+                historical_cutoff=item["historical_cutoff"],
+                decoder_policy=expected_policy,
+                source_manifest_sha256=expected_source_hash,
+                source_state=source_state,
+                status=expected_status,
+            )
+        )
+        if (
+            item["reconstruction_fingerprint"]
+            != expected_fingerprint
+        ):
+            errors.append(
+                "outcome_blind_reconstruction_fingerprint_mismatch"
+            )
+
+        metadata = item.get("metadata") or {}
+        required_false = (
+            "post_cutoff_event_time_consulted",
+            "post_cutoff_availability_consulted",
+            "post_cutoff_ingest_consulted",
+            "forecast_outcome_tables_consulted",
+            "live_snapshots_consulted",
+            "future_relationship_state_consulted",
+            "outcome_fields_consulted",
+            "hindsight_inference_performed",
+            "raw_text_copied_into_receipt",
+            "source_bounded_partial_history_assessed",
+            "late_source_addendum_performed",
+            "creates_evidence",
+            "source_evidence_mutated",
+            "historical_lane_mutated",
+            "live_lane_mutated",
+            "calibration_promoted",
+            "forecast_rewritten",
+            "hidden_state_inferred",
+            "formal_selection_inferred",
+            "consent_inferred",
+        )
+        required_true = (
+            "current_decoder_projection_used",
+            "event_time_cutoff_enforced",
+            "available_to_engine_at_cutoff_enforced",
+            "ingest_cutoff_enforced",
+            "action_creation_cutoff_enforced",
+            "annotation_version_cutoff_enforced",
+            "source_text_referenced_by_hash",
+            "runtime_ineligible_migrated_history_may_be_reconstructed",
+            "historian_output_cannot_upgrade_source_authority",
+        )
+        if (
+            metadata.get("source_cluster") != "C05/C06"
+            or metadata.get("source_capability") != "CAP-087"
+            or metadata.get("source_contract_class")
+            != "IMPLICIT-CONTRACT"
+            or metadata.get("trigger") != "historical request"
+            or metadata.get("source_input")
+            != "historical source + bitemporal cutoff"
+            or any(
+                metadata.get(key) is not False
+                for key in required_false
+            )
+            or any(
+                metadata.get(key) is not True
+                for key in required_true
+            )
+            or metadata.get(
+                "source_bounded_partial_history_owner"
+            ) != "transaction 84"
+            or metadata.get("late_source_addendum_owner")
+            != "transaction 86"
+        ):
+            errors.append(
+                "outcome_blind_authority_boundary_mismatch"
+            )
+
+        return {
+            "ok": not errors,
+            "schema": OUTCOME_BLIND_RECONSTRUCTION_SCHEMA,
+            "owner": "Historian/HistoricalDecoder",
+            "reconstruction_id": reconstruction_id,
+            "relation_id": item["relation_id"],
+            "historical_cutoff": item["historical_cutoff"],
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "current_decoder_projection_used": True,
+                "outcome_fields_consulted": False,
+                "hindsight_inference_performed": False,
+                "forecast_outcome_tables_consulted": False,
+                "live_snapshots_consulted": False,
+                "creates_evidence": False,
+                "historical_lane_mutated": False,
+                "live_lane_mutated": False,
                 "hidden_state_inferred": False,
                 "consent_inferred": False,
                 "formal_selection_inferred": False,

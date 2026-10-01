@@ -412,6 +412,46 @@ def materialize_learning_thor_r6_calibration_overlays(
             "status": "waiting_complete_current_heads",
             "materialized": False,
         }
+
+    mid_head = (
+        data.get("mid_upper_calibration_head")
+        if isinstance(data.get("mid_upper_calibration_head"), dict)
+        else {}
+    )
+    formal_head = (
+        data.get("formal_eod_head")
+        if isinstance(data.get("formal_eod_head"), dict)
+        else {}
+    )
+    cutover = (
+        data.get("upper_band_architecture_cutover")
+        if isinstance(data.get("upper_band_architecture_cutover"), dict)
+        else {}
+    )
+    live_state = (
+        data.get("current_live_state")
+        if isinstance(data.get("current_live_state"), dict)
+        else {}
+    )
+    r6_declared = any(
+        (
+            str(mid_head.get("version") or "").strip() == LEGACY_R6,
+            str(
+                formal_head.get("measurement_architecture") or ""
+            ).strip()
+            == LEGACY_R6,
+            str(cutover.get("version") or "").strip() == LEGACY_R6,
+            bool(live_state.get("upper_band_r6_schema")),
+        )
+    )
+    if not r6_declared:
+        return {
+            "ok": True,
+            "schema": SCHEMA,
+            "status": "no_r6_measurement_calibration_present",
+            "materialized": False,
+        }
+
     decoded = decode_learning_thor_r6_measurement_calibration(data)
     if decoded["historical_frozen_heads_mutated"]:
         raise ValueError("R6 calibration source claims historical head mutation")

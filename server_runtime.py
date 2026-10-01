@@ -9949,6 +9949,25 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/gates/anti-romanticization-evaluations":
+                item = RELATIONAL_STORE.evaluate_anti_romanticization(
+                    relation_id=body.get("relation_id"),
+                    registry_id=body.get("registry_id"),
+                    packet_key=body.get("packet_key"),
+                    packet_ref=body.get("packet_ref"),
+                    source_packet=body.get("source_packet") or {},
+                    current_state=body.get("current_state"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "anti_romanticization_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/gates/room-sleep-private-space-evaluations":
                 item = RELATIONAL_STORE.evaluate_room_sleep_private_space(
                     relation_id=body.get("relation_id"),
@@ -13278,6 +13297,52 @@ class H(cognitive.H):
                         "ok": False,
                         "error":
                             "invalid_targeted_return_credit_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/gates/anti-romanticization-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = (
+                    RELATIONAL_STORE
+                    .list_anti_romanticization_evaluations(
+                        relation_id,
+                        limit=limit,
+                    )
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-ANTI-ROMANTICIZATION-1.0",
+                        "relation_id": relation_id,
+                        "anti_romanticization_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_anti_romanticization_query",
                         "detail": str(exc),
                     },
                 )

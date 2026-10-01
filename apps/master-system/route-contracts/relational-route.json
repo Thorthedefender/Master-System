@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.41.0",
+  "schema_version": "1.42.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -2709,6 +2709,104 @@
         "POST /api/relational/historian/outcome-blind-reconstructions"
       ],
       "native_error": "MSC-RC-OUTCOME-BLIND-HISTORY-001"
+    },
+    "source_bounded_partial_history": {
+      "schema": "MSC-RELATIONAL-SOURCE-BOUNDED-HISTORY-1.0",
+      "owner": "Historian / Historical Decoder",
+      "source_cluster": "C05",
+      "source_capability": "CAP-088",
+      "source_contract_class": "IMPLICIT-CONTRACT",
+      "sweep02_status": "MSC_EQUIVALENT_UNKNOWN -> RECONCILED",
+      "work_type": "HISTORIAN",
+      "source_rule": {
+        "trigger": "incomplete historical source",
+        "input": "available source + coverage",
+        "command_lineage": "Run the available historical wall",
+        "historical_wall_is_source_bounded": true,
+        "live_wall_mutation_forbidden": true,
+        "missing_observation_is_not_negative_evidence": true
+      },
+      "source_projection": {
+        "requires_verified_outcome_blind_reconstruction": true,
+        "reconstruction_schema": "MSC-RELATIONAL-OUTCOME-BLIND-HISTORICAL-RECONSTRUCTION-1.0",
+        "policy": "AVAILABLE_SOURCE_PLUS_DECLARED_COVERAGE_WITHOUT_MISSING_AS_NEGATIVE_V1",
+        "source_horizon_preserved": true,
+        "first_and_last_event_time_preserved": true,
+        "ingest_sequence_horizon_preserved": true,
+        "source_anchors_preserved": true,
+        "channels_and_modalities_preserved": true,
+        "coverage_declarations_preserved": true,
+        "events_without_coverage_preserved": true
+      },
+      "coverage_semantics": {
+        "reported_known_values_are_known_within_source": true,
+        "explicit_unknown_or_unavailable_values_remain_unknown": true,
+        "coverage_key_absent_from_some_events_remains_bounded": true,
+        "event_without_coverage_remains_coverage_unspecified": true,
+        "undeclared_coverage_inferred_present": false,
+        "undeclared_coverage_inferred_absent": false,
+        "missing_coverage_counted_as_negative_evidence": false,
+        "source_bounded_available_status_means_globally_complete": false,
+        "global_completeness_asserted": false
+      },
+      "storage": [
+        "relational_source_bounded_history_assessments"
+      ],
+      "result_status": [
+        "SOURCE_BOUNDED_PARTIAL_HISTORY",
+        "SOURCE_BOUNDED_COVERAGE_UNSPECIFIED",
+        "SOURCE_BOUNDED_AVAILABLE_HISTORY",
+        "NO_HISTORICAL_SOURCE_AT_CUTOFF"
+      ],
+      "persistence": {
+        "reconstruction_id_persisted": true,
+        "historical_cutoff_persisted": true,
+        "reconstruction_fingerprint_persisted": true,
+        "coverage_policy_persisted": true,
+        "source_horizon_persisted": true,
+        "coverage_summary_persisted": true,
+        "known_and_bounded_coverage_keys_persisted": true,
+        "events_without_coverage_persisted": true,
+        "deterministic_assessment_fingerprint": true,
+        "unchanged_projection_is_idempotent": true,
+        "existing_receipt_must_verify_before_dedupe": true
+      },
+      "authority": {
+        "creates_evidence": false,
+        "mutates_source_evidence": false,
+        "mutates_historical_lane": false,
+        "mutates_live_lane": false,
+        "historical_wall_recomputed": false,
+        "global_completeness_asserted": false,
+        "missing_coverage_counted_as_negative_evidence": false,
+        "sampling_bias_assessed": false,
+        "sampling_bias_owner": "transaction 87",
+        "historical_live_lane_isolation_assessed": false,
+        "historical_live_lane_isolation_owner": "transaction 85",
+        "late_source_addendum_performed": false,
+        "late_source_addendum_owner": "transaction 86",
+        "calibration_promoted": false,
+        "hidden_state_inferred": false,
+        "formal_selection_inferred": false,
+        "consent_inferred": false,
+        "historian_output_cannot_upgrade_source_authority": true
+      },
+      "verification": {
+        "source_reconstruction_verification_required": true,
+        "historical_cutoff_rechecked": true,
+        "reconstruction_fingerprint_rechecked": true,
+        "source_horizon_recomputed": true,
+        "coverage_summary_recomputed": true,
+        "known_and_bounded_keys_recomputed": true,
+        "events_without_coverage_recomputed": true,
+        "assessment_fingerprint_rechecked": true,
+        "authority_boundary_rechecked": true
+      },
+      "api": [
+        "GET /api/relational/historian/source-bounded-histories",
+        "POST /api/relational/historian/source-bounded-histories"
+      ],
+      "native_error": "MSC-RC-SOURCE-BOUNDED-HISTORY-001"
     }
   },
   "measurement_architecture": {
@@ -2740,7 +2838,7 @@
     "Action Sensor Engine": "action observations + deterministic interaction decoder",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
-    "Historian / Pattern Engine": "historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + pattern controls/contradictions/sampling-bias evaluation",
+    "Historian / Pattern Engine": "outcome-blind, source-bounded historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + pattern controls/contradictions/sampling-bias evaluation",
     "Context / Manual Engine": "context records",
     "Thor Engine": "actor telemetry isolated from counterpart state",
     "Calibration Engine": "versioned calibration profiles + floors/live/upper bands",

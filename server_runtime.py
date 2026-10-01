@@ -9774,6 +9774,33 @@ class H(cognitive.H):
                     {"ok": True, "correction": item},
                 )
 
+            if route == "/api/relational/actions/initiator":
+                sequence = (
+                    body.get("actor_sequence")
+                    if isinstance(body.get("actor_sequence"), list)
+                    else body.get("actor_sequence")
+                )
+                source_controlled = (
+                    body.get("source_controlled")
+                    if isinstance(body.get("source_controlled"), dict)
+                    else (
+                        body.get("source_controlled")
+                        if body.get("source_controlled") is not None
+                        else None
+                    )
+                )
+                item = RELATIONAL_STORE.classify_initiator(
+                    relation_id=body.get("relation_id"),
+                    actor_sequence=sequence,
+                    source_controlled=source_controlled,
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {"ok": True, "initiator_classification": item},
+                )
+
             if route == "/api/relational/actions/s-ladder":
                 features = (
                     body.get("sexual_action_features")
@@ -12618,6 +12645,48 @@ class H(cognitive.H):
                 return self.json(200, RELATIONAL_OVERLAY.state(relation_id, limit=limit))
             except KeyError:
                 return self.json(404, {"ok": False, "error": "relational_entity_not_found"})
+        if parsed.path == "/api/relational/actions/initiator":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = (
+                    RELATIONAL_STORE.list_initiator_classifications(
+                        relation_id,
+                        limit=limit,
+                    )
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-ACTION-INITIATOR-1.0",
+                        "relation_id": relation_id,
+                        "initiator_classifications": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_initiator_classification_query",
+                        "detail": str(exc),
+                    },
+                )
+
         if parsed.path == "/api/relational/actions/s-ladder":
             query = urllib.parse.parse_qs(parsed.query)
             relation_id = str(

@@ -105,24 +105,25 @@ class AffectionStateEngine:
             "authority_laws": list(AUTHORITY_LAWS),
             "primary_authority_law": PRIMARY_AUTHORITY_LAW,
             "explicit_snapshot_binding_required": True,
-            "exact_cp_coordinate_preserved": True,
-            "numeric_cp_thresholds_defined_here": False,
-            "numeric_cp_recalibration_performed_here": False,
-            "chosen_person_state_is_relationship_title": False,
-            "chosen_person_state_is_friendship_state": False,
-            "chosen_person_state_is_intimacy_state": False,
-            "chosen_person_state_is_romantic_state": False,
-            "chosen_person_state_is_formal_selection": False,
-            "chosen_person_state_is_exclusivity": False,
-            "chosen_person_state_is_declared_partner_choice": False,
-            "chosen_person_state_is_enactment": False,
-            "chosen_person_state_is_consent": False,
-            "chosen_person_state_implies_partner_selection": False,
-            "missing_cp_coordinate_is_zero": False,
-            "missing_cp_coordinate_is_unknown": True,
+            "exact_aff_coordinate_preserved": True,
+            "numeric_aff_thresholds_defined_here": False,
+            "numeric_aff_recalibration_performed_here": False,
+            "affection_state_is_relationship_title": False,
+            "affection_state_is_friendship_state": False,
+            "affection_state_is_intimacy_state": False,
+            "affection_state_is_romantic_state": False,
+            "affection_state_is_formal_selection": False,
+            "affection_state_is_exclusivity": False,
+            "affection_state_is_declared_partner_choice": False,
+            "affection_state_is_enactment": False,
+            "affection_state_is_consent": False,
+            "affection_state_implies_partner_selection": False,
+            "affection_state_implies_reciprocity": False,
+            "missing_aff_coordinate_is_zero": False,
+            "missing_aff_coordinate_is_unknown": True,
             "derived_state_can_upgrade_source_authority": False,
             "evaluation_mutates_snapshot": False,
-            "evaluation_mutates_cp_coordinate": False,
+            "evaluation_mutates_aff_coordinate": False,
             "evaluation_mutates_relationship_state": False,
             "evaluation_mutates_formal_selection": False,
             "evaluation_mutates_enactment": False,
@@ -150,7 +151,7 @@ class AffectionStateEngine:
         aff_coordinates = [
             coordinate
             for coordinate in snapshot.get("coordinates") or []
-            if str(coordinate.get("node_key") or "").upper() == "Aff"
+            if str(coordinate.get("node_key") or "").upper() == "AFF"
             and str(coordinate.get("coordinate_key") or "").lower() == "value"
         ]
         if len(aff_coordinates) > 1:
@@ -352,7 +353,7 @@ class AffectionStateEngine:
             item["deduplicated"] = True
             return item
 
-        evaluation_id = "rel-cp-affection-state-" + uuid.uuid4().hex
+        evaluation_id = "rel-aff-state-" + uuid.uuid4().hex
         with self.store.connect() as con:
             con.execute(
                 """
@@ -450,7 +451,7 @@ class AffectionStateEngine:
         if snapshot.get("relation_id") != item["relation_id"]:
             errors.append("snapshot_relation_mismatch")
         if projection.get("semantic") != "affection":
-            errors.append("chosen_person_semantic_mismatch")
+            errors.append("affection_semantic_mismatch")
         if projection.get("node_key") != "Aff":
             errors.append("node_key_mismatch")
         if projection.get("coordinate_key") != "value":

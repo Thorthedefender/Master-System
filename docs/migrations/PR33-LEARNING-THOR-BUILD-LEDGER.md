@@ -1232,8 +1232,20 @@ Transactions **107–123**. Exact source evidence, MSC destination, foundation h
   - regression fixtures: ambiguous warmth stays nonromantic even under known romantic state + formal selection; explicit romantic evidence is preserved without authority upgrade; explicit nonromantic context remains nonromantic; unknown remains unknown; conflicting semantics rejected; Tier2/read-only preservation; deterministic dedupe/tamper detection.
   - implementation/test/API/contract chain: `43bc2de`, `b9b0380`, `bf9d012`, `c8a0dc6` (all `[skip ci]`); forensic close receipt `313ea9e`.
   - verification: route-contract JSON parsed at v1.71.0; one anti-romanticization table and single evaluate/list/verify paths, 24-column/24-placeholder persistence insert, conflicting-source/anti-inflation/current-state-context guards, seven targeted parity tests, and one POST/one GET API route were statically re-read. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
-- [ ] **114 — LT-AUDIT-MIG-155 — Consent non-inference from probability**
-  - foundation to reconcile, not auto-close: transaction(s) 11
+- [x] **114 — LT-AUDIT-MIG-155 — Consent non-inference from probability**
+  - foundation reconciled: transaction 11 supplied native Boundary & Consent gates; transactions 108/109/111/112 already enforce boundary-specific non-override behavior. CAP-155 now provides the dedicated cross-gate Consent Gate for RC7 probability semantics.
+  - **2026-10-01 result:** added `MSC-CONSENT-PROBABILITY-GATE-1.0` / `MSC-RC-CONSENT-PROBABILITY-001` with durable `consent_probability_evaluations`, owned by BoundaryConsent/ConsentGate and bound to recovered RC7 `AUTH-009`.
+  - authority law: Boundary & Consent remains sole gate authority; probability, wall state, simulator output and timing cannot create consent or override gate state.
+  - probability rule: scored outputs produce `MODEL_PROBABILITY_NOT_CONSENT_GATE_*` keyed to the frozen authoritative gate state with `consent_inferred_from_probability=false`; even score `1.0` cannot upgrade consent.
+  - open/satisfied preservation: authoritative gate state is preserved without crediting the model as its source; low probability cannot negate authoritative consent/permission either.
+  - uncertainty rule: missing probability remains `UNKNOWN_NO_MODEL_SCORE` / `UNKNOWN_NO_DATA`; no consent is inferred from absent model output.
+  - source/gate integrity: relation-bound `boundary_consent` authority, `consent_required=true`, active gate version, probability range `0..1`, and source basis for explicit scores are required.
+  - authority/provenance: evaluator is read-only over gate/source/relationship/formal-selection/wall state and neither grants nor revokes permission. Action identity, model output/provenance, inspectability, frozen gate manifest, source hash, deterministic fingerprint, dedupe and tamper detection are persisted.
+  - historical receipt rule: prior receipts remain verifiable after later authoritative gate supersession and cannot override newer gate authority.
+  - API/visibility: added `GET/POST /api/relational/gates/consent-probability-evaluations`; relational route contract advances to v1.72.0 with `AUTH-009` exposed.
+  - regression fixtures: 0.999 score on unknown permission authority stays non-consent; 1.0 cannot override closed/conditional gates; open gate survives low score without model attribution; missing score stays unknown; missing source basis/non-consent-required gate rejected; wall/simulator/timing/inspectability stay non-authoritative; dedupe/tamper/supersession-safe verification covered.
+  - implementation/test/API/contract chain: `92c9c26`, `fec60af`, `64cc355`, `e479c91` (all `[skip ci]`); forensic close receipt `1eb8c2d`.
+  - verification: route-contract JSON parsed at v1.72.0; one consent-probability table and single evaluate/list/verify paths, 22-column/22-placeholder persistence insert, authority/consent-required/active-version/probability/source-basis/`AUTH-009` guards, seven targeted parity tests, and one POST/one GET API route were statically re-read. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
 - [ ] **115 — LT-AUDIT-MIG-156 — No-probe recommendation rule**
   - foundation to reconcile, not auto-close: transaction(s) 11
 - [ ] **116 — LT-AUDIT-MIG-157 — Context/manual engine**

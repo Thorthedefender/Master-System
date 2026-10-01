@@ -9774,6 +9774,39 @@ class H(cognitive.H):
                     {"ok": True, "correction": item},
                 )
 
+            if route == "/api/relational/actions/escalation":
+                semantics = (
+                    body.get("directionality_semantics")
+                    if isinstance(
+                        body.get("directionality_semantics"),
+                        dict,
+                    )
+                    else (
+                        body.get("directionality_semantics")
+                        if body.get("directionality_semantics") is not None
+                        else {}
+                    )
+                )
+                item = RELATIONAL_STORE.classify_escalation(
+                    relation_id=body.get("relation_id"),
+                    prior_assessment_id=body.get(
+                        "prior_assessment_id"
+                    ),
+                    current_assessment_id=body.get(
+                        "current_assessment_id"
+                    ),
+                    directionality_semantics=semantics,
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "escalation_classification": item,
+                    },
+                )
+
             if route == "/api/relational/actions/reinitiation":
                 semantics = (
                     body.get("separation_semantics")
@@ -12729,6 +12762,49 @@ class H(cognitive.H):
                 return self.json(200, RELATIONAL_OVERLAY.state(relation_id, limit=limit))
             except KeyError:
                 return self.json(404, {"ok": False, "error": "relational_entity_not_found"})
+        if parsed.path == "/api/relational/actions/escalation":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = (
+                    RELATIONAL_STORE.list_escalation_classifications(
+                        relation_id,
+                        limit=limit,
+                    )
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-ACTION-ESCALATION-1.0",
+                        "relation_id": relation_id,
+                        "escalation_classifications": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error":
+                            "invalid_escalation_classification_query",
+                        "detail": str(exc),
+                    },
+                )
+
         if parsed.path == "/api/relational/actions/reinitiation":
             query = urllib.parse.parse_qs(parsed.query)
             relation_id = str(

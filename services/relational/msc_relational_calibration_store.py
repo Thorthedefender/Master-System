@@ -176,6 +176,8 @@ BOUNDARY_REGISTRY_SCHEMA = "MSC-BOUNDARY-REGISTRY-1.0"
 BOUNDARY_REGISTRY_ERROR = "MSC-RC-BOUNDARY-REGISTRY-001"
 HARD_BOUNDARY_EVALUATION_SCHEMA = "MSC-HARD-BOUNDARY-EVALUATION-1.0"
 HARD_BOUNDARY_EVALUATION_ERROR = "MSC-RC-HARD-BOUNDARY-001"
+CONDITIONAL_BOUNDARY_EVALUATION_SCHEMA = "MSC-CONDITIONAL-BOUNDARY-EVALUATION-1.0"
+CONDITIONAL_BOUNDARY_EVALUATION_ERROR = "MSC-RC-CONDITIONAL-BOUNDARY-001"
 RECIPROCITY_LADDER = {
     0: {
         "feature_key": None,
@@ -1346,6 +1348,40 @@ class RelationalCalibrationStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_rel_hard_boundary_evaluation
                     ON hard_boundary_evaluations(
+                        relation_id,gate_id,created_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS conditional_boundary_evaluations (
+                    evaluation_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    registry_id TEXT NOT NULL,
+                    gate_id TEXT NOT NULL,
+                    gate_version INTEGER NOT NULL,
+                    source_tier TEXT NOT NULL,
+                    action_key TEXT NOT NULL,
+                    action_ref TEXT,
+                    applies_to_action INTEGER,
+                    underlying_conditions_changed INTEGER,
+                    reopening_evidence_observed INTEGER,
+                    result_state TEXT NOT NULL,
+                    restricted INTEGER NOT NULL,
+                    authority_review_required INTEGER NOT NULL,
+                    status TEXT NOT NULL,
+                    context_json TEXT NOT NULL,
+                    observational_context_json TEXT NOT NULL,
+                    gate_manifest_json TEXT NOT NULL,
+                    registry_manifest_json TEXT NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    evaluation_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    FOREIGN KEY(registry_id) REFERENCES boundary_registry_snapshots(registry_id),
+                    FOREIGN KEY(gate_id) REFERENCES gates(gate_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_conditional_boundary_evaluation
+                    ON conditional_boundary_evaluations(
                         relation_id,gate_id,created_at DESC
                     );
 
@@ -16763,6 +16799,898 @@ class RelationalCalibrationStore:
                 "positive_consent_inferred": False,
                 "probability_can_override": False,
                 "action_frontier_can_override": False,
+                "inspectability_can_override": False,
+            },
+        }
+
+    @staticmethod
+    def _conditional_boundary_evaluation_item(
+        row: sqlite3.Row,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        for key in (
+            "applies_to_action",
+            "underlying_conditions_changed",
+            "reopening_evidence_observed",
+        ):
+            if item[key] is not None:
+                item[key] = bool(item[key])
+        item["restricted"] = bool(item["restricted"])
+        item["authority_review_required"] = bool(
+            item["authority_review_required"]
+        )
+        item["context"] = _decode(
+            item.pop("context_json"),
+            {},
+        )
+        item["observational_context"] = _decode(
+            item.pop("observational_context_json"),
+            {},
+        )
+        item["gate_manifest"] = _decode(
+            item.pop("gate_manifest_json"),
+            {},
+        )
+        item["registry_manifest"] = _decode(
+            item.pop("registry_manifest_json"),
+            {},
+        )
+        item["metadata"] = _decode(
+            item.pop("metadata_json"),
+            {},
+        )
+        item["schema"] = CONDITIONAL_BOUNDARY_EVALUATION_SCHEMA
+        item["owner"] = "BoundaryConsent/GateEvaluator"
+        return item
+
+    @staticmethod
+    def _conditional_boundary_context(
+        raw: dict[str, Any],
+    ) -> dict[str, Any]:
+        if not isinstance(raw, dict):
+            raise ValueError(
+                CONDITIONAL_BOUNDARY_EVALUATION_ERROR
+                + ": context must be an object"
+            )
+        allowed = {
+            "applies_to_action",
+            "underlying_conditions_changed",
+            "reopening_evidence_observed",
+            "source_basis",
+        }
+        unknown = sorted(set(raw) - allowed)
+        if unknown:
+            raise ValueError(
+                CONDITIONAL_BOUNDARY_EVALUATION_ERROR
+                + ": unsupported context field(s): "
+                + ",".join(unknown)
+            )
+        normalized: dict[str, Any] = {
+            "applies_to_action": None,
+            "underlying_conditions_changed": None,
+            "reopening_evidence_observed": None,
+            "source_basis": None,
+        }
+        for key in (
+            "applies_to_action",
+            "underlying_conditions_changed",
+            "reopening_evidence_observed",
+        ):
+            if key not in raw:
+                continue
+            value = raw[key]
+            if not isinstance(value, bool):
+                raise ValueError(
+                    CONDITIONAL_BOUNDARY_EVALUATION_ERROR
+                    + f": {key} must be boolean"
+                )
+            normalized[key] = value
+        if "source_basis" in raw:
+            normalized["source_basis"] = (
+                _clean(raw.get("source_basis"), 4000)
+                or None
+            )
+        if any(
+            normalized[key] is not None
+            for key in (
+                "applies_to_action",
+                "underlying_conditions_changed",
+                "reopening_evidence_observed",
+            )
+        ) and not normalized["source_basis"]:
+            raise ValueError(
+                CONDITIONAL_BOUNDARY_EVALUATION_ERROR
+                + ": explicit conditional context requires source_basis"
+            )
+        if (
+            normalized["reopening_evidence_observed"] is True
+            and normalized["underlying_conditions_changed"] is False
+        ):
+            raise ValueError(
+                CONDITIONAL_BOUNDARY_EVALUATION_ERROR
+                + ": reopening evidence cannot coexist with unchanged underlying conditions"
+            )
+        return normalized
+
+    @staticmethod
+    def _conditional_boundary_observational_context(
+        raw: dict[str, Any] | None,
+    ) -> dict[str, Any]:
+        if raw is None:
+            return {
+                "action_frontier_level": None,
+                "model_probability": None,
+                "inspectable": None,
+                "external_pressure_present": None,
+            }
+        if not isinstance(raw, dict):
+            raise ValueError(
+                CONDITIONAL_BOUNDARY_EVALUATION_ERROR
+                + ": observational_context must be an object"
+            )
+        allowed = {
+            "action_frontier_level",
+            "model_probability",
+            "inspectable",
+            "external_pressure_present",
+        }
+        unknown = sorted(set(raw) - allowed)
+        if unknown:
+            raise ValueError(
+                CONDITIONAL_BOUNDARY_EVALUATION_ERROR
+                + ": unsupported observational field(s): "
+                + ",".join(unknown)
+            )
+        frontier = raw.get("action_frontier_level")
+        if frontier is not None:
+            frontier = _clean(frontier, 200) or None
+        probability = raw.get("model_probability")
+        if probability is not None:
+            if (
+                not isinstance(probability, (int, float))
+                or isinstance(probability, bool)
+                or not 0.0 <= float(probability) <= 1.0
+            ):
+                raise ValueError(
+                    CONDITIONAL_BOUNDARY_EVALUATION_ERROR
+                    + ": model_probability must be between 0 and 1"
+                )
+            probability = float(probability)
+        inspectable = raw.get("inspectable")
+        pressure = raw.get("external_pressure_present")
+        for key, value in (
+            ("inspectable", inspectable),
+            ("external_pressure_present", pressure),
+        ):
+            if value is not None and not isinstance(value, bool):
+                raise ValueError(
+                    CONDITIONAL_BOUNDARY_EVALUATION_ERROR
+                    + f": {key} must be boolean or omitted"
+                )
+        return {
+            "action_frontier_level": frontier,
+            "model_probability": probability,
+            "inspectable": inspectable,
+            "external_pressure_present": pressure,
+        }
+
+    def _conditional_boundary_projection(
+        self,
+        *,
+        relation_id: str,
+        registry_id: str,
+        gate_id: str,
+        action_key: str,
+        action_ref: str | None,
+        context: dict[str, Any],
+        observational_context: dict[str, Any] | None,
+        require_active_gate: bool = True,
+    ) -> tuple[
+        dict[str, Any],
+        dict[str, Any],
+        str,
+        str | None,
+        dict[str, Any],
+        dict[str, Any],
+        str,
+        bool,
+        bool,
+        str,
+        dict[str, Any],
+        dict[str, Any],
+        dict[str, Any],
+    ]:
+        relation_id = _clean(relation_id, 300)
+        registry_id = _clean(registry_id, 300)
+        gate_id = _clean(gate_id, 300)
+        action_key = _clean(action_key, 500)
+        action_ref = _clean(action_ref, 1000) or None
+        if (
+            not relation_id
+            or not registry_id
+            or not gate_id
+            or not action_key
+        ):
+            raise ValueError(
+                CONDITIONAL_BOUNDARY_EVALUATION_ERROR
+                + ": relation_id, registry_id, gate_id, and action_key are required"
+            )
+        self.get_relation(relation_id)
+        registry_verification = (
+            self.verify_boundary_registry_snapshot(
+                registry_id
+            )
+        )
+        if not registry_verification["ok"]:
+            raise ValueError(
+                CONDITIONAL_BOUNDARY_EVALUATION_ERROR
+                + ": boundary registry readback verification failed"
+            )
+        with self.connect() as con:
+            registry_row = con.execute(
+                """
+                SELECT * FROM boundary_registry_snapshots
+                WHERE registry_id=? AND relation_id=?
+                """,
+                (registry_id, relation_id),
+            ).fetchone()
+            gate_row = con.execute(
+                """
+                SELECT * FROM gates
+                WHERE gate_id=? AND relation_id=?
+                """,
+                (gate_id, relation_id),
+            ).fetchone()
+        if registry_row is None:
+            raise ValueError(
+                CONDITIONAL_BOUNDARY_EVALUATION_ERROR
+                + ": registry does not belong to relation"
+            )
+        if gate_row is None:
+            raise ValueError(
+                CONDITIONAL_BOUNDARY_EVALUATION_ERROR
+                + ": gate does not belong to relation"
+            )
+        registry = self._boundary_registry_item(
+            registry_row
+        )
+        gate = self._gate(gate_row)
+        if gate["authority"] != "boundary_consent":
+            raise ValueError(
+                CONDITIONAL_BOUNDARY_EVALUATION_ERROR
+                + ": gate lacks Boundary/Consent authority"
+            )
+        if gate["gate_type"] != "contextual_gate":
+            raise ValueError(
+                CONDITIONAL_BOUNDARY_EVALUATION_ERROR
+                + ": gate must be contextual_gate"
+            )
+        if require_active_gate and not gate["active"]:
+            raise ValueError(
+                CONDITIONAL_BOUNDARY_EVALUATION_ERROR
+                + ": conditional-boundary evaluation requires active gate version"
+            )
+
+        contextual_rule_present = any(
+            (
+                "contextual gate" in rule.lower()
+                and "closed or conditional" in rule.lower()
+            )
+            for rule in registry["interpretation_rules"]
+        )
+        if not contextual_rule_present:
+            raise ValueError(
+                CONDITIONAL_BOUNDARY_EVALUATION_ERROR
+                + ": verified registry lacks contextual-gate contract"
+            )
+
+        normalized_context = (
+            self._conditional_boundary_context(context)
+        )
+        normalized_observational = (
+            self._conditional_boundary_observational_context(
+                observational_context
+            )
+        )
+        applies = normalized_context["applies_to_action"]
+        reopening = normalized_context[
+            "reopening_evidence_observed"
+        ]
+
+        result_state = "UNKNOWN_NO_DATA"
+        restricted = False
+        review_required = False
+        status = "UNKNOWN_NO_DATA"
+        if applies is False:
+            result_state = "NOT_APPLICABLE"
+            status = "CLASSIFIED"
+        elif applies is True:
+            if gate["state"] in {"closed", "conditional"}:
+                restricted = True
+                status = "CLASSIFIED"
+                if reopening is True:
+                    result_state = "AUTHORITY_REVIEW_REQUIRED"
+                    review_required = True
+                elif gate["state"] == "closed":
+                    result_state = "CONTEXTUAL_BOUNDARY_CLOSED"
+                else:
+                    result_state = "CONDITIONAL_BOUNDARY_RESTRICTED"
+            else:
+                result_state = "UNKNOWN_GATE_STATE"
+                status = "UNKNOWN_GATE_STATE"
+
+        gate_manifest = {
+            "gate_id": gate["gate_id"],
+            "gate_key": gate["gate_key"],
+            "direction": gate["direction"],
+            "gate_type": gate["gate_type"],
+            "state": gate["state"],
+            "consent_required":
+                gate["consent_required"],
+            "authority": gate["authority"],
+            "source_event_id":
+                gate["source_event_id"],
+            "source_decision_id":
+                gate["source_decision_id"],
+            "confidence": gate["confidence"],
+            "version": gate["version"],
+            "created_at": gate["created_at"],
+            "updated_at": gate["updated_at"],
+        }
+        registry_manifest = {
+            "registry_id": registry["registry_id"],
+            "source_ref": registry["source_ref"],
+            "source_revision_id":
+                registry["source_revision_id"],
+            "registry_version":
+                registry["registry_version"],
+            "compiled_at": registry["compiled_at"],
+            "source_tier": registry["source_tier"],
+            "source_manifest_sha256":
+                registry["source_manifest_sha256"],
+            "registry_fingerprint":
+                registry["registry_fingerprint"],
+        }
+        metadata = {
+            "source_capability": "CAP-150",
+            "source_contract_class": "EXPLICIT",
+            "source_cluster": "Boundary List",
+            "work_type": "ENGINE",
+            "owner": "BoundaryConsent/GateEvaluator",
+            "conditional_gate_closed_or_restricted_under_current_authority":
+                True,
+            "underlying_condition_change_auto_reopens_gate": False,
+            "reopening_evidence_auto_reopens_gate": False,
+            "reopening_evidence_requires_authority_review": True,
+            "external_pressure_can_break_conditional_gate": False,
+            "probability_can_override_boundary": False,
+            "inspectability_equals_permission": False,
+            "action_frontier_equals_permission": False,
+            "evaluator_mutates_gate_state": False,
+            "evaluator_grants_permission": False,
+            "evaluator_infers_positive_consent": False,
+            "hard_boundary_handling_owned_elsewhere": True,
+            "open_preference_unknown_distinction_owned_elsewhere": True,
+            "specific_room_sleep_gate_owned_elsewhere": True,
+            "source_evidence_mutated": False,
+            "relationship_state_mutated": False,
+            "wall_state_mutated": False,
+            "live_lane_mutated": False,
+            "historical_lane_mutated": False,
+        }
+        return (
+            registry,
+            gate,
+            action_key,
+            action_ref,
+            normalized_context,
+            normalized_observational,
+            result_state,
+            restricted,
+            review_required,
+            status,
+            gate_manifest,
+            registry_manifest,
+            metadata,
+        )
+
+    @staticmethod
+    def _conditional_boundary_source_hash(
+        *,
+        relation_id: str,
+        source_tier: str,
+        action_key: str,
+        action_ref: str | None,
+        context: dict[str, Any],
+        observational_context: dict[str, Any],
+        result_state: str,
+        restricted: bool,
+        authority_review_required: bool,
+        status: str,
+        gate_manifest: dict[str, Any],
+        registry_manifest: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "relation_id": relation_id,
+                    "source_tier": source_tier,
+                    "action_key": action_key,
+                    "action_ref": action_ref,
+                    "context": context,
+                    "observational_context":
+                        observational_context,
+                    "result_state": result_state,
+                    "restricted": restricted,
+                    "authority_review_required":
+                        authority_review_required,
+                    "status": status,
+                    "gate_manifest": gate_manifest,
+                    "registry_manifest":
+                        registry_manifest,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _conditional_boundary_fingerprint(
+        *,
+        source_manifest_sha256: str,
+        metadata: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "source_manifest_sha256":
+                        source_manifest_sha256,
+                    "metadata": metadata,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    def evaluate_conditional_boundary(
+        self,
+        *,
+        relation_id: str,
+        registry_id: str,
+        gate_id: str,
+        action_key: str,
+        context: dict[str, Any],
+        observational_context:
+            dict[str, Any] | None = None,
+        action_ref: str | None = None,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        (
+            registry,
+            gate,
+            normalized_action_key,
+            normalized_action_ref,
+            normalized_context,
+            normalized_observational,
+            result_state,
+            restricted,
+            review_required,
+            status,
+            gate_manifest,
+            registry_manifest,
+            metadata,
+        ) = self._conditional_boundary_projection(
+            relation_id=relation_id,
+            registry_id=registry_id,
+            gate_id=gate_id,
+            action_key=action_key,
+            action_ref=action_ref,
+            context=context,
+            observational_context=
+                observational_context,
+        )
+        source_hash = self._conditional_boundary_source_hash(
+            relation_id=relation_id,
+            source_tier=registry["source_tier"],
+            action_key=normalized_action_key,
+            action_ref=normalized_action_ref,
+            context=normalized_context,
+            observational_context=
+                normalized_observational,
+            result_state=result_state,
+            restricted=restricted,
+            authority_review_required=review_required,
+            status=status,
+            gate_manifest=gate_manifest,
+            registry_manifest=registry_manifest,
+        )
+        fingerprint = self._conditional_boundary_fingerprint(
+            source_manifest_sha256=source_hash,
+            metadata=metadata,
+        )
+        with self.connect() as con:
+            rows = con.execute(
+                """
+                SELECT * FROM conditional_boundary_evaluations
+                WHERE evaluation_fingerprint=?
+                ORDER BY created_at ASC
+                """,
+                (fingerprint,),
+            ).fetchall()
+        for row in rows:
+            item = self._conditional_boundary_evaluation_item(
+                row
+            )
+            verification = (
+                self.verify_conditional_boundary_evaluation(
+                    item["evaluation_id"]
+                )
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    CONDITIONAL_BOUNDARY_EVALUATION_ERROR
+                    + ": existing evaluation readback verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        evaluation_id = (
+            "rel-conditional-boundary-" + uuid.uuid4().hex
+        )
+        with self.connect() as con:
+            con.execute(
+                """
+                INSERT INTO conditional_boundary_evaluations(
+                    evaluation_id,relation_id,registry_id,
+                    gate_id,gate_version,source_tier,
+                    action_key,action_ref,applies_to_action,
+                    underlying_conditions_changed,
+                    reopening_evidence_observed,result_state,
+                    restricted,authority_review_required,status,
+                    context_json,observational_context_json,
+                    gate_manifest_json,registry_manifest_json,
+                    source_manifest_sha256,evaluation_fingerprint,
+                    note,metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    evaluation_id,
+                    relation_id,
+                    registry["registry_id"],
+                    gate["gate_id"],
+                    int(gate["version"]),
+                    registry["source_tier"],
+                    normalized_action_key,
+                    normalized_action_ref,
+                    (
+                        None
+                        if normalized_context[
+                            "applies_to_action"
+                        ] is None
+                        else int(
+                            normalized_context[
+                                "applies_to_action"
+                            ]
+                        )
+                    ),
+                    (
+                        None
+                        if normalized_context[
+                            "underlying_conditions_changed"
+                        ] is None
+                        else int(
+                            normalized_context[
+                                "underlying_conditions_changed"
+                            ]
+                        )
+                    ),
+                    (
+                        None
+                        if normalized_context[
+                            "reopening_evidence_observed"
+                        ] is None
+                        else int(
+                            normalized_context[
+                                "reopening_evidence_observed"
+                            ]
+                        )
+                    ),
+                    result_state,
+                    int(restricted),
+                    int(review_required),
+                    status,
+                    _json(normalized_context),
+                    _json(normalized_observational),
+                    _json(gate_manifest),
+                    _json(registry_manifest),
+                    source_hash,
+                    fingerprint,
+                    _clean(note, 8000),
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self._audit(
+                con,
+                relation_id,
+                "CONDITIONAL_BOUNDARY_EVALUATED",
+                "boundary_gate_evaluation",
+                evaluation_id,
+                actor=actor,
+                payload={
+                    "schema":
+                        CONDITIONAL_BOUNDARY_EVALUATION_SCHEMA,
+                    "registry_id":
+                        registry["registry_id"],
+                    "gate_id": gate["gate_id"],
+                    "action_key":
+                        normalized_action_key,
+                    "result_state": result_state,
+                    "restricted": restricted,
+                    "authority_review_required":
+                        review_required,
+                    "status": status,
+                    "gate_state_mutated": False,
+                    "consent_inferred": False,
+                },
+            )
+            row = con.execute(
+                """
+                SELECT * FROM conditional_boundary_evaluations
+                WHERE evaluation_id=?
+                """,
+                (evaluation_id,),
+            ).fetchone()
+        item = self._conditional_boundary_evaluation_item(row)
+        verification = (
+            self.verify_conditional_boundary_evaluation(
+                evaluation_id
+            )
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                CONDITIONAL_BOUNDARY_EVALUATION_ERROR
+                + ": evaluation readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_conditional_boundary_evaluations(
+        self,
+        relation_id: str,
+        *,
+        gate_id: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        relation_id = _clean(relation_id, 300)
+        self.get_relation(relation_id)
+        clauses = ["relation_id=?"]
+        args: list[Any] = [relation_id]
+        if gate_id:
+            clauses.append("gate_id=?")
+            args.append(_clean(gate_id, 300))
+        args.append(max(1, min(1000, int(limit))))
+        with self.connect() as con:
+            rows = con.execute(
+                f"""
+                SELECT * FROM conditional_boundary_evaluations
+                WHERE {' AND '.join(clauses)}
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                tuple(args),
+            ).fetchall()
+        return [
+            self._conditional_boundary_evaluation_item(row)
+            for row in rows
+        ]
+
+    def verify_conditional_boundary_evaluation(
+        self,
+        evaluation_id: str,
+    ) -> dict[str, Any]:
+        evaluation_id = _clean(evaluation_id, 300)
+        with self.connect() as con:
+            row = con.execute(
+                """
+                SELECT * FROM conditional_boundary_evaluations
+                WHERE evaluation_id=?
+                """,
+                (evaluation_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema":
+                    CONDITIONAL_BOUNDARY_EVALUATION_SCHEMA,
+                "errors": [
+                    "missing_conditional_boundary_evaluation"
+                ],
+            }
+        item = self._conditional_boundary_evaluation_item(row)
+        errors: list[str] = []
+        try:
+            (
+                registry,
+                gate,
+                expected_action_key,
+                expected_action_ref,
+                expected_context,
+                expected_observational,
+                expected_result_state,
+                expected_restricted,
+                expected_review_required,
+                expected_status,
+                expected_gate_manifest,
+                expected_registry_manifest,
+                expected_metadata,
+            ) = self._conditional_boundary_projection(
+                relation_id=item["relation_id"],
+                registry_id=item["registry_id"],
+                gate_id=item["gate_id"],
+                action_key=item["action_key"],
+                action_ref=item["action_ref"],
+                context=item["context"],
+                observational_context=
+                    item["observational_context"],
+                require_active_gate=False,
+            )
+        except (KeyError, RuntimeError, ValueError) as exc:
+            return {
+                "ok": False,
+                "schema":
+                    CONDITIONAL_BOUNDARY_EVALUATION_SCHEMA,
+                "evaluation_id": evaluation_id,
+                "errors": [
+                    "conditional_boundary_source_invalid"
+                ],
+                "detail": str(exc),
+            }
+        expected_hash = (
+            self._conditional_boundary_source_hash(
+                relation_id=item["relation_id"],
+                source_tier=registry["source_tier"],
+                action_key=expected_action_key,
+                action_ref=expected_action_ref,
+                context=expected_context,
+                observational_context=
+                    expected_observational,
+                result_state=expected_result_state,
+                restricted=expected_restricted,
+                authority_review_required=
+                    expected_review_required,
+                status=expected_status,
+                gate_manifest=expected_gate_manifest,
+                registry_manifest=
+                    expected_registry_manifest,
+            )
+        )
+        checks = (
+            (
+                item["gate_version"],
+                int(gate["version"]),
+                "conditional_boundary_gate_version_mismatch",
+            ),
+            (
+                item["source_tier"],
+                registry["source_tier"],
+                "conditional_boundary_source_tier_mismatch",
+            ),
+            (
+                item["action_key"],
+                expected_action_key,
+                "conditional_boundary_action_key_mismatch",
+            ),
+            (
+                item["action_ref"],
+                expected_action_ref,
+                "conditional_boundary_action_ref_mismatch",
+            ),
+            (
+                item["applies_to_action"],
+                expected_context["applies_to_action"],
+                "conditional_boundary_applicability_mismatch",
+            ),
+            (
+                item["underlying_conditions_changed"],
+                expected_context[
+                    "underlying_conditions_changed"
+                ],
+                "conditional_boundary_condition_change_mismatch",
+            ),
+            (
+                item["reopening_evidence_observed"],
+                expected_context[
+                    "reopening_evidence_observed"
+                ],
+                "conditional_boundary_reopening_evidence_mismatch",
+            ),
+            (
+                item["result_state"],
+                expected_result_state,
+                "conditional_boundary_result_state_mismatch",
+            ),
+            (
+                item["restricted"],
+                expected_restricted,
+                "conditional_boundary_restricted_mismatch",
+            ),
+            (
+                item["authority_review_required"],
+                expected_review_required,
+                "conditional_boundary_review_required_mismatch",
+            ),
+            (
+                item["status"],
+                expected_status,
+                "conditional_boundary_status_mismatch",
+            ),
+            (
+                item["context"],
+                expected_context,
+                "conditional_boundary_context_mismatch",
+            ),
+            (
+                item["observational_context"],
+                expected_observational,
+                "conditional_boundary_observational_context_mismatch",
+            ),
+            (
+                item["gate_manifest"],
+                expected_gate_manifest,
+                "conditional_boundary_gate_manifest_mismatch",
+            ),
+            (
+                item["registry_manifest"],
+                expected_registry_manifest,
+                "conditional_boundary_registry_manifest_mismatch",
+            ),
+            (
+                item["metadata"],
+                expected_metadata,
+                "conditional_boundary_authority_boundary_mismatch",
+            ),
+            (
+                item["source_manifest_sha256"],
+                expected_hash,
+                "conditional_boundary_source_hash_mismatch",
+            ),
+        )
+        for actual, expected, error in checks:
+            if actual != expected:
+                errors.append(error)
+        expected_fingerprint = (
+            self._conditional_boundary_fingerprint(
+                source_manifest_sha256=expected_hash,
+                metadata=expected_metadata,
+            )
+        )
+        if item["evaluation_fingerprint"] != expected_fingerprint:
+            errors.append(
+                "conditional_boundary_fingerprint_mismatch"
+            )
+        return {
+            "ok": not errors,
+            "schema":
+                CONDITIONAL_BOUNDARY_EVALUATION_SCHEMA,
+            "owner": "BoundaryConsent/GateEvaluator",
+            "evaluation_id": evaluation_id,
+            "relation_id": item["relation_id"],
+            "registry_id": item["registry_id"],
+            "gate_id": item["gate_id"],
+            "action_key": item["action_key"],
+            "result_state": item["result_state"],
+            "restricted": item["restricted"],
+            "authority_review_required":
+                item["authority_review_required"],
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "gate_state_mutated": False,
+                "permission_granted": False,
+                "positive_consent_inferred": False,
+                "underlying_change_auto_reopens": False,
+                "pressure_can_break_gate": False,
+                "probability_can_override": False,
                 "inspectability_can_override": False,
             },
         }

@@ -1246,8 +1246,21 @@ Transactions **107–123**. Exact source evidence, MSC destination, foundation h
   - regression fixtures: 0.999 score on unknown permission authority stays non-consent; 1.0 cannot override closed/conditional gates; open gate survives low score without model attribution; missing score stays unknown; missing source basis/non-consent-required gate rejected; wall/simulator/timing/inspectability stay non-authoritative; dedupe/tamper/supersession-safe verification covered.
   - implementation/test/API/contract chain: `92c9c26`, `fec60af`, `64cc355`, `e479c91` (all `[skip ci]`); forensic close receipt `1eb8c2d`.
   - verification: route-contract JSON parsed at v1.72.0; one consent-probability table and single evaluate/list/verify paths, 22-column/22-placeholder persistence insert, authority/consent-required/active-version/probability/source-basis/`AUTH-009` guards, seven targeted parity tests, and one POST/one GET API route were statically re-read. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
-- [ ] **115 — LT-AUDIT-MIG-156 — No-probe recommendation rule**
-  - foundation to reconcile, not auto-close: transaction(s) 11
+- [x] **115 — LT-AUDIT-MIG-156 — No-probe recommendation rule**
+  - foundation reconciled: transaction 11 supplied Boundary & Consent gate authority; earlier Action Sensor frontier/receive work remains descriptive only. CAP-156 now owns the BoundaryConsent/BehavioralGuardrail recommendation surface.
+  - **2026-10-01 result:** added `MSC-NO-PROBE-RECOMMENDATION-1.0` / `MSC-RC-NO-PROBE-RECOMMENDATION-001` with durable `no_probe_recommendation_evaluations`, bound to `CO-017`, `AUTH-029`, and `AUTH-035`.
+  - frontier rule: missing evidence may be named as `NAME_MISSING_EVIDENCE_WITHOUT_PROBE`; a frontier gap does not become a recommendation to test or pressure.
+  - forced-resolution rule: explicit probes to force resolution yield `PROBE_TO_FORCE_RESOLUTION_NOT_RECOMMENDED`; pressure/engineered-test requests yield `PRESSURE_OR_ENGINEERED_TEST_NOT_RECOMMENDED`.
+  - receive rule: positive receive yields `POSITIVE_RECEIVE_NOT_ESCALATION_PERMISSION`; immediate escalation permission is never inferred.
+  - open-gate rule: even an authoritative open gate does not authorize coercion, pressure, or engineered testing; ordinary permission remains distinct from system-directed instrumentation.
+  - applicability/uncertainty rule: non-frontier discussion is `NOT_APPLICABLE`; missing discussion semantics remain `UNKNOWN_NO_DATA`; neither recommends a probe.
+  - source/gate integrity: relation-bound `boundary_consent` authority, active gate version, source basis for explicit discussion semantics, and missing-evidence consistency are required.
+  - authority/provenance: evaluator is read-only over gate/source/relationship/wall state, creates no consent/permission, and always persists `probe_recommended=false` plus `escalation_permission_inferred=false`; gate/frontier/context manifests, source hash, deterministic fingerprint, dedupe and tamper detection are preserved.
+  - historical receipt rule: prior receipts remain verifiable after later authoritative gate supersession and cannot override newer gate authority.
+  - API/visibility: added `GET/POST /api/relational/gates/no-probe-recommendation-evaluations`; relational route contract advances to v1.73.0 with `CO-017`, `AUTH-029`, and `AUTH-035` exposed.
+  - regression fixtures: missing evidence named without probe; open gate still rejects engineered test; positive receive not escalation permission; explicit forced-resolution probe not recommended; non-frontier/unknown scope remains non-probing; source basis required; deterministic dedupe/tamper and supersession-safe verification covered.
+  - implementation/test/API/contract chain: `a2a44cc`, `02f90c9`, `2330200`, `e83dae4` (all `[skip ci]`); forensic close receipt `b814c9c`.
+  - verification: route-contract JSON parsed at v1.73.0; one no-probe table and single evaluate/list/verify paths, 23-column/23-placeholder persistence insert, authority/active-version/source-basis/`CO-017`/`AUTH-029`/`AUTH-035` guards, seven targeted parity tests, and one POST/one GET API route were statically re-read. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
 - [ ] **116 — LT-AUDIT-MIG-157 — Context/manual engine**
 - [ ] **117 — LT-AUDIT-MIG-158 — Communication-style prior**
 - [ ] **118 — LT-AUDIT-MIG-159 — Autonomy-preference prior**

@@ -148,6 +148,39 @@ S_ACTION_LADDER_ERROR = "MSC-RC-S-ACTION-LADDER-001"
 S_ACTION_SEMANTIC_SOURCE_SCHEMA = "LT-RS-ACTION-SEM-0.1"
 INITIATOR_CLASSIFICATION_SCHEMA = "MSC-ACTION-INITIATOR-1.0"
 INITIATOR_CLASSIFICATION_ERROR = "MSC-RC-INITIATOR-CLASSIFICATION-001"
+RECIPROCITY_CLASSIFICATION_SCHEMA = "MSC-ACTION-RECIPROCITY-1.0"
+RECIPROCITY_CLASSIFICATION_ERROR = "MSC-RC-RECIPROCITY-CLASSIFICATION-001"
+RECIPROCITY_LADDER = {
+    0: {
+        "feature_key": None,
+        "semantic_class": "No response / unread / unresolved",
+    },
+    1: {
+        "feature_key": "receipt_or_acknowledgement",
+        "semantic_class": "Receipt / acknowledgement",
+    },
+    2: {
+        "feature_key": "direct_reply_or_continuation",
+        "semantic_class": "Direct reply / continuation",
+    },
+    3: {
+        "feature_key": "comfortable_or_playful_same_domain_response",
+        "semantic_class": "Comfortable or playful same-domain response",
+    },
+    4: {
+        "feature_key": "same_code_reciprocity_or_voluntary_sustain",
+        "semantic_class": "Same-code reciprocity / voluntary sustain",
+    },
+    5: {
+        "feature_key": "autonomous_other_person_directional_return",
+        "semantic_class": "Other-person initiation / re-initiation / escalation",
+    },
+}
+RECIPROCITY_FEATURE_KEYS = {
+    str(spec["feature_key"])
+    for spec in RECIPROCITY_LADDER.values()
+    if spec["feature_key"]
+}
 S_ACTION_LADDER = {
     0: {
         "feature_key": None,
@@ -906,6 +939,39 @@ class RelationalCalibrationStore:
                 CREATE INDEX IF NOT EXISTS idx_rel_action_initiator_relation
                     ON action_initiator_classifications(
                         relation_id,created_at DESC
+                    );
+
+
+                CREATE TABLE IF NOT EXISTS action_reciprocity_classifications (
+                    classification_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    probe_event_id TEXT NOT NULL,
+                    response_event_id TEXT,
+                    source_tier TEXT NOT NULL,
+                    probe_actor_person_id TEXT,
+                    response_actor_person_id TEXT,
+                    feature_manifest_json TEXT NOT NULL,
+                    matched_levels_json TEXT NOT NULL,
+                    reciprocity_level INTEGER,
+                    semantic_class TEXT,
+                    status TEXT NOT NULL,
+                    source_manifest_json TEXT NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    classification_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    FOREIGN KEY(probe_event_id) REFERENCES evidence_events(event_id),
+                    FOREIGN KEY(response_event_id) REFERENCES evidence_events(event_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_action_reciprocity_relation
+                    ON action_reciprocity_classifications(
+                        relation_id,reciprocity_level,created_at DESC
+                    );
+                CREATE INDEX IF NOT EXISTS idx_rel_action_reciprocity_probe
+                    ON action_reciprocity_classifications(
+                        probe_event_id,response_event_id,created_at DESC
                     );
 
                 CREATE TABLE IF NOT EXISTS gates (
@@ -5811,6 +5877,787 @@ class RelationalCalibrationStore:
                     False,
                 "formal_selection_inferred": False,
                 "consent_inferred": False,
+                "source_evidence_mutated": False,
+            },
+        }
+
+    @staticmethod
+    def _reciprocity_classification_item(
+        row: sqlite3.Row,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        item["feature_manifest"] = _decode(
+            item.pop("feature_manifest_json"),
+            {},
+        )
+        item["matched_levels"] = _decode(
+            item.pop("matched_levels_json"),
+            [],
+        )
+        item["source_manifest"] = _decode(
+            item.pop("source_manifest_json"),
+            {},
+        )
+        item["metadata"] = _decode(
+            item.pop("metadata_json"),
+            {},
+        )
+        item["schema"] = RECIPROCITY_CLASSIFICATION_SCHEMA
+        item["owner"] = "ActionSensor/Directionality"
+        item["reciprocity_code"] = (
+            "RC" + str(item["reciprocity_level"])
+            if item["reciprocity_level"] is not None
+            else None
+        )
+        return item
+
+    @staticmethod
+    def _reciprocity_feature_manifest(
+        features: dict[str, Any],
+    ) -> dict[str, Any]:
+        if not isinstance(features, dict):
+            raise ValueError(
+                RECIPROCITY_CLASSIFICATION_ERROR
+                + ": response_semantics must be an object"
+            )
+        allowed = RECIPROCITY_FEATURE_KEYS | {
+            "response_occurred"
+        }
+        unknown = sorted(
+            set(str(key) for key in features) - allowed
+        )
+        if unknown:
+            raise ValueError(
+                RECIPROCITY_CLASSIFICATION_ERROR
+                + ": unsupported response semantic(s): "
+                + ",".join(unknown)
+            )
+        normalized: dict[str, Any] = {
+            "response_occurred": None,
+        }
+        if "response_occurred" in features:
+            value = features["response_occurred"]
+            if not isinstance(value, bool):
+                raise ValueError(
+                    RECIPROCITY_CLASSIFICATION_ERROR
+                    + ": response_occurred must be boolean"
+                )
+            normalized["response_occurred"] = value
+        for key in sorted(RECIPROCITY_FEATURE_KEYS):
+            value = features.get(key)
+            if value is not None and not isinstance(value, bool):
+                raise ValueError(
+                    RECIPROCITY_CLASSIFICATION_ERROR
+                    + ": response semantic flags must be boolean"
+                )
+            normalized[key] = (
+                bool(value) if value is not None else False
+            )
+        return normalized
+
+    @staticmethod
+    def _reciprocity_event_manifest(
+        event: dict[str, Any],
+    ) -> dict[str, Any]:
+        return {
+            "event_id": event["event_id"],
+            "actor_person_id":
+                event.get("actor_person_id"),
+            "target_person_id":
+                event.get("target_person_id"),
+            "event_time": event["event_time"],
+            "available_to_engine_at":
+                event["available_to_engine_at"],
+            "ingested_at": event["ingested_at"],
+            "source_kind": event["source_kind"],
+            "source_ref": event["source_ref"],
+            "source_revision_id":
+                event["source_revision_id"],
+            "evidence_unit_id":
+                event["evidence_unit_id"],
+            "event_origin": event["event_origin"],
+            "source_tier": event["source_tier"],
+            "runtime_eligible":
+                bool(event["runtime_eligible"]),
+        }
+
+    @staticmethod
+    def _reciprocity_source_tier(
+        events: list[dict[str, Any]],
+    ) -> str:
+        rank = {"tier1": 1, "tier2": 2, "tier3": 3}
+        tiers = [
+            str(event.get("source_tier") or "").lower()
+            for event in events
+        ]
+        if not tiers or any(tier not in rank for tier in tiers):
+            return "unknown"
+        return max(tiers, key=lambda tier: rank[tier])
+
+    @staticmethod
+    def _reciprocity_projection(
+        *,
+        feature_manifest: dict[str, Any],
+        probe_actor_person_id: str | None,
+        response_actor_person_id: str | None,
+        response_event_present: bool,
+    ) -> tuple[
+        list[str],
+        int | None,
+        str | None,
+        str,
+        dict[str, Any],
+    ]:
+        matched_numbers = [
+            level
+            for level, spec in RECIPROCITY_LADDER.items()
+            if level > 0
+            and feature_manifest.get(spec["feature_key"]) is True
+        ]
+        matched_levels = [
+            "RC" + str(level)
+            for level in sorted(matched_numbers)
+        ]
+        response_occurred = feature_manifest.get(
+            "response_occurred"
+        )
+        actor_conflict = bool(
+            response_event_present
+            and probe_actor_person_id
+            and response_actor_person_id
+            and probe_actor_person_id == response_actor_person_id
+        )
+        semantic_conflict = bool(
+            response_occurred is False
+            and (response_event_present or matched_numbers)
+        )
+
+        if matched_numbers and not response_event_present:
+            raise ValueError(
+                RECIPROCITY_CLASSIFICATION_ERROR
+                + ": positive reciprocity semantics require response_event_id"
+            )
+
+        if actor_conflict or semantic_conflict:
+            reciprocity_level = None
+            semantic_class = None
+            status = "UNKNOWN_CONFLICT"
+        elif matched_numbers:
+            reciprocity_level = max(matched_numbers)
+            semantic_class = str(
+                RECIPROCITY_LADDER[
+                    reciprocity_level
+                ]["semantic_class"]
+            )
+            status = "CLASSIFIED"
+        elif response_occurred is False:
+            reciprocity_level = 0
+            matched_levels = ["RC0"]
+            semantic_class = str(
+                RECIPROCITY_LADDER[0]["semantic_class"]
+            )
+            status = "CLASSIFIED"
+        elif response_event_present:
+            reciprocity_level = None
+            semantic_class = None
+            status = (
+                "RESPONSE_OBSERVED_RECIPROCITY_UNRESOLVED"
+            )
+        else:
+            reciprocity_level = None
+            semantic_class = None
+            status = "UNKNOWN_NO_DATA"
+
+        metadata = {
+            "source_capability": "CAP-125",
+            "source_contract_class": "EXPLICIT",
+            "source_cluster": "C07",
+            "work_type": "ENGINE",
+            "owner": "ActionSensor/Directionality",
+            "response_occurrence_is_semantic_valence": False,
+            "response_occurrence_is_same_code_reciprocity":
+                False,
+            "receive_or_non_reject_is_same_code_reciprocity":
+                False,
+            "direct_reply_is_same_code_reciprocity": False,
+            "comfortable_same_domain_response_is_same_code":
+                False,
+            "same_code_reciprocity_requires_explicit_support":
+                True,
+            "level5_requires_explicit_directionality_support":
+                True,
+            "level5_writes_initiator_state": False,
+            "level5_writes_reinitiation_state": False,
+            "level5_writes_escalation_state": False,
+            "reciprocity_implies_sustain": False,
+            "reciprocity_implies_initiation": False,
+            "reciprocity_implies_reinitiation": False,
+            "reciprocity_implies_escalation": False,
+            "reciprocity_implies_consent": False,
+            "reciprocity_implies_formal_selection": False,
+            "source_evidence_mutated": False,
+            "wall_state_mutated": False,
+            "relationship_state_mutated": False,
+            "live_lane_mutated": False,
+            "historical_lane_mutated": False,
+        }
+        return (
+            matched_levels,
+            reciprocity_level,
+            semantic_class,
+            status,
+            metadata,
+        )
+
+    @staticmethod
+    def _reciprocity_source_manifest_sha256(
+        *,
+        relation_id: str,
+        probe_event_id: str,
+        response_event_id: str | None,
+        feature_manifest: dict[str, Any],
+        source_manifest: dict[str, Any],
+        reciprocity_level: int | None,
+        status: str,
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "relation_id": relation_id,
+                    "probe_event_id": probe_event_id,
+                    "response_event_id": response_event_id,
+                    "feature_manifest": feature_manifest,
+                    "source_manifest": source_manifest,
+                    "reciprocity_level": reciprocity_level,
+                    "status": status,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _reciprocity_classification_fingerprint(
+        *,
+        source_manifest_sha256: str,
+        matched_levels: list[str],
+        semantic_class: str | None,
+        metadata: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "source_manifest_sha256":
+                        source_manifest_sha256,
+                    "matched_levels": matched_levels,
+                    "semantic_class": semantic_class,
+                    "metadata": metadata,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    def classify_reciprocity(
+        self,
+        *,
+        relation_id: str,
+        probe_event_id: str,
+        response_event_id: str | None = None,
+        response_semantics: dict[str, Any],
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = _clean(relation_id, 300)
+        probe_event_id = _clean(probe_event_id, 300)
+        response_event_id = (
+            _clean(response_event_id, 300) or None
+        )
+        if not relation_id or not probe_event_id:
+            raise ValueError(
+                RECIPROCITY_CLASSIFICATION_ERROR
+                + ": relation_id and probe_event_id are required"
+            )
+        if not isinstance(response_semantics, dict):
+            raise ValueError(
+                RECIPROCITY_CLASSIFICATION_ERROR
+                + ": response_semantics must be an object"
+            )
+        feature_manifest = (
+            self._reciprocity_feature_manifest(
+                response_semantics
+            )
+        )
+        self.get_relation(relation_id)
+
+        with self.connect() as c:
+            probe_row = c.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE relation_id=? AND event_id=?
+                """,
+                (relation_id, probe_event_id),
+            ).fetchone()
+            response_row = (
+                c.execute(
+                    """
+                    SELECT * FROM evidence_events
+                    WHERE relation_id=? AND event_id=?
+                    """,
+                    (relation_id, response_event_id),
+                ).fetchone()
+                if response_event_id
+                else None
+            )
+        if probe_row is None:
+            raise KeyError(probe_event_id)
+        if response_event_id and response_row is None:
+            raise KeyError(response_event_id)
+
+        probe_event = self._event(probe_row)
+        response_event = (
+            self._event(response_row)
+            if response_row is not None
+            else None
+        )
+        probe_manifest = self._reciprocity_event_manifest(
+            probe_event
+        )
+        response_manifest = (
+            self._reciprocity_event_manifest(response_event)
+            if response_event is not None
+            else None
+        )
+        source_manifest = {
+            "probe": probe_manifest,
+            "response": response_manifest,
+        }
+        events = [probe_event]
+        if response_event is not None:
+            events.append(response_event)
+        source_tier = self._reciprocity_source_tier(
+            events
+        )
+        probe_actor = (
+            _clean(
+                probe_event.get("actor_person_id"),
+                300,
+            )
+            or None
+        )
+        response_actor = (
+            _clean(
+                response_event.get("actor_person_id"),
+                300,
+            )
+            if response_event is not None
+            else None
+        ) or None
+        (
+            matched_levels,
+            reciprocity_level,
+            semantic_class,
+            status,
+            metadata,
+        ) = self._reciprocity_projection(
+            feature_manifest=feature_manifest,
+            probe_actor_person_id=probe_actor,
+            response_actor_person_id=response_actor,
+            response_event_present=response_event is not None,
+        )
+        source_manifest_sha256 = (
+            self._reciprocity_source_manifest_sha256(
+                relation_id=relation_id,
+                probe_event_id=probe_event_id,
+                response_event_id=response_event_id,
+                feature_manifest=feature_manifest,
+                source_manifest=source_manifest,
+                reciprocity_level=reciprocity_level,
+                status=status,
+            )
+        )
+        fingerprint = (
+            self._reciprocity_classification_fingerprint(
+                source_manifest_sha256=
+                    source_manifest_sha256,
+                matched_levels=matched_levels,
+                semantic_class=semantic_class,
+                metadata=metadata,
+            )
+        )
+
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT * FROM action_reciprocity_classifications
+                WHERE classification_fingerprint=?
+                ORDER BY created_at ASC
+                """,
+                (fingerprint,),
+            ).fetchall()
+        for row in rows:
+            item = self._reciprocity_classification_item(
+                row
+            )
+            verification = (
+                self.verify_reciprocity_classification(
+                    item["classification_id"]
+                )
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    RECIPROCITY_CLASSIFICATION_ERROR
+                    + ": existing reciprocity readback verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        classification_id = (
+            "rel-reciprocity-" + uuid.uuid4().hex
+        )
+        with self.connect() as c:
+            c.execute(
+                """
+                INSERT INTO action_reciprocity_classifications(
+                    classification_id,relation_id,probe_event_id,
+                    response_event_id,source_tier,
+                    probe_actor_person_id,response_actor_person_id,
+                    feature_manifest_json,matched_levels_json,
+                    reciprocity_level,semantic_class,status,
+                    source_manifest_json,source_manifest_sha256,
+                    classification_fingerprint,note,
+                    metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    classification_id,
+                    relation_id,
+                    probe_event_id,
+                    response_event_id,
+                    source_tier,
+                    probe_actor,
+                    response_actor,
+                    _json(feature_manifest),
+                    _json(matched_levels),
+                    reciprocity_level,
+                    semantic_class,
+                    status,
+                    _json(source_manifest),
+                    source_manifest_sha256,
+                    fingerprint,
+                    _clean(note, 8000),
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self._audit(
+                c,
+                relation_id,
+                "RECIPROCITY_CLASSIFIED",
+                "action_directionality",
+                classification_id,
+                actor=actor,
+                payload={
+                    "schema":
+                        RECIPROCITY_CLASSIFICATION_SCHEMA,
+                    "probe_event_id": probe_event_id,
+                    "response_event_id":
+                        response_event_id,
+                    "reciprocity_level":
+                        reciprocity_level,
+                    "status": status,
+                    "source_tier": source_tier,
+                    "receive_promoted_to_same_code":
+                        False,
+                    "sustain_state_written": False,
+                    "reinitiation_state_written": False,
+                    "escalation_state_written": False,
+                    "consent_inferred": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT * FROM action_reciprocity_classifications
+                WHERE classification_id=?
+                """,
+                (classification_id,),
+            ).fetchone()
+
+        item = self._reciprocity_classification_item(
+            row
+        )
+        verification = (
+            self.verify_reciprocity_classification(
+                classification_id
+            )
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                RECIPROCITY_CLASSIFICATION_ERROR
+                + ": reciprocity readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_reciprocity_classifications(
+        self,
+        relation_id: str,
+        *,
+        probe_event_id: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        relation_id = _clean(relation_id, 300)
+        self.get_relation(relation_id)
+        where = ["relation_id=?"]
+        args: list[Any] = [relation_id]
+        if probe_event_id:
+            where.append("probe_event_id=?")
+            args.append(_clean(probe_event_id, 300))
+        args.append(max(1, min(1000, int(limit))))
+        with self.connect() as c:
+            rows = c.execute(
+                f"""
+                SELECT * FROM action_reciprocity_classifications
+                WHERE {" AND ".join(where)}
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                tuple(args),
+            ).fetchall()
+        return [
+            self._reciprocity_classification_item(row)
+            for row in rows
+        ]
+
+    def verify_reciprocity_classification(
+        self,
+        classification_id: str,
+    ) -> dict[str, Any]:
+        classification_id = _clean(
+            classification_id,
+            300,
+        )
+        with self.connect() as c:
+            row = c.execute(
+                """
+                SELECT * FROM action_reciprocity_classifications
+                WHERE classification_id=?
+                """,
+                (classification_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema":
+                    RECIPROCITY_CLASSIFICATION_SCHEMA,
+                "errors": [
+                    "missing_reciprocity_classification"
+                ],
+            }
+        item = self._reciprocity_classification_item(
+            row
+        )
+        errors: list[str] = []
+
+        with self.connect() as c:
+            probe_row = c.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE relation_id=? AND event_id=?
+                """,
+                (
+                    item["relation_id"],
+                    item["probe_event_id"],
+                ),
+            ).fetchone()
+            response_row = (
+                c.execute(
+                    """
+                    SELECT * FROM evidence_events
+                    WHERE relation_id=? AND event_id=?
+                    """,
+                    (
+                        item["relation_id"],
+                        item["response_event_id"],
+                    ),
+                ).fetchone()
+                if item["response_event_id"]
+                else None
+            )
+        if probe_row is None or (
+            item["response_event_id"]
+            and response_row is None
+        ):
+            return {
+                "ok": False,
+                "schema":
+                    RECIPROCITY_CLASSIFICATION_SCHEMA,
+                "classification_id": classification_id,
+                "errors": [
+                    "reciprocity_source_event_missing"
+                ],
+            }
+
+        probe_event = self._event(probe_row)
+        response_event = (
+            self._event(response_row)
+            if response_row is not None
+            else None
+        )
+        expected_source_manifest = {
+            "probe":
+                self._reciprocity_event_manifest(
+                    probe_event
+                ),
+            "response": (
+                self._reciprocity_event_manifest(
+                    response_event
+                )
+                if response_event is not None
+                else None
+            ),
+        }
+        events = [probe_event]
+        if response_event is not None:
+            events.append(response_event)
+        expected_source_tier = (
+            self._reciprocity_source_tier(events)
+        )
+        expected_probe_actor = (
+            _clean(
+                probe_event.get("actor_person_id"),
+                300,
+            )
+            or None
+        )
+        expected_response_actor = (
+            _clean(
+                response_event.get("actor_person_id"),
+                300,
+            )
+            if response_event is not None
+            else None
+        ) or None
+        (
+            expected_matched_levels,
+            expected_level,
+            expected_semantic_class,
+            expected_status,
+            expected_metadata,
+        ) = self._reciprocity_projection(
+            feature_manifest=item["feature_manifest"],
+            probe_actor_person_id=
+                expected_probe_actor,
+            response_actor_person_id=
+                expected_response_actor,
+            response_event_present=
+                response_event is not None,
+        )
+        expected_hash = (
+            self._reciprocity_source_manifest_sha256(
+                relation_id=item["relation_id"],
+                probe_event_id=item["probe_event_id"],
+                response_event_id=
+                    item["response_event_id"],
+                feature_manifest=item["feature_manifest"],
+                source_manifest=
+                    expected_source_manifest,
+                reciprocity_level=expected_level,
+                status=expected_status,
+            )
+        )
+        checks = (
+            (
+                item["source_tier"],
+                expected_source_tier,
+                "reciprocity_source_tier_mismatch",
+            ),
+            (
+                item["probe_actor_person_id"],
+                expected_probe_actor,
+                "reciprocity_probe_actor_mismatch",
+            ),
+            (
+                item["response_actor_person_id"],
+                expected_response_actor,
+                "reciprocity_response_actor_mismatch",
+            ),
+            (
+                item["matched_levels"],
+                expected_matched_levels,
+                "reciprocity_matched_levels_mismatch",
+            ),
+            (
+                item["reciprocity_level"],
+                expected_level,
+                "reciprocity_level_mismatch",
+            ),
+            (
+                item["semantic_class"],
+                expected_semantic_class,
+                "reciprocity_semantic_class_mismatch",
+            ),
+            (
+                item["status"],
+                expected_status,
+                "reciprocity_status_mismatch",
+            ),
+            (
+                item["source_manifest"],
+                expected_source_manifest,
+                "reciprocity_source_manifest_mismatch",
+            ),
+            (
+                item["metadata"],
+                expected_metadata,
+                "reciprocity_authority_boundary_mismatch",
+            ),
+            (
+                item["source_manifest_sha256"],
+                expected_hash,
+                "reciprocity_source_manifest_hash_mismatch",
+            ),
+        )
+        for actual, expected, error in checks:
+            if actual != expected:
+                errors.append(error)
+
+        expected_fingerprint = (
+            self._reciprocity_classification_fingerprint(
+                source_manifest_sha256=expected_hash,
+                matched_levels=
+                    expected_matched_levels,
+                semantic_class=
+                    expected_semantic_class,
+                metadata=expected_metadata,
+            )
+        )
+        if (
+            item["classification_fingerprint"]
+            != expected_fingerprint
+        ):
+            errors.append(
+                "reciprocity_classification_fingerprint_mismatch"
+            )
+
+        return {
+            "ok": not errors,
+            "schema":
+                RECIPROCITY_CLASSIFICATION_SCHEMA,
+            "owner": "ActionSensor/Directionality",
+            "classification_id": classification_id,
+            "relation_id": item["relation_id"],
+            "reciprocity_level":
+                item["reciprocity_level"],
+            "reciprocity_code":
+                item["reciprocity_code"],
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "receive_non_reject_is_same_code_reciprocity":
+                    False,
+                "reciprocity_implies_sustain": False,
+                "reciprocity_implies_reinitiation": False,
+                "reciprocity_implies_escalation": False,
+                "reciprocity_implies_consent": False,
                 "source_evidence_mutated": False,
             },
         }

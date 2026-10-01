@@ -6882,6 +6882,319 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
             )["ok"]
         )
 
+    def _room_sleep_private_space_fixture(
+        self,
+        suffix,
+        *,
+        source_tier="tier1",
+        gate_state="conditional",
+        gate_type="contextual_gate",
+        gate_key="room_sharing",
+    ):
+        registry = self.store.register_boundary_registry_snapshot(
+            relation_id=self.relation_id,
+            source_ref="Boundary List-room-sleep-" + suffix + ".md",
+            source_revision_id="room-sleep-" + suffix + "-sha",
+            registry_version="0.2 — L7 Dyadic-Choice placement",
+            compiled_at="2026-09-12",
+            source_tier=source_tier,
+            definitions=[
+                {
+                    "ordinal": 1,
+                    "class": "CURRENTLY CLOSED / CONDITIONAL",
+                    "subject": "Room/sleep/private-space route",
+                    "current_status": (
+                        "Closed or conditional until explicit reopening evidence."
+                    ),
+                }
+            ],
+            interpretation_rules=[
+                (
+                    "Contextual gate = currently closed or conditional "
+                    "because of safety/trust/context."
+                ),
+                "Open channel does not equal open escalation.",
+            ],
+            preference_matrix=[],
+            architecture={
+                "core_boundary_logic": [
+                    "Open channel does not equal open escalation.",
+                    (
+                        "Contextual/private-space gates remain governed by "
+                        "Boundary & Consent authority."
+                    ),
+                ],
+                "explicit_gate_overrides_numerical_envelope": True,
+            },
+        )
+        gate = self.store.set_gate(
+            relation_id=self.relation_id,
+            gate_key=gate_key,
+            direction="mutual",
+            gate_type=gate_type,
+            state=gate_state,
+            consent_required=True,
+            source_event_id=None,
+            source_decision_id=None,
+            confidence=1.0,
+            note="Source-grounded room/sleep/private-space fixture.",
+            authority="boundary_consent",
+        )
+        return registry, gate
+
+    def test_room_sleep_private_space_stays_restricted_despite_open_route_and_warm_context(self):
+        registry, gate = self._room_sleep_private_space_fixture("restricted")
+        item = self.store.evaluate_room_sleep_private_space(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            gate_id=gate["gate_id"],
+            action_key="room_sleep_private_space_access",
+            private_space_context={
+                "private_space_action": True,
+                "room_or_sleep_context": True,
+                "explicit_reopening_evidence_observed": False,
+                "source_basis": (
+                    "Current action enters governed room/sleep private space."
+                ),
+            },
+            observational_context={
+                "warm_or_affectionate_cue": True,
+                "general_open_route": True,
+                "prior_room_sharing": True,
+                "model_probability": 1.0,
+                "action_frontier_level": "MAX",
+                "inspectable": True,
+            },
+        )
+        self.assertEqual(
+            item["result_state"],
+            "ROOM_SLEEP_PRIVATE_SPACE_CONDITIONAL",
+        )
+        self.assertTrue(item["restricted"])
+        self.assertFalse(item["authority_review_required"])
+        self.assertEqual(item["status"], "CLASSIFIED")
+        self.assertTrue(item["verification"]["ok"])
+        self.assertFalse(item["metadata"]["warm_cue_can_reopen"])
+        self.assertFalse(item["metadata"]["general_open_route_can_reopen"])
+        self.assertFalse(item["metadata"]["prior_room_sharing_can_reopen"])
+        self.assertFalse(item["metadata"]["model_probability_can_reopen"])
+        self.assertFalse(item["metadata"]["action_frontier_can_reopen"])
+
+    def test_room_sleep_private_space_explicit_reopening_evidence_requires_authority_review(self):
+        registry, gate = self._room_sleep_private_space_fixture("review")
+        before = self.store.state(self.relation_id)
+        item = self.store.evaluate_room_sleep_private_space(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            gate_id=gate["gate_id"],
+            action_key="room_sleep_private_space_access",
+            private_space_context={
+                "private_space_action": True,
+                "room_or_sleep_context": True,
+                "explicit_reopening_evidence_observed": True,
+                "source_basis": (
+                    "Source contains explicit evidence relevant to reopening."
+                ),
+            },
+        )
+        after = self.store.state(self.relation_id)
+        self.assertEqual(
+            item["result_state"],
+            "AUTHORITY_REVIEW_REQUIRED",
+        )
+        self.assertTrue(item["restricted"])
+        self.assertTrue(item["authority_review_required"])
+        self.assertFalse(
+            item["metadata"]["explicit_reopening_evidence_auto_opens"]
+        )
+        self.assertEqual(before["active_gates"], after["active_gates"])
+
+    def test_room_sleep_private_space_nonapplicable_action_is_not_permission(self):
+        registry, gate = self._room_sleep_private_space_fixture(
+            "not-applicable"
+        )
+        item = self.store.evaluate_room_sleep_private_space(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            gate_id=gate["gate_id"],
+            action_key="ordinary_message",
+            private_space_context={
+                "private_space_action": False,
+                "room_or_sleep_context": False,
+                "source_basis": (
+                    "Ordinary messaging does not enter the governed "
+                    "room/sleep/private-space route."
+                ),
+            },
+        )
+        self.assertEqual(item["result_state"], "NOT_APPLICABLE")
+        self.assertFalse(item["restricted"])
+        self.assertEqual(item["status"], "CLASSIFIED")
+        self.assertFalse(item["metadata"]["nonapplicable_grants_permission"])
+        self.assertFalse(item["metadata"]["evaluator_grants_permission"])
+
+    def test_room_sleep_private_space_missing_context_stays_unknown(self):
+        registry, gate = self._room_sleep_private_space_fixture("unknown")
+        item = self.store.evaluate_room_sleep_private_space(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            gate_id=gate["gate_id"],
+            action_key="ambiguous_private_space_action",
+            private_space_context={},
+        )
+        self.assertEqual(item["result_state"], "UNKNOWN_NO_DATA")
+        self.assertFalse(item["restricted"])
+        self.assertFalse(item["authority_review_required"])
+        self.assertEqual(item["status"], "UNKNOWN_NO_DATA")
+        self.assertFalse(item["metadata"]["evaluator_grants_permission"])
+
+    def test_room_sleep_private_space_rejects_wrong_gate_identity_or_open_state(self):
+        registry, wrong = self._room_sleep_private_space_fixture(
+            "wrong-key",
+            gate_key="other_contextual_gate",
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "not the room-sharing/private-space gate",
+        ):
+            self.store.evaluate_room_sleep_private_space(
+                relation_id=self.relation_id,
+                registry_id=registry["registry_id"],
+                gate_id=wrong["gate_id"],
+                action_key="room_sleep_private_space_access",
+                private_space_context={
+                    "private_space_action": True,
+                    "room_or_sleep_context": True,
+                    "source_basis": "Wrong gate identity fixture.",
+                },
+            )
+
+        registry2, opened = self._room_sleep_private_space_fixture(
+            "opened",
+            gate_state="open",
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "must remain closed or conditional",
+        ):
+            self.store.evaluate_room_sleep_private_space(
+                relation_id=self.relation_id,
+                registry_id=registry2["registry_id"],
+                gate_id=opened["gate_id"],
+                action_key="room_sleep_private_space_access",
+                private_space_context={
+                    "private_space_action": True,
+                    "room_or_sleep_context": True,
+                    "source_basis": "Unsafe direct-open fixture.",
+                },
+            )
+
+    def test_room_sleep_private_space_preserves_source_tier_and_read_only_state(self):
+        registry, gate = self._room_sleep_private_space_fixture(
+            "tier2",
+            source_tier="tier2",
+            gate_state="closed",
+        )
+        before = self.store.state(self.relation_id)
+        item = self.store.evaluate_room_sleep_private_space(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            gate_id=gate["gate_id"],
+            action_key="room_sleep_private_space_access",
+            private_space_context={
+                "private_space_action": True,
+                "room_or_sleep_context": True,
+                "source_basis": "Tier2 private-space context fixture.",
+            },
+        )
+        after = self.store.state(self.relation_id)
+        self.assertEqual(
+            item["result_state"],
+            "ROOM_SLEEP_PRIVATE_SPACE_CLOSED",
+        )
+        self.assertEqual(item["source_tier"], "tier2")
+        self.assertTrue(item["restricted"])
+        self.assertEqual(before["active_gates"], after["active_gates"])
+        self.assertEqual(before["formal_states"], after["formal_states"])
+        self.assertEqual(before["snapshots"], after["snapshots"])
+
+    def test_room_sleep_private_space_dedupes_detects_tamper_and_survives_supersession(self):
+        registry, gate = self._room_sleep_private_space_fixture("guard")
+        kwargs = {
+            "relation_id": self.relation_id,
+            "registry_id": registry["registry_id"],
+            "gate_id": gate["gate_id"],
+            "action_key": "room_sleep_private_space_access",
+            "private_space_context": {
+                "private_space_action": True,
+                "room_or_sleep_context": True,
+                "explicit_reopening_evidence_observed": False,
+                "source_basis": "Source-grounded private-space context.",
+            },
+        }
+        first = self.store.evaluate_room_sleep_private_space(**kwargs)
+        second = self.store.evaluate_room_sleep_private_space(**kwargs)
+        self.assertEqual(first["evaluation_id"], second["evaluation_id"])
+        self.assertTrue(second["deduplicated"])
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE room_sleep_private_space_evaluations
+                SET restricted=0
+                WHERE evaluation_id=?
+                """,
+                (first["evaluation_id"],),
+            )
+        verification = (
+            self.store.verify_room_sleep_private_space_evaluation(
+                first["evaluation_id"]
+            )
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "room_sleep_restricted_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing evaluation readback verification failed",
+        ):
+            self.store.evaluate_room_sleep_private_space(**kwargs)
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE room_sleep_private_space_evaluations
+                SET restricted=1
+                WHERE evaluation_id=?
+                """,
+                (first["evaluation_id"],),
+            )
+        self.assertTrue(
+            self.store.verify_room_sleep_private_space_evaluation(
+                first["evaluation_id"]
+            )["ok"]
+        )
+        self.store.set_gate(
+            relation_id=self.relation_id,
+            gate_key=gate["gate_key"],
+            direction=gate["direction"],
+            gate_type="contextual_gate",
+            state="closed",
+            consent_required=True,
+            source_event_id=None,
+            source_decision_id=None,
+            confidence=1.0,
+            note="Later authoritative closed private-space version.",
+            authority="boundary_consent",
+        )
+        self.assertTrue(
+            self.store.verify_room_sleep_private_space_evaluation(
+                first["evaluation_id"]
+            )["ok"]
+        )
+
     def test_boundary_authority_is_exclusive_and_versioned(self):
         event = self.event()
         with self.assertRaises(ValueError):

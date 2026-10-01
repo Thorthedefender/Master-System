@@ -7,6 +7,9 @@ on:
         description: "Type VALIDATE-PR33 to run the manual validation"
         required: true
         type: string
+  push:
+    branches:
+      - learning-thor-migration-v1
 
 permissions:
   contents: read
@@ -31,7 +34,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "${{ inputs.confirm }}" != "VALIDATE-PR33" ]]; then
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]] && [[ "${{ inputs.confirm }}" != "VALIDATE-PR33" ]]; then
             echo "Manual confirmation must be exactly VALIDATE-PR33." >&2
             exit 2
           fi

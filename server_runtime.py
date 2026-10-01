@@ -9296,6 +9296,33 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/historian/sampling-bias-assessments":
+                episode_ids = body.get("episode_ids")
+                item = (
+                    RELATIONAL_HISTORIAN.assess_sampling_bias(
+                        relation_id=body.get("relation_id"),
+                        episode_ids=(
+                            episode_ids
+                            if isinstance(episode_ids, list)
+                            else None
+                        ),
+                        context_regime=body.get("context_regime"),
+                        domain=body.get("domain"),
+                        runtime_eligible_only=bool(
+                            body.get("runtime_eligible_only", False)
+                        ),
+                        note=body.get("note") or "",
+                        actor=actor,
+                    )
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "sampling_bias_assessment": item,
+                    },
+                )
+
             if route == "/api/relational/historian/annotations":
                 item = RELATIONAL_HISTORIAN.annotate_episode(
                     relation_id=body.get("relation_id"),
@@ -12138,6 +12165,51 @@ class H(cognitive.H):
                         "ok": False,
                         "error":
                             "invalid_late_history_reconstruction_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/historian/sampling-bias-assessments":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = (
+                    RELATIONAL_HISTORIAN
+                    .list_sampling_bias_assessments(
+                        relation_id,
+                        limit=limit,
+                    )
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema":
+                            "MSC-RELATIONAL-SAMPLING-BIAS-ASSESSMENT-1.0",
+                        "relation_id": relation_id,
+                        "sampling_bias_assessments": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error":
+                            "invalid_sampling_bias_query",
                         "detail": str(exc),
                     },
                 )

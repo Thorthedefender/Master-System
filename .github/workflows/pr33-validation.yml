@@ -1,0 +1,401 @@
+name: PR33 Full Validation Through Transaction 81
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type VALIDATE-PR33 to run the manual validation"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr33-validation-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PYTHON_VERSION: "3.12"
+  PR33_VALIDATED_THROUGH_TRANSACTION: "81"
+
+jobs:
+  scope-and-static:
+    name: Scope, ledgers, syntax, contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Guard explicit manual execution
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ inputs.confirm }}" != "VALIDATE-PR33" ]]; then
+            echo "Manual confirmation must be exactly VALIDATE-PR33." >&2
+            exit 2
+          fi
+          if [[ "${{ github.ref_name }}" != "learning-thor-migration-v1" ]]; then
+            echo "This workflow is intentionally locked to learning-thor-migration-v1." >&2
+            exit 2
+          fi
+
+      - name: Checkout PR33 branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "${{ env.PYTHON_VERSION }}"
+
+      - name: Create validation log directory
+        run: mkdir -p runtime/pr33-validation
+
+      - name: Verify PR33 ledger baseline through transaction 81
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY' | tee runtime/pr33-validation/ledger-audit.log
+          import re
+          from pathlib import Path
+
+          ledger = Path("docs/migrations/PR33-LEARNING-THOR-BUILD-LEDGER.md").read_text(encoding="utf-8")
+          coverage = Path("docs/migrations/PR33-LEARNING-THOR-FORENSIC-COVERAGE.md").read_text(encoding="utf-8")
+
+          rows = {
+              int(number): checked == "x"
+              for checked, number in re.findall(r"- \[([ x])\] \*\*(\d{1,3})\s+—", ledger)
+          }
+          missing = [number for number in range(0, 82) if number not in rows]
+          if missing:
+              raise SystemExit(f"missing PR33 transaction rows through 81: {missing}")
+
+          # Transaction 01 intentionally remains open until executable validation debt is closed.
+          expected_checked = [0, *range(2, 82)]
+          not_checked = [number for number in expected_checked if not rows[number]]
+          if not_checked:
+              raise SystemExit(f"expected completed PR33 transactions are not checked: {not_checked}")
+
+          if rows[1]:
+              print("transaction 01 is already checked; executable validation debt may have been closed after this workflow was prepared")
+          else:
+              print("transaction 01 remains open as expected pending executable validation")
+
+          required_receipts = [
+              "Transaction 77 / LT-AUDIT-MIG-081 / CAP-081",
+              "Transaction 78 / LT-AUDIT-MIG-082 / CAP-082",
+              "Transaction 79 / LT-AUDIT-MIG-083 / CAP-083",
+              "Transaction 80 / LT-AUDIT-MIG-084 / CAP-084",
+              "Transaction 81 / LT-AUDIT-MIG-085 / CAP-085",
+          ]
+          absent = [item for item in required_receipts if item not in coverage]
+          if absent:
+              raise SystemExit(f"missing Wave-C forensic receipts: {absent}")
+
+          print("PR33 ledger baseline is coherent through transaction 81")
+          print(f"transaction rows discovered: {len(rows)}")
+          PY
+
+      - name: Compile PR33 Python surface
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            python -m compileall -q               services/ingest               services/migrations               services/projects               services/relational               services/fabric               services/storage               services/system
+            python -m py_compile server_runtime.py
+          } 2>&1 | tee runtime/pr33-validation/python-compile.log
+
+      - name: Validate JSON contracts and source locks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY' | tee runtime/pr33-validation/json-contracts.log
+          import json
+          from pathlib import Path
+
+          paths = [
+              Path("apps/master-system/route-contracts/ingest-route.json"),
+              Path("apps/master-system/route-contracts/migrations-route.json"),
+              Path("apps/master-system/route-contracts/relational-route.json"),
+              Path("services/relational/msc_relational_boot_manifest.json"),
+              Path("services/relational/msc_relational_execution_plan.json"),
+              Path("services/relational/msc_relational_feature_registry.json"),
+              Path("docs/migrations/source-audit/LT_FORENSIC_SWEEP_02_SOURCE_INVENTORY_LOCK.json"),
+          ]
+          documents = {}
+          for path in paths:
+              documents[str(path)] = json.loads(path.read_text(encoding="utf-8"))
+              print(f"parsed {path}")
+
+          relational = documents["apps/master-system/route-contracts/relational-route.json"]
+          if relational.get("schema_version") != "1.39.0":
+              raise SystemExit(
+                  "transaction-81 baseline expects relational route contract v1.39.0; "
+                  f"found {relational.get('schema_version')!r}"
+              )
+
+          route_text = Path("server_runtime.py").read_text(encoding="utf-8")
+          required_routes = [
+              "/api/relational/historian/calendar-alignments",
+              "/api/relational/historian/gaps",
+              "/api/relational/historian/gap-velocities",
+              "/api/relational/historian/morphology-comparisons",
+              "/api/relational/historian/negative-controls",
+          ]
+          missing = [route for route in required_routes if route not in route_text]
+          if missing:
+              raise SystemExit(f"missing PR33 Historian runtime routes: {missing}")
+          print("PR33 Historian route baseline through CAP-085 is present")
+          PY
+
+      - name: Check changed UI JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            node --check apps/master-system/web/assets/fabric-lineage.js
+            node --check apps/master-system/web/assets/migrations.js
+            node --check apps/master-system/web/assets/relational.js
+          } 2>&1 | tee runtime/pr33-validation/javascript-syntax.log
+
+      - name: Check Learning Thor deployment scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            bash -n deploy/unraid/learning-thor-corpus-preflight.sh
+            bash -n deploy/unraid/learning-thor-migration-source.sh
+          } 2>&1 | tee runtime/pr33-validation/shell-syntax.log
+
+      - name: Upload static validation logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr33-static-validation
+          path: runtime/pr33-validation
+          if-no-files-found: ignore
+
+  ingest-and-migration-tests:
+    name: Ingest and migration regressions
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout PR33 branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "${{ env.PYTHON_VERSION }}"
+
+      - name: Install test dependencies
+        run: python -m pip install -r services/connector/requirements.txt -r services/ingest/requirements.txt
+
+      - name: Create validation log directory
+        run: mkdir -p runtime/pr33-validation
+
+      - name: Run ingest regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s tests/ingest -p "test_*.py" -v 2>&1             | tee runtime/pr33-validation/ingest-tests.log
+
+      - name: Run migration-package regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s tests/migrations -p "test_*.py" -v 2>&1             | tee runtime/pr33-validation/migration-subdir-tests.log
+          python -m unittest             tests.test_migration_runtime             tests.test_project_registry             -v 2>&1 | tee runtime/pr33-validation/migration-runtime-tests.log
+
+      - name: Upload ingest and migration logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr33-ingest-migration-tests
+          path: runtime/pr33-validation
+          if-no-files-found: ignore
+
+  learning-thor-tests:
+    name: Learning Thor adapters and native state
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout PR33 branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "${{ env.PYTHON_VERSION }}"
+
+      - name: Install test dependencies
+        run: python -m pip install -r services/connector/requirements.txt -r services/ingest/requirements.txt
+
+      - name: Create validation log directory
+        run: mkdir -p runtime/pr33-validation
+
+      - name: Run Learning Thor transaction regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest             tests.test_learning_thor_action_register             tests.test_learning_thor_adapters             tests.test_learning_thor_boot_manifest             tests.test_learning_thor_boundary             tests.test_learning_thor_calibration             tests.test_learning_thor_context             tests.test_learning_thor_current_heads             tests.test_learning_thor_eod_close             tests.test_learning_thor_growth             tests.test_learning_thor_interaction             tests.test_learning_thor_migration             tests.test_learning_thor_prediction             tests.test_learning_thor_project_state             tests.test_learning_thor_raw_evidence             tests.test_learning_thor_runtime_projection             tests.test_learning_thor_runtime_state             tests.test_learning_thor_sirius             tests.test_learning_thor_source_inventory             tests.test_learning_thor_timeline             tests.test_learning_thor_wall             tests.test_learning_runtime             tests.test_homeostasis_fabric             tests.test_skill_fabric             -v 2>&1 | tee runtime/pr33-validation/learning-thor-tests.log
+
+      - name: Upload Learning Thor logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr33-learning-thor-tests
+          path: runtime/pr33-validation
+          if-no-files-found: ignore
+
+  relational-tests:
+    name: Relational runtime and Historian regressions
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout PR33 branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "${{ env.PYTHON_VERSION }}"
+
+      - name: Install test dependencies
+        run: python -m pip install -r services/connector/requirements.txt -r services/ingest/requirements.txt
+
+      - name: Create validation log directory
+        run: mkdir -p runtime/pr33-validation
+
+      - name: Run relational subsystem regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest             tests.test_interaction_decoder             tests.test_relational_calibration_store             tests.test_relational_calibration_registry             tests.test_relational_calibration_overlay             tests.test_relational_runtime             tests.test_relational_runtime_controller             tests.test_relational_historian             tests.test_relational_simulator             tests.test_relational_growth             tests.test_relational_eod             tests.test_canonical_routes             tests.test_navigation_contract             -v 2>&1 | tee runtime/pr33-validation/relational-tests.log
+
+      - name: Upload relational logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr33-relational-tests
+          path: runtime/pr33-validation
+          if-no-files-found: ignore
+
+  container-smoke:
+    name: Build and smoke PR33 runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    needs:
+      - scope-and-static
+      - ingest-and-migration-tests
+      - learning-thor-tests
+      - relational-tests
+
+    steps:
+      - name: Checkout PR33 branch
+        uses: actions/checkout@v4
+
+      - name: Create validation log directory
+        run: mkdir -p runtime/pr33-validation
+
+      - name: Validate Compose models
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            docker compose config >/tmp/msc-compose.yml
+            docker compose --env-file deploy/unraid/.env.example -f deploy/unraid/compose.yml config >/tmp/msc-unraid-compose.yml
+            echo "compose models parsed"
+          } 2>&1 | tee runtime/pr33-validation/compose.log
+
+      - name: Build PR33 ingest image
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build -f docker/msc-ingest/Dockerfile -t msc-ingest-node:pr33 . 2>&1             | tee runtime/pr33-validation/ingest-image-build.log
+
+      - name: Build integrated Master image
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build -t master-system:pr33 . 2>&1             | tee runtime/pr33-validation/master-image-build.log
+
+      - name: Smoke Master runtime and PR33 UI routes
+        shell: bash
+        run: |
+          set -euo pipefail
+          cleanup() {
+            docker rm -f msc-pr33-smoke >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          cleanup
+
+          docker run -d --name msc-pr33-smoke             -p 127.0.0.1:18033:8000             -e MSC_DEPLOYMENT_HOST=ci-pr33             master-system:pr33 >/dev/null
+
+          python - <<'PY' 2>&1 | tee runtime/pr33-validation/master-smoke.log
+          import time
+          import urllib.request
+
+          base = "http://127.0.0.1:18033"
+          last = None
+          for _ in range(60):
+              try:
+                  with urllib.request.urlopen(base + "/api/health", timeout=2) as response:
+                      if 200 <= response.status < 300:
+                          break
+              except Exception as exc:
+                  last = exc
+                  time.sleep(0.5)
+          else:
+              raise SystemExit(f"Master runtime did not become healthy: {last}")
+
+          for path in ("/msc", "/master/migrations", "/master/relational"):
+              with urllib.request.urlopen(base + path, timeout=5) as response:
+                  body = response.read()
+                  if response.status != 200 or not body:
+                      raise SystemExit(f"{path} failed: status={response.status}, bytes={len(body)}")
+                  print(f"{path}: status={response.status}, bytes={len(body)}")
+          PY
+
+      - name: Upload container validation logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr33-container-smoke
+          path: runtime/pr33-validation
+          if-no-files-found: ignore
+
+  validation-summary:
+    name: PR33 validation summary
+    if: always()
+    runs-on: ubuntu-latest
+    needs:
+      - scope-and-static
+      - ingest-and-migration-tests
+      - learning-thor-tests
+      - relational-tests
+      - container-smoke
+
+    steps:
+      - name: Report job outcomes
+        shell: bash
+        run: |
+          echo "scope-and-static: ${{ needs.scope-and-static.result }}"
+          echo "ingest-and-migration-tests: ${{ needs.ingest-and-migration-tests.result }}"
+          echo "learning-thor-tests: ${{ needs.learning-thor-tests.result }}"
+          echo "relational-tests: ${{ needs.relational-tests.result }}"
+          echo "container-smoke: ${{ needs.container-smoke.result }}"
+
+          for result in             "${{ needs.scope-and-static.result }}"             "${{ needs.ingest-and-migration-tests.result }}"             "${{ needs.learning-thor-tests.result }}"             "${{ needs.relational-tests.result }}"             "${{ needs.container-smoke.result }}"
+          do
+            if [[ "$result" != "success" ]]; then
+              echo "PR33 validation is not PASS." >&2
+              exit 1
+            fi
+          done
+
+          echo "PR33 validation through transaction 81: PASS"

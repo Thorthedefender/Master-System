@@ -728,7 +728,7 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
                 "ordered_analytic_execution_postcommit_owned_by_later_transaction"
             ]
         )
-        self.assertTrue(
+        self.assertFalse(
             run["contracts"][
                 "transactional_prepare_owned_by_later_transaction"
             ]

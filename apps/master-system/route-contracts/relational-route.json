@@ -2839,7 +2839,8 @@
         "boundary_gate_event_reference_checked": true,
         "non_historian_decision_event_reference_checked": true,
         "forecast_basis_event_reference_checked": true,
-        "historian_decision_historical_reference_allowed": true
+        "historian_decision_historical_reference_allowed": true,
+        "historical_snapshot_live_event_reference_checked": true
       },
       "storage": [
         "relational_historical_live_lane_receipts"
@@ -2880,7 +2881,8 @@
         "calibration_promoted": false,
         "hidden_state_inferred": false,
         "formal_selection_inferred": false,
-        "consent_inferred": false
+        "consent_inferred": false,
+        "live_events_mutate_historical_snapshots": false
       },
       "verification": {
         "point_in_time_projection_recomputed": true,

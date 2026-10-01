@@ -4926,6 +4926,287 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
                 **fixture,
             )
 
+    def _targeted_return_guard_event(
+        self,
+        suffix,
+        *,
+        actor_person_id,
+        target_person_id,
+        event_time,
+        source_tier="tier1",
+        summary=None,
+    ):
+        return self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref=f"targeted-return-{suffix}",
+            source_revision_id=f"targeted-return-{suffix}-v1",
+            evidence_unit_id=f"targeted-return-{suffix}-unit",
+            event_time=event_time,
+            available_to_engine_at=event_time,
+            source_tier=source_tier,
+            modality="message",
+            channel="direct_dm",
+            actor_person_id=actor_person_id,
+            target_person_id=target_person_id,
+            summary=summary or f"Targeted-return guard fixture {suffix}.",
+        )
+
+    def test_targeted_return_guard_blocks_credit_when_source_window_closes_without_targeted_return(self):
+        topic = self._targeted_return_guard_event(
+            "domestic-premise",
+            actor_person_id="person-thor",
+            target_person_id="person-els",
+            event_time="2026-09-24T13:45:00+00:00",
+            summary="If you look through my clothes...",
+        )
+        transition = self._targeted_return_guard_event(
+            "topic-transition",
+            actor_person_id="person-thor",
+            target_person_id="person-els",
+            event_time="2026-09-24T13:48:00+00:00",
+            summary="Topic transitions to work and paycheck.",
+        )
+        item = self.store.classify_targeted_return_credit(
+            relation_id=self.relation_id,
+            topic_event_id=topic["event_id"],
+            transition_event_id=transition["event_id"],
+            attribution={
+                "targeted_return_established": False,
+                "observation_window_closed": True,
+                "attribution_basis":
+                    "source_closed_window_no_targeted_return",
+                "source_basis":
+                    "Live Wall 2026-09-24: no targeted Els return before topic transition.",
+            },
+        )
+        self.assertEqual(
+            item["attribution_state"],
+            "NO_TARGETED_RETURN_ESTABLISHED",
+        )
+        self.assertEqual(
+            item["credit_state"],
+            "NO_TARGETED_RETURN_NO_CREDIT",
+        )
+        self.assertFalse(item["credit_allowed"])
+        self.assertEqual(item["status"], "CLASSIFIED")
+        self.assertTrue(item["verification"]["ok"])
+
+    def test_targeted_return_guard_allows_eligibility_only_for_explicitly_attributed_return(self):
+        topic = self._targeted_return_guard_event(
+            "question",
+            actor_person_id="person-thor",
+            target_person_id="person-els",
+            event_time="2026-09-24T13:05:00+00:00",
+        )
+        returned = self._targeted_return_guard_event(
+            "question-return",
+            actor_person_id="person-els",
+            target_person_id="person-thor",
+            event_time="2026-09-24T13:08:00+00:00",
+        )
+        item = self.store.classify_targeted_return_credit(
+            relation_id=self.relation_id,
+            topic_event_id=topic["event_id"],
+            return_event_id=returned["event_id"],
+            attribution={
+                "targeted_return_established": True,
+                "observation_window_closed": False,
+                "attribution_basis": "explicit_source_targeting",
+                "source_basis":
+                    "Source packet explicitly attributes the return to the introduced topic.",
+            },
+        )
+        self.assertEqual(
+            item["credit_state"],
+            "TARGETED_RETURN_CREDIT_ELIGIBLE",
+        )
+        self.assertTrue(item["credit_allowed"])
+        self.assertFalse(
+            item["metadata"][
+                "credit_eligibility_mutates_rel_center"
+            ]
+        )
+        self.assertFalse(
+            item["metadata"][
+                "credit_eligibility_implies_formal_selection"
+            ]
+        )
+
+    def test_targeted_return_guard_fails_closed_for_unknown_or_open_window(self):
+        topic_unknown = self._targeted_return_guard_event(
+            "unknown-topic",
+            actor_person_id="person-thor",
+            target_person_id="person-els",
+            event_time="2026-09-24T14:00:00+00:00",
+        )
+        unknown = self.store.classify_targeted_return_credit(
+            relation_id=self.relation_id,
+            topic_event_id=topic_unknown["event_id"],
+            attribution={
+                "targeted_return_established": None,
+                "observation_window_closed": False,
+                "attribution_basis": "unknown",
+            },
+        )
+        self.assertEqual(
+            unknown["credit_state"],
+            "NO_CREDIT_UNKNOWN_ATTRIBUTION",
+        )
+        self.assertFalse(unknown["credit_allowed"])
+        self.assertEqual(unknown["status"], "UNKNOWN_NO_DATA")
+
+        topic_open = self._targeted_return_guard_event(
+            "open-topic",
+            actor_person_id="person-thor",
+            target_person_id="person-els",
+            event_time="2026-09-24T14:10:00+00:00",
+        )
+        open_window = self.store.classify_targeted_return_credit(
+            relation_id=self.relation_id,
+            topic_event_id=topic_open["event_id"],
+            attribution={
+                "targeted_return_established": False,
+                "observation_window_closed": False,
+                "attribution_basis": "reviewed_source_attribution",
+                "source_basis":
+                    "No targeted return observed yet; source horizon remains open.",
+            },
+        )
+        self.assertEqual(
+            open_window["credit_state"],
+            "NO_CREDIT_UNRESOLVED_WINDOW",
+        )
+        self.assertFalse(open_window["credit_allowed"])
+        self.assertEqual(
+            open_window["status"],
+            "UNKNOWN_INCOMPLETE_WINDOW",
+        )
+
+    def test_targeted_return_guard_preserves_weakest_tier_and_read_only_authority(self):
+        topic = self._targeted_return_guard_event(
+            "tier-topic",
+            actor_person_id="person-thor",
+            target_person_id="person-els",
+            event_time="2026-09-24T15:00:00+00:00",
+            source_tier="tier1",
+        )
+        transition = self._targeted_return_guard_event(
+            "tier-transition",
+            actor_person_id="person-thor",
+            target_person_id="person-els",
+            event_time="2026-09-24T15:05:00+00:00",
+            source_tier="tier2",
+        )
+        before = self.store.state(self.relation_id)
+        item = self.store.classify_targeted_return_credit(
+            relation_id=self.relation_id,
+            topic_event_id=topic["event_id"],
+            transition_event_id=transition["event_id"],
+            attribution={
+                "targeted_return_established": False,
+                "observation_window_closed": True,
+                "attribution_basis":
+                    "source_closed_window_no_targeted_return",
+                "source_basis":
+                    "Reviewed mixed-tier source window closes without targeted return.",
+            },
+        )
+        after = self.store.state(self.relation_id)
+        self.assertEqual(item["source_tier"], "tier2")
+        self.assertEqual(
+            before["formal_states"],
+            after["formal_states"],
+        )
+        self.assertEqual(
+            before["active_gates"],
+            after["active_gates"],
+        )
+        self.assertEqual(
+            before["snapshots"],
+            after["snapshots"],
+        )
+        self.assertFalse(
+            item["metadata"]["relationship_state_mutated"]
+        )
+        self.assertFalse(
+            item["metadata"]["source_evidence_mutated"]
+        )
+
+    def test_targeted_return_guard_validates_dedupes_and_detects_tamper(self):
+        topic = self._targeted_return_guard_event(
+            "guard-topic",
+            actor_person_id="person-thor",
+            target_person_id="person-els",
+            event_time="2026-09-24T16:00:00+00:00",
+        )
+        transition = self._targeted_return_guard_event(
+            "guard-transition",
+            actor_person_id="person-thor",
+            target_person_id="person-els",
+            event_time="2026-09-24T16:02:00+00:00",
+        )
+        attribution = {
+            "targeted_return_established": False,
+            "observation_window_closed": True,
+            "attribution_basis":
+                "source_closed_window_no_targeted_return",
+            "source_basis":
+                "Reviewed source closes the topic window without a targeted return.",
+        }
+        first = self.store.classify_targeted_return_credit(
+            relation_id=self.relation_id,
+            topic_event_id=topic["event_id"],
+            transition_event_id=transition["event_id"],
+            attribution=attribution,
+        )
+        second = self.store.classify_targeted_return_credit(
+            relation_id=self.relation_id,
+            topic_event_id=topic["event_id"],
+            transition_event_id=transition["event_id"],
+            attribution=attribution,
+        )
+        self.assertEqual(first["guard_id"], second["guard_id"])
+        self.assertTrue(second["deduplicated"])
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "closed observation window requires transition_event_id",
+        ):
+            self.store.classify_targeted_return_credit(
+                relation_id=self.relation_id,
+                topic_event_id=topic["event_id"],
+                attribution=attribution,
+            )
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE evidence_targeted_return_credit_guards
+                SET credit_allowed=1
+                WHERE guard_id=?
+                """,
+                (first["guard_id"],),
+            )
+        verification = self.store.verify_targeted_return_credit(
+            first["guard_id"]
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "targeted_return_credit_allowed_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing guard readback verification failed",
+        ):
+            self.store.classify_targeted_return_credit(
+                relation_id=self.relation_id,
+                topic_event_id=topic["event_id"],
+                transition_event_id=transition["event_id"],
+                attribution=attribution,
+            )
+
     def test_action_sensor_keeps_content_and_dyadic_intensity_separate(self):
         event = self.event()
         action = self.store.record_action_observation(

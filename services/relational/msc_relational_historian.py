@@ -35,6 +35,8 @@ GAP_VELOCITY_SCHEMA = "MSC-RELATIONAL-GAP-VELOCITY-1.0"
 GAP_VELOCITY_ERROR = "MSC-RC-GAP-VELOCITY-001"
 MORPHOLOGY_COMPARISON_SCHEMA = "MSC-RELATIONAL-MORPHOLOGY-COMPARISON-1.0"
 MORPHOLOGY_COMPARISON_ERROR = "MSC-RC-MORPHOLOGY-COMPARISON-001"
+NEGATIVE_CONTROL_SEARCH_SCHEMA = "MSC-RELATIONAL-NEGATIVE-CONTROL-SEARCH-1.0"
+NEGATIVE_CONTROL_SEARCH_ERROR = "MSC-RC-NEGATIVE-CONTROL-SEARCH-001"
 
 
 def _decode(raw: str | None, default: Any) -> Any:
@@ -251,6 +253,36 @@ class RelationalHistorian:
                 CREATE INDEX IF NOT EXISTS idx_rel_morphology_alignment
                     ON relational_morphology_comparisons(
                         alignment_id,knowledge_cutoff,created_at
+                    );
+
+
+                CREATE TABLE IF NOT EXISTS relational_negative_control_searches (
+                    search_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    candidate_key TEXT NOT NULL,
+                    knowledge_cutoff TEXT NOT NULL,
+                    context_regime TEXT,
+                    domain TEXT,
+                    search_policy TEXT NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    results_json TEXT NOT NULL,
+                    result_episode_ids_json TEXT NOT NULL,
+                    independent_control_keys_json TEXT NOT NULL,
+                    result_count INTEGER NOT NULL,
+                    independent_control_count INTEGER NOT NULL,
+                    status TEXT NOT NULL,
+                    search_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_negative_control_searches
+                    ON relational_negative_control_searches(
+                        relation_id,candidate_key,created_at
+                    );
+                CREATE INDEX IF NOT EXISTS idx_rel_negative_control_filters
+                    ON relational_negative_control_searches(
+                        relation_id,context_regime,domain,created_at
                     );
                 """
             )
@@ -4388,6 +4420,783 @@ class RelationalHistorian:
                 "hidden_state_inferred": False,
                 "creates_evidence": False,
                 "negative_control_search_performed": False,
+            },
+        }
+
+    @staticmethod
+    def _negative_control_item(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        for key in (
+            "results_json",
+            "result_episode_ids_json",
+            "independent_control_keys_json",
+        ):
+            item[key[:-5]] = _decode(item.pop(key), [])
+        item["metadata"] = _decode(
+            item.pop("metadata_json"),
+            {},
+        )
+        item["schema"] = NEGATIVE_CONTROL_SEARCH_SCHEMA
+        item["owner"] = "Historian/PatternEngine"
+        return item
+
+    def _negative_control_candidates(
+        self,
+        *,
+        relation_id: str,
+        knowledge_cutoff: str,
+        context_regime: str | None,
+        domain: str | None,
+    ) -> list[dict[str, Any]]:
+        with self.store.connect() as c:
+            events = c.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE relation_id=?
+                ORDER BY event_time,ingest_sequence,event_id
+                """,
+                (relation_id,),
+            ).fetchall()
+            actions = c.execute(
+                """
+                SELECT * FROM action_observations
+                WHERE relation_id=?
+                ORDER BY created_at,action_id
+                """,
+                (relation_id,),
+            ).fetchall()
+            annotation_rows = c.execute(
+                """
+                SELECT * FROM relational_episode_annotations
+                WHERE relation_id=?
+                ORDER BY episode_id,version,created_at
+                """,
+                (relation_id,),
+            ).fetchall()
+
+        eligible_events = [
+            row
+            for row in events
+            if self._morphology_at_or_before(
+                row["ingested_at"],
+                knowledge_cutoff,
+            )
+            and self._morphology_at_or_before(
+                row["available_to_engine_at"],
+                knowledge_cutoff,
+            )
+        ]
+        eligible_event_ids = {
+            str(row["event_id"])
+            for row in eligible_events
+        }
+        actions_by_event: dict[str, list[Any]] = defaultdict(list)
+        for row in actions:
+            if (
+                str(row["event_id"]) in eligible_event_ids
+                and self._morphology_at_or_before(
+                    row["created_at"],
+                    knowledge_cutoff,
+                )
+            ):
+                actions_by_event[str(row["event_id"])].append(row)
+
+        latest_annotations: dict[str, Any] = {}
+        for row in annotation_rows:
+            if not self._morphology_at_or_before(
+                row["created_at"],
+                knowledge_cutoff,
+            ):
+                continue
+            episode_id = str(row["episode_id"])
+            prior = latest_annotations.get(episode_id)
+            if (
+                prior is None
+                or int(row["version"]) > int(prior["version"])
+            ):
+                latest_annotations[episode_id] = row
+
+        episodes: dict[str, dict[str, Any]] = {}
+        for row in eligible_events:
+            episode_id = str(
+                row["episode_id"] or row["event_id"]
+            )
+            item = episodes.setdefault(
+                episode_id,
+                {
+                    "episode_id": episode_id,
+                    "events": [],
+                    "source_anchors": set(),
+                    "channels": set(),
+                    "modalities": set(),
+                    "domains": set(),
+                    "source_context_regimes": set(),
+                },
+            )
+            item["events"].append(row)
+            item["source_anchors"].add(
+                (
+                    str(row["source_kind"]),
+                    str(row["source_ref"]),
+                    str(row["source_revision_id"]),
+                    str(row["evidence_unit_id"]),
+                )
+            )
+            if row["channel"]:
+                item["channels"].add(str(row["channel"]))
+            item["modalities"].add(str(row["modality"]))
+            event_metadata = _decode(
+                row["metadata_json"],
+                {},
+            )
+            if isinstance(event_metadata, dict):
+                source_regime = str(
+                    event_metadata.get("context_regime") or ""
+                ).strip().lower()
+                if source_regime:
+                    item["source_context_regimes"].add(
+                        source_regime
+                    )
+            for action in actions_by_event.get(
+                str(row["event_id"]),
+                [],
+            ):
+                action_domain = str(
+                    action["domain"] or ""
+                ).strip().lower()
+                if action_domain:
+                    item["domains"].add(action_domain)
+
+        requested_context = str(
+            context_regime or ""
+        ).strip().lower()
+        requested_domain = str(
+            domain or ""
+        ).strip().lower()
+        results: list[dict[str, Any]] = []
+        for episode_id, episode in episodes.items():
+            annotation_row = latest_annotations.get(
+                episode_id
+            )
+            annotation = (
+                self._annotation(annotation_row)
+                if annotation_row is not None
+                else None
+            )
+            control_role = str(
+                (annotation or {}).get("control_role")
+                or "unknown"
+            ).strip().lower()
+            if control_role not in {
+                "negative_control",
+                "neutral_control",
+            }:
+                continue
+
+            source_regimes = sorted(
+                episode["source_context_regimes"]
+            )
+            effective_context = str(
+                (annotation or {}).get("context_regime")
+                or (
+                    source_regimes[0]
+                    if len(source_regimes) == 1
+                    else ""
+                )
+                or "unknown"
+            ).strip().lower()
+            explicit_domains = {
+                str(value or "").strip().lower()
+                for value in (
+                    (annotation or {}).get("domains")
+                    or []
+                )
+                if str(value or "").strip()
+            }
+            effective_domains = sorted(
+                set(episode["domains"])
+                | explicit_domains
+            )
+            if (
+                requested_context
+                and effective_context
+                != requested_context
+            ):
+                continue
+            if (
+                requested_domain
+                and requested_domain
+                not in effective_domains
+            ):
+                continue
+
+            events_for_episode = episode["events"]
+            results.append(
+                {
+                    "episode_id": episode_id,
+                    "control_role": control_role,
+                    "annotation_id": (
+                        annotation.get("annotation_id")
+                        if annotation else None
+                    ),
+                    "annotation_version": (
+                        int(annotation.get("version"))
+                        if annotation else None
+                    ),
+                    "context_regime": effective_context,
+                    "domains": effective_domains,
+                    "independence_key": str(
+                        (annotation or {}).get(
+                            "independence_key"
+                        )
+                        or episode_id
+                    ),
+                    "sampling_frame": (
+                        (annotation or {}).get(
+                            "sampling_frame"
+                        )
+                    ),
+                    "event_count":
+                        len(events_for_episode),
+                    "source_anchor_count":
+                        len(episode["source_anchors"]),
+                    "source_anchors": [
+                        {
+                            "source_kind": anchor[0],
+                            "source_ref": anchor[1],
+                            "source_revision_id": anchor[2],
+                            "evidence_unit_id": anchor[3],
+                        }
+                        for anchor in sorted(
+                            episode["source_anchors"]
+                        )
+                    ],
+                    "channels":
+                        sorted(episode["channels"]),
+                    "modalities":
+                        sorted(episode["modalities"]),
+                    "coverage":
+                        self._coverage_summary(
+                            events_for_episode
+                        ),
+                    "first_event_time":
+                        str(events_for_episode[0]["event_time"]),
+                    "last_event_time":
+                        str(events_for_episode[-1]["event_time"]),
+                }
+            )
+
+        results.sort(
+            key=lambda item: (
+                item["last_event_time"],
+                item["episode_id"],
+            ),
+            reverse=True,
+        )
+        return results
+
+    @staticmethod
+    def _negative_control_source_manifest_sha256(
+        *,
+        relation_id: str,
+        candidate_key: str,
+        context_regime: str | None,
+        domain: str | None,
+        results: list[dict[str, Any]],
+    ) -> str:
+        payload = {
+            "relation_id": relation_id,
+            "candidate_key": candidate_key,
+            "context_regime": context_regime,
+            "domain": domain,
+            "results": results,
+        }
+        return hashlib.sha256(
+            _json(payload).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _negative_control_fingerprint(
+        *,
+        relation_id: str,
+        candidate_key: str,
+        knowledge_cutoff: str,
+        context_regime: str | None,
+        domain: str | None,
+        search_policy: str,
+        source_manifest_sha256: str,
+        results: list[dict[str, Any]],
+        status: str,
+    ) -> str:
+        payload = {
+            "relation_id": relation_id,
+            "candidate_key": candidate_key,
+            "knowledge_cutoff": knowledge_cutoff,
+            "context_regime": context_regime,
+            "domain": domain,
+            "search_policy": search_policy,
+            "source_manifest_sha256":
+                source_manifest_sha256,
+            "results": results,
+            "status": status,
+        }
+        return hashlib.sha256(
+            _json(payload).encode("utf-8")
+        ).hexdigest()
+
+    def search_negative_controls(
+        self,
+        *,
+        relation_id: str,
+        candidate_key: str,
+        context_regime: str | None = None,
+        domain: str | None = None,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = str(relation_id or "").strip()
+        candidate_key = str(candidate_key or "").strip()
+        if not relation_id or not candidate_key:
+            raise ValueError(
+                NEGATIVE_CONTROL_SEARCH_ERROR
+                + ": relation_id and candidate_key are required"
+            )
+        self.store.get_relation(relation_id)
+        normalized_context = (
+            str(context_regime or "").strip().lower()
+            or None
+        )
+        normalized_domain = (
+            str(domain or "").strip().lower()
+            or None
+        )
+        knowledge_cutoff = now()
+        search_policy = (
+            "EXPLICIT_CONTROL_ROLE_WITH_OPTIONAL_EXPLICIT_FILTERS"
+        )
+        results = self._negative_control_candidates(
+            relation_id=relation_id,
+            knowledge_cutoff=knowledge_cutoff,
+            context_regime=normalized_context,
+            domain=normalized_domain,
+        )
+        result_episode_ids = [
+            item["episode_id"]
+            for item in results
+        ]
+        independent_control_keys = sorted(
+            {
+                str(item["independence_key"])
+                for item in results
+            }
+        )
+        status = (
+            "NEGATIVE_CONTROLS_FOUND"
+            if results
+            else "NO_NEGATIVE_CONTROLS_FOUND"
+        )
+        source_manifest_sha256 = (
+            self._negative_control_source_manifest_sha256(
+                relation_id=relation_id,
+                candidate_key=candidate_key,
+                context_regime=normalized_context,
+                domain=normalized_domain,
+                results=results,
+            )
+        )
+
+        with self.store.connect() as c:
+            existing_rows = c.execute(
+                """
+                SELECT *
+                FROM relational_negative_control_searches
+                WHERE relation_id=? AND candidate_key=?
+                  AND COALESCE(context_regime,'')=?
+                  AND COALESCE(domain,'')=?
+                  AND source_manifest_sha256=?
+                ORDER BY created_at ASC
+                """,
+                (
+                    relation_id,
+                    candidate_key,
+                    normalized_context or "",
+                    normalized_domain or "",
+                    source_manifest_sha256,
+                ),
+            ).fetchall()
+        for row in existing_rows:
+            item = self._negative_control_item(row)
+            verification = self.verify_negative_control_search(
+                item["search_id"]
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    NEGATIVE_CONTROL_SEARCH_ERROR
+                    + ": existing negative-control search readback verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        search_id = (
+            "rel-negative-control-" + uuid.uuid4().hex
+        )
+        search_fingerprint = (
+            self._negative_control_fingerprint(
+                relation_id=relation_id,
+                candidate_key=candidate_key,
+                knowledge_cutoff=knowledge_cutoff,
+                context_regime=normalized_context,
+                domain=normalized_domain,
+                search_policy=search_policy,
+                source_manifest_sha256=
+                    source_manifest_sha256,
+                results=results,
+                status=status,
+            )
+        )
+        metadata = {
+            "source_cluster":
+                "C07 calibration archaeology",
+            "source_capability": "CAP-085",
+            "source_input": "historical episodes",
+            "trigger": "calibration candidate",
+            "candidate_key_is_trace_label_only": True,
+            "control_roles": [
+                "negative_control",
+                "neutral_control",
+            ],
+            "explicit_context_filter_only": True,
+            "explicit_domain_filter_only": True,
+            "automatic_regime_match_performed": False,
+            "regime_match_owner": "transaction 82",
+            "contradictory_example_retrieval_performed":
+                False,
+            "contradictory_example_owner":
+                "transaction 88",
+            "knowledge_cutoff_frozen": True,
+            "available_to_engine_at_cutoff_enforced":
+                True,
+            "ingest_cutoff_enforced": True,
+            "annotation_version_cutoff_enforced": True,
+            "independence_groups_preserved": True,
+            "correlated_episodes_multiply_control_weight":
+                False,
+            "search_result_is_calibration_approval": False,
+            "calibration_promoted": False,
+            "outcome_fit_calibration_performed": False,
+            "source_evidence_mutated": False,
+            "historical_lane_mutated": False,
+            "live_lane_mutated": False,
+            "creates_evidence": False,
+            "hidden_state_inferred": False,
+            "consent_inferred": False,
+            "formal_selection_inferred": False,
+        }
+        with self.store.connect() as c:
+            c.execute(
+                """
+                INSERT INTO relational_negative_control_searches(
+                    search_id,relation_id,candidate_key,
+                    knowledge_cutoff,context_regime,domain,
+                    search_policy,source_manifest_sha256,
+                    results_json,result_episode_ids_json,
+                    independent_control_keys_json,result_count,
+                    independent_control_count,status,
+                    search_fingerprint,note,metadata_json,
+                    created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    search_id,
+                    relation_id,
+                    candidate_key,
+                    knowledge_cutoff,
+                    normalized_context,
+                    normalized_domain,
+                    search_policy,
+                    source_manifest_sha256,
+                    _json(results),
+                    _json(result_episode_ids),
+                    _json(independent_control_keys),
+                    len(results),
+                    len(independent_control_keys),
+                    status,
+                    search_fingerprint,
+                    str(note or "").strip()[:8000],
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "HISTORIAN_NEGATIVE_CONTROL_SEARCHED",
+                "historian_negative_control_search",
+                search_id,
+                actor=actor,
+                payload={
+                    "candidate_key": candidate_key,
+                    "context_regime": normalized_context,
+                    "domain": normalized_domain,
+                    "knowledge_cutoff": knowledge_cutoff,
+                    "result_count": len(results),
+                    "independent_control_count":
+                        len(independent_control_keys),
+                    "status": status,
+                    "calibration_promoted": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT *
+                FROM relational_negative_control_searches
+                WHERE search_id=?
+                """,
+                (search_id,),
+            ).fetchone()
+
+        item = self._negative_control_item(row)
+        verification = self.verify_negative_control_search(
+            search_id
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                NEGATIVE_CONTROL_SEARCH_ERROR
+                + ": negative-control search readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_negative_control_searches(
+        self,
+        relation_id: str,
+        *,
+        candidate_key: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        self.store.get_relation(relation_id)
+        where = ["relation_id=?"]
+        args: list[Any] = [str(relation_id).strip()]
+        if candidate_key:
+            where.append("candidate_key=?")
+            args.append(str(candidate_key).strip())
+        args.append(max(1, min(1000, int(limit))))
+        with self.store.connect() as c:
+            rows = c.execute(
+                f"""
+                SELECT *
+                FROM relational_negative_control_searches
+                WHERE {" AND ".join(where)}
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                tuple(args),
+            ).fetchall()
+        return [
+            self._negative_control_item(row)
+            for row in rows
+        ]
+
+    def verify_negative_control_search(
+        self,
+        search_id: str,
+    ) -> dict[str, Any]:
+        search_id = str(search_id or "").strip()
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT *
+                FROM relational_negative_control_searches
+                WHERE search_id=?
+                """,
+                (search_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": NEGATIVE_CONTROL_SEARCH_SCHEMA,
+                "errors": ["missing_negative_control_search"],
+            }
+        item = self._negative_control_item(row)
+        errors: list[str] = []
+
+        expected_results = self._negative_control_candidates(
+            relation_id=item["relation_id"],
+            knowledge_cutoff=item["knowledge_cutoff"],
+            context_regime=item["context_regime"],
+            domain=item["domain"],
+        )
+        expected_episode_ids = [
+            result["episode_id"]
+            for result in expected_results
+        ]
+        expected_independent_keys = sorted(
+            {
+                str(result["independence_key"])
+                for result in expected_results
+            }
+        )
+        expected_status = (
+            "NEGATIVE_CONTROLS_FOUND"
+            if expected_results
+            else "NO_NEGATIVE_CONTROLS_FOUND"
+        )
+        expected_source_hash = (
+            self._negative_control_source_manifest_sha256(
+                relation_id=item["relation_id"],
+                candidate_key=item["candidate_key"],
+                context_regime=item["context_regime"],
+                domain=item["domain"],
+                results=expected_results,
+            )
+        )
+        if item["results"] != expected_results:
+            errors.append("negative_control_results_mismatch")
+        if (
+            item["result_episode_ids"]
+            != expected_episode_ids
+        ):
+            errors.append("result_episode_ids_mismatch")
+        if (
+            item["independent_control_keys"]
+            != expected_independent_keys
+        ):
+            errors.append(
+                "independent_control_keys_mismatch"
+            )
+        if item["result_count"] != len(expected_results):
+            errors.append("result_count_mismatch")
+        if (
+            item["independent_control_count"]
+            != len(expected_independent_keys)
+        ):
+            errors.append(
+                "independent_control_count_mismatch"
+            )
+        if item["status"] != expected_status:
+            errors.append("negative_control_status_mismatch")
+        if (
+            item["source_manifest_sha256"]
+            != expected_source_hash
+        ):
+            errors.append(
+                "negative_control_source_manifest_hash_mismatch"
+            )
+        expected_policy = (
+            "EXPLICIT_CONTROL_ROLE_WITH_OPTIONAL_EXPLICIT_FILTERS"
+        )
+        if item["search_policy"] != expected_policy:
+            errors.append("negative_control_policy_mismatch")
+
+        expected_fingerprint = (
+            self._negative_control_fingerprint(
+                relation_id=item["relation_id"],
+                candidate_key=item["candidate_key"],
+                knowledge_cutoff=item["knowledge_cutoff"],
+                context_regime=item["context_regime"],
+                domain=item["domain"],
+                search_policy=expected_policy,
+                source_manifest_sha256=
+                    expected_source_hash,
+                results=expected_results,
+                status=expected_status,
+            )
+        )
+        if (
+            item["search_fingerprint"]
+            != expected_fingerprint
+        ):
+            errors.append(
+                "negative_control_fingerprint_mismatch"
+            )
+
+        metadata = item.get("metadata") or {}
+        if (
+            metadata.get("source_capability") != "CAP-085"
+            or metadata.get("source_input")
+            != "historical episodes"
+            or metadata.get("trigger")
+            != "calibration candidate"
+            or metadata.get(
+                "candidate_key_is_trace_label_only"
+            ) is not True
+            or metadata.get("control_roles")
+            != ["negative_control", "neutral_control"]
+            or metadata.get(
+                "explicit_context_filter_only"
+            ) is not True
+            or metadata.get(
+                "explicit_domain_filter_only"
+            ) is not True
+            or metadata.get(
+                "automatic_regime_match_performed"
+            ) is not False
+            or metadata.get(
+                "contradictory_example_retrieval_performed"
+            ) is not False
+            or metadata.get("knowledge_cutoff_frozen")
+            is not True
+            or metadata.get(
+                "available_to_engine_at_cutoff_enforced"
+            ) is not True
+            or metadata.get("ingest_cutoff_enforced")
+            is not True
+            or metadata.get(
+                "annotation_version_cutoff_enforced"
+            ) is not True
+            or metadata.get(
+                "independence_groups_preserved"
+            ) is not True
+            or metadata.get(
+                "correlated_episodes_multiply_control_weight"
+            ) is not False
+            or metadata.get(
+                "search_result_is_calibration_approval"
+            ) is not False
+            or metadata.get("calibration_promoted")
+            is not False
+            or metadata.get(
+                "outcome_fit_calibration_performed"
+            ) is not False
+            or metadata.get("source_evidence_mutated")
+            is not False
+            or metadata.get("historical_lane_mutated")
+            is not False
+            or metadata.get("live_lane_mutated")
+            is not False
+            or metadata.get("creates_evidence") is not False
+            or metadata.get("hidden_state_inferred")
+            is not False
+            or metadata.get("consent_inferred") is not False
+            or metadata.get("formal_selection_inferred")
+            is not False
+        ):
+            errors.append(
+                "negative_control_authority_boundary_mismatch"
+            )
+
+        return {
+            "ok": not errors,
+            "schema": NEGATIVE_CONTROL_SEARCH_SCHEMA,
+            "owner": "Historian/PatternEngine",
+            "search_id": search_id,
+            "relation_id": item["relation_id"],
+            "candidate_key": item["candidate_key"],
+            "knowledge_cutoff": item["knowledge_cutoff"],
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "control_roles_only": True,
+                "automatic_regime_match_performed": False,
+                "contradictory_example_retrieval_performed":
+                    False,
+                "calibration_promoted": False,
+                "creates_evidence": False,
+                "hidden_state_inferred": False,
+                "consent_inferred": False,
+                "formal_selection_inferred": False,
             },
         }
 

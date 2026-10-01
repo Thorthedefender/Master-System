@@ -910,8 +910,22 @@ Transactions **69–91**. Exact source evidence, MSC destination, foundation hin
   - regression fixtures: Sept. 24 gap/runtime distinction; Sept. 25 gap/runtime distinction; indexed-runtime separation; unknown-date non-fabrication; later source recovery with frozen prior receipt; future-horizon rejection; tamper-aware dedupe.
   - implementation/test/API/contract chain: `d6431cf`, `9f75139`, `9736c88`, `66652b6` (all `[skip ci]`); forensic close receipt `85ace21`.
   - verification: route-contract JSON parsed at v1.48.0; one source-guard table and single assess/list/verify paths, 15-column/15-placeholder persistence, both guarded dates, four 64-character inventory hashes, explicit narrative/runtime class separation, frozen sequence semantics, later-recovery reconciliation, unknown-date fail-safe behavior, seven fixtures, deterministic manifest/fingerprint, tamper-aware dedupe, and both API routes were statically re-read. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
-- [ ] **91 — LT-AUDIT-MIG-254 — Historical reconstruction cursor**
-  - foundation to reconcile, not auto-close: transaction(s) 06
+- [x] **91 — LT-AUDIT-MIG-254 — Historical reconstruction cursor**
+  - foundation reconciled: transaction 06 already supplies the provenance-bearing Historian lane, source-horizon separation, and immutable historical evidence boundary. CAP-254 required the exact reconstruction head/cursor itself to become durable state so MSC cannot imply completeness beyond the supplied source.
+  - **2026-10-01 result:** added `MSC-HISTORIAN-RECONSTRUCTION-CURSOR-1.0` / `MSC-RC-HISTORIAN-RECONSTRUCTION-CURSOR-001` with durable `relational_historical_reconstruction_cursors`, owned by Historian / Reconstruction Cursor.
+  - source-version reconciliation: the original Sweep-02 CAP-254 row preserves the earlier `2025-10-19 EOD / 2025-10-20 ~17:02 PARTIAL / next 2025-10-20 continuation` cursor, but later recovered primary source advances the current reconstruction to `2025-10-20 EOD (supplied horizon ~19:05)`, visible through `~19:05`, with next ingest `2025-10-21`.
+  - stale-head rule: `Historical Reconstruction Current Head.json` is retained as a `STALE_POINTER`; the earlier Oct. 20 partial reconstruction is retained as `SUPERSEDED_CURSOR`; `Thor-Els Historical Reconstruction CURRENT.md` is the sole `CURRENT_PRIMARY`.
+  - current cursor: `complete_through=2025-10-20 EOD (supplied horizon ~19:05)`; `visible_through=2025-10-20 ~19:05`; `completeness=COMPLETE_AT_SUPPLIED_SOURCE_HORIZON`; `next_ingest=2025-10-21`.
+  - completeness guard: complete means complete only at the supplied source horizon. Oct. 21+ is not implied complete; off-screen/missing material is not invented; the Nov. 16 hard anchor is not used to bridge missing reconstruction.
+  - resolver rule: exactly one `CURRENT_PRIMARY` source is required. Missing/ambiguous current-primary state fails closed instead of guessing a head.
+  - provenance rule: stale/superseded candidates remain persisted and inspectable; selecting the newer primary never rewrites or deletes old source.
+  - integrity/idempotency: source cutoff, complete/visible horizon, completeness state, next-ingest pointer, controlling source id, all candidates, stale source ids, source-manifest hash, authority metadata, and deterministic cursor fingerprint are persisted. Equivalent manifests deduplicate only after verification; tamper blocks dedupe.
+  - status rule: `CURRENT_CURSOR_RESOLVED_WITH_STALE_SOURCE` or `CURRENT_CURSOR_RESOLVED`.
+  - authority boundary: no evidence creation, source mutation, historical/live mutation, counterpart-state movement, hidden-state inference, formal-selection inference, or consent inference.
+  - API/visibility: added `GET/POST /api/relational/historian/reconstruction-cursors`. Relational route contract advances to v1.49.0.
+  - regression fixtures: current-primary selection; stale/superseded provenance preservation; no future-completeness implication; read-only resolution; verified dedupe/listing; exactly-one-primary fail-closed rule; tamper-aware dedupe.
+  - implementation/test/API/contract chain: `bb042b9`, `b666a8a`, `3817a1d`, `2545432` (all `[skip ci]`); forensic close receipt `9509f23`.
+  - verification: route-contract JSON parsed at v1.49.0; one cursor table and single resolve/list/verify paths, 16-column/16-placeholder persistence, current Oct. 20 EOD/~19:05 head, Oct. 21 continuation, stale-pointer and superseded-cursor preservation, exactly-one-primary enforcement, no-future-completeness guard, seven fixtures, deterministic manifest/fingerprint, tamper-aware dedupe, and both API routes were statically re-read. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
 
 ### Wave — D — Action sensors, directionality, agency
 

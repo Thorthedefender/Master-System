@@ -9261,6 +9261,23 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/historian/lane-isolation-receipts":
+                item = (
+                    RELATIONAL_HISTORIAN
+                    .assess_historical_live_lane_isolation(
+                        relation_id=body.get("relation_id"),
+                        note=body.get("note") or "",
+                        actor=actor,
+                    )
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "lane_isolation_receipt": item,
+                    },
+                )
+
             if route == "/api/relational/historian/annotations":
                 item = RELATIONAL_HISTORIAN.annotate_episode(
                     relation_id=body.get("relation_id"),
@@ -12008,6 +12025,51 @@ class H(cognitive.H):
                         "ok": False,
                         "error":
                             "invalid_source_bounded_history_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/historian/lane-isolation-receipts":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = (
+                    RELATIONAL_HISTORIAN
+                    .list_historical_live_lane_receipts(
+                        relation_id,
+                        limit=limit,
+                    )
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema":
+                            "MSC-RELATIONAL-HISTORICAL-LIVE-LANE-ISOLATION-1.0",
+                        "relation_id": relation_id,
+                        "lane_isolation_receipts": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error":
+                            "invalid_historical_live_lane_query",
                         "detail": str(exc),
                     },
                 )

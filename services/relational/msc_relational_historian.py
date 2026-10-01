@@ -2877,6 +2877,25 @@ class RelationalHistorian:
 
         metadata = item.get("metadata") or {}
         if (
+            metadata.get("historical_span_days")
+            != (
+                later_historical_date
+                - prior_historical_date
+            ).days
+            or metadata.get("current_span_days")
+            != (
+                later_current_date
+                - prior_current_date
+            ).days
+            or metadata.get(
+                "historical_lane_architecture_stable"
+            ) is not True
+            or metadata.get(
+                "current_lane_architecture_stable"
+            ) is not True
+        ):
+            errors.append("gap_velocity_interval_metadata_mismatch")
+        if (
             metadata.get("formula")
             != "GapVelocity(d) = ΔC(d) - ΔH(d)"
             or metadata.get(

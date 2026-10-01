@@ -6728,11 +6728,17 @@ def _learning_register_job_isolated(job: dict) -> dict:
                             "detail": workflow_sync,
                         }
                     )
+                artifact_status = str(
+                    artifact.get("status") or ""
+                ).strip().upper()
                 projectable = (
-                    str(artifact.get("status") or "").strip().upper() == "APPROVED"
+                    not artifact_status
+                    or artifact_status == "APPROVED"
                     or (
-                        str(artifact.get("status") or "").strip().upper() == "STAGED"
-                        and str(artifact.get("disposition") or "").strip().upper()
+                        artifact_status == "STAGED"
+                        and str(
+                            artifact.get("disposition") or ""
+                        ).strip().upper()
                         == "AUTO_STAGE"
                     )
                 )

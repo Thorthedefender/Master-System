@@ -1980,8 +1980,10 @@ class RelationalRuntimeController:
             }
 
         pending: dict[str, dict[str, Any]] = {}
+        active_feature_key: str | None = None
         try:
             for key in enabled_keys:
+                active_feature_key = key
                 source_spec = source_features.get(key) or {}
                 native_spec = compatibility.get(key) or {}
                 if (
@@ -2043,13 +2045,16 @@ class RelationalRuntimeController:
                     "enabled": True,
                 }
         except Exception as exc:
+            reason = str(exc)
+            if active_feature_key:
+                reason = f"{active_feature_key}: {reason}"
             return {}, {
                 **base,
                 "status": "BLOCKED",
                 "completed_feature_keys": [],
                 "feature_statuses": {},
                 "error_code": "MSC-RC-FEATURE-DISPATCH-001",
-                "reason": str(exc),
+                "reason": reason,
             }
 
         if set(pending) != set(enabled_keys):

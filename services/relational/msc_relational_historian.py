@@ -47,6 +47,8 @@ HISTORICAL_LIVE_LANE_SCHEMA = "MSC-RELATIONAL-HISTORICAL-LIVE-LANE-ISOLATION-1.0
 HISTORICAL_LIVE_LANE_ERROR = "MSC-RC-HISTORICAL-LIVE-LANE-001"
 LATE_HISTORY_RECONSTRUCTION_SCHEMA = "MSC-RELATIONAL-LATE-HISTORY-RECONSTRUCTION-1.0"
 LATE_HISTORY_RECONSTRUCTION_ERROR = "MSC-RC-LATE-HISTORY-RECONSTRUCTION-001"
+SAMPLING_BIAS_ASSESSMENT_SCHEMA = "MSC-RELATIONAL-SAMPLING-BIAS-ASSESSMENT-1.0"
+SAMPLING_BIAS_ASSESSMENT_ERROR = "MSC-RC-SAMPLING-BIAS-001"
 
 
 def _decode(raw: str | None, default: Any) -> Any:
@@ -442,6 +444,29 @@ class RelationalHistorian:
                 CREATE INDEX IF NOT EXISTS idx_rel_late_history_addendum
                     ON relational_late_history_reconstructions(
                         addendum_id,created_at
+                    );
+
+
+                CREATE TABLE IF NOT EXISTS relational_sampling_bias_assessments (
+                    assessment_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    query_json TEXT NOT NULL,
+                    episode_ids_json TEXT NOT NULL,
+                    sample_manifest_sha256 TEXT NOT NULL,
+                    diagnostics_json TEXT NOT NULL,
+                    flags_json TEXT NOT NULL,
+                    episode_count INTEGER NOT NULL,
+                    independent_anchor_count INTEGER NOT NULL,
+                    flag_count INTEGER NOT NULL,
+                    status TEXT NOT NULL,
+                    assessment_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_sampling_bias_assessments
+                    ON relational_sampling_bias_assessments(
+                        relation_id,created_at
                     );
                 """
             )
@@ -9277,6 +9302,703 @@ class RelationalHistorian:
                 "runtime_eligibility_preserved": True,
                 "historical_reconstruction_performed": True,
                 "reanalysis_performed": False,
+                "live_lane_mutated": False,
+                "hidden_state_inferred": False,
+                "consent_inferred": False,
+                "formal_selection_inferred": False,
+            },
+        }
+
+    @staticmethod
+    def _sampling_bias_assessment_item(
+        row: Any,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        item["query"] = _decode(item.pop("query_json"), {})
+        item["episode_ids"] = _decode(
+            item.pop("episode_ids_json"),
+            [],
+        )
+        item["diagnostics"] = _decode(
+            item.pop("diagnostics_json"),
+            {},
+        )
+        item["flags"] = _decode(item.pop("flags_json"), [])
+        item["metadata"] = _decode(
+            item.pop("metadata_json"),
+            {},
+        )
+        item["schema"] = SAMPLING_BIAS_ASSESSMENT_SCHEMA
+        item["owner"] = "Historian/CoverageReview"
+        return item
+
+    def _sampling_bias_projection(
+        self,
+        *,
+        relation_id: str,
+        episode_ids: list[str] | None,
+        context_regime: str | None,
+        domain: str | None,
+        runtime_eligible_only: bool,
+    ) -> dict[str, Any]:
+        requested_ids = [
+            str(value or "").strip()
+            for value in (episode_ids or [])
+            if str(value or "").strip()
+        ]
+        if len(requested_ids) != len(set(requested_ids)):
+            requested_ids = list(dict.fromkeys(requested_ids))
+        if len(requested_ids) > 1000:
+            raise ValueError(
+                SAMPLING_BIAS_ASSESSMENT_ERROR
+                + ": episode sample exceeds 1000"
+            )
+
+        patterns = self.query_patterns(
+            relation_id,
+            context_regime=context_regime,
+            domain=domain,
+            limit=1000,
+            runtime_eligible_only=runtime_eligible_only,
+        )
+        available = {
+            str(item["episode_id"]): item
+            for item in patterns["episodes"]
+        }
+        if requested_ids:
+            missing = [
+                episode_id
+                for episode_id in requested_ids
+                if episode_id not in available
+            ]
+            if missing:
+                raise ValueError(
+                    SAMPLING_BIAS_ASSESSMENT_ERROR
+                    + ": requested episode not in selected source sample: "
+                    + ",".join(sorted(missing))
+                )
+            selected = [
+                available[episode_id]
+                for episode_id in requested_ids
+            ]
+        else:
+            selected = list(patterns["episodes"])
+
+        selected.sort(
+            key=lambda item: str(item["episode_id"])
+        )
+        sample_ids = [
+            str(item["episode_id"])
+            for item in selected
+        ]
+        episode_count = len(selected)
+
+        independence_groups: dict[str, list[str]] = defaultdict(list)
+        channel_counts: Counter[str] = Counter()
+        modality_counts: Counter[str] = Counter()
+        sampling_frame_counts: Counter[str] = Counter()
+        source_ref_counts: Counter[str] = Counter()
+        sampling_frame_missing = 0
+        coverage_unspecified_episode_ids: list[str] = []
+        coverage_keys: set[str] = set()
+
+        for item in selected:
+            independence_groups[
+                str(item["independence_key"])
+            ].append(str(item["episode_id"]))
+            for channel in item["channels"]:
+                channel_counts[str(channel)] += 1
+            for modality in item["modalities"]:
+                modality_counts[str(modality)] += 1
+            sampling_frame = str(
+                item.get("sampling_frame") or ""
+            ).strip()
+            if sampling_frame:
+                sampling_frame_counts[sampling_frame] += 1
+            else:
+                sampling_frame_missing += 1
+            for anchor in item["source_anchors"]:
+                source_ref_counts[
+                    str(anchor.get("source_ref") or "")
+                ] += 1
+            coverage = item.get("coverage") or {}
+            if not coverage:
+                coverage_unspecified_episode_ids.append(
+                    str(item["episode_id"])
+                )
+            coverage_keys.update(
+                str(key) for key in coverage.keys()
+            )
+
+        coverage_diagnostics: dict[str, dict[str, Any]] = {}
+        for key in sorted(coverage_keys):
+            reported_episodes = 0
+            fully_known_episodes = 0
+            partial_or_unknown_episodes = 0
+            for item in selected:
+                coverage = item.get("coverage") or {}
+                row = coverage.get(key)
+                if not isinstance(row, dict):
+                    continue
+                reported_episodes += 1
+                reported = int(
+                    row.get("reported_in_events") or 0
+                )
+                known = int(
+                    row.get("known_or_present") or 0
+                )
+                if reported > 0 and known == reported:
+                    fully_known_episodes += 1
+                else:
+                    partial_or_unknown_episodes += 1
+            coverage_diagnostics[key] = {
+                "reported_episode_count": reported_episodes,
+                "fully_known_episode_count":
+                    fully_known_episodes,
+                "partial_or_unknown_episode_count":
+                    partial_or_unknown_episodes,
+                "missing_episode_count":
+                    episode_count - reported_episodes,
+            }
+
+        def top_share(counter: Counter[str]) -> float:
+            return (
+                max(counter.values()) / episode_count
+                if episode_count and counter
+                else 0.0
+            )
+
+        top_channel_share = top_share(channel_counts)
+        top_modality_share = top_share(modality_counts)
+        top_source_ref_share = top_share(source_ref_counts)
+        independent_anchor_count = len(independence_groups)
+
+        flags: list[dict[str, Any]] = []
+        if episode_count == 1000 and not requested_ids:
+            flags.append(
+                {
+                    "code": "SAMPLE_LIMIT_REACHED",
+                    "basis": "historian query returned the configured 1000 episode ceiling",
+                }
+            )
+        if top_channel_share >= 0.80:
+            flags.append(
+                {
+                    "code": "CHANNEL_CONCENTRATION",
+                    "basis": "top channel represents at least 80% of sampled episodes",
+                    "share": top_channel_share,
+                }
+            )
+        if top_modality_share >= 0.80:
+            flags.append(
+                {
+                    "code": "MODALITY_CONCENTRATION",
+                    "basis": "top modality represents at least 80% of sampled episodes",
+                    "share": top_modality_share,
+                }
+            )
+        if independent_anchor_count < episode_count:
+            flags.append(
+                {
+                    "code": "NON_INDEPENDENT_EPISODES",
+                    "basis": "multiple sampled episodes share an independence key",
+                    "episode_count": episode_count,
+                    "independent_anchor_count":
+                        independent_anchor_count,
+                }
+            )
+        if sampling_frame_missing:
+            flags.append(
+                {
+                    "code": "SAMPLING_FRAME_UNDECLARED",
+                    "basis": "one or more sampled episodes have no declared sampling frame",
+                    "episode_count": sampling_frame_missing,
+                }
+            )
+        if coverage_unspecified_episode_ids:
+            flags.append(
+                {
+                    "code": "COVERAGE_UNSPECIFIED",
+                    "basis": "one or more sampled episodes have no coverage declaration",
+                    "episode_ids":
+                        sorted(coverage_unspecified_episode_ids),
+                }
+            )
+        incomplete_coverage = {
+            key: value
+            for key, value in coverage_diagnostics.items()
+            if (
+                int(value["partial_or_unknown_episode_count"]) > 0
+                or int(value["missing_episode_count"]) > 0
+            )
+        }
+        if incomplete_coverage:
+            flags.append(
+                {
+                    "code": "COVERAGE_INCOMPLETE",
+                    "basis": "declared coverage is partial, unknown, or absent in part of the sampled episodes",
+                    "coverage_keys":
+                        sorted(incomplete_coverage.keys()),
+                }
+            )
+
+        if not episode_count:
+            status = "NO_EPISODE_SAMPLE"
+        elif flags:
+            status = "SAMPLING_BIAS_FLAGGED"
+        else:
+            status = "NO_CONFIGURED_SAMPLING_BIAS_FLAG"
+
+        diagnostics = {
+            "channel_episode_counts":
+                dict(sorted(channel_counts.items())),
+            "modality_episode_counts":
+                dict(sorted(modality_counts.items())),
+            "sampling_frame_episode_counts":
+                dict(sorted(sampling_frame_counts.items())),
+            "sampling_frame_missing_episode_count":
+                sampling_frame_missing,
+            "source_ref_anchor_counts":
+                dict(sorted(source_ref_counts.items())),
+            "top_channel_share": top_channel_share,
+            "top_modality_share": top_modality_share,
+            "top_source_ref_share": top_source_ref_share,
+            "independence_groups": {
+                key: sorted(value)
+                for key, value in sorted(
+                    independence_groups.items()
+                )
+            },
+            "coverage": coverage_diagnostics,
+            "coverage_unspecified_episode_ids":
+                sorted(coverage_unspecified_episode_ids),
+            "configured_concentration_threshold": 0.80,
+        }
+        query = {
+            "context_regime": context_regime,
+            "domain": domain,
+            "runtime_eligible_only":
+                bool(runtime_eligible_only),
+            "explicit_episode_sample":
+                bool(requested_ids),
+        }
+        return {
+            "query": query,
+            "episode_ids": sample_ids,
+            "diagnostics": diagnostics,
+            "flags": flags,
+            "episode_count": episode_count,
+            "independent_anchor_count":
+                independent_anchor_count,
+            "flag_count": len(flags),
+            "status": status,
+        }
+
+    @staticmethod
+    def _sampling_bias_manifest_sha256(
+        *,
+        relation_id: str,
+        projection: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "relation_id": relation_id,
+                    "projection": projection,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _sampling_bias_fingerprint(
+        *,
+        relation_id: str,
+        sample_manifest_sha256: str,
+        status: str,
+        flags: list[dict[str, Any]],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "relation_id": relation_id,
+                    "sample_manifest_sha256":
+                        sample_manifest_sha256,
+                    "status": status,
+                    "flags": flags,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    def assess_sampling_bias(
+        self,
+        *,
+        relation_id: str,
+        episode_ids: list[str] | None = None,
+        context_regime: str | None = None,
+        domain: str | None = None,
+        runtime_eligible_only: bool = False,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = str(relation_id or "").strip()
+        if not relation_id:
+            raise ValueError(
+                SAMPLING_BIAS_ASSESSMENT_ERROR
+                + ": relation_id is required"
+            )
+        self.store.get_relation(relation_id)
+        clean_context = (
+            str(context_regime).strip().lower()
+            if context_regime
+            else None
+        )
+        clean_domain = (
+            str(domain).strip().lower()
+            if domain
+            else None
+        )
+        projection = self._sampling_bias_projection(
+            relation_id=relation_id,
+            episode_ids=episode_ids,
+            context_regime=clean_context,
+            domain=clean_domain,
+            runtime_eligible_only=bool(
+                runtime_eligible_only
+            ),
+        )
+        sample_manifest_sha256 = (
+            self._sampling_bias_manifest_sha256(
+                relation_id=relation_id,
+                projection=projection,
+            )
+        )
+        assessment_fingerprint = (
+            self._sampling_bias_fingerprint(
+                relation_id=relation_id,
+                sample_manifest_sha256=
+                    sample_manifest_sha256,
+                status=projection["status"],
+                flags=projection["flags"],
+            )
+        )
+
+        with self.store.connect() as c:
+            existing_rows = c.execute(
+                """
+                SELECT *
+                FROM relational_sampling_bias_assessments
+                WHERE relation_id=?
+                  AND sample_manifest_sha256=?
+                ORDER BY created_at ASC
+                """,
+                (
+                    relation_id,
+                    sample_manifest_sha256,
+                ),
+            ).fetchall()
+        for row in existing_rows:
+            item = self._sampling_bias_assessment_item(row)
+            verification = self.verify_sampling_bias_assessment(
+                item["assessment_id"]
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    SAMPLING_BIAS_ASSESSMENT_ERROR
+                    + ": existing sampling-bias assessment "
+                    "readback verification failed"
+                )
+            if (
+                item["assessment_fingerprint"]
+                == assessment_fingerprint
+            ):
+                item["verification"] = verification
+                item["deduplicated"] = True
+                return item
+
+        assessment_id = (
+            "rel-sampling-bias-" + uuid.uuid4().hex
+        )
+        metadata = {
+            "source_cluster": "RC7 Historian",
+            "source_capability": "CAP-091",
+            "source_contract_class": "EXPLICIT",
+            "trigger": "pattern inference",
+            "source_input": "episode sample + coverage",
+            "coverage_review_only": True,
+            "configured_concentration_threshold": 0.80,
+            "concentration_threshold_inherited_from_historian":
+                True,
+            "absence_of_flag_proves_representativeness":
+                False,
+            "sample_reweighted": False,
+            "population_distribution_inferred": False,
+            "missing_observation_counted_as_negative":
+                False,
+            "pattern_claim_promoted": False,
+            "contradictory_examples_retrieved": False,
+            "contradictory_example_owner": "transaction 88",
+            "creates_evidence": False,
+            "source_evidence_mutated": False,
+            "historical_lane_mutated": False,
+            "live_lane_mutated": False,
+            "calibration_promoted": False,
+            "hidden_state_inferred": False,
+            "formal_selection_inferred": False,
+            "consent_inferred": False,
+        }
+        with self.store.connect() as c:
+            c.execute(
+                """
+                INSERT INTO relational_sampling_bias_assessments(
+                    assessment_id,relation_id,query_json,
+                    episode_ids_json,sample_manifest_sha256,
+                    diagnostics_json,flags_json,episode_count,
+                    independent_anchor_count,flag_count,status,
+                    assessment_fingerprint,note,metadata_json,
+                    created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    assessment_id,
+                    relation_id,
+                    _json(projection["query"]),
+                    _json(projection["episode_ids"]),
+                    sample_manifest_sha256,
+                    _json(projection["diagnostics"]),
+                    _json(projection["flags"]),
+                    projection["episode_count"],
+                    projection["independent_anchor_count"],
+                    projection["flag_count"],
+                    projection["status"],
+                    assessment_fingerprint,
+                    str(note or "").strip()[:8000],
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "HISTORIAN_SAMPLING_BIAS_ASSESSED",
+                "historian_sampling_bias",
+                assessment_id,
+                actor=actor,
+                payload={
+                    "episode_count":
+                        projection["episode_count"],
+                    "independent_anchor_count":
+                        projection[
+                            "independent_anchor_count"
+                        ],
+                    "flag_codes": [
+                        item["code"]
+                        for item in projection["flags"]
+                    ],
+                    "status": projection["status"],
+                },
+            )
+            row = c.execute(
+                """
+                SELECT *
+                FROM relational_sampling_bias_assessments
+                WHERE assessment_id=?
+                """,
+                (assessment_id,),
+            ).fetchone()
+
+        item = self._sampling_bias_assessment_item(row)
+        verification = self.verify_sampling_bias_assessment(
+            assessment_id
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                SAMPLING_BIAS_ASSESSMENT_ERROR
+                + ": sampling-bias readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_sampling_bias_assessments(
+        self,
+        relation_id: str,
+        *,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        self.store.get_relation(relation_id)
+        with self.store.connect() as c:
+            rows = c.execute(
+                """
+                SELECT *
+                FROM relational_sampling_bias_assessments
+                WHERE relation_id=?
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                (
+                    str(relation_id).strip(),
+                    max(1, min(1000, int(limit))),
+                ),
+            ).fetchall()
+        return [
+            self._sampling_bias_assessment_item(row)
+            for row in rows
+        ]
+
+    def verify_sampling_bias_assessment(
+        self,
+        assessment_id: str,
+    ) -> dict[str, Any]:
+        assessment_id = str(assessment_id or "").strip()
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT *
+                FROM relational_sampling_bias_assessments
+                WHERE assessment_id=?
+                """,
+                (assessment_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": SAMPLING_BIAS_ASSESSMENT_SCHEMA,
+                "errors": ["missing_sampling_bias_assessment"],
+            }
+        item = self._sampling_bias_assessment_item(row)
+        errors: list[str] = []
+        query = item.get("query") or {}
+        try:
+            projection = self._sampling_bias_projection(
+                relation_id=item["relation_id"],
+                episode_ids=(
+                    item["episode_ids"]
+                    if query.get("explicit_episode_sample")
+                    else None
+                ),
+                context_regime=query.get("context_regime"),
+                domain=query.get("domain"),
+                runtime_eligible_only=bool(
+                    query.get("runtime_eligible_only")
+                ),
+            )
+        except ValueError:
+            return {
+                "ok": False,
+                "schema": SAMPLING_BIAS_ASSESSMENT_SCHEMA,
+                "assessment_id": assessment_id,
+                "errors": ["sampling_bias_projection_failed"],
+            }
+
+        for field in (
+            "query",
+            "episode_ids",
+            "diagnostics",
+            "flags",
+            "episode_count",
+            "independent_anchor_count",
+            "flag_count",
+            "status",
+        ):
+            if item[field] != projection[field]:
+                errors.append(
+                    "sampling_bias_" + field + "_mismatch"
+                )
+
+        expected_manifest = (
+            self._sampling_bias_manifest_sha256(
+                relation_id=item["relation_id"],
+                projection=projection,
+            )
+        )
+        if item["sample_manifest_sha256"] != expected_manifest:
+            errors.append(
+                "sampling_bias_sample_manifest_mismatch"
+            )
+        expected_fingerprint = (
+            self._sampling_bias_fingerprint(
+                relation_id=item["relation_id"],
+                sample_manifest_sha256=expected_manifest,
+                status=projection["status"],
+                flags=projection["flags"],
+            )
+        )
+        if (
+            item["assessment_fingerprint"]
+            != expected_fingerprint
+        ):
+            errors.append(
+                "sampling_bias_assessment_fingerprint_mismatch"
+            )
+
+        metadata = item.get("metadata") or {}
+        required_false = (
+            "absence_of_flag_proves_representativeness",
+            "sample_reweighted",
+            "population_distribution_inferred",
+            "missing_observation_counted_as_negative",
+            "pattern_claim_promoted",
+            "contradictory_examples_retrieved",
+            "creates_evidence",
+            "source_evidence_mutated",
+            "historical_lane_mutated",
+            "live_lane_mutated",
+            "calibration_promoted",
+            "hidden_state_inferred",
+            "formal_selection_inferred",
+            "consent_inferred",
+        )
+        required_true = (
+            "coverage_review_only",
+            "concentration_threshold_inherited_from_historian",
+        )
+        if (
+            metadata.get("source_cluster") != "RC7 Historian"
+            or metadata.get("source_capability") != "CAP-091"
+            or metadata.get("source_contract_class") != "EXPLICIT"
+            or metadata.get("trigger") != "pattern inference"
+            or metadata.get("source_input")
+            != "episode sample + coverage"
+            or float(
+                metadata.get(
+                    "configured_concentration_threshold",
+                    -1.0,
+                )
+            ) != 0.80
+            or any(
+                metadata.get(key) is not False
+                for key in required_false
+            )
+            or any(
+                metadata.get(key) is not True
+                for key in required_true
+            )
+            or metadata.get("contradictory_example_owner")
+            != "transaction 88"
+        ):
+            errors.append(
+                "sampling_bias_authority_boundary_mismatch"
+            )
+
+        return {
+            "ok": not errors,
+            "schema": SAMPLING_BIAS_ASSESSMENT_SCHEMA,
+            "owner": "Historian/CoverageReview",
+            "assessment_id": assessment_id,
+            "relation_id": item["relation_id"],
+            "status": item["status"],
+            "flag_count": item["flag_count"],
+            "errors": errors,
+            "authority": {
+                "absence_of_flag_proves_representativeness":
+                    False,
+                "sample_reweighted": False,
+                "population_distribution_inferred": False,
+                "missing_observation_counted_as_negative":
+                    False,
+                "pattern_claim_promoted": False,
+                "creates_evidence": False,
+                "historical_lane_mutated": False,
                 "live_lane_mutated": False,
                 "hidden_state_inferred": False,
                 "consent_inferred": False,

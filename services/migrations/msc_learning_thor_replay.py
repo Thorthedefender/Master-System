@@ -9,10 +9,24 @@ from __future__ import annotations
 
 from typing import Any
 
-from services.ingest.msc_source_tier import authoritative_source_tier
+from services.ingest.msc_source_tier import assign_source_tier, authoritative_source_tier
 
 
 SCHEMA = "MSC-LEARNING-THOR-RELATIONAL-MATERIALIZATION-1.0"
+
+
+def _source_tier_assignment(payload: dict[str, Any]) -> dict[str, Any]:
+    existing = payload.get("source_tier_assignment")
+    if authoritative_source_tier(existing) is not None:
+        return existing
+    return assign_source_tier(
+        declared_source_tier=payload.get("source_tier"),
+        artifact_class=payload.get("artifact_class"),
+        raw_source=bool(payload.get("raw_source")),
+        trusted_manifest=bool(payload.get("trusted_manifest", True)),
+        source_kind=payload.get("replay_role"),
+        content_origin=payload.get("content_origin"),
+    )
 
 _ALLOWED_CLASSES = {
     "RAW_SCREENSHOT",
@@ -34,8 +48,9 @@ def _runtime_eligible(payload: dict[str, Any]) -> bool:
         payload.get("artifact_class") or ""
     ).strip().upper()
     era = str(payload.get("era") or "").strip().upper()
+    source_tier_assignment = _source_tier_assignment(payload)
     source_tier = authoritative_source_tier(
-        payload.get("source_tier_assignment")
+        source_tier_assignment
     )
     if artifact_class not in _RUNTIME_ELIGIBLE_CLASSES:
         return False
@@ -133,8 +148,9 @@ def materialize_learning_thor_replay_candidate(
         str(binding.get("counterpart_person_id") or "").strip() or None
     )
     reviewed_at = str(candidate.get("updated_at") or "").strip() or event_time
+    source_tier_assignment = _source_tier_assignment(payload)
     source_tier = authoritative_source_tier(
-        payload.get("source_tier_assignment")
+        source_tier_assignment
     )
     if source_tier is None:
         return {
@@ -185,9 +201,7 @@ def materialize_learning_thor_replay_candidate(
             "era": payload.get("era"),
             "raw_source": bool(payload.get("raw_source")),
             "evidence_credit": payload.get("evidence_credit"),
-            "source_tier_assignment": payload.get(
-                "source_tier_assignment"
-            ),
+            "source_tier_assignment": source_tier_assignment,
             "runtime_eligible": runtime_eligible,
             "source_time_precision": (
                 "date"

@@ -143,6 +143,42 @@ class RelationalHistorianTests(unittest.TestCase):
             immutable=immutable,
         )
 
+    def add_calendar_alignment(
+        self,
+        *,
+        day=22,
+        historical_coordinates=None,
+        current_coordinates=None,
+        historical_measurement_architecture="MSC-MUAC-0.2",
+        current_measurement_architecture="MSC-MUAC-0.3_R6",
+    ):
+        historical = self.add_snapshot(
+            year=2025,
+            day=day,
+            kind="migration",
+            measurement_architecture=(
+                historical_measurement_architecture
+            ),
+            coordinates=historical_coordinates,
+        )
+        current = self.add_snapshot(
+            year=2026,
+            day=day,
+            kind="live",
+            measurement_architecture=(
+                current_measurement_architecture
+            ),
+            coordinates=current_coordinates,
+        )
+        alignment = self.historian.align_calendar_locked_states(
+            relation_id=self.relation_id,
+            historical_snapshot_id=historical["snapshot_id"],
+            current_snapshot_id=current["snapshot_id"],
+            historical_calendar_date=f"2025-09-{day:02d}",
+            current_calendar_date=f"2026-09-{day:02d}",
+        )
+        return historical, current, alignment
+
     def add_calendar_gap(
         self,
         *,

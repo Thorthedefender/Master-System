@@ -13169,6 +13169,55 @@ class H(cognitive.H):
                     },
                 )
 
+        if parsed.path == "/api/relational/boundary-registry":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["100"])[0])
+                items = (
+                    RELATIONAL_STORE
+                    .list_boundary_registry_snapshots(
+                        relation_id,
+                        limit=limit,
+                    )
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-BOUNDARY-REGISTRY-1.0",
+                        "relation_id": relation_id,
+                        "boundary_registry_snapshots": items,
+                        "write_authority":
+                            "owner-reviewed boundary migration only",
+                        "gate_state_mutated_by_read": False,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_boundary_registry_query",
+                        "detail": str(exc),
+                    },
+                )
+
         if parsed.path == "/api/relational/actions/shared-time-agency":
             query = urllib.parse.parse_qs(parsed.query)
             relation_id = str(

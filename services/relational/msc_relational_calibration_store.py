@@ -154,6 +154,8 @@ SUSTAIN_CLASSIFICATION_SCHEMA = "MSC-ACTION-SUSTAIN-1.0"
 SUSTAIN_CLASSIFICATION_ERROR = "MSC-RC-SUSTAIN-CLASSIFICATION-001"
 REINITIATION_CLASSIFICATION_SCHEMA = "MSC-ACTION-REINITIATION-1.0"
 REINITIATION_CLASSIFICATION_ERROR = "MSC-RC-REINITIATION-CLASSIFICATION-001"
+ESCALATION_CLASSIFICATION_SCHEMA = "MSC-ACTION-ESCALATION-1.0"
+ESCALATION_CLASSIFICATION_ERROR = "MSC-RC-ESCALATION-CLASSIFICATION-001"
 RECIPROCITY_LADDER = {
     0: {
         "feature_key": None,
@@ -1023,6 +1025,34 @@ class RelationalCalibrationStore:
                 CREATE INDEX IF NOT EXISTS idx_rel_action_reinitiation_relation
                     ON action_reinitiation_classifications(
                         relation_id,reinitiation_state,created_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS action_escalation_classifications (
+                    classification_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    domain TEXT NOT NULL,
+                    prior_assessment_id TEXT NOT NULL,
+                    current_assessment_id TEXT NOT NULL,
+                    prior_event_id TEXT NOT NULL,
+                    current_event_id TEXT NOT NULL,
+                    source_tier TEXT NOT NULL,
+                    escalator_person_id TEXT,
+                    prior_rung INTEGER,
+                    current_rung INTEGER,
+                    escalation_state TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    directionality_semantics_json TEXT NOT NULL,
+                    source_manifest_json TEXT NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    classification_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_action_escalation_relation
+                    ON action_escalation_classifications(
+                        relation_id,domain,escalation_state,created_at DESC
                     );
 
                 CREATE TABLE IF NOT EXISTS gates (
@@ -8123,6 +8153,812 @@ class RelationalCalibrationStore:
                 "rung_height_implies_reinitiation": False,
                 "reinitiation_implies_escalation": False,
                 "reinitiation_implies_consent": False,
+                "source_evidence_mutated": False,
+            },
+        }
+
+    @staticmethod
+    def _escalation_classification_item(
+        row: sqlite3.Row,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        item["directionality_semantics"] = _decode(
+            item.pop("directionality_semantics_json"),
+            {},
+        )
+        item["source_manifest"] = _decode(
+            item.pop("source_manifest_json"),
+            {},
+        )
+        item["metadata"] = _decode(
+            item.pop("metadata_json"),
+            {},
+        )
+        item["prior_rung_code"] = (
+            item["domain"] + str(item["prior_rung"])
+            if item["prior_rung"] is not None
+            and item["domain"] in {"R", "S"}
+            else None
+        )
+        item["current_rung_code"] = (
+            item["domain"] + str(item["current_rung"])
+            if item["current_rung"] is not None
+            and item["domain"] in {"R", "S"}
+            else None
+        )
+        item["schema"] = ESCALATION_CLASSIFICATION_SCHEMA
+        item["owner"] = "ActionSensor/Directionality"
+        return item
+
+    def _escalation_ladder_assessment(
+        self,
+        *,
+        relation_id: str,
+        assessment_id: str,
+    ) -> dict[str, Any]:
+        assessment_id = _clean(assessment_id, 300)
+        if not assessment_id:
+            raise ValueError(
+                ESCALATION_CLASSIFICATION_ERROR
+                + ": ladder assessment id is required"
+            )
+        if assessment_id.startswith("rel-r-ladder-"):
+            table = "r_action_ladder_assessments"
+            domain = "R"
+            item_loader = self._r_action_ladder_item
+            verifier = self.verify_r_action_ladder_assessment
+        elif assessment_id.startswith("rel-s-ladder-"):
+            table = "s_action_ladder_assessments"
+            domain = "S"
+            item_loader = self._s_action_ladder_item
+            verifier = self.verify_s_action_ladder_assessment
+        else:
+            raise ValueError(
+                ESCALATION_CLASSIFICATION_ERROR
+                + ": assessment must be a governed R or S ladder assessment"
+            )
+        with self.connect() as c:
+            row = c.execute(
+                f"""
+                SELECT * FROM {table}
+                WHERE relation_id=? AND assessment_id=?
+                """,
+                (relation_id, assessment_id),
+            ).fetchone()
+        if row is None:
+            raise KeyError(assessment_id)
+        item = item_loader(row)
+        verification = verifier(assessment_id)
+        if not verification["ok"]:
+            raise RuntimeError(
+                ESCALATION_CLASSIFICATION_ERROR
+                + ": source ladder assessment readback verification failed"
+            )
+        return {
+            "domain": domain,
+            "assessment_id": assessment_id,
+            "event_id": item["event_id"],
+            "actor_person_id": item.get("actor_person_id"),
+            "target_person_id": item.get("target_person_id"),
+            "source_tier": item["source_tier"],
+            "semantic_schema": item["semantic_schema"],
+            "selected_rung": item["selected_rung"],
+            "semantic_class": item.get("semantic_class"),
+            "status": item["status"],
+            "source_manifest_sha256":
+                item["source_manifest_sha256"],
+            "assessment_fingerprint":
+                item["assessment_fingerprint"],
+        }
+
+    @staticmethod
+    def _escalation_source_tier(
+        assessments: list[dict[str, Any]],
+    ) -> str:
+        rank = {"tier1": 1, "tier2": 2, "tier3": 3}
+        tiers = [
+            str(item.get("source_tier") or "").lower()
+            for item in assessments
+        ]
+        if not tiers or any(tier not in rank for tier in tiers):
+            return "unknown"
+        return max(tiers, key=lambda tier: rank[tier])
+
+    @staticmethod
+    def _escalation_semantics_manifest(
+        semantics: dict[str, Any],
+    ) -> dict[str, Any]:
+        if not isinstance(semantics, dict):
+            raise ValueError(
+                ESCALATION_CLASSIFICATION_ERROR
+                + ": directionality_semantics must be an object"
+            )
+        allowed = {
+            "independent_introduction",
+            "volume_increase_only",
+            "insufficient_comparison_evidence",
+            "source_basis",
+        }
+        unknown = sorted(set(semantics) - allowed)
+        if unknown:
+            raise ValueError(
+                ESCALATION_CLASSIFICATION_ERROR
+                + ": unsupported directionality semantic(s): "
+                + ",".join(unknown)
+            )
+        normalized: dict[str, Any] = {
+            "independent_introduction": None,
+            "volume_increase_only": False,
+            "insufficient_comparison_evidence": False,
+            "source_basis": None,
+        }
+        for key in (
+            "independent_introduction",
+            "volume_increase_only",
+            "insufficient_comparison_evidence",
+        ):
+            if key not in semantics:
+                continue
+            value = semantics[key]
+            if not isinstance(value, bool):
+                raise ValueError(
+                    ESCALATION_CLASSIFICATION_ERROR
+                    + f": {key} must be boolean"
+                )
+            normalized[key] = value
+        if "source_basis" in semantics:
+            basis = _clean(semantics.get("source_basis"), 2000)
+            normalized["source_basis"] = basis or None
+        return normalized
+
+    def _escalation_projection(
+        self,
+        *,
+        relation_id: str,
+        prior_assessment_id: str,
+        current_assessment_id: str,
+        directionality_semantics: dict[str, Any],
+    ) -> tuple[
+        str,
+        dict[str, Any],
+        dict[str, Any],
+        str,
+        str | None,
+        int | None,
+        int | None,
+        str,
+        str,
+        dict[str, Any],
+        dict[str, Any],
+    ]:
+        relation = self.get_relation(relation_id)
+        participants = {
+            str(relation["person_a_id"]),
+            str(relation["person_b_id"]),
+        }
+        if prior_assessment_id == current_assessment_id:
+            raise ValueError(
+                ESCALATION_CLASSIFICATION_ERROR
+                + ": prior and current assessments must be distinct"
+            )
+        prior = self._escalation_ladder_assessment(
+            relation_id=relation_id,
+            assessment_id=prior_assessment_id,
+        )
+        current = self._escalation_ladder_assessment(
+            relation_id=relation_id,
+            assessment_id=current_assessment_id,
+        )
+        normalized_semantics = (
+            self._escalation_semantics_manifest(
+                directionality_semantics
+            )
+        )
+        source_tier = self._escalation_source_tier(
+            [prior, current]
+        )
+        domain = (
+            prior["domain"]
+            if prior["domain"] == current["domain"]
+            else "MIXED"
+        )
+        prior_rung = prior["selected_rung"]
+        current_rung = current["selected_rung"]
+        current_actor = (
+            _clean(current.get("actor_person_id"), 300)
+            or None
+        )
+        independent = normalized_semantics[
+            "independent_introduction"
+        ]
+        volume_only = bool(
+            normalized_semantics["volume_increase_only"]
+        )
+        unresolved = bool(
+            normalized_semantics[
+                "insufficient_comparison_evidence"
+            ]
+        )
+        semantic_step = (
+            domain in {"R", "S"}
+            and prior_rung is not None
+            and current_rung is not None
+            and int(current_rung) > int(prior_rung)
+        )
+
+        if (
+            semantic_step
+            and volume_only
+        ):
+            escalation_state = "UNKNOWN"
+            status = "UNKNOWN_CONFLICT"
+            escalator_person_id = None
+        elif unresolved:
+            escalation_state = "UNKNOWN"
+            status = "UNKNOWN_UNRESOLVED"
+            escalator_person_id = None
+        elif domain == "MIXED":
+            escalation_state = "UNKNOWN"
+            status = "UNKNOWN_INCOMPARABLE_DOMAIN"
+            escalator_person_id = None
+        elif prior_rung is None or current_rung is None:
+            escalation_state = "UNKNOWN"
+            status = "UNKNOWN_NO_DATA"
+            escalator_person_id = None
+        elif semantic_step and independent is True:
+            if current_actor in participants:
+                escalation_state = "ESCALATED"
+                status = "CLASSIFIED"
+                escalator_person_id = current_actor
+            else:
+                escalation_state = "UNKNOWN"
+                status = "UNKNOWN_NO_DATA"
+                escalator_person_id = None
+        elif semantic_step and independent is None:
+            escalation_state = "UNKNOWN"
+            status = "UNKNOWN_NO_DATA"
+            escalator_person_id = None
+        else:
+            escalation_state = "NOT_ESCALATED"
+            status = "CLASSIFIED"
+            escalator_person_id = None
+
+        metadata = {
+            "source_capability": "CAP-128",
+            "source_contract_class": "EXPLICIT",
+            "source_cluster": "C07",
+            "work_type": "ENGINE",
+            "owner": "ActionSensor/Directionality",
+            "escalation_requires_semantic_class_step": True,
+            "escalation_requires_independent_introduction": True,
+            "volume_increase_alone_is_escalation": False,
+            "message_count_increase_is_escalation": False,
+            "duration_increase_is_escalation": False,
+            "cross_domain_rungs_are_directly_comparable": False,
+            "current_actor_is_escalator_only_on_positive_classification":
+                True,
+            "rung_semantics_recalibrated": False,
+            "ladder_assessments_rewritten": False,
+            "initiator_state_rewritten": False,
+            "reinitiation_state_rewritten": False,
+            "reciprocity_state_rewritten": False,
+            "sustain_state_rewritten": False,
+            "local_global_escalation_policy_written": False,
+            "formal_selection_inferred": False,
+            "consent_inferred": False,
+            "source_evidence_mutated": False,
+            "wall_state_mutated": False,
+            "relationship_state_mutated": False,
+            "live_lane_mutated": False,
+            "historical_lane_mutated": False,
+        }
+        source_manifest = {
+            "prior": prior,
+            "current": current,
+        }
+        return (
+            domain,
+            prior,
+            current,
+            source_tier,
+            escalator_person_id,
+            prior_rung,
+            current_rung,
+            escalation_state,
+            status,
+            normalized_semantics,
+            {
+                "metadata": metadata,
+                "source_manifest": source_manifest,
+            },
+        )
+
+    @staticmethod
+    def _escalation_source_manifest_sha256(
+        *,
+        relation_id: str,
+        domain: str,
+        prior_assessment_id: str,
+        current_assessment_id: str,
+        source_manifest: dict[str, Any],
+        directionality_semantics: dict[str, Any],
+        escalation_state: str,
+        status: str,
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "relation_id": relation_id,
+                    "domain": domain,
+                    "prior_assessment_id":
+                        prior_assessment_id,
+                    "current_assessment_id":
+                        current_assessment_id,
+                    "source_manifest": source_manifest,
+                    "directionality_semantics":
+                        directionality_semantics,
+                    "escalation_state":
+                        escalation_state,
+                    "status": status,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _escalation_classification_fingerprint(
+        *,
+        source_manifest_sha256: str,
+        source_tier: str,
+        escalator_person_id: str | None,
+        prior_rung: int | None,
+        current_rung: int | None,
+        metadata: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "source_manifest_sha256":
+                        source_manifest_sha256,
+                    "source_tier": source_tier,
+                    "escalator_person_id":
+                        escalator_person_id,
+                    "prior_rung": prior_rung,
+                    "current_rung": current_rung,
+                    "metadata": metadata,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    def classify_escalation(
+        self,
+        *,
+        relation_id: str,
+        prior_assessment_id: str,
+        current_assessment_id: str,
+        directionality_semantics: dict[str, Any],
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = _clean(relation_id, 300)
+        prior_assessment_id = _clean(
+            prior_assessment_id,
+            300,
+        )
+        current_assessment_id = _clean(
+            current_assessment_id,
+            300,
+        )
+        if not relation_id:
+            raise ValueError(
+                ESCALATION_CLASSIFICATION_ERROR
+                + ": relation_id is required"
+            )
+        if not prior_assessment_id or not current_assessment_id:
+            raise ValueError(
+                ESCALATION_CLASSIFICATION_ERROR
+                + ": prior_assessment_id and current_assessment_id are required"
+            )
+        if not isinstance(directionality_semantics, dict):
+            raise ValueError(
+                ESCALATION_CLASSIFICATION_ERROR
+                + ": directionality_semantics must be an object"
+            )
+        (
+            domain,
+            prior,
+            current,
+            source_tier,
+            escalator_person_id,
+            prior_rung,
+            current_rung,
+            escalation_state,
+            status,
+            normalized_semantics,
+            projection,
+        ) = self._escalation_projection(
+            relation_id=relation_id,
+            prior_assessment_id=prior_assessment_id,
+            current_assessment_id=current_assessment_id,
+            directionality_semantics=
+                directionality_semantics,
+        )
+        source_manifest = projection["source_manifest"]
+        metadata = projection["metadata"]
+        source_manifest_sha256 = (
+            self._escalation_source_manifest_sha256(
+                relation_id=relation_id,
+                domain=domain,
+                prior_assessment_id=
+                    prior_assessment_id,
+                current_assessment_id=
+                    current_assessment_id,
+                source_manifest=source_manifest,
+                directionality_semantics=
+                    normalized_semantics,
+                escalation_state=escalation_state,
+                status=status,
+            )
+        )
+        fingerprint = (
+            self._escalation_classification_fingerprint(
+                source_manifest_sha256=
+                    source_manifest_sha256,
+                source_tier=source_tier,
+                escalator_person_id=
+                    escalator_person_id,
+                prior_rung=prior_rung,
+                current_rung=current_rung,
+                metadata=metadata,
+            )
+        )
+
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT *
+                FROM action_escalation_classifications
+                WHERE classification_fingerprint=?
+                ORDER BY created_at ASC
+                """,
+                (fingerprint,),
+            ).fetchall()
+        for row in rows:
+            item = self._escalation_classification_item(
+                row
+            )
+            verification = (
+                self.verify_escalation_classification(
+                    item["classification_id"]
+                )
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    ESCALATION_CLASSIFICATION_ERROR
+                    + ": existing escalation readback verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        classification_id = (
+            "rel-escalation-" + uuid.uuid4().hex
+        )
+        with self.connect() as c:
+            c.execute(
+                """
+                INSERT INTO action_escalation_classifications(
+                    classification_id,relation_id,domain,
+                    prior_assessment_id,current_assessment_id,
+                    prior_event_id,current_event_id,source_tier,
+                    escalator_person_id,prior_rung,current_rung,
+                    escalation_state,status,
+                    directionality_semantics_json,
+                    source_manifest_json,
+                    source_manifest_sha256,
+                    classification_fingerprint,note,
+                    metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    classification_id,
+                    relation_id,
+                    domain,
+                    prior_assessment_id,
+                    current_assessment_id,
+                    prior["event_id"],
+                    current["event_id"],
+                    source_tier,
+                    escalator_person_id,
+                    prior_rung,
+                    current_rung,
+                    escalation_state,
+                    status,
+                    _json(normalized_semantics),
+                    _json(source_manifest),
+                    source_manifest_sha256,
+                    fingerprint,
+                    _clean(note, 8000),
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self._audit(
+                c,
+                relation_id,
+                "ESCALATION_CLASSIFIED",
+                "action_directionality",
+                classification_id,
+                actor=actor,
+                payload={
+                    "schema":
+                        ESCALATION_CLASSIFICATION_SCHEMA,
+                    "domain": domain,
+                    "prior_assessment_id":
+                        prior_assessment_id,
+                    "current_assessment_id":
+                        current_assessment_id,
+                    "prior_rung": prior_rung,
+                    "current_rung": current_rung,
+                    "escalator_person_id":
+                        escalator_person_id,
+                    "escalation_state":
+                        escalation_state,
+                    "status": status,
+                    "source_tier": source_tier,
+                    "volume_only_promoted": False,
+                    "reinitiation_state_used": False,
+                    "consent_inferred": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT *
+                FROM action_escalation_classifications
+                WHERE classification_id=?
+                """,
+                (classification_id,),
+            ).fetchone()
+
+        item = self._escalation_classification_item(row)
+        verification = (
+            self.verify_escalation_classification(
+                classification_id
+            )
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                ESCALATION_CLASSIFICATION_ERROR
+                + ": escalation readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_escalation_classifications(
+        self,
+        relation_id: str,
+        *,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        relation_id = _clean(relation_id, 300)
+        self.get_relation(relation_id)
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT *
+                FROM action_escalation_classifications
+                WHERE relation_id=?
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                (
+                    relation_id,
+                    max(1, min(1000, int(limit))),
+                ),
+            ).fetchall()
+        return [
+            self._escalation_classification_item(row)
+            for row in rows
+        ]
+
+    def verify_escalation_classification(
+        self,
+        classification_id: str,
+    ) -> dict[str, Any]:
+        classification_id = _clean(
+            classification_id,
+            300,
+        )
+        with self.connect() as c:
+            row = c.execute(
+                """
+                SELECT *
+                FROM action_escalation_classifications
+                WHERE classification_id=?
+                """,
+                (classification_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema":
+                    ESCALATION_CLASSIFICATION_SCHEMA,
+                "errors": [
+                    "missing_escalation_classification"
+                ],
+            }
+        item = self._escalation_classification_item(
+            row
+        )
+        errors: list[str] = []
+        try:
+            (
+                expected_domain,
+                expected_prior,
+                expected_current,
+                expected_source_tier,
+                expected_escalator_person_id,
+                expected_prior_rung,
+                expected_current_rung,
+                expected_state,
+                expected_status,
+                expected_semantics,
+                expected_projection,
+            ) = self._escalation_projection(
+                relation_id=item["relation_id"],
+                prior_assessment_id=
+                    item["prior_assessment_id"],
+                current_assessment_id=
+                    item["current_assessment_id"],
+                directionality_semantics=
+                    item["directionality_semantics"],
+            )
+        except (KeyError, RuntimeError, ValueError) as exc:
+            return {
+                "ok": False,
+                "schema":
+                    ESCALATION_CLASSIFICATION_SCHEMA,
+                "classification_id":
+                    classification_id,
+                "errors": [
+                    "escalation_source_assessment_invalid"
+                ],
+                "detail": str(exc),
+            }
+        expected_source_manifest = (
+            expected_projection["source_manifest"]
+        )
+        expected_metadata = (
+            expected_projection["metadata"]
+        )
+        expected_hash = (
+            self._escalation_source_manifest_sha256(
+                relation_id=item["relation_id"],
+                domain=expected_domain,
+                prior_assessment_id=
+                    item["prior_assessment_id"],
+                current_assessment_id=
+                    item["current_assessment_id"],
+                source_manifest=
+                    expected_source_manifest,
+                directionality_semantics=
+                    expected_semantics,
+                escalation_state=expected_state,
+                status=expected_status,
+            )
+        )
+        checks = (
+            (
+                item["domain"],
+                expected_domain,
+                "escalation_domain_mismatch",
+            ),
+            (
+                item["prior_event_id"],
+                expected_prior["event_id"],
+                "escalation_prior_event_mismatch",
+            ),
+            (
+                item["current_event_id"],
+                expected_current["event_id"],
+                "escalation_current_event_mismatch",
+            ),
+            (
+                item["source_tier"],
+                expected_source_tier,
+                "escalation_source_tier_mismatch",
+            ),
+            (
+                item["escalator_person_id"],
+                expected_escalator_person_id,
+                "escalation_person_mismatch",
+            ),
+            (
+                item["prior_rung"],
+                expected_prior_rung,
+                "escalation_prior_rung_mismatch",
+            ),
+            (
+                item["current_rung"],
+                expected_current_rung,
+                "escalation_current_rung_mismatch",
+            ),
+            (
+                item["escalation_state"],
+                expected_state,
+                "escalation_state_mismatch",
+            ),
+            (
+                item["status"],
+                expected_status,
+                "escalation_status_mismatch",
+            ),
+            (
+                item["directionality_semantics"],
+                expected_semantics,
+                "escalation_semantics_mismatch",
+            ),
+            (
+                item["source_manifest"],
+                expected_source_manifest,
+                "escalation_source_manifest_mismatch",
+            ),
+            (
+                item["metadata"],
+                expected_metadata,
+                "escalation_authority_boundary_mismatch",
+            ),
+            (
+                item["source_manifest_sha256"],
+                expected_hash,
+                "escalation_source_manifest_hash_mismatch",
+            ),
+        )
+        for actual, expected, error in checks:
+            if actual != expected:
+                errors.append(error)
+
+        expected_fingerprint = (
+            self._escalation_classification_fingerprint(
+                source_manifest_sha256=expected_hash,
+                source_tier=expected_source_tier,
+                escalator_person_id=
+                    expected_escalator_person_id,
+                prior_rung=expected_prior_rung,
+                current_rung=expected_current_rung,
+                metadata=expected_metadata,
+            )
+        )
+        if (
+            item["classification_fingerprint"]
+            != expected_fingerprint
+        ):
+            errors.append(
+                "escalation_classification_fingerprint_mismatch"
+            )
+
+        return {
+            "ok": not errors,
+            "schema":
+                ESCALATION_CLASSIFICATION_SCHEMA,
+            "owner": "ActionSensor/Directionality",
+            "classification_id": classification_id,
+            "relation_id": item["relation_id"],
+            "domain": item["domain"],
+            "prior_rung": item["prior_rung"],
+            "current_rung": item["current_rung"],
+            "escalator_person_id":
+                item["escalator_person_id"],
+            "escalation_state":
+                item["escalation_state"],
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "volume_increase_alone_is_escalation": False,
+                "cross_domain_rungs_are_directly_comparable": False,
+                "reinitiation_implies_escalation": False,
+                "escalation_implies_consent": False,
+                "escalation_implies_formal_selection": False,
                 "source_evidence_mutated": False,
             },
         }

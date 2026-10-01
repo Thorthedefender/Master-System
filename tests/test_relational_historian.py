@@ -3468,6 +3468,422 @@ class RelationalHistorianTests(unittest.TestCase):
                 relation_id=self.relation_id,
             )
 
+    def test_late_history_reconstruction_inserts_late_source_by_event_time(self):
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T16:00:00+00:00",
+        ):
+            first = self.add_event(
+                "01",
+                "baseline-first",
+                event_date="2026-09-15",
+            )
+            third = self.add_event(
+                "03",
+                "baseline-third",
+                event_date="2026-09-15",
+            )
+        self.freeze_date(
+            source_horizon_sequence=int(third["ingest_sequence"])
+        )
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-16T13:00:00+00:00",
+        ):
+            late = self.add_event(
+                "02",
+                "late-middle",
+                event_date="2026-09-15",
+                available_to_engine_at=
+                    "2026-09-16T08:00:00-05:00",
+                runtime_eligible=False,
+                event_origin="migrated_legacy_derivation",
+                coverage={
+                    "historian_eligible": True,
+                    "runtime_eligible": False,
+                },
+            )
+        addendum = self.historian.record_late_evidence_addendum(
+            relation_id=self.relation_id,
+            close_date="2026-09-15",
+            evidence_event_id=late["event_id"],
+        )
+        result = (
+            self.historian.reconstruct_late_historical_addendum(
+                relation_id=self.relation_id,
+                addendum_id=addendum["addendum_id"],
+            )
+        )
+        self.assertEqual(
+            result["status"],
+            "HISTORICAL_ADDENDUM_RECONSTRUCTED",
+        )
+        self.assertEqual(
+            result["ordered_event_ids"],
+            [
+                first["event_id"],
+                late["event_id"],
+                third["event_id"],
+            ],
+        )
+        self.assertEqual(
+            result["insertion_points"][0]["ordered_index"],
+            1,
+        )
+        roles = {
+            item["event_id"]: item["knowledge_role"]
+            for item in result["ordered_events"]
+        }
+        self.assertEqual(
+            roles[first["event_id"]],
+            "KNOWN_AT_FROZEN_HORIZON",
+        )
+        self.assertEqual(
+            roles[late["event_id"]],
+            "LATE_RECOVERED_AFTER_FREEZE",
+        )
+        self.assertEqual(
+            next(
+                item
+                for item in result["ordered_events"]
+                if item["event_id"] == late["event_id"]
+            )["available_to_engine_at"],
+            "2026-09-16T08:00:00-05:00",
+        )
+        self.assertTrue(result["verification"]["ok"])
+
+    def test_late_history_reconstruction_versions_follow_addendum_lineage(self):
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T16:00:00+00:00",
+        ):
+            baseline = self.add_event(
+                "01",
+                "baseline",
+                event_date="2026-09-15",
+            )
+        self.freeze_date(
+            source_horizon_sequence=int(
+                baseline["ingest_sequence"]
+            )
+        )
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-16T13:00:00+00:00",
+        ):
+            late_two = self.add_event(
+                "02",
+                "late-two",
+                event_date="2026-09-15",
+                runtime_eligible=False,
+                event_origin="migrated_legacy_derivation",
+            )
+        addendum_v1 = self.historian.record_late_evidence_addendum(
+            relation_id=self.relation_id,
+            close_date="2026-09-15",
+            evidence_event_id=late_two["event_id"],
+        )
+        reconstruction_v1 = (
+            self.historian.reconstruct_late_historical_addendum(
+                relation_id=self.relation_id,
+                addendum_id=addendum_v1["addendum_id"],
+            )
+        )
+
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-16T14:00:00+00:00",
+        ):
+            late_three = self.add_event(
+                "03",
+                "late-three",
+                event_date="2026-09-15",
+                runtime_eligible=False,
+                event_origin="migrated_legacy_derivation",
+            )
+        addendum_v2 = self.historian.record_late_evidence_addendum(
+            relation_id=self.relation_id,
+            close_date="2026-09-15",
+            evidence_event_id=late_three["event_id"],
+        )
+        reconstruction_v2 = (
+            self.historian.reconstruct_late_historical_addendum(
+                relation_id=self.relation_id,
+                addendum_id=addendum_v2["addendum_id"],
+            )
+        )
+        self.assertEqual(reconstruction_v1["addendum_version"], 1)
+        self.assertEqual(reconstruction_v2["addendum_version"], 2)
+        self.assertNotEqual(
+            reconstruction_v1["reconstruction_id"],
+            reconstruction_v2["reconstruction_id"],
+        )
+        self.assertEqual(
+            reconstruction_v1["late_event_ids"],
+            [late_two["event_id"]],
+        )
+        self.assertEqual(
+            reconstruction_v2["late_event_ids"],
+            [
+                late_two["event_id"],
+                late_three["event_id"],
+            ],
+        )
+        listed = (
+            self.historian.list_late_historical_reconstructions(
+                self.relation_id,
+            )
+        )
+        self.assertEqual(len(listed), 2)
+
+    def test_late_history_reconstruction_preserves_freeze_forecast_and_runtime_flags(self):
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-15T16:00:00+00:00",
+        ):
+            baseline = self.add_event(
+                "01",
+                "baseline-forecast",
+                event_date="2026-09-15",
+            )
+        self.freeze_date(
+            source_horizon_sequence=int(
+                baseline["ingest_sequence"]
+            )
+        )
+        self.store.create_forecast(
+            relation_id=self.relation_id,
+            evidence_cutoff="2026-09-15T17:00:00+00:00",
+            claims={"claim": "baseline-only"},
+            falsification={"rule": "future observation"},
+            basis_event_ids=[baseline["event_id"]],
+            confidence=0.6,
+        )
+        with self.store.connect() as con:
+            freeze_before = dict(
+                con.execute(
+                    """
+                    SELECT * FROM relational_formal_eod_freezes
+                    WHERE relation_id=? AND close_date=?
+                    """,
+                    (self.relation_id, "2026-09-15"),
+                ).fetchone()
+            )
+            forecast_before = dict(
+                con.execute(
+                    """
+                    SELECT * FROM forecasts
+                    WHERE relation_id=?
+                    ORDER BY created_at DESC LIMIT 1
+                    """,
+                    (self.relation_id,),
+                ).fetchone()
+            )
+
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-16T13:00:00+00:00",
+        ):
+            late = self.add_event(
+                "02",
+                "late-after-forecast",
+                event_date="2026-09-15",
+                available_to_engine_at=
+                    "2026-09-16T08:00:00-05:00",
+                runtime_eligible=False,
+                event_origin="migrated_legacy_derivation",
+            )
+        addendum = self.historian.record_late_evidence_addendum(
+            relation_id=self.relation_id,
+            close_date="2026-09-15",
+            evidence_event_id=late["event_id"],
+        )
+        result = (
+            self.historian.reconstruct_late_historical_addendum(
+                relation_id=self.relation_id,
+                addendum_id=addendum["addendum_id"],
+            )
+        )
+
+        with self.store.connect() as con:
+            freeze_after = dict(
+                con.execute(
+                    """
+                    SELECT * FROM relational_formal_eod_freezes
+                    WHERE relation_id=? AND close_date=?
+                    """,
+                    (self.relation_id, "2026-09-15"),
+                ).fetchone()
+            )
+            forecast_after = dict(
+                con.execute(
+                    """
+                    SELECT * FROM forecasts
+                    WHERE relation_id=?
+                    ORDER BY created_at DESC LIMIT 1
+                    """,
+                    (self.relation_id,),
+                ).fetchone()
+            )
+            runtime_eligible = int(
+                con.execute(
+                    """
+                    SELECT runtime_eligible
+                    FROM evidence_events WHERE event_id=?
+                    """,
+                    (late["event_id"],),
+                ).fetchone()["runtime_eligible"]
+            )
+        self.assertEqual(freeze_before, freeze_after)
+        self.assertEqual(forecast_before, forecast_after)
+        self.assertEqual(runtime_eligible, 0)
+        self.assertTrue(
+            result["metadata"][
+                "prior_forecast_knowledge_time_preserved"
+            ]
+        )
+        self.assertFalse(
+            result["metadata"]["forecast_claims_rewritten"]
+        )
+        self.assertFalse(
+            result["metadata"]["forecast_outcomes_consulted"]
+        )
+
+    def test_late_history_reconstruction_requires_verified_addendum(self):
+        self.freeze_date(source_horizon_sequence=0)
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-16T13:00:00+00:00",
+        ):
+            late = self.add_event(
+                "01",
+                "late-invalid-addendum",
+                event_date="2026-09-15",
+                runtime_eligible=False,
+                event_origin="migrated_legacy_derivation",
+            )
+        addendum = self.historian.record_late_evidence_addendum(
+            relation_id=self.relation_id,
+            close_date="2026-09-15",
+            evidence_event_id=late["event_id"],
+        )
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_late_evidence_addenda
+                SET addendum_sha256='tampered'
+                WHERE addendum_id=?
+                """,
+                (addendum["addendum_id"],),
+            )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "late-evidence addendum verification failed",
+        ):
+            self.historian.reconstruct_late_historical_addendum(
+                relation_id=self.relation_id,
+                addendum_id=addendum["addendum_id"],
+            )
+
+    def test_late_history_reconstruction_empty_baseline_is_explicit(self):
+        self.freeze_date(source_horizon_sequence=0)
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-16T13:00:00+00:00",
+        ):
+            late = self.add_event(
+                "01",
+                "late-only",
+                event_date="2026-09-15",
+                runtime_eligible=False,
+                event_origin="migrated_legacy_derivation",
+            )
+        addendum = self.historian.record_late_evidence_addendum(
+            relation_id=self.relation_id,
+            close_date="2026-09-15",
+            evidence_event_id=late["event_id"],
+        )
+        result = (
+            self.historian.reconstruct_late_historical_addendum(
+                relation_id=self.relation_id,
+                addendum_id=addendum["addendum_id"],
+            )
+        )
+        self.assertEqual(
+            result["status"],
+            "HISTORICAL_ADDENDUM_RECONSTRUCTED_WITH_EMPTY_BASELINE",
+        )
+        self.assertEqual(result["baseline_event_count"], 0)
+        self.assertEqual(result["late_event_count"], 1)
+        self.assertEqual(
+            result["ordered_event_ids"],
+            [late["event_id"]],
+        )
+
+    def test_late_history_reconstruction_tamper_blocks_dedupe(self):
+        self.freeze_date(source_horizon_sequence=0)
+        with patch(
+            "services.relational.msc_relational_calibration_store.now",
+            return_value="2026-09-16T13:00:00+00:00",
+        ):
+            late = self.add_event(
+                "01",
+                "late-reconstruction-tamper",
+                event_date="2026-09-15",
+                runtime_eligible=False,
+                event_origin="migrated_legacy_derivation",
+            )
+        addendum = self.historian.record_late_evidence_addendum(
+            relation_id=self.relation_id,
+            close_date="2026-09-15",
+            evidence_event_id=late["event_id"],
+        )
+        result = (
+            self.historian.reconstruct_late_historical_addendum(
+                relation_id=self.relation_id,
+                addendum_id=addendum["addendum_id"],
+            )
+        )
+        repeated = (
+            self.historian.reconstruct_late_historical_addendum(
+                relation_id=self.relation_id,
+                addendum_id=addendum["addendum_id"],
+            )
+        )
+        self.assertEqual(
+            repeated["reconstruction_id"],
+            result["reconstruction_id"],
+        )
+        self.assertTrue(repeated["deduplicated"])
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_late_history_reconstructions
+                SET reconstruction_fingerprint='tampered'
+                WHERE reconstruction_id=?
+                """,
+                (result["reconstruction_id"],),
+            )
+        verification = (
+            self.historian.verify_late_historical_reconstruction(
+                result["reconstruction_id"]
+            )
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "late_history_reconstruction_fingerprint_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing reconstruction readback verification failed",
+        ):
+            self.historian.reconstruct_late_historical_addendum(
+                relation_id=self.relation_id,
+                addendum_id=addendum["addendum_id"],
+            )
+
     def test_multiple_turns_in_one_episode_do_not_become_independent_anchors(self):
         self.add_event("01", "burst-1", domain="affection")
         self.add_event("02", "burst-1", domain="affection")

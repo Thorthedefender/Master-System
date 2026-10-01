@@ -3645,6 +3645,314 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
                 receive_semantics=semantics,
             )
 
+    def _receive_frontier_anchor(
+        self,
+        suffix,
+        *,
+        rung,
+        receive_mode="received",
+        response_tier="tier1",
+    ):
+        rung_features = {
+            1: {"romantic_adjacent_play": True},
+            2: {"clear_light_flirting": True},
+            3: {"direct_romantic_affection_or_attraction": True},
+            4: {"direct_romantic_affection_premise_or_bid": True},
+            6: {"sustained_romantic_intimacy": True},
+            7: {"explicit_romantic_feelings_or_desire": True},
+        }
+        probe = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref=f"receive-frontier-probe-{suffix}",
+            source_revision_id=f"receive-frontier-probe-{suffix}-v1",
+            evidence_unit_id=f"receive-frontier-probe-{suffix}-unit",
+            event_time="2026-09-15T18:00:00+00:00",
+            available_to_engine_at="2026-09-15T18:00:00+00:00",
+            source_tier="tier1",
+            modality="message",
+            actor_person_id="person-thor",
+            target_person_id="person-els",
+            summary=f"R{rung} receive-frontier probe.",
+        )
+        assessment = self.store.classify_r_action_ladder(
+            relation_id=self.relation_id,
+            event_id=probe["event_id"],
+            romantic_action_features=rung_features[rung],
+        )
+        if receive_mode in {"received", "unknown_target"}:
+            response = self.store.record_event(
+                relation_id=self.relation_id,
+                source_kind="ingest_artifact",
+                source_ref=f"receive-frontier-response-{suffix}",
+                source_revision_id=f"receive-frontier-response-{suffix}-v1",
+                evidence_unit_id=f"receive-frontier-response-{suffix}-unit",
+                event_time="2026-09-15T18:01:00+00:00",
+                available_to_engine_at="2026-09-15T18:01:00+00:00",
+                source_tier=response_tier,
+                modality="message",
+                actor_person_id="person-els",
+                target_person_id="person-thor",
+                summary="Governed response to receive-frontier probe.",
+            )
+            reciprocity = self.store.classify_reciprocity(
+                relation_id=self.relation_id,
+                probe_event_id=probe["event_id"],
+                response_event_id=response["event_id"],
+                response_semantics={
+                    "comfortable_or_playful_same_domain_response":
+                        True,
+                },
+            )
+            receive_semantics = {
+                "response_targeted_to_probe":
+                    receive_mode == "received",
+                "warm_lower_intensity_reply": True,
+            }
+        else:
+            reciprocity = self.store.classify_reciprocity(
+                relation_id=self.relation_id,
+                probe_event_id=probe["event_id"],
+                response_event_id=None,
+                response_semantics={
+                    "response_occurred": False,
+                },
+            )
+            if receive_mode == "non_rejection":
+                receive_semantics = {
+                    "seen_no_reply_no_immediate_rejection": True,
+                }
+            elif receive_mode == "rejected":
+                receive_semantics = {
+                    "explicit_rejection": True,
+                }
+            else:
+                receive_semantics = {}
+        distinction = self.store.classify_receive_reciprocity(
+            relation_id=self.relation_id,
+            reciprocity_classification_id=
+                reciprocity["classification_id"],
+            receive_semantics=receive_semantics,
+        )
+        return {
+            "receive_reciprocity_distinction_id":
+                distinction["distinction_id"],
+            "action_assessment_id":
+                assessment["assessment_id"],
+            "distinction": distinction,
+            "assessment": assessment,
+        }
+
+    def test_receive_frontier_tracks_highest_confirmed_received_rung(self):
+        r2 = self._receive_frontier_anchor(
+            "highest-r2",
+            rung=2,
+        )
+        r4 = self._receive_frontier_anchor(
+            "highest-r4",
+            rung=4,
+        )
+        item = self.store.classify_receive_frontier(
+            relation_id=self.relation_id,
+            action_history=[r2, r4],
+        )
+        self.assertEqual(item["receiver_person_id"], "person-els")
+        self.assertEqual(item["domain"], "R")
+        self.assertEqual(item["frontier_rung"], 4)
+        self.assertEqual(item["frontier_rung_code"], "R4")
+        self.assertEqual(item["frontier_state"], "R4")
+        self.assertEqual(item["status"], "CONFIRMED")
+        self.assertTrue(item["verification"]["ok"])
+
+    def test_receive_frontier_non_rejection_does_not_advance_frontier(self):
+        received = self._receive_frontier_anchor(
+            "nonreject-r2",
+            rung=2,
+        )
+        non_rejection = self._receive_frontier_anchor(
+            "nonreject-r6",
+            rung=6,
+            receive_mode="non_rejection",
+        )
+        item = self.store.classify_receive_frontier(
+            relation_id=self.relation_id,
+            action_history=[received, non_rejection],
+        )
+        self.assertEqual(item["frontier_rung_code"], "R2")
+        self.assertEqual(item["status"], "CONFIRMED")
+        self.assertFalse(
+            item["metadata"]["non_rejection_advances_frontier"]
+        )
+
+    def test_receive_frontier_does_not_require_same_code_reciprocity(self):
+        anchor = self._receive_frontier_anchor(
+            "no-same-code-r4",
+            rung=4,
+        )
+        self.assertEqual(
+            anchor["distinction"][
+                "same_code_reciprocity_state"
+            ],
+            "SAME_CODE_RECIPROCITY_NOT_ESTABLISHED",
+        )
+        item = self.store.classify_receive_frontier(
+            relation_id=self.relation_id,
+            action_history=[anchor],
+        )
+        self.assertEqual(item["frontier_rung_code"], "R4")
+        self.assertEqual(item["status"], "CONFIRMED")
+        self.assertFalse(
+            item["metadata"]["same_code_reciprocity_required"]
+        )
+
+    def test_receive_frontier_higher_rejection_does_not_lower_or_advance(self):
+        received = self._receive_frontier_anchor(
+            "rejected-r4",
+            rung=4,
+        )
+        rejected = self._receive_frontier_anchor(
+            "rejected-r7",
+            rung=7,
+            receive_mode="rejected",
+        )
+        item = self.store.classify_receive_frontier(
+            relation_id=self.relation_id,
+            action_history=[received, rejected],
+        )
+        self.assertEqual(item["frontier_rung_code"], "R4")
+        self.assertEqual(item["status"], "CONFIRMED")
+        self.assertFalse(
+            item["metadata"]["not_received_lowers_frontier"]
+        )
+
+    def test_receive_frontier_marks_confirmed_lower_bound_when_higher_history_unresolved(self):
+        received = self._receive_frontier_anchor(
+            "unresolved-r4",
+            rung=4,
+        )
+        unresolved = self._receive_frontier_anchor(
+            "unresolved-r7",
+            rung=7,
+            receive_mode="unknown_target",
+        )
+        item = self.store.classify_receive_frontier(
+            relation_id=self.relation_id,
+            action_history=[received, unresolved],
+        )
+        self.assertEqual(item["frontier_rung_code"], "R4")
+        self.assertEqual(
+            item["status"],
+            "UNKNOWN_UNRESOLVED",
+        )
+        self.assertTrue(
+            item["metadata"][
+                "frontier_rung_is_confirmed_lower_bound"
+            ]
+        )
+        self.assertTrue(
+            item["metadata"][
+                "unresolved_above_confirmed_frontier"
+            ]
+        )
+
+    def test_receive_frontier_preserves_weakest_tier_and_read_only_state(self):
+        tier1 = self._receive_frontier_anchor(
+            "tier-r2",
+            rung=2,
+        )
+        tier2 = self._receive_frontier_anchor(
+            "tier-r4",
+            rung=4,
+            response_tier="tier2",
+        )
+        before = self.store.state(self.relation_id)
+        item = self.store.classify_receive_frontier(
+            relation_id=self.relation_id,
+            action_history=[tier1, tier2],
+        )
+        after = self.store.state(self.relation_id)
+        self.assertEqual(item["source_tier"], "tier2")
+        self.assertEqual(
+            before["formal_states"],
+            after["formal_states"],
+        )
+        self.assertEqual(
+            before["active_gates"],
+            after["active_gates"],
+        )
+        self.assertEqual(
+            before["snapshots"],
+            after["snapshots"],
+        )
+        self.assertFalse(
+            item["metadata"]["frontier_is_consent"]
+        )
+        self.assertFalse(
+            item["metadata"][
+                "frontier_grants_escalation_permission"
+            ]
+        )
+        self.assertFalse(
+            item["metadata"][
+                "frontier_is_recommendation_to_probe"
+            ]
+        )
+
+    def test_receive_frontier_validates_dedupes_and_detects_tamper(self):
+        anchor = self._receive_frontier_anchor(
+            "guard-r3",
+            rung=3,
+        )
+        history = [anchor]
+        first = self.store.classify_receive_frontier(
+            relation_id=self.relation_id,
+            action_history=history,
+        )
+        second = self.store.classify_receive_frontier(
+            relation_id=self.relation_id,
+            action_history=history,
+        )
+        self.assertEqual(
+            first["frontier_id"],
+            second["frontier_id"],
+        )
+        self.assertTrue(second["deduplicated"])
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "duplicate action_history pair",
+        ):
+            self.store.classify_receive_frontier(
+                relation_id=self.relation_id,
+                action_history=[anchor, anchor],
+            )
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE action_receive_frontiers
+                SET frontier_rung=7
+                WHERE frontier_id=?
+                """,
+                (first["frontier_id"],),
+            )
+        verification = self.store.verify_receive_frontier(
+            first["frontier_id"]
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "receive_frontier_rung_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing frontier readback verification failed",
+        ):
+            self.store.classify_receive_frontier(
+                relation_id=self.relation_id,
+                action_history=history,
+            )
+
     def test_action_sensor_keeps_content_and_dyadic_intensity_separate(self):
         event = self.event()
         action = self.store.record_action_observation(

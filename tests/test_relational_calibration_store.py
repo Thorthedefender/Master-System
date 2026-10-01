@@ -5457,6 +5457,191 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
                 domain_semantics=fixture["domain_semantics"],
             )
 
+    def _shared_time_agency_fixture(
+        self,
+        suffix,
+        *,
+        source_tier="tier1",
+        independent=True,
+        tracking=True,
+        complaint=True,
+    ):
+        event = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="historical_manual_reinforcement",
+            source_ref=f"shared-time-agency-{suffix}",
+            source_revision_id=f"shared-time-agency-{suffix}-v1",
+            evidence_unit_id=f"shared-time-agency-{suffix}-unit",
+            event_time="2025-10-19T16:01:00+00:00",
+            available_to_engine_at="2026-09-27T15:45:00+00:00",
+            source_tier=source_tier,
+            modality="historical_message_reconstruction",
+            channel="direct_dm",
+            actor_person_id="person-els",
+            target_person_id="person-thor",
+            summary=(
+                "When is your friend leavin? We just can't seem "
+                "to get time together at all :D"
+            ),
+        )
+        return {
+            "event": event,
+            "agency_semantics": {
+                "independent_autonomous": independent,
+                "shared_time_constraint_tracking": tracking,
+                "explicit_dyadic_time_complaint": complaint,
+                "source_basis": (
+                    "Oct. 19 historical reconstruction: Els independently "
+                    "tracks the competing constraint and names lack of "
+                    "dyadic time as the problem."
+                ),
+            },
+        }
+
+    def test_shared_time_agency_supports_agency_without_formal_selection(self):
+        fixture = self._shared_time_agency_fixture("historical")
+        item = self.store.classify_shared_time_agency(
+            relation_id=self.relation_id,
+            event_id=fixture["event"]["event_id"],
+            agency_semantics=fixture["agency_semantics"],
+        )
+        self.assertEqual(
+            item["agency_state"],
+            "AUTONOMOUS_SHARED_TIME_AGENCY_SUPPORTED",
+        )
+        self.assertTrue(item["agency_strength_supported"])
+        self.assertTrue(item["selection_proxy_supported"])
+        self.assertEqual(item["status"], "CLASSIFIED")
+        self.assertTrue(item["verification"]["ok"])
+        self.assertFalse(
+            item["metadata"]["behavioral_selection_written"]
+        )
+        self.assertFalse(
+            item["metadata"]["formal_selection_inferred"]
+        )
+        self.assertFalse(item["metadata"]["r_rung_inferred"])
+        self.assertFalse(item["metadata"]["s_rung_inferred"])
+
+    def test_shared_time_agency_non_autonomous_prompted_signal_gets_no_credit(self):
+        fixture = self._shared_time_agency_fixture(
+            "prompted",
+            independent=False,
+        )
+        item = self.store.classify_shared_time_agency(
+            relation_id=self.relation_id,
+            event_id=fixture["event"]["event_id"],
+            agency_semantics=fixture["agency_semantics"],
+        )
+        self.assertEqual(
+            item["agency_state"],
+            "NO_AUTONOMOUS_AGENCY_CREDIT",
+        )
+        self.assertFalse(item["agency_strength_supported"])
+        self.assertFalse(item["selection_proxy_supported"])
+        self.assertEqual(item["status"], "CLASSIFIED")
+
+    def test_shared_time_agency_missing_semantics_remains_unknown(self):
+        fixture = self._shared_time_agency_fixture("unknown")
+        semantics = dict(fixture["agency_semantics"])
+        semantics.pop("explicit_dyadic_time_complaint")
+        item = self.store.classify_shared_time_agency(
+            relation_id=self.relation_id,
+            event_id=fixture["event"]["event_id"],
+            agency_semantics=semantics,
+        )
+        self.assertEqual(item["agency_state"], "UNKNOWN_NO_DATA")
+        self.assertFalse(item["agency_strength_supported"])
+        self.assertFalse(item["selection_proxy_supported"])
+        self.assertEqual(item["status"], "UNKNOWN_NO_DATA")
+
+    def test_shared_time_agency_preserves_source_tier_and_read_only_state(self):
+        fixture = self._shared_time_agency_fixture(
+            "tier2",
+            source_tier="tier2",
+        )
+        before = self.store.state(self.relation_id)
+        item = self.store.classify_shared_time_agency(
+            relation_id=self.relation_id,
+            event_id=fixture["event"]["event_id"],
+            agency_semantics=fixture["agency_semantics"],
+        )
+        after = self.store.state(self.relation_id)
+        self.assertEqual(item["source_tier"], "tier2")
+        self.assertEqual(
+            before["formal_states"],
+            after["formal_states"],
+        )
+        self.assertEqual(
+            before["active_gates"],
+            after["active_gates"],
+        )
+        self.assertEqual(
+            before["snapshots"],
+            after["snapshots"],
+        )
+        self.assertFalse(item["metadata"]["gi_coordinate_mutated"])
+        self.assertFalse(
+            item["metadata"]["relationship_state_mutated"]
+        )
+        self.assertFalse(item["metadata"]["wall_state_mutated"])
+
+    def test_shared_time_agency_validates_dedupes_and_detects_tamper(self):
+        fixture = self._shared_time_agency_fixture("guard")
+        bad_semantics = dict(fixture["agency_semantics"])
+        bad_semantics["source_basis"] = ""
+        with self.assertRaisesRegex(
+            ValueError,
+            "explicit agency semantics require source_basis",
+        ):
+            self.store.classify_shared_time_agency(
+                relation_id=self.relation_id,
+                event_id=fixture["event"]["event_id"],
+                agency_semantics=bad_semantics,
+            )
+
+        first = self.store.classify_shared_time_agency(
+            relation_id=self.relation_id,
+            event_id=fixture["event"]["event_id"],
+            agency_semantics=fixture["agency_semantics"],
+        )
+        second = self.store.classify_shared_time_agency(
+            relation_id=self.relation_id,
+            event_id=fixture["event"]["event_id"],
+            agency_semantics=fixture["agency_semantics"],
+        )
+        self.assertEqual(
+            first["assessment_id"],
+            second["assessment_id"],
+        )
+        self.assertTrue(second["deduplicated"])
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE action_shared_time_agency_assessments
+                SET selection_proxy_supported=0
+                WHERE assessment_id=?
+                """,
+                (first["assessment_id"],),
+            )
+        verification = self.store.verify_shared_time_agency(
+            first["assessment_id"]
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "shared_time_selection_proxy_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing assessment readback verification failed",
+        ):
+            self.store.classify_shared_time_agency(
+                relation_id=self.relation_id,
+                event_id=fixture["event"]["event_id"],
+                agency_semantics=fixture["agency_semantics"],
+            )
+
     def test_action_sensor_keeps_content_and_dyadic_intensity_separate(self):
         event = self.event()
         action = self.store.record_action_observation(

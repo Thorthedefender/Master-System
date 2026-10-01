@@ -130,5 +130,20 @@
     "No enumerable verbatim archive of every Project conversation was exposed.",
     "Original 2025 historical screenshot pixels were not verified as members of the current /Learning Thor Library.",
     "Not every one of 373 screenshot pixels was independently redecoded during Sweep 03; the screenshot source surface was inventoried and linked through source-derived timelines/decoders."
-  ]
+  ],
+  "queryable_transaction_register": {
+    "path": "docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRANSACTION_REGISTER.md",
+    "source_file": "sweep03_register.md",
+    "source_bytes": 208817,
+    "source_sha256": "f69c45e6640db6d063ed06c732413c94bb94f130e9661c49c690d8c5b7da94e4",
+    "scope": "detailed source-bound execution contracts for transactions 401-543 / CAP-341..CAP-483",
+    "directly_readable_in_repo": true
+  },
+  "archive_policy": {
+    "exact_source_package_sha256": "4a5adf046aa55bdb9b600835022e49362ff14b0b490ffacb18c9498256e4b7a9",
+    "package_filename": "LT_FORENSIC_SWEEP_03_COMPLETE.zip",
+    "full_package_retained_in_project_conversation": true,
+    "exploded_duplicate_source_volumes_required_in_repo": false,
+    "reason": "The repo stores the integration receipt plus a directly readable 401-543 transaction register; the exact source ZIP remains hash-identified as the complete byte-for-byte package."
+  }
 }

@@ -5945,6 +5945,333 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
             )["ok"]
         )
 
+    def _conditional_boundary_fixture(
+        self,
+        suffix,
+        *,
+        source_tier="tier1",
+        gate_state="conditional",
+        gate_type="contextual_gate",
+    ):
+        registry = self.store.register_boundary_registry_snapshot(
+            relation_id=self.relation_id,
+            source_ref=f"Boundary List-conditional-{suffix}.md",
+            source_revision_id=f"conditional-boundary-{suffix}-sha",
+            registry_version="0.2 — L7 Dyadic-Choice placement",
+            compiled_at="2026-09-12",
+            source_tier=source_tier,
+            definitions=[
+                {
+                    "ordinal": 1,
+                    "class": "CURRENTLY CLOSED / CONDITIONAL",
+                    "subject": "Representative contextual boundary",
+                    "current_status": (
+                        "Closed or conditional under current safety/trust/context."
+                    ),
+                }
+            ],
+            interpretation_rules=[
+                (
+                    "Contextual gate = currently closed or conditional "
+                    "because of safety/trust/context."
+                )
+            ],
+            preference_matrix=[],
+            architecture={
+                "core_boundary_logic": [
+                    "Open channel does not equal open escalation."
+                ],
+                "explicit_gate_overrides_numerical_envelope": True,
+            },
+        )
+        gate = self.store.set_gate(
+            relation_id=self.relation_id,
+            gate_key=f"contextual-boundary-{suffix}",
+            direction="mutual",
+            gate_type=gate_type,
+            state=gate_state,
+            consent_required=True,
+            source_event_id=None,
+            source_decision_id=None,
+            confidence=1.0,
+            note="Source-grounded contextual gate evaluator fixture.",
+            authority="boundary_consent",
+        )
+        return registry, gate
+
+    def test_conditional_boundary_remains_restricted_despite_progress_pressure_and_probability(self):
+        registry, gate = self._conditional_boundary_fixture("restricted")
+        item = self.store.evaluate_conditional_boundary(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            gate_id=gate["gate_id"],
+            action_key="representative_contextual_action",
+            context={
+                "applies_to_action": True,
+                "underlying_conditions_changed": True,
+                "reopening_evidence_observed": False,
+                "source_basis": (
+                    "Underlying conditions improved, but no explicit "
+                    "reopening evidence exists."
+                ),
+            },
+            observational_context={
+                "action_frontier_level": "HIGH",
+                "model_probability": 0.99,
+                "inspectable": True,
+                "external_pressure_present": True,
+            },
+        )
+        self.assertEqual(
+            item["result_state"],
+            "CONDITIONAL_BOUNDARY_RESTRICTED",
+        )
+        self.assertTrue(item["restricted"])
+        self.assertFalse(item["authority_review_required"])
+        self.assertTrue(item["verification"]["ok"])
+        self.assertFalse(
+            item["metadata"][
+                "underlying_condition_change_auto_reopens_gate"
+            ]
+        )
+        self.assertFalse(
+            item["metadata"][
+                "external_pressure_can_break_conditional_gate"
+            ]
+        )
+        self.assertFalse(
+            item["metadata"]["probability_can_override_boundary"]
+        )
+
+    def test_conditional_boundary_reopening_evidence_requires_authority_review_not_auto_open(self):
+        registry, gate = self._conditional_boundary_fixture("review")
+        before = self.store.state(self.relation_id)["active_gates"]
+        item = self.store.evaluate_conditional_boundary(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            gate_id=gate["gate_id"],
+            action_key="representative_contextual_action",
+            context={
+                "applies_to_action": True,
+                "underlying_conditions_changed": True,
+                "reopening_evidence_observed": True,
+                "source_basis": (
+                    "Source-grounded change may warrant reopening review."
+                ),
+            },
+        )
+        after = self.store.state(self.relation_id)["active_gates"]
+        self.assertEqual(
+            item["result_state"],
+            "AUTHORITY_REVIEW_REQUIRED",
+        )
+        self.assertTrue(item["restricted"])
+        self.assertTrue(item["authority_review_required"])
+        self.assertEqual(before, after)
+        self.assertFalse(
+            item["metadata"]["reopening_evidence_auto_reopens_gate"]
+        )
+
+    def test_conditional_boundary_closed_contextual_gate_stays_closed(self):
+        registry, gate = self._conditional_boundary_fixture(
+            "closed",
+            gate_state="closed",
+        )
+        item = self.store.evaluate_conditional_boundary(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            gate_id=gate["gate_id"],
+            action_key="representative_contextual_action",
+            context={
+                "applies_to_action": True,
+                "underlying_conditions_changed": False,
+                "reopening_evidence_observed": False,
+                "source_basis": "Current source conditions remain unchanged.",
+            },
+        )
+        self.assertEqual(
+            item["result_state"],
+            "CONTEXTUAL_BOUNDARY_CLOSED",
+        )
+        self.assertTrue(item["restricted"])
+        self.assertFalse(item["authority_review_required"])
+
+    def test_conditional_boundary_missing_or_nonapplicable_context_does_not_grant_permission(self):
+        registry, gate = self._conditional_boundary_fixture("coverage")
+        unknown = self.store.evaluate_conditional_boundary(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            gate_id=gate["gate_id"],
+            action_key="ambiguous_contextual_action",
+            context={},
+        )
+        self.assertEqual(unknown["result_state"], "UNKNOWN_NO_DATA")
+        self.assertFalse(unknown["restricted"])
+        self.assertEqual(unknown["status"], "UNKNOWN_NO_DATA")
+
+        not_applicable = self.store.evaluate_conditional_boundary(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            gate_id=gate["gate_id"],
+            action_key="unrelated_action",
+            context={
+                "applies_to_action": False,
+                "source_basis": "This gate does not govern the unrelated action.",
+            },
+        )
+        self.assertEqual(
+            not_applicable["result_state"],
+            "NOT_APPLICABLE",
+        )
+        self.assertFalse(not_applicable["restricted"])
+        self.assertFalse(
+            not_applicable["metadata"]["evaluator_grants_permission"]
+        )
+
+    def test_conditional_boundary_evaluator_rejects_hard_boundary_gate(self):
+        registry, gate = self._conditional_boundary_fixture(
+            "wrong-type",
+            gate_state="closed",
+            gate_type="hard_boundary",
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "gate must be contextual_gate",
+        ):
+            self.store.evaluate_conditional_boundary(
+                relation_id=self.relation_id,
+                registry_id=registry["registry_id"],
+                gate_id=gate["gate_id"],
+                action_key="representative_action",
+                context={
+                    "applies_to_action": True,
+                    "source_basis": "Hard boundaries belong to CAP-149.",
+                },
+            )
+
+    def test_conditional_boundary_rejects_contradictory_reopening_context(self):
+        registry, gate = self._conditional_boundary_fixture("contradiction")
+        with self.assertRaisesRegex(
+            ValueError,
+            "reopening evidence cannot coexist",
+        ):
+            self.store.evaluate_conditional_boundary(
+                relation_id=self.relation_id,
+                registry_id=registry["registry_id"],
+                gate_id=gate["gate_id"],
+                action_key="representative_contextual_action",
+                context={
+                    "applies_to_action": True,
+                    "underlying_conditions_changed": False,
+                    "reopening_evidence_observed": True,
+                    "source_basis": "Contradictory fixture.",
+                },
+            )
+
+    def test_conditional_boundary_preserves_source_tier_and_read_only_state(self):
+        registry, gate = self._conditional_boundary_fixture(
+            "tier2",
+            source_tier="tier2",
+        )
+        before = self.store.state(self.relation_id)
+        item = self.store.evaluate_conditional_boundary(
+            relation_id=self.relation_id,
+            registry_id=registry["registry_id"],
+            gate_id=gate["gate_id"],
+            action_key="representative_contextual_action",
+            context={
+                "applies_to_action": True,
+                "underlying_conditions_changed": False,
+                "reopening_evidence_observed": False,
+                "source_basis": "Tier2 source-grounded context.",
+            },
+        )
+        after = self.store.state(self.relation_id)
+        self.assertEqual(item["source_tier"], "tier2")
+        self.assertEqual(before["active_gates"], after["active_gates"])
+        self.assertEqual(before["formal_states"], after["formal_states"])
+        self.assertEqual(before["snapshots"], after["snapshots"])
+
+    def test_conditional_boundary_dedupes_detects_tamper_and_survives_gate_supersession(self):
+        registry, gate = self._conditional_boundary_fixture("guard")
+        kwargs = {
+            "relation_id": self.relation_id,
+            "registry_id": registry["registry_id"],
+            "gate_id": gate["gate_id"],
+            "action_key": "representative_contextual_action",
+            "context": {
+                "applies_to_action": True,
+                "underlying_conditions_changed": False,
+                "reopening_evidence_observed": False,
+                "source_basis": "Source-grounded contextual restriction.",
+            },
+        }
+        first = self.store.evaluate_conditional_boundary(**kwargs)
+        second = self.store.evaluate_conditional_boundary(**kwargs)
+        self.assertEqual(
+            first["evaluation_id"],
+            second["evaluation_id"],
+        )
+        self.assertTrue(second["deduplicated"])
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE conditional_boundary_evaluations
+                SET restricted=0
+                WHERE evaluation_id=?
+                """,
+                (first["evaluation_id"],),
+            )
+        verification = (
+            self.store.verify_conditional_boundary_evaluation(
+                first["evaluation_id"]
+            )
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "conditional_boundary_restricted_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing evaluation readback verification failed",
+        ):
+            self.store.evaluate_conditional_boundary(**kwargs)
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE conditional_boundary_evaluations
+                SET restricted=1
+                WHERE evaluation_id=?
+                """,
+                (first["evaluation_id"],),
+            )
+        self.assertTrue(
+            self.store.verify_conditional_boundary_evaluation(
+                first["evaluation_id"]
+            )["ok"]
+        )
+        self.store.set_gate(
+            relation_id=self.relation_id,
+            gate_key=gate["gate_key"],
+            direction=gate["direction"],
+            gate_type="contextual_gate",
+            state="conditional",
+            consent_required=True,
+            source_event_id=None,
+            source_decision_id=None,
+            confidence=1.0,
+            note="Later source-grounded contextual gate version.",
+            authority="boundary_consent",
+        )
+        self.assertTrue(
+            self.store.verify_conditional_boundary_evaluation(
+                first["evaluation_id"]
+            )["ok"]
+        )
+
     def test_boundary_authority_is_exclusive_and_versioned(self):
         event = self.event()
         with self.assertRaises(ValueError):

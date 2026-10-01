@@ -1787,12 +1787,27 @@ class RelationalHistorian:
             existing = c.execute(
                 """
                 SELECT * FROM relational_gap_calculations
-                WHERE gap_fingerprint=?
+                WHERE alignment_id=?
+                ORDER BY created_at ASC
+                LIMIT 1
                 """,
-                (gap_fingerprint,),
+                (alignment_id,),
             ).fetchone()
             if existing is not None:
                 item = self._gap_calculation_item(existing)
+                verification = self.verify_gap_calculation(
+                    item["gap_id"]
+                )
+                if (
+                    not verification["ok"]
+                    or item["gap_fingerprint"]
+                    != gap_fingerprint
+                ):
+                    raise RuntimeError(
+                        GAP_CALCULATION_ERROR
+                        + ": existing gap readback verification failed"
+                    )
+                item["verification"] = verification
                 item["deduplicated"] = True
                 return item
 

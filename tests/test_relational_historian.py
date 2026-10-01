@@ -4509,6 +4509,299 @@ class RelationalHistorianTests(unittest.TestCase):
                 episode_ids=sample,
             )
 
+    def test_mode_boundary_replay_freezes_decision_version_at_cutoff(self):
+        event = self.add_event("01", "mode-replay")
+        first = self.store.record_decision(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            engine="historian",
+            decision_kind="mode_boundary_fixture",
+            decision={"class": "first"},
+            confidence=0.7,
+            source_tier="tier1",
+            model_epoch="mode-1",
+            decision_schema="MSC-MODE-FIXTURE-1.0",
+            prestate={"fixture": "first"},
+        )
+        second = self.store.record_decision(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            engine="historian",
+            decision_kind="mode_boundary_fixture",
+            decision={"class": "second"},
+            confidence=0.8,
+            source_tier="tier1",
+            model_epoch="mode-2",
+            decision_schema="MSC-MODE-FIXTURE-2.0",
+            prestate={"fixture": "second"},
+            supersedes_decision_id=first["decision_id"],
+        )
+        with self.store.connect() as con:
+            con.execute(
+                "UPDATE derived_decisions SET created_at=? WHERE decision_id=?",
+                (
+                    "2026-09-15T17:01:00+00:00",
+                    first["decision_id"],
+                ),
+            )
+            con.execute(
+                "UPDATE derived_decisions SET created_at=? WHERE decision_id=?",
+                (
+                    "2026-09-15T17:03:00+00:00",
+                    second["decision_id"],
+                ),
+            )
+
+        boundary = self.historian.assess_mode_boundary(
+            relation_id=self.relation_id,
+            requested_mode="replay",
+            knowledge_cutoff="2026-09-15T17:02:00+00:00",
+        )
+        self.assertEqual(
+            boundary["status"],
+            "REPLAY_FROZEN_DECISIONS",
+        )
+        self.assertEqual(
+            boundary["requested_mode"],
+            "replay",
+        )
+        self.assertIn(
+            first["decision_id"],
+            boundary["decision_ids"],
+        )
+        self.assertNotIn(
+            second["decision_id"],
+            boundary["decision_ids"],
+        )
+        self.assertTrue(
+            boundary["metadata"]["replay_read_only"]
+        )
+        self.assertFalse(
+            boundary["metadata"]["replay_reinference_performed"]
+        )
+        self.assertTrue(boundary["verification"]["ok"])
+
+    def test_mode_boundary_replay_default_horizons_freeze_later_changes(self):
+        event = self.add_event("01", "mode-default")
+        first = self.store.record_decision(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            engine="historian",
+            decision_kind="mode_boundary_default",
+            decision={"class": "original"},
+            confidence=0.7,
+            source_tier="tier1",
+            model_epoch="mode-default-1",
+            decision_schema="MSC-MODE-DEFAULT-1.0",
+            prestate={"fixture": "original"},
+        )
+        with patch(
+            "services.relational.msc_relational_historian.now",
+            return_value="2026-10-01T12:00:00+00:00",
+        ):
+            boundary = self.historian.assess_mode_boundary(
+                relation_id=self.relation_id,
+                requested_mode="replay",
+            )
+        self.assertEqual(
+            boundary["knowledge_cutoff"],
+            "2026-10-01T12:00:00+00:00",
+        )
+        self.assertEqual(
+            boundary["through_sequence"],
+            event["ingest_sequence"],
+        )
+
+        second = self.store.record_decision(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            engine="historian",
+            decision_kind="mode_boundary_default",
+            decision={"class": "later"},
+            confidence=0.9,
+            source_tier="tier1",
+            model_epoch="mode-default-2",
+            decision_schema="MSC-MODE-DEFAULT-2.0",
+            prestate={"fixture": "later"},
+            supersedes_decision_id=first["decision_id"],
+        )
+        with self.store.connect() as con:
+            con.execute(
+                "UPDATE derived_decisions SET created_at=? WHERE decision_id=?",
+                (
+                    "2026-10-01T12:05:00+00:00",
+                    second["decision_id"],
+                ),
+            )
+        verification = self.historian.verify_mode_boundary(
+            boundary["boundary_id"]
+        )
+        self.assertTrue(verification["ok"])
+
+    def test_mode_boundary_reanalysis_records_requirements_without_executing(self):
+        event = self.add_event("01", "mode-reanalysis")
+        prior = self.store.record_decision(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            engine="temporal",
+            decision_kind="mode_boundary_reanalysis",
+            decision={"class": "prior"},
+            confidence=0.6,
+            source_tier="tier2",
+            model_epoch="reanalyze-1",
+            decision_schema="MSC-REANALYZE-1.0",
+            prestate={"fixture": "prior"},
+        )
+        before = self.store.decision_records(
+            self.relation_id,
+        )
+        boundary = self.historian.assess_mode_boundary(
+            relation_id=self.relation_id,
+            requested_mode="reanalysis",
+            prior_decision_id=prior["decision_id"],
+        )
+        after = self.store.decision_records(
+            self.relation_id,
+        )
+        self.assertEqual(len(before), len(after))
+        self.assertEqual(
+            boundary["status"],
+            "REANALYSIS_EXPLICIT_VERSIONING_REQUIRED",
+        )
+        self.assertEqual(
+            boundary["metadata"]["reanalysis_validation_owner"],
+            "temporal",
+        )
+        self.assertTrue(
+            boundary["metadata"]["reanalysis_validation_required"]
+        )
+        self.assertTrue(
+            boundary["metadata"]["reanalysis_new_version_required"]
+        )
+        self.assertFalse(
+            boundary["metadata"]["reanalysis_executed_by_boundary"]
+        )
+        self.assertTrue(boundary["verification"]["ok"])
+
+    def test_mode_boundary_reanalysis_receipt_survives_later_supersession(self):
+        event = self.add_event("01", "mode-reanalysis-later")
+        prior = self.store.record_decision(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            engine="temporal",
+            decision_kind="mode_boundary_later",
+            decision={"class": "prior"},
+            confidence=0.6,
+            source_tier="tier2",
+            model_epoch="reanalyze-later-1",
+            decision_schema="MSC-REANALYZE-LATER-1.0",
+            prestate={"fixture": "prior"},
+        )
+        boundary = self.historian.assess_mode_boundary(
+            relation_id=self.relation_id,
+            requested_mode="reanalysis",
+            prior_decision_id=prior["decision_id"],
+        )
+        result = self.store.reanalyze_decision(
+            relation_id=self.relation_id,
+            prior_decision_id=prior["decision_id"],
+            decision={"class": "new"},
+            confidence=0.9,
+            model_epoch="reanalyze-later-2",
+            decision_schema="MSC-REANALYZE-LATER-2.0",
+            rationale="Explicit fixture reanalysis.",
+            validation={
+                "validation_id": "mode-boundary-validation",
+                "status": "approved",
+                "owner_engine": "temporal",
+                "validated_by": "owner-test",
+            },
+        )
+        self.assertEqual(result["mode"], "reanalysis")
+        verification = self.historian.verify_mode_boundary(
+            boundary["boundary_id"]
+        )
+        self.assertTrue(verification["ok"])
+
+    def test_mode_boundary_rejects_implicit_reinference_mode(self):
+        with self.assertRaisesRegex(
+            ValueError,
+            "reinference is not an executable mode",
+        ):
+            self.historian.assess_mode_boundary(
+                relation_id=self.relation_id,
+                requested_mode="reinference",
+            )
+
+    def test_mode_boundary_rejects_cross_mode_parameters(self):
+        event = self.add_event("01", "mode-cross-params")
+        prior = self.store.record_decision(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            engine="historian",
+            decision_kind="mode_cross_params",
+            decision={"class": "prior"},
+            confidence=0.6,
+            source_tier="tier2",
+            model_epoch="cross-1",
+            decision_schema="MSC-CROSS-1.0",
+            prestate={"fixture": "prior"},
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "replay does not accept prior_decision_id",
+        ):
+            self.historian.assess_mode_boundary(
+                relation_id=self.relation_id,
+                requested_mode="replay",
+                prior_decision_id=prior["decision_id"],
+            )
+        with self.assertRaisesRegex(
+            ValueError,
+            "reanalysis mode does not accept replay horizons",
+        ):
+            self.historian.assess_mode_boundary(
+                relation_id=self.relation_id,
+                requested_mode="reanalysis",
+                prior_decision_id=prior["decision_id"],
+                knowledge_cutoff="2026-09-15T17:00:00+00:00",
+            )
+
+    def test_mode_boundary_tamper_blocks_dedupe(self):
+        self.add_event("01", "mode-tamper")
+        boundary = self.historian.assess_mode_boundary(
+            relation_id=self.relation_id,
+            requested_mode="replay",
+            knowledge_cutoff="2026-10-01T12:00:00+00:00",
+        )
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_historian_mode_boundaries
+                SET boundary_fingerprint='tampered'
+                WHERE boundary_id=?
+                """,
+                (boundary["boundary_id"],),
+            )
+        verification = self.historian.verify_mode_boundary(
+            boundary["boundary_id"]
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "mode_boundary_fingerprint_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing mode-boundary readback verification failed",
+        ):
+            self.historian.assess_mode_boundary(
+                relation_id=self.relation_id,
+                requested_mode="replay",
+                through_sequence=boundary["through_sequence"],
+                knowledge_cutoff=boundary["knowledge_cutoff"],
+            )
+
     def test_multiple_turns_in_one_episode_do_not_become_independent_anchors(self):
         self.add_event("01", "burst-1", domain="affection")
         self.add_event("02", "burst-1", domain="affection")

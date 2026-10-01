@@ -117,6 +117,9 @@ from services.relational.msc_autonomy_preference_prior import (
 from services.relational.msc_ordinary_life_pattern_prior import (
     OrdinaryLifePatternPriorEngine,
 )
+from services.relational.msc_dyadic_attention_priority_candidate import (
+    DyadicAttentionPriorityCandidateEngine,
+)
 from services.relational.msc_relational_runtime import RelationalRuntimeController
 from services.relational.msc_relational_calibration_registry import RelationalCalibrationRegistry
 from services.relational.msc_relational_calibration_overlay import RelationalCalibrationOverlay
@@ -206,6 +209,9 @@ RELATIONAL_CONTEXT_MANUAL = ContextManualEngine(RELATIONAL_STORE)
 RELATIONAL_COMMUNICATION_STYLE = CommunicationStylePriorEngine(RELATIONAL_STORE)
 RELATIONAL_AUTONOMY_PREFERENCE = AutonomyPreferencePriorEngine(RELATIONAL_STORE)
 RELATIONAL_ORDINARY_LIFE_PATTERN = OrdinaryLifePatternPriorEngine(RELATIONAL_STORE)
+RELATIONAL_DYADIC_ATTENTION_PRIORITY = DyadicAttentionPriorityCandidateEngine(
+    RELATIONAL_STORE
+)
 PROJECT_REGISTRY = ProjectRegistry(cognitive.integrated.master.STATE_DIR / "projects.sqlite3")
 RELATIONAL_PREDICTIONS = RelationalPredictionRegister(RELATIONAL_STORE)
 RELATIONAL_HISTORIAN = RelationalHistorian(RELATIONAL_STORE)
@@ -10541,6 +10547,22 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/context/dyadic-attention-priority-evaluations":
+                item = RELATIONAL_DYADIC_ATTENTION_PRIORITY.evaluate(
+                    relation_id=body.get("relation_id"),
+                    candidate_key=body.get("candidate_key"),
+                    context_ids=body.get("context_ids"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "dyadic_attention_priority_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/telemetry":
                 person_id = str(body.get("person_id") or "").strip()
                 self._require_identity_person(person_id)
@@ -13601,6 +13623,53 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_ordinary_life_pattern_prior_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/context/dyadic-attention-priority-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            candidate_key = str(
+                (query.get("candidate_key") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_DYADIC_ATTENTION_PRIORITY.list_evaluations(
+                    relation_id,
+                    candidate_key=candidate_key,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-DYADIC-ATTENTION-PRIORITY-CANDIDATE-1.0",
+                        "relation_id": relation_id,
+                        "dyadic_attention_priority_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_dyadic_attention_priority_query",
                         "detail": str(exc),
                     },
                 )

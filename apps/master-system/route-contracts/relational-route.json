@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.45.0",
+  "schema_version": "1.46.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -3104,6 +3104,89 @@
         "POST /api/relational/historian/sampling-bias-assessments"
       ],
       "native_error": "MSC-RC-SAMPLING-BIAS-001"
+    },
+    "contradictory_example_search": {
+      "schema": "MSC-RELATIONAL-CONTRADICTORY-EXAMPLE-SEARCH-1.0",
+      "owner": "Historian / Pattern Engine",
+      "source_cluster": "RC7 Historian",
+      "source_capability": "CAP-092",
+      "source_contract_class": "EXPLICIT",
+      "sweep02_status": "MSC_EQUIVALENT_UNKNOWN -> RECONCILED",
+      "work_type": "HISTORIAN",
+      "source_rule": {
+        "trigger": "strong pattern claim",
+        "input": "historical index",
+        "required_pattern_fixture": "PAT-074",
+        "parity_rule": "explicitly contradictory historical examples are surfaced for pattern evaluation",
+        "claim_key_is_trace_label_only": true,
+        "contradiction_is_explicit_annotation_not_inferred_from_outcome_or_wording": true,
+        "explicit_context_filter_supported": true,
+        "explicit_domain_filter_supported": true
+      },
+      "historical_search": {
+        "knowledge_cutoff_frozen": true,
+        "ingest_cutoff_enforced": true,
+        "available_to_engine_at_cutoff_enforced": true,
+        "annotation_version_cutoff_enforced": true,
+        "runtime_ineligible_migrated_history_may_be_searched": true,
+        "source_anchors_preserved": true,
+        "coverage_preserved": true,
+        "independence_groups_preserved": true,
+        "correlated_episodes_multiply_contradiction_weight": false
+      },
+      "storage": [
+        "relational_contradictory_example_searches"
+      ],
+      "result_status": [
+        "CONTRADICTORY_EXAMPLES_FOUND",
+        "NO_CONTRADICTORY_EXAMPLES_FOUND"
+      ],
+      "persistence": {
+        "claim_key_persisted": true,
+        "filters_persisted": true,
+        "knowledge_cutoff_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "result_episode_ids_persisted": true,
+        "independent_contradiction_keys_persisted": true,
+        "deterministic_search_fingerprint": true,
+        "unchanged_source_manifest_is_idempotent": true,
+        "later_annotation_or_source_change_creates_new_search": true,
+        "prior_knowledge_cutoff_remains_replayable": true,
+        "existing_receipt_must_verify_before_dedupe": true
+      },
+      "authority": {
+        "creates_evidence": false,
+        "mutates_source_evidence": false,
+        "mutates_historical_lane": false,
+        "mutates_live_lane": false,
+        "search_result_is_claim_approval": false,
+        "search_result_is_claim_rejection": false,
+        "claim_validated": false,
+        "claim_falsified": false,
+        "outcome_fit_inference_performed": false,
+        "hidden_state_inferred": false,
+        "formal_selection_inferred": false,
+        "consent_inferred": false,
+        "automatic_regime_match_performed": false,
+        "regime_match_owner": "transaction 82",
+        "negative_control_search_performed": false,
+        "negative_control_owner": "transaction 81",
+        "historian_output_cannot_upgrade_source_authority": true
+      },
+      "verification": {
+        "historical_contradictions_reconstructed_at_frozen_knowledge_cutoff": true,
+        "annotation_versions_reconstructed_at_cutoff": true,
+        "explicit_filters_reapplied": true,
+        "source_manifest_hash_rechecked": true,
+        "result_and_independence_partitions_rechecked": true,
+        "search_fingerprint_rechecked": true,
+        "authority_boundary_rechecked": true
+      },
+      "api": [
+        "GET /api/relational/historian/contradictory-examples",
+        "POST /api/relational/historian/contradictory-examples"
+      ],
+      "native_error": "MSC-RC-CONTRADICTORY-EXAMPLE-001"
     }
   },
   "measurement_architecture": {
@@ -3135,7 +3218,7 @@
     "Action Sensor Engine": "action observations + deterministic interaction decoder",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
-    "Historian / Pattern Engine": "outcome-blind, source-bounded historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + pattern controls/contradictions/sampling-bias evaluation",
+    "Historian / Pattern Engine": "outcome-blind, source-bounded historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + first-class contradictory-example retrieval + pattern controls/contradictions/sampling-bias evaluation",
     "Context / Manual Engine": "context records",
     "Thor Engine": "actor telemetry isolated from counterpart state",
     "Calibration Engine": "versioned calibration profiles + floors/live/upper bands",

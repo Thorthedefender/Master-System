@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.44.0",
+  "schema_version": "1.45.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -2996,6 +2996,114 @@
         "POST /api/relational/historian/late-history-reconstructions"
       ],
       "native_error": "MSC-RC-LATE-HISTORY-RECONSTRUCTION-001"
+    },
+    "sampling_bias_flag": {
+      "schema": "MSC-RELATIONAL-SAMPLING-BIAS-ASSESSMENT-1.0",
+      "owner": "Historian / Coverage Review",
+      "source_cluster": "RC7 Historian",
+      "source_capability": "CAP-091",
+      "source_contract_class": "EXPLICIT",
+      "sweep02_status": "MSC_EQUIVALENT_UNKNOWN -> RECONCILED",
+      "work_type": "ANALYTICS",
+      "source_rule": {
+        "trigger": "pattern inference",
+        "input": "episode sample + coverage",
+        "source_coverage_part_of_pattern_evaluation": true,
+        "sampling_bias_part_of_pattern_evaluation": true,
+        "absence_is_not_inactivity": true,
+        "missing_observation_is_not_negative_evidence": true
+      },
+      "sample_selection": {
+        "explicit_episode_ids_supported": true,
+        "explicit_sample_filtered_before_query_limit": true,
+        "exact_persisted_episode_sample_reverified": true,
+        "later_ingest_does_not_widen_prior_receipt": true,
+        "context_regime_filter_supported": true,
+        "domain_filter_supported": true,
+        "runtime_eligible_filter_supported": true,
+        "configured_episode_ceiling": 1000
+      },
+      "diagnostics": {
+        "channel_episode_counts": true,
+        "modality_episode_counts": true,
+        "sampling_frame_episode_counts": true,
+        "sampling_frame_missing_episode_count": true,
+        "source_ref_episode_counts": true,
+        "independence_groups": true,
+        "per_coverage_key_episode_completeness": true,
+        "coverage_unspecified_episode_ids": true,
+        "top_channel_share": true,
+        "top_modality_share": true,
+        "top_source_ref_share": true,
+        "configured_concentration_threshold": 0.8
+      },
+      "flag_codes": [
+        "SAMPLE_LIMIT_REACHED",
+        "CHANNEL_CONCENTRATION",
+        "MODALITY_CONCENTRATION",
+        "NON_INDEPENDENT_EPISODES",
+        "SAMPLING_FRAME_UNDECLARED",
+        "COVERAGE_UNSPECIFIED",
+        "COVERAGE_INCOMPLETE"
+      ],
+      "concentration_policy": {
+        "inherited_from_existing_historian": true,
+        "channel_warning_at_or_above": 0.8,
+        "modality_warning_at_or_above": 0.8,
+        "source_ref_share_is_diagnostic_only": true
+      },
+      "result_status": [
+        "SAMPLING_BIAS_FLAGGED",
+        "NO_CONFIGURED_SAMPLING_BIAS_FLAG",
+        "NO_EPISODE_SAMPLE"
+      ],
+      "persistence": {
+        "storage": "relational_sampling_bias_assessments",
+        "query_persisted": true,
+        "exact_episode_ids_persisted": true,
+        "diagnostics_persisted": true,
+        "flags_persisted": true,
+        "deterministic_sample_manifest": true,
+        "deterministic_assessment_fingerprint": true,
+        "unchanged_assessment_is_idempotent": true,
+        "existing_assessment_must_verify_before_dedupe": true
+      },
+      "interpretation": {
+        "flag_is_coverage_review_not_population_model": true,
+        "absence_of_flag_proves_representativeness": false,
+        "sample_reweighted": false,
+        "population_distribution_inferred": false,
+        "pattern_claim_promoted": false,
+        "missing_observation_counted_as_negative": false
+      },
+      "authority": {
+        "creates_evidence": false,
+        "mutates_source_evidence": false,
+        "mutates_historical_lane": false,
+        "mutates_live_lane": false,
+        "calibration_promoted": false,
+        "hidden_state_inferred": false,
+        "formal_selection_inferred": false,
+        "consent_inferred": false,
+        "contradictory_examples_retrieved": false,
+        "contradictory_example_owner": "transaction 88"
+      },
+      "verification": {
+        "exact_episode_sample_reselected": true,
+        "query_filters_reapplied": true,
+        "independence_groups_recomputed": true,
+        "channel_and_modality_concentration_recomputed": true,
+        "sampling_frame_coverage_recomputed": true,
+        "source_coverage_recomputed": true,
+        "sample_manifest_rechecked": true,
+        "assessment_fingerprint_rechecked": true,
+        "authority_boundary_rechecked": true
+      },
+      "api": [
+        "GET /api/relational/historian/sampling-bias-assessments",
+        "POST /api/relational/historian/sampling-bias-assessments"
+      ],
+      "native_error": "MSC-RC-SAMPLING-BIAS-001"
     }
   },
   "measurement_architecture": {

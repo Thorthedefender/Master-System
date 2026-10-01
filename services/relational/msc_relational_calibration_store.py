@@ -152,6 +152,8 @@ RECIPROCITY_CLASSIFICATION_SCHEMA = "MSC-ACTION-RECIPROCITY-1.0"
 RECIPROCITY_CLASSIFICATION_ERROR = "MSC-RC-RECIPROCITY-CLASSIFICATION-001"
 SUSTAIN_CLASSIFICATION_SCHEMA = "MSC-ACTION-SUSTAIN-1.0"
 SUSTAIN_CLASSIFICATION_ERROR = "MSC-RC-SUSTAIN-CLASSIFICATION-001"
+REINITIATION_CLASSIFICATION_SCHEMA = "MSC-ACTION-REINITIATION-1.0"
+REINITIATION_CLASSIFICATION_ERROR = "MSC-RC-REINITIATION-CLASSIFICATION-001"
 RECIPROCITY_LADDER = {
     0: {
         "feature_key": None,
@@ -997,6 +999,30 @@ class RelationalCalibrationStore:
                 CREATE INDEX IF NOT EXISTS idx_rel_action_sustain_relation
                     ON action_sustain_classifications(
                         relation_id,sustain_state,created_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS action_reinitiation_classifications (
+                    classification_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    prior_episode_event_ids_json TEXT NOT NULL,
+                    return_episode_event_ids_json TEXT NOT NULL,
+                    prior_episode_manifest_json TEXT NOT NULL,
+                    return_episode_manifest_json TEXT NOT NULL,
+                    source_tier TEXT NOT NULL,
+                    reinitiator_person_id TEXT,
+                    reinitiation_state TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    separation_semantics_json TEXT NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    classification_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_action_reinitiation_relation
+                    ON action_reinitiation_classifications(
+                        relation_id,reinitiation_state,created_at DESC
                     );
 
                 CREATE TABLE IF NOT EXISTS gates (
@@ -7327,6 +7353,776 @@ class RelationalCalibrationStore:
                 "sustain_implies_reinitiation": False,
                 "sustain_implies_escalation": False,
                 "sustain_implies_consent": False,
+                "source_evidence_mutated": False,
+            },
+        }
+
+    @staticmethod
+    def _reinitiation_classification_item(
+        row: sqlite3.Row,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        item["prior_episode_event_ids"] = _decode(
+            item.pop("prior_episode_event_ids_json"),
+            [],
+        )
+        item["return_episode_event_ids"] = _decode(
+            item.pop("return_episode_event_ids_json"),
+            [],
+        )
+        item["prior_episode_manifest"] = _decode(
+            item.pop("prior_episode_manifest_json"),
+            [],
+        )
+        item["return_episode_manifest"] = _decode(
+            item.pop("return_episode_manifest_json"),
+            [],
+        )
+        item["separation_semantics"] = _decode(
+            item.pop("separation_semantics_json"),
+            {},
+        )
+        item["metadata"] = _decode(
+            item.pop("metadata_json"),
+            {},
+        )
+        item["schema"] = REINITIATION_CLASSIFICATION_SCHEMA
+        item["owner"] = "ActionSensor/Directionality"
+        return item
+
+    @staticmethod
+    def _reinitiation_event_manifest(
+        event: dict[str, Any],
+        *,
+        ordinal: int,
+    ) -> dict[str, Any]:
+        return {
+            "ordinal": int(ordinal),
+            "event_id": event["event_id"],
+            "actor_person_id":
+                event.get("actor_person_id"),
+            "target_person_id":
+                event.get("target_person_id"),
+            "event_time": event["event_time"],
+            "available_to_engine_at":
+                event["available_to_engine_at"],
+            "ingested_at": event["ingested_at"],
+            "source_kind": event["source_kind"],
+            "source_ref": event["source_ref"],
+            "source_revision_id":
+                event["source_revision_id"],
+            "evidence_unit_id":
+                event["evidence_unit_id"],
+            "event_origin": event["event_origin"],
+            "source_tier": event["source_tier"],
+            "runtime_eligible":
+                bool(event["runtime_eligible"]),
+        }
+
+    @staticmethod
+    def _reinitiation_source_tier(
+        manifests: list[dict[str, Any]],
+    ) -> str:
+        rank = {"tier1": 1, "tier2": 2, "tier3": 3}
+        tiers = [
+            str(item.get("source_tier") or "").lower()
+            for item in manifests
+        ]
+        if not tiers or any(tier not in rank for tier in tiers):
+            return "unknown"
+        return max(tiers, key=lambda tier: rank[tier])
+
+    @staticmethod
+    def _reinitiation_semantics_manifest(
+        semantics: dict[str, Any],
+    ) -> dict[str, Any]:
+        if not isinstance(semantics, dict):
+            raise ValueError(
+                REINITIATION_CLASSIFICATION_ERROR
+                + ": separation_semantics must be an object"
+            )
+        allowed = {
+            "separate_later_episode",
+            "independent_return",
+            "same_burst_continuation",
+            "insufficient_episode_boundary_evidence",
+            "source_basis",
+        }
+        unknown = sorted(set(semantics) - allowed)
+        if unknown:
+            raise ValueError(
+                REINITIATION_CLASSIFICATION_ERROR
+                + ": unsupported separation semantic(s): "
+                + ",".join(unknown)
+            )
+        normalized: dict[str, Any] = {
+            "separate_later_episode": None,
+            "independent_return": None,
+            "same_burst_continuation": None,
+            "insufficient_episode_boundary_evidence": False,
+            "source_basis": None,
+        }
+        for key in (
+            "separate_later_episode",
+            "independent_return",
+            "same_burst_continuation",
+            "insufficient_episode_boundary_evidence",
+        ):
+            if key not in semantics:
+                continue
+            value = semantics[key]
+            if not isinstance(value, bool):
+                raise ValueError(
+                    REINITIATION_CLASSIFICATION_ERROR
+                    + f": {key} must be boolean"
+                )
+            normalized[key] = value
+        if "source_basis" in semantics:
+            basis = _clean(semantics.get("source_basis"), 2000)
+            normalized["source_basis"] = basis or None
+        return normalized
+
+    def _reinitiation_projection(
+        self,
+        *,
+        relation_id: str,
+        prior_episode_event_ids: list[str],
+        return_episode_event_ids: list[str],
+        separation_semantics: dict[str, Any],
+    ) -> tuple[
+        list[dict[str, Any]],
+        list[dict[str, Any]],
+        str,
+        str | None,
+        str,
+        str,
+        dict[str, Any],
+        dict[str, Any],
+    ]:
+        relation = self.get_relation(relation_id)
+        participants = {
+            str(relation["person_a_id"]),
+            str(relation["person_b_id"]),
+        }
+
+        def _clean_episode(
+            values: list[str],
+            *,
+            label: str,
+        ) -> list[str]:
+            if not isinstance(values, list):
+                raise ValueError(
+                    REINITIATION_CLASSIFICATION_ERROR
+                    + f": {label} must be a list"
+                )
+            cleaned = [_clean(value, 300) for value in values]
+            if not cleaned or any(not value for value in cleaned):
+                raise ValueError(
+                    REINITIATION_CLASSIFICATION_ERROR
+                    + f": {label} must contain governed event ids"
+                )
+            if len(set(cleaned)) != len(cleaned):
+                raise ValueError(
+                    REINITIATION_CLASSIFICATION_ERROR
+                    + f": {label} cannot repeat an event"
+                )
+            return cleaned
+
+        prior_ids = _clean_episode(
+            prior_episode_event_ids,
+            label="prior_episode_event_ids",
+        )
+        return_ids = _clean_episode(
+            return_episode_event_ids,
+            label="return_episode_event_ids",
+        )
+        overlap = sorted(set(prior_ids) & set(return_ids))
+        if overlap:
+            raise ValueError(
+                REINITIATION_CLASSIFICATION_ERROR
+                + ": prior and return episodes cannot share events"
+            )
+        normalized_semantics = (
+            self._reinitiation_semantics_manifest(
+                separation_semantics
+            )
+        )
+
+        def _manifest(
+            event_ids: list[str],
+        ) -> list[dict[str, Any]]:
+            manifest: list[dict[str, Any]] = []
+            with self.connect() as c:
+                for ordinal, event_id in enumerate(event_ids):
+                    row = c.execute(
+                        """
+                        SELECT * FROM evidence_events
+                        WHERE relation_id=? AND event_id=?
+                        """,
+                        (relation_id, event_id),
+                    ).fetchone()
+                    if row is None:
+                        raise KeyError(event_id)
+                    manifest.append(
+                        self._reinitiation_event_manifest(
+                            self._event(row),
+                            ordinal=ordinal,
+                        )
+                    )
+            return manifest
+
+        prior_manifest = _manifest(prior_ids)
+        return_manifest = _manifest(return_ids)
+        all_manifest = prior_manifest + return_manifest
+        source_tier = self._reinitiation_source_tier(
+            all_manifest
+        )
+        first_return_actor = (
+            _clean(
+                return_manifest[0].get("actor_person_id"),
+                300,
+            )
+            or None
+        )
+
+        separate = normalized_semantics[
+            "separate_later_episode"
+        ]
+        independent = normalized_semantics[
+            "independent_return"
+        ]
+        same_burst = normalized_semantics[
+            "same_burst_continuation"
+        ]
+        unresolved = bool(
+            normalized_semantics[
+                "insufficient_episode_boundary_evidence"
+            ]
+        )
+
+        conflict = bool(
+            (same_burst is True and (
+                separate is True or independent is True
+            ))
+            or (
+                separate is False
+                and independent is True
+            )
+        )
+        if conflict:
+            reinitiation_state = "UNKNOWN"
+            status = "UNKNOWN_CONFLICT"
+            reinitiator_person_id = None
+        elif unresolved:
+            reinitiation_state = "UNKNOWN"
+            status = "UNKNOWN_UNRESOLVED"
+            reinitiator_person_id = None
+        elif (
+            separate is True
+            and independent is True
+            and same_burst is not True
+        ):
+            if first_return_actor in participants:
+                reinitiation_state = "REINITIATED"
+                status = "CLASSIFIED"
+                reinitiator_person_id = first_return_actor
+            else:
+                reinitiation_state = "UNKNOWN"
+                status = "UNKNOWN_NO_DATA"
+                reinitiator_person_id = None
+        elif (
+            same_burst is True
+            or separate is False
+            or independent is False
+        ):
+            reinitiation_state = "NOT_REINITIATED"
+            status = "CLASSIFIED"
+            reinitiator_person_id = None
+        else:
+            reinitiation_state = "UNKNOWN"
+            status = "UNKNOWN_NO_DATA"
+            reinitiator_person_id = None
+
+        metadata = {
+            "source_capability": "CAP-127",
+            "source_contract_class": "EXPLICIT",
+            "source_cluster": "C07",
+            "work_type": "ENGINE",
+            "owner": "ActionSensor/Directionality",
+            "reinitiation_requires_separate_later_episode":
+                True,
+            "reinitiation_requires_independent_return":
+                True,
+            "same_burst_continuation_is_reinitiation":
+                False,
+            "time_gap_alone_is_reinitiation": False,
+            "return_episode_order_preserved": True,
+            "prior_episode_order_preserved": True,
+            "classifier_reorders_episode_history": False,
+            "reciprocity_implies_reinitiation": False,
+            "sustain_implies_reinitiation": False,
+            "rung_height_implies_reinitiation": False,
+            "initiator_state_rewritten": False,
+            "escalation_state_written": False,
+            "formal_selection_inferred": False,
+            "consent_inferred": False,
+            "source_evidence_mutated": False,
+            "wall_state_mutated": False,
+            "relationship_state_mutated": False,
+            "live_lane_mutated": False,
+            "historical_lane_mutated": False,
+        }
+        return (
+            prior_manifest,
+            return_manifest,
+            source_tier,
+            reinitiator_person_id,
+            reinitiation_state,
+            status,
+            normalized_semantics,
+            metadata,
+        )
+
+    @staticmethod
+    def _reinitiation_source_manifest_sha256(
+        *,
+        relation_id: str,
+        prior_episode_event_ids: list[str],
+        return_episode_event_ids: list[str],
+        prior_episode_manifest: list[dict[str, Any]],
+        return_episode_manifest: list[dict[str, Any]],
+        separation_semantics: dict[str, Any],
+        reinitiation_state: str,
+        status: str,
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "relation_id": relation_id,
+                    "prior_episode_event_ids":
+                        prior_episode_event_ids,
+                    "return_episode_event_ids":
+                        return_episode_event_ids,
+                    "prior_episode_manifest":
+                        prior_episode_manifest,
+                    "return_episode_manifest":
+                        return_episode_manifest,
+                    "separation_semantics":
+                        separation_semantics,
+                    "reinitiation_state":
+                        reinitiation_state,
+                    "status": status,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _reinitiation_classification_fingerprint(
+        *,
+        source_manifest_sha256: str,
+        source_tier: str,
+        reinitiator_person_id: str | None,
+        metadata: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "source_manifest_sha256":
+                        source_manifest_sha256,
+                    "source_tier": source_tier,
+                    "reinitiator_person_id":
+                        reinitiator_person_id,
+                    "metadata": metadata,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    def classify_reinitiation(
+        self,
+        *,
+        relation_id: str,
+        prior_episode_event_ids: list[str],
+        return_episode_event_ids: list[str],
+        separation_semantics: dict[str, Any],
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = _clean(relation_id, 300)
+        if not relation_id:
+            raise ValueError(
+                REINITIATION_CLASSIFICATION_ERROR
+                + ": relation_id is required"
+            )
+        if not isinstance(separation_semantics, dict):
+            raise ValueError(
+                REINITIATION_CLASSIFICATION_ERROR
+                + ": separation_semantics must be an object"
+            )
+        (
+            prior_manifest,
+            return_manifest,
+            source_tier,
+            reinitiator_person_id,
+            reinitiation_state,
+            status,
+            normalized_semantics,
+            metadata,
+        ) = self._reinitiation_projection(
+            relation_id=relation_id,
+            prior_episode_event_ids=
+                prior_episode_event_ids,
+            return_episode_event_ids=
+                return_episode_event_ids,
+            separation_semantics=
+                separation_semantics,
+        )
+        prior_ids = [
+            str(item["event_id"])
+            for item in prior_manifest
+        ]
+        return_ids = [
+            str(item["event_id"])
+            for item in return_manifest
+        ]
+        source_manifest_sha256 = (
+            self._reinitiation_source_manifest_sha256(
+                relation_id=relation_id,
+                prior_episode_event_ids=prior_ids,
+                return_episode_event_ids=return_ids,
+                prior_episode_manifest=prior_manifest,
+                return_episode_manifest=return_manifest,
+                separation_semantics=
+                    normalized_semantics,
+                reinitiation_state=
+                    reinitiation_state,
+                status=status,
+            )
+        )
+        fingerprint = (
+            self._reinitiation_classification_fingerprint(
+                source_manifest_sha256=
+                    source_manifest_sha256,
+                source_tier=source_tier,
+                reinitiator_person_id=
+                    reinitiator_person_id,
+                metadata=metadata,
+            )
+        )
+
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT *
+                FROM action_reinitiation_classifications
+                WHERE classification_fingerprint=?
+                ORDER BY created_at ASC
+                """,
+                (fingerprint,),
+            ).fetchall()
+        for row in rows:
+            item = self._reinitiation_classification_item(
+                row
+            )
+            verification = (
+                self.verify_reinitiation_classification(
+                    item["classification_id"]
+                )
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    REINITIATION_CLASSIFICATION_ERROR
+                    + ": existing re-initiation readback verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        classification_id = (
+            "rel-reinit-" + uuid.uuid4().hex
+        )
+        with self.connect() as c:
+            c.execute(
+                """
+                INSERT INTO action_reinitiation_classifications(
+                    classification_id,relation_id,
+                    prior_episode_event_ids_json,
+                    return_episode_event_ids_json,
+                    prior_episode_manifest_json,
+                    return_episode_manifest_json,
+                    source_tier,reinitiator_person_id,
+                    reinitiation_state,status,
+                    separation_semantics_json,
+                    source_manifest_sha256,
+                    classification_fingerprint,
+                    note,metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    classification_id,
+                    relation_id,
+                    _json(prior_ids),
+                    _json(return_ids),
+                    _json(prior_manifest),
+                    _json(return_manifest),
+                    source_tier,
+                    reinitiator_person_id,
+                    reinitiation_state,
+                    status,
+                    _json(normalized_semantics),
+                    source_manifest_sha256,
+                    fingerprint,
+                    _clean(note, 8000),
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self._audit(
+                c,
+                relation_id,
+                "REINITIATION_CLASSIFIED",
+                "action_directionality",
+                classification_id,
+                actor=actor,
+                payload={
+                    "schema":
+                        REINITIATION_CLASSIFICATION_SCHEMA,
+                    "prior_episode_event_ids":
+                        prior_ids,
+                    "return_episode_event_ids":
+                        return_ids,
+                    "reinitiator_person_id":
+                        reinitiator_person_id,
+                    "reinitiation_state":
+                        reinitiation_state,
+                    "status": status,
+                    "source_tier": source_tier,
+                    "same_burst_promoted": False,
+                    "reciprocity_state_used": False,
+                    "sustain_state_used": False,
+                    "escalation_state_written": False,
+                    "consent_inferred": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT *
+                FROM action_reinitiation_classifications
+                WHERE classification_id=?
+                """,
+                (classification_id,),
+            ).fetchone()
+
+        item = self._reinitiation_classification_item(row)
+        verification = (
+            self.verify_reinitiation_classification(
+                classification_id
+            )
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                REINITIATION_CLASSIFICATION_ERROR
+                + ": re-initiation readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_reinitiation_classifications(
+        self,
+        relation_id: str,
+        *,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        relation_id = _clean(relation_id, 300)
+        self.get_relation(relation_id)
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT *
+                FROM action_reinitiation_classifications
+                WHERE relation_id=?
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                (
+                    relation_id,
+                    max(1, min(1000, int(limit))),
+                ),
+            ).fetchall()
+        return [
+            self._reinitiation_classification_item(row)
+            for row in rows
+        ]
+
+    def verify_reinitiation_classification(
+        self,
+        classification_id: str,
+    ) -> dict[str, Any]:
+        classification_id = _clean(
+            classification_id,
+            300,
+        )
+        with self.connect() as c:
+            row = c.execute(
+                """
+                SELECT *
+                FROM action_reinitiation_classifications
+                WHERE classification_id=?
+                """,
+                (classification_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema":
+                    REINITIATION_CLASSIFICATION_SCHEMA,
+                "errors": [
+                    "missing_reinitiation_classification"
+                ],
+            }
+
+        item = self._reinitiation_classification_item(
+            row
+        )
+        errors: list[str] = []
+        try:
+            (
+                expected_prior_manifest,
+                expected_return_manifest,
+                expected_source_tier,
+                expected_reinitiator_person_id,
+                expected_state,
+                expected_status,
+                expected_semantics,
+                expected_metadata,
+            ) = self._reinitiation_projection(
+                relation_id=item["relation_id"],
+                prior_episode_event_ids=
+                    item["prior_episode_event_ids"],
+                return_episode_event_ids=
+                    item["return_episode_event_ids"],
+                separation_semantics=
+                    item["separation_semantics"],
+            )
+        except KeyError:
+            return {
+                "ok": False,
+                "schema":
+                    REINITIATION_CLASSIFICATION_SCHEMA,
+                "classification_id":
+                    classification_id,
+                "errors": [
+                    "reinitiation_source_event_missing"
+                ],
+            }
+
+        expected_hash = (
+            self._reinitiation_source_manifest_sha256(
+                relation_id=item["relation_id"],
+                prior_episode_event_ids=
+                    item["prior_episode_event_ids"],
+                return_episode_event_ids=
+                    item["return_episode_event_ids"],
+                prior_episode_manifest=
+                    expected_prior_manifest,
+                return_episode_manifest=
+                    expected_return_manifest,
+                separation_semantics=
+                    expected_semantics,
+                reinitiation_state=expected_state,
+                status=expected_status,
+            )
+        )
+        checks = (
+            (
+                item["prior_episode_manifest"],
+                expected_prior_manifest,
+                "reinitiation_prior_manifest_mismatch",
+            ),
+            (
+                item["return_episode_manifest"],
+                expected_return_manifest,
+                "reinitiation_return_manifest_mismatch",
+            ),
+            (
+                item["source_tier"],
+                expected_source_tier,
+                "reinitiation_source_tier_mismatch",
+            ),
+            (
+                item["reinitiator_person_id"],
+                expected_reinitiator_person_id,
+                "reinitiation_person_mismatch",
+            ),
+            (
+                item["reinitiation_state"],
+                expected_state,
+                "reinitiation_state_mismatch",
+            ),
+            (
+                item["status"],
+                expected_status,
+                "reinitiation_status_mismatch",
+            ),
+            (
+                item["separation_semantics"],
+                expected_semantics,
+                "reinitiation_semantics_mismatch",
+            ),
+            (
+                item["metadata"],
+                expected_metadata,
+                "reinitiation_authority_boundary_mismatch",
+            ),
+            (
+                item["source_manifest_sha256"],
+                expected_hash,
+                "reinitiation_source_manifest_hash_mismatch",
+            ),
+        )
+        for actual, expected, error in checks:
+            if actual != expected:
+                errors.append(error)
+
+        expected_fingerprint = (
+            self._reinitiation_classification_fingerprint(
+                source_manifest_sha256=expected_hash,
+                source_tier=expected_source_tier,
+                reinitiator_person_id=
+                    expected_reinitiator_person_id,
+                metadata=expected_metadata,
+            )
+        )
+        if (
+            item["classification_fingerprint"]
+            != expected_fingerprint
+        ):
+            errors.append(
+                "reinitiation_classification_fingerprint_mismatch"
+            )
+
+        return {
+            "ok": not errors,
+            "schema":
+                REINITIATION_CLASSIFICATION_SCHEMA,
+            "owner": "ActionSensor/Directionality",
+            "classification_id": classification_id,
+            "relation_id": item["relation_id"],
+            "reinitiator_person_id":
+                item["reinitiator_person_id"],
+            "reinitiation_state":
+                item["reinitiation_state"],
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "same_burst_continuation_is_reinitiation":
+                    False,
+                "time_gap_alone_is_reinitiation": False,
+                "reciprocity_implies_reinitiation": False,
+                "sustain_implies_reinitiation": False,
+                "rung_height_implies_reinitiation": False,
+                "reinitiation_implies_escalation": False,
+                "reinitiation_implies_consent": False,
                 "source_evidence_mutated": False,
             },
         }

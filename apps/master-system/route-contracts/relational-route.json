@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.43.0",
+  "schema_version": "1.44.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -1331,7 +1331,7 @@
         "changes_runtime_eligibility": false,
         "performs_reanalysis": false,
         "performs_historical_reconstruction": false,
-        "historical_reconstruction_owner": "transaction 86 / Late History Handler"
+        "historical_reconstruction_owner": "CAP-090 / historical_addendum_after_late_source"
       },
       "api": [
         "GET /api/relational/historian/addenda",
@@ -2899,6 +2899,103 @@
         "POST /api/relational/historian/lane-isolation-receipts"
       ],
       "native_error": "MSC-RC-HISTORICAL-LIVE-LANE-001"
+    },
+    "historical_addendum_after_late_source": {
+      "schema": "MSC-RELATIONAL-LATE-HISTORY-RECONSTRUCTION-1.0",
+      "owner": "Historian / Late History Handler",
+      "source_cluster": "C05",
+      "source_capability": "CAP-090",
+      "source_contract_class": "EXPLICIT",
+      "sweep02_status": "MSC_EQUIVALENT_UNKNOWN -> RECONCILED",
+      "work_type": "HISTORIAN",
+      "source_rule": {
+        "trigger": "late historical source",
+        "input": "prior history + EventTime",
+        "late_recovered_evidence_inserts_by_event_time": true,
+        "prior_forecast_knowledge_time_preserved": true,
+        "frozen_formal_history_rewritten": false
+      },
+      "foundation": {
+        "transaction_6": "provenance-bearing historical chronology",
+        "transaction_68": "verified versioned late-evidence addendum envelope",
+        "addendum_schema": "MSC-RELATIONAL-LATE-EVIDENCE-ADDENDUM-1.0",
+        "verified_addendum_required": true
+      },
+      "reconstruction": {
+        "baseline": "events at or before the frozen source horizon whose EventTime is on or before the frozen close date",
+        "late_events": "cumulative verified addendum evidence ids",
+        "ordering": "timezone-aware EventTime, then ingest_sequence, then event_id",
+        "knowledge_roles": [
+          "KNOWN_AT_FROZEN_HORIZON",
+          "LATE_RECOVERED_AFTER_FREEZE"
+        ],
+        "event_time_preserved": true,
+        "available_to_engine_at_preserved": true,
+        "ingested_at_preserved": true,
+        "event_origin_preserved": true,
+        "runtime_eligibility_preserved": true,
+        "source_provenance_preserved": true,
+        "raw_text_copied": false
+      },
+      "storage": [
+        "relational_late_history_reconstructions"
+      ],
+      "result_status": [
+        "HISTORICAL_ADDENDUM_RECONSTRUCTED",
+        "HISTORICAL_ADDENDUM_RECONSTRUCTED_WITH_EMPTY_BASELINE"
+      ],
+      "persistence": {
+        "addendum_id_and_version_persisted": true,
+        "addendum_and_freeze_hashes_persisted": true,
+        "frozen_source_horizon_persisted": true,
+        "baseline_and_late_event_ids_persisted": true,
+        "event_time_order_persisted": true,
+        "insertion_points_persisted": true,
+        "source_manifest_sha256_required": true,
+        "deterministic_reconstruction_fingerprint": true,
+        "unchanged_reconstruction_is_idempotent": true,
+        "existing_reconstruction_must_verify_before_dedupe": true
+      },
+      "authority": {
+        "creates_source_evidence": false,
+        "mutates_source_evidence": false,
+        "prior_history_rewritten": false,
+        "formal_close_rewritten": false,
+        "formal_snapshot_rewritten": false,
+        "formal_freeze_rewritten": false,
+        "frozen_source_horizon_rewritten": false,
+        "prior_forecast_knowledge_time_preserved": true,
+        "forecast_claims_rewritten": false,
+        "forecast_outcomes_consulted": false,
+        "changes_runtime_eligibility": false,
+        "historical_reconstruction_performed": true,
+        "performs_reanalysis": false,
+        "replay_reinference_distinction_assessed": false,
+        "replay_reinference_owner": "transaction 89",
+        "live_snapshots_consulted": false,
+        "mutates_live_lane": false,
+        "calibration_promoted": false,
+        "hidden_state_inferred": false,
+        "formal_selection_inferred": false,
+        "consent_inferred": false
+      },
+      "verification": {
+        "foundation_addendum_verification_required": true,
+        "freeze_lineage_rechecked": true,
+        "baseline_source_horizon_recomputed": true,
+        "cumulative_late_event_set_rechecked": true,
+        "event_time_order_recomputed": true,
+        "insertion_points_recomputed": true,
+        "bitemporal_fields_rechecked": true,
+        "source_manifest_rechecked": true,
+        "reconstruction_fingerprint_rechecked": true,
+        "authority_boundary_rechecked": true
+      },
+      "api": [
+        "GET /api/relational/historian/late-history-reconstructions",
+        "POST /api/relational/historian/late-history-reconstructions"
+      ],
+      "native_error": "MSC-RC-LATE-HISTORY-RECONSTRUCTION-001"
     }
   },
   "measurement_architecture": {

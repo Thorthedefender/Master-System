@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.52.0",
+  "schema_version": "1.53.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -3754,6 +3754,98 @@
         "escalation_classification": "transaction 98 / CAP-128"
       },
       "native_error": "MSC-RC-INITIATOR-CLASSIFICATION-001"
+    },
+    "reciprocity_classification": {
+      "schema": "MSC-ACTION-RECIPROCITY-1.0",
+      "owner": "Action Sensor / Directionality",
+      "source_capability": "CAP-125",
+      "source_contract_class": "EXPLICIT",
+      "source_cluster": "C07",
+      "sweep02_status": "PARTIALLY_MIGRATED -> RECONCILED",
+      "work_type": "ENGINE",
+      "input": "governed probe event + optional governed response event + explicit response semantics",
+      "reciprocity_ladder": {
+        "RC0": "No response / unread / unresolved",
+        "RC1": "Receipt / acknowledgement",
+        "RC2": "Direct reply / continuation",
+        "RC3": "Comfortable or playful same-domain response",
+        "RC4": "Same-code reciprocity / voluntary sustain",
+        "RC5": "Other-person initiation / re-initiation / escalation"
+      },
+      "classification_policy": {
+        "missing_probe_fails_closed": true,
+        "positive_reciprocity_semantics_require_response_event": true,
+        "explicit_no_response_without_response_event": "RC0",
+        "observed_response_without_semantic_depth": "RESPONSE_OBSERVED_RECIPROCITY_UNRESOLVED",
+        "response_event_plus_explicit_no_response": "UNKNOWN_CONFLICT",
+        "same_actor_probe_and_positive_response": "UNKNOWN_CONFLICT",
+        "missing_response_and_no_response_semantics": "UNKNOWN_NO_DATA",
+        "multiple_supported_semantics": "preserve all matched levels and select highest supported level"
+      },
+      "response_semantics_separation": {
+        "response_occurrence_is_semantic_valence": false,
+        "response_occurrence_is_same_code_reciprocity": false,
+        "receive_or_non_reject_is_same_code_reciprocity": false,
+        "direct_reply_is_same_code_reciprocity": false,
+        "comfortable_same_domain_response_is_same_code_reciprocity": false,
+        "same_code_reciprocity_requires_explicit_support": true
+      },
+      "directionality_separation": {
+        "rc4_implies_sustain_classifier_state": false,
+        "rc5_requires_explicit_directionality_support": true,
+        "rc5_writes_initiator_state": false,
+        "rc5_writes_reinitiation_state": false,
+        "rc5_writes_escalation_state": false,
+        "reciprocity_implies_initiation": false,
+        "reciprocity_implies_reinitiation": false,
+        "reciprocity_implies_escalation": false
+      },
+      "provenance": {
+        "probe_and_response_event_ids_persisted": true,
+        "event_source_kind_ref_revision_and_evidence_unit_persisted": true,
+        "actor_target_per_event_persisted": true,
+        "event_time_available_to_engine_at_ingested_at_persisted": true,
+        "runtime_eligibility_persisted": true,
+        "source_tier_conservative_weakest_across_pair": true,
+        "source_manifest_sha256_persisted": true
+      },
+      "persistence": {
+        "storage": "action_reciprocity_classifications",
+        "normalized_feature_manifest_persisted": true,
+        "matched_levels_persisted": true,
+        "selected_reciprocity_level_persisted": true,
+        "semantic_class_and_status_persisted": true,
+        "deterministic_classification_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true
+      },
+      "authority": {
+        "creates_source_evidence": false,
+        "mutates_source_evidence": false,
+        "mutates_wall_state": false,
+        "mutates_relationship_state": false,
+        "mutates_live_lane": false,
+        "mutates_historical_lane": false,
+        "infers_formal_selection": false,
+        "infers_consent": false,
+        "downstream_presentation_can_redefine_reciprocity": false
+      },
+      "result_status": [
+        "CLASSIFIED",
+        "RESPONSE_OBSERVED_RECIPROCITY_UNRESOLVED",
+        "UNKNOWN_CONFLICT",
+        "UNKNOWN_NO_DATA"
+      ],
+      "api": [
+        "GET /api/relational/actions/reciprocity",
+        "POST /api/relational/actions/reciprocity"
+      ],
+      "deferred_capabilities": {
+        "sustain_classification": "transaction 96 / CAP-126",
+        "reinitiation_classification": "transaction 97 / CAP-127",
+        "escalation_classification": "transaction 98 / CAP-128",
+        "receive_vs_reciprocity_distinction": "transaction 99 / CAP-129"
+      },
+      "native_error": "MSC-RC-RECIPROCITY-CLASSIFICATION-001"
     }
   },
   "measurement_architecture": {
@@ -3782,7 +3874,7 @@
   "learning_thor_mapping": {
     "Evidence Engine": "Ingest/Provenance + relational evidence events",
     "Relationship State Engine": "versioned snapshots, R6 coordinates, formal/process state",
-    "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification + first-class S0–S10 sexual/erotic/intimate-physical action semantic classification + first-class initiator directionality classification with source-controlled mutual/co-emergent support",
+    "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification + first-class S0–S10 sexual/erotic/intimate-physical action semantic classification + first-class initiator directionality classification with source-controlled mutual/co-emergent support + first-class RC0–RC5 reciprocity depth classification with response/non-reject separation",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
     "Historian / Pattern Engine": "outcome-blind, source-bounded historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + first-class contradictory-example retrieval + persisted replay/reanalysis mode-boundary receipts + explicit Growth-Tracker source-gap/runtime-class guards + versioned reconstruction-cursor resolution with stale-head reconciliation + pattern controls/contradictions/sampling-bias evaluation",

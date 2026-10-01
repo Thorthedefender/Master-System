@@ -278,7 +278,10 @@ class DistressDiscussionBoundaryGuard:
         item["schema"] = SCHEMA
         item["owner"] = "BoundaryConsent/InterpretationGuard"
         item["discussion_boundary_unchanged_by_evaluation"] = True
-        item["discussion_permission_created"] = False\n        return item\n\n    def evaluate(
+        item["discussion_permission_created"] = False
+        return item
+
+    def evaluate(
         self,
         *,
         relation_id: str,

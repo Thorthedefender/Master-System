@@ -1256,6 +1256,300 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
                 romantic_action_features=features,
             )
 
+    def test_s_action_ladder_maps_all_s0_s10_semantics(self):
+        cases = [
+            (0, {"s_domain_loading_present": False}),
+            (1, {"low_s_implication_or_intimate_physical_cue": True}),
+            (
+                2,
+                {
+                    "clear_suggestive_or_sexualized_teasing": True,
+                    "dyadic_directedness_established": True,
+                },
+            ),
+            (
+                3,
+                {
+                    "explicit_dyadic_sexual_language_or_teasing": True,
+                    "dyadic_directedness_established": True,
+                },
+            ),
+            (
+                4,
+                {
+                    "explicit_sexual_proposition_or_intent": True,
+                    "dyadic_directedness_established": True,
+                },
+            ),
+            (
+                5,
+                {
+                    "sexualized_physical_contact": True,
+                    "dyadic_directedness_established": True,
+                },
+            ),
+            (
+                6,
+                {
+                    "nudity_or_intentional_erotic_exposure": True,
+                    "dyadic_directedness_established": True,
+                },
+            ),
+            (
+                7,
+                {
+                    "non_penetrative_sexual_activity": True,
+                    "dyadic_directedness_established": True,
+                },
+            ),
+            (
+                8,
+                {
+                    "penetrative_sexual_activity": True,
+                    "dyadic_directedness_established": True,
+                },
+            ),
+            (
+                9,
+                {
+                    "sustained_multi_act_high_s_enactment": True,
+                    "dyadic_directedness_established": True,
+                },
+            ),
+            (
+                10,
+                {
+                    "highest_mutual_sexual_action_band": True,
+                    "dyadic_directedness_established": True,
+                },
+            ),
+        ]
+        for rung, features in cases:
+            event = self.event(f"s-ladder-{rung}")
+            item = self.store.classify_s_action_ladder(
+                relation_id=self.relation_id,
+                event_id=event["event_id"],
+                sexual_action_features=features,
+            )
+            self.assertEqual(
+                item["selected_rung_code"],
+                f"S{rung}",
+            )
+            self.assertEqual(item["status"], "CLASSIFIED")
+            self.assertEqual(
+                item["semantic_schema"],
+                "LT-RS-ACTION-SEM-0.1",
+            )
+            self.assertTrue(item["verification"]["ok"])
+
+    def test_s_action_ladder_preserves_actor_target_and_source_tier(self):
+        event = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="s-ladder-tier2",
+            source_revision_id="s-ladder-tier2-v1",
+            evidence_unit_id="s-ladder-tier2-unit",
+            event_time="2026-09-12T18:00:00+00:00",
+            available_to_engine_at="2026-09-12T18:00:00+00:00",
+            source_tier="tier2",
+            modality="telegram_screenshot",
+            actor_person_id="person-thor",
+            target_person_id="person-els",
+            summary="Explicit S-domain semantic fixture.",
+        )
+        item = self.store.classify_s_action_ladder(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            sexual_action_features={
+                "explicit_sexual_proposition_or_intent": True,
+                "dyadic_directedness_established": True,
+            },
+        )
+        self.assertEqual(item["selected_rung_code"], "S4")
+        self.assertEqual(item["actor_person_id"], "person-thor")
+        self.assertEqual(item["target_person_id"], "person-els")
+        self.assertEqual(item["source_tier"], "tier2")
+        self.assertEqual(
+            item["source_manifest"]["source_tier"],
+            "tier2",
+        )
+
+    def test_s_action_ladder_high_content_without_dyadic_direction_stays_content_only(self):
+        event = self.event("s-ladder-content-only")
+        item = self.store.classify_s_action_ladder(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            sexual_action_features={
+                "explicit_dyadic_sexual_language_or_teasing": True,
+                "dyadic_directedness_established": False,
+            },
+        )
+        self.assertIsNone(item["selected_rung"])
+        self.assertIsNone(item["selected_rung_code"])
+        self.assertEqual(item["matched_rungs"], ["S3"])
+        self.assertEqual(
+            item["status"],
+            "CONTENT_ONLY_NO_DYADIC_RUNG",
+        )
+        self.assertIn(
+            "HIGH_S_CONTENT_WITHOUT_DYADIC_DIRECTEDNESS",
+            item["review_flags"],
+        )
+        self.assertFalse(
+            item["metadata"][
+                "high_s_content_without_directedness_promoted"
+            ]
+        )
+
+    def test_s_action_ladder_s9_s10_review_pressure_and_semantic_stability(self):
+        event = self.event("s-ladder-s9-s10")
+        item = self.store.classify_s_action_ladder(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            sexual_action_features={
+                "sustained_multi_act_high_s_enactment": True,
+                "highest_mutual_sexual_action_band": True,
+                "dyadic_directedness_established": True,
+            },
+        )
+        self.assertEqual(item["selected_rung_code"], "S10")
+        self.assertEqual(item["matched_rungs"], ["S9", "S10"])
+        self.assertIn(
+            "S9_S10_DIFFERENTIATION_REVIEW_PRESSURE",
+            item["review_flags"],
+        )
+        self.assertFalse(
+            item["metadata"]["rung_meanings_auto_rewritten"]
+        )
+        self.assertFalse(
+            item["metadata"]["threshold_calibration_performed"]
+        )
+
+    def test_s_action_ladder_unknown_no_data_does_not_invent_s0(self):
+        event = self.event("s-ladder-unknown")
+        item = self.store.classify_s_action_ladder(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            sexual_action_features={},
+        )
+        self.assertIsNone(item["selected_rung"])
+        self.assertIsNone(item["selected_rung_code"])
+        self.assertEqual(item["matched_rungs"], [])
+        self.assertEqual(item["status"], "UNKNOWN_NO_DATA")
+        self.assertIsNone(item["semantic_class"])
+
+    def test_s_action_ladder_never_grants_consent_or_mutates_gate_wall(self):
+        event = self.event("s-ladder-consent")
+        before = self.store.state(self.relation_id)
+        item = self.store.classify_s_action_ladder(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            sexual_action_features={
+                "highest_mutual_sexual_action_band": True,
+                "dyadic_directedness_established": True,
+            },
+        )
+        after = self.store.state(self.relation_id)
+        self.assertEqual(item["selected_rung_code"], "S10")
+        self.assertFalse(
+            item["metadata"]["consent_inferred_from_rung"]
+        )
+        self.assertFalse(
+            item["metadata"][
+                "conversational_s1_s4_grants_physical_permission"
+            ]
+        )
+        self.assertFalse(
+            item["metadata"][
+                "prior_physical_action_grants_current_consent"
+            ]
+        )
+        self.assertFalse(
+            item["metadata"][
+                "severe_intoxication_boundary_can_be_overridden_by_rung"
+            ]
+        )
+        self.assertEqual(
+            before["active_gates"],
+            after["active_gates"],
+        )
+        self.assertEqual(
+            before["snapshots"],
+            after["snapshots"],
+        )
+
+    def test_s_action_ladder_validation_dedupe_and_tamper_guard(self):
+        event = self.event("s-ladder-guard")
+        with self.assertRaisesRegex(
+            ValueError,
+            "unsupported sexual action feature",
+        ):
+            self.store.classify_s_action_ladder(
+                relation_id=self.relation_id,
+                event_id=event["event_id"],
+                sexual_action_features={"invented_s_rung": True},
+            )
+        with self.assertRaisesRegex(
+            ValueError,
+            "sexual feature flags conflict",
+        ):
+            self.store.classify_s_action_ladder(
+                relation_id=self.relation_id,
+                event_id=event["event_id"],
+                sexual_action_features={
+                    "s_domain_loading_present": False,
+                    "clear_suggestive_or_sexualized_teasing": True,
+                },
+            )
+
+        features = {
+            "clear_suggestive_or_sexualized_teasing": True,
+            "dyadic_directedness_established": True,
+        }
+        first = self.store.classify_s_action_ladder(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            sexual_action_features=features,
+        )
+        second = self.store.classify_s_action_ladder(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            sexual_action_features=features,
+        )
+        self.assertEqual(
+            first["assessment_id"],
+            second["assessment_id"],
+        )
+        self.assertTrue(second["deduplicated"])
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE s_action_ladder_assessments
+                SET selected_rung=10
+                WHERE assessment_id=?
+                """,
+                (first["assessment_id"],),
+            )
+        verification = (
+            self.store.verify_s_action_ladder_assessment(
+                first["assessment_id"]
+            )
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "s_action_selected_rung_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "existing ladder readback verification failed",
+        ):
+            self.store.classify_s_action_ladder(
+                relation_id=self.relation_id,
+                event_id=event["event_id"],
+                sexual_action_features=features,
+            )
+
     def test_action_sensor_keeps_content_and_dyadic_intensity_separate(self):
         event = self.event()
         action = self.store.record_action_observation(

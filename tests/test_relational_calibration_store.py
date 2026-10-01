@@ -3739,8 +3739,6 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
                 distinction["distinction_id"],
             "action_assessment_id":
                 assessment["assessment_id"],
-            "distinction": distinction,
-            "assessment": assessment,
         }
 
     def test_receive_frontier_tracks_highest_confirmed_received_rung(self):
@@ -3789,10 +3787,16 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
             "no-same-code-r4",
             rung=4,
         )
+        source = next(
+            item
+            for item in self.store.list_receive_reciprocity_distinctions(
+                self.relation_id
+            )
+            if item["distinction_id"]
+            == anchor["receive_reciprocity_distinction_id"]
+        )
         self.assertEqual(
-            anchor["distinction"][
-                "same_code_reciprocity_state"
-            ],
+            source["same_code_reciprocity_state"],
             "SAME_CODE_RECIPROCITY_NOT_ESTABLISHED",
         )
         item = self.store.classify_receive_frontier(

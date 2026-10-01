@@ -43,6 +43,8 @@ OUTCOME_BLIND_RECONSTRUCTION_SCHEMA = "MSC-RELATIONAL-OUTCOME-BLIND-HISTORICAL-R
 OUTCOME_BLIND_RECONSTRUCTION_ERROR = "MSC-RC-OUTCOME-BLIND-HISTORY-001"
 SOURCE_BOUNDED_HISTORY_SCHEMA = "MSC-RELATIONAL-SOURCE-BOUNDED-HISTORY-1.0"
 SOURCE_BOUNDED_HISTORY_ERROR = "MSC-RC-SOURCE-BOUNDED-HISTORY-001"
+HISTORICAL_LIVE_LANE_SCHEMA = "MSC-RELATIONAL-HISTORICAL-LIVE-LANE-ISOLATION-1.0"
+HISTORICAL_LIVE_LANE_ERROR = "MSC-RC-HISTORICAL-LIVE-LANE-001"
 
 
 def _decode(raw: str | None, default: Any) -> Any:
@@ -375,6 +377,34 @@ class RelationalHistorian:
                 CREATE INDEX IF NOT EXISTS idx_rel_source_bounded_reconstruction
                     ON relational_source_bounded_history_assessments(
                         reconstruction_id,created_at
+                    );
+
+
+                CREATE TABLE IF NOT EXISTS relational_historical_live_lane_receipts (
+                    receipt_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    observed_at TEXT NOT NULL,
+                    namespace_manifest_sha256 TEXT NOT NULL,
+                    historical_event_ids_json TEXT NOT NULL,
+                    live_event_ids_json TEXT NOT NULL,
+                    historical_temporal_sample_ids_json TEXT NOT NULL,
+                    live_temporal_sample_ids_json TEXT NOT NULL,
+                    historical_snapshot_ids_json TEXT NOT NULL,
+                    live_snapshot_ids_json TEXT NOT NULL,
+                    cross_lane_references_json TEXT NOT NULL,
+                    excluded_event_ids_json TEXT NOT NULL,
+                    historical_event_count INTEGER NOT NULL,
+                    live_event_count INTEGER NOT NULL,
+                    cross_lane_reference_count INTEGER NOT NULL,
+                    status TEXT NOT NULL,
+                    isolation_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_historical_live_lane_receipts
+                    ON relational_historical_live_lane_receipts(
+                        relation_id,observed_at,created_at
                     );
                 """
             )
@@ -7730,6 +7760,759 @@ class RelationalHistorian:
                     False,
                 "global_completeness_asserted": False,
                 "sampling_bias_assessed": False,
+                "creates_evidence": False,
+                "historical_lane_mutated": False,
+                "live_lane_mutated": False,
+                "hidden_state_inferred": False,
+                "consent_inferred": False,
+                "formal_selection_inferred": False,
+            },
+        }
+
+    @staticmethod
+    def _historical_live_lane_item(
+        row: Any,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        for source, target in (
+            ("historical_event_ids_json", "historical_event_ids"),
+            ("live_event_ids_json", "live_event_ids"),
+            (
+                "historical_temporal_sample_ids_json",
+                "historical_temporal_sample_ids",
+            ),
+            (
+                "live_temporal_sample_ids_json",
+                "live_temporal_sample_ids",
+            ),
+            ("historical_snapshot_ids_json", "historical_snapshot_ids"),
+            ("live_snapshot_ids_json", "live_snapshot_ids"),
+            ("cross_lane_references_json", "cross_lane_references"),
+            ("excluded_event_ids_json", "excluded_event_ids"),
+        ):
+            item[target] = _decode(item.pop(source), [])
+        item["metadata"] = _decode(
+            item.pop("metadata_json"),
+            {},
+        )
+        item["schema"] = HISTORICAL_LIVE_LANE_SCHEMA
+        item["owner"] = "Historian/LaneManager"
+        return item
+
+    def _historical_live_lane_projection(
+        self,
+        *,
+        relation_id: str,
+        observed_at: str,
+    ) -> dict[str, Any]:
+        observed = self._historical_reconstruction_timestamp(
+            observed_at
+        )
+        observed_at = observed.isoformat()
+        with self.store.connect() as c:
+            event_rows = c.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE relation_id=?
+                ORDER BY ingest_sequence,event_id
+                """,
+                (relation_id,),
+            ).fetchall()
+            temporal_rows = c.execute(
+                """
+                SELECT * FROM relational_temporal_samples
+                WHERE relation_id=?
+                ORDER BY created_at,sample_id
+                """,
+                (relation_id,),
+            ).fetchall()
+            snapshot_rows = c.execute(
+                """
+                SELECT * FROM snapshots
+                WHERE relation_id=?
+                ORDER BY created_at,snapshot_id
+                """,
+                (relation_id,),
+            ).fetchall()
+            calibration_rows = c.execute(
+                """
+                SELECT calibration_id,event_id,created_at
+                FROM calibration_decisions
+                WHERE relation_id=?
+                ORDER BY created_at,calibration_id
+                """,
+                (relation_id,),
+            ).fetchall()
+            gate_rows = c.execute(
+                """
+                SELECT gate_id,source_event_id,created_at
+                FROM gates
+                WHERE relation_id=?
+                ORDER BY created_at,gate_id
+                """,
+                (relation_id,),
+            ).fetchall()
+            decision_rows = c.execute(
+                """
+                SELECT decision_id,event_id,engine,created_at
+                FROM derived_decisions
+                WHERE relation_id=?
+                ORDER BY created_at,decision_id
+                """,
+                (relation_id,),
+            ).fetchall()
+            forecast_rows = c.execute(
+                """
+                SELECT forecast_id,basis_event_ids_json,created_at
+                FROM forecasts
+                WHERE relation_id=?
+                ORDER BY created_at,forecast_id
+                """,
+                (relation_id,),
+            ).fetchall()
+
+        def at_or_before(value: Any) -> bool:
+            try:
+                return (
+                    self._historical_reconstruction_timestamp(value)
+                    <= observed
+                )
+            except ValueError:
+                return False
+
+        historical_event_ids: list[str] = []
+        live_event_ids: list[str] = []
+        excluded_event_ids: list[str] = []
+        historian_marked_runtime_eligible: list[str] = []
+        for row in event_rows:
+            if not at_or_before(row["ingested_at"]):
+                continue
+            event_id = str(row["event_id"])
+            coverage = _decode(row["coverage_json"], {})
+            historian_eligible = (
+                isinstance(coverage, dict)
+                and coverage.get("historian_eligible") is True
+            )
+            runtime_eligible = bool(row["runtime_eligible"])
+            if historian_eligible:
+                historical_event_ids.append(event_id)
+                if runtime_eligible:
+                    historian_marked_runtime_eligible.append(
+                        event_id
+                    )
+            elif runtime_eligible:
+                live_event_ids.append(event_id)
+            else:
+                excluded_event_ids.append(event_id)
+
+        historical_event_ids = sorted(historical_event_ids)
+        live_event_ids = sorted(live_event_ids)
+        excluded_event_ids = sorted(excluded_event_ids)
+        historical_set = set(historical_event_ids)
+        live_set = set(live_event_ids)
+
+        historical_temporal_sample_ids: list[str] = []
+        live_temporal_sample_ids: list[str] = []
+        cross_lane_references: list[dict[str, Any]] = []
+
+        for row in temporal_rows:
+            if not at_or_before(row["created_at"]):
+                continue
+            event_id = str(row["event_id"] or "")
+            sample_id = str(row["sample_id"])
+            if event_id in historical_set:
+                historical_temporal_sample_ids.append(sample_id)
+                if bool(row["eligible"]):
+                    cross_lane_references.append(
+                        {
+                            "surface": "temporal_learning",
+                            "reference_id": sample_id,
+                            "event_id": event_id,
+                            "reason":
+                                "historical_event_has_eligible_temporal_sample",
+                        }
+                    )
+            elif event_id in live_set:
+                live_temporal_sample_ids.append(sample_id)
+
+        historical_snapshot_ids: list[str] = []
+        live_snapshot_ids: list[str] = []
+        for row in snapshot_rows:
+            if not at_or_before(row["created_at"]):
+                continue
+            snapshot_id = str(row["snapshot_id"])
+            kind = str(row["snapshot_kind"])
+            event_id = str(row["event_id"] or "")
+            if kind == "migration":
+                historical_snapshot_ids.append(snapshot_id)
+            else:
+                live_snapshot_ids.append(snapshot_id)
+                if event_id in historical_set:
+                    cross_lane_references.append(
+                        {
+                            "surface": "live_snapshot",
+                            "reference_id": snapshot_id,
+                            "event_id": event_id,
+                            "reason":
+                                "historical_event_referenced_by_live_snapshot",
+                        }
+                    )
+
+        for event_id in historian_marked_runtime_eligible:
+            cross_lane_references.append(
+                {
+                    "surface": "evidence_namespace",
+                    "reference_id": event_id,
+                    "event_id": event_id,
+                    "reason":
+                        "historian_eligible_event_is_runtime_eligible",
+                }
+            )
+
+        overlap = sorted(historical_set & live_set)
+        for event_id in overlap:
+            cross_lane_references.append(
+                {
+                    "surface": "evidence_namespace",
+                    "reference_id": event_id,
+                    "event_id": event_id,
+                    "reason":
+                        "event_classified_in_both_historical_and_live_namespaces",
+                }
+            )
+
+        for row in calibration_rows:
+            if not at_or_before(row["created_at"]):
+                continue
+            event_id = str(row["event_id"] or "")
+            if event_id in historical_set:
+                cross_lane_references.append(
+                    {
+                        "surface": "calibration",
+                        "reference_id": str(row["calibration_id"]),
+                        "event_id": event_id,
+                        "reason":
+                            "historical_event_referenced_by_calibration",
+                    }
+                )
+
+        for row in gate_rows:
+            if not at_or_before(row["created_at"]):
+                continue
+            event_id = str(row["source_event_id"] or "")
+            if event_id in historical_set:
+                cross_lane_references.append(
+                    {
+                        "surface": "boundary_gate",
+                        "reference_id": str(row["gate_id"]),
+                        "event_id": event_id,
+                        "reason":
+                            "historical_event_referenced_by_gate",
+                    }
+                )
+
+        for row in decision_rows:
+            if not at_or_before(row["created_at"]):
+                continue
+            event_id = str(row["event_id"] or "")
+            engine = str(row["engine"] or "").strip().lower()
+            if event_id in historical_set and engine != "historian":
+                cross_lane_references.append(
+                    {
+                        "surface": "derived_decision",
+                        "reference_id": str(row["decision_id"]),
+                        "event_id": event_id,
+                        "reason":
+                            "historical_event_referenced_by_non_historian_decision",
+                        "engine": engine,
+                    }
+                )
+
+        for row in forecast_rows:
+            if not at_or_before(row["created_at"]):
+                continue
+            basis_ids = _decode(
+                row["basis_event_ids_json"],
+                [],
+            )
+            for event_id in sorted(
+                historical_set & {
+                    str(value)
+                    for value in basis_ids
+                }
+            ):
+                cross_lane_references.append(
+                    {
+                        "surface": "forecast",
+                        "reference_id": str(row["forecast_id"]),
+                        "event_id": event_id,
+                        "reason":
+                            "historical_event_used_as_live_forecast_basis",
+                    }
+                )
+
+        historical_temporal_sample_ids.sort()
+        live_temporal_sample_ids.sort()
+        historical_snapshot_ids.sort()
+        live_snapshot_ids.sort()
+        cross_lane_references.sort(
+            key=lambda item: (
+                str(item.get("surface") or ""),
+                str(item.get("reference_id") or ""),
+                str(item.get("event_id") or ""),
+                str(item.get("reason") or ""),
+            )
+        )
+
+        if not historical_event_ids:
+            status = "NO_HISTORICAL_NAMESPACE_EVENTS"
+        elif cross_lane_references:
+            status = "HISTORICAL_LIVE_LANE_ISOLATION_VIOLATION"
+        else:
+            status = "HISTORICAL_LIVE_LANES_ISOLATED"
+
+        return {
+            "observed_at": observed_at,
+            "historical_event_ids": historical_event_ids,
+            "live_event_ids": live_event_ids,
+            "historical_temporal_sample_ids":
+                historical_temporal_sample_ids,
+            "live_temporal_sample_ids":
+                live_temporal_sample_ids,
+            "historical_snapshot_ids":
+                historical_snapshot_ids,
+            "live_snapshot_ids": live_snapshot_ids,
+            "cross_lane_references": cross_lane_references,
+            "excluded_event_ids": excluded_event_ids,
+            "historical_event_count": len(historical_event_ids),
+            "live_event_count": len(live_event_ids),
+            "cross_lane_reference_count":
+                len(cross_lane_references),
+            "status": status,
+        }
+
+    @staticmethod
+    def _historical_live_lane_manifest(
+        projection: dict[str, Any],
+    ) -> str:
+        payload = {
+            key: value
+            for key, value in projection.items()
+            if key != "observed_at"
+        }
+        return hashlib.sha256(
+            _json(payload).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _historical_live_lane_fingerprint(
+        *,
+        relation_id: str,
+        namespace_manifest_sha256: str,
+        projection: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "relation_id": relation_id,
+                    "namespace_manifest_sha256":
+                        namespace_manifest_sha256,
+                    "status": projection["status"],
+                    "cross_lane_references":
+                        projection["cross_lane_references"],
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    def assess_historical_live_lane_isolation(
+        self,
+        *,
+        relation_id: str,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = str(relation_id or "").strip()
+        if not relation_id:
+            raise ValueError(
+                HISTORICAL_LIVE_LANE_ERROR
+                + ": relation_id is required"
+            )
+        self.store.get_relation(relation_id)
+        observed_at = now()
+        projection = self._historical_live_lane_projection(
+            relation_id=relation_id,
+            observed_at=observed_at,
+        )
+        namespace_manifest_sha256 = (
+            self._historical_live_lane_manifest(projection)
+        )
+        isolation_fingerprint = (
+            self._historical_live_lane_fingerprint(
+                relation_id=relation_id,
+                namespace_manifest_sha256=
+                    namespace_manifest_sha256,
+                projection=projection,
+            )
+        )
+
+        with self.store.connect() as c:
+            existing_rows = c.execute(
+                """
+                SELECT *
+                FROM relational_historical_live_lane_receipts
+                WHERE relation_id=?
+                  AND namespace_manifest_sha256=?
+                ORDER BY created_at ASC
+                """,
+                (
+                    relation_id,
+                    namespace_manifest_sha256,
+                ),
+            ).fetchall()
+        for row in existing_rows:
+            item = self._historical_live_lane_item(row)
+            verification = (
+                self.verify_historical_live_lane_isolation(
+                    item["receipt_id"]
+                )
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    HISTORICAL_LIVE_LANE_ERROR
+                    + ": existing lane-isolation receipt "
+                    "readback verification failed"
+                )
+            if (
+                item["isolation_fingerprint"]
+                == isolation_fingerprint
+            ):
+                item["verification"] = verification
+                item["deduplicated"] = True
+                return item
+
+        receipt_id = (
+            "rel-historical-live-lanes-"
+            + uuid.uuid4().hex
+        )
+        metadata = {
+            "source_cluster": "C05/C06",
+            "source_capability": "CAP-089",
+            "source_contract_class": "EXPLICIT",
+            "trigger": "historical ingest",
+            "source_input":
+                "historical namespace + live namespace",
+            "historical_namespace_rule":
+                "coverage.historian_eligible=true",
+            "historical_runtime_eligible_required": False,
+            "live_namespace_rule":
+                "runtime_eligible=true and not historian-marked",
+            "historical_snapshot_kind": "migration",
+            "historical_events_remain_historian_queryable": True,
+            "historical_events_enter_live_runtime": False,
+            "historical_temporal_samples_enter_live_learning":
+                False,
+            "historical_events_mutate_live_snapshots": False,
+            "historical_events_mutate_calibration": False,
+            "historical_events_mutate_gates": False,
+            "historical_events_feed_live_forecasts": False,
+            "historian_decisions_may_reference_historical_events":
+                True,
+            "non_historian_decisions_may_reference_historical_events":
+                False,
+            "historical_live_comparison_is_read_only": True,
+            "calendar_lock_comparison_owner":
+                "transactions 77-80",
+            "late_source_addendum_performed": False,
+            "late_source_addendum_owner": "transaction 86",
+            "sampling_bias_assessed": False,
+            "sampling_bias_owner": "transaction 87",
+            "creates_evidence": False,
+            "source_evidence_mutated": False,
+            "historical_lane_mutated": False,
+            "live_lane_mutated": False,
+            "calibration_promoted": False,
+            "hidden_state_inferred": False,
+            "formal_selection_inferred": False,
+            "consent_inferred": False,
+        }
+
+        with self.store.connect() as c:
+            c.execute(
+                """
+                INSERT INTO relational_historical_live_lane_receipts(
+                    receipt_id,relation_id,observed_at,
+                    namespace_manifest_sha256,
+                    historical_event_ids_json,live_event_ids_json,
+                    historical_temporal_sample_ids_json,
+                    live_temporal_sample_ids_json,
+                    historical_snapshot_ids_json,
+                    live_snapshot_ids_json,
+                    cross_lane_references_json,
+                    excluded_event_ids_json,
+                    historical_event_count,live_event_count,
+                    cross_lane_reference_count,status,
+                    isolation_fingerprint,note,metadata_json,
+                    created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    receipt_id,
+                    relation_id,
+                    projection["observed_at"],
+                    namespace_manifest_sha256,
+                    _json(projection["historical_event_ids"]),
+                    _json(projection["live_event_ids"]),
+                    _json(
+                        projection[
+                            "historical_temporal_sample_ids"
+                        ]
+                    ),
+                    _json(
+                        projection[
+                            "live_temporal_sample_ids"
+                        ]
+                    ),
+                    _json(
+                        projection["historical_snapshot_ids"]
+                    ),
+                    _json(projection["live_snapshot_ids"]),
+                    _json(projection["cross_lane_references"]),
+                    _json(projection["excluded_event_ids"]),
+                    projection["historical_event_count"],
+                    projection["live_event_count"],
+                    projection["cross_lane_reference_count"],
+                    projection["status"],
+                    isolation_fingerprint,
+                    str(note or "").strip()[:8000],
+                    _json(metadata),
+                    projection["observed_at"],
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "HISTORIAN_LANE_ISOLATION_ASSESSED",
+                "historian_lane_isolation",
+                receipt_id,
+                actor=actor,
+                payload={
+                    "historical_event_count":
+                        projection["historical_event_count"],
+                    "live_event_count":
+                        projection["live_event_count"],
+                    "cross_lane_reference_count":
+                        projection[
+                            "cross_lane_reference_count"
+                        ],
+                    "status": projection["status"],
+                },
+            )
+            row = c.execute(
+                """
+                SELECT *
+                FROM relational_historical_live_lane_receipts
+                WHERE receipt_id=?
+                """,
+                (receipt_id,),
+            ).fetchone()
+
+        item = self._historical_live_lane_item(row)
+        verification = (
+            self.verify_historical_live_lane_isolation(
+                receipt_id
+            )
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                HISTORICAL_LIVE_LANE_ERROR
+                + ": lane-isolation readback "
+                "verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_historical_live_lane_receipts(
+        self,
+        relation_id: str,
+        *,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        self.store.get_relation(relation_id)
+        with self.store.connect() as c:
+            rows = c.execute(
+                """
+                SELECT *
+                FROM relational_historical_live_lane_receipts
+                WHERE relation_id=?
+                ORDER BY observed_at DESC,created_at DESC
+                LIMIT ?
+                """,
+                (
+                    str(relation_id).strip(),
+                    max(1, min(1000, int(limit))),
+                ),
+            ).fetchall()
+        return [
+            self._historical_live_lane_item(row)
+            for row in rows
+        ]
+
+    def verify_historical_live_lane_isolation(
+        self,
+        receipt_id: str,
+    ) -> dict[str, Any]:
+        receipt_id = str(receipt_id or "").strip()
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT *
+                FROM relational_historical_live_lane_receipts
+                WHERE receipt_id=?
+                """,
+                (receipt_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": HISTORICAL_LIVE_LANE_SCHEMA,
+                "errors": ["missing_historical_live_lane_receipt"],
+            }
+        item = self._historical_live_lane_item(row)
+        errors: list[str] = []
+        try:
+            projection = self._historical_live_lane_projection(
+                relation_id=item["relation_id"],
+                observed_at=item["observed_at"],
+            )
+        except ValueError:
+            return {
+                "ok": False,
+                "schema": HISTORICAL_LIVE_LANE_SCHEMA,
+                "receipt_id": receipt_id,
+                "errors": ["lane_projection_failed"],
+            }
+
+        fields = (
+            "historical_event_ids",
+            "live_event_ids",
+            "historical_temporal_sample_ids",
+            "live_temporal_sample_ids",
+            "historical_snapshot_ids",
+            "live_snapshot_ids",
+            "cross_lane_references",
+            "excluded_event_ids",
+            "historical_event_count",
+            "live_event_count",
+            "cross_lane_reference_count",
+            "status",
+        )
+        for field in fields:
+            if item[field] != projection[field]:
+                errors.append(
+                    "historical_live_lane_"
+                    + field
+                    + "_mismatch"
+                )
+
+        expected_manifest = (
+            self._historical_live_lane_manifest(projection)
+        )
+        if (
+            item["namespace_manifest_sha256"]
+            != expected_manifest
+        ):
+            errors.append(
+                "historical_live_lane_manifest_mismatch"
+            )
+        expected_fingerprint = (
+            self._historical_live_lane_fingerprint(
+                relation_id=item["relation_id"],
+                namespace_manifest_sha256=
+                    expected_manifest,
+                projection=projection,
+            )
+        )
+        if (
+            item["isolation_fingerprint"]
+            != expected_fingerprint
+        ):
+            errors.append(
+                "historical_live_lane_fingerprint_mismatch"
+            )
+
+        metadata = item.get("metadata") or {}
+        required_false = (
+            "historical_runtime_eligible_required",
+            "historical_events_enter_live_runtime",
+            "historical_temporal_samples_enter_live_learning",
+            "historical_events_mutate_live_snapshots",
+            "historical_events_mutate_calibration",
+            "historical_events_mutate_gates",
+            "historical_events_feed_live_forecasts",
+            "non_historian_decisions_may_reference_historical_events",
+            "late_source_addendum_performed",
+            "sampling_bias_assessed",
+            "creates_evidence",
+            "source_evidence_mutated",
+            "historical_lane_mutated",
+            "live_lane_mutated",
+            "calibration_promoted",
+            "hidden_state_inferred",
+            "formal_selection_inferred",
+            "consent_inferred",
+        )
+        required_true = (
+            "historical_events_remain_historian_queryable",
+            "historian_decisions_may_reference_historical_events",
+            "historical_live_comparison_is_read_only",
+        )
+        if (
+            metadata.get("source_cluster") != "C05/C06"
+            or metadata.get("source_capability") != "CAP-089"
+            or metadata.get("source_contract_class") != "EXPLICIT"
+            or metadata.get("trigger") != "historical ingest"
+            or metadata.get("source_input")
+            != "historical namespace + live namespace"
+            or metadata.get("historical_namespace_rule")
+            != "coverage.historian_eligible=true"
+            or metadata.get("live_namespace_rule")
+            != "runtime_eligible=true and not historian-marked"
+            or any(
+                metadata.get(key) is not False
+                for key in required_false
+            )
+            or any(
+                metadata.get(key) is not True
+                for key in required_true
+            )
+            or metadata.get("late_source_addendum_owner")
+            != "transaction 86"
+            or metadata.get("sampling_bias_owner")
+            != "transaction 87"
+        ):
+            errors.append(
+                "historical_live_lane_authority_boundary_mismatch"
+            )
+
+        return {
+            "ok": not errors,
+            "schema": HISTORICAL_LIVE_LANE_SCHEMA,
+            "owner": "Historian/LaneManager",
+            "receipt_id": receipt_id,
+            "relation_id": item["relation_id"],
+            "observed_at": item["observed_at"],
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "historical_events_enter_live_runtime": False,
+                "historical_temporal_samples_enter_live_learning":
+                    False,
+                "historical_events_mutate_live_snapshots": False,
+                "historical_events_mutate_calibration": False,
+                "historical_events_mutate_gates": False,
+                "historical_events_feed_live_forecasts": False,
+                "historical_live_comparison_is_read_only": True,
                 "creates_evidence": False,
                 "historical_lane_mutated": False,
                 "live_lane_mutated": False,

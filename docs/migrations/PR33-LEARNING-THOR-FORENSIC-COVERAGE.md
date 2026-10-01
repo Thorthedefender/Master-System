@@ -1693,6 +1693,22 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - implementation/test/API/contract chain: `a2a44cc`, `02f90c9`, `2330200`, `e83dae4` (all `[skip ci]`).
   - execution validation: route-contract JSON parsed at v1.73.0; exactly one no-probe table plus single evaluate/list/verify implementations were statically re-read; persistence insert is 23 columns / 23 placeholders; Boundary/Consent authority, active-version, source-basis, `CO-017`, `AUTH-029`, and `AUTH-035` guards are present; seven transaction-specific tests and one POST/one GET API route are present. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
 
+
+- [x] **Transaction 116 / LT-AUDIT-MIG-157 / CAP-157 — Context/manual engine**
+  - source reconciliation: RC7 defines Context/Manual as an explicit Context Store over validated priors, and `AUTH-014` fixes the authority boundary: a prior remains context and is not a current hidden-state fact.
+  - partial-migration reconciliation: PR 33 already had durable `context_records` plus the owner-approved Learning Thor Tier-2 longitudinal-report adapter, but Sweep-02 correctly marked CAP-157 partially migrated because there was no first-class evaluation/receipt surface enforcing Context/Manual authority.
+  - native schema/error: added `MSC-CONTEXT-MANUAL-ENGINE-1.0` / `MSC-RC-CONTEXT-MANUAL-001`, backed by durable `context_manual_prior_evaluations`.
+  - prior rule: active Context Store records selected by relation + context key remain priors only. Optional explicit context-id selection must match the same relation/key and active status; an explicit empty selection fails closed.
+  - uncertainty rule: absence of an active validated prior yields `UNKNOWN_NO_VALIDATED_PRIOR` / `UNKNOWN_NO_DATA`; missing context is not converted into negative evidence or a guessed current state.
+  - authority/separation: `AUTH-014` is frozen in every receipt. Evaluation cannot mutate source evidence, relationship/process/formal-selection state, walls, Boundary/Consent gates, consent, calibration, or current hidden state, and downstream presentation cannot redefine the result.
+  - scope boundary: CAP-157 stores/evaluates prior context only; it does not infer communication style, autonomy preference, ordinary-life pattern, or attention allocation. Those remain separate later audit units.
+  - historical receipt rule: selected prior ids/values/source tier/confidence/kind/ref/timestamps are frozen in the receipt. Later prior additions create a new evaluation fingerprint but do not invalidate an older verified receipt.
+  - provenance: context ids/key, frozen prior manifest, source-manifest SHA-256, deterministic fingerprint, verified dedupe, result/status, and tamper detection are persisted.
+  - API/visibility: added `GET/POST /api/relational/context/manual-prior-evaluations`. Relational route contract advances to v1.74.0 and the Context / Manual Engine mapping now exposes CAP-157 + `AUTH-014`.
+  - representative fixtures: no-prior unknown state, validated Tier-2 prior preservation, exact selection validation, deterministic dedupe, persisted tamper detection, later-prior historical-receipt preservation, and stable native error identity are covered.
+  - implementation/test/API/contract chain: `7d2d41f`, `692578d`, `8ae8ab5`, `ca4895a` (all `[skip ci]`).
+  - execution validation: route-contract JSON parsed at v1.74.0; exactly one Context/Manual evaluation table plus single evaluate/list/verify implementations were statically re-read; persistence insert is 13 columns / 13 placeholders; `AUTH-014`, unknown-without-prior, frozen-manifest, non-mutation, verified-dedupe, and historical-receipt guards are present; seven transaction-specific tests and one POST/one GET API route are present. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
+
 ## E — Boundary, consent, Context/Manual
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

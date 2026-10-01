@@ -9865,6 +9865,36 @@ class H(cognitive.H):
                     {"ok": True, "sustain_classification": item},
                 )
 
+            if route == "/api/relational/actions/receive-reciprocity":
+                semantics = (
+                    body.get("receive_semantics")
+                    if isinstance(
+                        body.get("receive_semantics"),
+                        dict,
+                    )
+                    else (
+                        body.get("receive_semantics")
+                        if body.get("receive_semantics") is not None
+                        else {}
+                    )
+                )
+                item = RELATIONAL_STORE.classify_receive_reciprocity(
+                    relation_id=body.get("relation_id"),
+                    reciprocity_classification_id=body.get(
+                        "reciprocity_classification_id"
+                    ),
+                    receive_semantics=semantics,
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "receive_reciprocity_distinction": item,
+                    },
+                )
+
             if route == "/api/relational/actions/reciprocity":
                 semantics = (
                     body.get("response_semantics")
@@ -12887,6 +12917,49 @@ class H(cognitive.H):
                         "ok": False,
                         "error":
                             "invalid_sustain_classification_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/actions/receive-reciprocity":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = (
+                    RELATIONAL_STORE.list_receive_reciprocity_distinctions(
+                        relation_id,
+                        limit=limit,
+                    )
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-ACTION-RECEIVE-RECIPROCITY-1.0",
+                        "relation_id": relation_id,
+                        "receive_reciprocity_distinctions": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error":
+                            "invalid_receive_reciprocity_query",
                         "detail": str(exc),
                     },
                 )

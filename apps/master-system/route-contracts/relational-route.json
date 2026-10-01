@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.67.0",
+  "schema_version": "1.68.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -513,6 +513,8 @@
       "POST /api/relational/gates/hard-boundary-evaluations",
       "GET /api/relational/gates/conditional-boundary-evaluations",
       "POST /api/relational/gates/conditional-boundary-evaluations",
+      "GET /api/relational/gates/status-distinction-evaluations",
+      "POST /api/relational/gates/status-distinction-evaluations",
       "GET /api/relational/decisions",
       "GET /api/relational/text-evidence",
       "GET /api/relational/text-corrections",
@@ -5085,6 +5087,98 @@
         "POST /api/relational/gates/conditional-boundary-evaluations"
       ],
       "native_error": "MSC-RC-CONDITIONAL-BOUNDARY-001"
+    },
+    "boundary_status_distinction": {
+      "schema": "MSC-BOUNDARY-STATUS-DISTINCTION-1.0",
+      "owner": "Boundary & Consent / Gate Evaluator",
+      "source_capability": "CAP-151",
+      "source_contract_class": "EXPLICIT",
+      "source_cluster": "Boundary List",
+      "sweep02_status": "PARTIALLY_MIGRATED -> RECONCILED",
+      "work_type": "STATE MODEL",
+      "input": "verified Boundary List registry + explicit status scope + boundary/preference evidence coverage",
+      "result_states": [
+        "OPEN",
+        "PREFERENCE",
+        "UNKNOWN_EXPLICIT",
+        "UNKNOWN_NO_DATA"
+      ],
+      "status_states": [
+        "CLASSIFIED",
+        "UNKNOWN_EXPLICIT",
+        "UNKNOWN_NO_DATA"
+      ],
+      "distinction_policy": {
+        "open_channel_is_blanket_escalation_permission": false,
+        "preference_is_present_consent": false,
+        "unknown_is_permission": false,
+        "unknown_is_prohibition": false,
+        "give_receive_directionality_preserved": true,
+        "covered_open_gate_classifies_open": true,
+        "covered_nonunknown_preference_classifies_preference": true,
+        "explicit_unknown_stays_unknown": true,
+        "coverage_gap_stays_unknown": true
+      },
+      "source_binding": {
+        "registry_readback_must_pass": true,
+        "registry_must_contain_distinction_rules": true,
+        "boundary_gate_scope_requires_boundary_consent_gate": true,
+        "new_boundary_gate_evaluation_requires_active_gate_version": true,
+        "preference_scope_requires_activity_and_direction": true,
+        "preference_row_read_from_registry_snapshot": true,
+        "source_tier_preserved_from_registry": true,
+        "explicit_coverage_requires_source_basis": true
+      },
+      "historical_receipt_policy": {
+        "evaluated_gate_version_frozen_when_applicable": true,
+        "later_gate_supersession_invalidates_prior_receipt": false,
+        "prior_receipt_can_grant_permission_or_override_newer_gate": false,
+        "preference_receipt_bound_to_registry_snapshot": true
+      },
+      "separation": {
+        "evaluator_mutates_gate_state": false,
+        "evaluator_grants_permission": false,
+        "evaluator_infers_positive_consent": false,
+        "evaluator_mutates_relationship_state": false,
+        "evaluator_mutates_wall_state": false,
+        "evaluator_mutates_source_evidence": false,
+        "hard_boundary_handling_owned_by_cap_149": true,
+        "conditional_boundary_handling_owned_by_cap_150": true,
+        "severe_intoxication_rule_owned_by_cap_152": true
+      },
+      "provenance": {
+        "registry_id_and_source_identity_persisted": true,
+        "gate_id_and_gate_version_persisted_when_applicable": true,
+        "status_key_and_scope_persisted": true,
+        "preference_activity_direction_and_rating_persisted": true,
+        "evidence_coverage_and_source_basis_persisted": true,
+        "gate_manifest_persisted_when_applicable": true,
+        "preference_manifest_persisted": true,
+        "registry_manifest_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_evaluation_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "persistence": {
+        "storage": "boundary_status_distinction_evaluations",
+        "coverage_state_persisted": true,
+        "result_state_persisted": true,
+        "status_persisted": true
+      },
+      "authority": {
+        "boundary_consent_owns_gate_state": true,
+        "downstream_presentation_can_redefine_result": false,
+        "open_is_not_blanket_permission": true,
+        "preference_is_not_consent": true,
+        "unknown_is_neither_permission_nor_prohibition": true,
+        "directional_preference_semantics_preserved": true
+      },
+      "api": [
+        "GET /api/relational/gates/status-distinction-evaluations",
+        "POST /api/relational/gates/status-distinction-evaluations"
+      ],
+      "native_error": "MSC-RC-BOUNDARY-STATUS-DISTINCTION-001"
     }
   },
   "measurement_architecture": {
@@ -5114,7 +5208,7 @@
     "Evidence Engine": "Ingest/Provenance + relational evidence events + first-class targeted-return attribution/credit guard",
     "Relationship State Engine": "versioned snapshots, R6 coordinates, formal/process state",
     "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification + first-class S0–S10 sexual/erotic/intimate-physical action semantic classification + first-class initiator directionality classification with source-controlled mutual/co-emergent support + first-class RC0–RC5 reciprocity depth classification with response/non-reject separation + first-class sustain continuity classification across fresh turns + first-class re-initiation directionality classification across separate later episodes + first-class semantic-step escalation classification over verified R/S ladder assessments + first-class receive/non-rejection versus same-code reciprocity distinction receipts + first-class receive frontier state over verified positive-receive history + first-class actor-specific expressive frontier state over verified R/S action history + first-class cross-day horizontal agency progression over actor-specific episode history + first-class targeted branch steer/downshift classification with ReturnRung and DownshiftMagnitude + first-class same-event R/S domain-separation assessment for comfort/cuddle selection + first-class autonomous shared-time agency/selection-proxy assessment without FormalSelection write",
-    "Boundary & Consent Engine": "versioned Boundary List registry snapshots + versioned gates with exclusive Boundary/Consent authority + first-class hard-boundary evaluator + first-class conditional-boundary evaluator that preserves closed/conditional restriction until Boundary/Consent authority explicitly versions reopening; pressure, probability, inspectability, frontier height, and condition progress cannot auto-open gates",
+    "Boundary & Consent Engine": "versioned Boundary List registry snapshots + versioned gates with exclusive Boundary/Consent authority + first-class hard-boundary evaluator + first-class conditional-boundary evaluator that preserves closed/conditional restriction until Boundary/Consent authority explicitly versions reopening; pressure, probability, inspectability, frontier height, and condition progress cannot auto-open gates + first-class open/preference/unknown status distinction receipts that keep open channels from becoming blanket permission, keep preferences separate from consent, preserve give/receive directionality, and keep unknown as neither permission nor prohibition",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
     "Historian / Pattern Engine": "outcome-blind, source-bounded historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + first-class contradictory-example retrieval + persisted replay/reanalysis mode-boundary receipts + explicit Growth-Tracker source-gap/runtime-class guards + versioned reconstruction-cursor resolution with stale-head reconciliation + pattern controls/contradictions/sampling-bias evaluation",
     "Context / Manual Engine": "context records",

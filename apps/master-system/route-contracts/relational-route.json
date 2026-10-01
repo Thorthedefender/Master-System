@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.47.0",
+  "schema_version": "1.48.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -3279,6 +3279,89 @@
         "POST /api/relational/historian/mode-boundaries"
       ],
       "native_error": "MSC-RC-HISTORIAN-MODE-BOUNDARY-001"
+    },
+    "growth_tracker_source_guard": {
+      "schema": "MSC-HISTORIAN-GROWTH-TRACKER-SOURCE-GUARD-1.0",
+      "owner": "Historian / Source Guard",
+      "source_cluster": "Growth_Repair_Conversation_Supplement_2026-09-27",
+      "source_capability": "CAP-253",
+      "source_contract_class": "EXPLICIT",
+      "sweep02_status": "PARTIALLY_MIGRATED -> RECONCILED",
+      "work_type": "SAFETY/DATA",
+      "source_rule": {
+        "missing_narrative_dates": [
+          "2026-09-24",
+          "2026-09-25"
+        ],
+        "narrative_source_status_at_audit_cutoff": "ORIGINAL_MISSING",
+        "inventory_cutoff": "2026-09-30",
+        "missing_source_must_not_be_fabricated": true,
+        "missing_source_returns_unknown_no_data": true,
+        "runtime_artifacts_are_separate_source_class": true,
+        "runtime_artifacts_must_not_fill_narrative_gap": true,
+        "source_recovery_requires_explicit_reconciliation": true
+      },
+      "known_runtime_inventory": {
+        "2026-09-24": [
+          "Growth Engine Runtime/Daily/GE_Current_Day_Event_Register_2026-09-24.jsonl",
+          "Growth Engine Runtime/Daily/GE_Daily_State_2026-09-24.json",
+          "Growth Engine Runtime/State/GE_Next_Day_Boot_Checkpoint_2026-09-24.json"
+        ],
+        "2026-09-25": [
+          "Growth Engine Runtime/State/GE_Next_Day_Boot_Checkpoint_2026-09-25.json"
+        ]
+      },
+      "source_classes": {
+        "growth_tracker_narrative": "standalone Daily Growth Tracker narrative source class",
+        "growth_runtime": "Growth Engine runtime/config/state source class",
+        "classes_are_interchangeable": false
+      },
+      "result_status": [
+        "MISSING_NARRATIVE_RUNTIME_AVAILABLE",
+        "SOURCE_GAP_RECOVERY_REQUIRES_RECONCILIATION",
+        "NO_MIGRATED_SOURCE_GAP_ASSERTION"
+      ],
+      "persistence": {
+        "storage": "relational_growth_tracker_source_guards",
+        "local_date_persisted": true,
+        "inventory_cutoff_persisted": true,
+        "ingest_sequence_horizon_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "source_projection_persisted": true,
+        "indexed_event_ids_persisted": true,
+        "deterministic_assessment_fingerprint": true,
+        "exact_request_deduplicates_after_verification": true,
+        "later_ingest_does_not_rewrite_prior_receipt": true
+      },
+      "verification": {
+        "source_projection_reconstructed_at_frozen_sequence": true,
+        "missing_narrative_gap_rechecked": true,
+        "runtime_inventory_class_rechecked": true,
+        "indexed_runtime_and_narrative_classes_rechecked": true,
+        "source_manifest_hash_rechecked": true,
+        "assessment_fingerprint_rechecked": true,
+        "authority_boundary_rechecked": true
+      },
+      "authority": {
+        "creates_evidence": false,
+        "mutates_source_evidence": false,
+        "changes_runtime_eligibility": false,
+        "mutates_historical_lane": false,
+        "mutates_live_lane": false,
+        "runtime_artifact_promoted_to_narrative": false,
+        "runtime_state_synthesizes_missing_narrative": false,
+        "indexed_recovery_auto_rewrites_audit_gap": false,
+        "counterpart_state_mutated": false,
+        "thor_state_is_counterpart_state": false,
+        "hidden_state_inferred": false,
+        "formal_selection_inferred": false,
+        "consent_inferred": false
+      },
+      "api": [
+        "GET /api/relational/historian/growth-tracker-source-guards",
+        "POST /api/relational/historian/growth-tracker-source-guards"
+      ],
+      "native_error": "MSC-RC-GROWTH-TRACKER-SOURCE-GUARD-001"
     }
   },
   "measurement_architecture": {
@@ -3310,7 +3393,7 @@
     "Action Sensor Engine": "action observations + deterministic interaction decoder",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
-    "Historian / Pattern Engine": "outcome-blind, source-bounded historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + first-class contradictory-example retrieval + persisted replay/reanalysis mode-boundary receipts + pattern controls/contradictions/sampling-bias evaluation",
+    "Historian / Pattern Engine": "outcome-blind, source-bounded historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + first-class contradictory-example retrieval + persisted replay/reanalysis mode-boundary receipts + explicit Growth-Tracker source-gap/runtime-class guards + pattern controls/contradictions/sampling-bias evaluation",
     "Context / Manual Engine": "context records",
     "Thor Engine": "actor telemetry isolated from counterpart state",
     "Calibration Engine": "versioned calibration profiles + floors/live/upper bands",

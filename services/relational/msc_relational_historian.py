@@ -37,6 +37,8 @@ MORPHOLOGY_COMPARISON_SCHEMA = "MSC-RELATIONAL-MORPHOLOGY-COMPARISON-1.0"
 MORPHOLOGY_COMPARISON_ERROR = "MSC-RC-MORPHOLOGY-COMPARISON-001"
 NEGATIVE_CONTROL_SEARCH_SCHEMA = "MSC-RELATIONAL-NEGATIVE-CONTROL-SEARCH-1.0"
 NEGATIVE_CONTROL_SEARCH_ERROR = "MSC-RC-NEGATIVE-CONTROL-SEARCH-001"
+REGIME_ANALOGUE_SEARCH_SCHEMA = "MSC-RELATIONAL-REGIME-ANALOGUE-SEARCH-1.0"
+REGIME_ANALOGUE_SEARCH_ERROR = "MSC-RC-REGIME-ANALOGUE-001"
 
 
 def _decode(raw: str | None, default: Any) -> Any:
@@ -283,6 +285,34 @@ class RelationalHistorian:
                 CREATE INDEX IF NOT EXISTS idx_rel_negative_control_filters
                     ON relational_negative_control_searches(
                         relation_id,context_regime,domain,created_at
+                    );
+
+
+                CREATE TABLE IF NOT EXISTS relational_regime_analogue_searches (
+                    search_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    current_episode_id TEXT NOT NULL,
+                    knowledge_cutoff TEXT NOT NULL,
+                    match_policy TEXT NOT NULL,
+                    current_signature_json TEXT NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    results_json TEXT NOT NULL,
+                    result_episode_ids_json TEXT NOT NULL,
+                    independent_analogue_keys_json TEXT NOT NULL,
+                    result_count INTEGER NOT NULL,
+                    independent_analogue_count INTEGER NOT NULL,
+                    exact_match_count INTEGER NOT NULL,
+                    compatible_match_count INTEGER NOT NULL,
+                    context_only_match_count INTEGER NOT NULL,
+                    status TEXT NOT NULL,
+                    search_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_regime_analogue_searches
+                    ON relational_regime_analogue_searches(
+                        relation_id,current_episode_id,created_at
                     );
                 """
             )
@@ -5193,6 +5223,937 @@ class RelationalHistorian:
                 "contradictory_example_retrieval_performed":
                     False,
                 "calibration_promoted": False,
+                "creates_evidence": False,
+                "hidden_state_inferred": False,
+                "consent_inferred": False,
+                "formal_selection_inferred": False,
+            },
+        }
+
+    @staticmethod
+    def _regime_timestamp(value: Any) -> datetime.datetime:
+        text = str(value or "").strip()
+        if text.endswith(("Z", "z")):
+            text = text[:-1] + "+00:00"
+        try:
+            parsed = datetime.datetime.fromisoformat(text)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                REGIME_ANALOGUE_SEARCH_ERROR
+                + ": invalid regime-match timestamp"
+            ) from exc
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            raise ValueError(
+                REGIME_ANALOGUE_SEARCH_ERROR
+                + ": regime-match timestamps must be timezone-aware"
+            )
+        return parsed.astimezone(datetime.timezone.utc)
+
+    @classmethod
+    def _regime_at_or_before(
+        cls,
+        value: Any,
+        cutoff: str,
+    ) -> bool:
+        return (
+            cls._regime_timestamp(value)
+            <= cls._regime_timestamp(cutoff)
+        )
+
+    @staticmethod
+    def _regime_analogue_item(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        item["current_signature"] = _decode(
+            item.pop("current_signature_json"),
+            {},
+        )
+        item["results"] = _decode(
+            item.pop("results_json"),
+            [],
+        )
+        item["result_episode_ids"] = _decode(
+            item.pop("result_episode_ids_json"),
+            [],
+        )
+        item["independent_analogue_keys"] = _decode(
+            item.pop("independent_analogue_keys_json"),
+            [],
+        )
+        item["metadata"] = _decode(
+            item.pop("metadata_json"),
+            {},
+        )
+        item["schema"] = REGIME_ANALOGUE_SEARCH_SCHEMA
+        item["owner"] = "Historian/PatternEngine"
+        return item
+
+    def _regime_episode_catalog(
+        self,
+        *,
+        relation_id: str,
+        knowledge_cutoff: str,
+    ) -> dict[str, dict[str, Any]]:
+        with self.store.connect() as c:
+            events = c.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE relation_id=?
+                ORDER BY event_time,ingest_sequence,event_id
+                """,
+                (relation_id,),
+            ).fetchall()
+            actions = c.execute(
+                """
+                SELECT * FROM action_observations
+                WHERE relation_id=?
+                ORDER BY created_at,action_id
+                """,
+                (relation_id,),
+            ).fetchall()
+            annotation_rows = c.execute(
+                """
+                SELECT * FROM relational_episode_annotations
+                WHERE relation_id=?
+                ORDER BY episode_id,version,created_at
+                """,
+                (relation_id,),
+            ).fetchall()
+
+        eligible_events = [
+            row
+            for row in events
+            if self._regime_at_or_before(
+                row["ingested_at"],
+                knowledge_cutoff,
+            )
+            and self._regime_at_or_before(
+                row["available_to_engine_at"],
+                knowledge_cutoff,
+            )
+        ]
+        eligible_event_ids = {
+            str(row["event_id"])
+            for row in eligible_events
+        }
+        actions_by_event: dict[str, list[Any]] = defaultdict(list)
+        for row in actions:
+            if (
+                str(row["event_id"]) in eligible_event_ids
+                and self._regime_at_or_before(
+                    row["created_at"],
+                    knowledge_cutoff,
+                )
+            ):
+                actions_by_event[str(row["event_id"])].append(row)
+
+        latest_annotations: dict[str, Any] = {}
+        for row in annotation_rows:
+            if not self._regime_at_or_before(
+                row["created_at"],
+                knowledge_cutoff,
+            ):
+                continue
+            episode_id = str(row["episode_id"])
+            prior = latest_annotations.get(episode_id)
+            if (
+                prior is None
+                or int(row["version"]) > int(prior["version"])
+            ):
+                latest_annotations[episode_id] = row
+
+        episodes: dict[str, dict[str, Any]] = {}
+        for row in eligible_events:
+            episode_id = str(
+                row["episode_id"] or row["event_id"]
+            )
+            episode = episodes.setdefault(
+                episode_id,
+                {
+                    "episode_id": episode_id,
+                    "events": [],
+                    "source_anchors": set(),
+                    "channels": set(),
+                    "modalities": set(),
+                    "domains": set(),
+                    "source_context_regimes": set(),
+                },
+            )
+            episode["events"].append(row)
+            episode["source_anchors"].add(
+                (
+                    str(row["source_kind"]),
+                    str(row["source_ref"]),
+                    str(row["source_revision_id"]),
+                    str(row["evidence_unit_id"]),
+                )
+            )
+            if row["channel"]:
+                episode["channels"].add(str(row["channel"]))
+            episode["modalities"].add(str(row["modality"]))
+            event_metadata = _decode(
+                row["metadata_json"],
+                {},
+            )
+            if isinstance(event_metadata, dict):
+                source_regime = str(
+                    event_metadata.get("context_regime") or ""
+                ).strip().lower()
+                if source_regime:
+                    episode["source_context_regimes"].add(
+                        source_regime
+                    )
+            for action in actions_by_event.get(
+                str(row["event_id"]),
+                [],
+            ):
+                domain = str(
+                    action["domain"] or ""
+                ).strip().lower()
+                if domain:
+                    episode["domains"].add(domain)
+
+        catalog: dict[str, dict[str, Any]] = {}
+        for episode_id, episode in episodes.items():
+            annotation_row = latest_annotations.get(episode_id)
+            annotation = (
+                self._annotation(annotation_row)
+                if annotation_row is not None
+                else None
+            )
+            source_regimes = sorted(
+                episode["source_context_regimes"]
+            )
+            context_regime = str(
+                (annotation or {}).get("context_regime")
+                or (
+                    source_regimes[0]
+                    if len(source_regimes) == 1
+                    else ""
+                )
+                or "unknown"
+            ).strip().lower()
+            explicit_domains = {
+                str(value or "").strip().lower()
+                for value in (
+                    (annotation or {}).get("domains")
+                    or []
+                )
+                if str(value or "").strip()
+            }
+            domains = sorted(
+                set(episode["domains"])
+                | explicit_domains
+            )
+            events_for_episode = episode["events"]
+            catalog[episode_id] = {
+                "episode_id": episode_id,
+                "context_regime": context_regime,
+                "domains": domains,
+                "channels": sorted(episode["channels"]),
+                "modalities": sorted(episode["modalities"]),
+                "source_context_regimes": source_regimes,
+                "annotation_id": (
+                    annotation.get("annotation_id")
+                    if annotation else None
+                ),
+                "annotation_version": (
+                    int(annotation.get("version"))
+                    if annotation else None
+                ),
+                "control_role": str(
+                    (annotation or {}).get("control_role")
+                    or "unknown"
+                ).strip().lower(),
+                "independence_key": str(
+                    (annotation or {}).get(
+                        "independence_key"
+                    )
+                    or episode_id
+                ),
+                "sampling_frame": (
+                    (annotation or {}).get("sampling_frame")
+                ),
+                "event_count": len(events_for_episode),
+                "source_anchor_count": len(
+                    episode["source_anchors"]
+                ),
+                "source_anchors": [
+                    {
+                        "source_kind": anchor[0],
+                        "source_ref": anchor[1],
+                        "source_revision_id": anchor[2],
+                        "evidence_unit_id": anchor[3],
+                    }
+                    for anchor in sorted(
+                        episode["source_anchors"]
+                    )
+                ],
+                "coverage": self._coverage_summary(
+                    events_for_episode
+                ),
+                "first_event_time": str(
+                    events_for_episode[0]["event_time"]
+                ),
+                "last_event_time": str(
+                    events_for_episode[-1]["event_time"]
+                ),
+            }
+        return catalog
+
+    def _regime_analogue_candidates(
+        self,
+        *,
+        relation_id: str,
+        current_episode_id: str,
+        knowledge_cutoff: str,
+    ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        catalog = self._regime_episode_catalog(
+            relation_id=relation_id,
+            knowledge_cutoff=knowledge_cutoff,
+        )
+        current = catalog.get(current_episode_id)
+        if current is None:
+            raise KeyError(current_episode_id)
+        current_context = str(
+            current["context_regime"] or "unknown"
+        ).strip().lower()
+        if current_context == "unknown":
+            raise ValueError(
+                REGIME_ANALOGUE_SEARCH_ERROR
+                + ": current packet context_regime is unknown"
+            )
+
+        current_domains = list(current["domains"])
+        current_first = self._regime_timestamp(
+            current["first_event_time"]
+        )
+        current_signature = dict(current)
+        current_signature.update(
+            {
+                "message_text_consulted": False,
+                "summary_wording_consulted": False,
+                "outcome_fields_consulted": False,
+                "control_role_used_for_selection": False,
+            }
+        )
+
+        results: list[dict[str, Any]] = []
+        for episode_id, episode in catalog.items():
+            if episode_id == current_episode_id:
+                continue
+            if (
+                self._regime_timestamp(
+                    episode["last_event_time"]
+                )
+                >= current_first
+            ):
+                continue
+            if (
+                str(episode["context_regime"])
+                .strip().lower()
+                != current_context
+            ):
+                continue
+
+            candidate_domains = list(episode["domains"])
+            shared_domains = sorted(
+                set(current_domains)
+                & set(candidate_domains)
+            )
+            if current_domains:
+                if not shared_domains:
+                    continue
+                if set(candidate_domains) == set(current_domains):
+                    match_class = "EXACT_RELEVANT_REGIME"
+                    domain_basis = "EXACT_DOMAIN_SET"
+                else:
+                    match_class = "COMPATIBLE_RELEVANT_REGIME"
+                    domain_basis = "EXPLICIT_DOMAIN_OVERLAP"
+            else:
+                match_class = "CONTEXT_ONLY_RELEVANT_REGIME"
+                domain_basis = "CURRENT_DOMAIN_UNSPECIFIED"
+
+            result = dict(episode)
+            result.update(
+                {
+                    "match_class": match_class,
+                    "matched_dimensions": (
+                        ["context_regime", "domains"]
+                        if current_domains
+                        else ["context_regime"]
+                    ),
+                    "domain_basis": domain_basis,
+                    "current_domains": current_domains,
+                    "shared_domains": shared_domains,
+                    "message_text_consulted": False,
+                    "summary_wording_consulted": False,
+                    "outcome_fields_consulted": False,
+                    "control_role_used_for_selection": False,
+                    "contradictory_role_used_for_ranking": False,
+                }
+            )
+            results.append(result)
+
+        class_rank = {
+            "EXACT_RELEVANT_REGIME": 0,
+            "COMPATIBLE_RELEVANT_REGIME": 1,
+            "CONTEXT_ONLY_RELEVANT_REGIME": 2,
+        }
+        results.sort(
+            key=lambda item: (
+                class_rank[item["match_class"]],
+                -self._regime_timestamp(
+                    item["last_event_time"]
+                ).timestamp(),
+                item["episode_id"],
+            )
+        )
+        return current_signature, results
+
+    @staticmethod
+    def _regime_analogue_source_manifest_sha256(
+        *,
+        relation_id: str,
+        current_signature: dict[str, Any],
+        results: list[dict[str, Any]],
+    ) -> str:
+        payload = {
+            "relation_id": relation_id,
+            "current_signature": current_signature,
+            "results": results,
+        }
+        return hashlib.sha256(
+            _json(payload).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _regime_analogue_fingerprint(
+        *,
+        relation_id: str,
+        current_episode_id: str,
+        knowledge_cutoff: str,
+        match_policy: str,
+        current_signature: dict[str, Any],
+        source_manifest_sha256: str,
+        results: list[dict[str, Any]],
+        status: str,
+    ) -> str:
+        payload = {
+            "relation_id": relation_id,
+            "current_episode_id": current_episode_id,
+            "knowledge_cutoff": knowledge_cutoff,
+            "match_policy": match_policy,
+            "current_signature": current_signature,
+            "source_manifest_sha256":
+                source_manifest_sha256,
+            "results": results,
+            "status": status,
+        }
+        return hashlib.sha256(
+            _json(payload).encode("utf-8")
+        ).hexdigest()
+
+    def retrieve_regime_analogues(
+        self,
+        *,
+        relation_id: str,
+        current_episode_id: str,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = str(relation_id or "").strip()
+        current_episode_id = str(
+            current_episode_id or ""
+        ).strip()
+        if not relation_id or not current_episode_id:
+            raise ValueError(
+                REGIME_ANALOGUE_SEARCH_ERROR
+                + ": relation_id and current_episode_id are required"
+            )
+        self.store.get_relation(relation_id)
+        knowledge_cutoff = now()
+        match_policy = (
+            "EXACT_CONTEXT_PLUS_EXPLICIT_DOMAIN_OVERLAP_"
+            "WITHOUT_WORDING_OR_OUTCOME"
+        )
+        current_signature, results = (
+            self._regime_analogue_candidates(
+                relation_id=relation_id,
+                current_episode_id=current_episode_id,
+                knowledge_cutoff=knowledge_cutoff,
+            )
+        )
+        result_episode_ids = [
+            item["episode_id"]
+            for item in results
+        ]
+        independent_analogue_keys = sorted(
+            {
+                str(item["independence_key"])
+                for item in results
+            }
+        )
+        exact_match_count = sum(
+            item["match_class"]
+            == "EXACT_RELEVANT_REGIME"
+            for item in results
+        )
+        compatible_match_count = sum(
+            item["match_class"]
+            == "COMPATIBLE_RELEVANT_REGIME"
+            for item in results
+        )
+        context_only_match_count = sum(
+            item["match_class"]
+            == "CONTEXT_ONLY_RELEVANT_REGIME"
+            for item in results
+        )
+        status = (
+            "REGIME_ANALOGUES_FOUND"
+            if results
+            else "NO_REGIME_ANALOGUES_FOUND"
+        )
+        source_manifest_sha256 = (
+            self._regime_analogue_source_manifest_sha256(
+                relation_id=relation_id,
+                current_signature=current_signature,
+                results=results,
+            )
+        )
+
+        with self.store.connect() as c:
+            existing_rows = c.execute(
+                """
+                SELECT *
+                FROM relational_regime_analogue_searches
+                WHERE relation_id=?
+                  AND current_episode_id=?
+                  AND source_manifest_sha256=?
+                ORDER BY created_at ASC
+                """,
+                (
+                    relation_id,
+                    current_episode_id,
+                    source_manifest_sha256,
+                ),
+            ).fetchall()
+        for row in existing_rows:
+            item = self._regime_analogue_item(row)
+            verification = self.verify_regime_analogue_search(
+                item["search_id"]
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    REGIME_ANALOGUE_SEARCH_ERROR
+                    + ": existing regime analogue readback verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        search_id = (
+            "rel-regime-analogue-" + uuid.uuid4().hex
+        )
+        search_fingerprint = (
+            self._regime_analogue_fingerprint(
+                relation_id=relation_id,
+                current_episode_id=current_episode_id,
+                knowledge_cutoff=knowledge_cutoff,
+                match_policy=match_policy,
+                current_signature=current_signature,
+                source_manifest_sha256=
+                    source_manifest_sha256,
+                results=results,
+                status=status,
+            )
+        )
+        metadata = {
+            "source_cluster": "RC7",
+            "source_capability": "CAP-086",
+            "source_input": "current regime + history",
+            "trigger": "current packet",
+            "pattern_fixture": "PAT-075",
+            "relevant_regime_match_performed": True,
+            "exact_context_required": True,
+            "explicit_domain_overlap_required_when_current_has_domains":
+                True,
+            "current_domain_unspecified_is_context_only": True,
+            "message_text_consulted": False,
+            "summary_wording_consulted": False,
+            "superficial_wording_used_for_matching": False,
+            "outcome_fields_consulted": False,
+            "control_role_used_for_selection": False,
+            "contradictory_role_used_for_ranking": False,
+            "contradictory_example_retrieval_performed": False,
+            "contradictory_example_owner": "transaction 88",
+            "outcome_blind_reconstruction_performed": False,
+            "outcome_blind_reconstruction_owner": "transaction 83",
+            "numeric_similarity_score_computed": False,
+            "knowledge_cutoff_frozen": True,
+            "available_to_engine_at_cutoff_enforced": True,
+            "ingest_cutoff_enforced": True,
+            "action_creation_cutoff_enforced": True,
+            "annotation_version_cutoff_enforced": True,
+            "historical_event_time_precedes_current_packet": True,
+            "runtime_ineligible_migrated_history_may_be_searched":
+                True,
+            "independence_groups_preserved": True,
+            "correlated_analogues_multiply_weight": False,
+            "creates_evidence": False,
+            "source_evidence_mutated": False,
+            "historical_lane_mutated": False,
+            "live_lane_mutated": False,
+            "calibration_promoted": False,
+            "hidden_state_inferred": False,
+            "formal_selection_inferred": False,
+            "consent_inferred": False,
+            "historian_output_cannot_upgrade_source_authority": True,
+        }
+        with self.store.connect() as c:
+            c.execute(
+                """
+                INSERT INTO relational_regime_analogue_searches(
+                    search_id,relation_id,current_episode_id,
+                    knowledge_cutoff,match_policy,
+                    current_signature_json,
+                    source_manifest_sha256,results_json,
+                    result_episode_ids_json,
+                    independent_analogue_keys_json,
+                    result_count,independent_analogue_count,
+                    exact_match_count,compatible_match_count,
+                    context_only_match_count,status,
+                    search_fingerprint,note,metadata_json,
+                    created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    search_id,
+                    relation_id,
+                    current_episode_id,
+                    knowledge_cutoff,
+                    match_policy,
+                    _json(current_signature),
+                    source_manifest_sha256,
+                    _json(results),
+                    _json(result_episode_ids),
+                    _json(independent_analogue_keys),
+                    len(results),
+                    len(independent_analogue_keys),
+                    int(exact_match_count),
+                    int(compatible_match_count),
+                    int(context_only_match_count),
+                    status,
+                    search_fingerprint,
+                    str(note or "").strip()[:8000],
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "HISTORIAN_REGIME_ANALOGUES_RETRIEVED",
+                "historian_regime_analogue_search",
+                search_id,
+                actor=actor,
+                payload={
+                    "current_episode_id": current_episode_id,
+                    "result_count": len(results),
+                    "independent_analogue_count":
+                        len(independent_analogue_keys),
+                    "status": status,
+                    "numeric_similarity_score_computed": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT *
+                FROM relational_regime_analogue_searches
+                WHERE search_id=?
+                """,
+                (search_id,),
+            ).fetchone()
+
+        item = self._regime_analogue_item(row)
+        verification = self.verify_regime_analogue_search(
+            search_id
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                REGIME_ANALOGUE_SEARCH_ERROR
+                + ": regime analogue readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_regime_analogue_searches(
+        self,
+        relation_id: str,
+        *,
+        current_episode_id: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        self.store.get_relation(relation_id)
+        where = ["relation_id=?"]
+        args: list[Any] = [str(relation_id).strip()]
+        if current_episode_id:
+            where.append("current_episode_id=?")
+            args.append(str(current_episode_id).strip())
+        args.append(max(1, min(1000, int(limit))))
+        with self.store.connect() as c:
+            rows = c.execute(
+                f"""
+                SELECT *
+                FROM relational_regime_analogue_searches
+                WHERE {" AND ".join(where)}
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                tuple(args),
+            ).fetchall()
+        return [
+            self._regime_analogue_item(row)
+            for row in rows
+        ]
+
+    def verify_regime_analogue_search(
+        self,
+        search_id: str,
+    ) -> dict[str, Any]:
+        search_id = str(search_id or "").strip()
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT *
+                FROM relational_regime_analogue_searches
+                WHERE search_id=?
+                """,
+                (search_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": REGIME_ANALOGUE_SEARCH_SCHEMA,
+                "errors": ["missing_regime_analogue_search"],
+            }
+        item = self._regime_analogue_item(row)
+        errors: list[str] = []
+        try:
+            expected_current, expected_results = (
+                self._regime_analogue_candidates(
+                    relation_id=item["relation_id"],
+                    current_episode_id=
+                        item["current_episode_id"],
+                    knowledge_cutoff=
+                        item["knowledge_cutoff"],
+                )
+            )
+        except (KeyError, ValueError):
+            return {
+                "ok": False,
+                "schema": REGIME_ANALOGUE_SEARCH_SCHEMA,
+                "search_id": search_id,
+                "errors": [
+                    "regime_analogue_source_reconstruction_failed"
+                ],
+            }
+
+        expected_episode_ids = [
+            result["episode_id"]
+            for result in expected_results
+        ]
+        expected_independent_keys = sorted(
+            {
+                str(result["independence_key"])
+                for result in expected_results
+            }
+        )
+        expected_exact_count = sum(
+            result["match_class"]
+            == "EXACT_RELEVANT_REGIME"
+            for result in expected_results
+        )
+        expected_compatible_count = sum(
+            result["match_class"]
+            == "COMPATIBLE_RELEVANT_REGIME"
+            for result in expected_results
+        )
+        expected_context_only_count = sum(
+            result["match_class"]
+            == "CONTEXT_ONLY_RELEVANT_REGIME"
+            for result in expected_results
+        )
+        expected_status = (
+            "REGIME_ANALOGUES_FOUND"
+            if expected_results
+            else "NO_REGIME_ANALOGUES_FOUND"
+        )
+        expected_source_hash = (
+            self._regime_analogue_source_manifest_sha256(
+                relation_id=item["relation_id"],
+                current_signature=expected_current,
+                results=expected_results,
+            )
+        )
+        expected_policy = (
+            "EXACT_CONTEXT_PLUS_EXPLICIT_DOMAIN_OVERLAP_"
+            "WITHOUT_WORDING_OR_OUTCOME"
+        )
+
+        if item["current_signature"] != expected_current:
+            errors.append("current_regime_signature_mismatch")
+        if item["results"] != expected_results:
+            errors.append("regime_analogue_results_mismatch")
+        if item["result_episode_ids"] != expected_episode_ids:
+            errors.append("regime_analogue_episode_ids_mismatch")
+        if (
+            item["independent_analogue_keys"]
+            != expected_independent_keys
+        ):
+            errors.append(
+                "independent_analogue_keys_mismatch"
+            )
+        if item["result_count"] != len(expected_results):
+            errors.append("regime_analogue_result_count_mismatch")
+        if (
+            item["independent_analogue_count"]
+            != len(expected_independent_keys)
+        ):
+            errors.append(
+                "independent_analogue_count_mismatch"
+            )
+        if item["exact_match_count"] != expected_exact_count:
+            errors.append("exact_regime_match_count_mismatch")
+        if (
+            item["compatible_match_count"]
+            != expected_compatible_count
+        ):
+            errors.append(
+                "compatible_regime_match_count_mismatch"
+            )
+        if (
+            item["context_only_match_count"]
+            != expected_context_only_count
+        ):
+            errors.append(
+                "context_only_regime_match_count_mismatch"
+            )
+        if item["status"] != expected_status:
+            errors.append("regime_analogue_status_mismatch")
+        if item["match_policy"] != expected_policy:
+            errors.append("regime_analogue_policy_mismatch")
+        if (
+            item["source_manifest_sha256"]
+            != expected_source_hash
+        ):
+            errors.append(
+                "regime_analogue_source_manifest_hash_mismatch"
+            )
+
+        expected_fingerprint = (
+            self._regime_analogue_fingerprint(
+                relation_id=item["relation_id"],
+                current_episode_id=
+                    item["current_episode_id"],
+                knowledge_cutoff=item["knowledge_cutoff"],
+                match_policy=expected_policy,
+                current_signature=expected_current,
+                source_manifest_sha256=expected_source_hash,
+                results=expected_results,
+                status=expected_status,
+            )
+        )
+        if (
+            item["search_fingerprint"]
+            != expected_fingerprint
+        ):
+            errors.append(
+                "regime_analogue_fingerprint_mismatch"
+            )
+
+        metadata = item.get("metadata") or {}
+        required_false = (
+            "message_text_consulted",
+            "summary_wording_consulted",
+            "superficial_wording_used_for_matching",
+            "outcome_fields_consulted",
+            "control_role_used_for_selection",
+            "contradictory_role_used_for_ranking",
+            "contradictory_example_retrieval_performed",
+            "outcome_blind_reconstruction_performed",
+            "numeric_similarity_score_computed",
+            "correlated_analogues_multiply_weight",
+            "creates_evidence",
+            "source_evidence_mutated",
+            "historical_lane_mutated",
+            "live_lane_mutated",
+            "calibration_promoted",
+            "hidden_state_inferred",
+            "formal_selection_inferred",
+            "consent_inferred",
+        )
+        required_true = (
+            "relevant_regime_match_performed",
+            "exact_context_required",
+            "explicit_domain_overlap_required_when_current_has_domains",
+            "current_domain_unspecified_is_context_only",
+            "knowledge_cutoff_frozen",
+            "available_to_engine_at_cutoff_enforced",
+            "ingest_cutoff_enforced",
+            "action_creation_cutoff_enforced",
+            "annotation_version_cutoff_enforced",
+            "historical_event_time_precedes_current_packet",
+            "runtime_ineligible_migrated_history_may_be_searched",
+            "independence_groups_preserved",
+            "historian_output_cannot_upgrade_source_authority",
+        )
+        if (
+            metadata.get("source_cluster") != "RC7"
+            or metadata.get("source_capability") != "CAP-086"
+            or metadata.get("source_input")
+            != "current regime + history"
+            or metadata.get("trigger") != "current packet"
+            or metadata.get("pattern_fixture") != "PAT-075"
+            or any(
+                metadata.get(key) is not False
+                for key in required_false
+            )
+            or any(
+                metadata.get(key) is not True
+                for key in required_true
+            )
+            or metadata.get("contradictory_example_owner")
+            != "transaction 88"
+            or metadata.get(
+                "outcome_blind_reconstruction_owner"
+            ) != "transaction 83"
+        ):
+            errors.append(
+                "regime_analogue_authority_boundary_mismatch"
+            )
+
+        return {
+            "ok": not errors,
+            "schema": REGIME_ANALOGUE_SEARCH_SCHEMA,
+            "owner": "Historian/PatternEngine",
+            "search_id": search_id,
+            "relation_id": item["relation_id"],
+            "current_episode_id":
+                item["current_episode_id"],
+            "knowledge_cutoff": item["knowledge_cutoff"],
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "relevant_regime_match_performed": True,
+                "superficial_wording_used_for_matching": False,
+                "outcome_fields_consulted": False,
+                "control_role_used_for_selection": False,
+                "contradictory_example_retrieval_performed":
+                    False,
+                "outcome_blind_reconstruction_performed":
+                    False,
+                "numeric_similarity_score_computed": False,
                 "creates_evidence": False,
                 "hidden_state_inferred": False,
                 "consent_inferred": False,

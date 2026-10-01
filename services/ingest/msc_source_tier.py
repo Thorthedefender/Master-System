@@ -194,6 +194,7 @@ def assign_source_tier(
         "source_kind": source or None,
         "content_origin": origin or None,
         "assignment_basis": basis,
+        "basis": basis,
         "tier1_direct_provenance_required": True,
         "lower_tier_may_self_promote": False,
         "derived_engines_may_override": False,

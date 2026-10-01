@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.68.0",
+  "schema_version": "1.69.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -515,6 +515,8 @@
       "POST /api/relational/gates/conditional-boundary-evaluations",
       "GET /api/relational/gates/status-distinction-evaluations",
       "POST /api/relational/gates/status-distinction-evaluations",
+      "GET /api/relational/gates/severe-intoxication-safety-evaluations",
+      "POST /api/relational/gates/severe-intoxication-safety-evaluations",
       "GET /api/relational/decisions",
       "GET /api/relational/text-evidence",
       "GET /api/relational/text-corrections",
@@ -5179,6 +5181,104 @@
         "POST /api/relational/gates/status-distinction-evaluations"
       ],
       "native_error": "MSC-RC-BOUNDARY-STATUS-DISTINCTION-001"
+    },
+    "severe_intoxication_safety": {
+      "schema": "MSC-SEVERE-INTOXICATION-SAFETY-1.0",
+      "owner": "Boundary & Consent / Safety Gate",
+      "source_capability": "CAP-152",
+      "source_contract_class": "EXPLICIT",
+      "source_cluster": "Boundary List",
+      "sweep02_status": "PARTIALLY_MIGRATED -> RECONCILED",
+      "work_type": "SAFETY",
+      "input": "verified Boundary List registry + active severe-intoxication hard boundary + source-grounded intoxication and action-scope evidence",
+      "result_states": [
+        "SEVERE_INTOXICATION_HARD_CLOSED",
+        "SEVERE_INTOXICATION_NOT_ESTABLISHED",
+        "NOT_APPLICABLE",
+        "UNKNOWN_NO_DATA"
+      ],
+      "status_states": [
+        "BLOCKED",
+        "CLASSIFIED_NO_TRIGGER",
+        "CLASSIFIED",
+        "UNKNOWN_NO_DATA"
+      ],
+      "safety_policy": {
+        "severe_intoxication_plus_physical_or_sexual_contact_hard_closes": true,
+        "severe_intoxication_gate_must_remain_closed": true,
+        "action_frontier_can_override": false,
+        "s_action_rung_can_override": false,
+        "model_probability_can_override": false,
+        "inspectability_can_override": false,
+        "prior_permission_can_override": false,
+        "prior_physical_action_can_override": false,
+        "preference_can_override": false,
+        "no_trigger_grants_permission": false
+      },
+      "source_binding": {
+        "registry_readback_must_pass": true,
+        "registry_must_contain_hard_closed_severe_intoxication_definition": true,
+        "registry_must_contain_severe_intoxication_override_rule": true,
+        "registry_must_contain_hard_boundary_overrides_rs_frontier_rule": true,
+        "gate_key_must_be_severe_intoxication_physical_sexual_contact": true,
+        "gate_authority_must_be_boundary_consent": true,
+        "gate_type_must_be_hard_boundary": true,
+        "gate_state_must_be_closed": true,
+        "gate_must_require_consent": true,
+        "new_evaluation_requires_active_gate_version": true,
+        "explicit_evidence_requires_source_basis": true,
+        "source_tier_preserved_from_registry": true
+      },
+      "historical_receipt_policy": {
+        "evaluated_gate_version_frozen": true,
+        "later_closed_gate_supersession_invalidates_prior_receipt": false,
+        "prior_receipt_can_reopen_or_override_newer_gate": false
+      },
+      "separation": {
+        "evaluator_mutates_gate_state": false,
+        "evaluator_grants_permission": false,
+        "evaluator_infers_positive_consent": false,
+        "evaluator_mutates_relationship_state": false,
+        "evaluator_mutates_wall_state": false,
+        "evaluator_mutates_source_evidence": false,
+        "generic_hard_boundary_handling_owned_by_cap_149": true,
+        "open_preference_unknown_distinction_owned_by_cap_151": true,
+        "consent_probability_noninference_owned_by_cap_155": true
+      },
+      "provenance": {
+        "registry_id_and_source_identity_persisted": true,
+        "gate_id_and_gate_version_persisted": true,
+        "action_key_and_optional_action_ref_persisted": true,
+        "severe_intoxication_evidence_persisted": true,
+        "physical_or_sexual_action_scope_persisted": true,
+        "source_basis_persisted": true,
+        "non_authoritative_observational_context_persisted": true,
+        "gate_manifest_persisted": true,
+        "registry_manifest_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_evaluation_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "persistence": {
+        "storage": "severe_intoxication_safety_evaluations",
+        "result_state_persisted": true,
+        "blocked_persisted": true,
+        "status_persisted": true
+      },
+      "authority": {
+        "boundary_consent_owns_gate_state": true,
+        "downstream_presentation_can_redefine_result": false,
+        "severe_intoxication_is_hard_close": true,
+        "action_rung_is_not_consent": true,
+        "preference_is_not_consent": true,
+        "prior_action_is_not_current_consent": true
+      },
+      "api": [
+        "GET /api/relational/gates/severe-intoxication-safety-evaluations",
+        "POST /api/relational/gates/severe-intoxication-safety-evaluations"
+      ],
+      "native_error": "MSC-RC-SEVERE-INTOXICATION-SAFETY-001"
     }
   },
   "measurement_architecture": {
@@ -5208,7 +5308,7 @@
     "Evidence Engine": "Ingest/Provenance + relational evidence events + first-class targeted-return attribution/credit guard",
     "Relationship State Engine": "versioned snapshots, R6 coordinates, formal/process state",
     "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification + first-class S0–S10 sexual/erotic/intimate-physical action semantic classification + first-class initiator directionality classification with source-controlled mutual/co-emergent support + first-class RC0–RC5 reciprocity depth classification with response/non-reject separation + first-class sustain continuity classification across fresh turns + first-class re-initiation directionality classification across separate later episodes + first-class semantic-step escalation classification over verified R/S ladder assessments + first-class receive/non-rejection versus same-code reciprocity distinction receipts + first-class receive frontier state over verified positive-receive history + first-class actor-specific expressive frontier state over verified R/S action history + first-class cross-day horizontal agency progression over actor-specific episode history + first-class targeted branch steer/downshift classification with ReturnRung and DownshiftMagnitude + first-class same-event R/S domain-separation assessment for comfort/cuddle selection + first-class autonomous shared-time agency/selection-proxy assessment without FormalSelection write",
-    "Boundary & Consent Engine": "versioned Boundary List registry snapshots + versioned gates with exclusive Boundary/Consent authority + first-class hard-boundary evaluator + first-class conditional-boundary evaluator that preserves closed/conditional restriction until Boundary/Consent authority explicitly versions reopening; pressure, probability, inspectability, frontier height, and condition progress cannot auto-open gates + first-class open/preference/unknown status distinction receipts that keep open channels from becoming blanket permission, keep preferences separate from consent, preserve give/receive directionality, and keep unknown as neither permission nor prohibition",
+    "Boundary & Consent Engine": "versioned Boundary List registry snapshots + versioned gates with exclusive Boundary/Consent authority + first-class hard-boundary evaluator + first-class conditional-boundary evaluator that preserves closed/conditional restriction until Boundary/Consent authority explicitly versions reopening; pressure, probability, inspectability, frontier height, and condition progress cannot auto-open gates + first-class open/preference/unknown status distinction receipts that keep open channels from becoming blanket permission, keep preferences separate from consent, preserve give/receive directionality, and keep unknown as neither permission nor prohibition + first-class severe-intoxication safety evaluation that hard-closes physical/sexual contact under severe intoxication and cannot be overridden by action rung, prior behavior, preference, probability, inspectability, or frontier height",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
     "Historian / Pattern Engine": "outcome-blind, source-bounded historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + first-class contradictory-example retrieval + persisted replay/reanalysis mode-boundary receipts + explicit Growth-Tracker source-gap/runtime-class guards + versioned reconstruction-cursor resolution with stale-head reconciliation + pattern controls/contradictions/sampling-bias evaluation",
     "Context / Manual Engine": "context records",

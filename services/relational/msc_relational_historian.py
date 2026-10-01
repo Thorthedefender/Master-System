@@ -53,6 +53,65 @@ SAMPLING_BIAS_ASSESSMENT_SCHEMA = "MSC-RELATIONAL-SAMPLING-BIAS-ASSESSMENT-1.0"
 SAMPLING_BIAS_ASSESSMENT_ERROR = "MSC-RC-SAMPLING-BIAS-001"
 MODE_BOUNDARY_SCHEMA = "MSC-HISTORIAN-MODE-BOUNDARY-1.0"
 MODE_BOUNDARY_ERROR = "MSC-RC-HISTORIAN-MODE-BOUNDARY-001"
+GROWTH_TRACKER_SOURCE_GUARD_SCHEMA = "MSC-HISTORIAN-GROWTH-TRACKER-SOURCE-GUARD-1.0"
+GROWTH_TRACKER_SOURCE_GUARD_ERROR = "MSC-RC-GROWTH-TRACKER-SOURCE-GUARD-001"
+GROWTH_TRACKER_SOURCE_INVENTORY_CUTOFF = "2026-09-30"
+GROWTH_TRACKER_SOURCE_GAPS = {
+    "2026-09-24": {
+        "narrative_source_status": "ORIGINAL_MISSING",
+        "runtime_artifacts": [
+            {
+                "relative_path": (
+                    "Growth Engine Runtime/Daily/"
+                    "GE_Current_Day_Event_Register_2026-09-24.jsonl"
+                ),
+                "sha256": (
+                    "594f6b75af0779500ea135669036dc391"
+                    "b363aefd11a67360c021613039da2ef"
+                ),
+                "source_class": "GROWTH_REPAIR_RUNTIME",
+            },
+            {
+                "relative_path": (
+                    "Growth Engine Runtime/Daily/"
+                    "GE_Daily_State_2026-09-24.json"
+                ),
+                "sha256": (
+                    "a935a79f0f5afe304122f7ece6d39717"
+                    "e364ec5ab915d79019499484e5386d0a"
+                ),
+                "source_class": "GROWTH_REPAIR_RUNTIME",
+            },
+            {
+                "relative_path": (
+                    "Growth Engine Runtime/State/"
+                    "GE_Next_Day_Boot_Checkpoint_2026-09-24.json"
+                ),
+                "sha256": (
+                    "7cc76a0a0d0bcd7cf8dc1c8afe663f8"
+                    "aa86a7e49e5ad2ccd1a879c6bf255a556"
+                ),
+                "source_class": "GROWTH_REPAIR_RUNTIME",
+            },
+        ],
+    },
+    "2026-09-25": {
+        "narrative_source_status": "ORIGINAL_MISSING",
+        "runtime_artifacts": [
+            {
+                "relative_path": (
+                    "Growth Engine Runtime/State/"
+                    "GE_Next_Day_Boot_Checkpoint_2026-09-25.json"
+                ),
+                "sha256": (
+                    "a88fc2eca770ff371e789a238621e636f"
+                    "e63e36d11ae19fe2614c436958aa26e"
+                ),
+                "source_class": "GROWTH_REPAIR_RUNTIME",
+            },
+        ],
+    },
+}
 
 
 def _decode(raw: str | None, default: Any) -> Any:
@@ -528,6 +587,29 @@ class RelationalHistorian:
                 CREATE INDEX IF NOT EXISTS idx_rel_historian_mode_prior
                     ON relational_historian_mode_boundaries(
                         relation_id,prior_decision_id,created_at
+                    );
+
+
+                CREATE TABLE IF NOT EXISTS relational_growth_tracker_source_guards (
+                    assessment_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    local_date TEXT NOT NULL,
+                    inventory_cutoff TEXT NOT NULL,
+                    through_sequence INTEGER NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    source_projection_json TEXT NOT NULL,
+                    indexed_event_ids_json TEXT NOT NULL,
+                    narrative_source_count INTEGER NOT NULL,
+                    runtime_source_count INTEGER NOT NULL,
+                    status TEXT NOT NULL,
+                    assessment_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_growth_tracker_source_guards
+                    ON relational_growth_tracker_source_guards(
+                        relation_id,local_date,through_sequence,created_at
                     );
                 """
             )
@@ -11337,6 +11419,703 @@ class RelationalHistorian:
                 "live_lane_mutated": False,
                 "calibration_auto_changed": False,
                 "snapshot_auto_changed": False,
+            },
+        }
+
+    @staticmethod
+    def _growth_tracker_source_guard_item(
+        row: Any,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        item["source_projection"] = _decode(
+            item.pop("source_projection_json"),
+            {},
+        )
+        item["indexed_event_ids"] = _decode(
+            item.pop("indexed_event_ids_json"),
+            [],
+        )
+        item["metadata"] = _decode(
+            item.pop("metadata_json"),
+            {},
+        )
+        item["schema"] = GROWTH_TRACKER_SOURCE_GUARD_SCHEMA
+        item["owner"] = "Historian/SourceGuard"
+        return item
+
+    @staticmethod
+    def _growth_source_event_class(
+        row: Any,
+    ) -> str | None:
+        metadata = _decode(row["metadata_json"], {})
+        if not isinstance(metadata, dict):
+            metadata = {}
+        package = (
+            metadata.get("package")
+            if isinstance(metadata.get("package"), dict)
+            else {}
+        )
+        artifact_class = str(
+            package.get("artifact_class")
+            or metadata.get("artifact_class")
+            or ""
+        ).strip().upper()
+        source_class = str(
+            package.get("source_class")
+            or metadata.get("source_class")
+            or ""
+        ).strip().upper()
+        relative_path = str(
+            package.get("project_relative_path")
+            or metadata.get("project_relative_path")
+            or metadata.get("relative_path")
+            or row["source_ref"]
+            or ""
+        ).replace("\\", "/")
+        filename = relative_path.rsplit("/", 1)[-1].casefold()
+
+        if (
+            filename.startswith("daily growth tracker ")
+            or source_class
+            in {
+                "GROWTH_TRACKER_NARRATIVE",
+                "DAILY_GROWTH_TRACKER_NARRATIVE",
+            }
+        ):
+            return "growth_tracker_narrative"
+        if (
+            artifact_class == "GROWTH_ENGINE_RUNTIME_OR_CONFIG"
+            or source_class
+            in {
+                "GROWTH_REPAIR_RUNTIME",
+                "GROWTH_RUNTIME",
+                "GROWTH_ENGINE_RUNTIME_OR_CONFIG",
+            }
+            or relative_path.casefold().startswith(
+                "growth engine runtime/"
+            )
+        ):
+            return "growth_runtime"
+        return None
+
+    def _indexed_growth_sources(
+        self,
+        relation_id: str,
+        *,
+        local_date: str,
+        through_sequence: int,
+    ) -> list[dict[str, Any]]:
+        with self.store.connect() as c:
+            rows = c.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE relation_id=?
+                  AND ingest_sequence<=?
+                  AND substr(event_time,1,10)=?
+                ORDER BY ingest_sequence,event_id
+                """,
+                (
+                    relation_id,
+                    int(through_sequence),
+                    local_date,
+                ),
+            ).fetchall()
+        result: list[dict[str, Any]] = []
+        for row in rows:
+            source_class = self._growth_source_event_class(row)
+            if source_class is None:
+                continue
+            result.append(
+                {
+                    "event_id": str(row["event_id"]),
+                    "ingest_sequence": int(
+                        row["ingest_sequence"]
+                    ),
+                    "source_class": source_class,
+                    "source_kind": str(row["source_kind"]),
+                    "source_ref": str(row["source_ref"]),
+                    "source_revision_id": str(
+                        row["source_revision_id"]
+                    ),
+                    "evidence_unit_id": str(
+                        row["evidence_unit_id"]
+                    ),
+                    "runtime_eligible": bool(
+                        row["runtime_eligible"]
+                    ),
+                }
+            )
+        return result
+
+    @staticmethod
+    def _growth_tracker_source_guard_manifest_sha256(
+        *,
+        relation_id: str,
+        local_date: str,
+        through_sequence: int,
+        source_projection: dict[str, Any],
+        indexed_event_ids: list[str],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "relation_id": relation_id,
+                    "local_date": local_date,
+                    "inventory_cutoff":
+                        GROWTH_TRACKER_SOURCE_INVENTORY_CUTOFF,
+                    "through_sequence": int(
+                        through_sequence
+                    ),
+                    "source_projection": source_projection,
+                    "indexed_event_ids":
+                        indexed_event_ids,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _growth_tracker_source_guard_fingerprint(
+        *,
+        source_manifest_sha256: str,
+        status: str,
+        metadata: dict[str, Any],
+    ) -> str:
+        return hashlib.sha256(
+            _json(
+                {
+                    "source_manifest_sha256":
+                        source_manifest_sha256,
+                    "status": status,
+                    "metadata": metadata,
+                }
+            ).encode("utf-8")
+        ).hexdigest()
+
+    def _growth_tracker_source_guard_projection(
+        self,
+        relation_id: str,
+        *,
+        local_date: str,
+        through_sequence: int,
+    ) -> tuple[
+        dict[str, Any],
+        list[str],
+        int,
+        int,
+        str,
+        dict[str, Any],
+    ]:
+        known = GROWTH_TRACKER_SOURCE_GAPS.get(
+            local_date
+        )
+        indexed = self._indexed_growth_sources(
+            relation_id,
+            local_date=local_date,
+            through_sequence=through_sequence,
+        )
+        indexed_narrative = [
+            item
+            for item in indexed
+            if item["source_class"]
+            == "growth_tracker_narrative"
+        ]
+        indexed_runtime = [
+            item
+            for item in indexed
+            if item["source_class"] == "growth_runtime"
+        ]
+
+        if known is not None:
+            runtime_artifacts = [
+                dict(item)
+                for item in known["runtime_artifacts"]
+            ]
+            narrative_source_count = 0
+            runtime_source_count = len(
+                runtime_artifacts
+            )
+            status = (
+                "SOURCE_GAP_RECOVERY_REQUIRES_RECONCILIATION"
+                if indexed_narrative
+                else "MISSING_NARRATIVE_RUNTIME_AVAILABLE"
+            )
+            narrative_status = (
+                "ORIGINAL_MISSING_AT_AUDIT_CUTOFF"
+            )
+            runtime_inventory_status = (
+                "AVAILABLE_IN_SOURCE_INVENTORY"
+                if runtime_artifacts
+                else "NO_RUNTIME_SOURCE_IN_INVENTORY"
+            )
+        else:
+            runtime_artifacts = []
+            narrative_source_count = 0
+            runtime_source_count = 0
+            status = "NO_MIGRATED_SOURCE_GAP_ASSERTION"
+            narrative_status = "UNKNOWN_NOT_ASSERTED"
+            runtime_inventory_status = "UNKNOWN_NOT_ASSERTED"
+
+        source_projection = {
+            "source_audit": {
+                "capability": "CAP-253",
+                "source":
+                    "Growth_Repair_Conversation_Supplement_2026-09-27",
+                "inventory_support":
+                    "05_GROWTH_REPAIR_INDEX.csv",
+                "source_recovery_register":
+                    "Volume_I_Source_Recovery_Register.md",
+                "inventory_cutoff":
+                    GROWTH_TRACKER_SOURCE_INVENTORY_CUTOFF,
+            },
+            "query": {
+                "local_date": local_date,
+                "through_sequence": int(
+                    through_sequence
+                ),
+            },
+            "growth_tracker_narrative": {
+                "status": narrative_status,
+                "source_count":
+                    narrative_source_count,
+                "fabricated": False,
+                "indexed_recovery_events":
+                    indexed_narrative,
+            },
+            "growth_runtime": {
+                "inventory_status":
+                    runtime_inventory_status,
+                "source_count": runtime_source_count,
+                "artifacts": runtime_artifacts,
+                "indexed_events": indexed_runtime,
+            },
+            "distinction": {
+                "runtime_artifacts_are_separate_source_class":
+                    True,
+                "runtime_artifacts_fill_narrative_gap":
+                    False,
+                "missing_narrative_becomes_runtime_narrative":
+                    False,
+                "absence_outside_registered_gap_proves_missing":
+                    False,
+                "source_recovery_requires_explicit_reconciliation":
+                    True,
+            },
+        }
+        indexed_event_ids = [
+            item["event_id"]
+            for item in indexed
+        ]
+        metadata = {
+            "source_cluster":
+                "Growth_Repair_Conversation_Supplement_2026-09-27",
+            "source_capability": "CAP-253",
+            "source_contract_class": "EXPLICIT",
+            "work_type": "SAFETY/DATA",
+            "owner": "Historian/SourceGuard",
+            "missing_source_becomes_unknown_no_data":
+                True,
+            "source_gap_preserved": known is not None,
+            "runtime_artifact_promoted_to_narrative":
+                False,
+            "runtime_state_synthesizes_missing_narrative":
+                False,
+            "indexed_recovery_auto_rewrites_audit_gap":
+                False,
+            "creates_evidence": False,
+            "source_evidence_mutated": False,
+            "runtime_eligibility_changed": False,
+            "historical_lane_mutated": False,
+            "live_lane_mutated": False,
+            "counterpart_state_mutated": False,
+            "thor_state_is_counterpart_state": False,
+            "hidden_state_inferred": False,
+            "formal_selection_inferred": False,
+            "consent_inferred": False,
+        }
+        return (
+            source_projection,
+            indexed_event_ids,
+            narrative_source_count,
+            runtime_source_count,
+            status,
+            metadata,
+        )
+
+    def assess_growth_tracker_source_guard(
+        self,
+        *,
+        relation_id: str,
+        local_date: str,
+        through_sequence: int | None = None,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = str(relation_id or "").strip()
+        local_date = str(local_date or "").strip()
+        if not relation_id or not local_date:
+            raise ValueError(
+                GROWTH_TRACKER_SOURCE_GUARD_ERROR
+                + ": relation_id and local_date are required"
+            )
+        try:
+            parsed_date = datetime.date.fromisoformat(
+                local_date
+            )
+        except ValueError as exc:
+            raise ValueError(
+                GROWTH_TRACKER_SOURCE_GUARD_ERROR
+                + ": local_date must be YYYY-MM-DD"
+            ) from exc
+        local_date = parsed_date.isoformat()
+        self.store.get_relation(relation_id)
+
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT MAX(ingest_sequence) AS max_sequence
+                FROM evidence_events
+                WHERE relation_id=?
+                """,
+                (relation_id,),
+            ).fetchone()
+        current_sequence = int(row["max_sequence"] or 0)
+        effective_sequence = (
+            current_sequence
+            if through_sequence is None
+            else int(through_sequence)
+        )
+        if effective_sequence < 0:
+            raise ValueError(
+                GROWTH_TRACKER_SOURCE_GUARD_ERROR
+                + ": through_sequence must be non-negative"
+            )
+        if effective_sequence > current_sequence:
+            raise ValueError(
+                GROWTH_TRACKER_SOURCE_GUARD_ERROR
+                + ": through_sequence exceeds current relation horizon"
+            )
+
+        (
+            source_projection,
+            indexed_event_ids,
+            narrative_source_count,
+            runtime_source_count,
+            status,
+            metadata,
+        ) = self._growth_tracker_source_guard_projection(
+            relation_id,
+            local_date=local_date,
+            through_sequence=effective_sequence,
+        )
+        source_manifest_sha256 = (
+            self._growth_tracker_source_guard_manifest_sha256(
+                relation_id=relation_id,
+                local_date=local_date,
+                through_sequence=effective_sequence,
+                source_projection=source_projection,
+                indexed_event_ids=indexed_event_ids,
+            )
+        )
+        assessment_fingerprint = (
+            self._growth_tracker_source_guard_fingerprint(
+                source_manifest_sha256=
+                    source_manifest_sha256,
+                status=status,
+                metadata=metadata,
+            )
+        )
+
+        with self.store.connect() as c:
+            rows = c.execute(
+                """
+                SELECT *
+                FROM relational_growth_tracker_source_guards
+                WHERE assessment_fingerprint=?
+                ORDER BY created_at ASC
+                """,
+                (assessment_fingerprint,),
+            ).fetchall()
+        for row in rows:
+            item = self._growth_tracker_source_guard_item(
+                row
+            )
+            verification = (
+                self.verify_growth_tracker_source_guard(
+                    item["assessment_id"]
+                )
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    GROWTH_TRACKER_SOURCE_GUARD_ERROR
+                    + ": existing source-guard readback verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        assessment_id = (
+            "rel-growth-source-guard-"
+            + uuid.uuid4().hex
+        )
+        with self.store.connect() as c:
+            c.execute(
+                """
+                INSERT INTO relational_growth_tracker_source_guards(
+                    assessment_id,relation_id,local_date,
+                    inventory_cutoff,through_sequence,
+                    source_manifest_sha256,source_projection_json,
+                    indexed_event_ids_json,narrative_source_count,
+                    runtime_source_count,status,
+                    assessment_fingerprint,note,metadata_json,
+                    created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    assessment_id,
+                    relation_id,
+                    local_date,
+                    GROWTH_TRACKER_SOURCE_INVENTORY_CUTOFF,
+                    effective_sequence,
+                    source_manifest_sha256,
+                    _json(source_projection),
+                    _json(indexed_event_ids),
+                    narrative_source_count,
+                    runtime_source_count,
+                    status,
+                    assessment_fingerprint,
+                    str(note or "").strip()[:8000],
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "GROWTH_TRACKER_SOURCE_GUARD_ASSESSED",
+                "historian_source_guard",
+                assessment_id,
+                actor=actor,
+                payload={
+                    "schema":
+                        GROWTH_TRACKER_SOURCE_GUARD_SCHEMA,
+                    "local_date": local_date,
+                    "inventory_cutoff":
+                        GROWTH_TRACKER_SOURCE_INVENTORY_CUTOFF,
+                    "through_sequence":
+                        effective_sequence,
+                    "status": status,
+                    "narrative_source_count":
+                        narrative_source_count,
+                    "runtime_source_count":
+                        runtime_source_count,
+                    "runtime_promoted_to_narrative":
+                        False,
+                    "source_gap_fabricated":
+                        False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT *
+                FROM relational_growth_tracker_source_guards
+                WHERE assessment_id=?
+                """,
+                (assessment_id,),
+            ).fetchone()
+
+        item = self._growth_tracker_source_guard_item(
+            row
+        )
+        verification = (
+            self.verify_growth_tracker_source_guard(
+                assessment_id
+            )
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                GROWTH_TRACKER_SOURCE_GUARD_ERROR
+                + ": source-guard readback verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_growth_tracker_source_guards(
+        self,
+        relation_id: str,
+        *,
+        local_date: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        self.store.get_relation(relation_id)
+        where = ["relation_id=?"]
+        args: list[Any] = [
+            str(relation_id).strip()
+        ]
+        if local_date:
+            try:
+                clean_date = datetime.date.fromisoformat(
+                    str(local_date).strip()
+                ).isoformat()
+            except ValueError as exc:
+                raise ValueError(
+                    GROWTH_TRACKER_SOURCE_GUARD_ERROR
+                    + ": local_date must be YYYY-MM-DD"
+                ) from exc
+            where.append("local_date=?")
+            args.append(clean_date)
+        args.append(max(1, min(1000, int(limit))))
+        with self.store.connect() as c:
+            rows = c.execute(
+                f"""
+                SELECT *
+                FROM relational_growth_tracker_source_guards
+                WHERE {" AND ".join(where)}
+                ORDER BY local_date DESC,created_at DESC
+                LIMIT ?
+                """,
+                tuple(args),
+            ).fetchall()
+        return [
+            self._growth_tracker_source_guard_item(row)
+            for row in rows
+        ]
+
+    def verify_growth_tracker_source_guard(
+        self,
+        assessment_id: str,
+    ) -> dict[str, Any]:
+        assessment_id = str(
+            assessment_id or ""
+        ).strip()
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT *
+                FROM relational_growth_tracker_source_guards
+                WHERE assessment_id=?
+                """,
+                (assessment_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema":
+                    GROWTH_TRACKER_SOURCE_GUARD_SCHEMA,
+                "errors": [
+                    "missing_growth_tracker_source_guard"
+                ],
+            }
+
+        item = self._growth_tracker_source_guard_item(
+            row
+        )
+        errors: list[str] = []
+        (
+            expected_projection,
+            expected_event_ids,
+            expected_narrative_count,
+            expected_runtime_count,
+            expected_status,
+            expected_metadata,
+        ) = self._growth_tracker_source_guard_projection(
+            item["relation_id"],
+            local_date=item["local_date"],
+            through_sequence=int(
+                item["through_sequence"]
+            ),
+        )
+        expected_source_hash = (
+            self._growth_tracker_source_guard_manifest_sha256(
+                relation_id=item["relation_id"],
+                local_date=item["local_date"],
+                through_sequence=int(
+                    item["through_sequence"]
+                ),
+                source_projection=expected_projection,
+                indexed_event_ids=expected_event_ids,
+            )
+        )
+
+        if (
+            item["inventory_cutoff"]
+            != GROWTH_TRACKER_SOURCE_INVENTORY_CUTOFF
+        ):
+            errors.append(
+                "growth_tracker_inventory_cutoff_mismatch"
+            )
+        if item["source_projection"] != expected_projection:
+            errors.append(
+                "growth_tracker_source_projection_mismatch"
+            )
+        if item["indexed_event_ids"] != expected_event_ids:
+            errors.append(
+                "growth_tracker_indexed_event_ids_mismatch"
+            )
+        if (
+            int(item["narrative_source_count"])
+            != expected_narrative_count
+        ):
+            errors.append(
+                "growth_tracker_narrative_source_count_mismatch"
+            )
+        if (
+            int(item["runtime_source_count"])
+            != expected_runtime_count
+        ):
+            errors.append(
+                "growth_tracker_runtime_source_count_mismatch"
+            )
+        if item["status"] != expected_status:
+            errors.append(
+                "growth_tracker_source_guard_status_mismatch"
+            )
+        if (
+            item["source_manifest_sha256"]
+            != expected_source_hash
+        ):
+            errors.append(
+                "growth_tracker_source_manifest_mismatch"
+            )
+        if item["metadata"] != expected_metadata:
+            errors.append(
+                "growth_tracker_source_guard_authority_mismatch"
+            )
+
+        expected_fingerprint = (
+            self._growth_tracker_source_guard_fingerprint(
+                source_manifest_sha256=
+                    expected_source_hash,
+                status=expected_status,
+                metadata=expected_metadata,
+            )
+        )
+        if (
+            item["assessment_fingerprint"]
+            != expected_fingerprint
+        ):
+            errors.append(
+                "growth_tracker_source_guard_fingerprint_mismatch"
+            )
+
+        return {
+            "ok": not errors,
+            "schema":
+                GROWTH_TRACKER_SOURCE_GUARD_SCHEMA,
+            "owner": "Historian/SourceGuard",
+            "assessment_id": assessment_id,
+            "relation_id": item["relation_id"],
+            "local_date": item["local_date"],
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "missing_source_fabricated": False,
+                "runtime_promoted_to_narrative": False,
+                "creates_evidence": False,
+                "source_evidence_mutated": False,
+                "historical_lane_mutated": False,
+                "live_lane_mutated": False,
+                "counterpart_state_mutated": False,
             },
         }
 

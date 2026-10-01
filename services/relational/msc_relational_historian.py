@@ -37,6 +37,8 @@ MORPHOLOGY_COMPARISON_SCHEMA = "MSC-RELATIONAL-MORPHOLOGY-COMPARISON-1.0"
 MORPHOLOGY_COMPARISON_ERROR = "MSC-RC-MORPHOLOGY-COMPARISON-001"
 NEGATIVE_CONTROL_SEARCH_SCHEMA = "MSC-RELATIONAL-NEGATIVE-CONTROL-SEARCH-1.0"
 NEGATIVE_CONTROL_SEARCH_ERROR = "MSC-RC-NEGATIVE-CONTROL-SEARCH-001"
+CONTRADICTORY_EXAMPLE_SEARCH_SCHEMA = "MSC-RELATIONAL-CONTRADICTORY-EXAMPLE-SEARCH-1.0"
+CONTRADICTORY_EXAMPLE_SEARCH_ERROR = "MSC-RC-CONTRADICTORY-EXAMPLE-001"
 REGIME_ANALOGUE_SEARCH_SCHEMA = "MSC-RELATIONAL-REGIME-ANALOGUE-SEARCH-1.0"
 REGIME_ANALOGUE_SEARCH_ERROR = "MSC-RC-REGIME-ANALOGUE-001"
 OUTCOME_BLIND_RECONSTRUCTION_SCHEMA = "MSC-RELATIONAL-OUTCOME-BLIND-HISTORICAL-RECONSTRUCTION-1.0"
@@ -294,6 +296,36 @@ class RelationalHistorian:
                     );
                 CREATE INDEX IF NOT EXISTS idx_rel_negative_control_filters
                     ON relational_negative_control_searches(
+                        relation_id,context_regime,domain,created_at
+                    );
+
+
+                CREATE TABLE IF NOT EXISTS relational_contradictory_example_searches (
+                    search_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    claim_key TEXT NOT NULL,
+                    knowledge_cutoff TEXT NOT NULL,
+                    context_regime TEXT,
+                    domain TEXT,
+                    search_policy TEXT NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    results_json TEXT NOT NULL,
+                    result_episode_ids_json TEXT NOT NULL,
+                    independent_contradiction_keys_json TEXT NOT NULL,
+                    result_count INTEGER NOT NULL,
+                    independent_contradiction_count INTEGER NOT NULL,
+                    status TEXT NOT NULL,
+                    search_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_contradictory_example_searches
+                    ON relational_contradictory_example_searches(
+                        relation_id,claim_key,created_at
+                    );
+                CREATE INDEX IF NOT EXISTS idx_rel_contradictory_example_filters
+                    ON relational_contradictory_example_searches(
                         relation_id,context_regime,domain,created_at
                     );
 
@@ -4631,7 +4663,12 @@ class RelationalHistorian:
         knowledge_cutoff: str,
         context_regime: str | None,
         domain: str | None,
+        allowed_roles: set[str] | None = None,
     ) -> list[dict[str, Any]]:
+        allowed_roles = allowed_roles or {
+            "negative_control",
+            "neutral_control",
+        }
         with self.store.connect() as c:
             events = c.execute(
                 """
@@ -4771,10 +4808,7 @@ class RelationalHistorian:
                 (annotation or {}).get("control_role")
                 or "unknown"
             ).strip().lower()
-            if control_role not in {
-                "negative_control",
-                "neutral_control",
-            }:
+            if control_role not in allowed_roles:
                 continue
 
             source_regimes = sorted(
@@ -5377,6 +5411,519 @@ class RelationalHistorian:
                 "contradictory_example_retrieval_performed":
                     False,
                 "calibration_promoted": False,
+                "creates_evidence": False,
+                "hidden_state_inferred": False,
+                "consent_inferred": False,
+                "formal_selection_inferred": False,
+            },
+        }
+
+    @staticmethod
+    def _contradictory_example_item(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        for key in (
+            "results_json",
+            "result_episode_ids_json",
+            "independent_contradiction_keys_json",
+        ):
+            item[key[:-5]] = _decode(item.pop(key), [])
+        item["metadata"] = _decode(
+            item.pop("metadata_json"),
+            {},
+        )
+        item["schema"] = CONTRADICTORY_EXAMPLE_SEARCH_SCHEMA
+        item["owner"] = "Historian/PatternEngine"
+        return item
+
+    def _contradictory_example_candidates(
+        self,
+        *,
+        relation_id: str,
+        knowledge_cutoff: str,
+        context_regime: str | None,
+        domain: str | None,
+    ) -> list[dict[str, Any]]:
+        return self._negative_control_candidates(
+            relation_id=relation_id,
+            knowledge_cutoff=knowledge_cutoff,
+            context_regime=context_regime,
+            domain=domain,
+            allowed_roles={"contradictory"},
+        )
+
+    @staticmethod
+    def _contradictory_example_source_manifest_sha256(
+        *,
+        relation_id: str,
+        claim_key: str,
+        context_regime: str | None,
+        domain: str | None,
+        results: list[dict[str, Any]],
+    ) -> str:
+        payload = {
+            "relation_id": relation_id,
+            "claim_key": claim_key,
+            "context_regime": context_regime,
+            "domain": domain,
+            "results": results,
+        }
+        return hashlib.sha256(
+            _json(payload).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _contradictory_example_fingerprint(
+        *,
+        relation_id: str,
+        claim_key: str,
+        knowledge_cutoff: str,
+        context_regime: str | None,
+        domain: str | None,
+        search_policy: str,
+        source_manifest_sha256: str,
+        results: list[dict[str, Any]],
+        status: str,
+    ) -> str:
+        payload = {
+            "relation_id": relation_id,
+            "claim_key": claim_key,
+            "knowledge_cutoff": knowledge_cutoff,
+            "context_regime": context_regime,
+            "domain": domain,
+            "search_policy": search_policy,
+            "source_manifest_sha256": source_manifest_sha256,
+            "results": results,
+            "status": status,
+        }
+        return hashlib.sha256(
+            _json(payload).encode("utf-8")
+        ).hexdigest()
+
+    def search_contradictory_examples(
+        self,
+        *,
+        relation_id: str,
+        claim_key: str,
+        context_regime: str | None = None,
+        domain: str | None = None,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = str(relation_id or "").strip()
+        claim_key = str(claim_key or "").strip()
+        if not relation_id or not claim_key:
+            raise ValueError(
+                CONTRADICTORY_EXAMPLE_SEARCH_ERROR
+                + ": relation_id and claim_key are required"
+            )
+        self.store.get_relation(relation_id)
+        normalized_context = (
+            str(context_regime or "").strip().lower()
+            or None
+        )
+        normalized_domain = (
+            str(domain or "").strip().lower()
+            or None
+        )
+        knowledge_cutoff = now()
+        search_policy = (
+            "EXPLICIT_CONTRADICTORY_ROLE_WITH_OPTIONAL_EXPLICIT_FILTERS"
+        )
+        results = self._contradictory_example_candidates(
+            relation_id=relation_id,
+            knowledge_cutoff=knowledge_cutoff,
+            context_regime=normalized_context,
+            domain=normalized_domain,
+        )
+        result_episode_ids = [
+            item["episode_id"]
+            for item in results
+        ]
+        independent_contradiction_keys = sorted(
+            {
+                str(item["independence_key"])
+                for item in results
+            }
+        )
+        status = (
+            "CONTRADICTORY_EXAMPLES_FOUND"
+            if results
+            else "NO_CONTRADICTORY_EXAMPLES_FOUND"
+        )
+        source_manifest_sha256 = (
+            self._contradictory_example_source_manifest_sha256(
+                relation_id=relation_id,
+                claim_key=claim_key,
+                context_regime=normalized_context,
+                domain=normalized_domain,
+                results=results,
+            )
+        )
+
+        with self.store.connect() as c:
+            existing_rows = c.execute(
+                """
+                SELECT *
+                FROM relational_contradictory_example_searches
+                WHERE relation_id=? AND claim_key=?
+                  AND COALESCE(context_regime,'')=?
+                  AND COALESCE(domain,'')=?
+                  AND source_manifest_sha256=?
+                ORDER BY created_at ASC
+                """,
+                (
+                    relation_id,
+                    claim_key,
+                    normalized_context or "",
+                    normalized_domain or "",
+                    source_manifest_sha256,
+                ),
+            ).fetchall()
+        for row in existing_rows:
+            item = self._contradictory_example_item(row)
+            verification = self.verify_contradictory_example_search(
+                item["search_id"]
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    CONTRADICTORY_EXAMPLE_SEARCH_ERROR
+                    + ": existing contradictory-example search "
+                    "readback verification failed"
+                )
+            item["verification"] = verification
+            item["deduplicated"] = True
+            return item
+
+        search_id = (
+            "rel-contradictory-example-" + uuid.uuid4().hex
+        )
+        search_fingerprint = (
+            self._contradictory_example_fingerprint(
+                relation_id=relation_id,
+                claim_key=claim_key,
+                knowledge_cutoff=knowledge_cutoff,
+                context_regime=normalized_context,
+                domain=normalized_domain,
+                search_policy=search_policy,
+                source_manifest_sha256=source_manifest_sha256,
+                results=results,
+                status=status,
+            )
+        )
+        metadata = {
+            "source_cluster": "RC7 Historian",
+            "source_capability": "CAP-092",
+            "source_contract_class": "EXPLICIT",
+            "source_input": "historical index",
+            "trigger": "strong pattern claim",
+            "claim_key_is_trace_label_only": True,
+            "contradictory_roles": ["contradictory"],
+            "explicit_context_filter_only": True,
+            "explicit_domain_filter_only": True,
+            "automatic_regime_match_performed": False,
+            "regime_match_owner": "transaction 82",
+            "negative_control_search_performed": False,
+            "negative_control_owner": "transaction 81",
+            "knowledge_cutoff_frozen": True,
+            "available_to_engine_at_cutoff_enforced": True,
+            "ingest_cutoff_enforced": True,
+            "annotation_version_cutoff_enforced": True,
+            "independence_groups_preserved": True,
+            "correlated_episodes_multiply_contradiction_weight": False,
+            "search_result_is_claim_approval": False,
+            "search_result_is_claim_rejection": False,
+            "claim_validated": False,
+            "claim_falsified": False,
+            "outcome_fit_inference_performed": False,
+            "source_evidence_mutated": False,
+            "historical_lane_mutated": False,
+            "live_lane_mutated": False,
+            "creates_evidence": False,
+            "hidden_state_inferred": False,
+            "consent_inferred": False,
+            "formal_selection_inferred": False,
+        }
+        with self.store.connect() as c:
+            c.execute(
+                """
+                INSERT INTO relational_contradictory_example_searches(
+                    search_id,relation_id,claim_key,
+                    knowledge_cutoff,context_regime,domain,
+                    search_policy,source_manifest_sha256,
+                    results_json,result_episode_ids_json,
+                    independent_contradiction_keys_json,result_count,
+                    independent_contradiction_count,status,
+                    search_fingerprint,note,metadata_json,
+                    created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    search_id,
+                    relation_id,
+                    claim_key,
+                    knowledge_cutoff,
+                    normalized_context,
+                    normalized_domain,
+                    search_policy,
+                    source_manifest_sha256,
+                    _json(results),
+                    _json(result_episode_ids),
+                    _json(independent_contradiction_keys),
+                    len(results),
+                    len(independent_contradiction_keys),
+                    status,
+                    search_fingerprint,
+                    str(note or "").strip()[:8000],
+                    _json(metadata),
+                    now(),
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "HISTORIAN_CONTRADICTORY_EXAMPLES_SEARCHED",
+                "historian_contradictory_example_search",
+                search_id,
+                actor=actor,
+                payload={
+                    "claim_key": claim_key,
+                    "context_regime": normalized_context,
+                    "domain": normalized_domain,
+                    "knowledge_cutoff": knowledge_cutoff,
+                    "result_count": len(results),
+                    "independent_contradiction_count":
+                        len(independent_contradiction_keys),
+                    "status": status,
+                    "claim_validated": False,
+                    "claim_falsified": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT *
+                FROM relational_contradictory_example_searches
+                WHERE search_id=?
+                """,
+                (search_id,),
+            ).fetchone()
+
+        item = self._contradictory_example_item(row)
+        verification = self.verify_contradictory_example_search(
+            search_id
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                CONTRADICTORY_EXAMPLE_SEARCH_ERROR
+                + ": contradictory-example search readback "
+                "verification failed"
+            )
+        item["verification"] = verification
+        item["deduplicated"] = False
+        return item
+
+    def list_contradictory_example_searches(
+        self,
+        relation_id: str,
+        *,
+        claim_key: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        self.store.get_relation(relation_id)
+        where = ["relation_id=?"]
+        args: list[Any] = [str(relation_id).strip()]
+        if claim_key:
+            where.append("claim_key=?")
+            args.append(str(claim_key).strip())
+        args.append(max(1, min(1000, int(limit))))
+        with self.store.connect() as c:
+            rows = c.execute(
+                f"""
+                SELECT *
+                FROM relational_contradictory_example_searches
+                WHERE {" AND ".join(where)}
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                tuple(args),
+            ).fetchall()
+        return [
+            self._contradictory_example_item(row)
+            for row in rows
+        ]
+
+    def verify_contradictory_example_search(
+        self,
+        search_id: str,
+    ) -> dict[str, Any]:
+        search_id = str(search_id or "").strip()
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT *
+                FROM relational_contradictory_example_searches
+                WHERE search_id=?
+                """,
+                (search_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": CONTRADICTORY_EXAMPLE_SEARCH_SCHEMA,
+                "errors": ["missing_contradictory_example_search"],
+            }
+        item = self._contradictory_example_item(row)
+        errors: list[str] = []
+
+        expected_results = self._contradictory_example_candidates(
+            relation_id=item["relation_id"],
+            knowledge_cutoff=item["knowledge_cutoff"],
+            context_regime=item["context_regime"],
+            domain=item["domain"],
+        )
+        expected_episode_ids = [
+            result["episode_id"]
+            for result in expected_results
+        ]
+        expected_independent_keys = sorted(
+            {
+                str(result["independence_key"])
+                for result in expected_results
+            }
+        )
+        expected_status = (
+            "CONTRADICTORY_EXAMPLES_FOUND"
+            if expected_results
+            else "NO_CONTRADICTORY_EXAMPLES_FOUND"
+        )
+        expected_source_hash = (
+            self._contradictory_example_source_manifest_sha256(
+                relation_id=item["relation_id"],
+                claim_key=item["claim_key"],
+                context_regime=item["context_regime"],
+                domain=item["domain"],
+                results=expected_results,
+            )
+        )
+        if item["results"] != expected_results:
+            errors.append("contradictory_example_results_mismatch")
+        if item["result_episode_ids"] != expected_episode_ids:
+            errors.append("result_episode_ids_mismatch")
+        if (
+            item["independent_contradiction_keys"]
+            != expected_independent_keys
+        ):
+            errors.append(
+                "independent_contradiction_keys_mismatch"
+            )
+        if item["result_count"] != len(expected_results):
+            errors.append("result_count_mismatch")
+        if (
+            item["independent_contradiction_count"]
+            != len(expected_independent_keys)
+        ):
+            errors.append(
+                "independent_contradiction_count_mismatch"
+            )
+        if item["status"] != expected_status:
+            errors.append(
+                "contradictory_example_status_mismatch"
+            )
+        if (
+            item["source_manifest_sha256"]
+            != expected_source_hash
+        ):
+            errors.append(
+                "contradictory_example_source_manifest_hash_mismatch"
+            )
+        expected_policy = (
+            "EXPLICIT_CONTRADICTORY_ROLE_WITH_OPTIONAL_EXPLICIT_FILTERS"
+        )
+        if item["search_policy"] != expected_policy:
+            errors.append(
+                "contradictory_example_policy_mismatch"
+            )
+
+        expected_fingerprint = (
+            self._contradictory_example_fingerprint(
+                relation_id=item["relation_id"],
+                claim_key=item["claim_key"],
+                knowledge_cutoff=item["knowledge_cutoff"],
+                context_regime=item["context_regime"],
+                domain=item["domain"],
+                search_policy=expected_policy,
+                source_manifest_sha256=expected_source_hash,
+                results=expected_results,
+                status=expected_status,
+            )
+        )
+        if item["search_fingerprint"] != expected_fingerprint:
+            errors.append(
+                "contradictory_example_fingerprint_mismatch"
+            )
+
+        metadata = item.get("metadata") or {}
+        required_false = (
+            "automatic_regime_match_performed",
+            "negative_control_search_performed",
+            "correlated_episodes_multiply_contradiction_weight",
+            "search_result_is_claim_approval",
+            "search_result_is_claim_rejection",
+            "claim_validated",
+            "claim_falsified",
+            "outcome_fit_inference_performed",
+            "source_evidence_mutated",
+            "historical_lane_mutated",
+            "live_lane_mutated",
+            "creates_evidence",
+            "hidden_state_inferred",
+            "consent_inferred",
+            "formal_selection_inferred",
+        )
+        required_true = (
+            "claim_key_is_trace_label_only",
+            "explicit_context_filter_only",
+            "explicit_domain_filter_only",
+            "knowledge_cutoff_frozen",
+            "available_to_engine_at_cutoff_enforced",
+            "ingest_cutoff_enforced",
+            "annotation_version_cutoff_enforced",
+            "independence_groups_preserved",
+        )
+        if (
+            metadata.get("source_capability") != "CAP-092"
+            or metadata.get("source_input") != "historical index"
+            or metadata.get("trigger") != "strong pattern claim"
+            or metadata.get("contradictory_roles")
+            != ["contradictory"]
+            or any(
+                metadata.get(key) is not False
+                for key in required_false
+            )
+            or any(
+                metadata.get(key) is not True
+                for key in required_true
+            )
+        ):
+            errors.append(
+                "contradictory_example_authority_boundary_mismatch"
+            )
+
+        return {
+            "ok": not errors,
+            "schema": CONTRADICTORY_EXAMPLE_SEARCH_SCHEMA,
+            "owner": "Historian/PatternEngine",
+            "search_id": search_id,
+            "relation_id": item["relation_id"],
+            "claim_key": item["claim_key"],
+            "knowledge_cutoff": item["knowledge_cutoff"],
+            "status": item["status"],
+            "errors": errors,
+            "authority": {
+                "explicit_contradictory_roles_only": True,
+                "automatic_regime_match_performed": False,
+                "negative_control_search_performed": False,
+                "claim_validated": False,
+                "claim_falsified": False,
                 "creates_evidence": False,
                 "hidden_state_inferred": False,
                 "consent_inferred": False,

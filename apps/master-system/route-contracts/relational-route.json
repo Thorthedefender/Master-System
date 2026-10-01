@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.34.0",
+  "schema_version": "1.35.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -580,7 +580,9 @@
       "POST /api/relational/temporal/pending-branches",
       "GET /api/relational/temporal/cross-day-branch-carries",
       "GET /api/relational/temporal/branch-resolutions",
-      "POST /api/relational/temporal/branch-resolutions"
+      "POST /api/relational/temporal/branch-resolutions",
+      "GET /api/relational/historian/calendar-alignments",
+      "POST /api/relational/historian/calendar-alignments"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -2057,6 +2059,80 @@
         "POST /api/relational/temporal/branch-resolutions"
       ],
       "native_error": "MSC-RC-CROSS-DAY-BRANCH-001"
+    },
+    "calendar_locked_alignment": {
+      "schema": "MSC-RELATIONAL-CALENDAR-ALIGNMENT-1.0",
+      "owner": "Historian / Comparison Engine",
+      "source_cluster": "C06 Historical Live Comparison",
+      "source_capability": "CAP-081",
+      "sweep02_status": "PARTIALLY_CAPTURED -> RECONCILED",
+      "work_type": "HISTORIAN/ANALYTICS",
+      "source_rule": {
+        "formula": [
+          "H(d) = historical state on calendar date d",
+          "C(d) = current state on the same calendar date d"
+        ],
+        "primary_alignment": "same calendar month-day across distinct eras",
+        "silent_phase_shift_substitution_allowed": false,
+        "phase_shift_comparison_requires_separate_explicit_request": true,
+        "historical_lane_mutates_live_lane": false,
+        "live_lane_mutates_historical_lane": false
+      },
+      "input": {
+        "relation_scoped_snapshots_required": true,
+        "historical_and_current_snapshots_must_be_distinct": true,
+        "supplied_calendar_dates_must_match_snapshot_as_of_dates": true,
+        "historical_year_must_precede_current_year": true,
+        "month_day_must_match": true,
+        "model_epoch_preserved_per_era": true,
+        "measurement_architecture_preserved_per_era": true,
+        "snapshot_kind_preserved_per_era": true
+      },
+      "storage": [
+        "relational_calendar_alignments"
+      ],
+      "persistence": {
+        "snapshot_content_hashes_persisted": true,
+        "coordinate_coverage_keys_persisted": true,
+        "shared_coordinate_keys_persisted": true,
+        "era_only_coordinate_keys_persisted": true,
+        "deterministic_alignment_fingerprint": true,
+        "repeated_same_pair_is_idempotent": true,
+        "readback_verification_against_snapshot_identity_and_hash": true
+      },
+      "partial_history": {
+        "partial_coordinate_coverage_allowed": true,
+        "unknown_or_missing_coordinates_invented": false,
+        "missing_historical_numeric_values_do_not_block_structural_alignment": true,
+        "source_gap_remains_visible": true
+      },
+      "authority": {
+        "creates_evidence": false,
+        "recomputes_snapshot_values": false,
+        "mutates_historical_snapshot": false,
+        "mutates_live_snapshot": false,
+        "outcome_fit_calibration_performed": false,
+        "gap_calculation_performed": false,
+        "gap_calculation_owner": "transaction 78",
+        "gap_velocity_performed": false,
+        "gap_velocity_owner": "transaction 79",
+        "morphology_comparison_performed": false,
+        "morphology_comparison_owner": "transaction 80",
+        "historian_output_cannot_upgrade_source_authority": true
+      },
+      "verification": {
+        "calendar_lock_rechecked": true,
+        "relation_identity_rechecked": true,
+        "snapshot_date_identity_rechecked": true,
+        "snapshot_hashes_rechecked": true,
+        "coordinate_coverage_rechecked": true,
+        "authority_boundary_rechecked": true
+      },
+      "api": [
+        "GET /api/relational/historian/calendar-alignments",
+        "POST /api/relational/historian/calendar-alignments"
+      ],
+      "native_error": "MSC-RC-CALENDAR-ALIGNMENT-001"
     }
   },
   "measurement_architecture": {
@@ -2088,7 +2164,7 @@
     "Action Sensor Engine": "action observations + deterministic interaction decoder",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
-    "Historian / Pattern Engine": "independence-aware episodes, controls, contradictions, sampling bias, and versioned late-evidence addenda without frozen-history rewrite",
+    "Historian / Pattern Engine": "historical reconstruction lane + calendar-locked cross-era snapshot alignment + pattern controls/contradictions/sampling-bias evaluation",
     "Context / Manual Engine": "context records",
     "Thor Engine": "actor telemetry isolated from counterpart state",
     "Calibration Engine": "versioned calibration profiles + floors/live/upper bands",
@@ -2274,7 +2350,11 @@
     "a direct reply may confirm exposure by the reply EventTime without fabricating an exact prior SeenAt; exact SeenAt exists only when exact seen evidence itself resolves the branch",
     "resolving a cross-day branch updates current Branch Manager state to RESOLVED but cannot rewrite the frozen prior EOD, mutate prior CARRIED_OPEN receipts, or invent prior-day noncontact",
     "the first authoritative matching resolution is immutable for that branch; replaying the same event/kind is idempotent while different later evidence cannot replace it",
-    "FOLLOW_THROUGH and FUTURE_ROUTE_OCCURRED may resolve an explicitly linked branch without requiring the event target to equal the original sender; direct reply/read-state exposure retains the tighter target check"
+    "FOLLOW_THROUGH and FUTURE_ROUTE_OCCURRED may resolve an explicitly linked branch without requiring the event target to equal the original sender; direct reply/read-state exposure retains the tighter target check",
+    "calendar-locked cross-era comparison pairs historical and current states on the same calendar month-day by default; primary alignment cannot silently substitute a phase-shifted or similar-stage date",
+    "calendar alignment preserves each era's snapshot identity, model epoch, measurement architecture, snapshot kind, coordinate coverage, and content hash without recomputing source values",
+    "partial or categorical historical state may align structurally with a richer current snapshot; missing coordinates remain explicit coverage gaps and are never fabricated",
+    "transaction 77 records the aligned pair only; Gap(d) calculation is transaction 78, gap velocity is transaction 79, and morphology comparison is transaction 80"
   ],
   "public_facing": false,
   "learning_thor_migration": {

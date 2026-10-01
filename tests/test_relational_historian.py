@@ -1539,6 +1539,63 @@ class RelationalHistorianTests(unittest.TestCase):
             ]
         )
 
+    def test_morphology_excludes_events_not_yet_available_at_knowledge_cutoff(self):
+        _, _, alignment = self.add_calendar_alignment(
+            day=27,
+        )
+        self.add_event(
+            "01",
+            "hist-knowledge",
+            channel="telegram",
+            event_date="2025-09-27",
+        )
+        self.add_event(
+            "02",
+            "current-knowledge",
+            channel="telegram",
+            event_date="2026-09-27",
+        )
+        self.add_event(
+            "03",
+            "current-future-available",
+            channel="sms",
+            event_date="2026-09-27",
+            available_to_engine_at=(
+                "2099-09-27T12:03:00-05:00"
+            ),
+        )
+        morphology = (
+            self.historian.compare_calendar_morphology(
+                relation_id=self.relation_id,
+                alignment_id=alignment["alignment_id"],
+            )
+        )
+        self.assertEqual(
+            morphology["historical_event_summary"][
+                "event_count"
+            ],
+            1,
+        )
+        self.assertEqual(
+            morphology["current_event_summary"][
+                "event_count"
+            ],
+            1,
+        )
+        self.assertNotIn(
+            "channel:sms",
+            morphology["current_event_features"],
+        )
+        self.assertTrue(
+            morphology["metadata"][
+                "available_to_engine_at_cutoff_enforced"
+            ]
+        )
+        self.assertTrue(
+            morphology["metadata"]["ingest_cutoff_enforced"]
+        )
+        self.assertTrue(morphology["verification"]["ok"])
+
     def test_morphology_verification_detects_record_tamper(self):
         _, _, alignment = self.add_calendar_alignment(
             day=26,

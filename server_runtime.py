@@ -9213,6 +9213,25 @@ class H(cognitive.H):
                     {"ok": True, "negative_control_search": item},
                 )
 
+            if route == "/api/relational/historian/contradictory-examples":
+                item = (
+                    RELATIONAL_HISTORIAN.search_contradictory_examples(
+                        relation_id=body.get("relation_id"),
+                        claim_key=body.get("claim_key"),
+                        context_regime=body.get("context_regime"),
+                        domain=body.get("domain"),
+                        note=body.get("note") or "",
+                        actor=actor,
+                    )
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "contradictory_example_search": item,
+                    },
+                )
+
             if route == "/api/relational/historian/regime-analogues":
                 item = RELATIONAL_HISTORIAN.retrieve_regime_analogues(
                     relation_id=body.get("relation_id"),
@@ -11922,6 +11941,56 @@ class H(cognitive.H):
                         "ok": False,
                         "error":
                             "invalid_relational_negative_control_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/historian/contradictory-examples":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            claim_key = str(
+                (query.get("claim_key") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = (
+                    RELATIONAL_HISTORIAN
+                    .list_contradictory_example_searches(
+                        relation_id,
+                        claim_key=claim_key,
+                        limit=limit,
+                    )
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema":
+                            "MSC-RELATIONAL-CONTRADICTORY-EXAMPLE-SEARCH-1.0",
+                        "relation_id": relation_id,
+                        "claim_key": claim_key,
+                        "contradictory_example_searches": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error":
+                            "invalid_relational_contradictory_example_query",
                         "detail": str(exc),
                     },
                 )

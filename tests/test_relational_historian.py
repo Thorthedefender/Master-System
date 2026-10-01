@@ -1936,6 +1936,30 @@ class RelationalHistorianTests(unittest.TestCase):
             result["metadata"]["ingest_cutoff_enforced"]
         )
 
+    def test_negative_control_search_includes_runtime_ineligible_history(self):
+        self.add_event(
+            "01",
+            "migrated-control",
+            runtime_eligible=False,
+            event_origin="migrated_legacy_derivation",
+        )
+        self.historian.annotate_episode(
+            relation_id=self.relation_id,
+            episode_id="migrated-control",
+            context_regime="historical",
+            control_role="negative_control",
+        )
+        result = self.historian.search_negative_controls(
+            relation_id=self.relation_id,
+            candidate_key="candidate-history",
+        )
+        self.assertEqual(
+            result["result_episode_ids"],
+            ["migrated-control"],
+        )
+        self.assertEqual(result["result_count"], 1)
+        self.assertTrue(result["verification"]["ok"])
+
     def test_negative_control_search_empty_result_is_explicit(self):
         self.add_event("01", "ordinary-case")
         self.historian.annotate_episode(

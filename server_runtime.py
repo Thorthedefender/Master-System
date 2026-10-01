@@ -9865,6 +9865,26 @@ class H(cognitive.H):
                     {"ok": True, "sustain_classification": item},
                 )
 
+            if route == "/api/relational/actions/expressive-frontier":
+                history = (
+                    body.get("actor_history")
+                    if isinstance(body.get("actor_history"), list)
+                    else body.get("actor_history")
+                )
+                item = RELATIONAL_STORE.classify_expressive_frontier(
+                    relation_id=body.get("relation_id"),
+                    actor_history=history,
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "expressive_frontier": item,
+                    },
+                )
+
             if route == "/api/relational/actions/receive-frontier":
                 history = (
                     body.get("action_history")
@@ -12937,6 +12957,54 @@ class H(cognitive.H):
                         "ok": False,
                         "error":
                             "invalid_sustain_classification_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/actions/expressive-frontier":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                actor_person_id = str(
+                    (query.get("actor_person_id") or [""])[0]
+                ).strip() or None
+                domain = str(
+                    (query.get("domain") or [""])[0]
+                ).strip() or None
+                items = RELATIONAL_STORE.list_expressive_frontiers(
+                    relation_id,
+                    actor_person_id=actor_person_id,
+                    domain=domain,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-ACTION-EXPRESSIVE-FRONTIER-1.0",
+                        "relation_id": relation_id,
+                        "expressive_frontiers": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_expressive_frontier_query",
                         "detail": str(exc),
                     },
                 )

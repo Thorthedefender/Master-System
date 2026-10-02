@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.136.0",
+  "schema_version": "1.137.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -717,7 +717,9 @@
       "GET /api/relational/thor/ordinary-life-evaluations",
       "POST /api/relational/thor/ordinary-life-evaluations",
       "GET /api/relational/thor/growth-skill-evaluations",
-      "POST /api/relational/thor/growth-skill-evaluations"
+      "POST /api/relational/thor/growth-skill-evaluations",
+      "GET /api/relational/growth/skill-automaticity-evaluations",
+      "POST /api/relational/growth/skill-automaticity-evaluations"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -14173,6 +14175,118 @@
         "POST /api/relational/thor/growth-skill-evaluations"
       ],
       "native_error": "MSC-THOR-GROWTH-SKILL-001"
+    },
+    "skill_automaticity_progression": {
+      "schema": "MSC-SKILL-AUTOMATICITY-PROGRESSION-1.0",
+      "owner": "Growth Learning / Skill Learning",
+      "source_capability": "CAP-169",
+      "source_status": "CURRENT",
+      "source_discovery_state": "KNOWN",
+      "source_evidence": [
+        "C09",
+        "RC7"
+      ],
+      "foundation_transactions": [
+        12,
+        178
+      ],
+      "work_type": "LEARNING LOOP",
+      "input": {
+        "relation_id": "required",
+        "skill_id": "required stable Thor-side skill identifier",
+        "skill_name": "required human-readable skill name",
+        "prior_skill_state": "required CAP-168/source-resolved state",
+        "state_horizon": "required source/runtime horizon",
+        "episodes": "BEHAVIOR_EPISODE, SKILL_OBSERVATION, or LEARNING_REVIEW records carrying source-classified repeated success, cross-context transfer, spontaneous execution, support source, engine exposure, context, provenance, source tier, and historical/live state"
+      },
+      "progression_model": {
+        "ordered_states": [
+          "UNKNOWN",
+          "LEARNING",
+          "OPERATIONAL",
+          "GENERALIZED",
+          "AUTOMATIC"
+        ],
+        "loop": "attempt -> behavior observation -> cross-context transfer -> stage promotion",
+        "maximum_stage_advance_per_evaluation": 1,
+        "numeric_repetition_threshold_required": false,
+        "repeated_success_must_be_source_classified": true,
+        "cross_context_transfer_must_be_source_classified": true,
+        "spontaneous_execution_must_be_source_classified": true,
+        "promotions": {
+          "UNKNOWN_to_LEARNING": "attempt_observed=true AND behavior_observed=true",
+          "LEARNING_to_OPERATIONAL": "repeated_success_observed=true",
+          "OPERATIONAL_to_GENERALIZED": "repeated_success_observed=true AND cross_context_transfer_observed=true",
+          "GENERALIZED_to_AUTOMATIC": "repeated_success_observed=true AND cross_context_transfer_observed=true AND spontaneous_execution_observed=true"
+        },
+        "already_automatic_holds": true,
+        "historical_only_evidence_promotes_live": false,
+        "growth_engine_assistance_is_useful_progress": true,
+        "growth_engine_assistance_alone_proves_automaticity": false,
+        "engine_assisted_spontaneous_claim_is_observer_effect_conflict": true,
+        "displayed_equals_read": false,
+        "displayed_equals_internalized": false,
+        "supported_result_states": [
+          "SKILL_STAGE_PROMOTED",
+          "SKILL_STAGE_HELD",
+          "SKILL_ALREADY_AUTOMATIC",
+          "UNKNOWN_NO_AUTOMATICITY_DATA",
+          "HISTORICAL_AUTOMATICITY_RECEIPT_ONLY",
+          "CONTRADICTORY_AUTOMATICITY_EVIDENCE"
+        ]
+      },
+      "source_model": {
+        "cap_168_role": "Persist and resolve source-observed Thor skill state/history.",
+        "cap_169_role": "Own governed automaticity progression from cross-context learning evidence.",
+        "rc7_observer_effect": "Engine-assisted regulation is useful progress but is not automatically spontaneous automation.",
+        "rc7_exposure_rule": "Displayed != Read != Internalized",
+        "growth_opportunity_context": {
+          "INTEGRATION": "skill is succeeding and needs repetition",
+          "MAINTENANCE": "mostly automated"
+        },
+        "sept12_checkpoint": "Automaticity emerging, not complete; correct-attribution skill high and accelerating; branch-specific containment strong."
+      },
+      "authority": {
+        "source_authority": "GROWTH LEARNING Thor-side progression only; insufficient for Ellie-side wall movement",
+        "thor_state_is_ellie_state": false,
+        "progression_implies_counterpart_desire": false,
+        "progression_implies_relationship_movement": false,
+        "progression_implies_selection": false,
+        "progression_implies_enactment": false,
+        "progression_implies_consent": false
+      },
+      "mutation_policy": {
+        "evaluation_mutates_source_evidence": false,
+        "evaluation_mutates_cap_168_receipt": false,
+        "evaluation_mutates_ellie_state": false,
+        "evaluation_mutates_relationship_wall": false,
+        "evaluation_mutates_gates": false,
+        "evaluation_mutates_consent": false,
+        "evaluation_mutates_calibration": false
+      },
+      "scope_separation": {
+        "CAP-168 Growth skill model": "transaction 178 remains separate and provides source-resolved skill state",
+        "CAP-170 Growth candidate generation": "transaction 180 remains separate",
+        "CAP-171 Candidate competition": "transaction 181 remains separate",
+        "CAP-172 Sirius independent-benefit test": "transaction 182 remains separate"
+      },
+      "persistence": {
+        "storage": "skill_automaticity_evaluations",
+        "relation_and_skill_identity_persisted": true,
+        "prior_and_resulting_skill_state_persisted": true,
+        "promotion_result_persisted": true,
+        "normalized_cross_context_episodes_persisted": true,
+        "support_source_and_engine_exposure_persisted": true,
+        "live_historical_unresolved_contradiction_counts_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_relation_scoped_fingerprint": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "api": [
+        "GET /api/relational/growth/skill-automaticity-evaluations",
+        "POST /api/relational/growth/skill-automaticity-evaluations"
+      ],
+      "native_error": "MSC-SKILL-AUTOMATICITY-001"
     }
   },
   "measurement_architecture": {

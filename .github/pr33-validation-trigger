@@ -3,5 +3,4 @@ scope=transactions-00-162
 branch=learning-thor-migration-v1
 validator=.github/workflows/pr33-validation.yml
 confirmation=VALIDATE-PR33
-repair_head=a31804823e0da2faefec4490e89e6915ba31637b
-reason=rerun-after-frontier-regression-syntax-repair
+reason=rerun-after-root-cause-repair-batch-2

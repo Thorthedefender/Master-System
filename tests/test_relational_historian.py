@@ -2987,7 +2987,7 @@ class RelationalHistorianTests(unittest.TestCase):
 
         with patch(
             "services.relational.msc_relational_historian.now",
-            return_value="2026-09-15T16:00:00+00:00",
+            return_value="2026-09-15T17:30:00+00:00",
         ):
             self.historian.annotate_episode(
                 relation_id=self.relation_id,
@@ -3272,7 +3272,7 @@ class RelationalHistorianTests(unittest.TestCase):
         other_store = RelationalCalibrationStore(
             Path(self.temp.name) / "empty-source.db"
         )
-        other_relation = other_store.upsert_relation(
+        other_relation = other_store.create_relation(
             person_a_id="person-a",
             person_b_id="person-b",
             label="empty history",

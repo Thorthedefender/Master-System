@@ -2314,8 +2314,24 @@ Transactions **165–172**. Exact source evidence, MSC destination, foundation h
 
 Transactions **173–200**. Exact source evidence, MSC destination, foundation hints, and parity test live in the forensic coverage ledger.
 
-- [ ] **173 — LT-AUDIT-MIG-163 — Thor activation/alarm state**
-  - foundation to reconcile, not auto-close: transaction(s) 12
+- [x] **173 — LT-AUDIT-MIG-163 — Thor activation/alarm state**
+  - foundation reconciliation: transaction 12 already established Thor-side growth/regulation telemetry as a separate actor-side channel and preserved historical Learning Thor telemetry without counterpart mutation. CAP-163 owns activation/alarm state only.
+  - source recovery: C09/RC7 define Thor Engine ownership of Thor-side alarm state and explicitly separate Thor internal state from Ellie-side relationship state. The recovered Sept. 12 regulation test records nervousness with activation magnitude `low-to-moderate compared with historical episodes`, much narrower propagation than historical whole-system collapse, short/local recovery, connection security remaining online, and improved self-worth insulation.
+  - native schema/error: added `MSC-THOR-ACTIVATION-ALARM-STATE-1.0` / `MSC-THOR-ACTIVATION-ALARM-001`, backed by durable `thor_activation_alarm_evaluations`.
+  - source-input rule: only explicit Thor-side `SELF_REPORT` or `EVENT` signals are accepted, with stable signal identity, source ref/tier/horizon, observation time, and historical/live status.
+  - qualitative-state rule: source wording for activation magnitude, alarm scope, trigger, and source summary is preserved verbatim. CAP-163 does not invent a numeric anxiety/alarm threshold or convert qualitative language into an unsupported scalar.
+  - no-data rule: an empty signal set resolves `UNKNOWN_NO_THOR_STATE_DATA / UNKNOWN_NO_DATA`; unresolved activation values remain `UNKNOWN_THOR_ACTIVATION_STATE / UNKNOWN_PARTIAL_DATA` rather than being coerced to no alarm.
+  - explicit-state rule: supported live states are `THOR_ACTIVATION_PRESENT` and `THOR_ACTIVATION_EXPLICITLY_ABSENT`; absence requires explicit source support.
+  - contradiction rule: explicit contradiction flags and conflicting live present/absent signals resolve `CONTRADICTORY_THOR_ACTIVATION_STATE / CONTRADICTION_PRESERVED`; contradictory evidence is never averaged away.
+  - historical/live firewall: historical-only Thor telemetry resolves `HISTORICAL_THOR_ACTIVATION_RECEIPT_ONLY / HISTORICAL_ONLY` and cannot self-promote into a live alarm state.
+  - authority firewall: Thor activation is THOR-SIDE telemetry/derived state only. It cannot infer Ellie state, counterpart desire, relationship movement, Selection, Enactment, or Consent.
+  - clinical firewall: CAP-163 records project-defined activation/alarm telemetry and does not create a clinical diagnosis.
+  - zero-counterpart-mutation invariant: evaluation performs no Ellie-state, relationship-wall, gate, consent, source-evidence, or calibration mutation.
+  - scope firewall: CAP-164 regulation state, CAP-165 suppression-vs-regulation, CAP-166 recovery, CAP-167 ordinary-life functioning, and CAP-168 growth-skill model remain separate transactions.
+  - provenance/integrity: normalized signal manifest + state horizon, source-manifest SHA-256, deterministic fingerprint, verified dedupe, changed-signal/horizon new-receipt behavior, duplicate-id conflict detection, prior receipt preservation, and row/manifest tamper detection persist.
+  - API/visibility: added `GET/POST /api/relational/thor/activation-alarm-evaluations`; relational route contract advances to v1.131.0.
+  - implementation/test/API/contract chain: `ddb35786`, `234916fa`, `edf8ecd8`, `73daf82c` (all `[skip ci]`).
+  - verification: route-contract JSON parsed at v1.131.0; exactly one CAP-163 table plus single evaluate/list/verify implementations, 19-column/19-placeholder persistence, all six result branches, SELF_REPORT/EVENT input gating, explicit present/absent/unknown separation, qualitative magnitude/scope preservation, historical/live isolation, contradiction preservation, no numeric-threshold invention, no clinical diagnosis, Thor-vs-Ellie/relationship/Selection/Enactment/Consent firewalls, no authoritative counterpart mutation, adjacent-capability separation, deterministic dedupe, changed-input/new receipt, tamper detection, thirty-nine targeted transaction tests, and one POST/one GET API route were statically re-read. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
 - [ ] **174 — LT-AUDIT-MIG-164 — Thor regulation state**
   - foundation to reconcile, not auto-close: transaction(s) 12
 - [ ] **175 — LT-AUDIT-MIG-165 — Suppression-vs-regulation distinction**

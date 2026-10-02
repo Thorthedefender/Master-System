@@ -377,6 +377,19 @@ class FormalSelectionCoordinateEngine:
         item["source_manifest"] = json.loads(
             item.pop("source_manifest_json")
         )
+        snapshot = item["source_manifest"].get("snapshot") or {}
+        for field in (
+            "behavioral_selection_source_records",
+            "formal_selection_source_records",
+            "legacy_upper_selection_source_records",
+        ):
+            raw = snapshot.get(field)
+            if isinstance(raw, dict):
+                snapshot[field] = {
+                    node: raw[node]
+                    for node in UPPER_BAND_NODES
+                    if node in raw
+                }
         item["metadata"] = json.loads(item.pop("metadata_json"))
         item["schema"] = SCHEMA
         item["owner"] = "RelationshipState/UpperBandR6"

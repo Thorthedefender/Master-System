@@ -317,6 +317,9 @@ from services.relational.msc_sirius_compatibility import (
 from services.relational.msc_sirius_self_erasure import (
     SiriusSelfErasureRejectionEngine,
 )
+from services.relational.msc_weekly_growth_objective import (
+    WeeklyGrowthObjectiveEngine,
+)
 from services.relational.msc_relational_calibration_overlay import RelationalCalibrationOverlay
 from services.relational.msc_relational_historian import RelationalHistorian
 from services.relational.msc_relational_growth import RelationalGrowthEngine
@@ -621,6 +624,9 @@ RELATIONAL_SIRIUS_COMPATIBILITY = SiriusCompatibilityEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_SIRIUS_SELF_ERASURE = SiriusSelfErasureRejectionEngine(
+    RELATIONAL_STORE
+)
+RELATIONAL_WEEKLY_GROWTH_OBJECTIVE = WeeklyGrowthObjectiveEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_EOD = RelationalEODCoordinator(
@@ -9927,6 +9933,25 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/growth/weekly-objective-evaluations":
+                item = RELATIONAL_WEEKLY_GROWTH_OBJECTIVE.evaluate(
+                    relation_id=body.get("relation_id"),
+                    run_context=body.get("run_context"),
+                    state_horizon=body.get("state_horizon"),
+                    weekly_plan=body.get("weekly_plan"),
+                    growth_state=body.get("growth_state"),
+                    prior_weekly_result=body.get("prior_weekly_result"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "weekly_growth_objective_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/calibration-profiles":
                 item = RELATIONAL_CALIBRATION.create_profile(
                     relation_id=body.get("relation_id"),
@@ -14839,6 +14864,56 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_sirius_self_erasure_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/growth/weekly-objective-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            week_key = str(
+                (query.get("week_key") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_WEEKLY_GROWTH_OBJECTIVE.list_evaluations(
+                    relation_id,
+                    week_key=week_key,
+                    limit=limit,
+                )
+                current = RELATIONAL_WEEKLY_GROWTH_OBJECTIVE.current_objective(
+                    relation_id,
+                    week_key=week_key,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-WEEKLY-GROWTH-OBJECTIVE-1.0",
+                        "relation_id": relation_id,
+                        "week_key": week_key,
+                        "weekly_objective": current,
+                        "weekly_objective_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_weekly_growth_objective_query",
                         "detail": str(exc),
                     },
                 )

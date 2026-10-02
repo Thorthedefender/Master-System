@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.110.0",
+  "schema_version": "1.111.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -629,6 +629,8 @@
       "POST /api/relational/enactment/physical-evaluations",
       "GET /api/relational/enactment/relationship-evaluations",
       "POST /api/relational/enactment/relationship-evaluations",
+      "GET /api/relational/bands/gap-evaluations",
+      "POST /api/relational/bands/gap-evaluations",
       "POST /api/relational/telemetry",
       "POST /api/relational/forecasts",
       "POST /api/relational/forecasts/<id>/resolve",
@@ -11010,6 +11012,141 @@
         "POST /api/relational/enactment/relationship-evaluations"
       ],
       "native_error": "MSC-RC-RELATIONSHIP-ENACTMENT-001"
+    },
+    "band_gap_calculation": {
+      "schema": "MSC-BAND-GAP-CALCULATION-1.0",
+      "owner": "Relationship State / Band Model",
+      "source_capability": "CAP-134",
+      "source_contract_class": "EXPLICIT",
+      "source_evidence": "R/S Wall Model",
+      "source_packet": "wall update",
+      "source_semantic": "adjacent band values",
+      "foundation_transaction": 9,
+      "work_type": "ANALYTICS",
+      "authority_laws": [
+        "AUTH-023",
+        "AUTH-024",
+        "AUTH-025",
+        "AUTH-026",
+        "AUTH-027",
+        "AUTH-032",
+        "AUTH-034",
+        "AUTH-036",
+        "AUTH-038",
+        "AUTH-039",
+        "AUTH-040"
+      ],
+      "primary_authority_law": "AUTH-036",
+      "formula": "BandGap_i = PostTransitionFloor_i - PreTransitionCeiling_i",
+      "domains": [
+        "R",
+        "S"
+      ],
+      "rule": "For one explicitly identified known-adjacent R or S band pair, compute BandGap exactly as post-transition floor minus pre-transition ceiling. Preserve signed results; do not clamp negative gaps, derive thresholds, promote floors, move centers, infer escalation, or mutate relationship/selection/enactment/consent/calibration state.",
+      "input": {
+        "relation_id": "required",
+        "domain_key": "required R or S",
+        "pre_band_key": "required source-native pre-transition band id",
+        "post_band_key": "required source-native post-transition band id",
+        "pre_transition_ceiling": "required finite number",
+        "post_transition_floor": "required finite number",
+        "adjacent": "must be true; known adjacency is source input, not inferred here",
+        "source_ref": "required",
+        "source_tier": "required",
+        "source_identity": "required"
+      },
+      "result_states": [
+        "BAND_GAP_RESOLVED"
+      ],
+      "status_states": [
+        "ANALYTICS_RESOLVED"
+      ],
+      "arithmetic_policy": {
+        "exact_formula_order": true,
+        "minuend": "post_transition_floor",
+        "subtrahend": "pre_transition_ceiling",
+        "decimal_canonicalization_recorded": true,
+        "negative_gap_clamped_to_zero": false,
+        "zero_gap_preserved": true,
+        "positive_gap_preserved": true,
+        "missing_value_interpreted_as_zero": false,
+        "nonfinite_values_rejected": true,
+        "boolean_values_rejected": true
+      },
+      "source_binding": {
+        "relation_must_exist": true,
+        "domain_limited_to_R_or_S": true,
+        "pre_and_post_band_keys_required": true,
+        "pre_and_post_band_keys_must_be_distinct": true,
+        "known_adjacency_assertion_required": true,
+        "source_ref_required": true,
+        "source_tier_required": true,
+        "source_identity_required": true,
+        "exact_input_values_frozen": true,
+        "source_provenance_frozen": true
+      },
+      "authority_policy": {
+        "relationship_state_owns_band_gap_analytics": true,
+        "r_s_wall_authority_remains_AUTH_036": true,
+        "structural_floor_authority_remains_AUTH_023": true,
+        "missing_observation_is_not_zero": true,
+        "positive_gap_does_not_imply_global_escalation": true,
+        "zero_gap_does_not_imply_no_relationship_change": true,
+        "negative_gap_is_not_clamped_or_reinterpreted": true,
+        "downstream_presentation_can_redefine_result": false,
+        "dashboard_can_feed_back_into_evidence": false
+      },
+      "mutation_policy": {
+        "evaluation_mutates_relationship_state": false,
+        "evaluation_mutates_floor": false,
+        "evaluation_mutates_center": false,
+        "evaluation_mutates_thresholds": false,
+        "evaluation_mutates_selection": false,
+        "evaluation_mutates_enactment": false,
+        "evaluation_mutates_gate_state": false,
+        "evaluation_mutates_consent": false,
+        "evaluation_mutates_calibration": false
+      },
+      "provenance": {
+        "domain_key_persisted": true,
+        "pre_band_key_persisted": true,
+        "post_band_key_persisted": true,
+        "pre_transition_ceiling_persisted": true,
+        "post_transition_floor_persisted": true,
+        "band_gap_persisted": true,
+        "exact_decimal_arithmetic_manifest_persisted": true,
+        "source_ref_tier_identity_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_evaluation_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true,
+        "changed_values_or_provenance_create_new_receipt": true,
+        "prior_receipt_remains_verifiable": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "persistence": {
+        "storage": "band_gap_calculations",
+        "inputs_persisted": true,
+        "arithmetic_manifest_persisted": true,
+        "result_state_persisted": true,
+        "status_persisted": true,
+        "source_manifest_persisted": true,
+        "metadata_persisted": true
+      },
+      "scope_separation": {
+        "CAP-098 R five-band wall": "transaction 129 remains the exact R wall authority; CAP-134 consumes adjacent values and does not redefine the wall",
+        "CAP-099 S five-band wall": "transaction 130 remains the exact S wall authority; CAP-134 consumes adjacent values and does not redefine the wall",
+        "CAP-110 Structural FloorLevel": "transaction 141 remains floor authority; gap analytics cannot install/promote a floor",
+        "CAP-133 R/S threshold calibration": "transaction 165 remains separate; CAP-134 does not calibrate thresholds",
+        "CAP-135 Local vs global escalation": "transaction 154 remains separate and untouched; positive gap does not automatically establish escalation",
+        "CAP-136 High-state settlement policy": "transaction 155 remains separate and untouched; gap analytics does not adjudicate settlement",
+        "Selection/Enactment/Consent": "band-gap arithmetic cannot establish or erase these evidence-hard/separate axes",
+        "Presentation": "dashboard/report output cannot redefine the arithmetic result"
+      },
+      "api": [
+        "GET /api/relational/bands/gap-evaluations",
+        "POST /api/relational/bands/gap-evaluations"
+      ],
+      "native_error": "MSC-RC-BAND-GAP-001"
     }
   },
   "measurement_architecture": {

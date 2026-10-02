@@ -186,6 +186,9 @@ from services.relational.msc_settlement_density import (
 from services.relational.msc_frontier_model import (
     FrontierModelEngine,
 )
+from services.relational.msc_vapor_field import (
+    VaporFieldEngine,
+)
 from services.relational.msc_support_mode_consent_guard import (
     SupportModeConsentGuard,
 )
@@ -350,6 +353,9 @@ RELATIONAL_SETTLEMENT_DENSITY = (
 )
 RELATIONAL_FRONTIER_MODEL = (
     FrontierModelEngine(RELATIONAL_STORE)
+)
+RELATIONAL_VAPOR_FIELD = (
+    VaporFieldEngine(RELATIONAL_STORE)
 )
 RELATIONAL_SUPPORT_MODE_CONSENT_GUARD = SupportModeConsentGuard(
     RELATIONAL_STORE
@@ -11113,6 +11119,28 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/vapor/vapor-field-evaluations":
+                micro_evidence_stack = body.get("micro_evidence_stack")
+                item = RELATIONAL_VAPOR_FIELD.evaluate(
+                    relation_id=body.get("relation_id"),
+                    domain_key=body.get("domain_key"),
+                    horizon_kind=body.get("horizon_kind"),
+                    micro_evidence_stack=(
+                        micro_evidence_stack
+                        if isinstance(micro_evidence_stack, list)
+                        else []
+                    ),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "vapor_field_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/telemetry":
                 person_id = str(body.get("person_id") or "").strip()
                 self._require_identity_person(person_id)
@@ -15166,6 +15194,49 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_frontier_model_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/vapor/vapor-field-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_VAPOR_FIELD.list_evaluations(
+                    relation_id,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-VAPOR-FIELD-1.0",
+                        "relation_id": relation_id,
+                        "vapor_field_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_vapor_field_query",
                         "detail": str(exc),
                     },
                 )

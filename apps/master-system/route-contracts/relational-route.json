@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.148.0",
+  "schema_version": "1.149.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -741,7 +741,9 @@
       "GET /api/relational/growth/conversation-meter-evaluations",
       "POST /api/relational/growth/conversation-meter-evaluations",
       "GET /api/relational/growth/target-language-word-of-day-evaluations",
-      "POST /api/relational/growth/target-language-word-of-day-evaluations"
+      "POST /api/relational/growth/target-language-word-of-day-evaluations",
+      "GET /api/relational/growth/language-retention-credit-evaluations",
+      "POST /api/relational/growth/language-retention-credit-evaluations"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -775,12 +777,12 @@
       "source_schema": "LT-GE-FEATURE-REGISTRY-1.0",
       "source_file": "services/relational/msc_relational_feature_registry.json",
       "source_reference": "Config/GE_Feature_Registry.json",
-      "recovered_source_bytes": 3333,
-      "recovered_source_sha256": "416ebb7de86ce321679a04a7bb2c44bf851ac8b5b9fefbc00fc83aa957a080ad",
+      "recovered_source_bytes": 3692,
+      "recovered_source_sha256": "a956fe24e242d5d01317c4371c107d56cd607ba3a2acd968e11642a2504acb8f",
       "resolution_phase": "after BOOT receipt, before analytic sequence",
       "registry_status": "ACTIVE",
-      "feature_count": 11,
-      "enabled_feature_count": 11,
+      "feature_count": 12,
+      "enabled_feature_count": 12,
       "allowed_no_data_statuses": [
         "UNKNOWN",
         "NO_OP",
@@ -810,7 +812,7 @@
       "trigger_ordinal": 11,
       "authority_source": "loaded MSC-RELATIONAL-FEATURE-REGISTRY-1.0 enabled_feature_keys",
       "static_registry_is_dispatch_authority": false,
-      "expected_enabled_feature_count": 11,
+      "expected_enabled_feature_count": 12,
       "dispatch_rule": "invoke and persist every loaded enabled feature exactly once per run",
       "feature_result_store": "relational_feature_results",
       "persisted_provenance": [
@@ -15401,6 +15403,109 @@
         "POST /api/relational/growth/target-language-word-of-day-evaluations"
       ],
       "native_error": "MSC-TARGET-LANGUAGE-WORD-OF-DAY-001"
+    },
+    "language_retention_credit": {
+      "schema": "MSC-LANGUAGE-RETENTION-CREDIT-1.0",
+      "owner": "Growth Learning / Language Micro-Habit",
+      "source_capability": "CAP-181",
+      "audit_unit": "LT-AUDIT-MIG-181",
+      "source_status": "CURRENT",
+      "source_discovery_state": "REPEATED-BEHAVIOR",
+      "source_evidence": [
+        "C02",
+        "REP-028"
+      ],
+      "foundation_transactions": [
+        12,
+        190
+      ],
+      "work_type": "LEARNING LOOP",
+      "trigger": [
+        "REVIEW",
+        "USE",
+        "WEEKLY"
+      ],
+      "input": {
+        "relation_id": "required runtime scope only",
+        "local_date": "required ISO YYYY-MM-DD",
+        "run_context": "REVIEW, USE, or WEEKLY",
+        "state_horizon": "required source/runtime horizon",
+        "prior_words": "source-bounded prior Latvian/German words with identity and provenance",
+        "demonstrated_performance": "source-bounded performance rows with explicit true/false/null retention_demonstrated"
+      },
+      "credit_rule": {
+        "demonstrated_true_only": "eligible for retention credit",
+        "demonstrated_false": "explicit no-credit observation",
+        "null_or_missing": "unresolved/unsampled; never credit",
+        "mixed_true_false_or_unknown": "MIXED_OR_UNRESOLVED; never auto-credit",
+        "exposure_alone_awards_credit": false,
+        "display_alone_awards_credit": false,
+        "plan_membership_alone_awards_credit": false,
+        "missing_observation_awards_credit": false,
+        "numeric_retention_score_invented": false
+      },
+      "target_scope": {
+        "allowed_languages": [
+          "LATVIAN",
+          "GERMAN"
+        ],
+        "english_vocabulary_credit_allowed": false,
+        "word_of_day_owner": "CAP-180 / transaction 190",
+        "word_of_day_recomputed_here": false,
+        "weekly_state_machine_owner": "CAP-250 / transaction 198",
+        "weekly_state_machine_applied_here": false
+      },
+      "decision_model": {
+        "missing_prior_word_source": "UNKNOWN_NO_PRIOR_LANGUAGE_WORD_SOURCE / UNKNOWN_NO_DATA",
+        "empty_prior_word_set": "LANGUAGE_RETENTION_NO_PRIOR_WORDS / NO_OP",
+        "misscoped_prior_word_set": "LANGUAGE_RETENTION_MISSCOPED_WORD_SET / MISSCOPED",
+        "missing_demonstrated_performance": "UNKNOWN_NO_DEMONSTRATED_PERFORMANCE / UNKNOWN_NO_DATA",
+        "unmatched_demonstrated_performance": "UNKNOWN_NO_MATCHED_DEMONSTRATED_PERFORMANCE / UNKNOWN_NO_DATA",
+        "misscoped_performance": "LANGUAGE_RETENTION_MISSCOPED_PERFORMANCE / MISSCOPED",
+        "all_prior_words_explicitly_retained": "LANGUAGE_RETENTION_CREDIT_CONFIRMED / CREDITED",
+        "some_prior_words_explicitly_retained": "LANGUAGE_RETENTION_PARTIAL_CREDIT / PARTIAL",
+        "all_sampled_words_explicitly_not_retained": "LANGUAGE_RETENTION_NOT_DEMONSTRATED / NO_CREDIT",
+        "mixed_or_unresolved": "LANGUAGE_RETENTION_UNRESOLVED / PARTIAL"
+      },
+      "authority": {
+        "growth_learning_owns_retention_credit": true,
+        "downstream_presentation_can_redefine_credit": false,
+        "relationship_state_mutated": false,
+        "counterpart_state_mutated": false,
+        "raw_evidence_mutated": false,
+        "calibration_mutated": false,
+        "gates_mutated": false,
+        "consent_mutated": false,
+        "automatic_behavior_executed": false
+      },
+      "runtime_feature": {
+        "feature_key": "LANGUAGE_RETENTION_CREDIT",
+        "registry_owner": "growth_learning",
+        "dashboard_section": "MORNING_OPERATING_BRIEF",
+        "credited_receipt_maps_to": "PASS",
+        "explicit_no_credit_or_no_prior_words_maps_to": "NO_OP",
+        "partial_or_misscoped_maps_to": "PARTIAL",
+        "missing_or_unknown_maps_to": "UNKNOWN",
+        "runtime_reads_current_day_receipt": true,
+        "runtime_infers_missing_credit": false
+      },
+      "persistence": {
+        "storage": "language_retention_credit_evaluations",
+        "prior_word_snapshot_persisted": true,
+        "demonstrated_performance_snapshot_persisted": true,
+        "per_word_credit_state_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true,
+        "changed_date_or_performance_creates_new_receipt": true,
+        "local_date_filtering_supported": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "api": [
+        "GET /api/relational/growth/language-retention-credit-evaluations",
+        "POST /api/relational/growth/language-retention-credit-evaluations"
+      ],
+      "native_error": "MSC-LANGUAGE-RETENTION-CREDIT-001"
     }
   },
   "measurement_architecture": {

@@ -210,6 +210,9 @@ from services.relational.msc_physical_enactment_channel import (
 from services.relational.msc_relationship_enactment_channel import (
     RelationshipEnactmentChannelEngine,
 )
+from services.relational.msc_band_gap_calculation import (
+    BandGapCalculationEngine,
+)
 from services.relational.msc_support_mode_consent_guard import (
     SupportModeConsentGuard,
 )
@@ -399,6 +402,7 @@ RELATIONAL_PHYSICAL_ENACTMENT_CHANNEL = (
 RELATIONAL_RELATIONSHIP_ENACTMENT_CHANNEL = (
     RelationshipEnactmentChannelEngine(RELATIONAL_STORE)
 )
+RELATIONAL_BAND_GAP_CALCULATION = BandGapCalculationEngine(RELATIONAL_STORE)
 RELATIONAL_SUPPORT_MODE_CONSENT_GUARD = SupportModeConsentGuard(
     RELATIONAL_STORE
 )
@@ -11334,6 +11338,29 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/bands/gap-evaluations":
+                item = RELATIONAL_BAND_GAP_CALCULATION.evaluate(
+                    relation_id=body.get("relation_id"),
+                    domain_key=body.get("domain_key"),
+                    pre_band_key=body.get("pre_band_key"),
+                    post_band_key=body.get("post_band_key"),
+                    pre_transition_ceiling=body.get("pre_transition_ceiling"),
+                    post_transition_floor=body.get("post_transition_floor"),
+                    adjacent=body.get("adjacent") is True,
+                    source_ref=body.get("source_ref"),
+                    source_tier=body.get("source_tier"),
+                    source_identity=body.get("source_identity"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "band_gap_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/telemetry":
                 person_id = str(body.get("person_id") or "").strip()
                 self._require_identity_person(person_id)
@@ -15732,6 +15759,49 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_relationship_enactment_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/bands/gap-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_BAND_GAP_CALCULATION.list_evaluations(
+                    relation_id,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-BAND-GAP-CALCULATION-1.0",
+                        "relation_id": relation_id,
+                        "band_gap_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_band_gap_query",
                         "detail": str(exc),
                     },
                 )

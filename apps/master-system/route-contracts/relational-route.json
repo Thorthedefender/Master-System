@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.138.0",
+  "schema_version": "1.139.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -721,7 +721,9 @@
       "GET /api/relational/growth/skill-automaticity-evaluations",
       "POST /api/relational/growth/skill-automaticity-evaluations",
       "GET /api/relational/growth/candidate-evaluations",
-      "POST /api/relational/growth/candidate-evaluations"
+      "POST /api/relational/growth/candidate-evaluations",
+      "GET /api/relational/growth/candidate-competition-evaluations",
+      "POST /api/relational/growth/candidate-competition-evaluations"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -14401,6 +14403,126 @@
         "POST /api/relational/growth/candidate-evaluations"
       ],
       "native_error": "MSC-GROWTH-CANDIDATE-001"
+    },
+    "growth_candidate_competition": {
+      "schema": "MSC-GROWTH-CANDIDATE-COMPETITION-1.0",
+      "owner": "Decision Engine / Objective Selector",
+      "source_capability": "CAP-171",
+      "source_status": "CURRENT",
+      "source_discovery_state": "KNOWN",
+      "source_evidence": [
+        "C02",
+        "C03",
+        "GE_Cold_Start_Regression_Run_02_2026-09-13"
+      ],
+      "foundation_transactions": [
+        13,
+        180
+      ],
+      "work_type": "ANALYTICS",
+      "input": {
+        "relation_id": "required",
+        "run_context": "MORNING or REVIEW",
+        "state_horizon": "required source/runtime horizon",
+        "candidates": "source-backed candidate list carrying source score, optional exact five-component score breakdown, upstream Sirius eligibility/result references, candidate status, selection basis, provenance, source tier, and historical/live state"
+      },
+      "competition_model": {
+        "canonical_score_formula": "current_relevance + independent_thor_value + evidence_strength + actionability - relationship_probing_risk",
+        "component_range": "0..5",
+        "source_score_range": "-5..20",
+        "source_score_can_be_replayed_without_unavailable_components": true,
+        "missing_score_components_are_invented": false,
+        "components_validate_source_score_when_present": true,
+        "score_component_mismatch": "CONTRADICTORY_CANDIDATE_COMPETITION / CONTRADICTION_PRESERVED",
+        "candidate_scores_and_sirius_are_inputs": true,
+        "sirius_tests_adjudicated_here": false,
+        "unknown_sirius_assumed_pass": false,
+        "incomplete_live_competition_selects_winner": false,
+        "top_score_tie_is_broken_automatically": false,
+        "owner_review_required_for_top_tie": true,
+        "selection_executes_automatically": false,
+        "supported_result_states": [
+          "CANDIDATE_OBJECTIVE_SELECTED",
+          "AMBIGUOUS_TOP_CANDIDATE_TIE",
+          "NO_SIRIUS_ELIGIBLE_CANDIDATE",
+          "UNKNOWN_CANDIDATE_COMPETITION",
+          "UNKNOWN_NO_CANDIDATE_COMPETITION_DATA",
+          "HISTORICAL_CANDIDATE_COMPETITION_RECEIPT_ONLY",
+          "CONTRADICTORY_CANDIDATE_COMPETITION"
+        ]
+      },
+      "recovered_fixture": {
+        "sept13_competition": [
+          {
+            "candidate": "Hold operating point / measure -> match-hold -> measure",
+            "status": "INTEGRATION",
+            "score": 19
+          },
+          {
+            "candidate": "Epistemic bias lockout / keep desire separate from evidence",
+            "status": "MAINTENANCE_INTEGRATION",
+            "score": 17
+          },
+          {
+            "candidate": "Localize new negatives instead of globalizing the system",
+            "status": "WATCH_INTEGRATION",
+            "score": 15
+          }
+        ],
+        "selected_objective": "Hold operating point / measure -> match-hold -> measure",
+        "selected_components": {
+          "current_relevance": 5,
+          "independent_thor_value": 5,
+          "evidence_strength": 5,
+          "actionability": 5,
+          "relationship_probing_risk": 1,
+          "score": 19
+        },
+        "selection_basis": "Explicit waking carry-forward, strong independent Thor value, exercises integrated state/title deconflation, and does not require manufactured relationship data."
+      },
+      "upstream_downstream_ownership": {
+        "candidate_generation": "CAP-170 / transaction 180",
+        "sirius_independent_benefit": "CAP-172 / transaction 182",
+        "sirius_relationship_enabling": "CAP-173 / transaction 183",
+        "sirius_compatibility": "CAP-174 / transaction 184",
+        "sirius_self_erasure_rejection": "CAP-175 / transaction 185",
+        "weekly_objective": "CAP-176 / transaction 186"
+      },
+      "authority": {
+        "source_authority": "DECISION ENGINE derived comparison/selection state only",
+        "derived_output_can_upgrade_source_tier": false,
+        "raw_evidence_is_immutable": true,
+        "candidate_selection_implies_counterpart_desire": false,
+        "selection_implies_relationship_movement": false,
+        "selection_implies_relationship_selection": false,
+        "selection_implies_enactment": false,
+        "selection_implies_consent": false
+      },
+      "mutation_policy": {
+        "evaluation_mutates_source_evidence": false,
+        "evaluation_mutates_cap_170_receipt": false,
+        "evaluation_mutates_ellie_state": false,
+        "evaluation_mutates_relationship_wall": false,
+        "evaluation_mutates_gates": false,
+        "evaluation_mutates_consent": false,
+        "evaluation_mutates_calibration": false
+      },
+      "persistence": {
+        "storage": "candidate_competition_evaluations",
+        "relation_run_context_and_horizon_persisted": true,
+        "normalized_candidate_list_persisted": true,
+        "ranking_persisted": true,
+        "selected_candidate_and_score_persisted": true,
+        "live_historical_eligible_unresolved_contradiction_counts_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_relation_scoped_fingerprint": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "api": [
+        "GET /api/relational/growth/candidate-competition-evaluations",
+        "POST /api/relational/growth/candidate-competition-evaluations"
+      ],
+      "native_error": "MSC-GROWTH-COMPETITION-001"
     }
   },
   "measurement_architecture": {

@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.92.0",
+  "schema_version": "1.93.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -593,6 +593,8 @@
       "POST /api/relational/upper-band/rel-r6-diagnostic-evaluations",
       "GET /api/relational/upper-band/gi-r6-diagnostic-evaluations",
       "POST /api/relational/upper-band/gi-r6-diagnostic-evaluations",
+      "GET /api/relational/upper-band/ch-r6-diagnostic-evaluations",
+      "POST /api/relational/upper-band/ch-r6-diagnostic-evaluations",
       "POST /api/relational/telemetry",
       "POST /api/relational/forecasts",
       "POST /api/relational/forecasts/<id>/resolve",
@@ -8032,6 +8034,164 @@
         "POST /api/relational/upper-band/gi-r6-diagnostic-evaluations"
       ],
       "native_error": "MSC-RC-GI-R6-DIAGNOSTIC-001"
+    },
+    "ch_r6_diagnostic": {
+      "schema": "MSC-CH-R6-DIAGNOSTIC-1.0",
+      "owner": "Relationship State / Upper Band",
+      "source_capability": "CAP-104",
+      "source_contract_class": "EXPLICIT",
+      "source_evidence": "LT-MUAC-0.3_R6",
+      "source_packet": "cohabitation/home evidence",
+      "source_semantic": "upper-band evidence",
+      "foundation_transaction": 9,
+      "work_type": "STATE MODEL",
+      "authority_laws": [
+        "AUTH-027",
+        "AUTH-032",
+        "AUTH-034",
+        "AUTH-036",
+        "AUTH-038",
+        "AUTH-039",
+        "AUTH-040"
+      ],
+      "primary_authority_law": "AUTH-040",
+      "rule": "Expose the exact CH diagnostic only from an explicitly selected MSC-MUAC-0.3_R6 snapshot in canonical traffic/availability/openness/willingness/behavioral_selection/formal_selection order. Never reinterpret legacy five-field CH selection as BehavioralSelection or FormalSelection, never promote BehavioralSelection into evidence-hard FormalSelection, and never treat cohabitation/home diagnostic state as proof of relationship title, formal household commitment, enactment, or consent.",
+      "input": "one explicit same-relation native snapshot id",
+      "required_measurement_architecture": "MSC-MUAC-0.3_R6",
+      "coordinate_order": [
+        "traffic",
+        "availability",
+        "openness",
+        "willingness",
+        "behavioral_selection",
+        "formal_selection"
+      ],
+      "result_states": [
+        "CH_R6_EXACT_DIAGNOSTIC_RESOLVED",
+        "UNKNOWN_NO_CH_R6_VECTOR",
+        "UNKNOWN_INCOMPLETE_CH_R6_VECTOR",
+        "UNKNOWN_NON_R6_ARCHITECTURE"
+      ],
+      "status_states": [
+        "STATE_RESOLVED",
+        "UNKNOWN_NO_DATA",
+        "UNKNOWN_PARTIAL_DATA",
+        "UNKNOWN_ARCHITECTURE"
+      ],
+      "source_binding": {
+        "relation_must_exist": true,
+        "snapshot_must_belong_to_relation": true,
+        "explicit_snapshot_binding_required": true,
+        "snapshot_id_must_be_explicit": true,
+        "required_coordinate_keys": [
+          "traffic",
+          "availability",
+          "openness",
+          "willingness",
+          "behavioral_selection",
+          "formal_selection"
+        ],
+        "non_r6_snapshot_fails_closed": true,
+        "legacy_selection_mapping_allowed": false,
+        "missing_entire_vector_is_unknown_not_zero_vector": true,
+        "incomplete_vector_fails_closed_as_unknown_partial_data": true,
+        "exact_values_preserved_without_remapping": true,
+        "coordinate_observability_confidence_status_and_metadata_frozen": true,
+        "snapshot_architecture_epoch_horizon_and_parent_lineage_frozen": true,
+        "ch_node_key": "CH"
+      },
+      "state_lanes": [
+        "migration_current_authoritative_seed",
+        "historical_migration_snapshot",
+        "native_live_snapshot",
+        "native_eod_snapshot",
+        "native_post_event_snapshot",
+        "native_pre_event_snapshot",
+        "native_baseline_snapshot",
+        "native_snapshot"
+      ],
+      "r6_selection_policy": {
+        "behavioral_selection_distinct_from_formal_selection": true,
+        "formal_selection_evidence_hard": true,
+        "behavioral_to_formal_selection_promotion_applied": false,
+        "formal_selection_inference_applied": false,
+        "legacy_selection_reinterpreted_as_behavioral_selection": false,
+        "legacy_selection_reinterpreted_as_formal_selection": false,
+        "old_snapshot_silently_reinterpreted": false
+      },
+      "authority_policy": {
+        "relationship_state_owns_diagnostic_projection": true,
+        "missing_observation_is_not_negative_evidence": true,
+        "formal_selection_source_authority_preserved": true,
+        "diagnostic_derives_behavioral_selection": false,
+        "diagnostic_derives_formal_selection": false,
+        "ch_r6_implies_partner_selection": false,
+        "ch_r6_implies_relationship_title": false,
+        "ch_r6_implies_enactment": false,
+        "ch_r6_implies_consent": false,
+        "ch_r6_implies_exclusivity": false,
+        "ch_r6_implies_declared_partner_choice": false,
+        "derived_state_can_upgrade_source_authority": false,
+        "downstream_presentation_can_redefine_exact_state": false
+      },
+      "mutation_policy": {
+        "evaluation_mutates_snapshot": false,
+        "evaluation_mutates_relationship_state": false,
+        "evaluation_mutates_behavioral_selection": false,
+        "evaluation_mutates_formal_selection": false,
+        "evaluation_mutates_enactment": false,
+        "evaluation_mutates_gate_state": false,
+        "evaluation_mutates_consent": false,
+        "evaluation_mutates_calibration": false,
+        "evaluation_mutates_ch_coordinates": false
+      },
+      "historical_receipt_policy": {
+        "historical_snapshot_rewritten": false,
+        "historical_projection_requires_explicit_receipt": true,
+        "old_snapshot_silently_reinterpreted": false,
+        "legacy_architecture_reinterpreted_as_r6": false,
+        "snapshot_manifest_frozen_in_receipt": true,
+        "later_snapshot_invalidates_prior_receipt": false,
+        "later_snapshot_creates_new_evaluation_fingerprint": true,
+        "historical_live_lane_preserved": true,
+        "source_horizon_disclosure_preserved": true
+      },
+      "provenance": {
+        "snapshot_id_persisted": true,
+        "state_lane_persisted": true,
+        "observed_measurement_architecture_persisted": true,
+        "exact_ch_r6_vector_persisted_when_r6": true,
+        "exact_ch_r6_coordinate_records_persisted": true,
+        "snapshot_and_migration_lineage_frozen": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_evaluation_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true,
+        "tamper_detected_by_readback_verification": true,
+        "original_ch_source_coordinate_records_frozen_in_manifest": true
+      },
+      "persistence": {
+        "storage": "ch_r6_diagnostic_evaluations",
+        "result_state_persisted": true,
+        "status_persisted": true,
+        "source_manifest_persisted": true,
+        "metadata_persisted": true
+      },
+      "scope_separation": {
+        "CAP-101 DC R6 diagnostic": "transaction 132 remains separate and is not implemented here",
+        "CAP-102 REL R6 diagnostic": "transaction 133 remains separate and is not implemented here",
+        "CAP-103 GI R6 diagnostic": "implemented separately in transaction 134; CH home/cohabitation state does not redefine future/geographic integration diagnostics",
+        "CAP-105 BehavioralSelection coordinate": "transaction 136 remains separate; this diagnostic preserves the source coordinate but does not define its standalone capability",
+        "CAP-106 FormalSelection coordinate": "transaction 137 remains separate; this diagnostic preserves evidence-hard source state but does not infer or promote FormalSelection",
+        "Legacy CH_obs10": "MSC-MUAC-0.2 five-field selection is frozen history and is not silently mapped into the R6 split",
+        "Cohabitation/home state": "CH evidence is diagnostic state only; it does not itself establish a formal household commitment, relationship title, exclusivity, or partner configuration",
+        "Enactment": "E_CH remains a separate evidence-hard enactment plane",
+        "Consent": "Boundary/Consent remains separate authority"
+      },
+      "api": [
+        "GET /api/relational/upper-band/ch-r6-diagnostic-evaluations",
+        "POST /api/relational/upper-band/ch-r6-diagnostic-evaluations"
+      ],
+      "native_error": "MSC-RC-CH-R6-DIAGNOSTIC-001"
     }
   },
   "measurement_architecture": {
@@ -8059,7 +8219,7 @@
   },
   "learning_thor_mapping": {
     "Evidence Engine": "Ingest/Provenance + relational evidence events + first-class targeted-return attribution/credit guard",
-    "Relationship State Engine": "versioned snapshots, R6 coordinates, formal/process state + first-class CAP-162 Shared Interface ontology receipts formalizing C_TE as the shared dyadic connection/communication transport (F_E <-> C_TE <-> F_T), while keeping partner configuration/title separate + first-class CAP-093 C shared-interface state receipts that explicitly project exact C.value from a named verified snapshot under C_TE semantics without thresholding, recalibration, title inference, or snapshot rewrite + first-class CAP-094 F friendship state receipts that explicitly project exact F.value from a named snapshot without thresholds, recalibration, or inference into intimacy/romance/title/selection/enactment/consent + first-class CAP-095 I intimacy state receipts that explicitly project exact I.value from a named snapshot without thresholds, recalibration, or inference into romance/title/selection/enactment/consent + first-class CAP-096 CP chosen-person/differentiation state receipts that explicitly project exact CP.value from a named snapshot without thresholds, recalibration, or inference into exclusivity/title/FormalSelection/declared partner choice/enactment/consent + first-class CAP-097 Aff affection-state receipts that explicitly project exact Aff.value from a named snapshot without thresholds, recalibration, or inference into romance/reciprocity/exclusivity/title/FormalSelection/enactment/consent + first-class CAP-098 R five-band wall receipts preserving exact source-calibrated traffic/availability/openness/willingness/selection vectors while keeping wall magnitude separate from R0-R10 action rungs, FormalSelection, enactment, consent, and future threshold promotion + first-class CAP-099 S five-band wall receipts preserving exact source-calibrated traffic/availability/openness/willingness/selection vectors while keeping wall magnitude separate from S0-S10 action rungs, FormalSelection, enactment, consent/physical permission, and future threshold promotion + first-class CAP-100 RC observable-controller receipts preserving exact cost/reciprocity/sustain/initiation/escalation vectors while keeping RC mode distinct from R/S wall magnitude, action-sensor classifications, relationship state/title, FormalSelection, enactment, consent, and global-escalation claims + first-class CAP-101 DC R6 diagnostic receipts preserving exact traffic/availability/openness/willingness/BehavioralSelection/FormalSelection vectors only under MSC-MUAC-0.3_R6, failing closed on legacy five-field DC and preserving evidence-hard FormalSelection separation from BehavioralSelection, enactment, consent, and title + first-class CAP-102 REL R6 diagnostic receipts preserving exact traffic/availability/openness/willingness/BehavioralSelection/FormalSelection vectors only under MSC-MUAC-0.3_R6, failing closed on legacy five-field REL and preserving relationship-process semantics separately from RelationshipSystem/title, evidence-hard FormalSelection, enactment, and consent + first-class CAP-103 GI R6 diagnostic receipts preserving exact traffic/availability/openness/willingness/BehavioralSelection/FormalSelection vectors only under MSC-MUAC-0.3_R6, failing closed on legacy five-field GI and keeping future/geographic integration evidence separate from title, cohabitation/relocation commitment, enactment, and consent",
+    "Relationship State Engine": "versioned snapshots, R6 coordinates, formal/process state + first-class CAP-162 Shared Interface ontology receipts formalizing C_TE as the shared dyadic connection/communication transport (F_E <-> C_TE <-> F_T), while keeping partner configuration/title separate + first-class CAP-093 C shared-interface state receipts that explicitly project exact C.value from a named verified snapshot under C_TE semantics without thresholding, recalibration, title inference, or snapshot rewrite + first-class CAP-094 F friendship state receipts that explicitly project exact F.value from a named snapshot without thresholds, recalibration, or inference into intimacy/romance/title/selection/enactment/consent + first-class CAP-095 I intimacy state receipts that explicitly project exact I.value from a named snapshot without thresholds, recalibration, or inference into romance/title/selection/enactment/consent + first-class CAP-096 CP chosen-person/differentiation state receipts that explicitly project exact CP.value from a named snapshot without thresholds, recalibration, or inference into exclusivity/title/FormalSelection/declared partner choice/enactment/consent + first-class CAP-097 Aff affection-state receipts that explicitly project exact Aff.value from a named snapshot without thresholds, recalibration, or inference into romance/reciprocity/exclusivity/title/FormalSelection/enactment/consent + first-class CAP-098 R five-band wall receipts preserving exact source-calibrated traffic/availability/openness/willingness/selection vectors while keeping wall magnitude separate from R0-R10 action rungs, FormalSelection, enactment, consent, and future threshold promotion + first-class CAP-099 S five-band wall receipts preserving exact source-calibrated traffic/availability/openness/willingness/selection vectors while keeping wall magnitude separate from S0-S10 action rungs, FormalSelection, enactment, consent/physical permission, and future threshold promotion + first-class CAP-100 RC observable-controller receipts preserving exact cost/reciprocity/sustain/initiation/escalation vectors while keeping RC mode distinct from R/S wall magnitude, action-sensor classifications, relationship state/title, FormalSelection, enactment, consent, and global-escalation claims + first-class CAP-101 DC R6 diagnostic receipts preserving exact traffic/availability/openness/willingness/BehavioralSelection/FormalSelection vectors only under MSC-MUAC-0.3_R6, failing closed on legacy five-field DC and preserving evidence-hard FormalSelection separation from BehavioralSelection, enactment, consent, and title + first-class CAP-102 REL R6 diagnostic receipts preserving exact traffic/availability/openness/willingness/BehavioralSelection/FormalSelection vectors only under MSC-MUAC-0.3_R6, failing closed on legacy five-field REL and preserving relationship-process semantics separately from RelationshipSystem/title, evidence-hard FormalSelection, enactment, and consent + first-class CAP-103 GI R6 diagnostic receipts preserving exact traffic/availability/openness/willingness/BehavioralSelection/FormalSelection vectors only under MSC-MUAC-0.3_R6, failing closed on legacy five-field GI and keeping future/geographic integration evidence separate from title, cohabitation/relocation commitment, enactment, and consent + first-class CAP-104 CH R6 diagnostic receipts preserving exact traffic/availability/openness/willingness/BehavioralSelection/FormalSelection vectors only under MSC-MUAC-0.3_R6, failing closed on legacy five-field CH and keeping cohabitation/home diagnostic evidence separate from formal household commitment, relationship title, enactment, and consent",
     "Action Sensor Engine": "action observations + deterministic interaction decoder + first-class R0–R10 romantic action semantic classification + first-class S0–S10 sexual/erotic/intimate-physical action semantic classification + first-class initiator directionality classification with source-controlled mutual/co-emergent support + first-class RC0–RC5 reciprocity depth classification with response/non-reject separation + first-class sustain continuity classification across fresh turns + first-class re-initiation directionality classification across separate later episodes + first-class semantic-step escalation classification over verified R/S ladder assessments + first-class receive/non-rejection versus same-code reciprocity distinction receipts + first-class receive frontier state over verified positive-receive history + first-class actor-specific expressive frontier state over verified R/S action history + first-class cross-day horizontal agency progression over actor-specific episode history + first-class targeted branch steer/downshift classification with ReturnRung and DownshiftMagnitude + first-class same-event R/S domain-separation assessment for comfort/cuddle selection + first-class autonomous shared-time agency/selection-proxy assessment without FormalSelection write",
     "Boundary & Consent Engine": "versioned Boundary List registry snapshots + versioned gates with exclusive Boundary/Consent authority + first-class hard-boundary evaluator + first-class conditional-boundary evaluator that preserves closed/conditional restriction until Boundary/Consent authority explicitly versions reopening; pressure, probability, inspectability, frontier height, and condition progress cannot auto-open gates + first-class open/preference/unknown status distinction receipts that keep open channels from becoming blanket permission, keep preferences separate from consent, preserve give/receive directionality, and keep unknown as neither permission nor prohibition + first-class severe-intoxication safety evaluation that hard-closes physical/sexual contact under severe intoxication and cannot be overridden by action rung, prior behavior, preference, probability, inspectability, or frontier height + first-class room/sleep/private-space contextual gate receipts that preserve closed/conditional authority until explicit reopening evidence is reviewed by Boundary & Consent authority + first-class anti-romanticization interpretive receipts that preserve ambiguous warmth without inflating it into romance while retaining explicit romantic source coding at its actual source scope + first-class consent-probability safety receipts enforcing RC7 AUTH-009 so model probability cannot create consent or override authoritative gate state + first-class no-probe behavioral-guardrail receipts enforcing CO-017 plus AUTH-029/AUTH-035 so missing frontier evidence can be named without recommending pressure/testing and positive receive cannot become escalation permission + CAP-255 support-mode interpretation guard preserving the historical rule that selecting support/co-regulation mode never becomes consent for a later physical action; only independent current Boundary/Consent authority may open or satisfy the future physical gate + CAP-256 distress-discussion interpretation guard preserving the historical rule that distress disclosure does not waive a stated do-not-discuss boundary, reopen topic processing, or authorize probing/pressure",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",

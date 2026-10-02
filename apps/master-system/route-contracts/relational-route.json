@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.154.0",
+  "schema_version": "1.155.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -787,12 +787,12 @@
       "source_schema": "LT-GE-FEATURE-REGISTRY-1.0",
       "source_file": "services/relational/msc_relational_feature_registry.json",
       "source_reference": "Config/GE_Feature_Registry.json",
-      "recovered_source_bytes": 3692,
-      "recovered_source_sha256": "a956fe24e242d5d01317c4371c107d56cd607ba3a2acd968e11642a2504acb8f",
+      "recovered_source_bytes": 4131,
+      "recovered_source_sha256": "ca398aa9aa282916602e0039f1df7b080ddb60697b7c8a1dbabe81fd2265cfb7",
       "resolution_phase": "after BOOT receipt, before analytic sequence",
       "registry_status": "ACTIVE",
-      "feature_count": 12,
-      "enabled_feature_count": 12,
+      "feature_count": 13,
+      "enabled_feature_count": 13,
       "allowed_no_data_statuses": [
         "UNKNOWN",
         "NO_OP",
@@ -822,7 +822,7 @@
       "trigger_ordinal": 11,
       "authority_source": "loaded MSC-RELATIONAL-FEATURE-REGISTRY-1.0 enabled_feature_keys",
       "static_registry_is_dispatch_authority": false,
-      "expected_enabled_feature_count": 12,
+      "expected_enabled_feature_count": 13,
       "dispatch_rule": "invoke and persist every loaded enabled feature exactly once per run",
       "feature_result_store": "relational_feature_results",
       "persisted_provenance": [
@@ -15519,6 +15519,104 @@
         "POST /api/relational/growth/language-retention-credit-evaluations"
       ],
       "native_error": "MSC-LANGUAGE-RETENTION-CREDIT-001"
+    },
+    "vocabulary_weekly_state": {
+      "schema": "MSC-VOCABULARY-WEEKLY-STATE-1.0",
+      "owner": "Growth Learning / Language Micro-Habit",
+      "source_capability": "CAP-250",
+      "audit_unit": "LT-AUDIT-MIG-250",
+      "source_status": "CURRENT",
+      "source_discovery_state": "EXPLICIT-CORRECTION",
+      "source_evidence": [
+        "GE_Morning_Repair_Report_2026-09-16",
+        "C02"
+      ],
+      "foundation_transactions": [
+        12,
+        190,
+        191
+      ],
+      "work_type": "UI/LEARNING LOOP",
+      "trigger": [
+        "MORNING",
+        "REVIEW",
+        "WEEKLY"
+      ],
+      "state_vocabulary": [
+        "NEW_TODAY",
+        "ACTIVE_REVIEW",
+        "LEARNED/RETAINED",
+        "NOT_YET_ASSIGNED"
+      ],
+      "behavior": {
+        "weekly_state_is_persistent": true,
+        "same_day_repeated_invocation_preserves_word_state": true,
+        "next_day_new_today_becomes_active_review": true,
+        "explicit_retention_credit_can_promote_learned_retained": true,
+        "new_iso_week_starts_without_implicit_prior_week_carry": true,
+        "today_active_words_are_visible": true,
+        "accumulated_weekly_words_are_visible": true,
+        "empty_or_pending_state_is_explicit": true,
+        "unrelated_replacement_generated": false
+      },
+      "scope_separation": {
+        "word_assignment_owner": "CAP-180 / transaction 190",
+        "word_selection_recomputed_here": false,
+        "retention_credit_owner": "CAP-181 / transaction 191",
+        "retention_credit_recomputed_here": false
+      },
+      "decision_model": {
+        "no_current_week_words": "VOCABULARY_NOT_YET_ASSIGNED / NO_OP / NOT_YET_ASSIGNED",
+        "same_day_new_word": "VOCABULARY_WEEKLY_STATE_ACTIVE / ACTIVE / NEW_TODAY",
+        "prior_day_current_week_word": "VOCABULARY_WEEKLY_STATE_ACTIVE / ACTIVE / ACTIVE_REVIEW",
+        "explicit_credited_retention": "VOCABULARY_WEEKLY_STATE_ACTIVE / ACTIVE / LEARNED/RETAINED",
+        "out_of_scope_language": "VOCABULARY_ASSIGNMENT_MISSCOPED / MISSCOPED",
+        "assignment_from_other_iso_week": "VOCABULARY_ASSIGNMENT_OUTSIDE_WEEK / MISSCOPED",
+        "unmatched_retention_update": "VOCABULARY_RETENTION_UPDATE_PARTIAL / PARTIAL"
+      },
+      "anti_inference": {
+        "missing_assignment_fabricated": false,
+        "retention_inferred_from_exposure": false,
+        "retention_inferred_from_missing_observation": false,
+        "english_vocabulary_promoted_to_target_learning": false
+      },
+      "authority": {
+        "thor_side_learning_state_only": true,
+        "relationship_state_mutated": false,
+        "counterpart_state_mutated": false,
+        "raw_evidence_mutated": false,
+        "calibration_mutated": false,
+        "gates_mutated": false,
+        "consent_mutated": false,
+        "automatic_behavior_executed": false
+      },
+      "runtime_feature": {
+        "feature_key": "VOCABULARY_WEEKLY_STATE",
+        "registry_owner": "growth_learning",
+        "dashboard_section": "MORNING_OPERATING_BRIEF",
+        "active_state_maps_to": "PASS",
+        "not_yet_assigned_maps_to": "NO_OP",
+        "partial_or_misscoped_maps_to": "PARTIAL",
+        "runtime_applies_deterministic_day_week_rollover": true,
+        "runtime_generates_unrelated_replacement": false
+      },
+      "persistence": {
+        "word_store": "vocabulary_weekly_words",
+        "evaluation_store": "vocabulary_weekly_state_evaluations",
+        "week_key_scoped": true,
+        "source_snapshot_persisted": true,
+        "state_before_snapshot_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_fingerprint": true,
+        "equivalent_state_deduplicates_after_verification": true,
+        "historical_week_state_remains_queryable": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "api": [
+        "GET /api/relational/growth/vocabulary-weekly-state-evaluations",
+        "POST /api/relational/growth/vocabulary-weekly-state-evaluations"
+      ],
+      "native_error": "MSC-VOCABULARY-WEEKLY-STATE-001"
     },
     "growth_acceptance_feedback": {
       "schema": "MSC-GROWTH-ACCEPTANCE-FEEDBACK-1.0",

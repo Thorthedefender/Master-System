@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.153.0",
+  "schema_version": "1.154.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -751,7 +751,9 @@
       "GET /api/relational/thor/friends-not-telemetry-evaluations",
       "POST /api/relational/thor/friends-not-telemetry-evaluations",
       "GET /api/relational/thor/care-control-evaluations",
-      "POST /api/relational/thor/care-control-evaluations"
+      "POST /api/relational/thor/care-control-evaluations",
+      "GET /api/relational/growth/do-not-chase-evaluations",
+      "POST /api/relational/growth/do-not-chase-evaluations"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -15863,6 +15865,106 @@
         "POST /api/relational/thor/care-control-evaluations"
       ],
       "native_error": "MSC-THOR-CARE-CONTROL-001"
+    },
+    "do_not_chase_guardrail": {
+      "schema": "MSC-DO-NOT-CHASE-GUARDRAIL-1.0",
+      "owner": "Growth Learning / Behavioral Envelope",
+      "source_capability": "CAP-187",
+      "audit_unit": "LT-AUDIT-MIG-187",
+      "source_status": "CURRENT",
+      "source_discovery_state": "EXPLICIT",
+      "source_evidence": [
+        "C02",
+        "weekly goals",
+        "CO-017",
+        "AUTH-029",
+        "AUTH-035"
+      ],
+      "foundation_transactions": [
+        12,
+        115,
+        186,
+        187
+      ],
+      "work_type": "SAFETY",
+      "trigger": "weekly Growth behavioral-envelope review",
+      "input": {
+        "relation_id": "required Growth/runtime scope",
+        "run_context": "MORNING, WEEKLY_REVIEW, CANDIDATE_REVIEW, or BEHAVIORAL_ENVELOPE_REVIEW",
+        "state_horizon": "required source/runtime horizon",
+        "weekly_objective": "source-bounded weekly objective carrying the active observation rule and behavioral guardrails",
+        "frontier_context": "source-bounded current demonstrated frontier/high-state context"
+      },
+      "source_contract": {
+        "observe_transmission_not_chase_elevation": true,
+        "stay_inside_currently_demonstrated_bands": true,
+        "deliberate_frontier_probe_allowed": false,
+        "pressure_to_force_data_allowed": false,
+        "relationship_experiment_allowed": false,
+        "boundaries_and_gates_override_growth_objectives": true,
+        "positive_receive_grants_escalation_permission": false,
+        "missing_evidence_recommends_probe": false
+      },
+      "activation_rule": {
+        "required_weekly_status": "ACTIVE",
+        "thor_side_only_required": true,
+        "current_frontier_source_required": true,
+        "high_state_context_preserved_but_not_required": true,
+        "required_observation_rule": "contains source meaning: not chase elevation",
+        "required_guardrail_semantics": [
+          "stay inside currently demonstrated bands",
+          "do not deliberately probe the frontier",
+          "do not increase pressure to force data",
+          "explicit boundaries and gates override objectives"
+        ]
+      },
+      "decision_model": {
+        "active_source_contract": "DO_NOT_CHASE_GUARDRAIL_ACTIVE / ACTIVE",
+        "inactive_weekly_objective": "DO_NOT_CHASE_GUARDRAIL_NOT_ACTIVE / NO_OP",
+        "missing_weekly_source": "UNKNOWN_NO_DO_NOT_CHASE_WEEKLY_PLAN / UNKNOWN_NO_DATA",
+        "missing_frontier_source": "UNKNOWN_NO_DO_NOT_CHASE_FRONTIER_CONTEXT / UNKNOWN_NO_DATA",
+        "historical_source": "HISTORICAL_DO_NOT_CHASE_RECEIPT_ONLY / HISTORICAL_ONLY",
+        "contradictory_source": "CONTRADICTORY_DO_NOT_CHASE_CONTEXT / CONTRADICTION_PRESERVED",
+        "incomplete_guardrail_contract": "UNKNOWN_DO_NOT_CHASE_CONTRACT_INCOMPLETE / UNKNOWN"
+      },
+      "scope_separation": {
+        "cap156_no_probe_recommendation_owner": "transaction 115 / Boundary & Consent",
+        "cap177_band_consolidation_owner": "transaction 187 / Growth Learning Weekly Mode",
+        "cap187_behavioral_envelope_owner": "transaction 197 / Growth Learning",
+        "cap156_replaced": false,
+        "cap177_replaced": false,
+        "guardrail_is_behavior_execution": false,
+        "automatic_daily_feature": false
+      },
+      "authority": {
+        "growth_learning_owns_behavioral_envelope": true,
+        "downstream_presentation_can_redefine": false,
+        "counterpart_hidden_state_inferred": false,
+        "relationship_state_mutated": false,
+        "counterpart_state_mutated": false,
+        "raw_evidence_mutated": false,
+        "calibration_mutated": false,
+        "gates_mutated": false,
+        "consent_mutated": false,
+        "automatic_behavior_executed": false
+      },
+      "persistence": {
+        "storage": "do_not_chase_guardrail_evaluations",
+        "exact_weekly_objective_snapshot_persisted": true,
+        "exact_frontier_context_snapshot_persisted": true,
+        "high_state_context_preserved": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_fingerprint": true,
+        "equivalent_evaluation_deduplicates_after_verification": true,
+        "changed_frontier_or_weekly_context_creates_new_receipt": true,
+        "week_filtering_supported": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "api": [
+        "GET /api/relational/growth/do-not-chase-evaluations",
+        "POST /api/relational/growth/do-not-chase-evaluations"
+      ],
+      "native_error": "MSC-DO-NOT-CHASE-GUARDRAIL-001"
     }
   },
   "measurement_architecture": {

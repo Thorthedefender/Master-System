@@ -9604,9 +9604,80 @@ class RelationalRuntimeController:
                 {"action_count": int(summary.get("actions") or 0)},
             )
         if feature_key == "ETA_R_GIVEN_AFF":
+            relation_id = (
+                relation_state.get("relations", [{}])[0].get(
+                    "relation_id"
+                )
+                if relation_state.get("relations")
+                else ""
+            )
+            if not relation_id:
+                return (
+                    "UNKNOWN",
+                    {
+                        "reason": "relation unavailable for eta_R|Aff transmission metric",
+                        "observational_only": True,
+                        "r_center_moved_by_metric": False,
+                        "same_code_reciprocity_installed": False,
+                    },
+                )
+            try:
+                with self.store.connect() as con:
+                    row = con.execute(
+                        """
+                        SELECT evaluation_id,week_key,sample_id,result_state,
+                               status,sample_classification,eta_label,numeric_eta,
+                               source_manifest_sha256,created_at
+                        FROM eta_r_given_aff_evaluations
+                        WHERE relation_id=?
+                        ORDER BY created_at DESC,evaluation_id DESC
+                        LIMIT 1
+                        """,
+                        (relation_id,),
+                    ).fetchone()
+            except sqlite3.OperationalError:
+                row = None
+            if row is None:
+                return (
+                    "UNKNOWN",
+                    {
+                        "reason": "eta_R|Aff transmission evaluation unavailable",
+                        "observational_only": True,
+                        "natural_in_band_samples_only": True,
+                        "r_center_moved_by_metric": False,
+                        "same_code_reciprocity_installed": False,
+                        "hidden_desire_inferred": False,
+                    },
+                )
+            status_value = str(row["status"])
+            if status_value in {"FAVORABLE", "OBSERVED"}:
+                runtime_status = "PASS"
+            elif status_value in {"NO_NEW_TEST", "NO_OP"}:
+                runtime_status = "NO_OP"
+            elif status_value == "PENDING":
+                runtime_status = "PARTIAL"
+            else:
+                runtime_status = "UNKNOWN"
             return (
-                "PARTIAL" if int(summary.get("snapshots") or 0) > 0 else "UNKNOWN",
-                {"observational_only": True},
+                runtime_status,
+                {
+                    "evaluation_id": row["evaluation_id"],
+                    "week_key": row["week_key"],
+                    "sample_id": row["sample_id"],
+                    "result_state": row["result_state"],
+                    "status": status_value,
+                    "sample_classification": row["sample_classification"],
+                    "eta_r_given_aff_label": row["eta_label"],
+                    "numeric_eta_r_given_aff": row["numeric_eta"],
+                    "source_manifest_sha256": row["source_manifest_sha256"],
+                    "created_at": row["created_at"],
+                    "observational_only": True,
+                    "natural_in_band_samples_only": True,
+                    "favorable_receive_installs_same_code_reciprocity": False,
+                    "r_center_moved_by_metric": False,
+                    "hidden_desire_inferred": False,
+                    "derived_metric_promoted_to_evidence": False,
+                },
             )
         if feature_key == "WEEKLY_BAND_CONSOLIDATION":
             relation_id = (

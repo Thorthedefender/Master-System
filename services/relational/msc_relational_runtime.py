@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
+from services.relational.msc_conversation_meter import ConversationMeterEngine
 
 SCHEMA = "MSC-RELATIONAL-RUNTIME-1.0"
 BOOT_SCHEMA = "MSC-RELATIONAL-BOOT-RECEIPT-1.0"
@@ -130,9 +131,9 @@ NO_DATA_ALLOWED_STATUSES = [
 ]
 FEATURE_REGISTRY_SOURCE_SCHEMA = "LT-GE-FEATURE-REGISTRY-1.0"
 FEATURE_REGISTRY_SOURCE_SHA256 = (
-    "45d06d971debf60ed6610f09968566dc3d9cfbb1933b2b002573c6b906087256"
+    "38c3e8f61a4ac07ca7145d09e02a43ade0a2afe7cabcb42dd60741d3cf375fc6"
 )
-FEATURE_REGISTRY_SOURCE_BYTES = 2637
+FEATURE_REGISTRY_SOURCE_BYTES = 2972
 DEFAULT_FEATURE_REGISTRY_PATH = Path(__file__).with_name(
     "msc_relational_feature_registry.json"
 )
@@ -335,6 +336,12 @@ FEATURE_REGISTRY = {
         "stateful": True,
         "dashboard_section": "AFF_LOCAL_ESCALATION_AND_CONVERSATION_AFFORDANCE",
     },
+    "CONVERSATION_METER": {
+        "owner": "action_sensor",
+        "stateful": True,
+        "dashboard_section": "AFF_LOCAL_ESCALATION_AND_CONVERSATION_AFFORDANCE",
+        "guardrail": "today_only_derived_presentation_not_evidence",
+    },
     "ETA_R_GIVEN_AFF": {
         "owner": "calibration",
         "stateful": True,
@@ -441,6 +448,7 @@ class RelationalRuntimeController:
         self.historian = historian
         self.growth = growth
         self.overlay = overlay
+        self.conversation_meter = ConversationMeterEngine(store)
         self.boot_manifest_path = Path(
             boot_manifest_path or DEFAULT_BOOT_MANIFEST_PATH
         )
@@ -1768,6 +1776,27 @@ class RelationalRuntimeController:
                         "calibration overlay produced no current rows"
                         if status == "NO_OP"
                         else "calibration overlay status is partial"
+                    )
+                ),
+                scope="feature",
+            )
+        if feature_key == "CONVERSATION_METER":
+            available = output.get("meter_state") in {
+                "EMPTY",
+                "PARTIAL",
+                "ACTIVE",
+            }
+            return self._no_data_status(
+                status=status,
+                required_value="current_day_event_register",
+                available=available,
+                reason=(
+                    "current-day event register unavailable"
+                    if not available
+                    else (
+                        "current day is OPEN/EMPTY"
+                        if output.get("meter_status") == "OPEN_EMPTY"
+                        else "conversation meter emitted explicit current-day state"
                     )
                 ),
                 scope="feature",
@@ -9596,6 +9625,113 @@ class RelationalRuntimeController:
                         overlay_state.get("floor_candidates") or []
                     ),
                     "operational_wall_mutated": False,
+                },
+            )
+        if feature_key == "CONVERSATION_METER":
+            relation_id = (
+                relation_state.get("relations", [{}])[0].get(
+                    "relation_id"
+                )
+                if relation_state.get("relations")
+                else ""
+            )
+            if not relation_id:
+                return (
+                    "UNKNOWN",
+                    {
+                        "reason": "relation unavailable for conversation meter",
+                        "today_scoped": True,
+                        "meter_promoted_to_evidence": False,
+                    },
+                )
+            with self.store.connect() as con:
+                runtime_row = con.execute(
+                    """
+                    SELECT h.local_date,r.mode
+                    FROM relational_runtime_heads h
+                    LEFT JOIN relational_runtime_runs r
+                      ON r.run_id=h.latest_run_id
+                    WHERE h.relation_id=?
+                    """,
+                    (relation_id,),
+                ).fetchone()
+            if runtime_row is None:
+                return (
+                    "UNKNOWN",
+                    {
+                        "reason": "current-day runtime head unavailable",
+                        "today_scoped": True,
+                        "meter_promoted_to_evidence": False,
+                    },
+                )
+            mode = str(runtime_row["mode"] or "").upper()
+            run_context = (
+                "MORNING"
+                if "MORNING" in mode
+                else "STATUS"
+                if "STATUS" in mode
+                else "INTRADAY"
+            )
+            local_date = str(runtime_row["local_date"])
+            timeline = heads.get("current_timeline") or {}
+            state_horizon = str(
+                timeline.get("as_of")
+                or local_date
+            )
+            item = self.conversation_meter.evaluate_current_day(
+                relation_id=relation_id,
+                local_date=local_date,
+                run_context=run_context,
+                state_horizon=state_horizon,
+                note="automatic runtime feature dispatch",
+                actor="relational-runtime",
+            )
+            meter_status = str(item["status"])
+            runtime_status = {
+                "ACTIVE": "PASS",
+                "OPEN_EMPTY": "NO_OP",
+                "NO_OP": "NO_OP",
+                "PARTIAL": "PARTIAL",
+            }.get(meter_status, "UNKNOWN")
+            result = item.get("result") or {}
+            return (
+                runtime_status,
+                {
+                    "evaluation_id": item["evaluation_id"],
+                    "local_date": item["local_date"],
+                    "result_state": item["result_state"],
+                    "meter_status": meter_status,
+                    "meter_state": item["meter_state"],
+                    "traffic_event_count": item["traffic_event_count"],
+                    "action_observation_count":
+                        item["action_observation_count"],
+                    "response_observation_count":
+                        result.get("response_observation_count", 0),
+                    "reciprocity_observation_count":
+                        result.get("reciprocity_observation_count", 0),
+                    "initiation_observation_count":
+                        result.get("initiation_observation_count", 0),
+                    "sustain_observation_count":
+                        result.get("sustain_observation_count", 0),
+                    "escalation_observation_count":
+                        result.get("escalation_observation_count", 0),
+                    "affordance_observation_count":
+                        result.get("affordance_observation_count", 0),
+                    "affordance_observations":
+                        result.get("affordance_observations", []),
+                    "current_day_event_ids":
+                        result.get("current_day_event_ids", []),
+                    "source_manifest_sha256":
+                        item["source_manifest_sha256"],
+                    "today_scoped": True,
+                    "open_empty_is_valid": True,
+                    "prior_day_backfill_performed": False,
+                    "missing_observation_treated_as_negative": False,
+                    "meter_promoted_to_evidence": False,
+                    "relationship_wall_mutated": False,
+                    "calibration_mutated": False,
+                    "consent_mutated": False,
+                    "hidden_state_inferred": False,
                 },
             )
         if feature_key in {"AFF_LOCAL_ESCALATION", "CONVERSATION_INVITATION"}:

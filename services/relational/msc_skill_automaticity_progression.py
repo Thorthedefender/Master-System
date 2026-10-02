@@ -298,6 +298,13 @@ class SkillAutomaticityProgressionEngine:
             if item["support_source"] == "GROWTH_ENGINE"
             and item["spontaneous_execution_observed"] is True
         ]
+        conflict_by_id = {
+            item["episode_id"]: item
+            for item in contradictory + observer_effect_conflicts
+        }
+        conflict_episodes = [
+            conflict_by_id[key] for key in sorted(conflict_by_id)
+        ]
         attempt_behavior = [
             item
             for item in live
@@ -349,6 +356,7 @@ class SkillAutomaticityProgressionEngine:
             "historical_episodes": historical,
             "contradictory_episodes": contradictory,
             "observer_effect_conflicts": observer_effect_conflicts,
+            "conflict_episodes": conflict_episodes,
             "attempt_behavior_episodes": attempt_behavior,
             "repeated_success_episodes": repeated_success,
             "cross_context_episodes": cross_context,
@@ -372,10 +380,7 @@ class SkillAutomaticityProgressionEngine:
     ) -> dict[str, Any]:
         evidence = cls._evidence(episodes)
         live = evidence["live_episodes"]
-        conflicts = (
-            evidence["contradictory_episodes"]
-            + evidence["observer_effect_conflicts"]
-        )
+        conflicts = evidence["conflict_episodes"]
 
         promotion_applied = False
         resulting_skill_state = prior_skill_state
@@ -716,7 +721,7 @@ class SkillAutomaticityProgressionEngine:
                     int(decision["promotion_applied"]),
                     len(decision["live_episodes"]),
                     len(decision["historical_episodes"]),
-                    len(decision["contradictory_episodes"]),
+                    len(decision["conflict_episodes"]),
                     len(decision["unresolved_episodes"]),
                     _json(normalized),
                     _json(result),
@@ -842,7 +847,7 @@ class SkillAutomaticityProgressionEngine:
                 decision["historical_episodes"]
             ),
             "contradictory_episode_count": len(
-                decision["contradictory_episodes"]
+                decision["conflict_episodes"]
             ),
             "unresolved_episode_count": len(
                 decision["unresolved_episodes"]

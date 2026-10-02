@@ -10697,7 +10697,10 @@
       "blocking_boundary_classes": [
         "HARD_CLOSED",
         "CURRENTLY_CLOSED",
-        "CONDITIONAL"
+        "CONDITIONAL",
+        "OPEN",
+        "PREFERENCE",
+        "UNKNOWN"
       ],
       "rule": "E_R_phys is explicit physical enactment paired with contemporaneous Boundary/Consent context. Physical enactment never creates permission, permission never creates enactment, and hard/conditional boundary context cannot be overridden by observed enactment. CAP-120 preserves observed state and separately exposes whether boundary context blocks downstream escalation.",
       "input": {
@@ -10764,7 +10767,10 @@
         "simulation_is_not_observation": true,
         "missing_observation_is_not_negative_or_zero_physical_enactment": true,
         "dashboard_can_feed_back_into_evidence": false,
-        "downstream_presentation_can_redefine_result": false
+        "downstream_presentation_can_redefine_result": false,
+        "open_route_without_action_specific_permission_blocks_downstream_suggestions": true,
+        "preference_without_action_specific_permission_blocks_downstream_suggestions": true,
+        "unknown_boundary_blocks_downstream_suggestions": true
       },
       "mutation_policy": {
         "evaluation_mutates_boundary_state": false,

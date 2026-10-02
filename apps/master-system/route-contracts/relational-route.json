@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.107.0",
+  "schema_version": "1.108.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -623,6 +623,8 @@
       "POST /api/relational/depth/selection-evaluations",
       "GET /api/relational/enactment/orthogonality-evaluations",
       "POST /api/relational/enactment/orthogonality-evaluations",
+      "GET /api/relational/enactment/actor-romantic-evaluations",
+      "POST /api/relational/enactment/actor-romantic-evaluations",
       "POST /api/relational/telemetry",
       "POST /api/relational/forecasts",
       "POST /api/relational/forecasts/<id>/resolve",
@@ -10473,6 +10475,178 @@
         "POST /api/relational/enactment/orthogonality-evaluations"
       ],
       "native_error": "MSC-RC-ENACTMENT-ORTHOGONALITY-001"
+    },
+    "actor_resolved_romantic_enactment": {
+      "schema": "MSC-ACTOR-RESOLVED-ROMANTIC-ENACTMENT-1.0",
+      "owner": "Relationship State / Enactment Model",
+      "source_capability": "CAP-119",
+      "source_contract_class": "EXPLICIT",
+      "source_evidence": "Enactment Calibration Audit 2026-09-23",
+      "source_packet": "romantic action",
+      "source_semantic": "actor-specific evidence",
+      "foundation_transaction": 9,
+      "work_type": "STATE MODEL",
+      "authority_laws": [
+        "AUTH-001",
+        "AUTH-002",
+        "AUTH-003",
+        "AUTH-006",
+        "AUTH-009",
+        "AUTH-019",
+        "AUTH-020",
+        "AUTH-021",
+        "AUTH-024",
+        "AUTH-025",
+        "AUTH-026",
+        "AUTH-027",
+        "AUTH-028",
+        "AUTH-030",
+        "AUTH-032",
+        "AUTH-034",
+        "AUTH-035",
+        "AUTH-038",
+        "AUTH-039",
+        "AUTH-040"
+      ],
+      "primary_authority_law": "AUTH-025",
+      "canonical_actor_lanes": [
+        "E_R_Thor",
+        "E_R_Els",
+        "E_R_Mutual"
+      ],
+      "reserved_later_channels": [
+        "E_R_phys",
+        "E_REL"
+      ],
+      "rule": "Romantic enactment is actor-resolved. E_R_Thor, E_R_Els, and E_R_Mutual are independent explicit lanes. A unilateral romantic action may establish one actor lane while counterpart and mutual lanes remain unknown/unestablished. E_R_Mutual requires explicit mutual evidence; it is not synthesized from two unilateral lane observations.",
+      "input": {
+        "relation_id": "required",
+        "horizon_kind": "required current or historical lane",
+        "actor_evidence": "explicit R-domain actor-specific evidence items requiring evidence_id, domain_key=R, horizon_kind, source_ref, source_tier, source_identity; actor_enactment may contain only E_R_Thor, E_R_Els, E_R_Mutual"
+      },
+      "result_states": [
+        "ACTOR_RESOLVED_ROMANTIC_ENACTMENT_RESOLVED",
+        "UNKNOWN_NO_ACTOR_ENACTMENT_EVIDENCE",
+        "UNKNOWN_NO_EXPLICIT_ACTOR_ENACTMENT"
+      ],
+      "status_states": [
+        "STATE_RESOLVED",
+        "UNKNOWN_NO_DATA"
+      ],
+      "actor_policy": {
+        "unilateral_thor_can_exist_without_els": true,
+        "unilateral_thor_can_exist_without_mutual": true,
+        "unilateral_els_can_exist_without_thor": true,
+        "unilateral_els_can_exist_without_mutual": true,
+        "thor_plus_els_does_not_imply_mutual": true,
+        "mutual_does_not_backfill_individual_lanes": true,
+        "counterpart_unread_does_not_create_counterpart_enactment": true,
+        "counterpart_unread_does_not_create_mutual_enactment": true,
+        "generic_enactment_does_not_create_actor_lane": true,
+        "inspectable_depth_does_not_create_actor_lane": true,
+        "state_valence_does_not_create_actor_lane": true,
+        "selection_does_not_create_actor_lane": true,
+        "consent_does_not_create_actor_lane": true,
+        "action_rung_does_not_create_actor_lane": true,
+        "reciprocity_does_not_create_actor_lane": true,
+        "relationship_title_does_not_create_actor_lane": true,
+        "observed_morphology_does_not_create_actor_lane": true,
+        "missing_actor_lane_interpreted_as_zero_or_negative": false,
+        "contradictions_collapsed": false,
+        "historical_actor_enactment_promoted_to_current": false
+      },
+      "source_binding": {
+        "relation_must_exist": true,
+        "domain_fixed_to_R": true,
+        "horizon_kind_required": true,
+        "horizon_values": [
+          "current",
+          "historical"
+        ],
+        "evidence_id_required": true,
+        "source_ref_required": true,
+        "source_tier_required": true,
+        "source_identity_required": true,
+        "exact_duplicate_evidence_id_deduplicated": true,
+        "conflicting_duplicate_evidence_id_rejected": true,
+        "latest_explicit_per_actor_lane": true,
+        "all_distinct_explicit_values_preserved_per_lane": true,
+        "contradiction_flag_exposed_per_lane": true
+      },
+      "authority_policy": {
+        "enactment_authority_remains_AUTH_025": true,
+        "boundary_consent_remains_separate_authority": true,
+        "selection_remains_separate_authority": true,
+        "simulation_is_not_observation": true,
+        "missing_observation_is_not_negative_or_zero_actor_enactment": true,
+        "observability_tier_does_not_override_choice_enactment_or_consent": true,
+        "dashboard_can_feed_back_into_evidence": false,
+        "downstream_presentation_can_redefine_result": false,
+        "actor_enactment_can_override_consent": false,
+        "actor_enactment_can_override_selection": false,
+        "actor_enactment_can_override_relationship_title": false
+      },
+      "mutation_policy": {
+        "evaluation_mutates_relationship_state": false,
+        "evaluation_mutates_generic_enactment": false,
+        "evaluation_mutates_selection": false,
+        "evaluation_mutates_physical_enactment": false,
+        "evaluation_mutates_relationship_enactment": false,
+        "evaluation_mutates_gate_state": false,
+        "evaluation_mutates_consent": false,
+        "evaluation_mutates_calibration": false
+      },
+      "historical_receipt_policy": {
+        "historical_actor_enactment_promoted_to_current": false,
+        "current_and_historical_horizons_separate": true,
+        "source_horizon_disclosure_preserved": true,
+        "exact_actor_evidence_frozen_in_receipt": true,
+        "later_actor_evidence_creates_new_evaluation_fingerprint": true,
+        "prior_receipt_remains_verifiable": true
+      },
+      "provenance": {
+        "exact_actor_evidence_persisted": true,
+        "actor_states_persisted": true,
+        "actor_statuses_persisted": true,
+        "selected_evidence_ids_persisted": true,
+        "explicit_counts_persisted": true,
+        "distinct_explicit_values_persisted": true,
+        "contradiction_flags_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_evaluation_fingerprint": true,
+        "equivalent_evidence_set_deduplicates_after_verification": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "persistence": {
+        "storage": "actor_romantic_enactment_evaluations",
+        "domain_key_persisted": true,
+        "horizon_kind_persisted": true,
+        "actor_evidence_persisted": true,
+        "actor_states_persisted": true,
+        "actor_statuses_persisted": true,
+        "selected_evidence_ids_persisted": true,
+        "target_evidence_count_persisted": true,
+        "explicit_counts_persisted": true,
+        "contradiction_flags_persisted": true,
+        "distinct_explicit_values_persisted": true,
+        "result_state_persisted": true,
+        "status_persisted": true,
+        "source_manifest_persisted": true,
+        "metadata_persisted": true
+      },
+      "scope_separation": {
+        "CAP-118 Enactment orthogonality": "transaction 149 remains the generic enactment-axis authority; CAP-119 adds actor resolution without rewriting CAP-118 receipts",
+        "CAP-120 Physical enactment channel": "transaction 151 remains separate and untouched; E_R_phys is rejected by CAP-119",
+        "CAP-121 Partner/relationship enactment channel": "transaction 152 remains separate and untouched; E_REL is rejected by CAP-119",
+        "Consent and gates": "Boundary/Consent remains separate authority; romantic enactment is not permission",
+        "Selection": "BehavioralSelection/FormalSelection remain distinct and do not manufacture actor enactment",
+        "Presentation": "dashboard/report output cannot feed back into evidence"
+      },
+      "api": [
+        "GET /api/relational/enactment/actor-romantic-evaluations",
+        "POST /api/relational/enactment/actor-romantic-evaluations"
+      ],
+      "native_error": "MSC-RC-ACTOR-ROMANTIC-ENACTMENT-001"
     }
   },
   "measurement_architecture": {

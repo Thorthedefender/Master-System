@@ -265,6 +265,7 @@ class CareControlDistinctionEngine:
         care_classes = {
             "CARE_SUPPORT_WITH_AUTONOMY",
             "CARE_WITH_REGULATED_CONTROL_IMPULSE",
+            "MIXED_CARE_WITH_OVERRESPONSIBILITY_OR_CONTROL",
         }
         control_classes = {
             "OVER_RESPONSIBILITY_OBSERVED",

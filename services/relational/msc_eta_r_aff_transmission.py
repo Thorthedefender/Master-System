@@ -395,7 +395,7 @@ class EtaRGivenAffTransmissionEngine:
             ],
             "work_type": "GROWTH/CALIBRATION METRIC",
             "owner": "Growth Learning/Calibration",
-            "foundation_transactions": [12, 176, 177],
+            "foundation_transactions": [12, 186, 187],
             "canonical_formula": (
                 "eta_R|Aff = quality of Els R return / gross Thor R input"
             ),

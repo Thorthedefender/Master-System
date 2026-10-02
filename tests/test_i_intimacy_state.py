@@ -274,7 +274,7 @@ class IIntimacyStateEngineTests(unittest.TestCase):
             con.execute(
                 """
                 UPDATE i_intimacy_state_evaluations
-                SET f_confidence=0.01
+                SET i_confidence=0.01
                 WHERE evaluation_id=?
                 """,
                 (first["evaluation_id"],),

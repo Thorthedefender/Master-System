@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.143.0",
+  "schema_version": "1.144.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -731,7 +731,9 @@
       "GET /api/relational/growth/sirius-compatibility-evaluations",
       "POST /api/relational/growth/sirius-compatibility-evaluations",
       "GET /api/relational/growth/sirius-self-erasure-evaluations",
-      "POST /api/relational/growth/sirius-self-erasure-evaluations"
+      "POST /api/relational/growth/sirius-self-erasure-evaluations",
+      "GET /api/relational/growth/weekly-objective-evaluations",
+      "POST /api/relational/growth/weekly-objective-evaluations"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -14873,6 +14875,104 @@
         "POST /api/relational/growth/sirius-self-erasure-evaluations"
       ],
       "native_error": "MSC-SIRIUS-SELF-ERASURE-001"
+    },
+    "weekly_growth_objective": {
+      "schema": "MSC-WEEKLY-GROWTH-OBJECTIVE-1.0",
+      "owner": "Growth Learning / Weekly Planner",
+      "source_capability": "CAP-176",
+      "source_status": "CURRENT",
+      "source_discovery_state": "KNOWN",
+      "source_evidence": [
+        "GE_Weekly_Goals_2026-W38.md",
+        "PAT-066"
+      ],
+      "foundation_transactions": [
+        12,
+        185
+      ],
+      "work_type": "LEARNING LOOP",
+      "input": {
+        "relation_id": "required",
+        "run_context": "WEEK_START, MORNING, or REVIEW",
+        "state_horizon": "required source/runtime horizon",
+        "weekly_plan": "source-defined week key/window/status/theme/objective/sequence/observation rule/success definition/measures/guardrails/provenance",
+        "growth_state": "Thor-side growth state with source reference and horizon",
+        "prior_weekly_result": "optional prior weekly result; same-week objective mismatch is contradiction"
+      },
+      "recovered_w38_fixture": {
+        "week_key": "2026-W38",
+        "window_start": "2026-09-15",
+        "window_end": "2026-09-21",
+        "status": "ACTIVE",
+        "theme": "BAND CONSOLIDATION",
+        "scope": "Thor-side growth/operating objective; does not itself constitute Ellie-side relational evidence",
+        "primary_objective": "Solidify the current affection operating band rather than trying to raise R.",
+        "target_sequence": "Aff band stabilize -> densify -> normalize -> reduce variance",
+        "observation_rule": "R = observe transmission quality, not chase elevation",
+        "success_can_occur_without_numerical_R_increase": true
+      },
+      "decision_model": {
+        "week_start_active_source_plan": "WEEKLY_GROWTH_OBJECTIVE_INSTALLED / ACTIVE",
+        "same_week_next_morning": "WEEKLY_GROWTH_OBJECTIVE_CARRIED_FORWARD / ACTIVE with the same objective_id",
+        "same_week_review": "WEEKLY_GROWTH_OBJECTIVE_REVIEWED_ACTIVE / ACTIVE with the same objective_id",
+        "before_window": "WEEKLY_GROWTH_OBJECTIVE_NOT_STARTED / PLANNED",
+        "after_window_or_closed_source_plan": "WEEKLY_GROWTH_OBJECTIVE_WINDOW_CLOSED / CLOSED",
+        "nonactive_in_window_source_plan": "UNKNOWN_WEEKLY_GROWTH_OBJECTIVE / UNKNOWN",
+        "same_week_objective_change": "CONTRADICTORY_WEEKLY_GROWTH_OBJECTIVE / CONTRADICTION_PRESERVED",
+        "historical_source": "HISTORICAL_WEEKLY_GROWTH_OBJECTIVE_RECEIPT_ONLY / HISTORICAL_ONLY",
+        "same_week_objective_persists": true,
+        "same_week_carry_can_reselect_objective": false,
+        "missing_source_is_assumed_active": false,
+        "historical_plan_creates_live_objective": false
+      },
+      "scope_separation": {
+        "sirius_independent_benefit": "CAP-172 / transaction 182",
+        "sirius_relationship_enabling": "CAP-173 / transaction 183",
+        "sirius_compatibility": "CAP-174 / transaction 184",
+        "sirius_self_erasure_rejection": "CAP-175 / transaction 185",
+        "band_consolidation_mode": "CAP-177 / transaction 187",
+        "eta_R_given_Aff_transmission_metric": "CAP-178 / transaction 188"
+      },
+      "authority": {
+        "source_authority": "GROWTH LEARNING / WEEKLY PLANNER Thor-side objective state only",
+        "weekly_objective_is_ellie_side_evidence": false,
+        "derived_output_can_upgrade_source_tier": false,
+        "raw_evidence_is_immutable": true,
+        "objective_executes_automatically": false,
+        "objective_implies_counterpart_desire": false,
+        "objective_moves_relationship_state": false,
+        "objective_implies_relationship_selection": false,
+        "objective_implies_enactment": false,
+        "objective_implies_consent": false
+      },
+      "mutation_policy": {
+        "evaluation_mutates_source_evidence": false,
+        "evaluation_mutates_ellie_state": false,
+        "evaluation_mutates_relationship_wall": false,
+        "evaluation_mutates_gates": false,
+        "evaluation_mutates_consent": false,
+        "evaluation_mutates_calibration": false,
+        "band_consolidation_mode_applied_here": false,
+        "transmission_metric_computed_here": false
+      },
+      "persistence": {
+        "objective_storage": "weekly_growth_objectives",
+        "evaluation_storage": "weekly_growth_objective_evaluations",
+        "relation_and_week_unique_objective": true,
+        "source_week_window_persisted": true,
+        "source_plan_and_guardrails_persisted": true,
+        "same_week_objective_id_persists": true,
+        "normalized_growth_and_prior_result_context_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_relation_scoped_objective_id": true,
+        "deterministic_request_fingerprint": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "api": [
+        "GET /api/relational/growth/weekly-objective-evaluations",
+        "POST /api/relational/growth/weekly-objective-evaluations"
+      ],
+      "native_error": "MSC-WEEKLY-GROWTH-OBJECTIVE-001"
     }
   },
   "measurement_architecture": {

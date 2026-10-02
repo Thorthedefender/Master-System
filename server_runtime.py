@@ -246,6 +246,9 @@ from services.relational.msc_support_mode_consent_guard import (
 from services.relational.msc_distress_discussion_boundary_guard import (
     DistressDiscussionBoundaryGuard,
 )
+from services.relational.msc_boundary_respect_continuity import (
+    BoundaryRespectContinuityEngine,
+)
 from services.relational.msc_relational_runtime import RelationalRuntimeController
 from services.relational.msc_relational_calibration_registry import RelationalCalibrationRegistry
 from services.relational.msc_relational_calibration_overlay import RelationalCalibrationOverlay
@@ -459,6 +462,9 @@ RELATIONAL_SUPPORT_MODE_CONSENT_GUARD = SupportModeConsentGuard(
     RELATIONAL_STORE
 )
 RELATIONAL_DISTRESS_DISCUSSION_BOUNDARY_GUARD = DistressDiscussionBoundaryGuard(
+    RELATIONAL_STORE
+)
+RELATIONAL_BOUNDARY_RESPECT_CONTINUITY = BoundaryRespectContinuityEngine(
     RELATIONAL_STORE
 )
 PROJECT_REGISTRY = ProjectRegistry(cognitive.integrated.master.STATE_DIR / "projects.sqlite3")
@@ -10252,6 +10258,22 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/gates/boundary-respect-continuity-evaluations":
+                item = RELATIONAL_BOUNDARY_RESPECT_CONTINUITY.evaluate(
+                    relation_id=body.get("relation_id"),
+                    source_event_id=body.get("source_event_id"),
+                    gate_id=body.get("gate_id"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "boundary_respect_continuity_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/gates/no-probe-recommendation-evaluations":
                 item = RELATIONAL_STORE.evaluate_no_probe_recommendation(
                     relation_id=body.get("relation_id"),
@@ -16536,6 +16558,65 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_distress_discussion_boundary_guard_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/gates/boundary-respect-continuity-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            continuity_raw = str(
+                (query.get("continuity_supported") or [""])[0]
+            ).strip().lower()
+            continuity_supported = None
+            if continuity_raw:
+                if continuity_raw not in {"true", "false"}:
+                    return self.json(
+                        400,
+                        {
+                            "ok": False,
+                            "error": "invalid_boundary_respect_continuity_query",
+                            "detail": "continuity_supported must be true or false",
+                        },
+                    )
+                continuity_supported = continuity_raw == "true"
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_BOUNDARY_RESPECT_CONTINUITY.list_evaluations(
+                    relation_id,
+                    continuity_supported=continuity_supported,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-BOUNDARY-RESPECT-CONTINUITY-1.0",
+                        "relation_id": relation_id,
+                        "boundary_respect_continuity_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_boundary_respect_continuity_query",
                         "detail": str(exc),
                     },
                 )

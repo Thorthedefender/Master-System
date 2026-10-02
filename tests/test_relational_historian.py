@@ -2573,7 +2573,7 @@ class RelationalHistorianTests(unittest.TestCase):
     def test_regime_analogue_retrieval_freezes_knowledge_and_annotation_cutoff(self):
         with patch(
             "services.relational.msc_relational_calibration_store.now",
-            return_value="2026-09-15T16:00:00+00:00",
+            return_value="2026-09-15T18:00:00+00:00",
         ):
             self.add_event(
                 "01",
@@ -2822,7 +2822,7 @@ class RelationalHistorianTests(unittest.TestCase):
     def test_outcome_blind_reconstruction_excludes_future_and_late_available_evidence(self):
         with patch(
             "services.relational.msc_relational_calibration_store.now",
-            return_value="2026-09-15T16:00:00+00:00",
+            return_value="2026-09-15T18:00:00+00:00",
         ):
             eligible = self.add_event(
                 "01",
@@ -2912,7 +2912,7 @@ class RelationalHistorianTests(unittest.TestCase):
     def test_outcome_blind_reconstruction_includes_migrated_history(self):
         with patch(
             "services.relational.msc_relational_calibration_store.now",
-            return_value="2026-09-15T16:00:00+00:00",
+            return_value="2026-09-15T18:00:00+00:00",
         ):
             migrated = self.add_event(
                 "01",
@@ -2945,7 +2945,7 @@ class RelationalHistorianTests(unittest.TestCase):
     def test_outcome_blind_reconstruction_freezes_annotation_version(self):
         with patch(
             "services.relational.msc_relational_calibration_store.now",
-            return_value="2026-09-15T16:00:00+00:00",
+            return_value="2026-09-15T18:00:00+00:00",
         ):
             self.add_event(
                 "01",
@@ -3041,7 +3041,7 @@ class RelationalHistorianTests(unittest.TestCase):
     def test_outcome_blind_reconstruction_tamper_blocks_dedupe(self):
         with patch(
             "services.relational.msc_relational_calibration_store.now",
-            return_value="2026-09-15T16:00:00+00:00",
+            return_value="2026-09-15T18:00:00+00:00",
         ):
             self.add_event(
                 "01",
@@ -3086,7 +3086,7 @@ class RelationalHistorianTests(unittest.TestCase):
     def test_source_bounded_history_marks_explicit_unknown_as_partial(self):
         with patch(
             "services.relational.msc_relational_calibration_store.now",
-            return_value="2026-09-15T16:00:00+00:00",
+            return_value="2026-09-15T18:00:00+00:00",
         ):
             self.add_event(
                 "01",
@@ -3136,7 +3136,7 @@ class RelationalHistorianTests(unittest.TestCase):
     def test_source_bounded_history_marks_undeclared_coverage_as_partial(self):
         with patch(
             "services.relational.msc_relational_calibration_store.now",
-            return_value="2026-09-15T16:00:00+00:00",
+            return_value="2026-09-15T18:00:00+00:00",
         ):
             self.add_event(
                 "01",
@@ -3193,7 +3193,7 @@ class RelationalHistorianTests(unittest.TestCase):
     def test_source_bounded_available_history_never_asserts_global_completeness(self):
         with patch(
             "services.relational.msc_relational_calibration_store.now",
-            return_value="2026-09-15T16:00:00+00:00",
+            return_value="2026-09-15T18:00:00+00:00",
         ):
             self.add_event(
                 "01",
@@ -3234,7 +3234,7 @@ class RelationalHistorianTests(unittest.TestCase):
     def test_source_bounded_history_coverage_unspecified_and_empty_are_explicit(self):
         with patch(
             "services.relational.msc_relational_calibration_store.now",
-            return_value="2026-09-15T16:00:00+00:00",
+            return_value="2026-09-15T18:00:00+00:00",
         ):
             self.add_event(
                 "01",
@@ -3262,7 +3262,7 @@ class RelationalHistorianTests(unittest.TestCase):
         )
 
         other_store = RelationalCalibrationStore(
-            self.temp_dir / "empty-source.db"
+            Path(self.temp.name) / "empty-source.db"
         )
         other_relation = other_store.upsert_relation(
             person_a_id="person-a",
@@ -3294,7 +3294,7 @@ class RelationalHistorianTests(unittest.TestCase):
     def test_source_bounded_history_preserves_migrated_source_horizon(self):
         with patch(
             "services.relational.msc_relational_calibration_store.now",
-            return_value="2026-09-15T16:00:00+00:00",
+            return_value="2026-09-15T18:00:00+00:00",
         ):
             first = self.add_event(
                 "01",
@@ -3346,7 +3346,7 @@ class RelationalHistorianTests(unittest.TestCase):
     def test_source_bounded_history_tamper_blocks_dedupe(self):
         with patch(
             "services.relational.msc_relational_calibration_store.now",
-            return_value="2026-09-15T16:00:00+00:00",
+            return_value="2026-09-15T18:00:00+00:00",
         ):
             self.add_event(
                 "01",
@@ -3409,7 +3409,7 @@ class RelationalHistorianTests(unittest.TestCase):
         )
         with patch(
             "services.relational.msc_relational_calibration_store.now",
-            return_value="2026-09-15T16:00:00+00:00",
+            return_value="2026-09-15T18:00:00+00:00",
         ):
             historical = self.add_event(
                 "01",
@@ -3523,7 +3523,7 @@ class RelationalHistorianTests(unittest.TestCase):
         )
         with patch(
             "services.relational.msc_relational_calibration_store.now",
-            return_value="2026-09-15T16:00:00+00:00",
+            return_value="2026-09-15T18:00:00+00:00",
         ):
             historical = self.add_event(
                 "01",
@@ -3561,7 +3561,7 @@ class RelationalHistorianTests(unittest.TestCase):
         )
         with patch(
             "services.relational.msc_relational_calibration_store.now",
-            return_value="2026-09-15T16:00:00+00:00",
+            return_value="2026-09-15T18:00:00+00:00",
         ):
             historical = self.add_event(
                 "01",
@@ -3605,7 +3605,7 @@ class RelationalHistorianTests(unittest.TestCase):
         )
         with patch(
             "services.relational.msc_relational_calibration_store.now",
-            return_value="2026-09-15T16:00:00+00:00",
+            return_value="2026-09-15T18:00:00+00:00",
         ):
             historical = self.add_event(
                 "01",
@@ -3702,7 +3702,7 @@ class RelationalHistorianTests(unittest.TestCase):
         )
         with patch(
             "services.relational.msc_relational_calibration_store.now",
-            return_value="2026-09-15T16:00:00+00:00",
+            return_value="2026-09-15T18:00:00+00:00",
         ):
             live = self.add_event(
                 "01",
@@ -3732,7 +3732,7 @@ class RelationalHistorianTests(unittest.TestCase):
         )
         with patch(
             "services.relational.msc_relational_calibration_store.now",
-            return_value="2026-09-15T16:00:00+00:00",
+            return_value="2026-09-15T18:00:00+00:00",
         ):
             self.add_event(
                 "01",
@@ -3788,7 +3788,7 @@ class RelationalHistorianTests(unittest.TestCase):
     def test_late_history_reconstruction_inserts_late_source_by_event_time(self):
         with patch(
             "services.relational.msc_relational_calibration_store.now",
-            return_value="2026-09-15T16:00:00+00:00",
+            return_value="2026-09-15T18:00:00+00:00",
         ):
             first = self.add_event(
                 "01",
@@ -3872,7 +3872,7 @@ class RelationalHistorianTests(unittest.TestCase):
     def test_late_history_reconstruction_versions_follow_addendum_lineage(self):
         with patch(
             "services.relational.msc_relational_calibration_store.now",
-            return_value="2026-09-15T16:00:00+00:00",
+            return_value="2026-09-15T18:00:00+00:00",
         ):
             baseline = self.add_event(
                 "01",
@@ -3956,7 +3956,7 @@ class RelationalHistorianTests(unittest.TestCase):
     def test_late_history_reconstruction_preserves_freeze_forecast_and_runtime_flags(self):
         with patch(
             "services.relational.msc_relational_calibration_store.now",
-            return_value="2026-09-15T16:00:00+00:00",
+            return_value="2026-09-15T18:00:00+00:00",
         ):
             baseline = self.add_event(
                 "01",
@@ -4205,7 +4205,7 @@ class RelationalHistorianTests(unittest.TestCase):
         episode_ids = []
         with patch(
             "services.relational.msc_relational_calibration_store.now",
-            return_value="2026-09-15T16:00:00+00:00",
+            return_value="2026-09-15T18:00:00+00:00",
         ):
             for index in range(1, 6):
                 episode_id = f"concentrated-{index}"
@@ -4248,7 +4248,7 @@ class RelationalHistorianTests(unittest.TestCase):
     def test_sampling_bias_flags_shared_ancestry_without_multiplying_weight(self):
         with patch(
             "services.relational.msc_relational_calibration_store.now",
-            return_value="2026-09-15T16:00:00+00:00",
+            return_value="2026-09-15T18:00:00+00:00",
         ):
             self.add_event(
                 "01",
@@ -4288,7 +4288,7 @@ class RelationalHistorianTests(unittest.TestCase):
     def test_sampling_bias_flags_undeclared_frame_and_incomplete_coverage(self):
         with patch(
             "services.relational.msc_relational_calibration_store.now",
-            return_value="2026-09-15T16:00:00+00:00",
+            return_value="2026-09-15T18:00:00+00:00",
         ):
             self.add_event(
                 "01",
@@ -4340,7 +4340,7 @@ class RelationalHistorianTests(unittest.TestCase):
     def test_sampling_bias_no_configured_flag_is_not_representativeness_proof(self):
         with patch(
             "services.relational.msc_relational_calibration_store.now",
-            return_value="2026-09-15T16:00:00+00:00",
+            return_value="2026-09-15T18:00:00+00:00",
         ):
             self.add_event(
                 "01",
@@ -4395,7 +4395,7 @@ class RelationalHistorianTests(unittest.TestCase):
     def test_sampling_bias_explicit_sample_receipt_does_not_widen_after_ingest(self):
         with patch(
             "services.relational.msc_relational_calibration_store.now",
-            return_value="2026-09-15T16:00:00+00:00",
+            return_value="2026-09-15T18:00:00+00:00",
         ):
             self.add_event(
                 "01",
@@ -4447,7 +4447,7 @@ class RelationalHistorianTests(unittest.TestCase):
     def test_sampling_bias_tamper_blocks_dedupe(self):
         with patch(
             "services.relational.msc_relational_calibration_store.now",
-            return_value="2026-09-15T16:00:00+00:00",
+            return_value="2026-09-15T18:00:00+00:00",
         ):
             self.add_event(
                 "01",

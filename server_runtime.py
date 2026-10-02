@@ -216,6 +216,9 @@ from services.relational.msc_band_gap_calculation import (
 from services.relational.msc_local_global_escalation import (
     LocalGlobalEscalationEngine,
 )
+from services.relational.msc_high_state_settlement_policy import (
+    HighStateSettlementPolicyEngine,
+)
 from services.relational.msc_support_mode_consent_guard import (
     SupportModeConsentGuard,
 )
@@ -407,6 +410,9 @@ RELATIONAL_RELATIONSHIP_ENACTMENT_CHANNEL = (
 )
 RELATIONAL_BAND_GAP_CALCULATION = BandGapCalculationEngine(RELATIONAL_STORE)
 RELATIONAL_LOCAL_GLOBAL_ESCALATION = LocalGlobalEscalationEngine(RELATIONAL_STORE)
+RELATIONAL_HIGH_STATE_SETTLEMENT_POLICY = HighStateSettlementPolicyEngine(
+    RELATIONAL_STORE
+)
 RELATIONAL_SUPPORT_MODE_CONSENT_GUARD = SupportModeConsentGuard(
     RELATIONAL_STORE
 )
@@ -11382,6 +11388,23 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/settlement/high-state-evaluations":
+                item = RELATIONAL_HIGH_STATE_SETTLEMENT_POLICY.evaluate(
+                    relation_id=body.get("relation_id"),
+                    horizon_kind=body.get("horizon_kind"),
+                    high_state_wall=body.get("high_state_wall"),
+                    recurrence_state=body.get("recurrence_state"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "high_state_settlement_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/telemetry":
                 person_id = str(body.get("person_id") or "").strip()
                 self._require_identity_person(person_id)
@@ -15866,6 +15889,49 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_local_global_escalation_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/settlement/high-state-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_HIGH_STATE_SETTLEMENT_POLICY.list_evaluations(
+                    relation_id,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-HIGH-STATE-SETTLEMENT-POLICY-1.0",
+                        "relation_id": relation_id,
+                        "high_state_settlement_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_high_state_settlement_query",
                         "detail": str(exc),
                     },
                 )

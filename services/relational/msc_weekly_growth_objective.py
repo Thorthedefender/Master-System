@@ -523,12 +523,15 @@ class WeeklyGrowthObjectiveEngine:
 
     @staticmethod
     def _fingerprint(
-        source_hash: str,
+        source_manifest: dict[str, Any],
         metadata: dict[str, Any],
     ) -> str:
+        # Idempotency is keyed to the normalized request, not mutable stored
+        # state or the derived result. Replaying the same source request after
+        # first installation therefore returns the original verified receipt.
         return _sha(
             {
-                "source_manifest_sha256": source_hash,
+                "source_manifest": source_manifest,
                 "metadata": metadata,
             }
         )
@@ -647,7 +650,6 @@ class WeeklyGrowthObjectiveEngine:
             "weekly_plan": plan,
             "growth_state": growth,
             "prior_weekly_result": prior,
-            "stored_objective_before": stored,
             "source_contract": {
                 "owner": "Growth Learning/Weekly Planner",
                 "capability": "CAP-176",
@@ -669,7 +671,7 @@ class WeeklyGrowthObjectiveEngine:
             },
         }
         source_hash = self._source_hash(source_manifest, result)
-        fingerprint = self._fingerprint(source_hash, metadata)
+        fingerprint = self._fingerprint(source_manifest, metadata)
 
         with self.store.connect() as con:
             row = con.execute(
@@ -694,49 +696,36 @@ class WeeklyGrowthObjectiveEngine:
         if decision["install_live"]:
             objective_id = decision["objective_id"]
             with self.store.connect() as con:
-                try:
-                    con.execute(
-                        """
-                        INSERT INTO weekly_growth_objectives(
-                            objective_id,relation_id,week_key,window_start,
-                            window_end,plan_status,theme,primary_objective,
-                            target_sequence,observation_rule,
-                            success_definition,plan_json,
-                            source_manifest_sha256,source_ref,source_tier,
-                            installed_at
-                        ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                        """,
-                        (
-                            objective_id,
-                            relation_id,
-                            plan["week_key"],
-                            plan["window_start"],
-                            plan["window_end"],
-                            plan["status"],
-                            plan["theme"],
-                            plan["primary_objective"],
-                            plan["target_sequence"],
-                            plan["observation_rule"],
-                            plan["success_definition"],
-                            _json(plan),
-                            _sha(self._objective_core(plan)),
-                            plan["source_ref"],
-                            plan["source_tier"],
-                            state_horizon,
-                        ),
-                    )
-                except Exception:
-                    existing = self._stored_objective(
+                con.execute(
+                    """
+                    INSERT INTO weekly_growth_objectives(
+                        objective_id,relation_id,week_key,window_start,
+                        window_end,plan_status,theme,primary_objective,
+                        target_sequence,observation_rule,
+                        success_definition,plan_json,
+                        source_manifest_sha256,source_ref,source_tier,
+                        installed_at
+                    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    """,
+                    (
+                        objective_id,
                         relation_id,
                         plan["week_key"],
-                    )
-                    if (
-                        existing is None
-                        or not self._plan_matches_stored(plan, existing)
-                    ):
-                        raise
-                    decision["objective_id"] = existing["objective_id"]
-                    result["objective_id"] = existing["objective_id"]
+                        plan["window_start"],
+                        plan["window_end"],
+                        plan["status"],
+                        plan["theme"],
+                        plan["primary_objective"],
+                        plan["target_sequence"],
+                        plan["observation_rule"],
+                        plan["success_definition"],
+                        _json(plan),
+                        _sha(self._objective_core(plan)),
+                        plan["source_ref"],
+                        plan["source_tier"],
+                        state_horizon,
+                    ),
+                )
 
         evaluation_id = "weekly-growth-evaluation-" + uuid.uuid4().hex
         with self.store.connect() as con:
@@ -823,7 +812,7 @@ class WeeklyGrowthObjectiveEngine:
             item["result"],
         )
         expected_fingerprint = self._fingerprint(
-            expected_source_hash,
+            manifest,
             item["metadata"],
         )
         errors: list[str] = []

@@ -123,6 +123,7 @@ class RelationshipSystemTitleOntologyEngine:
             "NONE": "NOT_ESTABLISHED" if field == "relationship_system_state" else "UNESTABLISHED",
             "NO_TITLE": "UNESTABLISHED",
             "NOT_TITLED": "UNESTABLISHED",
+            "NOT_ESTABLISHED": "UNESTABLISHED" if field == "relationship_title_state" else "NOT_ESTABLISHED",
         }
         state = aliases.get(state, state)
         if state not in allowed:
@@ -162,15 +163,23 @@ class RelationshipSystemTitleOntologyEngine:
                 + "and source_identity"
             )
 
-        system_state, system_native = cls._normalize_state(
+        system_state, _ = cls._normalize_state(
             raw.get("relationship_system_state"),
             field="relationship_system_state",
             allowed=SYSTEM_STATES,
         )
-        title_state, title_native = cls._normalize_state(
+        system_native = raw.get(
+            "relationship_system_state_source_native",
+            raw.get("relationship_system_state"),
+        )
+        title_state, _ = cls._normalize_state(
             raw.get("relationship_title_state"),
             field="relationship_title_state",
             allowed=TITLE_STATES,
+        )
+        title_native = raw.get(
+            "relationship_title_state_source_native",
+            raw.get("relationship_title_state"),
         )
         title_value = cls._clean(raw.get("relationship_title_value"), 300)
         formal_configuration = raw.get("formal_configuration") or {}

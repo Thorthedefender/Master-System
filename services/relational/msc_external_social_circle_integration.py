@@ -195,6 +195,30 @@ class ExternalSocialCircleIntegrationEngine:
             raw.get("social_context_observed"),
             "social_context_observed",
         )
+        if "identity_grounded_source_native" in raw:
+            preserved_identity_native = raw.get("identity_grounded_source_native")
+            preserved_identity, _ = cls._explicit_bool(
+                preserved_identity_native,
+                "identity_grounded_source_native",
+            )
+            if preserved_identity != identity_grounded:
+                raise ValueError(
+                    ERROR
+                    + ": identity_grounded_source_native conflicts with identity_grounded"
+                )
+            identity_native = preserved_identity_native
+        if "social_context_observed_source_native" in raw:
+            preserved_social_native = raw.get("social_context_observed_source_native")
+            preserved_social, _ = cls._explicit_bool(
+                preserved_social_native,
+                "social_context_observed_source_native",
+            )
+            if preserved_social != social_context:
+                raise ValueError(
+                    ERROR
+                    + ": social_context_observed_source_native conflicts with social_context_observed"
+                )
+            social_native = preserved_social_native
         return {
             "packet_id": packet_id,
             "identity_key": identity_key,

@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.128.0",
+  "schema_version": "1.129.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -701,7 +701,9 @@
       "GET /api/relational/calibration/residual-evaluations",
       "POST /api/relational/calibration/residual-evaluations",
       "GET /api/relational/calibration/candidate-staging-evaluations",
-      "POST /api/relational/calibration/candidate-staging-evaluations"
+      "POST /api/relational/calibration/candidate-staging-evaluations",
+      "GET /api/relational/calibration/historical-replay-validations",
+      "POST /api/relational/calibration/historical-replay-validations"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -13367,6 +13369,136 @@
         "POST /api/relational/calibration/candidate-staging-evaluations"
       ],
       "native_error": "MSC-RC-CALIBRATION-CANDIDATE-STAGING-001"
+    },
+    "calibration_historical_replay_validation": {
+      "schema": "MSC-CALIBRATION-HISTORICAL-REPLAY-VALIDATION-1.0",
+      "owner": "Calibration / Validator",
+      "source_capability": "CAP-198",
+      "source_status": "CURRENT",
+      "source_discovery_state": "KNOWN",
+      "source_evidence": "GE_Calibration_State.json",
+      "foundation_transactions": [
+        10
+      ],
+      "work_type": "CALIBRATION/ACCEPTANCE",
+      "primary_authority_law": "AUTH-034",
+      "authority_laws": [
+        "AUTH-024",
+        "AUTH-027",
+        "AUTH-032",
+        "AUTH-034",
+        "AUTH-038",
+        "AUTH-039"
+      ],
+      "input": {
+        "relation_id": "required",
+        "candidate_evaluation_id": "required verified CAP-197 staged candidate receipt",
+        "replay_horizon": "required timezone-aware validation horizon",
+        "replay_fixtures": "versioned historical replay/negative-control fixtures with event time and available-to-engine time",
+        "promotion_checks": "semantic/timeline/pre-action/circular-anchor/invalid-positive/monotonicity-context/frontier-conflict checks",
+        "backcheck": "threshold drift, confidence change, anchor overlap, replay error change, frontier effect, and reason"
+      },
+      "replay_policy": {
+        "required_checks": [
+          "LOW_COST_REACHABILITY",
+          "COST_ORDERING",
+          "DYADIC_NEGATIVE_CONTROL",
+          "CURRENT_OBSERVED_REACHABILITY",
+          "GATE_CENSOR_PRESERVATION",
+          "INVALID_POSITIVE_EXCLUSION"
+        ],
+        "all_required_checks_must_pass_for_replay_pass": true,
+        "failed_required_check_fails_validation": true,
+        "unknown_or_missing_required_check_routes_to_review": true,
+        "action_table_calibration_fail_falls_back_to_previous_validated": true
+      },
+      "promotion_prerequisites": {
+        "required_checks": [
+          "CURRENT_SEMANTIC_SCHEMA_RESOLVED",
+          "LATEST_TIMELINE_USED",
+          "PRE_ACTION_RECONSTRUCTION_PASSED",
+          "NO_CIRCULAR_ANCHOR",
+          "INVALID_POSITIVE_ANCHORS_EXCLUDED",
+          "MONOTONICITY_CONTEXT_CHECK",
+          "NO_MATERIAL_FRONTIER_CONFLICT"
+        ],
+        "historical_replay_must_pass": true,
+        "complete_backcheck_required": true,
+        "validation_is_promotion": false
+      },
+      "horizon_policy": {
+        "late_source_and_partial_horizons_remain_versioned": true,
+        "late_available_fixture_can_rewrite_prior_replay_result": false,
+        "future_event_can_enter_prior_replay_horizon": false,
+        "hindsight_contamination_allowed": false
+      },
+      "backcheck_policy": {
+        "previous_to_current_delta_reason_preserved": true,
+        "threshold_drift_magnitude_required": true,
+        "confidence_change_required": true,
+        "anchor_set_overlap_required": true,
+        "replay_error_change_required": true,
+        "current_frontier_effect_required": true,
+        "missing_backcheck_metric_routes_to_review": true
+      },
+      "historical_policy": {
+        "historical_candidate_validation_supported": true,
+        "historical_candidate_self_promotes_live": false,
+        "historical_candidate_can_be_eligible_for_versioned_promotion": true
+      },
+      "source_tier_policy": {
+        "output_source_tier": "TIER3 / CALIBRATION-DERIVED",
+        "fixture_source_tiers_preserved": true,
+        "derived_output_can_upgrade_source_tier": false,
+        "validation_creates_source_observation": false
+      },
+      "mutation_policy": {
+        "evaluation_mutates_source_evidence": false,
+        "evaluation_mutates_wall_state": false,
+        "evaluation_mutates_center": false,
+        "evaluation_mutates_thresholds": false,
+        "evaluation_mutates_calibration_overlay": false,
+        "evaluation_promotes_calibration_profile": false,
+        "previous_validated_calibration_remains_controlling": true
+      },
+      "scope_separation": {
+        "CAP-137 Calibration freeze policy": "transaction 166 remains separate",
+        "CAP-138 Automatic center-hold adjudication": "transaction 167 remains separate",
+        "CAP-139 Confidence-strengthening under hold": "transaction 168 remains separate",
+        "CAP-196 Calibration residual tracking": "transaction 169 remains separate",
+        "CAP-197 Calibration candidate staging": "transaction 170 remains separate",
+        "CAP-199 Calibration append-only promotion": "transaction 172 remains separate"
+      },
+      "result_states": [
+        "CANDIDATE_REPLAY_VALIDATED_ELIGIBLE_FOR_PROMOTION",
+        "HISTORICAL_CANDIDATE_VALIDATED_ELIGIBLE_FOR_VERSIONED_PROMOTION",
+        "CANDIDATE_HISTORICAL_REPLAY_FAILED",
+        "CANDIDATE_REPLAY_REVIEW_REQUIRED"
+      ],
+      "status_states": [
+        "VALIDATED",
+        "VALIDATED_HISTORICAL",
+        "FAILED_VALIDATION",
+        "REVIEW_REQUIRED"
+      ],
+      "persistence": {
+        "storage": "calibration_historical_replay_validations",
+        "candidate_receipt_persisted": true,
+        "replay_horizon_persisted": true,
+        "replay_fixtures_persisted": true,
+        "promotion_checks_persisted": true,
+        "backcheck_metrics_persisted": true,
+        "late_and_future_fixture_counts_persisted": true,
+        "failed_unknown_missing_check_counts_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_validation_fingerprint": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "api": [
+        "GET /api/relational/calibration/historical-replay-validations",
+        "POST /api/relational/calibration/historical-replay-validations"
+      ],
+      "native_error": "MSC-RC-CALIBRATION-HISTORICAL-REPLAY-001"
     }
   },
   "measurement_architecture": {

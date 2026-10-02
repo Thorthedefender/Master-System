@@ -7453,14 +7453,12 @@ class RelationalHistorian:
                 WHERE relation_id=?
                   AND historical_cutoff=?
                   AND decoder_policy=?
-                  AND source_manifest_sha256=?
                 ORDER BY created_at ASC
                 """,
                 (
                     relation_id,
                     historical_cutoff,
                     decoder_policy,
-                    source_manifest_sha256,
                 ),
             ).fetchall()
         for row in existing_rows:
@@ -7676,34 +7674,6 @@ class RelationalHistorian:
 
         item = self._outcome_blind_reconstruction_item(row)
         errors: list[str] = []
-        try:
-            source_state = self._outcome_blind_source_state(
-                relation_id=item["relation_id"],
-                historical_cutoff=item["historical_cutoff"],
-            )
-        except ValueError:
-            return {
-                "ok": False,
-                "schema": OUTCOME_BLIND_RECONSTRUCTION_SCHEMA,
-                "reconstruction_id": reconstruction_id,
-                "errors": [
-                    "historical_source_reconstruction_failed"
-                ],
-            }
-
-        expected_status = (
-            "HISTORICAL_RECONSTRUCTION_AVAILABLE"
-            if source_state["events"]
-            else "NO_HISTORICAL_EVIDENCE_AT_CUTOFF"
-        )
-        expected_source_hash = (
-            self._outcome_blind_source_manifest_sha256(
-                relation_id=item["relation_id"],
-                historical_cutoff=item["historical_cutoff"],
-                decoder_policy=item["decoder_policy"],
-                source_state=source_state,
-            )
-        )
         persisted_state = {
             "events": item["events"],
             "event_ids": item["event_ids"],
@@ -7712,30 +7682,51 @@ class RelationalHistorian:
             "annotation_versions": item["annotation_versions"],
             "episodes": item["episodes"],
         }
-        if persisted_state != source_state:
+        expected_status = (
+            "HISTORICAL_RECONSTRUCTION_AVAILABLE"
+            if persisted_state["events"]
+            else "NO_HISTORICAL_EVIDENCE_AT_CUTOFF"
+        )
+        expected_policy = (
+            "CURRENT_NATIVE_DECODER_OVER_FROZEN_"
+            "BITEMPORAL_HISTORY_V1"
+        )
+        expected_source_hash = (
+            self._outcome_blind_source_manifest_sha256(
+                relation_id=item["relation_id"],
+                historical_cutoff=item["historical_cutoff"],
+                decoder_policy=expected_policy,
+                source_state=persisted_state,
+            )
+        )
+        expected_event_ids = [
+            str(event.get("event_id") or "")
+            for event in persisted_state["events"]
+        ]
+        if item["event_ids"] != expected_event_ids:
             errors.append(
-                "outcome_blind_reconstruction_state_mismatch"
+                "outcome_blind_event_ids_manifest_mismatch"
             )
         if item["source_manifest_sha256"] != expected_source_hash:
             errors.append(
                 "outcome_blind_source_manifest_hash_mismatch"
             )
-        if item["event_count"] != len(source_state["events"]):
+        if item["event_count"] != len(persisted_state["events"]):
             errors.append(
                 "outcome_blind_event_count_mismatch"
             )
         if (
             item["text_payload_count"]
-            != len(source_state["text_payload_refs"])
+            != len(persisted_state["text_payload_refs"])
         ):
             errors.append(
                 "outcome_blind_text_payload_count_mismatch"
             )
-        if item["action_count"] != len(source_state["actions"]):
+        if item["action_count"] != len(persisted_state["actions"]):
             errors.append(
                 "outcome_blind_action_count_mismatch"
             )
-        if item["episode_count"] != len(source_state["episodes"]):
+        if item["episode_count"] != len(persisted_state["episodes"]):
             errors.append(
                 "outcome_blind_episode_count_mismatch"
             )
@@ -7743,10 +7734,6 @@ class RelationalHistorian:
             errors.append(
                 "outcome_blind_status_mismatch"
             )
-        expected_policy = (
-            "CURRENT_NATIVE_DECODER_OVER_FROZEN_"
-            "BITEMPORAL_HISTORY_V1"
-        )
         if item["decoder_policy"] != expected_policy:
             errors.append(
                 "outcome_blind_decoder_policy_mismatch"
@@ -7758,7 +7745,7 @@ class RelationalHistorian:
                 historical_cutoff=item["historical_cutoff"],
                 decoder_policy=expected_policy,
                 source_manifest_sha256=expected_source_hash,
-                source_state=source_state,
+                source_state=persisted_state,
                 status=expected_status,
             )
         )

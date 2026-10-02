@@ -2505,6 +2505,26 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
 | 163 | LT-AUDIT-MIG-257 | CAP-257 — Boundary respect can preserve connection | Relationship State / Boundary Interaction | ENGINE | MSC Relationship + Boundary | 09, 11 | Historical manual reinforcement | Boundary-respect fixture can support continuity while selection stays unchanged. |
 | 164 | LT-AUDIT-MIG-259 | CAP-259 — Private affection as co-regulation before formal DC | Relationship State / Co-regulation | STATE MODEL | MSC Relationship State | 09, 12 | Historical manual reinforcement | Fixture can record co-regulation/affection while formal DC remains unestablished. |
 
+- [x] **Transaction 153 / LT-AUDIT-MIG-134 / CAP-134 — Band-gap calculation**
+  - foundation reconciliation: transaction 09 provides the durable relation/state substrate; CAP-098/CAP-099 preserve exact R/S five-band walls and CAP-110 preserves Structural FloorLevel. CAP-134 adds read-only diagnostic arithmetic over explicit adjacent-band values.
+  - source recovery: the R/S Wall Model defines `BandGap_i = PostTransitionFloor_i - PreTransitionCeiling_i`; the blocking parity fixture requires a known adjacent R/S pair to reproduce that exact source formula/result.
+  - native schema/error: added `MSC-BAND-GAP-CALCULATION-1.0` / `MSC-RC-BAND-GAP-001`, backed by durable `band_gap_calculations`.
+  - exact arithmetic: the implementation subtracts pre-transition ceiling from post-transition floor in the recovered order. Canonical decimal operands/result are frozen alongside the JSON numeric result.
+  - signed-gap preservation: positive, zero, fractional, and negative gaps remain exact diagnostic outputs; negative gaps are not clamped to zero or reinterpreted.
+  - evidence/input contract: each calculation binds relation, R|S domain, distinct pre/post band keys, explicit known-adjacent assertion, finite pre/post numeric values, source ref/tier/identity, and note.
+  - fail-closed inputs: non-R/S domain, false/missing adjacency, identical bands, missing provenance, booleans, nonnumeric values, and nonfinite values reject rather than manufacturing a gap.
+  - wall/floor firewall: analytics cannot redefine R/S wall state, install/promote Structural FloorLevel, move a center, derive thresholds, or recalibrate.
+  - escalation/settlement firewall: positive gap is not automatic escalation and zero gap is not proof of no change. CAP-135 local/global escalation and CAP-136 high-state settlement remain separate transactions.
+  - selection/enactment/consent firewall: gap arithmetic cannot establish or erase Selection/FormalSelection, enactment, Boundary/Consent, gates, or relationship configuration.
+  - authority firewall: AUTH-036 remains primary R/S wall authority; AUTH-023 preserves structural-floor governance; AUTH-027 prevents missing input from becoming zero evidence; historical/schema authority remains separate.
+  - mutation boundary: calculation cannot mutate relationship state, floor, center, thresholds, selection, enactment, gates, consent, or calibration.
+  - provenance/integrity: exact inputs/source identity, arithmetic manifest, result, source-manifest SHA-256, deterministic fingerprint, verified dedupe, changed-value/provenance new receipt, prior receipt preservation, and readback tamper detection persist.
+  - API/visibility: added `GET/POST /api/relational/bands/gap-evaluations`. Relational route contract advances to v1.111.0.
+  - representative fixtures: source positive formula; negative not clamped; zero preserved; fractional decimal arithmetic; numeric strings; R/S domain parity; invalid domain; adjacency guard; same-band rejection; source identity guard; bool/nonfinite/nonnumeric rejection; equivalent-request dedupe; source-provenance/new receipt; changed-value/new receipt; tamper detection; no floor/calibration promotion; no selection/enactment/consent effects; authority/scope/native-error identity.
+  - implementation/test/API/contract chain: `13e34191`, `78ce3294`, `c5297f45`, `d9992b9d` (all `[skip ci]`); build-ledger close `712fc97b`.
+  - execution validation: route-contract JSON parsed at v1.111.0; exactly one CAP-134 table plus single evaluate/list/verify implementations were statically re-read; persistence insert is 17 columns / 17 placeholders; exact source formula/order, R/S-only domain guard, known-adjacent requirement, finite-number validation, signed/fractional gap preservation, decimal arithmetic manifest, no-negative-clamp/no-floor-promotion/no-center-move/no-threshold-calibration/no-positive-gap→escalation/no-zero-gap→no-change/no-selection/no-enactment/no-consent/no-calibration-mutation guards, deterministic dedupe, changed-value/provenance new-receipt behavior, tamper detection, CAP-135/CAP-136/CAP-133 scope separation, and twenty-one transaction-specific tests plus one POST/one GET Band Model API route are present. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
+
+
 ## G — Calibration, hold, confidence, promotion
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

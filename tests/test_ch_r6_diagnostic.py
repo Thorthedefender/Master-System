@@ -310,7 +310,7 @@ class CHR6DiagnosticEngineTests(unittest.TestCase):
     def test_behavioral_selection_does_not_promote_formal_selection(self):
         snapshot = self.snapshot(
             "selection-boundary",
-            values=(3, 3, 2, 1, 1, 0),
+            values=(3, 3, 2, 1, 4, 0),
         )
         before = self.store.state(self.relation_id)
         result = self.engine.evaluate(

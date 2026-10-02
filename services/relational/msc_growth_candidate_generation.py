@@ -430,6 +430,9 @@ class GrowthCandidateGenerationEngine:
         elif candidates and contradictory:
             result_state = "GROWTH_CANDIDATES_GENERATED_WITH_CONTRADICTIONS"
             status = "CONTRADICTION_PRESERVED"
+        elif contradictory:
+            result_state = "CONTRADICTORY_GROWTH_CANDIDATE_CONTEXT"
+            status = "CONTRADICTION_PRESERVED"
         elif candidates:
             result_state = "GROWTH_CANDIDATES_GENERATED"
             status = "GENERATED"

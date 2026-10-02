@@ -341,6 +341,9 @@ from services.relational.msc_growth_acceptance_feedback import (
 from services.relational.msc_accepted_system_freeze import (
     AcceptedSystemFreezeEngine,
 )
+from services.relational.msc_friends_not_telemetry import (
+    FriendsNotTelemetryGuardrailEngine,
+)
 from services.relational.msc_relational_calibration_overlay import RelationalCalibrationOverlay
 from services.relational.msc_relational_historian import RelationalHistorian
 from services.relational.msc_relational_growth import RelationalGrowthEngine
@@ -671,6 +674,9 @@ RELATIONAL_GROWTH_ACCEPTANCE_FEEDBACK = GrowthAcceptanceFeedbackEngine(
 RELATIONAL_ACCEPTED_SYSTEM_FREEZE = AcceptedSystemFreezeEngine(
     RELATIONAL_STORE,
     acceptance_feedback=RELATIONAL_GROWTH_ACCEPTANCE_FEEDBACK,
+)
+RELATIONAL_FRIENDS_NOT_TELEMETRY = FriendsNotTelemetryGuardrailEngine(
+    RELATIONAL_STORE
 )
 RELATIONAL_EOD = RelationalEODCoordinator(
     RELATIONAL_STORE,
@@ -10132,6 +10138,24 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/thor/friends-not-telemetry-evaluations":
+                item = RELATIONAL_FRIENDS_NOT_TELEMETRY.evaluate(
+                    relation_id=body.get("relation_id"),
+                    local_date=body.get("local_date"),
+                    run_context=body.get("run_context"),
+                    state_horizon=body.get("state_horizon"),
+                    social_context=body.get("social_context"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "friends_not_telemetry_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/calibration-profiles":
                 item = RELATIONAL_CALIBRATION.create_profile(
                     relation_id=body.get("relation_id"),
@@ -15475,6 +15499,56 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_accepted_system_freeze_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/thor/friends-not-telemetry-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            local_date = str(
+                (query.get("local_date") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_FRIENDS_NOT_TELEMETRY.list_evaluations(
+                    relation_id,
+                    local_date=local_date,
+                    limit=limit,
+                )
+                latest = RELATIONAL_FRIENDS_NOT_TELEMETRY.latest_evaluation(
+                    relation_id,
+                    local_date=local_date,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-FRIENDS-NOT-TELEMETRY-1.0",
+                        "relation_id": relation_id,
+                        "local_date": local_date,
+                        "friends_not_telemetry": latest,
+                        "friends_not_telemetry_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_friends_not_telemetry_query",
                         "detail": str(exc),
                     },
                 )

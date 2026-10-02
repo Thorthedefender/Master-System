@@ -189,6 +189,9 @@ from services.relational.msc_frontier_model import (
 from services.relational.msc_vapor_field import (
     VaporFieldEngine,
 )
+from services.relational.msc_inspectable_depth import (
+    InspectableDepthEngine,
+)
 from services.relational.msc_support_mode_consent_guard import (
     SupportModeConsentGuard,
 )
@@ -356,6 +359,9 @@ RELATIONAL_FRONTIER_MODEL = (
 )
 RELATIONAL_VAPOR_FIELD = (
     VaporFieldEngine(RELATIONAL_STORE)
+)
+RELATIONAL_INSPECTABLE_DEPTH = (
+    InspectableDepthEngine(RELATIONAL_STORE)
 )
 RELATIONAL_SUPPORT_MODE_CONSENT_GUARD = SupportModeConsentGuard(
     RELATIONAL_STORE
@@ -11141,6 +11147,28 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/depth/inspectable-depth-evaluations":
+                domain_events = body.get("domain_events")
+                item = RELATIONAL_INSPECTABLE_DEPTH.evaluate(
+                    relation_id=body.get("relation_id"),
+                    domain_key=body.get("domain_key"),
+                    horizon_kind=body.get("horizon_kind"),
+                    domain_events=(
+                        domain_events
+                        if isinstance(domain_events, list)
+                        else []
+                    ),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "inspectable_depth_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/telemetry":
                 person_id = str(body.get("person_id") or "").strip()
                 self._require_identity_person(person_id)
@@ -15237,6 +15265,49 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_vapor_field_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/depth/inspectable-depth-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_INSPECTABLE_DEPTH.list_evaluations(
+                    relation_id,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-INSPECTABLE-DEPTH-1.0",
+                        "relation_id": relation_id,
+                        "inspectable_depth_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_inspectable_depth_query",
                         "detail": str(exc),
                     },
                 )

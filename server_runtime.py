@@ -126,6 +126,9 @@ from services.relational.msc_ordinary_life_integration import (
 from services.relational.msc_family_child_bridge import (
     FamilyChildBridgeEngine,
 )
+from services.relational.msc_topic_lane_state import (
+    TopicLaneStateEngine,
+)
 from services.relational.msc_dyadic_attention_priority_candidate import (
     DyadicAttentionPriorityCandidateEngine,
 )
@@ -330,6 +333,9 @@ RELATIONAL_ORDINARY_LIFE_INTEGRATION = OrdinaryLifeIntegrationEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_FAMILY_CHILD_BRIDGE = FamilyChildBridgeEngine(
+    RELATIONAL_STORE
+)
+RELATIONAL_TOPIC_LANE_STATE = TopicLaneStateEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_DYADIC_ATTENTION_PRIORITY = DyadicAttentionPriorityCandidateEngine(
@@ -10855,6 +10861,23 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/lane/topic-state-evaluations":
+                item = RELATIONAL_TOPIC_LANE_STATE.evaluate(
+                    relation_id=body.get("relation_id"),
+                    horizon_kind=body.get("horizon_kind"),
+                    topic_key=body.get("topic_key"),
+                    topic_packet_history=body.get("topic_packet_history"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "topic_lane_state_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/context/dyadic-attention-priority-evaluations":
                 item = RELATIONAL_DYADIC_ATTENTION_PRIORITY.evaluate(
                     relation_id=body.get("relation_id"),
@@ -14685,6 +14708,57 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_family_child_bridge_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/lane/topic-state-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            horizon_kind = str(
+                (query.get("horizon_kind") or [""])[0]
+            ).strip() or None
+            topic_key = str(
+                (query.get("topic_key") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_TOPIC_LANE_STATE.list_evaluations(
+                    relation_id,
+                    horizon_kind=horizon_kind,
+                    topic_key=topic_key,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-TOPIC-LANE-STATE-1.0",
+                        "relation_id": relation_id,
+                        "topic_lane_state_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_topic_lane_state_query",
                         "detail": str(exc),
                     },
                 )

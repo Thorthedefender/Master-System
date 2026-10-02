@@ -350,9 +350,9 @@ class FrontierModelEngineTests(unittest.TestCase):
         )
 
     def test_authority_and_native_error_identity_are_stable(self):
-        self.assertEqual(PRIMARY_AUTHORITY_LAW, "AUTH-026")
+        self.assertEqual(PRIMARY_AUTHORITY_LAW, "AUTH-010")
         self.assertIn("AUTH-002", AUTHORITY_LAWS)
-        self.assertIn("AUTH-032", AUTHORITY_LAWS)
+        self.assertIn("AUTH-009", AUTHORITY_LAWS)\n        self.assertIn("AUTH-019", AUTHORITY_LAWS)\n        self.assertIn("AUTH-032", AUTHORITY_LAWS)
         result = self.evaluate([self.record("authority", "R7")])
         projection = result["source_manifest"]["projection"]
         self.assertFalse(projection["consent_frontier_inferred"])

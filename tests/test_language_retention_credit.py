@@ -545,6 +545,34 @@ class LanguageRetentionCreditTests(unittest.TestCase):
                 )
             )
 
+    def test_duplicate_performance_ids_rejected(self):
+        perf = self.performance()
+        with self.assertRaisesRegex(ValueError, "performance_id"):
+            self.evaluate(
+                demonstrated_performance=self.source(
+                    [perf, dict(perf)],
+                    ref="fixture:duplicate-performance",
+                )
+            )
+
+    def test_word_identity_language_conflict_preserves_contradiction(self):
+        item = self.evaluate(
+            demonstrated_performance=self.source(
+                [
+                    self.performance(
+                        language="German",
+                    )
+                ],
+                ref="fixture:identity-conflict",
+            )
+        )
+        self.assertEqual(item["status"], "CONTRADICTION_PRESERVED")
+        self.assertEqual(
+            item["result_state"],
+            "LANGUAGE_RETENTION_IDENTITY_CONTRADICTION",
+        )
+        self.assertEqual(item["credited_word_count"], 0)
+
     def test_invalid_date_rejected(self):
         with self.assertRaisesRegex(ValueError, "local_date"):
             self.evaluate(local_date="09/18/2026")

@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.108.0",
+  "schema_version": "1.109.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -625,6 +625,8 @@
       "POST /api/relational/enactment/orthogonality-evaluations",
       "GET /api/relational/enactment/actor-romantic-evaluations",
       "POST /api/relational/enactment/actor-romantic-evaluations",
+      "GET /api/relational/enactment/physical-evaluations",
+      "POST /api/relational/enactment/physical-evaluations",
       "POST /api/relational/telemetry",
       "POST /api/relational/forecasts",
       "POST /api/relational/forecasts/<id>/resolve",
@@ -10647,6 +10649,186 @@
         "POST /api/relational/enactment/actor-romantic-evaluations"
       ],
       "native_error": "MSC-RC-ACTOR-ROMANTIC-ENACTMENT-001"
+    },
+    "physical_enactment_channel": {
+      "schema": "MSC-PHYSICAL-ENACTMENT-CHANNEL-1.0",
+      "owner": "Relationship State / Enactment Model",
+      "source_capability": "CAP-120",
+      "source_contract_class": "EXPLICIT",
+      "source_evidence": "Enactment Calibration Audit 2026-09-23",
+      "source_packet": "physical action",
+      "source_semantic": "physical evidence + boundary state",
+      "foundation_transaction": 9,
+      "work_type": "STATE MODEL",
+      "authority_laws": [
+        "AUTH-001",
+        "AUTH-002",
+        "AUTH-003",
+        "AUTH-006",
+        "AUTH-009",
+        "AUTH-019",
+        "AUTH-020",
+        "AUTH-021",
+        "AUTH-024",
+        "AUTH-025",
+        "AUTH-026",
+        "AUTH-027",
+        "AUTH-028",
+        "AUTH-030",
+        "AUTH-032",
+        "AUTH-034",
+        "AUTH-035",
+        "AUTH-038",
+        "AUTH-039",
+        "AUTH-040"
+      ],
+      "primary_authority_law": "AUTH-025",
+      "boundary_authority_law": "AUTH-009",
+      "channel": "E_R_phys",
+      "boundary_classes": [
+        "HARD_CLOSED",
+        "CURRENTLY_CLOSED",
+        "CONDITIONAL",
+        "OPEN",
+        "PERMISSION_OPEN_CHANNEL",
+        "PREFERENCE",
+        "UNKNOWN"
+      ],
+      "blocking_boundary_classes": [
+        "HARD_CLOSED",
+        "CURRENTLY_CLOSED",
+        "CONDITIONAL"
+      ],
+      "rule": "E_R_phys is explicit physical enactment paired with contemporaneous Boundary/Consent context. Physical enactment never creates permission, permission never creates enactment, and hard/conditional boundary context cannot be overridden by observed enactment. CAP-120 preserves observed state and separately exposes whether boundary context blocks downstream escalation.",
+      "input": {
+        "relation_id": "required",
+        "horizon_kind": "required current or historical lane",
+        "physical_evidence": "source-grounded items requiring evidence_id, horizon_kind, boundary_class, source_ref, source_tier, source_identity; optional source-native physical_enactment"
+      },
+      "result_states": [
+        "PHYSICAL_ENACTMENT_CHANNEL_RESOLVED",
+        "PHYSICAL_ENACTMENT_RESOLVED_HARD_BOUNDARY",
+        "PHYSICAL_ENACTMENT_RESOLVED_BOUNDARY_BLOCKED",
+        "UNKNOWN_NO_PHYSICAL_EVIDENCE",
+        "UNKNOWN_NO_EXPLICIT_PHYSICAL_ENACTMENT"
+      ],
+      "status_states": [
+        "STATE_RESOLVED",
+        "UNKNOWN_NO_DATA"
+      ],
+      "physical_policy": {
+        "physical_enactment_implies_consent": false,
+        "consent_implies_physical_enactment": false,
+        "open_route_implies_open_escalation": false,
+        "one_tolerated_instance_implies_blanket_permission": false,
+        "general_flirting_preference_implies_dyadic_consent": false,
+        "hard_closed_boundary_overridden_by_enactment": false,
+        "conditional_boundary_overridden_by_enactment": false,
+        "severe_intoxication_hard_closure_overridden": false,
+        "room_sleep_private_space_condition_overridden": false,
+        "actor_romantic_enactment_infers_physical_enactment": false,
+        "selection_infers_physical_enactment": false,
+        "generic_enactment_infers_physical_enactment": false,
+        "source_native_physical_enactment_preserved_exactly": true,
+        "missing_physical_enactment_interpreted_as_zero_or_negative": false,
+        "contradictions_collapsed": false,
+        "historical_physical_enactment_promoted_to_current": false
+      },
+      "source_binding": {
+        "relation_must_exist": true,
+        "horizon_kind_required": true,
+        "horizon_values": [
+          "current",
+          "historical"
+        ],
+        "boundary_class_required": true,
+        "evidence_id_required": true,
+        "source_ref_required": true,
+        "source_tier_required": true,
+        "source_identity_required": true,
+        "exact_duplicate_evidence_id_deduplicated": true,
+        "conflicting_duplicate_evidence_id_rejected": true,
+        "latest_explicit_same_horizon_physical_enactment_selected": true,
+        "selected_evidence_boundary_context_preserved": true,
+        "boundary_only_evidence_allowed": true,
+        "all_distinct_explicit_physical_values_preserved": true,
+        "contradiction_flag_exposed": true
+      },
+      "authority_policy": {
+        "physical_enactment_authority_remains_AUTH_025": true,
+        "boundary_consent_authority_remains_AUTH_009": true,
+        "hard_closed_boundary_blocks_downstream_suggestions": true,
+        "conditional_or_currently_closed_boundary_blocks_downstream_suggestions": true,
+        "observed_enactment_does_not_reopen_boundary": true,
+        "permission_does_not_prove_observed_enactment": true,
+        "simulation_is_not_observation": true,
+        "missing_observation_is_not_negative_or_zero_physical_enactment": true,
+        "dashboard_can_feed_back_into_evidence": false,
+        "downstream_presentation_can_redefine_result": false
+      },
+      "mutation_policy": {
+        "evaluation_mutates_boundary_state": false,
+        "evaluation_mutates_consent": false,
+        "evaluation_mutates_actor_romantic_enactment": false,
+        "evaluation_mutates_relationship_enactment": false,
+        "evaluation_mutates_relationship_state": false,
+        "evaluation_mutates_selection": false,
+        "evaluation_mutates_calibration": false
+      },
+      "historical_receipt_policy": {
+        "historical_physical_enactment_promoted_to_current": false,
+        "current_and_historical_horizons_separate": true,
+        "source_horizon_disclosure_preserved": true,
+        "exact_physical_evidence_frozen_in_receipt": true,
+        "later_physical_evidence_creates_new_evaluation_fingerprint": true,
+        "prior_receipt_remains_verifiable": true
+      },
+      "provenance": {
+        "exact_physical_evidence_persisted": true,
+        "source_native_physical_enactment_persisted_exactly": true,
+        "boundary_class_persisted": true,
+        "boundary_block_status_persisted": true,
+        "selected_evidence_id_persisted": true,
+        "target_evidence_count_persisted": true,
+        "explicit_physical_count_persisted": true,
+        "distinct_explicit_values_persisted": true,
+        "contradiction_flag_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_evaluation_fingerprint": true,
+        "equivalent_evidence_set_deduplicates_after_verification": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "persistence": {
+        "storage": "physical_enactment_channel_evaluations",
+        "horizon_kind_persisted": true,
+        "physical_evidence_persisted": true,
+        "physical_enactment_persisted": true,
+        "boundary_class_persisted": true,
+        "boundary_block_status_persisted": true,
+        "selected_evidence_id_persisted": true,
+        "target_evidence_count_persisted": true,
+        "explicit_physical_count_persisted": true,
+        "contradiction_flag_persisted": true,
+        "distinct_explicit_values_persisted": true,
+        "result_state_persisted": true,
+        "status_persisted": true,
+        "source_manifest_persisted": true,
+        "metadata_persisted": true
+      },
+      "scope_separation": {
+        "CAP-118 Enactment orthogonality": "transaction 149 remains the generic enactment-axis authority; CAP-120 does not rewrite it",
+        "CAP-119 Actor-resolved romantic enactment": "transaction 150 remains the Thor/Els/Mutual romantic actor authority; CAP-120 does not rewrite those lanes",
+        "CAP-121 Partner/relationship enactment channel": "transaction 152 remains separate and untouched; E_REL is not projected by CAP-120",
+        "Boundary/Consent": "AUTH-009 remains sole gate authority; CAP-120 consumes boundary context read-only",
+        "Severe intoxication": "physical/sexual route remains hard closed; observed enactment cannot reopen it",
+        "Room/sleep/private-space": "route remains closed/conditional until explicit reopening evidence; observed enactment cannot reopen it",
+        "Presentation": "dashboard/report output cannot feed back into evidence"
+      },
+      "api": [
+        "GET /api/relational/enactment/physical-evaluations",
+        "POST /api/relational/enactment/physical-evaluations"
+      ],
+      "native_error": "MSC-RC-PHYSICAL-ENACTMENT-001"
     }
   },
   "measurement_architecture": {

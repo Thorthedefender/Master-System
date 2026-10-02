@@ -11,6 +11,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import json
+import sqlite3
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -9608,13 +9609,71 @@ class RelationalRuntimeController:
                 {"observational_only": True},
             )
         if feature_key == "WEEKLY_BAND_CONSOLIDATION":
-            return (
-                "PARTIAL",
-                {
-                    "reason": "MSC Learning/goal integration pending",
-                    "relationship_experiment_forbidden": True,
-                },
+            relation_id = (
+                relation_state.get("relations", [{}])[0].get(
+                    "relation_id"
+                )
+                if relation_state.get("relations")
+                else ""
             )
+            if not relation_id:
+                return (
+                    "UNKNOWN",
+                    {
+                        "reason": "relation unavailable for weekly band consolidation",
+                        "relationship_experiment_forbidden": True,
+                    },
+                )
+            try:
+                with self.store.connect() as con:
+                    row = con.execute(
+                        """
+                        SELECT evaluation_id,week_key,weekly_objective_id,
+                               result_state,status,mode_active,
+                               source_manifest_sha256,created_at
+                        FROM weekly_band_consolidation_evaluations
+                        WHERE relation_id=?
+                        ORDER BY created_at DESC,evaluation_id DESC
+                        LIMIT 1
+                        """,
+                        (relation_id,),
+                    ).fetchone()
+            except sqlite3.OperationalError:
+                row = None
+            if row is None:
+                return (
+                    "UNKNOWN",
+                    {
+                        "reason": "weekly band consolidation evaluation unavailable",
+                        "relationship_experiment_forbidden": True,
+                        "eta_r_given_aff_computed": False,
+                    },
+                )
+            payload = {
+                "evaluation_id": row["evaluation_id"],
+                "week_key": row["week_key"],
+                "weekly_objective_id": row["weekly_objective_id"],
+                "result_state": row["result_state"],
+                "mode_active": (
+                    None
+                    if row["mode_active"] is None
+                    else bool(row["mode_active"])
+                ),
+                "source_manifest_sha256": row["source_manifest_sha256"],
+                "created_at": row["created_at"],
+                "relationship_experiment_forbidden": True,
+                "frontier_probe_forbidden": True,
+                "pressure_for_data_forbidden": True,
+                "r_elevation_targeted": False,
+                "eta_r_given_aff_computed": False,
+                "relationship_state_mutated": False,
+                "consent_inferred": False,
+            }
+            if row["status"] == "ACTIVE" and bool(row["mode_active"]):
+                return ("PASS", payload)
+            if row["status"] == "NO_OP":
+                return ("NO_OP", payload)
+            return ("UNKNOWN", payload)
         return ("UNKNOWN", {})
 
     @staticmethod

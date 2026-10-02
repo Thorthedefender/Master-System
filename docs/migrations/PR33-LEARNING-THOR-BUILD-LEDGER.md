@@ -2100,6 +2100,19 @@ Transactions **124–164**. Exact source evidence, MSC destination, foundation h
   - API/visibility: added `GET/POST /api/relational/ontology/relationship-system-title-evaluations`; relational route contract advances to v1.120.0.
   - implementation/test/API/contract chain: `6c9b3e34`, `fc443231`, `dc1b21b6`, `3bfc5436`, `d34b7e02` (all `[skip ci]`).
   - verification: route-contract JSON parsed at v1.120.0; exactly one CAP-247 table plus single evaluate/list/verify implementations, 19-column/19-placeholder persistence, all four ontology result states, AUTH-036 container/title separation, no title↔container collapse, contradiction preservation, CURRENT/HISTORICAL separation, source-native alias readback integrity, CAP-257 non-implementation, deterministic dedupe, changed-source/new receipt, tamper detection, twenty-four targeted transaction tests, and one POST/one GET Ontology API route were statically re-read. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
+### Executable validation receipt — transactions 00–162
+
+- **Scope:** every sequential PR33 transaction from **00 through 162 inclusive** (163 transaction rows).
+- **Validation run:** GitHub Actions run `37039743119`, workflow `PR33 Transactions 00-162 Full Validation`.
+- **Validated code head:** `26ff2479c7e48c51727a3d30ab8a2b08cbd8a85d`.
+- **Final result:** **PASS**. Scope/ledger/syntax/contracts, ingest+migration regressions, Learning Thor adapters/native state, changed top-level PR33 regressions, runtime container build/smoke, and the final summary all completed successfully.
+- **Regression breadth:** the changed-top-level PR33 regression job executed **1,316 tests** and completed `OK`.
+- **Ledger/coverage gates:** all transaction rows 00–162 were checked; all forensic closeout receipts 82–162 were present; relational route contract parsed at v1.120.0 with the transaction-160/161/162 runtime contracts and API routes present.
+- **Repair findings closed by this verification batch:** repaired the Frontier-model test syntax corruption; made optional-boolean receipt manifests round-trip/readback-idempotent; corrected the I-intimacy tamper fixture column; preserved upper-band node ordering; corrected R6 BehavioralSelection fixtures; aligned Historian bitemporal fixtures with `event_time <= available_to_engine_at <= ingested_at`; made mode-boundary replay receipts verify against frozen state; corrected anti-romanticization UNKNOWN-state round trips; updated stale Historian fixture APIs; and made outcome-blind reconstruction receipts remain frozen against later annotation-state changes.
+- **Authority/integrity result:** the verification repairs preserve evidence-hard FormalSelection, boundary/consent authority, historical/live separation, replay/reanalysis separation, source provenance, immutable historical receipt semantics, and tamper detection rather than bypassing the failing assertions.
+- **Post-PASS state:** transactions **00–162 are executable-validated**. This receipt does **not** close or pre-validate transaction 163 or any later transaction. The next sequential migration cursor remains **163 — LT-AUDIT-MIG-257**.
+- **Receipt policy:** this is a validation receipt for the validated code head above. The ledger-only receipt commit that records it is intentionally `[skip ci]`; no code/runtime behavior is changed by this stamp.
+
 - [ ] **163 — LT-AUDIT-MIG-257 — Boundary respect can preserve connection**
   - foundation to reconcile, not auto-close: transaction(s) 09, 11
 - [ ] **164 — LT-AUDIT-MIG-259 — Private affection as co-regulation before formal DC**

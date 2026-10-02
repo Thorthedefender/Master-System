@@ -135,6 +135,9 @@ from services.relational.msc_external_social_circle_integration import (
 from services.relational.msc_formal_selection_hold import (
     FormalSelectionHoldEngine,
 )
+from services.relational.msc_relationship_system_title_ontology import (
+    RelationshipSystemTitleOntologyEngine,
+)
 from services.relational.msc_dyadic_attention_priority_candidate import (
     DyadicAttentionPriorityCandidateEngine,
 )
@@ -348,6 +351,9 @@ RELATIONAL_EXTERNAL_SOCIAL_CIRCLE_INTEGRATION = ExternalSocialCircleIntegrationE
     RELATIONAL_STORE
 )
 RELATIONAL_FORMAL_SELECTION_HOLD = FormalSelectionHoldEngine(
+    RELATIONAL_STORE
+)
+RELATIONAL_RELATIONSHIP_SYSTEM_TITLE = RelationshipSystemTitleOntologyEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_DYADIC_ATTENTION_PRIORITY = DyadicAttentionPriorityCandidateEngine(
@@ -10922,6 +10928,22 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/ontology/relationship-system-title-evaluations":
+                item = RELATIONAL_RELATIONSHIP_SYSTEM_TITLE.evaluate(
+                    relation_id=body.get("relation_id"),
+                    horizon_kind=body.get("horizon_kind"),
+                    relationship_status_packets=body.get("relationship_status_packets"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "relationship_system_title_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/context/dyadic-attention-priority-evaluations":
                 item = RELATIONAL_DYADIC_ATTENTION_PRIORITY.evaluate(
                     relation_id=body.get("relation_id"),
@@ -14901,6 +14923,61 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_formal_selection_hold_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/ontology/relationship-system-title-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            horizon_kind = str(
+                (query.get("horizon_kind") or [""])[0]
+            ).strip() or None
+            relationship_system_state = str(
+                (query.get("relationship_system_state") or [""])[0]
+            ).strip() or None
+            relationship_title_state = str(
+                (query.get("relationship_title_state") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_RELATIONSHIP_SYSTEM_TITLE.list_evaluations(
+                    relation_id,
+                    horizon_kind=horizon_kind,
+                    relationship_system_state=relationship_system_state,
+                    relationship_title_state=relationship_title_state,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-RELATIONSHIP-SYSTEM-TITLE-ONTOLOGY-1.0",
+                        "relation_id": relation_id,
+                        "relationship_system_title_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_relationship_system_title_query",
                         "detail": str(exc),
                     },
                 )

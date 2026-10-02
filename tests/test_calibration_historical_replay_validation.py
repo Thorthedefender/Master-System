@@ -152,6 +152,7 @@ class CalibrationHistoricalReplayValidationEngineTests(unittest.TestCase):
             "outcome": outcome,
             "reason": f"{check_type} replay result",
             "source_ref": f"timeline:{suffix}",
+            "source_horizon": available_at,
             "source_tier": source_tier,
             "event_time": event_time,
             "available_to_engine_at": available_at,
@@ -272,6 +273,9 @@ class CalibrationHistoricalReplayValidationEngineTests(unittest.TestCase):
         )
         self.assertEqual(result["status"], "FAILED_VALIDATION")
         self.assertFalse(result["historical_replay_passed"])
+        self.assertFalse(
+            result["result"]["negative_control_validation_passed"]
+        )
 
     def test_gate_censor_failure_blocks_candidate(self):
         result = self.evaluate(

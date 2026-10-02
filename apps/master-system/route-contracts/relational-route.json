@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.155.0",
+  "schema_version": "1.156.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -14321,6 +14321,104 @@
         "POST /api/relational/growth/skill-automaticity-evaluations"
       ],
       "native_error": "MSC-SKILL-AUTOMATICITY-001"
+    },
+    "readiness_competency_check": {
+      "schema": "MSC-READINESS-COMPETENCY-CHECK-1.0",
+      "owner": "Thor Engine / Readiness Model",
+      "source_capability": "CAP-251",
+      "audit_unit": "LT-AUDIT-MIG-251",
+      "source_status": "CURRENT",
+      "source_discovery_state": "KNOWN",
+      "source_evidence": [
+        "Growth_Repair_Conversation_Supplement_2026-09-27"
+      ],
+      "foundation_transactions": [
+        12
+      ],
+      "work_type": "STATE MODEL",
+      "migration_destination": "MSC Relational Growth / Homeostasis / Skills",
+      "input": {
+        "relation_id": "required runtime scope only",
+        "readiness_id": "required stable readiness-check identity",
+        "readiness_name": "required human-readable readiness label",
+        "state_horizon": "required source/runtime horizon",
+        "checks": "zero or more source-bounded COMPETENCY/SAFETY checks with PASS/PARTIAL/FAIL/UNKNOWN assessment, competency identity, provenance, source tier, source horizon, event time, historical/live flag, contradiction flag, and optional remediation hint"
+      },
+      "readiness_model": {
+        "readiness_gate_meaning": "competency/safety check, not blanket prohibition",
+        "supported_assessments": [
+          "PASS",
+          "PARTIAL",
+          "FAIL",
+          "UNKNOWN"
+        ],
+        "all_effective_live_checks_pass": "READINESS_COMPETENCY_CHECKS_PASSED / READY",
+        "any_effective_live_check_partial_or_fail": "READINESS_COMPETENCY_WORK_REQUIRED / NEEDS_WORK",
+        "unknown_effective_live_check_without_fail_or_partial": "UNKNOWN_READINESS_COMPETENCY_STATE / UNKNOWN_PARTIAL_DATA",
+        "no_source": "UNKNOWN_NO_READINESS_DATA / UNKNOWN_NO_DATA",
+        "historical_only": "HISTORICAL_READINESS_RECEIPT_ONLY / HISTORICAL_ONLY",
+        "contradiction": "CONTRADICTORY_READINESS_CHECKS / CONTRADICTION_PRESERVED",
+        "later_check_supersedes_earlier_same_competency": true,
+        "same_horizon_conflicting_assessments_preserved_as_contradiction": true
+      },
+      "competency_work_policy": {
+        "failed_check_routes_to": "SKILL_OR_REGULATION_WORK",
+        "partial_check_routes_to": "SKILL_OR_REGULATION_WORK",
+        "source_remediation_hint_preserved": true,
+        "missing_remediation_hint_fabricated": false,
+        "failed_check_implies_permanent_inability": false,
+        "failed_check_implies_permanent_disallowance": false,
+        "failed_check_creates_blanket_prohibition": false
+      },
+      "permission_and_gate_firewall": {
+        "readiness_pass_grants_relationship_permission": false,
+        "readiness_fail_revokes_relationship_permission": false,
+        "readiness_pass_overrides_consent": false,
+        "readiness_fail_changes_consent": false,
+        "readiness_result_moves_counterpart_state": false,
+        "readiness_result_moves_relationship_wall": false,
+        "readiness_result_mutates_independent_gates": false,
+        "readiness_result_mutates_calibration": false
+      },
+      "anti_inference": {
+        "missing_source_becomes_fail": false,
+        "missing_source_becomes_pass": false,
+        "thor_readiness_equals_counterpart_state": false,
+        "historical_readiness_self_promotes_live": false,
+        "readiness_failure_equals_permanent_inability": false,
+        "readiness_failure_equals_permanent_disallowance": false
+      },
+      "scope_separation": {
+        "CAP-168 Thor growth skill state": "transaction 178 remains separate; source-observed skill state is not recomputed here",
+        "CAP-169 Skill automaticity progression": "transaction 179 remains separate; automaticity progression is not recomputed here",
+        "CAP-252 Thor growth processing loop": "transaction 200 remains separate; process-loop execution is not implemented here",
+        "independent relationship/safety/consent gates": "remain authoritative and are not mutated by CAP-251"
+      },
+      "persistence": {
+        "storage": "readiness_competency_evaluations",
+        "readiness_identity_persisted": true,
+        "state_horizon_persisted": true,
+        "normalized_checks_persisted": true,
+        "effective_live_and_historical_checks_persisted": true,
+        "pass_partial_fail_unknown_counts_persisted": true,
+        "contradiction_count_persisted": true,
+        "competency_work_payload_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_evaluation_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "runtime": {
+        "native_runtime_behavior": true,
+        "automatic_daily_feature_registry_entry_required": false,
+        "invocation": "explicit API or parent workflow",
+        "failure_or_partial_routes_to_guidance_not_prohibition": true
+      },
+      "api": [
+        "GET /api/relational/thor/readiness-competency-evaluations",
+        "POST /api/relational/thor/readiness-competency-evaluations"
+      ],
+      "native_error": "MSC-READINESS-COMPETENCY-001"
     },
     "growth_candidate_generation": {
       "schema": "MSC-GROWTH-CANDIDATE-GENERATION-1.0",

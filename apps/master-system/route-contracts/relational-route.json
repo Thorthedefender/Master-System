@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.131.0",
+  "schema_version": "1.132.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -707,7 +707,9 @@
       "GET /api/relational/calibration/append-only-promotions",
       "POST /api/relational/calibration/append-only-promotions",
       "GET /api/relational/thor/activation-alarm-evaluations",
-      "POST /api/relational/thor/activation-alarm-evaluations"
+      "POST /api/relational/thor/activation-alarm-evaluations",
+      "GET /api/relational/thor/regulation-evaluations",
+      "POST /api/relational/thor/regulation-evaluations"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -13698,6 +13700,94 @@
         "POST /api/relational/thor/activation-alarm-evaluations"
       ],
       "native_error": "MSC-THOR-ACTIVATION-ALARM-001"
+    },
+    "thor_regulation_state": {
+      "schema": "MSC-THOR-REGULATION-STATE-1.0",
+      "owner": "Thor Engine / Regulation Model",
+      "source_capability": "CAP-164",
+      "source_status": "CURRENT",
+      "source_discovery_state": "KNOWN",
+      "source_evidence": [
+        "C09"
+      ],
+      "foundation_transactions": [
+        12
+      ],
+      "work_type": "STATE MODEL",
+      "input": {
+        "relation_id": "required",
+        "state_horizon": "required source/runtime horizon",
+        "signals": "Thor-side SELF_REPORT or BEHAVIOR signals with explicit regulation observed/not-observed/unknown state, qualitative strategy/behavior/emotional-load wording, provenance, source tier, and historical/live flag"
+      },
+      "state_policy": {
+        "quantitative_regulation_score_required": false,
+        "source_qualitative_wording_preserved": true,
+        "supported_result_states": [
+          "THOR_REGULATION_OBSERVED",
+          "THOR_REGULATION_EXPLICITLY_NOT_OBSERVED",
+          "UNKNOWN_THOR_REGULATION_STATE",
+          "UNKNOWN_NO_THOR_REGULATION_DATA",
+          "HISTORICAL_THOR_REGULATION_RECEIPT_ONLY",
+          "CONTRADICTORY_THOR_REGULATION_STATE"
+        ],
+        "missing_source_becomes_not_regulated": false,
+        "contradictory_signals_preserved": true,
+        "historical_only_signal_self_promotes_live": false,
+        "low_affect_auto_classified_as_regulation": false
+      },
+      "source_model": {
+        "core_processing_sequence": [
+          "Detect",
+          "Investigate",
+          "Understand",
+          "Model/Classify",
+          "Choose/Act",
+          "Integrate",
+          "Regulate"
+        ],
+        "regulation_is_not_emotional_suppression": true,
+        "cap_165_owns_suppression_vs_regulation_distinction": true,
+        "source_example": "Thor may still feel grief/longing/intensity while remaining stable, functional, autonomy-respecting, and not forcing contact/convergence"
+      },
+      "authority": {
+        "source_authority": "THOR-SIDE self-report/behavior state; insufficient for Ellie-side relationship movement",
+        "thor_state_is_ellie_state": false,
+        "thor_regulation_implies_counterpart_desire": false,
+        "thor_regulation_implies_relationship_movement": false,
+        "thor_regulation_implies_selection": false,
+        "thor_regulation_implies_enactment": false,
+        "thor_regulation_implies_consent": false
+      },
+      "mutation_policy": {
+        "evaluation_mutates_source_evidence": false,
+        "evaluation_mutates_ellie_state": false,
+        "evaluation_mutates_relationship_wall": false,
+        "evaluation_mutates_gates": false,
+        "evaluation_mutates_consent": false,
+        "evaluation_mutates_calibration": false
+      },
+      "scope_separation": {
+        "CAP-163 Thor activation/alarm state": "transaction 173 remains separate",
+        "CAP-165 Suppression-vs-regulation distinction": "transaction 175 remains separate",
+        "CAP-166 Recovery state": "transaction 176 remains separate",
+        "CAP-167 Ordinary-life functioning": "transaction 177 remains separate",
+        "CAP-168 Growth skill model": "transaction 178 remains separate"
+      },
+      "persistence": {
+        "storage": "thor_regulation_evaluations",
+        "state_horizon_persisted": true,
+        "normalized_signals_persisted": true,
+        "source_wording_persisted": true,
+        "live_historical_unknown_contradiction_counts_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_evaluation_fingerprint": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "api": [
+        "GET /api/relational/thor/regulation-evaluations",
+        "POST /api/relational/thor/regulation-evaluations"
+      ],
+      "native_error": "MSC-THOR-REGULATION-001"
     }
   },
   "measurement_architecture": {

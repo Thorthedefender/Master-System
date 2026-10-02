@@ -558,7 +558,12 @@ class CalibrationHistoricalReplayValidationEngineTests(unittest.TestCase):
         fixtures = self.replay_fixtures()
         fixtures[0]["source_tier"] = "tier2"
         result = self.evaluate(fixtures=fixtures)
-        self.assertEqual(result["replay_fixtures"][0]["source_tier"], "tier2")
+        low_cost = next(
+            item
+            for item in result["replay_fixtures"]
+            if item["check_type"] == "LOW_COST_REACHABILITY"
+        )
+        self.assertEqual(low_cost["source_tier"], "tier2")
         self.assertEqual(result["metadata"]["output_source_tier"], "tier3")
         self.assertFalse(
             result["metadata"]["derived_output_can_upgrade_source_tier"]

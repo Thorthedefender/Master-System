@@ -2728,6 +2728,26 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
 
 
 
+- [x] **Transaction 163 / LT-AUDIT-MIG-257 / CAP-257 — Boundary respect can preserve connection**
+  - foundation reconciliation: transaction 09 supplies durable Relationship-State identity/state and transaction 11 supplies owner-reviewed Boundary/Consent authority. CAP-257 adds the bounded cross-engine interaction receipt only.
+  - source recovery: Historical manual reinforcement / SP2-009 explicitly states that boundary respect can preserve connection without forced processing. The forensic parity test requires continuity support while selection remains unchanged.
+  - native schema/error: added `MSC-BOUNDARY-RESPECT-CONTINUITY-1.0` / `MSC-RC-BOUNDARY-RESPECT-CONTINUITY-001`, backed by durable `boundary_respect_continuity_evaluations`.
+  - source/gate model: each receipt freezes a governed historical source event with boundary key, explicit limit-respect state, explicit forced-processing state, optional explicit continued-connection state, source basis/provenance, plus the exact matching owner-reviewed closed/conditional Boundary/Consent gate.
+  - continuity semantics: limit respected + processing not forced + explicitly observed continued connection supports continuity; missing continuation remains UNKNOWN; explicit no-continuation gives no support; unrespected limit or forced processing gives no continuity credit.
+  - no-guarantee rule: boundary respect may support continuity but cannot manufacture continuity when continuation was not observed.
+  - selection firewall: continuity support does not create BehavioralSelection, FormalSelection, relationship title, deeper selection, enactment, or consent.
+  - boundary firewall: the receipt never opens, satisfies, waives, or rewrites the gate and never turns respectful behavior into permission to probe, pressure, test, or escalate.
+  - authority partition: AUTH-009 remains primary gate authority; Relationship State owns only the continuity interpretation. AUTH-024/AUTH-040 preserve BehavioralSelection/FormalSelection separation; AUTH-035 preserves human agency; AUTH-036 preserves relationship-container/title separation; AUTH-039 preserves historical/live separation.
+  - mutation boundary: no source, gate, relationship-state, BehavioralSelection, FormalSelection, title, enactment, consent, or calibration mutation.
+  - historical firewall: historical boundary-respect evidence cannot mutate live gate/relationship state or self-promote into current state.
+  - scope separation: CAP-256 distress/discussion safety remains separate; CAP-258 cuddle-domain separation remains separate; CAP-259 private-affection co-regulation remains transaction 164.
+  - provenance/integrity: exact source-event/gate manifests, source-native boundary semantics, source-manifest SHA-256, deterministic fingerprint, verified dedupe, changed-source/new-receipt behavior, prior receipt preservation, and tamper detection persist.
+  - API/visibility: added `GET/POST /api/relational/gates/boundary-respect-continuity-evaluations`; relational route contract advances to v1.121.0.
+  - representative fixtures: respected limit + continued connection; respected limit + unknown continuation; explicit no-continuation; unrespected limit; forced processing; conditional boundary; open/nonrestrictive gate rejection; boundary-key mismatch; ungoverned source; invalid boolean source semantics; historical nonpromotion; no deeper selection; no enactment/consent; no probe/escalation; authority partition; no authoritative mutation; deterministic dedupe; changed source/new receipt; tamper detection; adjacent-scope separation; list filtering/required identity validation.
+  - implementation/test/API/contract chain: `fabaf90e`, `3d839731`, `fe673cf1`, `3e23b4c7`, `9eaf0972` (all `[skip ci]`); build-ledger close `9204eb21`.
+  - execution validation: route-contract JSON parsed at v1.121.0; exactly one CAP-257 table plus single evaluate/list/verify implementations were statically re-read; persistence insert is 18 columns / 18 placeholders; all four result states, explicit observed-continuation requirement, no forced-processing credit, selection/title/enactment/consent firewalls, gate-authority preservation, historical/live separation, CAP-258/CAP-259 non-implementation, deterministic dedupe, changed-source/new receipt, tamper detection, twenty-one targeted tests, and one POST/one GET API route are present. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
+
+
 ## G — Calibration, hold, confidence, promotion
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

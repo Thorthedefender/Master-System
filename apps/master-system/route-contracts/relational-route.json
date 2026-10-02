@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.139.0",
+  "schema_version": "1.140.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -723,7 +723,9 @@
       "GET /api/relational/growth/candidate-evaluations",
       "POST /api/relational/growth/candidate-evaluations",
       "GET /api/relational/growth/candidate-competition-evaluations",
-      "POST /api/relational/growth/candidate-competition-evaluations"
+      "POST /api/relational/growth/candidate-competition-evaluations",
+      "GET /api/relational/growth/sirius-independent-benefit-evaluations",
+      "POST /api/relational/growth/sirius-independent-benefit-evaluations"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -14523,6 +14525,85 @@
         "POST /api/relational/growth/candidate-competition-evaluations"
       ],
       "native_error": "MSC-GROWTH-COMPETITION-001"
+    },
+    "sirius_independent_benefit": {
+      "schema": "MSC-SIRIUS-INDEPENDENT-BENEFIT-1.0",
+      "owner": "Growth Learning / Sirius",
+      "source_capability": "CAP-172",
+      "source_status": "CURRENT",
+      "source_discovery_state": "KNOWN",
+      "source_evidence": [
+        "C10",
+        "RC7",
+        "GE_Cold_Start_Regression_Run_02_2026-09-13"
+      ],
+      "foundation_transactions": [
+        13,
+        181
+      ],
+      "work_type": "LEARNING LOOP",
+      "input": {
+        "relation_id": "required",
+        "run_context": "MORNING or REVIEW",
+        "state_horizon": "required source/runtime horizon",
+        "candidate": "one provenance-backed growth candidate with source-classified independent_benefit, counterpart_outcome_required, independent_benefit_basis, source tier/horizon, and historical/live state"
+      },
+      "decision_model": {
+        "question": "Does this growth candidate retain Thor-side value without requiring a counterpart or relationship outcome?",
+        "source_independent_benefit_true": "PASS when counterpart outcome is not required",
+        "source_independent_benefit_false": "FAIL",
+        "counterpart_outcome_required_true": "FAIL",
+        "positive_independent_benefit_plus_counterpart_required": "CONTRADICTORY_SIRIUS_INDEPENDENT_BENEFIT / CONTRADICTION_PRESERVED",
+        "missing_classification": "UNKNOWN_SIRIUS_INDEPENDENT_BENEFIT / UNKNOWN",
+        "historical_source": "HISTORICAL_SIRIUS_INDEPENDENT_BENEFIT_RECEIPT_ONLY / HISTORICAL_ONLY",
+        "unknown_is_assumed_pass": false,
+        "historical_receipt_creates_live_eligibility": false,
+        "aggregate_sirius_pass_created_here": false
+      },
+      "scope_separation": {
+        "candidate_generation": "CAP-170 / transaction 180",
+        "candidate_competition": "CAP-171 / transaction 181",
+        "relationship_enabling": "CAP-173 / transaction 183",
+        "compatibility": "CAP-174 / transaction 184",
+        "self_erasure_rejection": "CAP-175 / transaction 185",
+        "weekly_objective": "CAP-176 / transaction 186"
+      },
+      "authority": {
+        "source_authority": "GROWTH LEARNING / SIRIUS derived subtest state only",
+        "optimize_thor_not_counterpart_outcome": true,
+        "derived_output_can_upgrade_source_tier": false,
+        "raw_evidence_is_immutable": true,
+        "result_implies_counterpart_desire": false,
+        "result_implies_relationship_movement": false,
+        "result_implies_relationship_selection": false,
+        "result_implies_enactment": false,
+        "result_implies_consent": false
+      },
+      "mutation_policy": {
+        "evaluation_mutates_source_evidence": false,
+        "evaluation_mutates_cap_170_receipt": false,
+        "evaluation_mutates_cap_171_receipt": false,
+        "evaluation_mutates_ellie_state": false,
+        "evaluation_mutates_relationship_wall": false,
+        "evaluation_mutates_gates": false,
+        "evaluation_mutates_consent": false,
+        "evaluation_mutates_calibration": false,
+        "candidate_executes_automatically": false
+      },
+      "persistence": {
+        "storage": "sirius_independent_benefit_evaluations",
+        "relation_candidate_run_context_and_horizon_persisted": true,
+        "normalized_candidate_persisted": true,
+        "source_classification_and_result_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_relation_scoped_fingerprint": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "api": [
+        "GET /api/relational/growth/sirius-independent-benefit-evaluations",
+        "POST /api/relational/growth/sirius-independent-benefit-evaluations"
+      ],
+      "native_error": "MSC-SIRIUS-INDEPENDENT-BENEFIT-001"
     }
   },
   "measurement_architecture": {

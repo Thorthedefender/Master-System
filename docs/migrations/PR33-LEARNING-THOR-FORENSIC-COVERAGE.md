@@ -2567,6 +2567,26 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - execution validation: route-contract JSON parsed at v1.113.0; exactly one CAP-136 table plus single evaluate/list/verify implementations were statically re-read; persistence insert is 17 columns / 17 placeholders; recovered high-state settlement law, explicit direction/recurrent/ordinary gates, no forced center movement, no numeric settlement/confidence delta, no floor/escalation/selection/enactment/consent/calibration promotion, history separation, CAP-138/CAP-139 non-implementation, deterministic dedupe, changed-source/new receipt, tamper detection, twenty-one transaction-specific tests, and one POST/one GET High-State Policy API route are present. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
 
 
+- [x] **Transaction 156 / LT-AUDIT-MIG-140 / CAP-140 — Implementation-reliability tracking**
+  - foundation reconciliation: transaction 09 supplies the durable relational substrate, while authority remains Context/Manual / Reliability Model rather than Relationship State.
+  - source recovery: C04 Sept24/25 repeated behavior, CO-032, and SP3-006 preserve the rule that promises/plans are matched to later follow-through and carried as a distinct longitudinal reliability signal.
+  - native schema/error: added `MSC-IMPLEMENTATION-RELIABILITY-1.0` / `MSC-RC-IMPLEMENTATION-RELIABILITY-001`, backed by durable `implementation_reliability_evaluations`.
+  - source-bound branch model: promise/plan and supplied follow-through branches freeze branch id, link key, explicit source-native state, source ref/tier/identity, and observation time.
+  - classifier parity: an explicitly linked, explicitly observed, strictly later follow-through resolves `LINKED_FOLLOW_THROUGH_RELIABILITY_EVIDENCE`; pending, explicitly not observed, unlinked, and non-promise cases remain distinct.
+  - unresolved-branch rule: a promise may persist with no supplied follow-through as `PROMISE_PENDING_FOLLOW_THROUGH`; absence is not converted into negative reliability evidence.
+  - negative-inference firewall: explicit not-observed follow-through does not itself create an unreliability judgment, and unlinked follow-through receives no implementation-reliability credit.
+  - temporal firewall: same-time or earlier observed follow-through is rejected rather than backfilled as later implementation.
+  - AUTH-014 firewall: the reliability signal remains Context/Manual context and is not promoted into current hidden-state truth, relationship state, BehavioralSelection/FormalSelection, enactment, or consent.
+  - mutation boundary: CAP-140 does not mutate source evidence, Context Store records, relationship/wall state, gates, consent, selection, enactment, calibration, or current hidden state.
+  - historical/schema firewall: CURRENT and HISTORICAL receipts fingerprint separately; historical reliability cannot self-promote into current state.
+  - future-scope firewall: CAP-141 / transaction 157 Ordinary-life integration tracking and CAP-142 / transaction 158 Family/child bridge tracking remain separate and untouched.
+  - provenance/integrity: exact promise/follow-through manifests, source-native values, observation times, source-manifest SHA-256, deterministic fingerprint, verified dedupe, pending→completed new-receipt behavior, changed-source/new-receipt behavior, prior receipt preservation, and readback tamper detection persist.
+  - API/visibility: added `GET/POST /api/relational/context/implementation-reliability-evaluations`. Relational route contract advances to v1.114.0.
+  - representative fixtures: linked later follow-through; unresolved pending; explicit not-observed; unlinked; non-promise; same-time/earlier rejection; explicit boolean normalization; invalid states; missing provenance; source-native preservation; dedupe; pending→completed receipt lineage; changed source/new receipt; current/historical separation; tamper detection; no relational-state mutation; AUTH-014 and future-scope firewalls; query filters and required identity validation.
+  - implementation/test/API/contract chain: `df5e88fa`, `ccd64e3b`, `74f43957`, `184f614e` (all `[skip ci]`); build-ledger close `6241f664`.
+  - execution validation: route-contract JSON parsed at v1.114.0; exactly one CAP-140 table plus single evaluate/list/verify implementations were statically re-read; persistence insert is 17 columns / 17 placeholders; CO-032/SP3-006 linkage law, all five result states, strict later-follow-through requirement, pending/non-observed/unlinked non-negative guards, AUTH-014 authority separation, CURRENT/HISTORICAL separation, CAP-141/CAP-142 non-implementation, deterministic dedupe, changed-source/new receipt, pending→completed new receipt, tamper detection, twenty-one transaction-specific tests, and one POST/one GET Reliability Model API route are present. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
+
+
 ## G — Calibration, hold, confidence, promotion
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

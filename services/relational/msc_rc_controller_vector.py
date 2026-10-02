@@ -117,6 +117,8 @@ class RCControllerVectorEngine:
             "numeric_rc_thresholds_derived_here": False,
             "numeric_rc_recalibration_performed_here": False,
             "rc_mode_is_r_or_s_action_ladder": False,
+            "rc_vector_is_r_or_s_wall_magnitude": False,
+            "rc_vector_is_relationship_state": False,
             "rc_reciprocity_coordinate_is_action_sensor_reciprocity_class": False,
             "rc_initiation_coordinate_is_reinitiator_class": False,
             "rc_escalation_coordinate_is_escalator_class": False,
@@ -306,7 +308,7 @@ class RCControllerVectorEngine:
         item["schema"] = SCHEMA
         item["owner"] = "RelationshipState/RCController"
         item["snapshot_mutated"] = False
-        item["coordinates_recalibrated"] = False
+        item["controller_reclassified"] = False
         return item
 
     def evaluate(

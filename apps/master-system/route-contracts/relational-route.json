@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.150.0",
+  "schema_version": "1.151.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -745,7 +745,9 @@
       "GET /api/relational/growth/language-retention-credit-evaluations",
       "POST /api/relational/growth/language-retention-credit-evaluations",
       "GET /api/relational/growth/acceptance-feedback-evaluations",
-      "POST /api/relational/growth/acceptance-feedback-evaluations"
+      "POST /api/relational/growth/acceptance-feedback-evaluations",
+      "GET /api/relational/growth/accepted-system-freeze-evaluations",
+      "POST /api/relational/growth/accepted-system-freeze-evaluations"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -15605,6 +15607,96 @@
         "POST /api/relational/growth/acceptance-feedback-evaluations"
       ],
       "native_error": "MSC-GROWTH-ACCEPTANCE-FEEDBACK-001"
+    },
+    "accepted_system_freeze": {
+      "schema": "MSC-ACCEPTED-SYSTEM-FREEZE-1.0",
+      "owner": "Growth Learning / Stability Policy",
+      "source_capability": "CAP-183",
+      "audit_unit": "LT-AUDIT-MIG-183",
+      "source_status": "CURRENT",
+      "source_discovery_state": "IMPLICIT-CONTRACT",
+      "source_evidence": [
+        "C02 Sept18 acceptance",
+        "CO-045",
+        "PAT-070",
+        "VER-027"
+      ],
+      "foundation_transactions": [
+        12,
+        192
+      ],
+      "work_type": "RUNTIME",
+      "trigger": "accepted subsystem repair/stability review",
+      "input": {
+        "relation_id": "required runtime scope only",
+        "local_date": "required ISO YYYY-MM-DD",
+        "run_context": "REPAIR_CHECK, STABILITY_REVIEW, or EVOLUTION_REVIEW",
+        "state_horizon": "required source/runtime horizon",
+        "subject_key": "accepted Growth/runtime subsystem",
+        "acceptance_history": "read from persisted CAP-182 owner acceptance feedback at-or-before evaluation date",
+        "defect_register": "source-bounded known defect state with OPEN/RESOLVED disposition",
+        "evolution_request": "source-bounded explicit requested true/false state"
+      },
+      "acceptance_rule": {
+        "source_threshold": 9.9,
+        "source_fixture": "4→7→8→9→9.5→9.9 acceptance progression",
+        "accepted_without_concrete_defect_or_evolution": "ACCEPTED_SYSTEM_FREEZE_ACTIVE / FROZEN",
+        "below_threshold": "ACCEPTED_SYSTEM_NOT_AT_FREEZE_THRESHOLD / OPEN_REPAIR",
+        "concrete_unresolved_defect": "ACCEPTED_SYSTEM_REPAIR_REOPENED_FOR_CONCRETE_DEFECT / OPEN_REPAIR",
+        "explicit_evolution_request": "ACCEPTED_SYSTEM_REOPENED_FOR_EXPLICIT_EVOLUTION / OPEN_EVOLUTION",
+        "defect_and_evolution": "ACCEPTED_SYSTEM_OPEN_FOR_DEFECT_AND_EVOLUTION / OPEN_REPAIR"
+      },
+      "uncertainty_rule": {
+        "missing_acceptance_history": "UNKNOWN_NO_ACCEPTANCE_HISTORY / UNKNOWN_NO_DATA",
+        "missing_defect_register": "UNKNOWN_NO_DEFECT_REGISTER / UNKNOWN_NO_DATA",
+        "missing_evolution_request_state": "UNKNOWN_NO_EVOLUTION_REQUEST_STATE / UNKNOWN_NO_DATA",
+        "missing_defect_register_is_not_empty": true,
+        "missing_evolution_state_is_not_false": true,
+        "unknown_state_authorizes_repair": false
+      },
+      "defect_resolution_rule": {
+        "latest_acceptance_concrete_defect_must_be_resolved_in_register": true,
+        "acceptance_defect_absent_from_register_remains_unresolved": true,
+        "resolved_defect_does_not_keep_repair_cycle_open": true,
+        "known_empty_defect_register_can_support_freeze": true
+      },
+      "scope_separation": {
+        "acceptance_feedback_owner": "CAP-182 / transaction 192",
+        "accepted_system_freeze_owner": "CAP-183 / transaction 193",
+        "transaction_12_candidate_feedback_replaced": false,
+        "automatic_daily_feature": false,
+        "repair_execution_performed_here": false
+      },
+      "authority": {
+        "growth_learning_owns_stability_policy": true,
+        "downstream_presentation_can_redefine_policy": false,
+        "relationship_state_mutated": false,
+        "counterpart_state_mutated": false,
+        "raw_evidence_mutated": false,
+        "calibration_mutated": false,
+        "gates_mutated": false,
+        "consent_mutated": false,
+        "automatic_behavior_executed": false
+      },
+      "persistence": {
+        "storage": "accepted_system_freeze_evaluations",
+        "acceptance_snapshot_persisted": true,
+        "defect_register_snapshot_persisted": true,
+        "evolution_request_snapshot_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true,
+        "changed_defect_or_evolution_state_creates_new_receipt": true,
+        "subject_and_local_date_filtering_supported": true,
+        "historical_acceptance_lookup_is_at_or_before_local_date": true,
+        "future_acceptance_leakage_forbidden": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "api": [
+        "GET /api/relational/growth/accepted-system-freeze-evaluations",
+        "POST /api/relational/growth/accepted-system-freeze-evaluations"
+      ],
+      "native_error": "MSC-ACCEPTED-SYSTEM-FREEZE-001"
     }
   },
   "measurement_architecture": {

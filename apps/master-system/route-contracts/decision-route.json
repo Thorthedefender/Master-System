@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "route": "/master/decision",
   "title": "MSC Decision Evidence Matrix",
   "status": "implemented_guarded",
@@ -13,12 +13,16 @@
     "uncertainty and World Model calibration metrics",
     "conflict penalties and hard blockers",
     "Memory, World Model, Logic, Attention, Curiosity and Conflict evidence counts",
-    "owner-review proposal handoff"
+    "owner-review proposal handoff",
+    "CAP-186 source+coverage uncertainty-preservation interpretation policy",
+    "Thor-state/context scope firewall before directional candidate interpretation"
   ],
   "api": [
     "GET /api/decision/state",
     "POST /api/brain/cycle",
-    "POST /api/master/proposals"
+    "POST /api/master/proposals",
+    "GET /api/decision/uncertainty-preservation-evaluations",
+    "POST /api/decision/uncertainty-preservation-evaluations"
   ],
   "decision_contract": {
     "review_scores_are_transparent_heuristics": true,
@@ -40,5 +44,85 @@
     "connector probing and mutation remain disabled",
     "external action remains behind the existing owner-review boundary"
   ],
-  "public_facing": false
+  "public_facing": false,
+  "uncertainty_preservation_contract": {
+    "schema": "MSC-UNCERTAINTY-PRESERVATION-1.0",
+    "owner": "Decision Engine / Interpretation Policy",
+    "source_capability": "CAP-186",
+    "audit_unit": "LT-AUDIT-MIG-186",
+    "source_status": "CURRENT",
+    "source_discovery_state": "EXPLICIT/IMPLICIT",
+    "source_evidence": [
+      "C09",
+      "C14",
+      "CO-037",
+      "PAT-061",
+      "AUTH-015",
+      "AUTH-027",
+      "AUTH-038"
+    ],
+    "foundation_transactions": [
+      12
+    ],
+    "work_type": "ANALYTICS",
+    "trigger": "ambiguous or incomplete source interpretation",
+    "input": {
+      "subject_key": "required decision/interpretation subject",
+      "target_scope": "COUNTERPART_STATE, RELATIONSHIP_STATE, DECISION_CANDIDATE, or GENERAL_INTERPRETATION",
+      "state_horizon": "required evidence horizon",
+      "source_packets": "source-bounded packets with TARGET, THOR_STATE, CONTEXT, or UNKNOWN evidence scope plus explicit directional class",
+      "coverage": "explicit source_available + COMPLETE/PARTIAL/CENSORED/UNSAMPLED/UNKNOWN coverage state, known gaps, source ref and horizon"
+    },
+    "preservation_rule": {
+      "ambiguity_becomes_positive": false,
+      "ambiguity_becomes_negative": false,
+      "partial_or_missing_coverage_becomes_negative": false,
+      "censored_or_unsampled_becomes_negative": false,
+      "thor_internal_state_moves_counterpart_state": false,
+      "context_becomes_target_evidence": false,
+      "target_scoped_evidence_required_for_direction": true,
+      "source_horizon_preserved": true
+    },
+    "decision_model": {
+      "missing_source": "UNCERTAINTY_PRESERVED_NO_SOURCE / UNKNOWN_NO_DATA",
+      "incomplete_coverage": "UNCERTAINTY_PRESERVED_INCOMPLETE_COVERAGE / UNCERTAINTY_PRESERVED",
+      "ambiguous_target_evidence": "UNCERTAINTY_PRESERVED_AMBIGUOUS_EVIDENCE / UNCERTAINTY_PRESERVED",
+      "conflicting_target_evidence": "UNCERTAINTY_PRESERVED_CONFLICTING_EVIDENCE / CONTRADICTION_PRESERVED",
+      "scope_mismatch": "UNCERTAINTY_PRESERVED_SCOPE_MISMATCH / UNCERTAINTY_PRESERVED",
+      "neutral_no_direction": "UNCERTAINTY_PRESERVED_NO_DIRECTIONAL_SUPPORT / UNCERTAINTY_PRESERVED",
+      "complete_target_positive": "TARGET_SCOPED_POSITIVE_SUPPORT / DIRECTIONALLY_SUPPORTED",
+      "complete_target_negative": "TARGET_SCOPED_NEGATIVE_SUPPORT / DIRECTIONALLY_SUPPORTED"
+    },
+    "authority": {
+      "decision_engine_owns_interpretation_policy": true,
+      "downstream_presentation_can_redefine": false,
+      "manufactured_hope": false,
+      "manufactured_hopelessness": false,
+      "relationship_state_mutated": false,
+      "counterpart_state_mutated": false,
+      "raw_evidence_mutated": false,
+      "calibration_mutated": false,
+      "gates_mutated": false,
+      "consent_mutated": false,
+      "automatic_behavior_executed": false
+    },
+    "persistence": {
+      "database": "shared decision-evidence.sqlite3",
+      "storage": "uncertainty_preservation_evaluations",
+      "exact_source_packets_persisted": true,
+      "coverage_snapshot_persisted": true,
+      "source_manifest_sha256_persisted": true,
+      "deterministic_fingerprint": true,
+      "exact_duplicate_source_collapses_within_request": true,
+      "equivalent_evaluation_deduplicates_after_verification": true,
+      "changed_source_or_coverage_creates_new_receipt": true,
+      "subject_and_target_scope_filtering_supported": true,
+      "tamper_detected_by_readback_verification": true
+    },
+    "api": [
+      "GET /api/decision/uncertainty-preservation-evaluations",
+      "POST /api/decision/uncertainty-preservation-evaluations"
+    ],
+    "native_error": "MSC-UNCERTAINTY-PRESERVATION-001"
+  }
 }

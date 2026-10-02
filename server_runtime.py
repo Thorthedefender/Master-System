@@ -281,6 +281,9 @@ from services.relational.msc_calibration_append_only_promotion import (
 from services.relational.msc_thor_activation_alarm import (
     ThorActivationAlarmStateEngine,
 )
+from services.relational.msc_thor_regulation_state import (
+    ThorRegulationStateEngine,
+)
 from services.relational.msc_relational_calibration_overlay import RelationalCalibrationOverlay
 from services.relational.msc_relational_historian import RelationalHistorian
 from services.relational.msc_relational_growth import RelationalGrowthEngine
@@ -549,6 +552,9 @@ RELATIONAL_CALIBRATION_APPEND_ONLY_PROMOTION = (
     )
 )
 RELATIONAL_THOR_ACTIVATION_ALARM = ThorActivationAlarmStateEngine(
+    RELATIONAL_STORE
+)
+RELATIONAL_THOR_REGULATION = ThorRegulationStateEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_EOD = RelationalEODCoordinator(
@@ -9652,6 +9658,22 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/thor/regulation-evaluations":
+                item = RELATIONAL_THOR_REGULATION.evaluate(
+                    relation_id=body.get("relation_id"),
+                    state_horizon=body.get("state_horizon"),
+                    signals=body.get("signals"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "thor_regulation_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/calibration-profiles":
                 item = RELATIONAL_CALIBRATION.create_profile(
                     relation_id=body.get("relation_id"),
@@ -14058,6 +14080,46 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_thor_activation_alarm_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/thor/regulation-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_THOR_REGULATION.list_evaluations(
+                    relation_id,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-THOR-REGULATION-STATE-1.0",
+                        "relation_id": relation_id,
+                        "thor_regulation_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_thor_regulation_query",
                         "detail": str(exc),
                     },
                 )

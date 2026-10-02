@@ -9,6 +9,9 @@ from services.relational.msc_target_language_word_of_day import (
     SCHEMA,
     TargetLanguageWordOfDayEngine,
 )
+from services.relational.msc_relational_runtime import (
+    RelationalRuntimeController,
+)
 
 
 class TargetLanguageWordOfDayTests(unittest.TestCase):
@@ -480,6 +483,62 @@ class TargetLanguageWordOfDayTests(unittest.TestCase):
             self.evaluate(
                 language_plan=self.plan(source_tier="tier9")
             )
+
+    def runtime_with_current_date(self):
+        runtime = RelationalRuntimeController(self.store)
+        with self.store.connect() as con:
+            con.execute(
+                """
+                INSERT OR REPLACE INTO relational_runtime_heads(
+                    relation_id,local_date,prior_formal_eod_close_id,
+                    formal_eod_close_id,latest_event_sequence,
+                    latest_snapshot_id,latest_forecast_id,
+                    latest_boot_receipt_id,latest_writeback_receipt_id,
+                    latest_run_id,status,updated_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    self.relation_id,
+                    self.local_date,
+                    None,
+                    None,
+                    0,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    "TEST",
+                    "2026-09-18T07:05:00+00:00",
+                ),
+            )
+        return runtime
+
+    def test_runtime_feature_reads_current_day_receipt(self):
+        item = self.evaluate()
+        runtime = self.runtime_with_current_date()
+        status, output = runtime._feature_status(
+            "TARGET_LANGUAGE_WORD_OF_DAY",
+            self.store.state(self.relation_id, limit=100),
+            {},
+        )
+        self.assertEqual(status, "PASS")
+        self.assertEqual(output["evaluation_id"], item["evaluation_id"])
+        self.assertEqual(output["selected_language"], "LATVIAN")
+        self.assertEqual(output["selected_word"], "māja")
+        self.assertFalse(output["english_vocabulary_selected"])
+        self.assertFalse(output["retention_credit_awarded"])
+
+    def test_runtime_feature_missing_receipt_stays_unknown(self):
+        runtime = self.runtime_with_current_date()
+        status, output = runtime._feature_status(
+            "TARGET_LANGUAGE_WORD_OF_DAY",
+            self.store.state(self.relation_id, limit=100),
+            {},
+        )
+        self.assertEqual(status, "UNKNOWN")
+        self.assertIn("receipt unavailable", output["reason"])
+        self.assertFalse(output["english_vocabulary_selected"])
 
 
 if __name__ == "__main__":

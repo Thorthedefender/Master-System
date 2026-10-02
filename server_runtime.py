@@ -171,6 +171,9 @@ from services.relational.msc_known_observed_shadow_overlay import (
 from services.relational.msc_local_nonproof_aggregate_absence import (
     LocalNonProofAggregateAbsenceEngine,
 )
+from services.relational.msc_love_observed_known_shadow import (
+    LoveObservedKnownShadowEngine,
+)
 from services.relational.msc_support_mode_consent_guard import (
     SupportModeConsentGuard,
 )
@@ -320,6 +323,9 @@ RELATIONAL_KNOWN_OBSERVED_SHADOW = KnownObservedShadowOverlayEngine(
 )
 RELATIONAL_LOCAL_NONPROOF_AGGREGATE_ABSENCE = (
     LocalNonProofAggregateAbsenceEngine(RELATIONAL_STORE)
+)
+RELATIONAL_LOVE_OBSERVED_KNOWN_SHADOW = (
+    LoveObservedKnownShadowEngine(RELATIONAL_STORE)
 )
 RELATIONAL_SUPPORT_MODE_CONSENT_GUARD = SupportModeConsentGuard(
     RELATIONAL_STORE
@@ -10974,6 +10980,27 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/semantic/love-observed-known-shadow-evaluations":
+                love_evidence = body.get("love_evidence")
+                item = RELATIONAL_LOVE_OBSERVED_KNOWN_SHADOW.evaluate(
+                    relation_id=body.get("relation_id"),
+                    snapshot_id=body.get("snapshot_id"),
+                    love_evidence=(
+                        love_evidence
+                        if isinstance(love_evidence, list)
+                        else []
+                    ),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "love_observed_known_shadow_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/telemetry":
                 person_id = str(body.get("person_id") or "").strip()
                 self._require_identity_person(person_id)
@@ -14812,6 +14839,49 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_local_nonproof_aggregate_absence_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/semantic/love-observed-known-shadow-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_LOVE_OBSERVED_KNOWN_SHADOW.list_evaluations(
+                    relation_id,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-LOVE-OBSERVED-KNOWN-SHADOW-1.0",
+                        "relation_id": relation_id,
+                        "love_observed_known_shadow_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_love_observed_known_shadow_query",
                         "detail": str(exc),
                     },
                 )

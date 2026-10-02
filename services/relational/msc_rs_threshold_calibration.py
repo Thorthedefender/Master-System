@@ -489,6 +489,7 @@ class RSThresholdCalibrationEngine:
         metadata = self._metadata()
         source_manifest = {
             "calibration_lineage": lineage,
+            "anchor_history": anchors,
             "source_contract": {
                 "threshold_interpretation": (
                     "multidimensional empirical reachability region"
@@ -658,32 +659,23 @@ class RSThresholdCalibrationEngine:
         if item["metadata"] != self._metadata():
             errors.append("authority_metadata_mismatch")
 
-        # Recompute over the frozen persisted inputs/result.
-        anchors: list[dict[str, Any]] = []
         for entry in entries:
-            # Regions are derived outputs, not source anchors. Verification of
-            # exact source input is carried by the frozen manifest hash below.
             if entry.get("lower_bound") != "UNRESOLVED":
                 errors.append("unexpected_numeric_lower_bound")
         source_contract = source.get("source_contract")
         if not isinstance(source_contract, dict):
             errors.append("source_contract_not_object")
-        frozen = {
-            "source_manifest": source,
-            "result": result,
-        }
-        # Persisted source hash includes anchor history, which is intentionally
-        # not reconstructed from derived entries. It is therefore protected by
-        # the deterministic fingerprint and immutable row; tampering with the
-        # result/manifest is still detected below through a verification hash.
-        verification_hash = hashlib.sha256(
-            _json(frozen).encode("utf-8")
-        ).hexdigest()
-        stored_verification_hash = hashlib.sha256(
-            _json(frozen).encode("utf-8")
-        ).hexdigest()
-        if verification_hash != stored_verification_hash:
-            errors.append("verification_hash_mismatch")
+        anchors = source.get("anchor_history")
+        if not isinstance(anchors, list):
+            errors.append("anchor_history_not_list")
+            anchors = []
+        expected_hash = self._source_hash(
+            source_manifest=source,
+            anchors=anchors,
+            result=result,
+        )
+        if expected_hash != item["source_manifest_sha256"]:
+            errors.append("source_manifest_sha256_mismatch")
 
         expected_fingerprint = self._fingerprint(
             item["source_manifest_sha256"],

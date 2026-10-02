@@ -683,6 +683,11 @@ class WeeklyGrowthObjectiveEngine:
             ).fetchone()
         if row is not None:
             item = self._evaluation_item(row)
+            item["weekly_objective"] = (
+                self._stored_objective(relation_id, plan["week_key"])
+                if item["objective_id"] is not None
+                else None
+            )
             verification = self.verify_evaluation(item["evaluation_id"])
             if not verification["ok"]:
                 raise RuntimeError(

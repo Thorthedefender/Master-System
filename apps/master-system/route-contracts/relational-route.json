@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.123.0",
+  "schema_version": "1.124.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -691,7 +691,9 @@
       "GET /api/relational/historian/regime-analogues",
       "POST /api/relational/historian/regime-analogues",
       "GET /api/relational/calibration/rs-threshold-evaluations",
-      "POST /api/relational/calibration/rs-threshold-evaluations"
+      "POST /api/relational/calibration/rs-threshold-evaluations",
+      "GET /api/relational/calibration/freeze-policy-evaluations",
+      "POST /api/relational/calibration/freeze-policy-evaluations"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -12773,6 +12775,109 @@
         "POST /api/relational/calibration/rs-threshold-evaluations"
       ],
       "native_error": "MSC-RC-RS-THRESHOLD-CALIBRATION-001"
+    },
+    "calibration_freeze_policy": {
+      "schema": "MSC-CALIBRATION-FREEZE-POLICY-1.0",
+      "owner": "Calibration / Freeze Policy",
+      "source_capability": "CAP-137",
+      "source_status": "CURRENT",
+      "source_discovery_state": "KNOWN",
+      "source_contract_class": "EXPLICIT_CALIBRATION_DERIVED",
+      "source_evidence": "C07; wall rules",
+      "foundation_transactions": [
+        10
+      ],
+      "work_type": "CALIBRATION",
+      "primary_authority_law": "AUTH-034",
+      "authority_laws": [
+        "AUTH-024",
+        "AUTH-027",
+        "AUTH-032",
+        "AUTH-034",
+        "AUTH-038",
+        "AUTH-039"
+      ],
+      "input": {
+        "relation_id": "required",
+        "source_lineage_id": "required promoted immutable Learning Thor calibration-source lineage",
+        "candidate_residual": "candidate key/value, motion request, provenance, source tier, horizon, historical/live eligibility",
+        "new_source": "optional governed source identity with explicit new-since-calibration-horizon state",
+        "model_bug": "optional explicit confirmed model-bug correction identity and correction scope"
+      },
+      "source_write_rules": {
+        "never_overwrite_previous_version": true,
+        "promote_only_after_validation": true,
+        "new_source_required_for_material_motion_unless_model_bug_correction": true,
+        "growth_engine_may_stage_candidate_updates": true,
+        "growth_engine_may_promote_without_replay_validation": false
+      },
+      "freeze_policy": {
+        "candidate_residual_magnitude_can_unfreeze": false,
+        "repeated_model_run_can_unfreeze": false,
+        "simulator_output_can_unfreeze": false,
+        "live_wall_recenter_can_unfreeze_thresholds": false,
+        "no_new_source_or_confirmed_model_bug": "CALIBRATION_FROZEN_NO_NEW_SOURCE_OR_MODEL_BUG",
+        "new_governed_source": "MATERIAL_MOTION_ELIGIBLE_NEW_SOURCE_PENDING_VALIDATION",
+        "confirmed_model_bug": "MATERIAL_MOTION_ELIGIBLE_MODEL_BUG_PENDING_VALIDATION",
+        "new_source_and_model_bug": "MATERIAL_MOTION_ELIGIBLE_NEW_SOURCE_AND_MODEL_BUG_PENDING_VALIDATION",
+        "missing_candidate_residual": "UNKNOWN_MISSING_CANDIDATE_RESIDUAL",
+        "no_motion_request": "FREEZE_ACTIVE_NO_MATERIAL_MOTION_REQUEST"
+      },
+      "eligibility_policy": {
+        "eligibility_is_promotion": false,
+        "eligibility_is_center_movement": false,
+        "candidate_staging_allowed_while_frozen": true,
+        "later_validation_required": true,
+        "append_only_promotion_not_performed_here": true
+      },
+      "historical_policy": {
+        "source_horizon_persisted": true,
+        "historical_and_live_residual_state_preserved": true,
+        "late_historical_new_source_can_enter_validation": true,
+        "late_historical_new_source_becomes_live_state": false,
+        "historical_residual_self_promotes_live": false
+      },
+      "source_tier_policy": {
+        "output_source_tier": "TIER3 / CALIBRATION-DERIVED",
+        "input_source_tiers_preserved": true,
+        "derived_output_can_upgrade_source_tier": false
+      },
+      "mutation_policy": {
+        "evaluation_mutates_source_evidence": false,
+        "evaluation_mutates_wall_state": false,
+        "evaluation_mutates_thresholds": false,
+        "evaluation_mutates_calibration_overlay": false,
+        "evaluation_promotes_calibration_profile": false,
+        "evaluation_overwrites_prior_calibration": false
+      },
+      "scope_separation": {
+        "CAP-138 Automatic center-hold adjudication": "transaction 167 remains separate",
+        "CAP-139 Confidence-strengthening under hold": "transaction 168 remains separate",
+        "CAP-196 Calibration residual tracking": "transaction 169 remains separate",
+        "CAP-197 Calibration candidate staging": "transaction 170 remains separate",
+        "CAP-198 Calibration historical replay validation": "transaction 171 remains separate",
+        "CAP-199 Calibration append-only promotion": "transaction 172 remains separate"
+      },
+      "persistence": {
+        "storage": "calibration_freeze_policy_evaluations",
+        "source_lineage_id_persisted": true,
+        "source_version_persisted": true,
+        "semantic_schema_persisted": true,
+        "source_horizon_persisted": true,
+        "candidate_residual_persisted": true,
+        "new_source_persisted": true,
+        "model_bug_persisted": true,
+        "freeze_state_persisted": true,
+        "eligibility_basis_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_evaluation_fingerprint": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "api": [
+        "GET /api/relational/calibration/freeze-policy-evaluations",
+        "POST /api/relational/calibration/freeze-policy-evaluations"
+      ],
+      "native_error": "MSC-RC-CALIBRATION-FREEZE-POLICY-001"
     }
   },
   "measurement_architecture": {

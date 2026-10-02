@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.130.0",
+  "schema_version": "1.131.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -705,7 +705,9 @@
       "GET /api/relational/calibration/historical-replay-validations",
       "POST /api/relational/calibration/historical-replay-validations",
       "GET /api/relational/calibration/append-only-promotions",
-      "POST /api/relational/calibration/append-only-promotions"
+      "POST /api/relational/calibration/append-only-promotions",
+      "GET /api/relational/thor/activation-alarm-evaluations",
+      "POST /api/relational/thor/activation-alarm-evaluations"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -13615,6 +13617,87 @@
         "POST /api/relational/calibration/append-only-promotions"
       ],
       "native_error": "MSC-RC-CALIBRATION-APPEND-ONLY-PROMOTION-001"
+    },
+    "thor_activation_alarm_state": {
+      "schema": "MSC-THOR-ACTIVATION-ALARM-STATE-1.0",
+      "owner": "Thor Engine / Alarm Model",
+      "source_capability": "CAP-163",
+      "source_status": "CURRENT",
+      "source_discovery_state": "KNOWN",
+      "source_evidence": [
+        "C09",
+        "RC7"
+      ],
+      "foundation_transactions": [
+        12
+      ],
+      "work_type": "STATE MODEL",
+      "input": {
+        "relation_id": "required",
+        "state_horizon": "required source/runtime horizon",
+        "signals": "Thor-side SELF_REPORT or EVENT signals with activation presence/unknown, qualitative magnitude/scope, provenance, source tier, and historical/live flag"
+      },
+      "state_policy": {
+        "quantitative_alarm_threshold_required": false,
+        "source_qualitative_wording_preserved": true,
+        "supported_result_states": [
+          "THOR_ACTIVATION_PRESENT",
+          "THOR_ACTIVATION_EXPLICITLY_ABSENT",
+          "UNKNOWN_THOR_ACTIVATION_STATE",
+          "UNKNOWN_NO_THOR_STATE_DATA",
+          "HISTORICAL_THOR_ACTIVATION_RECEIPT_ONLY",
+          "CONTRADICTORY_THOR_ACTIVATION_STATE"
+        ],
+        "missing_source_becomes_no_alarm": false,
+        "contradictory_signals_preserved": true,
+        "historical_only_signal_self_promotes_live": false
+      },
+      "source_examples": {
+        "recovered_sept12_activation_magnitude": "low-to-moderate compared with historical episodes",
+        "recovered_sept12_propagation_scope": "much narrower than historical whole-system collapse",
+        "recovered_sept12_recovery_context": "short / largely self-contained",
+        "interpretation": "Thor reported nervousness without historical whole-system collapse; this is Thor-side regulation telemetry only"
+      },
+      "authority": {
+        "source_authority": "THOR-SIDE telemetry/derived state; insufficient for Ellie-side wall movement",
+        "thor_state_is_ellie_state": false,
+        "thor_activation_implies_counterpart_desire": false,
+        "thor_activation_implies_relationship_movement": false,
+        "thor_activation_implies_selection": false,
+        "thor_activation_implies_enactment": false,
+        "thor_activation_implies_consent": false,
+        "clinical_diagnosis_created": false
+      },
+      "mutation_policy": {
+        "evaluation_mutates_source_evidence": false,
+        "evaluation_mutates_ellie_state": false,
+        "evaluation_mutates_relationship_wall": false,
+        "evaluation_mutates_gates": false,
+        "evaluation_mutates_consent": false,
+        "evaluation_mutates_calibration": false
+      },
+      "scope_separation": {
+        "CAP-164 Thor regulation state": "transaction 174 remains separate",
+        "CAP-165 Suppression-vs-regulation distinction": "transaction 175 remains separate",
+        "CAP-166 Recovery state": "transaction 176 remains separate",
+        "CAP-167 Ordinary-life functioning": "transaction 177 remains separate",
+        "CAP-168 Growth skill model": "transaction 178 remains separate"
+      },
+      "persistence": {
+        "storage": "thor_activation_alarm_evaluations",
+        "state_horizon_persisted": true,
+        "normalized_signals_persisted": true,
+        "source_wording_persisted": true,
+        "live_historical_unknown_contradiction_counts_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_evaluation_fingerprint": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "api": [
+        "GET /api/relational/thor/activation-alarm-evaluations",
+        "POST /api/relational/thor/activation-alarm-evaluations"
+      ],
+      "native_error": "MSC-THOR-ACTIVATION-ALARM-001"
     }
   },
   "measurement_architecture": {

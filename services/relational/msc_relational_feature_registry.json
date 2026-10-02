@@ -85,6 +85,14 @@
       "source_role": "current_timeline_head",
       "stateful": true,
       "dashboard_section": "TEMPORAL_CONTEXT_AND_WINDOWS"
+    },
+    "TARGET_LANGUAGE_WORD_OF_DAY": {
+      "enabled": true,
+      "owner": "GrowthLearningEngine",
+      "source_role": "language_plan + prior_review_state",
+      "stateful": true,
+      "dashboard_section": "MORNING_OPERATING_BRIEF",
+      "guardrail": "Latvian primary, German secondary; English vocabulary out of scope; no invented retention credit"
     }
   }
 }

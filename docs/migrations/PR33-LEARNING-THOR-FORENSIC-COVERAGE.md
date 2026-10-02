@@ -3436,6 +3436,26 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
 
 
 
+- [x] **Transaction 193 / LT-AUDIT-MIG-183 / CAP-183 — Accepted-system freeze**
+  - disposition: `MIGRATE / RECLASSIFY` as a persisted Growth Learning / Stability Policy that closes unsolicited repair work only after explicit acceptance and complete stability inputs.
+  - foundation reconciliation: transaction 12 supplies the Growth/runtime foundation; transaction 192 supplies source-scale CAP-182 owner acceptance history and explicit acceptance defects. CAP-183 consumes those receipts rather than inventing a second scoring system.
+  - recovered behavior: after the source acceptance progression reaches ~9.9/10, an accepted subsystem remains frozen against further repair unless a concrete defect or explicit evolution request is present. The freeze is repair-cycle stability, not global immutability.
+  - PAT-070 disposition: latest same-subject acceptance at-or-before the evaluation date >=9.9 + known defect register with no unresolved defect + known explicit no-evolution-request state -> `ACCEPTED_SYSTEM_FREEZE_ACTIVE / FROZEN` and `repair_allowed=false`.
+  - below-threshold disposition: acceptance below 9.9 -> `ACCEPTED_SYSTEM_NOT_AT_FREEZE_THRESHOLD / OPEN_REPAIR`; no threshold is inferred from qualitative language or nearby scores.
+  - defect disposition: OPEN defect state reopens repair. A concrete defect carried by the latest CAP-182 acceptance receipt must be explicitly RESOLVED in the supplied register; absence from the register does not erase the known defect.
+  - evolution disposition: explicit owner evolution request -> `ACCEPTED_SYSTEM_REOPENED_FOR_EXPLICIT_EVOLUTION / OPEN_EVOLUTION`; simultaneous defect + evolution remains open for repair.
+  - unknown-source disposition: no acceptance history -> `UNKNOWN_NO_ACCEPTANCE_HISTORY`; missing defect register -> `UNKNOWN_NO_DEFECT_REGISTER`; missing explicit evolution-request state -> `UNKNOWN_NO_EVOLUTION_REQUEST_STATE`. Unknown does not authorize repair and missing inputs are not converted to empty/false.
+  - temporal disposition: acceptance history lookup is subject-scoped and bounded to `local_date<=evaluation_date`; future acceptance cannot leak backward into historical stability decisions.
+  - authority disposition: CAP-183 governs Growth/runtime repair stability only. It cannot mutate relationship/counterpart state, raw evidence, calibration, gates, consent, or execute repair/behavior itself; downstream presentation cannot redefine the policy.
+  - runtime/event disposition: evaluation occurs on repair/stability/evolution review, not as an automatic daily feature. The feature registry remains at 12 enabled entries and CAP-183 is intentionally absent from daily dispatch.
+  - persistence/integrity: durable `accepted_system_freeze_evaluations` persists relation/date/context/horizon, subject/version, frozen CAP-182 acceptance snapshot, defect-register snapshot, evolution-request snapshot, derived freeze/repair permission, unresolved-defect count, source-manifest SHA-256, deterministic fingerprint and metadata. Equivalent evaluations dedupe after verification; changed defect/evolution state creates a new receipt; subject/date latest/history are supported; readback tamper is detectable.
+  - schema/error/API: `MSC-ACCEPTED-SYSTEM-FREEZE-1.0` / `MSC-ACCEPTED-SYSTEM-FREEZE-001`; `GET/POST /api/relational/growth/accepted-system-freeze-evaluations`; relational contract v1.151.0.
+  - representative fixtures: PAT-070 accepted/no-defect freeze; below-threshold open repair; open defect reopen; resolved defect freeze; acceptance defect omitted from register remains unresolved; explicit evolution reopen; defect+evolution reopen; missing defect-register UNKNOWN; missing evolution-state UNKNOWN; missing acceptance history UNKNOWN; future-acceptance leakage guard; subject isolation; authority/no-auto-repair firewalls; invalid defect register; invalid evolution request; invalid context/date; dedupe; changed defect/evolution receipt; subject/date latest/history; result tamper detection.
+  - implementation/build-ledger chain: `6ea6aacf`, `4e59a005`, `51f7d340`, `435348f4`, build-ledger close `c2a9f7bb` (all `[skip ci]`).
+  - static validation: relational route-contract JSON parses at v1.151.0; CAP-183 has one engine/evaluator/verifier/date-bounded acceptance lookup, 21 focused fixtures, one GET and one POST API route, 9.9/PAT-070 freeze semantics, defect/evolution reopen rules, missing-source UNKNOWN behavior, future-leakage protection and authority/no-auto-repair firewalls statically present. Automatic feature registry remains exactly 12 enabled features and contains no CAP-183 entry. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
+
+
+
 ## H — Thor runtime, growth learning, Sirius, weekly/language
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

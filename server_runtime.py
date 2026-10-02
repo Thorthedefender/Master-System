@@ -183,6 +183,9 @@ from services.relational.msc_floor_confidence import (
 from services.relational.msc_settlement_density import (
     SettlementDensityEngine,
 )
+from services.relational.msc_frontier_model import (
+    FrontierModelEngine,
+)
 from services.relational.msc_support_mode_consent_guard import (
     SupportModeConsentGuard,
 )
@@ -344,6 +347,9 @@ RELATIONAL_FLOOR_CONFIDENCE = (
 )
 RELATIONAL_SETTLEMENT_DENSITY = (
     SettlementDensityEngine(RELATIONAL_STORE)
+)
+RELATIONAL_FRONTIER_MODEL = (
+    FrontierModelEngine(RELATIONAL_STORE)
 )
 RELATIONAL_SUPPORT_MODE_CONSENT_GUARD = SupportModeConsentGuard(
     RELATIONAL_STORE
@@ -11085,6 +11091,28 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/frontier/frontier-model-evaluations":
+                frontier_records = body.get("frontier_records")
+                item = RELATIONAL_FRONTIER_MODEL.evaluate(
+                    relation_id=body.get("relation_id"),
+                    domain_key=body.get("domain_key"),
+                    frontier_lane=body.get("frontier_lane"),
+                    frontier_records=(
+                        frontier_records
+                        if isinstance(frontier_records, list)
+                        else []
+                    ),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "frontier_model_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/telemetry":
                 person_id = str(body.get("person_id") or "").strip()
                 self._require_identity_person(person_id)
@@ -15095,6 +15123,49 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_settlement_density_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/frontier/frontier-model-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_FRONTIER_MODEL.list_evaluations(
+                    relation_id,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-FRONTIER-MODEL-1.0",
+                        "relation_id": relation_id,
+                        "frontier_model_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_frontier_model_query",
                         "detail": str(exc),
                     },
                 )

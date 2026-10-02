@@ -310,7 +310,7 @@ class RELR6DiagnosticEngineTests(unittest.TestCase):
     def test_behavioral_selection_does_not_promote_formal_selection(self):
         snapshot = self.snapshot(
             "selection-boundary",
-            values=(6, 5, 4, 3, 3, 0),
+            values=(6, 5, 4, 3, 4, 0),
         )
         before = self.store.state(self.relation_id)
         result = self.engine.evaluate(

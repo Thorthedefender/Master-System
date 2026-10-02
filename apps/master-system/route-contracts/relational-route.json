@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.135.0",
+  "schema_version": "1.136.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -715,7 +715,9 @@
       "GET /api/relational/thor/recovery-evaluations",
       "POST /api/relational/thor/recovery-evaluations",
       "GET /api/relational/thor/ordinary-life-evaluations",
-      "POST /api/relational/thor/ordinary-life-evaluations"
+      "POST /api/relational/thor/ordinary-life-evaluations",
+      "GET /api/relational/thor/growth-skill-evaluations",
+      "POST /api/relational/thor/growth-skill-evaluations"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -14071,6 +14073,106 @@
         "POST /api/relational/thor/ordinary-life-evaluations"
       ],
       "native_error": "MSC-THOR-ORDINARY-LIFE-001"
+    },
+    "thor_growth_skill_state": {
+      "schema": "MSC-THOR-GROWTH-SKILL-STATE-1.0",
+      "owner": "Thor Engine / Skill Model",
+      "source_capability": "CAP-168",
+      "source_status": "CURRENT",
+      "source_discovery_state": "KNOWN",
+      "source_evidence": [
+        "RC7",
+        "C09"
+      ],
+      "foundation_transactions": [
+        12
+      ],
+      "work_type": "STATE MODEL",
+      "input": {
+        "relation_id": "required",
+        "skill_id": "required stable Thor-side skill identifier",
+        "skill_name": "required human-readable skill name",
+        "state_horizon": "required source/runtime horizon",
+        "signals": "BEHAVIOR_EPISODE, SELF_REPORT, or SKILL_OBSERVATION records carrying source-observed skill state where available plus attempt/behavior/success/transfer/support-source context, provenance, source tier, and historical/live state"
+      },
+      "state_model": {
+        "ordered_states": [
+          "UNKNOWN",
+          "LEARNING",
+          "OPERATIONAL",
+          "GENERALIZED",
+          "AUTOMATIC"
+        ],
+        "latest_source_observed_live_state_resolves_current": true,
+        "normal_time_ordered_state_change_is_contradiction": false,
+        "same_horizon_conflicting_states_are_contradiction": true,
+        "repeated_success_auto_promotes": false,
+        "cross_context_transfer_auto_promotes": false,
+        "growth_engine_assistance_proves_automaticity": false,
+        "displayed_equals_internalized": false,
+        "stage_promotion_owned_here": false,
+        "stage_promotion_owner": "CAP-169 Skill automaticity progression / Growth Learning",
+        "numeric_skill_score_required": false,
+        "supported_result_states": [
+          "THOR_GROWTH_SKILL_STATE_OBSERVED",
+          "UNKNOWN_GROWTH_SKILL_STATE",
+          "UNKNOWN_NO_GROWTH_SKILL_DATA",
+          "HISTORICAL_GROWTH_SKILL_RECEIPT_ONLY",
+          "CONTRADICTORY_GROWTH_SKILL_STATE"
+        ]
+      },
+      "source_model": {
+        "skill_automaticity_loop": "attempt -> behavior observation -> cross-context transfer -> stage promotion",
+        "cap_168_role": "Persist/resolve source-observed skill state and behavior episodes.",
+        "cap_169_role": "Own repeated-success/cross-context automaticity progression and stage promotion.",
+        "rc7_observer_effect": "Engine-assisted regulation is useful progress but is not automatically spontaneous automation.",
+        "rc7_display_rule": "Displayed != Read != Internalized",
+        "september_12_fixture": "Correct-attribution skill HIGH and accelerating; branch-specific containment STRONG; automaticity emerging, not complete."
+      },
+      "authority": {
+        "source_authority": "THOR-SIDE skill state only; insufficient for Ellie-side wall movement",
+        "thor_state_is_ellie_state": false,
+        "skill_state_implies_counterpart_desire": false,
+        "skill_state_implies_relationship_movement": false,
+        "skill_state_implies_selection": false,
+        "skill_state_implies_enactment": false,
+        "skill_state_implies_consent": false
+      },
+      "mutation_policy": {
+        "evaluation_mutates_source_evidence": false,
+        "evaluation_mutates_ellie_state": false,
+        "evaluation_mutates_relationship_wall": false,
+        "evaluation_mutates_gates": false,
+        "evaluation_mutates_consent": false,
+        "evaluation_mutates_calibration": false
+      },
+      "scope_separation": {
+        "CAP-163 Thor activation/alarm state": "transaction 173 remains separate",
+        "CAP-164 Thor regulation state": "transaction 174 remains separate",
+        "CAP-165 Suppression-vs-regulation distinction": "transaction 175 remains separate",
+        "CAP-166 Recovery state": "transaction 176 remains separate",
+        "CAP-167 Ordinary-life functioning": "transaction 177 remains separate",
+        "CAP-169 Skill automaticity progression": "transaction 179 remains separate",
+        "CAP-170 Growth candidate generation": "transaction 180 remains separate"
+      },
+      "persistence": {
+        "storage": "thor_growth_skill_evaluations",
+        "skill_identity_persisted": true,
+        "state_horizon_persisted": true,
+        "normalized_behavior_episodes_persisted": true,
+        "explicit_skill_states_persisted": true,
+        "support_source_persisted": true,
+        "latest_live_and_historical_state_context_persisted": true,
+        "live_historical_unresolved_contradiction_counts_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_evaluation_fingerprint": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "api": [
+        "GET /api/relational/thor/growth-skill-evaluations",
+        "POST /api/relational/thor/growth-skill-evaluations"
+      ],
+      "native_error": "MSC-THOR-GROWTH-SKILL-001"
     }
   },
   "measurement_architecture": {

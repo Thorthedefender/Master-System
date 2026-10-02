@@ -292,7 +292,6 @@ class CalibrationFreezePolicyEngine:
         new_source_qualifies = bool(
             new_source
             and new_source["is_new_since_calibration_horizon"]
-            and new_source["runtime_eligible"]
         )
         model_bug_qualifies = bool(model_bug and model_bug["confirmed"])
 
@@ -370,6 +369,8 @@ class CalibrationFreezePolicyEngine:
             "evaluation_promotes_calibration_profile": False,
             "evaluation_overwrites_prior_calibration": False,
             "historical_residual_self_promotes_live": False,
+            "late_historical_new_source_can_enter_validation": True,
+            "late_historical_new_source_becomes_live_state": False,
             "cap_138_center_hold_implemented_here": False,
             "cap_139_confidence_strengthening_implemented_here": False,
             "cap_196_residual_tracking_implemented_here": False,

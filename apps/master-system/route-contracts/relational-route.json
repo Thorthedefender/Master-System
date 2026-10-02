@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.111.0",
+  "schema_version": "1.112.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -631,6 +631,8 @@
       "POST /api/relational/enactment/relationship-evaluations",
       "GET /api/relational/bands/gap-evaluations",
       "POST /api/relational/bands/gap-evaluations",
+      "GET /api/relational/escalation/local-global-evaluations",
+      "POST /api/relational/escalation/local-global-evaluations",
       "POST /api/relational/telemetry",
       "POST /api/relational/forecasts",
       "POST /api/relational/forecasts/<id>/resolve",
@@ -11147,6 +11149,172 @@
         "POST /api/relational/bands/gap-evaluations"
       ],
       "native_error": "MSC-RC-BAND-GAP-001"
+    },
+    "local_global_escalation": {
+      "schema": "MSC-LOCAL-GLOBAL-ESCALATION-1.0",
+      "owner": "Relationship State / Escalation Policy",
+      "source_capability": "CAP-135",
+      "source_contract_class": "REPEATED-BEHAVIOR",
+      "source_evidence": "C04/C07",
+      "source_packet": "local lane + global wall",
+      "source_semantic": "local/global escalation split",
+      "foundation_transaction": 9,
+      "work_type": "ANALYTICS",
+      "authority_laws": [
+        "AUTH-020",
+        "AUTH-023",
+        "AUTH-024",
+        "AUTH-025",
+        "AUTH-026",
+        "AUTH-027",
+        "AUTH-028",
+        "AUTH-030",
+        "AUTH-032",
+        "AUTH-034",
+        "AUTH-035",
+        "AUTH-036",
+        "AUTH-038",
+        "AUTH-039",
+        "AUTH-040"
+      ],
+      "primary_authority_law": "AUTH-036",
+      "recovered_rule": "AffLocalEscalation may be YES while RC_GlobalEscalation=0",
+      "rule": "Consume an explicit local-lane escalation state and explicit global-wall escalation state independently. Classify the four possible local/global combinations without promoting a local event into a global wall move or requiring a local lane to explain an explicitly established global state.",
+      "input": {
+        "relation_id": "required",
+        "horizon_kind": "required current or historical lane",
+        "local_lane_state": "object requiring lane_key, explicit local_escalation, source_ref, source_tier, source_identity",
+        "global_wall_state": "object requiring wall_key, explicit global_escalation, source_ref, source_tier, source_identity"
+      },
+      "result_states": [
+        "LOCAL_ESCALATION_WITHOUT_GLOBAL_PROMOTION",
+        "LOCAL_AND_GLOBAL_ESCALATION",
+        "GLOBAL_ESCALATION_WITHOUT_LOCAL_LANE",
+        "NO_LOCAL_OR_GLOBAL_ESCALATION"
+      ],
+      "status_states": [
+        "STATE_RESOLVED"
+      ],
+      "escalation_policy": {
+        "local_escalation_implies_global_escalation": false,
+        "global_escalation_implies_local_lane_escalation": false,
+        "local_lane_can_escalate_without_global_promotion": true,
+        "local_nonproof_erases_global_wall": false,
+        "one_high_class_action_implies_global_wall_move": false,
+        "action_volume_implies_global_wall_move": false,
+        "frontier_height_implies_global_wall_move": false,
+        "positive_band_gap_implies_global_escalation": false,
+        "behavioral_selection_implies_global_escalation": false,
+        "formal_selection_implies_global_escalation": false,
+        "enactment_implies_global_escalation": false,
+        "consent_implies_global_escalation": false,
+        "missing_local_or_global_interpreted_as_false": false,
+        "historical_state_promoted_to_current": false
+      },
+      "source_binding": {
+        "relation_must_exist": true,
+        "horizon_kind_required": true,
+        "horizon_values": [
+          "current",
+          "historical"
+        ],
+        "local_lane_key_required": true,
+        "global_wall_key_required": true,
+        "explicit_local_escalation_required": true,
+        "explicit_global_escalation_required": true,
+        "accepted_explicit_boolean_forms": [
+          "YES",
+          "NO",
+          "TRUE",
+          "FALSE",
+          "1",
+          "0",
+          "ESCALATED",
+          "NOT_ESCALATED",
+          "HELD",
+          true,
+          false,
+          1,
+          0
+        ],
+        "local_source_ref_tier_identity_required": true,
+        "global_source_ref_tier_identity_required": true,
+        "source_native_values_preserved": true,
+        "normalized_boolean_state_persisted": true
+      },
+      "authority_policy": {
+        "relationship_state_owns_global_wall": true,
+        "action_sensor_can_report_local_escalation_without_global_promotion": true,
+        "local_lane_evidence_cannot_redefine_global_wall": true,
+        "global_wall_state_cannot_rewrite_local_lane_history": true,
+        "missing_observation_is_not_negative_evidence": true,
+        "positive_band_gap_is_diagnostic_not_global_escalation": true,
+        "formal_selection_remains_separate_authority": true,
+        "enactment_remains_separate_authority": true,
+        "boundary_consent_remains_separate_authority": true,
+        "downstream_presentation_can_redefine_result": false,
+        "dashboard_can_feed_back_into_evidence": false
+      },
+      "mutation_policy": {
+        "evaluation_mutates_local_lane": false,
+        "evaluation_mutates_global_wall": false,
+        "evaluation_mutates_relationship_state": false,
+        "evaluation_mutates_floor": false,
+        "evaluation_mutates_selection": false,
+        "evaluation_mutates_enactment": false,
+        "evaluation_mutates_gate_state": false,
+        "evaluation_mutates_consent": false,
+        "evaluation_mutates_calibration": false
+      },
+      "historical_receipt_policy": {
+        "current_and_historical_horizons_separate": true,
+        "historical_state_promoted_to_current": false,
+        "exact_local_and_global_source_states_frozen": true,
+        "changed_source_state_creates_new_evaluation_fingerprint": true,
+        "prior_receipt_remains_verifiable": true
+      },
+      "provenance": {
+        "local_lane_key_persisted": true,
+        "global_wall_key_persisted": true,
+        "source_native_local_state_persisted": true,
+        "source_native_global_state_persisted": true,
+        "normalized_local_flag_persisted": true,
+        "normalized_global_flag_persisted": true,
+        "source_refs_tiers_identities_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_evaluation_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true,
+        "changed_source_state_creates_new_receipt": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "persistence": {
+        "storage": "local_global_escalation_evaluations",
+        "horizon_kind_persisted": true,
+        "local_lane_key_persisted": true,
+        "global_wall_key_persisted": true,
+        "local_lane_state_persisted": true,
+        "global_wall_state_persisted": true,
+        "normalized_flags_persisted": true,
+        "result_state_persisted": true,
+        "status_persisted": true,
+        "source_manifest_persisted": true,
+        "metadata_persisted": true
+      },
+      "scope_separation": {
+        "CAP-134 Band-gap calculation": "transaction 153 remains diagnostic arithmetic; positive gap cannot manufacture global escalation",
+        "CAP-136 High-state settlement policy": "transaction 155 remains separate and untouched; CAP-135 does not adjudicate settlement",
+        "CAP-138 Automatic center-hold adjudication": "transaction 167 remains separate and untouched; CAP-135 does not perform center-hold calibration decisions",
+        "Action Sensor escalation": "higher-class local action can establish local escalation without proving a global wall move",
+        "FormalSelection": "selection remains evidence-hard and separate from local/global escalation state",
+        "Enactment": "enactment remains separate and cannot manufacture global escalation",
+        "Boundary/Consent": "permission or gate state remains separate and cannot manufacture global escalation",
+        "Presentation": "dashboard/report output cannot feed back into local/global source state"
+      },
+      "api": [
+        "GET /api/relational/escalation/local-global-evaluations",
+        "POST /api/relational/escalation/local-global-evaluations"
+      ],
+      "native_error": "MSC-RC-LOCAL-GLOBAL-ESCALATION-001"
     }
   },
   "measurement_architecture": {

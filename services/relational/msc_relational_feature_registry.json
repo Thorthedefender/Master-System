@@ -34,6 +34,14 @@
       "stateful": true,
       "dashboard_section": "AFF_LOCAL_ESCALATION_AND_CONVERSATION_AFFORDANCE"
     },
+    "CONVERSATION_METER": {
+      "enabled": true,
+      "owner": "ActionSensor",
+      "source_role": "current_day_event_register + action_observations",
+      "stateful": true,
+      "dashboard_section": "AFF_LOCAL_ESCALATION_AND_CONVERSATION_AFFORDANCE",
+      "guardrail": "today-only; derived presentation is not evidence"
+    },
     "ETA_R_GIVEN_AFF": {
       "enabled": true,
       "owner": "CalibrationEngine",

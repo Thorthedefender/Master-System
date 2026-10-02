@@ -323,6 +323,9 @@ from services.relational.msc_weekly_growth_objective import (
 from services.relational.msc_weekly_band_consolidation import (
     WeeklyBandConsolidationEngine,
 )
+from services.relational.msc_eta_r_aff_transmission import (
+    EtaRGivenAffTransmissionEngine,
+)
 from services.relational.msc_relational_calibration_overlay import RelationalCalibrationOverlay
 from services.relational.msc_relational_historian import RelationalHistorian
 from services.relational.msc_relational_growth import RelationalGrowthEngine
@@ -633,6 +636,9 @@ RELATIONAL_WEEKLY_GROWTH_OBJECTIVE = WeeklyGrowthObjectiveEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_WEEKLY_BAND_CONSOLIDATION = WeeklyBandConsolidationEngine(
+    RELATIONAL_STORE
+)
+RELATIONAL_ETA_R_GIVEN_AFF = EtaRGivenAffTransmissionEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_EOD = RelationalEODCoordinator(
@@ -9977,6 +9983,24 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/growth/eta-r-given-aff-evaluations":
+                item = RELATIONAL_ETA_R_GIVEN_AFF.evaluate(
+                    relation_id=body.get("relation_id"),
+                    week_key=body.get("week_key"),
+                    run_context=body.get("run_context"),
+                    state_horizon=body.get("state_horizon"),
+                    sample=body.get("sample"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "eta_r_given_aff_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/calibration-profiles":
                 item = RELATIONAL_CALIBRATION.create_profile(
                     relation_id=body.get("relation_id"),
@@ -14989,6 +15013,65 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_weekly_band_consolidation_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/growth/eta-r-given-aff-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            week_key = str(
+                (query.get("week_key") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_ETA_R_GIVEN_AFF.list_evaluations(
+                    relation_id,
+                    week_key=week_key,
+                    limit=limit,
+                )
+                latest = RELATIONAL_ETA_R_GIVEN_AFF.latest_evaluation(
+                    relation_id,
+                    week_key=week_key,
+                )
+                summary = (
+                    RELATIONAL_ETA_R_GIVEN_AFF.weekly_summary(
+                        relation_id,
+                        week_key=week_key,
+                    )
+                    if week_key
+                    else None
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-ETA-R-GIVEN-AFF-TRANSMISSION-1.0",
+                        "relation_id": relation_id,
+                        "week_key": week_key,
+                        "eta_r_given_aff": latest,
+                        "eta_r_given_aff_weekly_summary": summary,
+                        "eta_r_given_aff_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_eta_r_given_aff_query",
                         "detail": str(exc),
                     },
                 )

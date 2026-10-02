@@ -22,6 +22,9 @@ from services.relational.msc_conversation_meter import ConversationMeterEngine
 from services.relational.msc_target_language_word_of_day import (
     TargetLanguageWordOfDayEngine,
 )
+from services.relational.msc_language_retention_credit import (
+    LanguageRetentionCreditEngine,
+)
 
 SCHEMA = "MSC-RELATIONAL-RUNTIME-1.0"
 BOOT_SCHEMA = "MSC-RELATIONAL-BOOT-RECEIPT-1.0"
@@ -134,9 +137,9 @@ NO_DATA_ALLOWED_STATUSES = [
 ]
 FEATURE_REGISTRY_SOURCE_SCHEMA = "LT-GE-FEATURE-REGISTRY-1.0"
 FEATURE_REGISTRY_SOURCE_SHA256 = (
-    "416ebb7de86ce321679a04a7bb2c44bf851ac8b5b9fefbc00fc83aa957a080ad"
+    "a956fe24e242d5d01317c4371c107d56cd607ba3a2acd968e11642a2504acb8f"
 )
-FEATURE_REGISTRY_SOURCE_BYTES = 3333
+FEATURE_REGISTRY_SOURCE_BYTES = 3692
 DEFAULT_FEATURE_REGISTRY_PATH = Path(__file__).with_name(
     "msc_relational_feature_registry.json"
 )
@@ -351,6 +354,12 @@ FEATURE_REGISTRY = {
         "dashboard_section": "MORNING_OPERATING_BRIEF",
         "guardrail": "latvian_primary_german_secondary_no_english_vocab",
     },
+    "LANGUAGE_RETENTION_CREDIT": {
+        "owner": "growth_learning",
+        "stateful": True,
+        "dashboard_section": "MORNING_OPERATING_BRIEF",
+        "guardrail": "credit_only_demonstrated_target_language_retention",
+    },
     "ETA_R_GIVEN_AFF": {
         "owner": "calibration",
         "stateful": True,
@@ -459,6 +468,9 @@ class RelationalRuntimeController:
         self.overlay = overlay
         self.conversation_meter = ConversationMeterEngine(store)
         self.target_language_word_of_day = TargetLanguageWordOfDayEngine(
+            store
+        )
+        self.language_retention_credit = LanguageRetentionCreditEngine(
             store
         )
         self.boot_manifest_path = Path(
@@ -1826,6 +1838,23 @@ class RelationalRuntimeController:
                         "target-language source is mis-scoped"
                         if status == "PARTIAL"
                         else "target-language word receipt is available"
+                    )
+                ),
+                scope="feature",
+            )
+        if feature_key == "LANGUAGE_RETENTION_CREDIT":
+            available = output.get("evaluation_id") is not None
+            return self._no_data_status(
+                status=status,
+                required_value="language_retention_credit_receipt",
+                available=available,
+                reason=(
+                    "current-day demonstrated retention receipt unavailable"
+                    if not available
+                    else (
+                        "retention source is partial or mis-scoped"
+                        if status == "PARTIAL"
+                        else "demonstrated retention receipt is available"
                     )
                 ),
                 scope="feature",
@@ -9853,6 +9882,101 @@ class RelationalRuntimeController:
                     "german_secondary": True,
                     "english_vocabulary_selected": False,
                     "retention_credit_awarded": False,
+                    "weekly_state_machine_applied": False,
+                    "relationship_state_mutated": False,
+                    "counterpart_state_mutated": False,
+                },
+            )
+        if feature_key == "LANGUAGE_RETENTION_CREDIT":
+            relation_id = (
+                relation_state.get("relations", [{}])[0].get(
+                    "relation_id"
+                )
+                if relation_state.get("relations")
+                else ""
+            )
+            if not relation_id:
+                return (
+                    "UNKNOWN",
+                    {
+                        "reason": "relation unavailable for language-retention credit",
+                        "credit_from_missing_observation": False,
+                        "numeric_retention_score_invented": False,
+                    },
+                )
+            with self.store.connect() as con:
+                runtime_row = con.execute(
+                    """
+                    SELECT local_date
+                    FROM relational_runtime_heads
+                    WHERE relation_id=?
+                    """,
+                    (relation_id,),
+                ).fetchone()
+            if runtime_row is None:
+                return (
+                    "UNKNOWN",
+                    {
+                        "reason": "current runtime date unavailable for language-retention credit",
+                        "credit_from_missing_observation": False,
+                        "numeric_retention_score_invented": False,
+                    },
+                )
+            local_date = str(runtime_row["local_date"])
+            item = self.language_retention_credit.latest_evaluation(
+                relation_id,
+                local_date=local_date,
+            )
+            if item is None:
+                return (
+                    "UNKNOWN",
+                    {
+                        "reason": (
+                            "current-day language-retention credit receipt unavailable; "
+                            "do not infer credit from display, exposure, plan membership, "
+                            "or missing observation"
+                        ),
+                        "local_date": local_date,
+                        "credit_from_missing_observation": False,
+                        "credit_from_exposure": False,
+                        "credit_from_display": False,
+                        "credit_from_plan_membership": False,
+                        "numeric_retention_score_invented": False,
+                        "weekly_state_machine_applied": False,
+                    },
+                )
+            source_status = str(item["status"])
+            runtime_status = (
+                "PASS"
+                if source_status == "CREDITED"
+                else "NO_OP"
+                if source_status in {"NO_CREDIT", "NO_OP"}
+                else "PARTIAL"
+                if source_status in {"PARTIAL", "MISSCOPED"}
+                else "UNKNOWN"
+            )
+            return (
+                runtime_status,
+                {
+                    "evaluation_id": item["evaluation_id"],
+                    "local_date": item["local_date"],
+                    "result_state": item["result_state"],
+                    "retention_status": source_status,
+                    "credited_word_count": item["credited_word_count"],
+                    "assessed_word_count": item["assessed_word_count"],
+                    "word_results": item["result"].get(
+                        "word_results",
+                        [],
+                    ),
+                    "source_manifest_sha256":
+                        item["source_manifest_sha256"],
+                    "credit_requires_demonstrated_performance": True,
+                    "credit_from_missing_observation": False,
+                    "credit_from_exposure": False,
+                    "credit_from_display": False,
+                    "credit_from_plan_membership": False,
+                    "numeric_retention_score_invented": False,
+                    "english_vocabulary_credit_awarded": False,
                     "weekly_state_machine_applied": False,
                     "relationship_state_mutated": False,
                     "counterpart_state_mutated": False,

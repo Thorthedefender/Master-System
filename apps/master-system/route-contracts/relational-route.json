@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.112.0",
+  "schema_version": "1.113.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -633,6 +633,8 @@
       "POST /api/relational/bands/gap-evaluations",
       "GET /api/relational/escalation/local-global-evaluations",
       "POST /api/relational/escalation/local-global-evaluations",
+      "GET /api/relational/settlement/high-state-evaluations",
+      "POST /api/relational/settlement/high-state-evaluations",
       "POST /api/relational/telemetry",
       "POST /api/relational/forecasts",
       "POST /api/relational/forecasts/<id>/resolve",
@@ -11297,9 +11299,160 @@
       },
       "api": [
         "GET /api/relational/escalation/local-global-evaluations",
-        "POST /api/relational/escalation/local-global-evaluations"
+        "POST /api/relational/escalation/local-global-evaluations",
+        "GET /api/relational/settlement/high-state-evaluations",
+        "POST /api/relational/settlement/high-state-evaluations"
       ],
       "native_error": "MSC-RC-LOCAL-GLOBAL-ESCALATION-001"
+    },
+    "high_state_settlement": {
+      "schema": "MSC-HIGH-STATE-SETTLEMENT-POLICY-1.0",
+      "owner": "Relationship State / High-State Policy",
+      "source_capability": "CAP-136",
+      "source_contract_class": "EXPLICIT",
+      "source_evidence": "Master Wall rules",
+      "source_packet": "ordinary same-direction evidence",
+      "source_semantic": "high-state wall + recurrence",
+      "foundation_transaction": 9,
+      "work_type": "ENGINE",
+      "authority_laws": [
+        "AUTH-020",
+        "AUTH-023",
+        "AUTH-024",
+        "AUTH-025",
+        "AUTH-026",
+        "AUTH-027",
+        "AUTH-028",
+        "AUTH-030",
+        "AUTH-032",
+        "AUTH-034",
+        "AUTH-035",
+        "AUTH-036",
+        "AUTH-038",
+        "AUTH-039",
+        "AUTH-040"
+      ],
+      "primary_authority_law": "AUTH-023",
+      "recovered_rule": "ordinary same-direction evidence at high centers strengthens settlement/confidence rather than forcing escalation",
+      "rule": "Consume an explicit high-state wall and explicit recurrence state. When the wall is high/saturated and recurrence is ordinary and same-direction, classify the packet as eligible to reinforce settlement/confidence without forcing center movement, escalation, structural-floor promotion, selection, enactment, consent, or calibration mutation.",
+      "input": {
+        "relation_id": "required",
+        "horizon_kind": "required current or historical",
+        "high_state_wall": "required explicit wall_key, direction_key, high_state, source_ref, source_tier, source_identity",
+        "recurrence_state": "required explicit recurrence_key, direction_key, recurrence_established, ordinary_evidence, source_ref, source_tier, source_identity"
+      },
+      "result_states": [
+        "HIGH_STATE_SETTLEMENT_CONFIDENCE_REINFORCEMENT",
+        "NOT_HIGH_STATE_POLICY_APPLICABLE",
+        "HIGH_STATE_NO_RECURRENCE_REINFORCEMENT",
+        "HIGH_STATE_NON_ORDINARY_EVIDENCE_REQUIRES_SEPARATE_ADJUDICATION",
+        "HIGH_STATE_DIRECTION_MISMATCH_NO_REINFORCEMENT"
+      ],
+      "status_states": [
+        "STATE_RESOLVED"
+      ],
+      "settlement_policy": {
+        "high_state_success_requires_center_movement": false,
+        "high_state_success_requires_escalation": false,
+        "ordinary_same_direction_recurrence_can_support_settlement": true,
+        "ordinary_same_direction_recurrence_can_support_confidence": true,
+        "numeric_settlement_delta_applied_here": false,
+        "numeric_confidence_delta_applied_here": false,
+        "center_hold_adjudicated_here": false,
+        "structural_floor_promoted_here": false,
+        "local_or_global_escalation_promoted_here": false,
+        "behavioral_selection_promoted_here": false,
+        "formal_selection_promoted_here": false,
+        "enactment_promoted_here": false,
+        "gate_or_consent_reopened_here": false,
+        "calibration_mutated_here": false
+      },
+      "source_binding": {
+        "relation_must_exist": true,
+        "horizon_kind_required": true,
+        "horizon_values": [
+          "current",
+          "historical"
+        ],
+        "wall_key_required": true,
+        "recurrence_key_required": true,
+        "direction_key_required_for_both": true,
+        "explicit_high_state_required": true,
+        "explicit_recurrence_required": true,
+        "explicit_ordinary_evidence_required": true,
+        "source_ref_tier_identity_required_for_both": true,
+        "source_native_values_preserved": true,
+        "independent_episode_count_optional_and_nonnegative": true,
+        "episode_count_does_not_infer_recurrence": true,
+        "missing_state_not_interpreted_as_false": true
+      },
+      "authority_policy": {
+        "structural_floor_promotion_remains_separate": true,
+        "settlement_density_numeric_update_remains_separate": true,
+        "floor_confidence_numeric_update_remains_separate": true,
+        "center_hold_remains_calibration_authority": true,
+        "local_global_escalation_remains_separate": true,
+        "selection_remains_separate": true,
+        "enactment_remains_separate": true,
+        "boundary_consent_remains_separate": true,
+        "dashboard_can_feed_back_into_evidence": false,
+        "human_agency_guard_preserved": true
+      },
+      "mutation_policy": {
+        "evaluation_mutates_wall": false,
+        "evaluation_mutates_center": false,
+        "evaluation_mutates_floor": false,
+        "evaluation_mutates_settlement_density": false,
+        "evaluation_mutates_floor_confidence": false,
+        "evaluation_mutates_selection": false,
+        "evaluation_mutates_enactment": false,
+        "evaluation_mutates_gate_state": false,
+        "evaluation_mutates_consent": false,
+        "evaluation_mutates_calibration": false
+      },
+      "historical_receipt_policy": {
+        "current_and_historical_receipts_separate": true,
+        "historical_state_promoted_to_current": false,
+        "exact_wall_and_recurrence_states_frozen": true,
+        "changed_source_state_creates_new_evaluation_fingerprint": true,
+        "prior_receipt_remains_verifiable": true
+      },
+      "provenance": {
+        "exact_wall_state_persisted": true,
+        "exact_recurrence_state_persisted": true,
+        "source_refs_tiers_identities_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_evaluation_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true,
+        "changed_source_state_creates_new_receipt": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "persistence": {
+        "storage": "high_state_settlement_evaluations",
+        "horizon_kind_persisted": true,
+        "wall_key_persisted": true,
+        "recurrence_key_persisted": true,
+        "reinforcement_eligibility_persisted": true,
+        "result_state_persisted": true,
+        "status_persisted": true,
+        "source_manifest_persisted": true,
+        "metadata_persisted": true
+      },
+      "scope_separation": {
+        "CAP-111 FloorConfidence": "transaction 142 remains the explicit floor-confidence state projection; CAP-136 only marks confidence-reinforcement eligibility",
+        "CAP-112 SettlementDensity": "transaction 143 remains the explicit settlement-density state projection; CAP-136 only marks settlement-reinforcement eligibility",
+        "CAP-135 Local vs global escalation": "transaction 154 remains separate; high-state settlement does not manufacture escalation",
+        "CAP-138 Automatic center-hold adjudication": "transaction 167 remains separate and untouched; CAP-136 does not adjudicate center hold",
+        "CAP-139 Confidence-strengthening under hold": "transaction 168 remains separate and untouched; CAP-136 does not apply a confidence delta",
+        "Structural FloorLevel": "AUTH-023 prevents settlement/confidence reinforcement from automatically promoting the floor",
+        "Selection/Enactment/Consent": "remain separate evidence-hard/authority-governed axes",
+        "Presentation": "dashboard/report output cannot redefine the settlement-policy result"
+      },
+      "api": [
+        "GET /api/relational/settlement/high-state-evaluations",
+        "POST /api/relational/settlement/high-state-evaluations"
+      ],
+      "native_error": "MSC-RC-HIGH-STATE-SETTLEMENT-001"
     }
   },
   "measurement_architecture": {

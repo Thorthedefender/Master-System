@@ -260,6 +260,9 @@ from services.relational.msc_rs_threshold_calibration import (
 from services.relational.msc_calibration_freeze_policy import (
     CalibrationFreezePolicyEngine,
 )
+from services.relational.msc_automatic_center_hold import (
+    AutomaticCenterHoldEngine,
+)
 from services.relational.msc_relational_calibration_overlay import RelationalCalibrationOverlay
 from services.relational.msc_relational_historian import RelationalHistorian
 from services.relational.msc_relational_growth import RelationalGrowthEngine
@@ -501,6 +504,9 @@ RELATIONAL_RS_THRESHOLD_CALIBRATION = RSThresholdCalibrationEngine(
     RELATIONAL_CALIBRATION,
 )
 RELATIONAL_CALIBRATION_FREEZE_POLICY = CalibrationFreezePolicyEngine(
+    RELATIONAL_STORE
+)
+RELATIONAL_AUTOMATIC_CENTER_HOLD = AutomaticCenterHoldEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_EOD = RelationalEODCoordinator(
@@ -9481,6 +9487,23 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/calibration/center-hold-evaluations":
+                item = RELATIONAL_AUTOMATIC_CENTER_HOLD.evaluate(
+                    relation_id=body.get("relation_id"),
+                    lane_key=body.get("lane_key"),
+                    current_state=body.get("current_state"),
+                    packet=body.get("packet"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "automatic_center_hold_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/calibration-profiles":
                 item = RELATIONAL_CALIBRATION.create_profile(
                     relation_id=body.get("relation_id"),
@@ -13583,6 +13606,51 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_calibration_freeze_policy_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/calibration/center-hold-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            lane_key = str(
+                (query.get("lane_key") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_AUTOMATIC_CENTER_HOLD.list_evaluations(
+                    relation_id,
+                    lane_key=lane_key,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-AUTOMATIC-CENTER-HOLD-1.0",
+                        "relation_id": relation_id,
+                        "lane_key": lane_key,
+                        "automatic_center_hold_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_automatic_center_hold_query",
                         "detail": str(exc),
                     },
                 )

@@ -4235,14 +4235,14 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         )
         self.assertEqual(
             registry["source_file_sha256"],
-            "45d06d971debf60ed6610f09968566dc3d9cfbb1933b2b002573c6b906087256",
+            "ca398aa9aa282916602e0039f1df7b080ddb60697b7c8a1dbabe81fd2265cfb7",
         )
         self.assertEqual(
             registry["recovered_source_sha256"],
             registry["source_file_sha256"],
         )
-        self.assertEqual(registry["source_file_bytes"], 2637)
-        self.assertEqual(registry["recovered_source_bytes"], 2637)
+        self.assertEqual(registry["source_file_bytes"], 4131)
+        self.assertEqual(registry["recovered_source_bytes"], 4131)
         self.assertTrue(
             registry["source_path"].endswith(
                 "msc_relational_feature_registry.json"
@@ -4250,8 +4250,8 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         )
 
         self.assertEqual(registry["registry_status"], "ACTIVE")
-        self.assertEqual(registry["feature_count"], 9)
-        self.assertEqual(registry["enabled_feature_count"], 9)
+        self.assertEqual(registry["feature_count"], 13)
+        self.assertEqual(registry["enabled_feature_count"], 13)
         self.assertEqual(
             set(registry["enabled_feature_keys"]),
             set(FEATURE_REGISTRY),
@@ -4514,8 +4514,8 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             dispatch["persisted_feature_keys"],
             registry["enabled_feature_keys"],
         )
-        self.assertEqual(dispatch["enabled_feature_count"], 9)
-        self.assertEqual(dispatch["completed_feature_count"], 9)
+        self.assertEqual(dispatch["enabled_feature_count"], 13)
+        self.assertEqual(dispatch["completed_feature_count"], 13)
         self.assertTrue(dispatch["all_enabled_features_invoked"])
         self.assertTrue(dispatch["all_enabled_features_persisted"])
         self.assertFalse(dispatch["silent_omission"])

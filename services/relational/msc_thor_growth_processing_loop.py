@@ -736,6 +736,20 @@ class ThorGrowthProcessingLoopEngine:
         ):
             if manifest.get(key) != item.get(key):
                 errors.append(key + "_mismatch")
+        expected_contradiction_count = (
+            len(expected_decision["same_horizon_conflict_stages"])
+            + len(
+                expected_decision[
+                    "explicit_contradictory_stage_record_ids"
+                ]
+            )
+            + (
+                1
+                if manifest["stressor"]["source_available"]
+                and manifest["stressor"]["contradictory"]
+                else 0
+            )
+        )
         expected_fields = {
             "result_state": expected_decision["result_state"],
             "status": expected_decision["status"],
@@ -748,6 +762,13 @@ class ThorGrowthProcessingLoopEngine:
             "missing_stage_count": len(
                 expected_decision["missing_stages"]
             ),
+            "live_stage_record_count": len(
+                expected_decision["live_stage_records"]
+            ),
+            "historical_stage_record_count": len(
+                expected_decision["historical_stage_records"]
+            ),
+            "contradiction_count": expected_contradiction_count,
         }
         for key, value in expected_fields.items():
             if item.get(key) != value:

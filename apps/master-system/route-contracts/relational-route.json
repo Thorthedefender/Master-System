@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.149.0",
+  "schema_version": "1.150.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -743,7 +743,9 @@
       "GET /api/relational/growth/target-language-word-of-day-evaluations",
       "POST /api/relational/growth/target-language-word-of-day-evaluations",
       "GET /api/relational/growth/language-retention-credit-evaluations",
-      "POST /api/relational/growth/language-retention-credit-evaluations"
+      "POST /api/relational/growth/language-retention-credit-evaluations",
+      "GET /api/relational/growth/acceptance-feedback-evaluations",
+      "POST /api/relational/growth/acceptance-feedback-evaluations"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -15509,6 +15511,100 @@
         "POST /api/relational/growth/language-retention-credit-evaluations"
       ],
       "native_error": "MSC-LANGUAGE-RETENTION-CREDIT-001"
+    },
+    "growth_acceptance_feedback": {
+      "schema": "MSC-GROWTH-ACCEPTANCE-FEEDBACK-1.0",
+      "owner": "Growth Learning / Repair Feedback",
+      "source_capability": "CAP-182",
+      "audit_unit": "LT-AUDIT-MIG-182",
+      "source_status": "CURRENT",
+      "source_discovery_state": "REPEATED-BEHAVIOR",
+      "source_evidence": [
+        "C02",
+        "C03",
+        "CO-044",
+        "VER-027"
+      ],
+      "foundation_transactions": [
+        12
+      ],
+      "work_type": "LEARNING LOOP",
+      "trigger": "user rates output",
+      "input": {
+        "relation_id": "required runtime scope only",
+        "local_date": "required ISO YYYY-MM-DD",
+        "run_context": "OWNER_REVIEW, REPAIR_REVIEW, or ACCEPTANCE_REVIEW",
+        "state_horizon": "required source/runtime horizon",
+        "subject_key": "rated Growth/runtime output or subsystem",
+        "subject_version": "optional rated version",
+        "rating": "source-explicit numeric acceptance rating on 0-10 scale",
+        "concrete_defects": "zero or more source-explicit defect descriptions",
+        "source_ref": "required provenance reference",
+        "source_tier": "tier1, tier2, tier3, or derived"
+      },
+      "rating_contract": {
+        "source_scale": "0-10",
+        "source_acceptance_progression": [
+          4,
+          7,
+          8,
+          9,
+          9.5,
+          9.9
+        ],
+        "rating_tunes_runtime_completeness": true,
+        "rating_moves_relational_state": false,
+        "normalized_to_candidate_feedback_minus_one_to_one": false,
+        "progression_states": [
+          "FIRST_RATING",
+          "IMPROVED",
+          "REGRESSED",
+          "UNCHANGED"
+        ]
+      },
+      "defect_contract": {
+        "defect_is_recorded_only_when_explicitly_supplied": true,
+        "missing_defect_is_not_invented": true,
+        "concrete_defect_routes_to_repair_review_signal": true,
+        "automatic_repair_executed_here": false
+      },
+      "decision_model": {
+        "score_without_defect": "GROWTH_ACCEPTANCE_SCORE_FEEDBACK_RECORDED / SCORE_RECORDED",
+        "score_with_concrete_defect": "GROWTH_ACCEPTANCE_REPAIR_FEEDBACK_RECORDED / REPAIR_FEEDBACK"
+      },
+      "scope_separation": {
+        "accepted_system_freeze_owner": "CAP-183 / transaction 193",
+        "accepted_system_freeze_applied_here": false,
+        "candidate_outcome_feedback_foundation": "transaction 12 / relational_growth_feedback",
+        "candidate_outcome_feedback_replaced": false
+      },
+      "authority": {
+        "growth_learning_owns_acceptance_feedback": true,
+        "downstream_presentation_can_redefine_feedback": false,
+        "relationship_state_mutated": false,
+        "counterpart_state_mutated": false,
+        "raw_evidence_mutated": false,
+        "calibration_mutated": false,
+        "gates_mutated": false,
+        "consent_mutated": false,
+        "automatic_behavior_executed": false
+      },
+      "persistence": {
+        "storage": "growth_acceptance_feedback_evaluations",
+        "rating_and_defect_snapshot_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true,
+        "changed_rating_or_defect_creates_new_receipt": true,
+        "subject_and_local_date_filtering_supported": true,
+        "chronological_progression_supported": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "api": [
+        "GET /api/relational/growth/acceptance-feedback-evaluations",
+        "POST /api/relational/growth/acceptance-feedback-evaluations"
+      ],
+      "native_error": "MSC-GROWTH-ACCEPTANCE-FEEDBACK-001"
     }
   },
   "measurement_architecture": {

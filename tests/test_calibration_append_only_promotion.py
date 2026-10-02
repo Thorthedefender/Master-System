@@ -411,7 +411,7 @@ class CalibrationAppendOnlyPromotionEngineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "already exists"):
             self.promote(
                 validation=validation2,
-                expected="LT-RS-CAL-0.9",
+                expected="LT-RS-CAL-0.8",
                 new_version="LT-RS-CAL-0.9",
             )
 

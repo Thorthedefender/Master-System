@@ -535,6 +535,7 @@ class ThorGrowthSkillStateEngine:
             "calibration_change_performed": False,
         }
         source_manifest = {
+            "relation_id": relation_id,
             "skill_id": skill_id,
             "skill_name": skill_name,
             "state_horizon": state_horizon,
@@ -668,6 +669,8 @@ class ThorGrowthSkillStateEngine:
         errors: list[str] = []
 
         manifest = item["source_manifest"]
+        if manifest.get("relation_id") != item["relation_id"]:
+            errors.append("relation_id_mismatch")
         if manifest.get("skill_id") != item["skill_id"]:
             errors.append("skill_id_mismatch")
         if manifest.get("skill_name") != item["skill_name"]:

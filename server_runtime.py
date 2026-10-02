@@ -120,6 +120,9 @@ from services.relational.msc_ordinary_life_pattern_prior import (
 from services.relational.msc_implementation_reliability import (
     ImplementationReliabilityEngine,
 )
+from services.relational.msc_ordinary_life_integration import (
+    OrdinaryLifeIntegrationEngine,
+)
 from services.relational.msc_dyadic_attention_priority_candidate import (
     DyadicAttentionPriorityCandidateEngine,
 )
@@ -318,6 +321,9 @@ RELATIONAL_COMMUNICATION_STYLE = CommunicationStylePriorEngine(RELATIONAL_STORE)
 RELATIONAL_AUTONOMY_PREFERENCE = AutonomyPreferencePriorEngine(RELATIONAL_STORE)
 RELATIONAL_ORDINARY_LIFE_PATTERN = OrdinaryLifePatternPriorEngine(RELATIONAL_STORE)
 RELATIONAL_IMPLEMENTATION_RELIABILITY = ImplementationReliabilityEngine(
+    RELATIONAL_STORE
+)
+RELATIONAL_ORDINARY_LIFE_INTEGRATION = OrdinaryLifeIntegrationEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_DYADIC_ATTENTION_PRIORITY = DyadicAttentionPriorityCandidateEngine(
@@ -10811,6 +10817,22 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/integration/ordinary-life-evaluations":
+                item = RELATIONAL_ORDINARY_LIFE_INTEGRATION.evaluate(
+                    relation_id=body.get("relation_id"),
+                    horizon_kind=body.get("horizon_kind"),
+                    ordinary_life_packets=body.get("ordinary_life_packets"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "ordinary_life_integration_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/context/dyadic-attention-priority-evaluations":
                 item = RELATIONAL_DYADIC_ATTENTION_PRIORITY.evaluate(
                     relation_id=body.get("relation_id"),
@@ -14539,6 +14561,57 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_implementation_reliability_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/integration/ordinary-life-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            horizon_kind = str(
+                (query.get("horizon_kind") or [""])[0]
+            ).strip() or None
+            domain_key = str(
+                (query.get("domain_key") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_ORDINARY_LIFE_INTEGRATION.list_evaluations(
+                    relation_id,
+                    horizon_kind=horizon_kind,
+                    domain_key=domain_key,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-ORDINARY-LIFE-INTEGRATION-1.0",
+                        "relation_id": relation_id,
+                        "ordinary_life_integration_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_ordinary_life_integration_query",
                         "detail": str(exc),
                     },
                 )

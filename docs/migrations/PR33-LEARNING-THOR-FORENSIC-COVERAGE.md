@@ -3493,6 +3493,25 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
 
 
 
+- [x] **Transaction 196 / LT-AUDIT-MIG-186 / CAP-186 — Uncertainty-preservation rule**
+  - disposition: `MIGRATE / RECLASSIFY` as a persisted Decision Engine / Interpretation Policy that resolves source+coverage adequacy before candidate interpretation while preserving ambiguity as ambiguity.
+  - foundation reconciliation: transaction 12 supplies the source Thor/Growth context and prior engines already expose local UNKNOWN states; CAP-186 centralizes the recovered uncertainty law in MSC Decision / Candidate Selection rather than changing relationship-state authority.
+  - recovered behavior: CO-037 forbids manufactured hope/hopelessness; AUTH-027 says missing/unsampled/censored observations are not negative by default; AUTH-015 says Thor internal state cannot move counterpart-side relationship state; AUTH-038 requires the evidence horizon to remain visible.
+  - target-scope disposition: only source packets explicitly scoped `TARGET` are eligible for directional support. `THOR_STATE`, `CONTEXT`, and `UNKNOWN` packets remain non-directional for the target.
+  - coverage disposition: explicit `PARTIAL`, `CENSORED`, `UNSAMPLED`, or `UNKNOWN` coverage -> `UNCERTAINTY_PRESERVED_INCOMPLETE_COVERAGE / UNCERTAINTY_PRESERVED`; no-source -> `UNCERTAINTY_PRESERVED_NO_SOURCE / UNKNOWN_NO_DATA`; complete-but-empty source remains unknown rather than negative.
+  - ambiguity/conflict disposition: ambiguous target packet -> `UNCERTAINTY_PRESERVED_AMBIGUOUS_EVIDENCE`; explicit conflict or simultaneous positive+negative target packets -> `UNCERTAINTY_PRESERVED_CONFLICTING_EVIDENCE / CONTRADICTION_PRESERVED`.
+  - PAT-061 disposition: Thor hope/anxiety packets remain `THOR_STATE`; when interpreting counterpart state they resolve `UNCERTAINTY_PRESERVED_SCOPE_MISMATCH` and cannot move the counterpart wall.
+  - directional disposition: complete coverage + explicit target-scoped positive evidence -> `TARGET_SCOPED_POSITIVE_SUPPORT`; complete coverage + explicit target-scoped negative evidence -> `TARGET_SCOPED_NEGATIVE_SUPPORT`; neutral target evidence -> `UNCERTAINTY_PRESERVED_NO_DIRECTIONAL_SUPPORT`.
+  - no-manufacture/authority disposition: every result records manufactured hope/hopelessness false, missing-as-negative false, Thor→counterpart promotion false, context→target promotion false, and no relationship/counterpart/raw-evidence/calibration/gate/consent mutation or automatic behavior.
+  - destination disposition: implemented under `services/fabric/msc_uncertainty_preservation.py` using the existing Decision Evidence Matrix database `decision-evidence.sqlite3`, matching the audit destination `MSC Decision / Candidate Selection`; CAP-186 is not a relational daily feature.
+  - persistence/integrity: durable `uncertainty_preservation_evaluations` persists subject/target/horizon, exact source packets, coverage snapshot, source-scope counts, ambiguity/conflict counts, result, source-manifest SHA-256, deterministic fingerprint and metadata. Exact duplicate source packets collapse within one request; equivalent evaluations dedupe after verified readback; source/coverage changes create new receipts; subject/target latest/history and tamper detection are supported.
+  - schema/error/API: `MSC-UNCERTAINTY-PRESERVATION-1.0` / `MSC-UNCERTAINTY-PRESERVATION-001`; `GET/POST /api/decision/uncertainty-preservation-evaluations`; Decision route contract v1.1.0.
+  - representative fixtures: ambiguous preservation; no manufactured hope/hopelessness; partial coverage not negative; censored and unsampled coverage; missing source; complete empty source; PAT-061 Thor hope and anxiety scope separation; context-only non-promotion; complete target positive; complete target negative; positive+negative conflict; explicit conflict; neutral target evidence; invalid complete/unavailable coverage; invalid scope/direction/tier; conflicting duplicate id; exact duplicate collapse; evaluation dedupe; changed coverage/new receipt; subject+target filtering; authority firewalls; AUTH-015/027/038 metadata; tamper detection.
+  - implementation/build-ledger chain: `9071224c`, `4770d1ea`, `aa2e838e`, `cf438879`, build-ledger close `74cb3af5` (all `[skip ci]`).
+  - static validation: Decision route-contract JSON parses at v1.1.0; CAP-186 has one store/evaluator/verifier, 25 focused fixtures, 22-column/22-placeholder persistence, one GET and one POST API route, CO-037 ambiguity preservation, AUTH-015/027/038 authority laws, PAT-061 Thor-state separation, incomplete-coverage/scope-mismatch rules, positive/negative target-support branches and manufactured-hope/hopelessness/no-mutation firewalls statically present. Relational automatic feature registry remains exactly 12 enabled features and contains no CAP-186 entry. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
+
+
+
 ## H — Thor runtime, growth learning, Sirius, weekly/language
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

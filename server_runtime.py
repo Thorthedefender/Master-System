@@ -129,6 +129,9 @@ from services.relational.msc_family_child_bridge import (
 from services.relational.msc_topic_lane_state import (
     TopicLaneStateEngine,
 )
+from services.relational.msc_external_social_circle_integration import (
+    ExternalSocialCircleIntegrationEngine,
+)
 from services.relational.msc_dyadic_attention_priority_candidate import (
     DyadicAttentionPriorityCandidateEngine,
 )
@@ -336,6 +339,9 @@ RELATIONAL_FAMILY_CHILD_BRIDGE = FamilyChildBridgeEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_TOPIC_LANE_STATE = TopicLaneStateEngine(
+    RELATIONAL_STORE
+)
+RELATIONAL_EXTERNAL_SOCIAL_CIRCLE_INTEGRATION = ExternalSocialCircleIntegrationEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_DYADIC_ATTENTION_PRIORITY = DyadicAttentionPriorityCandidateEngine(
@@ -10878,6 +10884,22 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/integration/external-social-circle-evaluations":
+                item = RELATIONAL_EXTERNAL_SOCIAL_CIRCLE_INTEGRATION.evaluate(
+                    relation_id=body.get("relation_id"),
+                    horizon_kind=body.get("horizon_kind"),
+                    social_context_packets=body.get("social_context_packets"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "external_social_circle_integration_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/context/dyadic-attention-priority-evaluations":
                 item = RELATIONAL_DYADIC_ATTENTION_PRIORITY.evaluate(
                     relation_id=body.get("relation_id"),
@@ -14759,6 +14781,57 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_topic_lane_state_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/integration/external-social-circle-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            horizon_kind = str(
+                (query.get("horizon_kind") or [""])[0]
+            ).strip() or None
+            identity_key = str(
+                (query.get("identity_key") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_EXTERNAL_SOCIAL_CIRCLE_INTEGRATION.list_evaluations(
+                    relation_id,
+                    horizon_kind=horizon_kind,
+                    identity_key=identity_key,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-EXTERNAL-SOCIAL-CIRCLE-INTEGRATION-1.0",
+                        "relation_id": relation_id,
+                        "external_social_circle_integration_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_external_social_circle_integration_query",
                         "detail": str(exc),
                     },
                 )

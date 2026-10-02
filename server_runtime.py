@@ -123,6 +123,9 @@ from services.relational.msc_implementation_reliability import (
 from services.relational.msc_ordinary_life_integration import (
     OrdinaryLifeIntegrationEngine,
 )
+from services.relational.msc_family_child_bridge import (
+    FamilyChildBridgeEngine,
+)
 from services.relational.msc_dyadic_attention_priority_candidate import (
     DyadicAttentionPriorityCandidateEngine,
 )
@@ -324,6 +327,9 @@ RELATIONAL_IMPLEMENTATION_RELIABILITY = ImplementationReliabilityEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_ORDINARY_LIFE_INTEGRATION = OrdinaryLifeIntegrationEngine(
+    RELATIONAL_STORE
+)
+RELATIONAL_FAMILY_CHILD_BRIDGE = FamilyChildBridgeEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_DYADIC_ATTENTION_PRIORITY = DyadicAttentionPriorityCandidateEngine(
@@ -10833,6 +10839,22 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/integration/family-child-bridge-evaluations":
+                item = RELATIONAL_FAMILY_CHILD_BRIDGE.evaluate(
+                    relation_id=body.get("relation_id"),
+                    horizon_kind=body.get("horizon_kind"),
+                    bridge_packets=body.get("bridge_packets"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "family_child_bridge_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/context/dyadic-attention-priority-evaluations":
                 item = RELATIONAL_DYADIC_ATTENTION_PRIORITY.evaluate(
                     relation_id=body.get("relation_id"),
@@ -14612,6 +14634,57 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_ordinary_life_integration_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/integration/family-child-bridge-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            horizon_kind = str(
+                (query.get("horizon_kind") or [""])[0]
+            ).strip() or None
+            reference_kind = str(
+                (query.get("reference_kind") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_FAMILY_CHILD_BRIDGE.list_evaluations(
+                    relation_id,
+                    horizon_kind=horizon_kind,
+                    reference_kind=reference_kind,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-FAMILY-CHILD-BRIDGE-1.0",
+                        "relation_id": relation_id,
+                        "family_child_bridge_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_family_child_bridge_query",
                         "detail": str(exc),
                     },
                 )

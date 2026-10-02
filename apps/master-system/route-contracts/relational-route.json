@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.137.0",
+  "schema_version": "1.138.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -719,7 +719,9 @@
       "GET /api/relational/thor/growth-skill-evaluations",
       "POST /api/relational/thor/growth-skill-evaluations",
       "GET /api/relational/growth/skill-automaticity-evaluations",
-      "POST /api/relational/growth/skill-automaticity-evaluations"
+      "POST /api/relational/growth/skill-automaticity-evaluations",
+      "GET /api/relational/growth/candidate-evaluations",
+      "POST /api/relational/growth/candidate-evaluations"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -14287,6 +14289,116 @@
         "POST /api/relational/growth/skill-automaticity-evaluations"
       ],
       "native_error": "MSC-SKILL-AUTOMATICITY-001"
+    },
+    "growth_candidate_generation": {
+      "schema": "MSC-GROWTH-CANDIDATE-GENERATION-1.0",
+      "owner": "Growth Learning / Candidate Generator",
+      "source_capability": "CAP-170",
+      "source_status": "CURRENT",
+      "source_discovery_state": "KNOWN",
+      "source_evidence": [
+        "C02",
+        "C03",
+        "GE_Cold_Start_Regression_Run_02_2026-09-13",
+        "GE_Synthetic_Cold_Start_Test_2026-09-16"
+      ],
+      "foundation_transactions": [
+        13
+      ],
+      "work_type": "LEARNING LOOP",
+      "input": {
+        "relation_id": "required",
+        "run_context": "MORNING or REVIEW",
+        "state_horizon": "required source/runtime horizon",
+        "contexts": "source-backed THOR_STATE or WEEKLY_CONTEXT entries carrying an opportunity kind, active/unknown state, source wording, provenance, source tier, historical/live state, and optional source-carried candidate status"
+      },
+      "generation_model": {
+        "candidate_generation_runs_without_fresh_relationship_source": true,
+        "missing_thor_telemetry_is_fabricated": false,
+        "weekly_context_can_carry_forward": true,
+        "active_source_context_required": true,
+        "inactive_context_generates_candidate": false,
+        "unresolved_context_generates_candidate": false,
+        "historical_only_context_generates_live_candidate": false,
+        "candidate_generation_precedes_scoring": true,
+        "candidate_generation_precedes_selection": true,
+        "numeric_candidate_score_generated": false,
+        "candidate_rank_generated": false,
+        "winner_selected": false,
+        "supported_result_states": [
+          "GROWTH_CANDIDATES_GENERATED",
+          "GROWTH_CANDIDATES_GENERATED_WITH_CONTRADICTIONS",
+          "NO_ACTIVE_GROWTH_CANDIDATES",
+          "UNKNOWN_NO_GROWTH_CANDIDATE_CONTEXT",
+          "HISTORICAL_GROWTH_CANDIDATE_CONTEXT_ONLY"
+        ]
+      },
+      "source_candidate_templates": {
+        "ORDINARY_LIFE_CONTINUITY": "Ordinary-life autonomy / work-day continuity",
+        "WEEKLY_BAND_CONSOLIDATION_OBSERVATION": "Observe weekly band consolidation without intervention",
+        "SELF_STATE_TELEMETRY": "Morning self-state telemetry if naturally available",
+        "HOLD_OPERATING_POINT": "Hold operating point / measure -> match-hold -> measure",
+        "EPISTEMIC_BIAS_LOCKOUT": "Epistemic bias lockout / keep desire separate from evidence",
+        "LOCALIZE_NEGATIVES": "Localize new negatives instead of globalizing the system",
+        "SKILL_PRACTICE": "Practice an active Thor growth skill",
+        "RECOVERY_INTEGRATION": "Integrate recovery through ordinary functioning",
+        "CUSTOM_SOURCE_DEFINED": "requires source-provided title and action"
+      },
+      "recovered_fixtures": {
+        "sept13": [
+          "Hold operating point / measure -> match-hold -> measure",
+          "Epistemic bias lockout / keep desire separate from evidence",
+          "Localize new negatives instead of globalizing the system"
+        ],
+        "sept16_no_fresh_relationship_source": [
+          "Ordinary-life autonomy / work-day continuity",
+          "Observe weekly band consolidation without intervention",
+          "Morning self-state telemetry if naturally available"
+        ],
+        "sept16_assertion": "3+ growth candidates generated before winner selection"
+      },
+      "downstream_ownership": {
+        "candidate_competition": "CAP-171 / transaction 181 / Decision Engine",
+        "sirius_independent_benefit": "CAP-172 / transaction 182",
+        "sirius_relationship_enabling": "CAP-173 / transaction 183",
+        "sirius_compatibility": "CAP-174 / transaction 184",
+        "sirius_self_erasure_rejection": "CAP-175 / transaction 185",
+        "weekly_objective": "CAP-176 / transaction 186"
+      },
+      "authority": {
+        "source_authority": "GROWTH LEARNING Thor-side candidate list only",
+        "thor_state_is_ellie_state": false,
+        "candidate_implies_counterpart_desire": false,
+        "candidate_implies_relationship_movement": false,
+        "candidate_implies_selection": false,
+        "candidate_implies_enactment": false,
+        "candidate_implies_consent": false
+      },
+      "mutation_policy": {
+        "evaluation_mutates_source_evidence": false,
+        "evaluation_mutates_ellie_state": false,
+        "evaluation_mutates_relationship_wall": false,
+        "evaluation_mutates_gates": false,
+        "evaluation_mutates_consent": false,
+        "evaluation_mutates_calibration": false
+      },
+      "persistence": {
+        "storage": "growth_candidate_evaluations",
+        "relation_and_run_context_persisted": true,
+        "state_horizon_persisted": true,
+        "normalized_thor_and_weekly_contexts_persisted": true,
+        "generated_candidate_list_persisted": true,
+        "source_context_aggregation_persisted": true,
+        "live_historical_active_unresolved_contradiction_counts_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_relation_scoped_fingerprint": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "api": [
+        "GET /api/relational/growth/candidate-evaluations",
+        "POST /api/relational/growth/candidate-evaluations"
+      ],
+      "native_error": "MSC-GROWTH-CANDIDATE-001"
     }
   },
   "measurement_architecture": {

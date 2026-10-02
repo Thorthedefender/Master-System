@@ -2548,6 +2548,25 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - execution validation: route-contract JSON parsed at v1.112.0; exactly one CAP-135 table plus single evaluate/list/verify implementations were statically re-read; persistence insert is 17 columns / 17 placeholders; recovered local/global split and all four classifier states are present; local→global/global→local/local-nonproof/band-gap/frontier/selection/enactment/consent/history non-promotion guards are present; source-native state preservation, deterministic dedupe, changed-source/new-receipt behavior, tamper detection, CAP-136/CAP-138 non-implementation, and twenty-one transaction-specific tests plus one POST/one GET Escalation Policy API route are present. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
 
 
+- [x] **Transaction 155 / LT-AUDIT-MIG-136 / CAP-136 — High-state settlement policy**
+  - foundation reconciliation: transaction 09 supplies durable relationship-state substrate; CAP-111 FloorConfidence and CAP-112 SettlementDensity remain separate state projections, while CAP-136 owns only the high-state routing policy.
+  - source recovery: Master Wall rules plus CO-016/PAT-041 preserve the blocking law that ordinary same-direction evidence at high/saturated centers can strengthen settlement/confidence while the center holds; escalation is not required.
+  - native schema/error: added `MSC-HIGH-STATE-SETTLEMENT-POLICY-1.0` / `MSC-RC-HIGH-STATE-SETTLEMENT-001`, backed by durable `high_state_settlement_evaluations`.
+  - explicit policy inputs: one high-state wall and one recurrence state are required, with independent direction and provenance; source-native explicit states are preserved.
+  - classifier parity: high + recurrent + ordinary + same-direction resolves `HIGH_STATE_SETTLEMENT_CONFIDENCE_REINFORCEMENT`; non-high, no-recurrence, non-ordinary, and direction-mismatch cases remain distinct.
+  - settlement/confidence routing only: the engine records eligibility to reinforce settlement/confidence but applies no numeric delta and does not compute the later CAP-139 confidence-strengthening policy.
+  - center firewall: no center move is forced and CAP-138 automatic center-hold adjudication remains transaction 167, separate and untouched.
+  - floor firewall: AUTH-023 prevents settlement/confidence reinforcement from automatically promoting Structural FloorLevel.
+  - escalation firewall: CAP-136 cannot manufacture local or global escalation; CAP-135 remains independent.
+  - selection/enactment/consent/calibration firewall: no BehavioralSelection/FormalSelection, enactment, gate/consent, or calibration promotion/mutation is permitted.
+  - historical/schema firewall: current and historical receipts remain separate; history cannot self-promote to current; episode count cannot manufacture recurrence.
+  - provenance/integrity: exact wall/recurrence source states, source identity, direction, horizon, source-manifest SHA-256, deterministic fingerprint, verified dedupe, changed-source/new-receipt behavior, prior-receipt preservation, and tamper detection persist.
+  - API/visibility: added `GET/POST /api/relational/settlement/high-state-evaluations`. Relational route contract advances to v1.113.0.
+  - representative fixtures: blocking high-state same-direction ordinary recurrence; non-high; no recurrence; non-ordinary; direction mismatch; normalization/source-native preservation; provenance and explicit-state rejection; episode-count guard; dedupe; changed-source receipt; historical separation; tamper detection; no center/numeric/floor/escalation/selection/enactment/consent/calibration effects; authority and future-scope identity.
+  - implementation/test/API/contract chain: `1b070958`, `96558700`, `cd65b008`, `15214b38` (all `[skip ci]`); build-ledger close `cda8b074`.
+  - execution validation: route-contract JSON parsed at v1.113.0; exactly one CAP-136 table plus single evaluate/list/verify implementations were statically re-read; persistence insert is 17 columns / 17 placeholders; recovered high-state settlement law, explicit direction/recurrent/ordinary gates, no forced center movement, no numeric settlement/confidence delta, no floor/escalation/selection/enactment/consent/calibration promotion, history separation, CAP-138/CAP-139 non-implementation, deterministic dedupe, changed-source/new receipt, tamper detection, twenty-one transaction-specific tests, and one POST/one GET High-State Policy API route are present. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
+
+
 ## G — Calibration, hold, confidence, promotion
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

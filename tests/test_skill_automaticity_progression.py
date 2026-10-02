@@ -371,6 +371,34 @@ class SkillAutomaticityProgressionEngineTests(unittest.TestCase):
         )
         self.assertFalse(result["promotion_applied"])
 
+    def test_observer_effect_conflict_counts_as_contradiction(self):
+        result = self.evaluate(
+            prior="GENERALIZED",
+            episodes=[
+                self.episode(
+                    transfer=True,
+                    spontaneous=True,
+                    support_source="GROWTH_ENGINE",
+                    engine_exposure="BEHAVIORALLY_LINKED",
+                )
+            ],
+        )
+        self.assertEqual(result["contradictory_episode_count"], 1)
+
+    def test_same_episode_explicit_and_observer_conflict_counts_once(self):
+        result = self.evaluate(
+            prior="GENERALIZED",
+            episodes=[
+                self.episode(
+                    transfer=True,
+                    spontaneous=True,
+                    support_source="GROWTH_ENGINE",
+                    contradictory=True,
+                )
+            ],
+        )
+        self.assertEqual(result["contradictory_episode_count"], 1)
+
     def test_engine_assisted_success_can_support_nonautomatic_progress(self):
         result = self.evaluate(
             prior="LEARNING",

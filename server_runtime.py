@@ -207,6 +207,9 @@ from services.relational.msc_actor_resolved_romantic_enactment import (
 from services.relational.msc_physical_enactment_channel import (
     PhysicalEnactmentChannelEngine,
 )
+from services.relational.msc_relationship_enactment_channel import (
+    RelationshipEnactmentChannelEngine,
+)
 from services.relational.msc_support_mode_consent_guard import (
     SupportModeConsentGuard,
 )
@@ -392,6 +395,9 @@ RELATIONAL_ACTOR_ROMANTIC_ENACTMENT = (
 )
 RELATIONAL_PHYSICAL_ENACTMENT_CHANNEL = (
     PhysicalEnactmentChannelEngine(RELATIONAL_STORE)
+)
+RELATIONAL_RELATIONSHIP_ENACTMENT_CHANNEL = (
+    RelationshipEnactmentChannelEngine(RELATIONAL_STORE)
 )
 RELATIONAL_SUPPORT_MODE_CONSENT_GUARD = SupportModeConsentGuard(
     RELATIONAL_STORE
@@ -11307,6 +11313,27 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/enactment/relationship-evaluations":
+                relationship_evidence = body.get("relationship_evidence")
+                item = RELATIONAL_RELATIONSHIP_ENACTMENT_CHANNEL.evaluate(
+                    relation_id=body.get("relation_id"),
+                    horizon_kind=body.get("horizon_kind"),
+                    relationship_evidence=(
+                        relationship_evidence
+                        if isinstance(relationship_evidence, list)
+                        else []
+                    ),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "relationship_enactment_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/telemetry":
                 person_id = str(body.get("person_id") or "").strip()
                 self._require_identity_person(person_id)
@@ -15662,6 +15689,49 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_physical_enactment_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/enactment/relationship-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_RELATIONSHIP_ENACTMENT_CHANNEL.list_evaluations(
+                    relation_id,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-RELATIONSHIP-ENACTMENT-CHANNEL-1.0",
+                        "relation_id": relation_id,
+                        "relationship_enactment_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_relationship_enactment_query",
                         "detail": str(exc),
                     },
                 )

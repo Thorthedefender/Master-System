@@ -7,6 +7,11 @@ on:
         description: "Type VALIDATE-PR33 to run the manual validation"
         required: true
         type: string
+  push:
+    branches:
+      - learning-thor-migration-v1
+    paths:
+      - ".github/pr33-validation-trigger"
 
 permissions:
   contents: read
@@ -31,8 +36,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "${{ inputs.confirm }}" != "VALIDATE-PR33" ]]; then
-            echo "Manual confirmation must be exactly VALIDATE-PR33." >&2
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            if [[ "${{ inputs.confirm }}" != "VALIDATE-PR33" ]]; then
+              echo "Manual confirmation must be exactly VALIDATE-PR33." >&2
+              exit 2
+            fi
+          elif [[ "${{ github.event_name }}" == "push" ]]; then
+            echo "Manual validation requested by explicit PR33 trigger-marker update."
+          else
+            echo "Unsupported PR33 validation event: ${{ github.event_name }}" >&2
             exit 2
           fi
           if [[ "${{ github.ref_name }}" != "learning-thor-migration-v1" ]]; then

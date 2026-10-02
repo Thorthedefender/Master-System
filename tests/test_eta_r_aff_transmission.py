@@ -671,6 +671,7 @@ class EtaRGivenAffTransmissionTests(unittest.TestCase):
         metadata = self.evaluate()["metadata"]
         self.assertEqual(metadata["source_capability"], "CAP-178")
         self.assertEqual(metadata["source_discovery_state"], "RECLASSIFIED")
+        self.assertEqual(metadata["foundation_transactions"], [12, 186, 187])
         self.assertIn(
             "quality of Els R return / gross Thor R input",
             metadata["canonical_formula"],

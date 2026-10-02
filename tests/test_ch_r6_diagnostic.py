@@ -35,7 +35,7 @@ class CHR6DiagnosticEngineTests(unittest.TestCase):
 
     @staticmethod
     def ch_r6_coordinates(
-        values=(3, 3, 2, 1, 1, 0),
+        values=(3, 3, 2, 1, 4, 0),
         *,
         status="active",
     ):

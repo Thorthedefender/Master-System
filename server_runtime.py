@@ -159,6 +159,9 @@ from services.relational.msc_cp_chosen_person_state import (
 from services.relational.msc_aff_affection_state import (
     AffectionStateEngine,
 )
+from services.relational.msc_private_affection_coregulation import (
+    PrivateAffectionCoregulationEngine,
+)
 from services.relational.msc_r_five_band_wall import (
     RFiveBandWallEngine,
 )
@@ -379,6 +382,9 @@ RELATIONAL_CP_CHOSEN_PERSON_STATE = CPChosenPersonStateEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_AFF_AFFECTION_STATE = AffectionStateEngine(
+    RELATIONAL_STORE
+)
+RELATIONAL_PRIVATE_AFFECTION_COREGULATION = PrivateAffectionCoregulationEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_R_FIVE_BAND_WALL = RFiveBandWallEngine(
@@ -11073,6 +11079,21 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/core-wall/private-affection-coregulation-evaluations":
+                item = RELATIONAL_PRIVATE_AFFECTION_COREGULATION.evaluate(
+                    relation_id=body.get("relation_id"),
+                    source_event_id=body.get("source_event_id"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "private_affection_coregulation_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/r-domain/five-band-wall-evaluations":
                 item = RELATIONAL_R_FIVE_BAND_WALL.evaluate(
                     relation_id=body.get("relation_id"),
@@ -15305,6 +15326,74 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_aff_affection_state_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/core-wall/private-affection-coregulation-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            supported_raw = str(
+                (
+                    query.get("preformal_coregulation_supported")
+                    or [""]
+                )[0]
+            ).strip().lower()
+            supported = None
+            if supported_raw:
+                if supported_raw not in {"true", "false"}:
+                    return self.json(
+                        400,
+                        {
+                            "ok": False,
+                            "error": "invalid_private_affection_coregulation_query",
+                            "detail": (
+                                "preformal_coregulation_supported must be "
+                                "true or false"
+                            ),
+                        },
+                    )
+                supported = supported_raw == "true"
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = (
+                    RELATIONAL_PRIVATE_AFFECTION_COREGULATION
+                    .list_evaluations(
+                        relation_id,
+                        preformal_coregulation_supported=supported,
+                        limit=limit,
+                    )
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-PRIVATE-AFFECTION-COREGULATION-1.0",
+                        "relation_id": relation_id,
+                        "private_affection_coregulation_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_private_affection_coregulation_query",
                         "detail": str(exc),
                     },
                 )

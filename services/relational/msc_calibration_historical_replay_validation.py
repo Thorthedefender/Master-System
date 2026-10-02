@@ -219,6 +219,7 @@ class CalibrationHistoricalReplayValidationEngine:
         check_type = cls._clean(value.get("check_type"), 100).upper()
         outcome = cls._clean(value.get("outcome"), 30).upper()
         source_ref = cls._clean(value.get("source_ref"), 2000)
+        source_horizon = cls._clean(value.get("source_horizon"), 120)
         source_tier = cls._clean(value.get("source_tier"), 30).lower()
         reason = cls._clean(value.get("reason"), 4000)
         event_text, event_utc = cls._parse_timestamp(
@@ -229,7 +230,13 @@ class CalibrationHistoricalReplayValidationEngine:
             value.get("available_to_engine_at"),
             f"replay fixture {index} available_to_engine_at",
         )
-        if not fixture_id or not check_type or not source_ref or not reason:
+        if (
+            not fixture_id
+            or not check_type
+            or not source_ref
+            or not source_horizon
+            or not reason
+        ):
             raise ValueError(
                 ERROR
                 + f": replay fixture {index} identity/check/provenance/reason are required"
@@ -252,6 +259,7 @@ class CalibrationHistoricalReplayValidationEngine:
             "outcome": outcome,
             "reason": reason,
             "source_ref": source_ref,
+            "source_horizon": source_horizon,
             "source_tier": source_tier,
             "event_time": event_text,
             "available_to_engine_at": available_text,
@@ -529,6 +537,11 @@ class CalibrationHistoricalReplayValidationEngine:
             or missing_replay_checks
         )
 
+        negative_control_passed = any(
+            item["check_type"] == "DYADIC_NEGATIVE_CONTROL"
+            and item["state"] == "PASS"
+            for item in replay_check_results
+        )
         candidate_historical_only = (
             candidate.get("status") == "STAGED_HISTORICAL"
         )
@@ -573,6 +586,7 @@ class CalibrationHistoricalReplayValidationEngine:
             "unknown_promotion_checks": unknown_promotion_checks,
             "missing_promotion_checks": missing_promotion_checks,
             "backcheck_complete": cls._backcheck_complete(backcheck),
+            "negative_control_validation_passed": negative_control_passed,
             "candidate_historical_only": candidate_historical_only,
         }
 
@@ -730,6 +744,9 @@ class CalibrationHistoricalReplayValidationEngine:
             "late_fixtures": decision["late_fixtures"],
             "future_fixtures": decision["future_fixtures"],
             "backcheck_complete": decision["backcheck_complete"],
+            "negative_control_validation_passed": decision[
+                "negative_control_validation_passed"
+            ],
             "candidate_historical_only": decision[
                 "candidate_historical_only"
             ],
@@ -990,6 +1007,9 @@ class CalibrationHistoricalReplayValidationEngine:
             "late_fixtures": expected["late_fixtures"],
             "future_fixtures": expected["future_fixtures"],
             "backcheck_complete": expected["backcheck_complete"],
+            "negative_control_validation_passed": expected[
+                "negative_control_validation_passed"
+            ],
             "candidate_historical_only": expected[
                 "candidate_historical_only"
             ],

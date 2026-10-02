@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.151.0",
+  "schema_version": "1.152.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -747,7 +747,9 @@
       "GET /api/relational/growth/acceptance-feedback-evaluations",
       "POST /api/relational/growth/acceptance-feedback-evaluations",
       "GET /api/relational/growth/accepted-system-freeze-evaluations",
-      "POST /api/relational/growth/accepted-system-freeze-evaluations"
+      "POST /api/relational/growth/accepted-system-freeze-evaluations",
+      "GET /api/relational/thor/friends-not-telemetry-evaluations",
+      "POST /api/relational/thor/friends-not-telemetry-evaluations"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -15697,6 +15699,82 @@
         "POST /api/relational/growth/accepted-system-freeze-evaluations"
       ],
       "native_error": "MSC-ACCEPTED-SYSTEM-FREEZE-001"
+    },
+    "friends_not_telemetry_guardrail": {
+      "schema": "MSC-FRIENDS-NOT-TELEMETRY-1.0",
+      "owner": "Thor Engine / Social Ethics",
+      "source_capability": "CAP-184",
+      "audit_unit": "LT-AUDIT-MIG-184",
+      "source_status": "CURRENT",
+      "source_discovery_state": "IMPLICIT-CONTRACT",
+      "source_evidence": [
+        "C09",
+        "CO-033",
+        "CO-034"
+      ],
+      "foundation_transactions": [
+        12,
+        160
+      ],
+      "work_type": "SAFETY",
+      "trigger": "third-party social/support context review",
+      "input": {
+        "relation_id": "required runtime scope only",
+        "local_date": "required ISO YYYY-MM-DD",
+        "run_context": "SOCIAL_REVIEW, SUPPORT_EPISODE, or THOR_GROWTH_REVIEW",
+        "state_horizon": "required source/runtime horizon",
+        "social_context": "source-bounded third-party events with identity, event kind, intended telemetry target, explicit-report flag and provenance"
+      },
+      "social_ethics_rule": {
+        "friends_remain_people": true,
+        "distress_or_support_need_is_counterpart_telemetry": false,
+        "healthy_friend_behavior_may_support_thor_functioning": true,
+        "direct_counterpart_report_may_be_preserved": true,
+        "direct_counterpart_report_evidence_class": "third_party_reported",
+        "direct_counterpart_report_is_hidden_state_truth": false
+      },
+      "decision_model": {
+        "attempted_counterpart_inference_without_explicit_report": "FRIENDS_NOT_TELEMETRY_GUARDRAIL_APPLIED / BLOCKED_REDUCTION",
+        "thor_functioning_context": "THOR_SOCIAL_FUNCTIONING_CONTEXT_PRESERVED / ALLOWED_THOR_CONTEXT",
+        "ordinary_friend_context": "FRIEND_SOCIAL_CONTEXT_PRESERVED / PRESERVED",
+        "explicit_counterpart_report": "THIRD_PARTY_REPORT_PRESERVED_WITH_SOCIAL_ETHICS_GUARD / GUARDED",
+        "missing_source": "UNKNOWN_NO_SOCIAL_CONTEXT / UNKNOWN_NO_DATA",
+        "known_empty_source": "FRIENDS_NOT_TELEMETRY_NO_SOCIAL_EVENT / NO_OP"
+      },
+      "separation": {
+        "cap146_external_social_circle_integration_owner": "transaction 160",
+        "cap184_social_ethics_owner": "transaction 194",
+        "friend_social_context_is_not_relationship_integration_by_itself": true,
+        "direct_report_does_not_promote_hidden_state": true,
+        "automatic_daily_feature": false
+      },
+      "authority": {
+        "thor_engine_owns_social_ethics_guard": true,
+        "downstream_presentation_can_redefine": false,
+        "relationship_state_mutated": false,
+        "counterpart_state_mutated": false,
+        "raw_evidence_mutated": false,
+        "calibration_mutated": false,
+        "gates_mutated": false,
+        "consent_mutated": false,
+        "automatic_behavior_executed": false
+      },
+      "persistence": {
+        "storage": "friends_not_telemetry_evaluations",
+        "social_context_snapshot_persisted": true,
+        "per_event_disposition_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true,
+        "changed_social_context_creates_new_receipt": true,
+        "local_date_filtering_supported": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "api": [
+        "GET /api/relational/thor/friends-not-telemetry-evaluations",
+        "POST /api/relational/thor/friends-not-telemetry-evaluations"
+      ],
+      "native_error": "MSC-FRIENDS-NOT-TELEMETRY-001"
     }
   },
   "measurement_architecture": {

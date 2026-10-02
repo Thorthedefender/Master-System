@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.124.0",
+  "schema_version": "1.125.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -693,7 +693,9 @@
       "GET /api/relational/calibration/rs-threshold-evaluations",
       "POST /api/relational/calibration/rs-threshold-evaluations",
       "GET /api/relational/calibration/freeze-policy-evaluations",
-      "POST /api/relational/calibration/freeze-policy-evaluations"
+      "POST /api/relational/calibration/freeze-policy-evaluations",
+      "GET /api/relational/calibration/center-hold-evaluations",
+      "POST /api/relational/calibration/center-hold-evaluations"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -12878,6 +12880,121 @@
         "POST /api/relational/calibration/freeze-policy-evaluations"
       ],
       "native_error": "MSC-RC-CALIBRATION-FREEZE-POLICY-001"
+    },
+    "automatic_center_hold": {
+      "schema": "MSC-AUTOMATIC-CENTER-HOLD-1.0",
+      "owner": "Calibration / Hold Policy",
+      "source_capability": "CAP-138",
+      "source_status": "CURRENT",
+      "source_discovery_state": "KNOWN",
+      "source_contract_class": "REPEATED_BEHAVIOR",
+      "source_evidence": "C04 live walls",
+      "foundation_transactions": [
+        10
+      ],
+      "work_type": "CALIBRATION",
+      "primary_authority_law": "AUTH-034",
+      "authority_laws": [
+        "AUTH-024",
+        "AUTH-027",
+        "AUTH-032",
+        "AUTH-034",
+        "AUTH-038",
+        "AUTH-039"
+      ],
+      "input": {
+        "relation_id": "required",
+        "lane_key": "required calibration/live-wall lane",
+        "current_state": "current center + uncertainty + state provenance + horizon + source tier + historical/live eligibility",
+        "packet": "source-classified movement threshold state + same-band micro-event flag + persistent edge displacement + direction + boundary/gate override + provenance"
+      },
+      "adjudication_policy": {
+        "universal_numeric_movement_threshold_invented": false,
+        "below_movement_threshold": "CENTER_HOLD_BELOW_MOVEMENT_THRESHOLD",
+        "same_band_same_direction_below_threshold": "hold center and expose confidence-route eligibility only",
+        "at_or_above_movement_threshold": "RECENTER_CANDIDATE_AT_OR_ABOVE_THRESHOLD_PENDING_REVIEW",
+        "persistent_edge_displacement": "RECENTER_CANDIDATE_PERSISTENT_EDGE_DISPLACEMENT_PENDING_REVIEW",
+        "boundary_gate_override": "CENTER_HOLD_BOUNDARY_GATE_OVERRIDE",
+        "unknown_movement_threshold": "UNKNOWN_MOVEMENT_THRESHOLD",
+        "nonlive_source": "HISTORICAL_CENTER_HOLD_RECEIPT_ONLY"
+      },
+      "center_policy": {
+        "same_band_microevents_mechanically_recenter": false,
+        "success_can_occur_with_center_unchanged": true,
+        "candidate_moves_center": false,
+        "center_delta_applied_here": 0,
+        "confidence_delta_applied_here": 0,
+        "floor_delta_applied_here": 0,
+        "persistent_edge_displacement_can_create_candidate": true,
+        "candidate_requires_later_review": true
+      },
+      "confidence_handoff": {
+        "same_band_same_direction_hold_can_route_to_cap_139": true,
+        "confidence_strengthening_performed_here": false,
+        "floor_strengthening_performed_here": false
+      },
+      "boundary_policy": {
+        "explicit_boundary_or_gate_override_wins": true,
+        "numeric_signal_overrides_boundary_or_gate": false
+      },
+      "historical_policy": {
+        "historical_receipt_supported": true,
+        "historical_packet_self_promotes_live": false,
+        "current_and_historical_sources_preserved_separately": true
+      },
+      "source_tier_policy": {
+        "output_source_tier": "TIER3 / CALIBRATION-DERIVED",
+        "input_source_tiers_preserved": true,
+        "derived_output_can_upgrade_source_tier": false
+      },
+      "mutation_policy": {
+        "evaluation_mutates_source_evidence": false,
+        "evaluation_mutates_wall_state": false,
+        "evaluation_mutates_center": false,
+        "evaluation_mutates_floor": false,
+        "evaluation_mutates_confidence": false,
+        "evaluation_mutates_thresholds": false,
+        "evaluation_promotes_calibration_profile": false
+      },
+      "scope_separation": {
+        "CAP-137 Calibration freeze policy": "transaction 166 remains separate",
+        "CAP-139 Confidence-strengthening under hold": "transaction 168 remains separate",
+        "CAP-196 Calibration residual tracking": "transaction 169 remains separate",
+        "CAP-197 Calibration candidate staging": "transaction 170 remains separate",
+        "CAP-198 Calibration historical replay validation": "transaction 171 remains separate",
+        "CAP-199 Calibration append-only promotion": "transaction 172 remains separate"
+      },
+      "result_states": [
+        "CENTER_HOLD_BELOW_MOVEMENT_THRESHOLD",
+        "RECENTER_CANDIDATE_AT_OR_ABOVE_THRESHOLD_PENDING_REVIEW",
+        "RECENTER_CANDIDATE_PERSISTENT_EDGE_DISPLACEMENT_PENDING_REVIEW",
+        "CENTER_HOLD_BOUNDARY_GATE_OVERRIDE",
+        "UNKNOWN_MOVEMENT_THRESHOLD",
+        "HISTORICAL_CENTER_HOLD_RECEIPT_ONLY"
+      ],
+      "status_states": [
+        "HOLD",
+        "RECENTER_CANDIDATE",
+        "UNKNOWN_NO_DATA",
+        "HISTORICAL_ONLY"
+      ],
+      "persistence": {
+        "storage": "automatic_center_hold_evaluations",
+        "lane_key_persisted": true,
+        "current_state_persisted": true,
+        "packet_persisted": true,
+        "hold_state_persisted": true,
+        "recenter_candidate_persisted": true,
+        "confidence_route_eligibility_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_evaluation_fingerprint": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "api": [
+        "GET /api/relational/calibration/center-hold-evaluations",
+        "POST /api/relational/calibration/center-hold-evaluations"
+      ],
+      "native_error": "MSC-RC-AUTOMATIC-CENTER-HOLD-001"
     }
   },
   "measurement_architecture": {

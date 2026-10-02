@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.133.0",
+  "schema_version": "1.134.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -711,7 +711,9 @@
       "GET /api/relational/thor/regulation-evaluations",
       "POST /api/relational/thor/regulation-evaluations",
       "GET /api/relational/thor/suppression-regulation-evaluations",
-      "POST /api/relational/thor/suppression-regulation-evaluations"
+      "POST /api/relational/thor/suppression-regulation-evaluations",
+      "GET /api/relational/thor/recovery-evaluations",
+      "POST /api/relational/thor/recovery-evaluations"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -13879,6 +13881,96 @@
         "POST /api/relational/thor/suppression-regulation-evaluations"
       ],
       "native_error": "MSC-THOR-SUPPRESSION-REGULATION-001"
+    },
+    "thor_recovery_state": {
+      "schema": "MSC-THOR-RECOVERY-STATE-1.0",
+      "owner": "Thor Engine / Recovery Model",
+      "source_capability": "CAP-166",
+      "source_status": "CURRENT",
+      "source_discovery_state": "KNOWN",
+      "source_evidence": [
+        "C09"
+      ],
+      "foundation_transactions": [
+        12
+      ],
+      "work_type": "STATE MODEL",
+      "input": {
+        "relation_id": "required",
+        "state_horizon": "required source/runtime horizon",
+        "signals": "Thor-side SELF_REPORT, BEHAVIOR, or EPISODE signals carrying recovery observation, antecedent activation/stressor, qualitative recovery latency, emotional-load/stability/autonomy/contact-control context, provenance, source tier, and historical/live state"
+      },
+      "state_policy": {
+        "recovery_requires_antecedent_activation_or_stressor": true,
+        "baseline_calm_is_automatic_recovery": false,
+        "emotional_load_can_remain_present_during_recovery": true,
+        "supported_result_states": [
+          "THOR_RECOVERY_OBSERVED",
+          "THOR_RECOVERY_EXPLICITLY_NOT_OBSERVED",
+          "UNKNOWN_THOR_RECOVERY_STATE",
+          "UNKNOWN_NO_THOR_RECOVERY_DATA",
+          "HISTORICAL_THOR_RECOVERY_RECEIPT_ONLY",
+          "CONTRADICTORY_THOR_RECOVERY_STATE"
+        ],
+        "historical_only_signal_self_promotes_live": false,
+        "contradictions_preserved": true,
+        "numeric_recovery_threshold_required": false,
+        "numeric_recovery_latency_required": false
+      },
+      "source_model": {
+        "canonical_definition": "Recovery means being able to feel grief/longing/intensity while remaining stable, functional, autonomy-respecting, and not forcing contact/convergence.",
+        "recovered_sept12_latency": "short / largely self-contained",
+        "recovered_sept12_context": "low-to-moderate activation with much narrower propagation than historical whole-system collapse",
+        "behavior_pattern_support": [
+          "antecedent_activation_or_stressor=true",
+          "emotional_load_present=true",
+          "stable_functioning=true",
+          "autonomy_respecting=true",
+          "forced_contact_or_convergence=false"
+        ]
+      },
+      "authority": {
+        "source_authority": "THOR-SIDE recovery state only; insufficient for Ellie-side wall movement",
+        "thor_state_is_ellie_state": false,
+        "recovery_implies_counterpart_desire": false,
+        "recovery_implies_relationship_movement": false,
+        "recovery_implies_selection": false,
+        "recovery_implies_enactment": false,
+        "recovery_implies_consent": false
+      },
+      "mutation_policy": {
+        "evaluation_mutates_source_evidence": false,
+        "evaluation_mutates_ellie_state": false,
+        "evaluation_mutates_relationship_wall": false,
+        "evaluation_mutates_gates": false,
+        "evaluation_mutates_consent": false,
+        "evaluation_mutates_calibration": false
+      },
+      "scope_separation": {
+        "CAP-163 Thor activation/alarm state": "transaction 173 remains separate",
+        "CAP-164 Thor regulation state": "transaction 174 remains separate",
+        "CAP-165 Suppression-vs-regulation distinction": "transaction 175 remains separate",
+        "CAP-167 Ordinary-life functioning": "transaction 177 remains separate",
+        "CAP-168 Growth skill model": "transaction 178 remains separate",
+        "CAP-169 Skill automaticity progression": "transaction 179 remains separate"
+      },
+      "persistence": {
+        "storage": "thor_recovery_evaluations",
+        "state_horizon_persisted": true,
+        "normalized_signals_persisted": true,
+        "qualitative_latency_persisted": true,
+        "source_recovery_pattern_persisted": true,
+        "signal_classifications_persisted": true,
+        "live_historical_unknown_contradiction_counts_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_evaluation_fingerprint": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "api": [
+        "GET /api/relational/thor/recovery-evaluations",
+        "POST /api/relational/thor/recovery-evaluations"
+      ],
+      "native_error": "MSC-THOR-RECOVERY-001"
     }
   },
   "measurement_architecture": {

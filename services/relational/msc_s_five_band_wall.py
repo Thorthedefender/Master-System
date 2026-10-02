@@ -123,6 +123,7 @@ class SFiveBandWallEngine:
             "s_wall_implies_relationship_title": False,
             "s_wall_implies_enactment": False,
             "s_wall_implies_consent": False,
+            "s_wall_implies_physical_permission": False,
             "s_wall_implies_exclusivity": False,
             "s_wall_implies_declared_partner_choice": False,
             "missing_s_wall_is_zero_vector": False,

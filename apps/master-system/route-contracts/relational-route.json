@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.113.0",
+  "schema_version": "1.114.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -11453,6 +11453,130 @@
         "POST /api/relational/settlement/high-state-evaluations"
       ],
       "native_error": "MSC-RC-HIGH-STATE-SETTLEMENT-001"
+    },
+    "implementation_reliability_tracking": {
+      "schema": "MSC-IMPLEMENTATION-RELIABILITY-1.0",
+      "owner": "Context/Manual / Reliability Model",
+      "source_capability": "CAP-140",
+      "source_contract_class": "REPEATED-BEHAVIOR",
+      "source_cluster": "C04 Sept24/25",
+      "source_rules": [
+        "CO-032",
+        "SP3-006"
+      ],
+      "authority_laws": [
+        "AUTH-014"
+      ],
+      "work_type": "STATE MODEL",
+      "input": "one explicit promise/plan branch plus an optional explicitly linked later follow-through branch, each with source provenance and observation time",
+      "result_states": [
+        "LINKED_FOLLOW_THROUGH_RELIABILITY_EVIDENCE",
+        "PROMISE_PENDING_FOLLOW_THROUGH",
+        "LINKED_FOLLOW_THROUGH_NOT_OBSERVED",
+        "UNLINKED_BRANCH_NO_RELIABILITY_EVIDENCE",
+        "NOT_PROMISE_OR_PLAN_NO_RELIABILITY_EVIDENCE"
+      ],
+      "status_states": [
+        "STATE_RESOLVED",
+        "UNRESOLVED_PENDING"
+      ],
+      "source_binding": {
+        "relation_must_exist": true,
+        "horizon_kind_required": true,
+        "horizon_kinds": [
+          "CURRENT",
+          "HISTORICAL"
+        ],
+        "promise_branch_required": true,
+        "promise_or_plan_state_must_be_explicit": true,
+        "follow_through_branch_may_be_null_while_pending": true,
+        "supplied_follow_through_state_must_be_explicit": true,
+        "branch_link_key_persisted": true,
+        "positive_reliability_requires_matching_link_key": true,
+        "positive_reliability_requires_follow_through_later_than_promise": true,
+        "source_ref_tier_identity_and_observed_at_required_on_supplied_branches": true,
+        "source_native_boolean_like_values_preserved": true
+      },
+      "reliability_policy": {
+        "promise_and_later_follow_through_linked": true,
+        "linked_follow_through_is_distinct_longitudinal_signal": true,
+        "pending_follow_through_is_negative_reliability_evidence": false,
+        "explicit_not_observed_follow_through_is_automatic_unreliability": false,
+        "unlinked_follow_through_receives_reliability_credit": false,
+        "same_or_earlier_observation_receives_follow_through_credit": false,
+        "reliability_signal_is_numeric_score": false
+      },
+      "authority_policy": {
+        "reliability_signal_remains_context": true,
+        "reliability_signal_is_current_hidden_state_fact": false,
+        "reliability_signal_is_relationship_state": false,
+        "reliability_signal_is_behavioral_selection": false,
+        "reliability_signal_is_formal_selection": false,
+        "reliability_signal_is_enactment": false,
+        "reliability_signal_is_consent": false,
+        "downstream_presentation_can_redefine_result": false
+      },
+      "historical_receipt_policy": {
+        "source_branches_frozen_in_receipt": true,
+        "pending_receipt_is_rewritten_by_later_follow_through": false,
+        "later_follow_through_creates_new_receipt": true,
+        "historical_signal_can_self_promote_current": false,
+        "current_and_historical_horizons_have_distinct_fingerprints": true
+      },
+      "separation": {
+        "evaluation_mutates_source_evidence": false,
+        "evaluation_mutates_context_records": false,
+        "evaluation_mutates_relationship_state": false,
+        "evaluation_mutates_wall_state": false,
+        "evaluation_mutates_gate_state": false,
+        "evaluation_mutates_consent": false,
+        "evaluation_mutates_behavioral_selection": false,
+        "evaluation_mutates_formal_selection": false,
+        "evaluation_mutates_enactment": false,
+        "evaluation_mutates_calibration": false,
+        "evaluation_mutates_current_hidden_state": false
+      },
+      "scope_separation": {
+        "CAP-141 ordinary-life integration tracking": "transaction 157 remains separate and untouched",
+        "CAP-142 family/child bridge tracking": "transaction 158 remains separate and untouched",
+        "CAP-157 general Context/Manual prior evaluation": "separate completed engine",
+        "CAP-160 ordinary-life pattern prior": "separate completed engine",
+        "CAP-161 dyadic attention priority candidate": "separate completed engine"
+      },
+      "provenance": {
+        "exact_promise_branch_frozen": true,
+        "exact_follow_through_branch_frozen_when_supplied": true,
+        "source_native_states_frozen": true,
+        "source_identity_and_observation_times_frozen": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_evaluation_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true,
+        "changed_source_creates_new_receipt": true,
+        "readback_tamper_detected": true
+      },
+      "persistence": {
+        "storage": "implementation_reliability_evaluations",
+        "horizon_kind_persisted": true,
+        "promise_branch_id_persisted": true,
+        "follow_through_branch_id_persisted": true,
+        "linked_branch_key_persisted": true,
+        "reliability_evidence_eligible_persisted": true,
+        "reliability_signal_kind_persisted": true,
+        "result_state_persisted": true,
+        "status_persisted": true
+      },
+      "authority": {
+        "context_manual_owns_reliability_interpretation_scope": true,
+        "reliability_model_owns_cap_140_result": true,
+        "auth_014_enforced": true,
+        "positive_follow_through_receipt_is_context_not_hidden_state_truth": true,
+        "boundary_consent_relationship_selection_enactment_and_calibration_authorities_remain_separate": true
+      },
+      "api": [
+        "GET /api/relational/context/implementation-reliability-evaluations",
+        "POST /api/relational/context/implementation-reliability-evaluations"
+      ],
+      "native_error": "MSC-RC-IMPLEMENTATION-RELIABILITY-001"
     }
   },
   "measurement_architecture": {
@@ -11485,7 +11609,7 @@
     "Boundary & Consent Engine": "versioned Boundary List registry snapshots + versioned gates with exclusive Boundary/Consent authority + first-class hard-boundary evaluator + first-class conditional-boundary evaluator that preserves closed/conditional restriction until Boundary/Consent authority explicitly versions reopening; pressure, probability, inspectability, frontier height, and condition progress cannot auto-open gates + first-class open/preference/unknown status distinction receipts that keep open channels from becoming blanket permission, keep preferences separate from consent, preserve give/receive directionality, and keep unknown as neither permission nor prohibition + first-class severe-intoxication safety evaluation that hard-closes physical/sexual contact under severe intoxication and cannot be overridden by action rung, prior behavior, preference, probability, inspectability, or frontier height + first-class room/sleep/private-space contextual gate receipts that preserve closed/conditional authority until explicit reopening evidence is reviewed by Boundary & Consent authority + first-class anti-romanticization interpretive receipts that preserve ambiguous warmth without inflating it into romance while retaining explicit romantic source coding at its actual source scope + first-class consent-probability safety receipts enforcing RC7 AUTH-009 so model probability cannot create consent or override authoritative gate state + first-class no-probe behavioral-guardrail receipts enforcing CO-017 plus AUTH-029/AUTH-035 so missing frontier evidence can be named without recommending pressure/testing and positive receive cannot become escalation permission + CAP-255 support-mode interpretation guard preserving the historical rule that selecting support/co-regulation mode never becomes consent for a later physical action; only independent current Boundary/Consent authority may open or satisfy the future physical gate + CAP-256 distress-discussion interpretation guard preserving the historical rule that distress disclosure does not waive a stated do-not-discuss boundary, reopen topic processing, or authorize probing/pressure",
     "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
     "Historian / Pattern Engine": "outcome-blind, source-bounded historical reconstruction lane + calendar-locked cross-era snapshot alignment + direct gap arithmetic + gap velocity + descriptive morphology comparison + first-class negative-control search + first-class regime-match analogue retrieval + first-class contradictory-example retrieval + persisted replay/reanalysis mode-boundary receipts + explicit Growth-Tracker source-gap/runtime-class guards + versioned reconstruction-cursor resolution with stale-head reconciliation + pattern controls/contradictions/sampling-bias evaluation",
-    "Context / Manual Engine": "context records + first-class CAP-157 prior evaluation receipts enforcing AUTH-014 so validated priors remain contextual and cannot become current hidden-state facts or mutate evidence/relationship/wall/gate/consent/selection/calibration authority + first-class CAP-158 Style Model receipts that consume only explicitly validated communication-style history, never infer style from raw chat, and keep the result contextual under AUTH-014 + first-class CAP-159 Preference Model receipts that consume only explicitly validated autonomy preferences and preserve them as contextual priors rather than current choices, instructions, consent, or hidden-state facts + first-class CAP-160 Ordinary-Life Model receipts that require repeated validated longitudinal routine history and preserve the result as contextual rather than current activity, availability, intent, consent, or hidden-state fact + first-class CAP-161 Attention Allocation candidate receipts that preserve validated multi-chat context as an unpromoted Tier-2 experimental construct and never treat it as R/S movement, romance, exclusivity, partner choice, consent, or hidden-state truth",
+    "Context / Manual Engine": "context records + first-class CAP-140 Reliability Model receipts linking explicit promises/plans to explicit later follow-through as a distinct longitudinal reliability signal while preserving pending/unlinked branches without negative inference and enforcing AUTH-014 so reliability remains context rather than current hidden-state truth + first-class CAP-157 prior evaluation receipts enforcing AUTH-014 so validated priors remain contextual and cannot become current hidden-state facts or mutate evidence/relationship/wall/gate/consent/selection/calibration authority + first-class CAP-158 Style Model receipts that consume only explicitly validated communication-style history, never infer style from raw chat, and keep the result contextual under AUTH-014 + first-class CAP-159 Preference Model receipts that consume only explicitly validated autonomy preferences and preserve them as contextual priors rather than current choices, instructions, consent, or hidden-state facts + first-class CAP-160 Ordinary-Life Model receipts that require repeated validated longitudinal routine history and preserve the result as contextual rather than current activity, availability, intent, consent, or hidden-state fact + first-class CAP-161 Attention Allocation candidate receipts that preserve validated multi-chat context as an unpromoted Tier-2 experimental construct and never treat it as R/S movement, romance, exclusivity, partner choice, consent, or hidden-state truth",
     "Thor Engine": "actor telemetry isolated from counterpart state",
     "Calibration Engine": "versioned calibration profiles + floors/live/upper bands",
     "Forecast Engine": "frozen forecasts with evidence cutoffs and error resolution",

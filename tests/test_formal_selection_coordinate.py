@@ -362,10 +362,10 @@ class FormalSelectionCoordinateEngineTests(unittest.TestCase):
         self.assertEqual(before["snapshots"], after["snapshots"])
 
     def test_nonzero_formal_selection_requires_evidence_hard_known_source(self):
-        coordinates = self.upper_band_coordinates(
+        invalid_source = self.upper_band_coordinates(
             formal=(0, 1, 0, 0),
         )
-        for item in coordinates:
+        for item in invalid_source:
             if (
                 item["node_key"] == "REL"
                 and item["coordinate_key"] == COORDINATE_KEY
@@ -379,9 +379,31 @@ class FormalSelectionCoordinateEngineTests(unittest.TestCase):
                 relation_id=self.relation_id,
                 snapshot_kind="live",
                 as_of_time="2026-09-20T12:38:00-05:00",
-                coordinates=coordinates,
+                coordinates=invalid_source,
                 measurement_architecture=R6_ARCHITECTURE,
-                note="Invalid FormalSelection authority fixture",
+                note="Invalid FormalSelection source fixture",
+            )
+
+        invalid_observability = self.upper_band_coordinates(
+            formal=(0, 1, 0, 0),
+        )
+        for item in invalid_observability:
+            if (
+                item["node_key"] == "REL"
+                and item["coordinate_key"] == COORDINATE_KEY
+            ):
+                item["observability"] = "observed"
+        with self.assertRaisesRegex(
+            ValueError,
+            "nonzero state must be known",
+        ):
+            self.store.create_snapshot(
+                relation_id=self.relation_id,
+                snapshot_kind="live",
+                as_of_time="2026-09-20T12:38:00-05:00",
+                coordinates=invalid_observability,
+                measurement_architecture=R6_ARCHITECTURE,
+                note="Invalid FormalSelection observability fixture",
             )
 
     def test_snapshot_cannot_cross_relation(self):

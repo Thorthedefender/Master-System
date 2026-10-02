@@ -415,8 +415,8 @@ class VaporFieldEngineTests(unittest.TestCase):
                 )
             ]
         )
-        self.assertFalse(
-            result["metadata"]["vapor_burst_does_not_promote_selection"] is False
+        self.assertTrue(
+            result["metadata"]["vapor_burst_does_not_promote_selection"]
         )
         self.assertFalse(
             result["metadata"]["evaluation_mutates_consent"]

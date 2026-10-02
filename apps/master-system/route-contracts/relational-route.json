@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.156.0",
+  "schema_version": "1.157.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -14419,6 +14419,117 @@
         "POST /api/relational/thor/readiness-competency-evaluations"
       ],
       "native_error": "MSC-READINESS-COMPETENCY-001"
+    },
+    "thor_growth_processing_loop": {
+      "schema": "MSC-THOR-GROWTH-PROCESS-LOOP-1.0",
+      "owner": "Thor Engine / Growth Process",
+      "source_capability": "CAP-252",
+      "audit_unit": "LT-AUDIT-MIG-252",
+      "source_status": "CURRENT",
+      "source_discovery_state": "EXPLICIT-CONVERSATION-DERIVED",
+      "source_evidence": [
+        "Growth_Repair_Conversation_Supplement_2026-09-27"
+      ],
+      "foundation_transactions": [
+        12
+      ],
+      "work_type": "LEARNING LOOP",
+      "migration_destination": "MSC Thor / Growth Learning",
+      "process_order": [
+        "DETECT_ORIENT",
+        "INVESTIGATE_UNDERSTAND",
+        "MODEL_CLASSIFY",
+        "ADAPT_CHOOSE_ACT",
+        "INTEGRATE",
+        "REGULATE_REFACTOR"
+      ],
+      "input": {
+        "relation_id": "required runtime scope only",
+        "process_id": "required stable growth-process identity",
+        "process_name": "required human-readable process label",
+        "state_horizon": "required source/runtime horizon",
+        "stressor": "source_available plus stressor identity/summary/provenance/source tier/source horizon/event time/historical/contradiction state",
+        "stage_records": "zero or more source-backed records mapped to the exact six recovered stages with output summary, provenance, source tier, source horizon, event time, historical/live state, and contradiction flag"
+      },
+      "stage_policy": {
+        "canonical_order_is_fixed": true,
+        "input_order_can_rewrite_canonical_order": false,
+        "missing_stage_is_synthesized": false,
+        "missing_stage_rendering": "MISSING with null source_record",
+        "latest_live_record_per_stage_resolves_current": true,
+        "same_horizon_conflicting_stage_outputs_preserved_as_contradiction": true,
+        "historical_stage_record_counts_as_live_completion": false,
+        "later_stage_with_earlier_gap_is_preserved_as_out_of_order_observation": true,
+        "next_required_stage_is_first_missing_canonical_stage": true
+      },
+      "result_model": {
+        "missing_stressor": "UNKNOWN_NO_GROWTH_PROCESS_STRESSOR / UNKNOWN_NO_DATA",
+        "historical_stressor": "HISTORICAL_GROWTH_PROCESS_RECEIPT_ONLY / HISTORICAL_ONLY",
+        "contradictory_source": "CONTRADICTORY_GROWTH_PROCESS_SOURCE / CONTRADICTION_PRESERVED",
+        "partial_loop": "THOR_GROWTH_PROCESS_LOOP_IN_PROGRESS / PARTIAL",
+        "all_six_stages_observed": "THOR_GROWTH_PROCESS_LOOP_COMPLETE / COMPLETE"
+      },
+      "execution_firewall": {
+        "adapt_choose_act_stage_executes_behavior": false,
+        "stage_record_is_observation_or_process_output_not_execution_permission": true,
+        "automatic_behavior_executed": false
+      },
+      "authority": {
+        "source_authority": "THOR-SIDE telemetry/derived state; insufficient for counterpart or relationship-state movement",
+        "thor_process_equals_counterpart_state": false,
+        "process_output_is_counterpart_evidence": false,
+        "counterpart_state_inferred": false,
+        "counterpart_state_mutated": false,
+        "relationship_state_mutated": false,
+        "relationship_wall_mutated": false,
+        "selection_or_enactment_inferred": false,
+        "consent_mutated": false,
+        "independent_gates_mutated": false,
+        "calibration_mutated": false,
+        "raw_evidence_mutated": false
+      },
+      "scope_separation": {
+        "CAP-164 Thor regulation state": "transaction 174 remains separate; Regulate/Refactor stage does not recompute regulation state",
+        "CAP-168 Thor growth skill state": "transaction 178 remains separate; Integrate does not recompute skill state",
+        "CAP-170 Growth candidate generation": "transaction 180 remains separate; Adapt/Choose/Act does not recompute candidate generation",
+        "CAP-187 Do-not-chase guardrail": "transaction 197 remains separate; loop output cannot override behavioral envelope",
+        "CAP-251 Readiness competency checks": "transaction 199 remains separate; loop output cannot recompute readiness"
+      },
+      "anti_inference": {
+        "missing_stressor_fabricated": false,
+        "missing_stage_output_fabricated": false,
+        "historical_process_self_promotes_live": false,
+        "contradiction_collapsed": false,
+        "process_completion_implies_relationship_movement": false,
+        "process_completion_implies_selection": false,
+        "process_completion_implies_enactment": false,
+        "process_completion_implies_consent": false
+      },
+      "persistence": {
+        "storage": "thor_growth_process_evaluations",
+        "process_identity_persisted": true,
+        "state_horizon_persisted": true,
+        "stressor_snapshot_persisted": true,
+        "all_stage_records_persisted": true,
+        "canonical_stage_output_persisted": true,
+        "observed_missing_live_historical_counts_persisted": true,
+        "contradiction_count_persisted": true,
+        "next_required_stage_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_evaluation_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "runtime": {
+        "native_runtime_behavior": true,
+        "automatic_daily_feature_registry_entry_required": false,
+        "invocation": "explicit API or parent workflow"
+      },
+      "api": [
+        "GET /api/relational/thor/growth-process-evaluations",
+        "POST /api/relational/thor/growth-process-evaluations"
+      ],
+      "native_error": "MSC-THOR-GROWTH-PROCESS-001"
     },
     "growth_candidate_generation": {
       "schema": "MSC-GROWTH-CANDIDATE-GENERATION-1.0",

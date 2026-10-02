@@ -326,6 +326,9 @@ from services.relational.msc_weekly_band_consolidation import (
 from services.relational.msc_eta_r_aff_transmission import (
     EtaRGivenAffTransmissionEngine,
 )
+from services.relational.msc_conversation_meter import (
+    ConversationMeterEngine,
+)
 from services.relational.msc_relational_calibration_overlay import RelationalCalibrationOverlay
 from services.relational.msc_relational_historian import RelationalHistorian
 from services.relational.msc_relational_growth import RelationalGrowthEngine
@@ -639,6 +642,9 @@ RELATIONAL_WEEKLY_BAND_CONSOLIDATION = WeeklyBandConsolidationEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_ETA_R_GIVEN_AFF = EtaRGivenAffTransmissionEngine(
+    RELATIONAL_STORE
+)
+RELATIONAL_CONVERSATION_METER = ConversationMeterEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_EOD = RelationalEODCoordinator(
@@ -10001,6 +10007,23 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/growth/conversation-meter-evaluations":
+                item = RELATIONAL_CONVERSATION_METER.evaluate_current_day(
+                    relation_id=body.get("relation_id"),
+                    local_date=body.get("local_date"),
+                    run_context=body.get("run_context"),
+                    state_horizon=body.get("state_horizon"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "conversation_meter_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/calibration-profiles":
                 item = RELATIONAL_CALIBRATION.create_profile(
                     relation_id=body.get("relation_id"),
@@ -15072,6 +15095,56 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_eta_r_given_aff_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/growth/conversation-meter-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            local_date = str(
+                (query.get("local_date") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_CONVERSATION_METER.list_evaluations(
+                    relation_id,
+                    local_date=local_date,
+                    limit=limit,
+                )
+                latest = RELATIONAL_CONVERSATION_METER.latest_evaluation(
+                    relation_id,
+                    local_date=local_date,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-CONVERSATION-METER-1.0",
+                        "relation_id": relation_id,
+                        "local_date": local_date,
+                        "conversation_meter": latest,
+                        "conversation_meter_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_conversation_meter_query",
                         "detail": str(exc),
                     },
                 )

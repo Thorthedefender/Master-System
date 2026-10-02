@@ -305,6 +305,8 @@ jobs:
     steps:
       - name: Checkout PR33 branch
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -321,7 +323,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git fetch origin main --depth=1
+          git fetch origin main
           mapfile -t modules < <(
             git diff --diff-filter=ACMR --name-only origin/main...HEAD -- 'tests/test_*.py'               | sed -e 's#/#.#g' -e 's#\.py$##'
           )

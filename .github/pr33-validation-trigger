@@ -1,6 +1,3 @@
-PR33 manual executable verification request
-scope=transactions-00-162
-branch=learning-thor-migration-v1
-validator=.github/workflows/pr33-validation.yml
-confirmation=VALIDATE-PR33
-reason=rerun-after-root-cause-repair-batch-2
+PR33 validation rerun
+scope=00-162
+reason=bitemporal-fixture-repair

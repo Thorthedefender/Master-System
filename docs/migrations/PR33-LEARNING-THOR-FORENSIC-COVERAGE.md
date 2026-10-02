@@ -18,6 +18,15 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
 
 ## Execution receipts
 
+- [x] **PR33 validation batch — transactions 00–162 executable-validated**
+  - workflow: `PR33 Transactions 00-162 Full Validation`
+  - run: `37039606334`
+  - tested head: `ab393e587e3c8ca8e2b3ae2b48af2deb8a2d552e`
+  - result: all scope/ledger/syntax/contracts, ingest+migration, Learning Thor adapters/native state, changed top-level PR33 regressions (**1,316 tests**), Docker/Compose/runtime smoke, and final summary jobs concluded `success`.
+  - final summary: `PR33 transactions 00-162 full executable validation: PASS`.
+  - durable receipt: `docs/migrations/PR33-TRANSACTIONS-00-162-VALIDATION-RECEIPT.json`.
+  - authority boundary: this batch stamps transactions 00–162 only; it does not validate or close transaction 163 or any later transaction.
+
 - [x] **Transaction 14 / LT-AUDIT-MIG-047 / CAP-047 — Immutable source archive**
   - disposition: `MIGRATE` using transaction-08 archive foundation
   - implementation: `d234e8f`

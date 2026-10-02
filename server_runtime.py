@@ -141,6 +141,9 @@ from services.relational.msc_aff_affection_state import (
 from services.relational.msc_r_five_band_wall import (
     RFiveBandWallEngine,
 )
+from services.relational.msc_s_five_band_wall import (
+    SFiveBandWallEngine,
+)
 from services.relational.msc_support_mode_consent_guard import (
     SupportModeConsentGuard,
 )
@@ -259,6 +262,9 @@ RELATIONAL_AFF_AFFECTION_STATE = AffectionStateEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_R_FIVE_BAND_WALL = RFiveBandWallEngine(
+    RELATIONAL_STORE
+)
+RELATIONAL_S_FIVE_BAND_WALL = SFiveBandWallEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_SUPPORT_MODE_CONSENT_GUARD = SupportModeConsentGuard(
@@ -10758,6 +10764,21 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/s-domain/five-band-wall-evaluations":
+                item = RELATIONAL_S_FIVE_BAND_WALL.evaluate(
+                    relation_id=body.get("relation_id"),
+                    snapshot_id=body.get("snapshot_id"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "s_five_band_wall_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/telemetry":
                 person_id = str(body.get("person_id") or "").strip()
                 self._require_identity_person(person_id)
@@ -14166,6 +14187,49 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_r_five_band_wall_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/s-domain/five-band-wall-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_S_FIVE_BAND_WALL.list_evaluations(
+                    relation_id,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-S-FIVE-BAND-WALL-1.0",
+                        "relation_id": relation_id,
+                        "s_five_band_wall_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_s_five_band_wall_query",
                         "detail": str(exc),
                     },
                 )

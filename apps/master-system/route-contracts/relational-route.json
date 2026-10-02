@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.129.0",
+  "schema_version": "1.130.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -703,7 +703,9 @@
       "GET /api/relational/calibration/candidate-staging-evaluations",
       "POST /api/relational/calibration/candidate-staging-evaluations",
       "GET /api/relational/calibration/historical-replay-validations",
-      "POST /api/relational/calibration/historical-replay-validations"
+      "POST /api/relational/calibration/historical-replay-validations",
+      "GET /api/relational/calibration/append-only-promotions",
+      "POST /api/relational/calibration/append-only-promotions"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -13500,6 +13502,119 @@
         "POST /api/relational/calibration/historical-replay-validations"
       ],
       "native_error": "MSC-RC-CALIBRATION-HISTORICAL-REPLAY-001"
+    },
+    "calibration_append_only_promotion": {
+      "schema": "MSC-CALIBRATION-APPEND-ONLY-PROMOTION-1.0",
+      "owner": "Calibration / Promotion Manager",
+      "source_capability": "CAP-199",
+      "source_status": "CURRENT",
+      "source_discovery_state": "KNOWN",
+      "source_evidence": "GE_Calibration_State.json",
+      "foundation_transactions": [
+        10
+      ],
+      "work_type": "CALIBRATION",
+      "primary_authority_law": "AUTH-034",
+      "authority_laws": [
+        "AUTH-024",
+        "AUTH-027",
+        "AUTH-032",
+        "AUTH-034",
+        "AUTH-038",
+        "AUTH-039"
+      ],
+      "input": {
+        "relation_id": "required",
+        "validation_id": "required integrity-verified CAP-198 validation receipt",
+        "expected_current_head_version": "required optimistic-concurrency head version",
+        "new_version": "required LT-RS-CAL numeric version greater than its predecessor"
+      },
+      "promotion_policy": {
+        "promote_only_after_validation": true,
+        "historical_replay_must_have_passed": true,
+        "review_or_failed_validation_promotable": false,
+        "unresolved_candidate_review_state_promotable": false,
+        "new_independent_artifact_version_required": true,
+        "previous_version_preserved": true,
+        "previous_version_overwritten": false,
+        "version_collision_allowed": false,
+        "stale_live_head_expectation_allowed": false
+      },
+      "head_policy": {
+        "bootstrap_head": "latest immutable legacy-promoted Learning Thor source lineage",
+        "live_head_storage": "calibration_promotion_heads",
+        "live_head_is_pointer_not_history_rewrite": true,
+        "live_validation_advances_live_head": true,
+        "historical_validation_advances_live_head": false,
+        "missing_promoted_head": "UNKNOWN_NO_PROMOTED_CALIBRATION"
+      },
+      "historical_policy": {
+        "historical_validation_may_create_versioned_promoted_artifact": true,
+        "historical_promotion_lane": "HISTORICAL",
+        "historical_promotion_self_promotes_live": false,
+        "historical_version_must_increment_source_lineage_version": true
+      },
+      "artifact_policy": {
+        "storage": "calibration_promoted_versions",
+        "append_only": true,
+        "relation_version_unique": true,
+        "candidate_state_and_delta_preserved": true,
+        "validation_and_backcheck_preserved": true,
+        "semantic_schema_and_source_horizon_preserved": true,
+        "predecessor_version_persisted": true,
+        "source_validation_and_candidate_receipts_persisted": true
+      },
+      "source_tier_policy": {
+        "output_source_tier": "TIER3 / CALIBRATION-DERIVED",
+        "promotion_creates_source_observation": false,
+        "derived_output_can_upgrade_source_tier": false
+      },
+      "mutation_policy": {
+        "promotion_mutates_calibration_artifact_history": "append only",
+        "promotion_may_advance_live_head_pointer": true,
+        "promotion_mutates_source_evidence": false,
+        "promotion_mutates_wall_state": false,
+        "promotion_mutates_gate_state": false,
+        "promotion_mutates_consent": false,
+        "promotion_mutates_relationship_state": false
+      },
+      "scope_separation": {
+        "CAP-137 Calibration freeze policy": "transaction 166 remains separate",
+        "CAP-138 Automatic center-hold adjudication": "transaction 167 remains separate",
+        "CAP-139 Confidence-strengthening under hold": "transaction 168 remains separate",
+        "CAP-196 Calibration residual tracking": "transaction 169 remains separate",
+        "CAP-197 Calibration candidate staging": "transaction 170 remains separate",
+        "CAP-198 Calibration historical replay validation": "transaction 171 remains separate"
+      },
+      "result_states": [
+        "VALIDATED_AND_PROMOTED / LIVE",
+        "VALIDATED_AND_PROMOTED / HISTORICAL"
+      ],
+      "failure_states": [
+        "validation not promotable",
+        "validation integrity failure",
+        "candidate unresolved review state",
+        "no current promoted head",
+        "stale current-head expectation",
+        "non-incrementing version",
+        "duplicate version"
+      ],
+      "persistence": {
+        "promoted_history": "calibration_promoted_versions",
+        "live_head_pointer": "calibration_promotion_heads",
+        "validation_receipt_persisted": true,
+        "candidate_receipt_identity_persisted": true,
+        "predecessor_and_new_version_persisted": true,
+        "artifact_payload_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_promotion_fingerprint": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "api": [
+        "GET /api/relational/calibration/append-only-promotions",
+        "POST /api/relational/calibration/append-only-promotions"
+      ],
+      "native_error": "MSC-RC-CALIBRATION-APPEND-ONLY-PROMOTION-001"
     }
   },
   "measurement_architecture": {

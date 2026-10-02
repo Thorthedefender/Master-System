@@ -304,6 +304,9 @@ class RSThresholdCalibrationEngineTests(unittest.TestCase):
         self.assertFalse(metadata["cap_138_center_hold_implemented_here"])
         self.assertFalse(metadata["cap_139_confidence_strengthening_implemented_here"])
         self.assertFalse(metadata["cap_196_residual_tracking_implemented_here"])
+        self.assertFalse(
+            metadata["cap_369_clean_nonoccurrence_anchor_implemented_here"]
+        )
 
     def test_bad_domain_rung_and_vector_fail_closed(self):
         with self.assertRaisesRegex(ValueError, ERROR):
@@ -329,6 +332,26 @@ class RSThresholdCalibrationEngineTests(unittest.TestCase):
             self.engine.evaluate(
                 relation_id=other["relation_id"],
                 source_lineage_id=self.lineage["lineage_id"],
+                anchor_history=[self.anchor()],
+            )
+
+    def test_wrong_source_kind_lineage_rejects(self):
+        lineage = self.registry.register_source_calibration(
+            relation_id=self.relation_id,
+            version="LT-RS-CAL-0.8-WRONG-KIND",
+            semantic_schema="LT-RS-ACTION-SEM-0.1",
+            source_status="VALIDATED_AND_PROMOTED",
+            source_kind="manual_calibration",
+            source_ref="wrong-kind-calibration",
+            source_revision_id="c" * 64,
+            source_horizon="2026-09-12T15:57:00-05:00",
+            legacy_promoted=True,
+            payload={},
+        )
+        with self.assertRaisesRegex(ValueError, "not Learning Thor calibration state"):
+            self.engine.evaluate(
+                relation_id=self.relation_id,
+                source_lineage_id=lineage["lineage_id"],
                 anchor_history=[self.anchor()],
             )
 

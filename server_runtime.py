@@ -332,6 +332,9 @@ from services.relational.msc_conversation_meter import (
 from services.relational.msc_target_language_word_of_day import (
     TargetLanguageWordOfDayEngine,
 )
+from services.relational.msc_language_retention_credit import (
+    LanguageRetentionCreditEngine,
+)
 from services.relational.msc_relational_calibration_overlay import RelationalCalibrationOverlay
 from services.relational.msc_relational_historian import RelationalHistorian
 from services.relational.msc_relational_growth import RelationalGrowthEngine
@@ -651,6 +654,9 @@ RELATIONAL_CONVERSATION_METER = ConversationMeterEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_TARGET_LANGUAGE_WORD_OF_DAY = TargetLanguageWordOfDayEngine(
+    RELATIONAL_STORE
+)
+RELATIONAL_LANGUAGE_RETENTION_CREDIT = LanguageRetentionCreditEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_EOD = RelationalEODCoordinator(
@@ -10049,6 +10055,27 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/growth/language-retention-credit-evaluations":
+                item = RELATIONAL_LANGUAGE_RETENTION_CREDIT.evaluate(
+                    relation_id=body.get("relation_id"),
+                    local_date=body.get("local_date"),
+                    run_context=body.get("run_context"),
+                    state_horizon=body.get("state_horizon"),
+                    prior_words=body.get("prior_words"),
+                    demonstrated_performance=body.get(
+                        "demonstrated_performance"
+                    ),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "language_retention_credit_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/calibration-profiles":
                 item = RELATIONAL_CALIBRATION.create_profile(
                     relation_id=body.get("relation_id"),
@@ -15220,6 +15247,56 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_target_language_word_of_day_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/growth/language-retention-credit-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            local_date = str(
+                (query.get("local_date") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_LANGUAGE_RETENTION_CREDIT.list_evaluations(
+                    relation_id,
+                    local_date=local_date,
+                    limit=limit,
+                )
+                latest = RELATIONAL_LANGUAGE_RETENTION_CREDIT.latest_evaluation(
+                    relation_id,
+                    local_date=local_date,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-LANGUAGE-RETENTION-CREDIT-1.0",
+                        "relation_id": relation_id,
+                        "local_date": local_date,
+                        "language_retention_credit": latest,
+                        "language_retention_credit_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_language_retention_credit_query",
                         "detail": str(exc),
                     },
                 )

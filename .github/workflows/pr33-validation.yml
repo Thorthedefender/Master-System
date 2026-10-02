@@ -7,11 +7,6 @@ on:
         description: "Type VALIDATE-PR33 to run the manual validation"
         required: true
         type: string
-  push:
-    branches:
-      - learning-thor-migration-v1
-    paths:
-      - ".github/pr33-validation-trigger"
 
 permissions:
   contents: read

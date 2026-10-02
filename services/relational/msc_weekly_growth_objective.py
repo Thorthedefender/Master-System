@@ -145,36 +145,18 @@ class WeeklyGrowthObjectiveEngine:
         observed_at = cls._clean(raw.get("observed_at"), 120)
         historical = raw.get("historical")
         contradictory = raw.get("contradictory", False)
+        source_available = raw.get("source_available", True)
         thor_side_only = raw.get("thor_side_only")
 
+        if not isinstance(source_available, bool):
+            raise ValueError(
+                ERROR + ": weekly_plan source_available must be boolean"
+            )
         if not _WEEK_RE.match(week_key):
             raise ValueError(ERROR + ": weekly_plan week_key is invalid")
-        try:
-            start = date.fromisoformat(window_start)
-            end = date.fromisoformat(window_end)
-        except ValueError as exc:
+        if not source_ref or not observed_at:
             raise ValueError(
-                ERROR + ": weekly_plan window dates are invalid"
-            ) from exc
-        if end < start:
-            raise ValueError(
-                ERROR + ": weekly_plan window_end precedes window_start"
-            )
-        if status not in VALID_PLAN_STATUSES:
-            raise ValueError(ERROR + ": weekly_plan status is unsupported")
-        if not all(
-            (
-                theme,
-                primary,
-                target_sequence,
-                observation_rule,
-                success_definition,
-                source_ref,
-                observed_at,
-            )
-        ):
-            raise ValueError(
-                ERROR + ": weekly_plan source/objective fields are required"
+                ERROR + ": weekly_plan source provenance is required"
             )
         if source_tier not in VALID_SOURCE_TIERS:
             raise ValueError(ERROR + ": weekly_plan source_tier is unsupported")
@@ -186,10 +168,50 @@ class WeeklyGrowthObjectiveEngine:
             raise ValueError(
                 ERROR + ": weekly_plan contradictory must be boolean"
             )
-        if not isinstance(thor_side_only, bool):
-            raise ValueError(
-                ERROR + ": weekly_plan thor_side_only must be boolean"
-            )
+
+        if source_available:
+            try:
+                start = date.fromisoformat(window_start)
+                end = date.fromisoformat(window_end)
+            except ValueError as exc:
+                raise ValueError(
+                    ERROR + ": weekly_plan window dates are invalid"
+                ) from exc
+            if end < start:
+                raise ValueError(
+                    ERROR + ": weekly_plan window_end precedes window_start"
+                )
+            if status not in VALID_PLAN_STATUSES:
+                raise ValueError(
+                    ERROR + ": weekly_plan status is unsupported"
+                )
+            if not all(
+                (
+                    theme,
+                    primary,
+                    target_sequence,
+                    observation_rule,
+                    success_definition,
+                )
+            ):
+                raise ValueError(
+                    ERROR
+                    + ": weekly_plan source/objective fields are required"
+                )
+            if not isinstance(thor_side_only, bool):
+                raise ValueError(
+                    ERROR + ": weekly_plan thor_side_only must be boolean"
+                )
+        else:
+            window_start = ""
+            window_end = ""
+            status = "UNKNOWN_NO_DATA"
+            theme = ""
+            thor_side_only = None
+            primary = ""
+            target_sequence = ""
+            observation_rule = ""
+            success_definition = ""
 
         guardrails_raw = raw.get("guardrails") or []
         measures_raw = raw.get("measures") or []
@@ -210,6 +232,7 @@ class WeeklyGrowthObjectiveEngine:
 
         return {
             "week_key": week_key,
+            "source_available": source_available,
             "window_start": window_start,
             "window_end": window_end,
             "status": status,
@@ -300,6 +323,7 @@ class WeeklyGrowthObjectiveEngine:
     def _objective_core(plan: dict[str, Any]) -> dict[str, Any]:
         return {
             "week_key": plan["week_key"],
+            "source_available": plan["source_available"],
             "window_start": plan["window_start"],
             "window_end": plan["window_end"],
             "theme": plan["theme"],
@@ -347,6 +371,8 @@ class WeeklyGrowthObjectiveEngine:
             "weekly_objective_is_ellie_side_evidence": False,
             "same_week_carry_can_reselect_objective": False,
             "missing_source_is_assumed_active": False,
+            "missing_source_result": "UNKNOWN_NO_DATA",
+            "historical_growth_context_activates_live_objective": False,
             "contradictions_are_preserved": True,
             "historical_plan_creates_live_objective": False,
             "band_consolidation_mode_implemented_here": False,
@@ -411,6 +437,17 @@ class WeeklyGrowthObjectiveEngine:
         stored: dict[str, Any] | None,
     ) -> dict[str, Any]:
         horizon_date = self._horizon_date(state_horizon)
+
+        if not plan["source_available"]:
+            return {
+                "result_state": "UNKNOWN_NO_WEEKLY_GROWTH_OBJECTIVE_SOURCE",
+                "status": "UNKNOWN_NO_DATA",
+                "live_active": None,
+                "carried_forward": False,
+                "objective_id": None,
+                "install_live": False,
+            }
+
         start = date.fromisoformat(plan["window_start"])
         end = date.fromisoformat(plan["window_end"])
 
@@ -423,6 +460,18 @@ class WeeklyGrowthObjectiveEngine:
                 "live_active": None,
                 "carried_forward": False,
                 "objective_id": None,
+                "install_live": False,
+            }
+
+        if growth_state["historical"]:
+            return {
+                "result_state": "UNKNOWN_HISTORICAL_GROWTH_CONTEXT",
+                "status": "UNKNOWN",
+                "live_active": None,
+                "carried_forward": False,
+                "objective_id": (
+                    stored["objective_id"] if stored is not None else None
+                ),
                 "install_live": False,
             }
 
@@ -659,6 +708,8 @@ class WeeklyGrowthObjectiveEngine:
                 "same_week_carry_does_not_reselect_objective": True,
                 "week_window_is_source_bounded": True,
                 "missing_or_nonactive_plan_is_not_assumed_active": True,
+                "missing_source_yields_unknown_no_data": True,
+                "historical_growth_context_cannot_activate_live_objective": True,
                 "contradictions_are_preserved": True,
                 "historical_plan_cannot_create_live_objective": True,
                 "band_consolidation_mode_is_separate_capability": True,

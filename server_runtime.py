@@ -263,6 +263,9 @@ from services.relational.msc_calibration_freeze_policy import (
 from services.relational.msc_automatic_center_hold import (
     AutomaticCenterHoldEngine,
 )
+from services.relational.msc_confidence_strengthening_under_hold import (
+    ConfidenceStrengtheningUnderHoldEngine,
+)
 from services.relational.msc_relational_calibration_overlay import RelationalCalibrationOverlay
 from services.relational.msc_relational_historian import RelationalHistorian
 from services.relational.msc_relational_growth import RelationalGrowthEngine
@@ -508,6 +511,9 @@ RELATIONAL_CALIBRATION_FREEZE_POLICY = CalibrationFreezePolicyEngine(
 )
 RELATIONAL_AUTOMATIC_CENTER_HOLD = AutomaticCenterHoldEngine(
     RELATIONAL_STORE
+)
+RELATIONAL_CONFIDENCE_STRENGTHENING_HOLD = (
+    ConfidenceStrengtheningUnderHoldEngine(RELATIONAL_STORE)
 )
 RELATIONAL_EOD = RelationalEODCoordinator(
     RELATIONAL_STORE,
@@ -9504,6 +9510,23 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/calibration/confidence-strengthening-evaluations":
+                item = RELATIONAL_CONFIDENCE_STRENGTHENING_HOLD.evaluate(
+                    relation_id=body.get("relation_id"),
+                    lane_key=body.get("lane_key"),
+                    current_state=body.get("current_state"),
+                    episode_history=body.get("episode_history"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "confidence_strengthening_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/calibration-profiles":
                 item = RELATIONAL_CALIBRATION.create_profile(
                     relation_id=body.get("relation_id"),
@@ -13651,6 +13674,51 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_automatic_center_hold_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/calibration/confidence-strengthening-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            lane_key = str(
+                (query.get("lane_key") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_CONFIDENCE_STRENGTHENING_HOLD.list_evaluations(
+                    relation_id,
+                    lane_key=lane_key,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-CONFIDENCE-STRENGTHENING-UNDER-HOLD-1.0",
+                        "relation_id": relation_id,
+                        "lane_key": lane_key,
+                        "confidence_strengthening_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_confidence_strengthening_query",
                         "detail": str(exc),
                     },
                 )

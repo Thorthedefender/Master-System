@@ -266,6 +266,9 @@ from services.relational.msc_automatic_center_hold import (
 from services.relational.msc_confidence_strengthening_under_hold import (
     ConfidenceStrengtheningUnderHoldEngine,
 )
+from services.relational.msc_calibration_residual_tracking import (
+    CalibrationResidualTrackingEngine,
+)
 from services.relational.msc_relational_calibration_overlay import RelationalCalibrationOverlay
 from services.relational.msc_relational_historian import RelationalHistorian
 from services.relational.msc_relational_growth import RelationalGrowthEngine
@@ -514,6 +517,9 @@ RELATIONAL_AUTOMATIC_CENTER_HOLD = AutomaticCenterHoldEngine(
 )
 RELATIONAL_CONFIDENCE_STRENGTHENING_HOLD = (
     ConfidenceStrengtheningUnderHoldEngine(RELATIONAL_STORE)
+)
+RELATIONAL_CALIBRATION_RESIDUAL_TRACKING = (
+    CalibrationResidualTrackingEngine(RELATIONAL_STORE)
 )
 RELATIONAL_EOD = RelationalEODCoordinator(
     RELATIONAL_STORE,
@@ -9527,6 +9533,22 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/calibration/residual-evaluations":
+                item = RELATIONAL_CALIBRATION_RESIDUAL_TRACKING.evaluate(
+                    relation_id=body.get("relation_id"),
+                    source_lineage_id=body.get("source_lineage_id"),
+                    sample_history=body.get("sample_history"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "calibration_residual_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/calibration-profiles":
                 item = RELATIONAL_CALIBRATION.create_profile(
                     relation_id=body.get("relation_id"),
@@ -13719,6 +13741,46 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_confidence_strengthening_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/calibration/residual-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_CALIBRATION_RESIDUAL_TRACKING.list_evaluations(
+                    relation_id,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-CALIBRATION-RESIDUAL-TRACKING-1.0",
+                        "relation_id": relation_id,
+                        "calibration_residual_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_calibration_residual_query",
                         "detail": str(exc),
                     },
                 )

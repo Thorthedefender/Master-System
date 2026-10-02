@@ -302,7 +302,7 @@ class EnactmentOrthogonalityEngine:
             "enactment_contradiction_present": projected[
                 "enactment_contradiction_present"
             ],
-            "selection_rule": "latest_explicit_same_domain_same_horizon",
+            "enactment_rule": "latest_explicit_same_domain_same_horizon",
             "inspectable_depth_infers_enactment": False,
             "state_valence_infers_enactment": False,
             "behavioral_selection_infers_enactment": False,

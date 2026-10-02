@@ -93,6 +93,14 @@
       "stateful": true,
       "dashboard_section": "MORNING_OPERATING_BRIEF",
       "guardrail": "Latvian primary, German secondary; English vocabulary out of scope; no invented retention credit"
+    },
+    "LANGUAGE_RETENTION_CREDIT": {
+      "enabled": true,
+      "owner": "GrowthLearningEngine",
+      "source_role": "prior words + demonstrated performance",
+      "stateful": true,
+      "dashboard_section": "MORNING_OPERATING_BRIEF",
+      "guardrail": "credit only demonstrated Latvian/German retention; no exposure or missing-observation credit"
     }
   }
 }

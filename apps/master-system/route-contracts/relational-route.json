@@ -14918,12 +14918,15 @@
         "before_window": "WEEKLY_GROWTH_OBJECTIVE_NOT_STARTED / PLANNED",
         "after_window_or_closed_source_plan": "WEEKLY_GROWTH_OBJECTIVE_WINDOW_CLOSED / CLOSED",
         "nonactive_in_window_source_plan": "UNKNOWN_WEEKLY_GROWTH_OBJECTIVE / UNKNOWN",
+        "missing_source": "UNKNOWN_NO_WEEKLY_GROWTH_OBJECTIVE_SOURCE / UNKNOWN_NO_DATA",
+        "historical_growth_context": "UNKNOWN_HISTORICAL_GROWTH_CONTEXT / UNKNOWN; cannot activate a live weekly objective",
         "same_week_objective_change": "CONTRADICTORY_WEEKLY_GROWTH_OBJECTIVE / CONTRADICTION_PRESERVED",
         "historical_source": "HISTORICAL_WEEKLY_GROWTH_OBJECTIVE_RECEIPT_ONLY / HISTORICAL_ONLY",
         "same_week_objective_persists": true,
         "same_week_carry_can_reselect_objective": false,
         "missing_source_is_assumed_active": false,
-        "historical_plan_creates_live_objective": false
+        "historical_plan_creates_live_objective": false,
+        "historical_growth_context_creates_live_objective": false
       },
       "scope_separation": {
         "sirius_independent_benefit": "CAP-172 / transaction 182",

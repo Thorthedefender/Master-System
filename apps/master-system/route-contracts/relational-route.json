@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.144.0",
+  "schema_version": "1.145.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -733,7 +733,9 @@
       "GET /api/relational/growth/sirius-self-erasure-evaluations",
       "POST /api/relational/growth/sirius-self-erasure-evaluations",
       "GET /api/relational/growth/weekly-objective-evaluations",
-      "POST /api/relational/growth/weekly-objective-evaluations"
+      "POST /api/relational/growth/weekly-objective-evaluations",
+      "GET /api/relational/growth/weekly-band-consolidation-evaluations",
+      "POST /api/relational/growth/weekly-band-consolidation-evaluations"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -14976,6 +14978,108 @@
         "POST /api/relational/growth/weekly-objective-evaluations"
       ],
       "native_error": "MSC-WEEKLY-GROWTH-OBJECTIVE-001"
+    },
+    "weekly_band_consolidation": {
+      "schema": "MSC-WEEKLY-BAND-CONSOLIDATION-1.0",
+      "owner": "Growth Learning / Weekly Planner",
+      "source_capability": "CAP-177",
+      "source_status": "CURRENT",
+      "source_discovery_state": "KNOWN",
+      "source_evidence": [
+        "GE_Weekly_Goals_2026-W38.md"
+      ],
+      "foundation_transactions": [
+        12,
+        186
+      ],
+      "work_type": "LEARNING LOOP",
+      "input": {
+        "relation_id": "required",
+        "run_context": "WEEK_START, MORNING, or REVIEW",
+        "state_horizon": "required source/runtime horizon",
+        "weekly_objective": "CAP-176 persisted weekly objective state and source guardrails",
+        "wall_state": "source-backed current Aff/R wall context; read-only",
+        "thor_state": "source-backed Thor-side growth/regulation context"
+      },
+      "recovered_w38_mode": {
+        "theme": "BAND CONSOLIDATION",
+        "primary_objective": "Solidify the current affection operating band rather than trying to raise R.",
+        "target_sequence": "Aff band stabilize -> densify -> normalize -> reduce variance",
+        "r_observation_rule": "R = observe transmission quality, not chase elevation",
+        "success_can_occur_without_numerical_R_increase": true,
+        "weekly_layer_owns_consolidation_not_forced_escalation": true
+      },
+      "guardrails": {
+        "stay_inside_currently_demonstrated_aff_r_bands": true,
+        "deliberate_frontier_probe_allowed": false,
+        "pressure_to_force_data_allowed": false,
+        "counterpart_origin_required_for_receive_credit": true,
+        "explicit_boundaries_and_gates_override_numerical_objectives": true,
+        "wall_values_imply_consent": false,
+        "thor_regulation_moves_counterpart_state": false,
+        "relationship_experiment_allowed": false
+      },
+      "decision_model": {
+        "active_band_consolidation_objective_plus_live_wall_and_thor_state": "WEEKLY_BAND_CONSOLIDATION_ACTIVE / ACTIVE",
+        "planned_closed_complete_weekly_objective": "WEEKLY_BAND_CONSOLIDATION_NOT_ACTIVE / NO_OP",
+        "active_non_band_consolidation_theme": "WEEKLY_BAND_CONSOLIDATION_NOT_SELECTED / NO_OP",
+        "missing_weekly_objective": "UNKNOWN_NO_WEEKLY_BAND_CONSOLIDATION_OBJECTIVE / UNKNOWN_NO_DATA",
+        "missing_wall_or_thor_context": "UNKNOWN_NO_BAND_CONSOLIDATION_CONTEXT / UNKNOWN_NO_DATA",
+        "historical_weekly_objective": "HISTORICAL_WEEKLY_BAND_CONSOLIDATION_RECEIPT_ONLY / HISTORICAL_ONLY",
+        "historical_wall_or_thor_context": "UNKNOWN_HISTORICAL_BAND_CONSOLIDATION_CONTEXT / UNKNOWN",
+        "contradictory_weekly_wall_or_thor_context": "CONTRADICTORY_WEEKLY_BAND_CONSOLIDATION / CONTRADICTION_PRESERVED",
+        "non_thor_side_weekly_objective": "CONTRADICTORY_WEEKLY_BAND_CONSOLIDATION / CONTRADICTION_PRESERVED"
+      },
+      "scope_separation": {
+        "weekly_objective_state": "CAP-176 / transaction 186",
+        "eta_R_given_Aff_transmission_metric": "CAP-178 / transaction 188",
+        "transmission_metric_computed_here": false
+      },
+      "authority": {
+        "source_authority": "GROWTH LEARNING / WEEKLY PLANNER mode state only",
+        "wall_context_is_read_only": true,
+        "thor_state_is_counterpart_state": false,
+        "derived_output_can_upgrade_source_tier": false,
+        "raw_evidence_is_immutable": true,
+        "mode_executes_behavior_automatically": false,
+        "mode_moves_aff_center": false,
+        "mode_moves_r_center": false,
+        "mode_moves_relationship_state": false,
+        "mode_creates_selection": false,
+        "mode_creates_enactment": false,
+        "mode_implies_consent": false
+      },
+      "mutation_policy": {
+        "evaluation_mutates_source_evidence": false,
+        "evaluation_mutates_ellie_state": false,
+        "evaluation_mutates_relationship_wall": false,
+        "evaluation_mutates_gates": false,
+        "evaluation_mutates_consent": false,
+        "evaluation_mutates_calibration": false
+      },
+      "runtime_feature": {
+        "feature_key": "WEEKLY_BAND_CONSOLIDATION",
+        "registry_owner": "growth_learning",
+        "dashboard_section": "WEEKLY_GROWTH_OBJECTIVE",
+        "active_verified_receipt_maps_to": "PASS",
+        "inactive_receipt_maps_to": "NO_OP",
+        "missing_unresolved_or_contradictory_receipt_maps_to": "UNKNOWN",
+        "legacy_integration_pending_placeholder_removed": true
+      },
+      "persistence": {
+        "storage": "weekly_band_consolidation_evaluations",
+        "relation_week_objective_and_context_persisted": true,
+        "normalized_wall_and_thor_state_persisted": true,
+        "mode_result_and_guardrails_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_relation_scoped_fingerprint": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "api": [
+        "GET /api/relational/growth/weekly-band-consolidation-evaluations",
+        "POST /api/relational/growth/weekly-band-consolidation-evaluations"
+      ],
+      "native_error": "MSC-WEEKLY-BAND-CONSOLIDATION-001"
     }
   },
   "measurement_architecture": {

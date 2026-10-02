@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.145.0",
+  "schema_version": "1.146.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -735,7 +735,9 @@
       "GET /api/relational/growth/weekly-objective-evaluations",
       "POST /api/relational/growth/weekly-objective-evaluations",
       "GET /api/relational/growth/weekly-band-consolidation-evaluations",
-      "POST /api/relational/growth/weekly-band-consolidation-evaluations"
+      "POST /api/relational/growth/weekly-band-consolidation-evaluations",
+      "GET /api/relational/growth/eta-r-given-aff-evaluations",
+      "POST /api/relational/growth/eta-r-given-aff-evaluations"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -15080,6 +15082,124 @@
         "POST /api/relational/growth/weekly-band-consolidation-evaluations"
       ],
       "native_error": "MSC-WEEKLY-BAND-CONSOLIDATION-001"
+    },
+    "eta_r_given_aff_transmission": {
+      "schema": "MSC-ETA-R-GIVEN-AFF-TRANSMISSION-1.0",
+      "owner": "Growth Learning / Calibration",
+      "source_capability": "CAP-178",
+      "source_status": "CURRENT",
+      "source_discovery_state": "RECLASSIFIED",
+      "source_evidence": [
+        "GE_Weekly_Goals_2026-W38.md",
+        "Live Wall Tracker 2026-09-15.md",
+        "GE_Sept15_Runtime_Integration_Repair_Addendum.md",
+        "LT-FS03-CAP-178"
+      ],
+      "foundation_transactions": [
+        12,
+        176,
+        177
+      ],
+      "work_type": "GROWTH/CALIBRATION METRIC",
+      "canonical_formula": "eta_R|Aff = quality of Els R return / gross Thor R input",
+      "input": {
+        "relation_id": "required",
+        "week_key": "required",
+        "run_context": "MORNING, INTRADAY, or REVIEW",
+        "state_horizon": "required source/runtime horizon",
+        "sample": "naturally occurring in-band R/Aff sample with preserved source provenance, gross Thor R input, counterpart return quality, exposure/pending state, receive/sustain/reciprocity observations, and optional source-compatible numeric numerator/denominator"
+      },
+      "repaired_sweep03_contract": {
+        "sweep02_row_was_misclassified": true,
+        "samples_must_be_naturally_occurring": true,
+        "samples_must_be_in_band": true,
+        "favorable_receive_can_strengthen_transmission_diagnostic": true,
+        "favorable_receive_installs_same_code_reciprocity": false,
+        "metric_moves_r_center": false,
+        "metric_implies_hidden_desire": false,
+        "derived_metric_becomes_raw_evidence": false,
+        "no_natural_r_test": "ETA_R_AFF_NO_NEW_R_TEST / NO_NEW_TEST",
+        "unseen_or_pending_return": "ETA_R_AFF_OUTCOME_PENDING / PENDING"
+      },
+      "qualitative_numeric_policy": {
+        "qualitative_source_labels_preserved": true,
+        "numeric_eta_not_invented_from_qualitative_labels": true,
+        "numeric_eta_requires_explicit_compatible_source_scale": true,
+        "formula_applied_only_when_source_supplies_compatible_nonnegative_numerator_denominator": true
+      },
+      "decision_model": {
+        "natural_in_band_favorable_counterpart_return": "ETA_R_AFF_FAVORABLE_RECEIVE_SAMPLE / FAVORABLE",
+        "natural_in_band_observed_rejection": "ETA_R_AFF_OBSERVED_UNFAVORABLE_SAMPLE / OBSERVED",
+        "natural_in_band_observed_nonfavorable": "ETA_R_AFF_OBSERVED_NONFAVORABLE_SAMPLE / OBSERVED",
+        "no_natural_r_test": "ETA_R_AFF_NO_NEW_R_TEST / NO_NEW_TEST",
+        "no_source": "UNKNOWN_NO_ETA_R_AFF_SOURCE / UNKNOWN_NO_DATA",
+        "outcome_pending_or_unseen": "ETA_R_AFF_OUTCOME_PENDING / PENDING",
+        "manufactured_or_out_of_band_sample": "ETA_R_AFF_SAMPLE_OUT_OF_SCOPE / NO_OP",
+        "missing_natural_in_band_or_exposure_state": "UNKNOWN_ETA_R_AFF_TRANSMISSION / UNKNOWN",
+        "conflicting_receive_or_credit_source": "CONTRADICTORY_ETA_R_AFF_TRANSMISSION / CONTRADICTION_PRESERVED",
+        "historical_source": "HISTORICAL_ETA_R_AFF_RECEIPT_ONLY / HISTORICAL_ONLY"
+      },
+      "source_examples": {
+        "favorable_low_cost_receive": "mild R-adjacent input received cleanly without same-code reciprocity",
+        "favorable_explicit_r_receive": "explicit low/moderate-cost R input received positively/playfully without same-code mirror",
+        "favorable_post_r_branch_sustain": "post-R branch remained comfortable and sustained",
+        "repeated_favorable_explicit_r_receive": "repeated explicit R receive may strengthen the diagnostic while reciprocity remains separately observed",
+        "pending_explicit_r_sample": "outgoing explicit R sample remains unscored until exposure and return resolve"
+      },
+      "authority": {
+        "source_authority": "derived Growth Learning / Calibration diagnostic only",
+        "underlying_tier1_tier2_sources_preserved": true,
+        "derived_output_can_upgrade_source_tier": false,
+        "raw_evidence_is_immutable": true,
+        "metric_is_counterpart_relationship_state": false,
+        "metric_moves_aff_center": false,
+        "metric_moves_r_center": false,
+        "metric_creates_same_code_reciprocity": false,
+        "metric_creates_selection": false,
+        "metric_creates_enactment": false,
+        "metric_implies_consent": false,
+        "metric_implies_hidden_desire": false,
+        "metric_executes_behavior": false
+      },
+      "mutation_policy": {
+        "evaluation_mutates_source_evidence": false,
+        "evaluation_mutates_relationship_wall": false,
+        "evaluation_mutates_gates": false,
+        "evaluation_mutates_consent": false,
+        "evaluation_mutates_calibration": false,
+        "evaluation_executes_behavior": false
+      },
+      "runtime_feature": {
+        "feature_key": "ETA_R_GIVEN_AFF",
+        "registry_owner": "calibration",
+        "dashboard_section": "R_TRANSMISSION_METRICS",
+        "favorable_or_observed_receipt_maps_to": "PASS",
+        "no_new_test_or_out_of_scope_maps_to": "NO_OP",
+        "pending_receipt_maps_to": "PARTIAL",
+        "missing_unknown_historical_or_contradictory_maps_to": "UNKNOWN",
+        "legacy_snapshot_count_placeholder_removed": true
+      },
+      "persistence": {
+        "storage": "eta_r_given_aff_evaluations",
+        "relation_week_sample_and_context_persisted": true,
+        "normalized_sample_and_underlying_sources_persisted": true,
+        "qualitative_eta_label_persisted": true,
+        "numeric_eta_only_when_source_scale_compatible": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_relation_scoped_fingerprint": true,
+        "weekly_summary_is_diagnostic_only": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "scope_separation": {
+        "weekly_growth_objective": "CAP-176 / transaction 186",
+        "weekly_band_consolidation": "CAP-177 / transaction 187",
+        "conversation_meter": "CAP-179 / transaction 189"
+      },
+      "api": [
+        "GET /api/relational/growth/eta-r-given-aff-evaluations",
+        "POST /api/relational/growth/eta-r-given-aff-evaluations"
+      ],
+      "native_error": "MSC-ETA-R-GIVEN-AFF-001"
     }
   },
   "measurement_architecture": {

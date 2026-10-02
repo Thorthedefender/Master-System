@@ -2113,8 +2113,21 @@ Transactions **124–164**. Exact source evidence, MSC destination, foundation h
 - **Post-PASS state:** transactions **00–162 are executable-validated**. This receipt does **not** close or pre-validate transaction 163 or any later transaction. The next sequential migration cursor remains **163 — LT-AUDIT-MIG-257**.
 - **Receipt policy:** this is a validation receipt for the validated code head above. The ledger-only receipt commit that records it is intentionally `[skip ci]`; no code/runtime behavior is changed by this stamp.
 
-- [ ] **163 — LT-AUDIT-MIG-257 — Boundary respect can preserve connection**
-  - foundation to reconcile, not auto-close: transaction(s) 09, 11
+- [x] **163 — LT-AUDIT-MIG-257 — Boundary respect can preserve connection**
+  - foundation reconciliation: transaction 09 supplies durable Relationship-State identity/state; transaction 11 supplies owner-reviewed Boundary/Consent gate authority. CAP-257 adds only the read-only Boundary Interaction receipt connecting explicit limit-respect behavior to source-bounded continuity evidence.
+  - source recovery: Historical manual reinforcement plus SP2-009 defines respecting a limit as a valid continuity behavior. The rule is intentionally narrow: respect may preserve connection without forced processing and without implying deeper selection.
+  - native schema/error: added `MSC-BOUNDARY-RESPECT-CONTINUITY-1.0` / `MSC-RC-BOUNDARY-RESPECT-CONTINUITY-001`, backed by durable `boundary_respect_continuity_evaluations`.
+  - source/gate model: a governed historical source event freezes `boundary_key`, explicit `limit_respected`, explicit `processing_forced`, optional explicit `connection_continued`, source basis/provenance, and the exact matching owner-reviewed closed/conditional Boundary/Consent gate manifest.
+  - continuity parity: respected limit + no forced processing + explicitly observed continued connection resolves `BOUNDARY_RESPECT_CONTINUITY_SUPPORTED`; respected limit with missing continuity observation remains `BOUNDARY_RESPECT_OBSERVED_CONTINUITY_UNKNOWN`; explicit noncontinuation receives no continuity support; unrespected/forced-processing cases receive no continuity credit.
+  - non-inference firewall: continuity support does not create BehavioralSelection, FormalSelection, relationship title, enactment, consent, or deeper selection. Boundary respect alone does not guarantee connection.
+  - boundary authority firewall: CAP-257 never opens, satisfies, waives, or rewrites a gate and never authorizes probing, pressure, testing, or escalation; Boundary/Consent remains sole gate authority.
+  - mutation boundary: evaluation does not mutate source evidence, gates, relationship state, BehavioralSelection, FormalSelection, title, enactment, consent, or calibration.
+  - historical firewall: historical respect evidence cannot mutate live gate/relationship state or self-promote into a current event/state.
+  - scope firewall: CAP-256 distress/discussion safety remains separate; CAP-258 cuddle-domain separation remains separate; CAP-259 private-affection co-regulation remains transaction 164.
+  - provenance/integrity: exact source-event and gate manifests, source-native boundary semantics, source-manifest SHA-256, deterministic fingerprint, verified dedupe, changed-source/new-receipt behavior, prior receipt preservation, and tamper detection persist.
+  - API/visibility: added `GET/POST /api/relational/gates/boundary-respect-continuity-evaluations`; relational route contract advances to v1.121.0.
+  - implementation/test/API/contract chain: `fabaf90e`, `3d839731`, `fe673cf1`, `3e23b4c7`, `9eaf0972` (all `[skip ci]`).
+  - verification: route-contract JSON parsed at v1.121.0; exactly one CAP-257 table plus single evaluate/list/verify implementations, 18-column/18-placeholder persistence, all four continuity result states, explicit observed-continuation requirement, no forced-processing credit, no selection/title/enactment/consent inference, no gate mutation/open/satisfy/waive behavior, historical/live separation, CAP-258/CAP-259 non-implementation, deterministic dedupe, changed-source/new receipt, tamper detection, twenty-one targeted transaction tests, and one POST/one GET API route were statically re-read. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
 - [ ] **164 — LT-AUDIT-MIG-259 — Private affection as co-regulation before formal DC**
   - foundation to reconcile, not auto-close: transaction(s) 09, 12
 

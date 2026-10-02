@@ -71,7 +71,7 @@ class PhysicalEnactmentChannelEngineTests(unittest.TestCase):
             [
                 self.evidence(
                     "physical",
-                    boundary="OPEN",
+                    boundary="PERMISSION_OPEN_CHANNEL",
                     physical_enactment="PRESENT",
                 )
             ]
@@ -194,6 +194,11 @@ class PhysicalEnactmentChannelEngineTests(unittest.TestCase):
                     physical_enactment="PRESENT",
                 )
             ]
+        )
+        self.assertTrue(result["boundary_blocks_downstream"])
+        self.assertEqual(
+            result["result_state"],
+            "PHYSICAL_ENACTMENT_RESOLVED_BOUNDARY_BLOCKED",
         )
         self.assertFalse(
             result["source_manifest"]["projection"][

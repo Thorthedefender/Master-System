@@ -470,6 +470,31 @@ class RelationshipEnactmentChannelEngineTests(unittest.TestCase):
         ):
             self.engine.evaluate(**kwargs)
 
+    def test_later_relationship_evidence_creates_new_receipt_preserving_prior(self):
+        early = self.evidence(
+            "early-receipt",
+            relationship_enactment="HELD",
+            formal_context={"formal_selection": "UNESTABLISHED"},
+            observed_at="2026-09-23T10:00:00-05:00",
+        )
+        first = self.evaluate([early])
+        later = self.evidence(
+            "later-receipt",
+            relationship_enactment="PRESENT",
+            formal_context={"formal_selection": "UNESTABLISHED"},
+            observed_at="2026-09-23T16:18:00-05:00",
+        )
+        second = self.evaluate([early, later])
+        self.assertNotEqual(first["evaluation_id"], second["evaluation_id"])
+        self.assertEqual(first["relationship_enactment"], "HELD")
+        self.assertEqual(second["relationship_enactment"], "PRESENT")
+        self.assertTrue(
+            self.engine.verify_evaluation(first["evaluation_id"])["ok"]
+        )
+        self.assertTrue(
+            self.engine.verify_evaluation(second["evaluation_id"])["ok"]
+        )
+
     def test_authority_scope_and_native_error_identity_are_stable(self):
         self.assertEqual(CHANNEL, "E_REL")
         self.assertEqual(

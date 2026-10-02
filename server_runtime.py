@@ -299,6 +299,9 @@ from services.relational.msc_thor_growth_skill_state import (
 from services.relational.msc_skill_automaticity_progression import (
     SkillAutomaticityProgressionEngine,
 )
+from services.relational.msc_growth_candidate_generation import (
+    GrowthCandidateGenerationEngine,
+)
 from services.relational.msc_relational_calibration_overlay import RelationalCalibrationOverlay
 from services.relational.msc_relational_historian import RelationalHistorian
 from services.relational.msc_relational_growth import RelationalGrowthEngine
@@ -585,6 +588,9 @@ RELATIONAL_THOR_GROWTH_SKILL = ThorGrowthSkillStateEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_SKILL_AUTOMATICITY = SkillAutomaticityProgressionEngine(
+    RELATIONAL_STORE
+)
+RELATIONAL_GROWTH_CANDIDATES = GrowthCandidateGenerationEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_EOD = RelationalEODCoordinator(
@@ -9789,6 +9795,23 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/growth/candidate-evaluations":
+                item = RELATIONAL_GROWTH_CANDIDATES.evaluate(
+                    relation_id=body.get("relation_id"),
+                    run_context=body.get("run_context"),
+                    state_horizon=body.get("state_horizon"),
+                    contexts=body.get("contexts"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "growth_candidate_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/calibration-profiles":
                 item = RELATIONAL_CALIBRATION.create_profile(
                     relation_id=body.get("relation_id"),
@@ -14445,6 +14468,46 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_skill_automaticity_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/growth/candidate-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_GROWTH_CANDIDATES.list_evaluations(
+                    relation_id,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-GROWTH-CANDIDATE-GENERATION-1.0",
+                        "relation_id": relation_id,
+                        "growth_candidate_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_growth_candidate_query",
                         "detail": str(exc),
                     },
                 )

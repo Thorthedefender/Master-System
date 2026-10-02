@@ -2525,6 +2525,29 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - execution validation: route-contract JSON parsed at v1.111.0; exactly one CAP-134 table plus single evaluate/list/verify implementations were statically re-read; persistence insert is 17 columns / 17 placeholders; exact source formula/order, R/S-only domain guard, known-adjacent requirement, finite-number validation, signed/fractional gap preservation, decimal arithmetic manifest, no-negative-clamp/no-floor-promotion/no-center-move/no-threshold-calibration/no-positive-gap→escalation/no-zero-gap→no-change/no-selection/no-enactment/no-consent/no-calibration-mutation guards, deterministic dedupe, changed-value/provenance new-receipt behavior, tamper detection, CAP-135/CAP-136/CAP-133 scope separation, and twenty-one transaction-specific tests plus one POST/one GET Band Model API route are present. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
 
 
+- [x] **Transaction 154 / LT-AUDIT-MIG-135 / CAP-135 — Local vs global escalation**
+  - foundation reconciliation: transaction 09 provides the durable relationship-state substrate; CAP-135 preserves action/local-lane escalation separately from the global relationship wall.
+  - source recovery: C04/C07 explicitly preserves the rule `AffLocalEscalation may be YES while RC_GlobalEscalation=0`, preventing a local semantic step from being overpromoted into aggregate/global relationship-state movement.
+  - native schema/error: added `MSC-LOCAL-GLOBAL-ESCALATION-1.0` / `MSC-RC-LOCAL-GLOBAL-ESCALATION-001`, backed by durable `local_global_escalation_evaluations`.
+  - explicit input planes: each evaluation binds one local-lane state and one global-wall state with independent key, source-native escalation value, source ref/tier/identity, observed time, and metadata.
+  - source-native state: accepted explicit YES/NO, TRUE/FALSE, 1/0, ESCALATED/NOT_ESCALATED/HELD forms normalize for classification while original source values remain frozen.
+  - classifier parity: local YES/global 0 resolves `LOCAL_ESCALATION_WITHOUT_GLOBAL_PROMOTION`; the other three explicit boolean combinations resolve separately rather than being conflated.
+  - local→global firewall: local escalation, higher-class action, action volume, frontier height, or positive CAP-134 band gap cannot manufacture global escalation.
+  - global→local firewall: an explicit global move cannot invent or rewrite one specific local lane.
+  - local-nonproof firewall: inconclusive local evidence does not erase stronger independently established aggregate/global state.
+  - selection/enactment/consent firewall: BehavioralSelection/FormalSelection, enactment, and Boundary/Consent remain separate and cannot manufacture global escalation.
+  - historical/schema firewall: current and historical escalation receipts stay separate; historical state cannot self-promote into current.
+  - missing-input firewall: missing local/global state is not interpreted as FALSE; both explicit source states are required.
+  - authority firewall: AUTH-036 remains primary relationship-wall authority; missing observation, floor, selection, enactment, and consent authorities remain separate.
+  - mutation boundary: evaluation cannot mutate local lane, global wall, relationship state, structural floor, selection, enactment, gates, consent, calibration, or raw source.
+  - future-scope firewall: CAP-136 / transaction 155 High-state settlement policy and CAP-138 / transaction 167 Automatic center-hold adjudication remain separate and untouched.
+  - provenance/integrity: exact local/global source states and keys, normalized flags, source provenance, horizon, source-manifest SHA-256, deterministic fingerprint, verified dedupe, changed-source/new-receipt behavior, prior-receipt preservation, and readback tamper detection persist.
+  - API/visibility: added `GET/POST /api/relational/escalation/local-global-evaluations`. Relational route contract advances to v1.112.0.
+  - representative fixtures: blocking local YES/global 0 parity; both escalated; global-only; neither; bidirectional non-inference; positive-gap/frontier/selection/enactment/consent no global promotion; explicit-form normalization; source-native preservation; invalid states; missing provenance; current/historical separation; dedupe; changed-source/new receipt; tamper detection; authority/scope/native-error identity.
+  - implementation/test/API/contract chain: `042cbdc4`, `5d45f645`, `7459d8cb`, `0ee9d3e6` (all `[skip ci]`); build-ledger close `78158474`.
+  - execution validation: route-contract JSON parsed at v1.112.0; exactly one CAP-135 table plus single evaluate/list/verify implementations were statically re-read; persistence insert is 17 columns / 17 placeholders; recovered local/global split and all four classifier states are present; local→global/global→local/local-nonproof/band-gap/frontier/selection/enactment/consent/history non-promotion guards are present; source-native state preservation, deterministic dedupe, changed-source/new-receipt behavior, tamper detection, CAP-136/CAP-138 non-implementation, and twenty-one transaction-specific tests plus one POST/one GET Escalation Policy API route are present. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
+
+
 ## G — Calibration, hold, confidence, promotion
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

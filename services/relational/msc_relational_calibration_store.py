@@ -7387,6 +7387,8 @@ class RelationalCalibrationStore:
             if key not in semantics:
                 continue
             value = semantics[key]
+            if value is None:
+                continue
             if not isinstance(value, bool):
                 raise ValueError(
                     SUSTAIN_CLASSIFICATION_ERROR
@@ -8039,6 +8041,8 @@ class RelationalCalibrationStore:
             if key not in semantics:
                 continue
             value = semantics[key]
+            if value is None:
+                continue
             if not isinstance(value, bool):
                 raise ValueError(
                     REINITIATION_CLASSIFICATION_ERROR
@@ -8838,6 +8842,8 @@ class RelationalCalibrationStore:
             if key not in semantics:
                 continue
             value = semantics[key]
+            if value is None:
+                continue
             if not isinstance(value, bool):
                 raise ValueError(
                     ESCALATION_CLASSIFICATION_ERROR
@@ -9572,6 +9578,8 @@ class RelationalCalibrationStore:
             if key not in semantics:
                 continue
             value = semantics[key]
+            if value is None:
+                continue
             if not isinstance(value, bool):
                 raise ValueError(
                     RECEIVE_RECIPROCITY_ERROR
@@ -14208,6 +14216,8 @@ class RelationalCalibrationStore:
             if key not in semantics:
                 continue
             value = semantics[key]
+            if value is None:
+                continue
             if not isinstance(value, bool):
                 raise ValueError(
                     DOMAIN_SEPARATION_ERROR
@@ -14862,6 +14872,8 @@ class RelationalCalibrationStore:
             if key not in semantics:
                 continue
             value = semantics[key]
+            if value is None:
+                continue
             if not isinstance(value, bool):
                 raise ValueError(
                     SHARED_TIME_AGENCY_ERROR
@@ -17087,6 +17099,8 @@ class RelationalCalibrationStore:
             if key not in raw:
                 continue
             value = raw[key]
+            if value is None:
+                continue
             if not isinstance(value, bool):
                 raise ValueError(
                     CONDITIONAL_BOUNDARY_EVALUATION_ERROR
@@ -17946,6 +17960,8 @@ class RelationalCalibrationStore:
         for key in ("covered", "explicit_unknown"):
             if key not in raw:
                 continue
+            if raw[key] is None:
+                continue
             if not isinstance(raw[key], bool):
                 raise ValueError(
                     BOUNDARY_STATUS_DISTINCTION_ERROR
@@ -18667,6 +18683,8 @@ class RelationalCalibrationStore:
             "physical_or_sexual_contact_action",
         ):
             if key not in raw:
+                continue
+            if raw[key] is None:
                 continue
             if not isinstance(raw[key], bool):
                 raise ValueError(
@@ -19505,6 +19523,8 @@ class RelationalCalibrationStore:
             "explicit_reopening_evidence_observed",
         ):
             if key not in raw:
+                continue
+            if raw[key] is None:
                 continue
             if not isinstance(raw[key], bool):
                 raise ValueError(
@@ -20376,6 +20396,8 @@ class RelationalCalibrationStore:
             "explicit_nonromantic_context",
         ):
             if key not in raw:
+                continue
+            if raw[key] is None:
                 continue
             if not isinstance(raw[key], bool):
                 raise ValueError(
@@ -21858,6 +21880,8 @@ class RelationalCalibrationStore:
             "pressure_or_engineering_requested",
         ):
             if key not in raw:
+                continue
+            if raw[key] is None:
                 continue
             if not isinstance(raw[key], bool):
                 raise ValueError(

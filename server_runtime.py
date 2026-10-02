@@ -329,6 +329,9 @@ from services.relational.msc_eta_r_aff_transmission import (
 from services.relational.msc_conversation_meter import (
     ConversationMeterEngine,
 )
+from services.relational.msc_target_language_word_of_day import (
+    TargetLanguageWordOfDayEngine,
+)
 from services.relational.msc_relational_calibration_overlay import RelationalCalibrationOverlay
 from services.relational.msc_relational_historian import RelationalHistorian
 from services.relational.msc_relational_growth import RelationalGrowthEngine
@@ -645,6 +648,9 @@ RELATIONAL_ETA_R_GIVEN_AFF = EtaRGivenAffTransmissionEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_CONVERSATION_METER = ConversationMeterEngine(
+    RELATIONAL_STORE
+)
+RELATIONAL_TARGET_LANGUAGE_WORD_OF_DAY = TargetLanguageWordOfDayEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_EOD = RelationalEODCoordinator(
@@ -10024,6 +10030,25 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/growth/target-language-word-of-day-evaluations":
+                item = RELATIONAL_TARGET_LANGUAGE_WORD_OF_DAY.evaluate(
+                    relation_id=body.get("relation_id"),
+                    local_date=body.get("local_date"),
+                    run_context=body.get("run_context"),
+                    state_horizon=body.get("state_horizon"),
+                    language_plan=body.get("language_plan"),
+                    prior_review_state=body.get("prior_review_state"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "target_language_word_of_day_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/calibration-profiles":
                 item = RELATIONAL_CALIBRATION.create_profile(
                     relation_id=body.get("relation_id"),
@@ -15145,6 +15170,56 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_conversation_meter_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/growth/target-language-word-of-day-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            local_date = str(
+                (query.get("local_date") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_TARGET_LANGUAGE_WORD_OF_DAY.list_evaluations(
+                    relation_id,
+                    local_date=local_date,
+                    limit=limit,
+                )
+                latest = RELATIONAL_TARGET_LANGUAGE_WORD_OF_DAY.latest_evaluation(
+                    relation_id,
+                    local_date=local_date,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-TARGET-LANGUAGE-WORD-OF-DAY-1.0",
+                        "relation_id": relation_id,
+                        "local_date": local_date,
+                        "target_language_word_of_day": latest,
+                        "target_language_word_of_day_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_target_language_word_of_day_query",
                         "detail": str(exc),
                     },
                 )

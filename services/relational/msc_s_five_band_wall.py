@@ -1,7 +1,7 @@
 """CAP-099 S five-band wall projection.
 
 Transaction 09 imports exact reviewed Learning Thor S wall vectors into native
-relational snapshots as five R coordinates: traffic, availability, openness,
+relational snapshots as five S coordinates: traffic, availability, openness,
 willingness, and selection. Transaction 130 exposes one explicitly selected
 snapshot's exact five-band S wall without inventing thresholds, recalibrating
 the source wall, or conflating wall magnitude with the S0-S10 action ladder.
@@ -117,7 +117,7 @@ class SFiveBandWallEngine:
             "numeric_s_thresholds_derived_here": False,
             "numeric_s_recalibration_performed_here": False,
             "calibration_decision_created_here": False,
-            "s_wall_is_r_action_ladder": False,
+            "s_wall_is_s_action_ladder": False,
             "s_wall_selection_band_is_formal_selection": False,
             "s_wall_selection_band_is_partner_selection": False,
             "s_wall_implies_relationship_title": False,
@@ -165,7 +165,7 @@ class SFiveBandWallEngine:
                 continue
             if key in coordinates:
                 raise ValueError(
-                    ERROR + ": snapshot contains ambiguous R." + key + " state"
+                    ERROR + ": snapshot contains ambiguous S." + key + " state"
                 )
             coordinates[key] = coordinate
 

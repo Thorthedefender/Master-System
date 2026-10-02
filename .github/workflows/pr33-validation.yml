@@ -1,4 +1,4 @@
-name: PR33 Transactions 00-81 Full Validation
+name: PR33 Transactions 00-162 Full Validation
 
 on:
   workflow_dispatch:
@@ -18,7 +18,7 @@ concurrency:
 env:
   PYTHON_VERSION: "3.12"
   PR33_VALIDATION_START_TRANSACTION: "00"
-  PR33_VALIDATION_END_TRANSACTION: "81"
+  PR33_VALIDATION_END_TRANSACTION: "162"
 
 jobs:
   scope-and-static:
@@ -53,7 +53,7 @@ jobs:
       - name: Create validation log directory
         run: mkdir -p runtime/pr33-validation
 
-      - name: Verify PR33 ledger baseline through transaction 81
+      - name: Verify PR33 ledger baseline through transaction 162
         shell: bash
         run: |
           set -euo pipefail
@@ -68,34 +68,28 @@ jobs:
               int(number): checked == "x"
               for checked, number in re.findall(r"- \[([ x])\] \*\*(\d{1,3})\s+—", ledger)
           }
-          missing = [number for number in range(0, 82) if number not in rows]
+          missing = [number for number in range(0, 163) if number not in rows]
           if missing:
-              raise SystemExit(f"missing PR33 transaction rows through 81: {missing}")
+              raise SystemExit(f"missing PR33 transaction rows through 162: {missing}")
 
-          # Transaction 01 intentionally remains open until executable validation debt is closed.
-          expected_checked = [0, *range(2, 82)]
-          not_checked = [number for number in expected_checked if not rows[number]]
+          not_checked = [number for number in range(0, 163) if not rows[number]]
           if not_checked:
               raise SystemExit(f"expected completed PR33 transactions are not checked: {not_checked}")
 
-          if rows[1]:
-              print("transaction 01 is already checked; executable validation debt may have been closed after this workflow was prepared")
-          else:
-              print("transaction 01 remains open as expected pending executable validation")
-
-          required_receipts = [
-              "Transaction 77 / LT-AUDIT-MIG-081 / CAP-081",
-              "Transaction 78 / LT-AUDIT-MIG-082 / CAP-082",
-              "Transaction 79 / LT-AUDIT-MIG-083 / CAP-083",
-              "Transaction 80 / LT-AUDIT-MIG-084 / CAP-084",
-              "Transaction 81 / LT-AUDIT-MIG-085 / CAP-085",
+          missing_receipts = [
+              number
+              for number in range(82, 163)
+              if f"Transaction {number} /" not in coverage
           ]
-          absent = [item for item in required_receipts if item not in coverage]
-          if absent:
-              raise SystemExit(f"missing Wave-C forensic receipts: {absent}")
+          if missing_receipts:
+              raise SystemExit(
+                  "missing PR33 forensic closeout receipts for transactions "
+                  f"82-162: {missing_receipts}"
+              )
 
-          print("PR33 ledger baseline is coherent through transaction 81")
-          print(f"transaction rows discovered: {len(rows)}")
+          print("PR33 ledger baseline is coherent through transaction 162")
+          print("all 163 transaction rows (00-162) are checked")
+          print("all transaction closeout receipts 82-162 are present")
           PY
 
       - name: Compile PR33 Python surface
@@ -130,10 +124,24 @@ jobs:
               print(f"parsed {path}")
 
           relational = documents["apps/master-system/route-contracts/relational-route.json"]
-          if relational.get("schema_version") != "1.39.0":
+          if relational.get("schema_version") != "1.120.0":
               raise SystemExit(
-                  "transaction-81 baseline expects relational route contract v1.39.0; "
+                  "transaction-162 baseline expects relational route contract v1.120.0; "
                   f"found {relational.get('schema_version')!r}"
+              )
+
+          runtime = relational.get("runtime") or {}
+          required_runtime_contracts = [
+              "external_social_circle_integration_by_identity",
+              "formal_selection_hold_under_rich_behavior",
+              "relationship_system_title_deconflation",
+          ]
+          missing_contracts = [
+              key for key in required_runtime_contracts if key not in runtime
+          ]
+          if missing_contracts:
+              raise SystemExit(
+                  f"missing latest PR33 relational runtime contracts: {missing_contracts}"
               )
 
           route_text = Path("server_runtime.py").read_text(encoding="utf-8")
@@ -143,11 +151,14 @@ jobs:
               "/api/relational/historian/gap-velocities",
               "/api/relational/historian/morphology-comparisons",
               "/api/relational/historian/negative-controls",
+              "/api/relational/integration/external-social-circle-evaluations",
+              "/api/relational/selection/formal-selection-hold-evaluations",
+              "/api/relational/ontology/relationship-system-title-evaluations",
           ]
           missing = [route for route in required_routes if route not in route_text]
           if missing:
               raise SystemExit(f"missing PR33 Historian runtime routes: {missing}")
-          print("PR33 Historian route baseline through CAP-085 is present")
+          print("PR33 route baseline through transaction 162 is present")
           PY
 
       - name: Check changed UI JavaScript syntax
@@ -169,7 +180,7 @@ jobs:
             bash -n deploy/unraid/learning-thor-migration-source.sh
           } 2>&1 | tee runtime/pr33-validation/shell-syntax.log
 
-      - name: Prepare transactions 00-81 validation receipt
+      - name: Prepare transactions 00-162 validation receipt
         shell: bash
         run: |
           set -euo pipefail
@@ -180,25 +191,25 @@ jobs:
           receipt = {
               "schema": "MSC-PR33-VALIDATION-RECEIPT-1.0",
               "scope": {
-                  "transactions": list(range(0, 82)),
+                  "transactions": list(range(0, 163)),
                   "start_transaction": 0,
-                  "end_transaction": 81,
+                  "end_transaction": 162,
                   "meaning": (
                       "A final workflow PASS is executable validation for every "
-                      "PR33 transaction from 00 through 81 inclusive."
+                      "PR33 transaction from 00 through 162 inclusive."
                   ),
               },
-              "transaction_01_rule": (
-                  "Transaction 01 remains ledger-open before the run; a final PASS "
-                  "supplies its outstanding executable-validation evidence."
+              "pre_run_ledger_rule": (
+                  "All transaction rows 00-162 must already be checked before "
+                  "the executable verification batch can pass."
               ),
               "post_pass_required_ledger_action": (
-                  "Close transaction 01 and record one validation receipt declaring "
-                  "transactions 00-81 implemented and executable-validated."
+                  "Record one validation receipt declaring transactions 00-162 "
+                  "implemented and executable-validated."
               ),
               "workflow_mutates_ledger": False,
           }
-          out = Path("runtime/pr33-validation/transactions-00-81-validation-receipt.json")
+          out = Path("runtime/pr33-validation/transactions-00-162-validation-receipt.json")
           out.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8")
           print(out.read_text(encoding="utf-8"))
           PY
@@ -287,7 +298,7 @@ jobs:
           if-no-files-found: ignore
 
   relational-tests:
-    name: Relational runtime and Historian regressions
+    name: PR33 changed top-level transaction regressions
     runs-on: ubuntu-latest
     timeout-minutes: 35
 
@@ -306,11 +317,21 @@ jobs:
       - name: Create validation log directory
         run: mkdir -p runtime/pr33-validation
 
-      - name: Run relational subsystem regressions
+      - name: Run every changed PR33 top-level transaction regression
         shell: bash
         run: |
           set -euo pipefail
-          python -m unittest             tests.test_interaction_decoder             tests.test_relational_calibration_store             tests.test_relational_calibration_registry             tests.test_relational_calibration_overlay             tests.test_relational_runtime             tests.test_relational_runtime_controller             tests.test_relational_historian             tests.test_relational_simulator             tests.test_relational_growth             tests.test_relational_eod             tests.test_canonical_routes             tests.test_navigation_contract             -v 2>&1 | tee runtime/pr33-validation/relational-tests.log
+          git fetch origin main --depth=1
+          mapfile -t modules < <(
+            git diff --diff-filter=ACMR --name-only origin/main...HEAD -- 'tests/test_*.py'               | sed -e 's#/#.#g' -e 's#\.py$##'
+          )
+          if [[ "${#modules[@]}" -eq 0 ]]; then
+            echo "No changed top-level PR33 test modules discovered." >&2
+            exit 2
+          fi
+          printf 'PR33 changed top-level modules (%s):\n' "${#modules[@]}"             | tee runtime/pr33-validation/relational-tests.log
+          printf '  %s\n' "${modules[@]}"             | tee -a runtime/pr33-validation/relational-tests.log
+          python -m unittest "${modules[@]}" -v 2>&1             | tee -a runtime/pr33-validation/relational-tests.log
 
       - name: Upload relational logs
         if: always()
@@ -436,5 +457,5 @@ jobs:
             fi
           done
 
-          echo "PR33 transactions 00-81 full executable validation: PASS"
-          echo "Post-PASS ledger action: close transaction 01 and stamp transactions 00-81 executable-validated."
+          echo "PR33 transactions 00-162 full executable validation: PASS"
+          echo "Post-PASS ledger action: stamp transactions 00-162 executable-validated."

@@ -117,6 +117,9 @@ from services.relational.msc_autonomy_preference_prior import (
 from services.relational.msc_ordinary_life_pattern_prior import (
     OrdinaryLifePatternPriorEngine,
 )
+from services.relational.msc_implementation_reliability import (
+    ImplementationReliabilityEngine,
+)
 from services.relational.msc_dyadic_attention_priority_candidate import (
     DyadicAttentionPriorityCandidateEngine,
 )
@@ -314,6 +317,9 @@ RELATIONAL_CONTEXT_MANUAL = ContextManualEngine(RELATIONAL_STORE)
 RELATIONAL_COMMUNICATION_STYLE = CommunicationStylePriorEngine(RELATIONAL_STORE)
 RELATIONAL_AUTONOMY_PREFERENCE = AutonomyPreferencePriorEngine(RELATIONAL_STORE)
 RELATIONAL_ORDINARY_LIFE_PATTERN = OrdinaryLifePatternPriorEngine(RELATIONAL_STORE)
+RELATIONAL_IMPLEMENTATION_RELIABILITY = ImplementationReliabilityEngine(
+    RELATIONAL_STORE
+)
 RELATIONAL_DYADIC_ATTENTION_PRIORITY = DyadicAttentionPriorityCandidateEngine(
     RELATIONAL_STORE
 )
@@ -10788,6 +10794,23 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/context/implementation-reliability-evaluations":
+                item = RELATIONAL_IMPLEMENTATION_RELIABILITY.evaluate(
+                    relation_id=body.get("relation_id"),
+                    horizon_kind=body.get("horizon_kind"),
+                    promise_branch=body.get("promise_branch"),
+                    follow_through_branch=body.get("follow_through_branch"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "implementation_reliability_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/context/dyadic-attention-priority-evaluations":
                 item = RELATIONAL_DYADIC_ATTENTION_PRIORITY.evaluate(
                     relation_id=body.get("relation_id"),
@@ -14465,6 +14488,57 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_ordinary_life_pattern_prior_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/context/implementation-reliability-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            horizon_kind = str(
+                (query.get("horizon_kind") or [""])[0]
+            ).strip() or None
+            link_key = str(
+                (query.get("link_key") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_IMPLEMENTATION_RELIABILITY.list_evaluations(
+                    relation_id,
+                    horizon_kind=horizon_kind,
+                    link_key=link_key,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-IMPLEMENTATION-RELIABILITY-1.0",
+                        "relation_id": relation_id,
+                        "implementation_reliability_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_implementation_reliability_query",
                         "detail": str(exc),
                     },
                 )

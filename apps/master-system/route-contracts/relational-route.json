@@ -15465,7 +15465,8 @@
         "all_prior_words_explicitly_retained": "LANGUAGE_RETENTION_CREDIT_CONFIRMED / CREDITED",
         "some_prior_words_explicitly_retained": "LANGUAGE_RETENTION_PARTIAL_CREDIT / PARTIAL",
         "all_sampled_words_explicitly_not_retained": "LANGUAGE_RETENTION_NOT_DEMONSTRATED / NO_CREDIT",
-        "mixed_or_unresolved": "LANGUAGE_RETENTION_UNRESOLVED / PARTIAL"
+        "mixed_or_unresolved": "LANGUAGE_RETENTION_UNRESOLVED / PARTIAL",
+        "identity_language_conflict": "LANGUAGE_RETENTION_IDENTITY_CONTRADICTION / CONTRADICTION_PRESERVED"
       },
       "authority": {
         "growth_learning_owns_retention_credit": true,
@@ -15487,7 +15488,8 @@
         "partial_or_misscoped_maps_to": "PARTIAL",
         "missing_or_unknown_maps_to": "UNKNOWN",
         "runtime_reads_current_day_receipt": true,
-        "runtime_infers_missing_credit": false
+        "runtime_infers_missing_credit": false,
+        "contradiction_maps_to": "UNKNOWN"
       },
       "persistence": {
         "storage": "language_retention_credit_evaluations",
@@ -15499,7 +15501,8 @@
         "equivalent_request_deduplicates_after_verification": true,
         "changed_date_or_performance_creates_new_receipt": true,
         "local_date_filtering_supported": true,
-        "tamper_detected_by_readback_verification": true
+        "tamper_detected_by_readback_verification": true,
+        "duplicate_performance_identity_rejected": true
       },
       "api": [
         "GET /api/relational/growth/language-retention-credit-evaluations",

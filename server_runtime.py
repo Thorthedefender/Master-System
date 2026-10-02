@@ -305,6 +305,9 @@ from services.relational.msc_growth_candidate_generation import (
 from services.relational.msc_growth_candidate_competition import (
     GrowthCandidateCompetitionEngine,
 )
+from services.relational.msc_sirius_independent_benefit import (
+    SiriusIndependentBenefitEngine,
+)
 from services.relational.msc_relational_calibration_overlay import RelationalCalibrationOverlay
 from services.relational.msc_relational_historian import RelationalHistorian
 from services.relational.msc_relational_growth import RelationalGrowthEngine
@@ -597,6 +600,9 @@ RELATIONAL_GROWTH_CANDIDATES = GrowthCandidateGenerationEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_CANDIDATE_COMPETITION = GrowthCandidateCompetitionEngine(
+    RELATIONAL_STORE
+)
+RELATIONAL_SIRIUS_INDEPENDENT_BENEFIT = SiriusIndependentBenefitEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_EOD = RelationalEODCoordinator(
@@ -9835,6 +9841,23 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/growth/sirius-independent-benefit-evaluations":
+                item = RELATIONAL_SIRIUS_INDEPENDENT_BENEFIT.evaluate(
+                    relation_id=body.get("relation_id"),
+                    run_context=body.get("run_context"),
+                    state_horizon=body.get("state_horizon"),
+                    candidate=body.get("candidate"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "sirius_independent_benefit_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/calibration-profiles":
                 item = RELATIONAL_CALIBRATION.create_profile(
                     relation_id=body.get("relation_id"),
@@ -14571,6 +14594,50 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_candidate_competition_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/growth/sirius-independent-benefit-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            candidate_id = str(
+                (query.get("candidate_id") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_SIRIUS_INDEPENDENT_BENEFIT.list_evaluations(
+                    relation_id,
+                    candidate_id=candidate_id,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-SIRIUS-INDEPENDENT-BENEFIT-1.0",
+                        "relation_id": relation_id,
+                        "sirius_independent_benefit_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_sirius_independent_benefit_query",
                         "detail": str(exc),
                     },
                 )

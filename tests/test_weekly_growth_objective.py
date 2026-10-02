@@ -550,6 +550,57 @@ class WeeklyGrowthObjectiveTests(unittest.TestCase):
         self.assertNotEqual(first["objective_id"], second["objective_id"])
         self.assertNotEqual(first["evaluation_id"], second["evaluation_id"])
 
+    def test_missing_weekly_source_is_explicit_unknown_no_data(self):
+        plan = self.weekly_plan()
+        plan.update(
+            {
+                "source_available": False,
+                "window_start": "",
+                "window_end": "",
+                "status": "",
+                "theme": "",
+                "thor_side_only": None,
+                "primary_objective": "",
+                "target_sequence": "",
+                "observation_rule": "",
+                "success_definition": "",
+                "measures": [],
+                "guardrails": [],
+            }
+        )
+        item = self.evaluate(weekly_plan=plan)
+        self.assertEqual(
+            item["result_state"],
+            "UNKNOWN_NO_WEEKLY_GROWTH_OBJECTIVE_SOURCE",
+        )
+        self.assertEqual(item["status"], "UNKNOWN_NO_DATA")
+        self.assertIsNone(item["live_active"])
+        self.assertIsNone(item["objective_id"])
+        self.assertIsNone(
+            self.engine.current_objective(
+                self.relation["relation_id"],
+                week_key="2026-W38",
+            )
+        )
+
+    def test_historical_growth_context_cannot_activate_live_objective(self):
+        item = self.evaluate(
+            growth_state=self.growth_state(historical=True),
+        )
+        self.assertEqual(
+            item["result_state"],
+            "UNKNOWN_HISTORICAL_GROWTH_CONTEXT",
+        )
+        self.assertEqual(item["status"], "UNKNOWN")
+        self.assertIsNone(item["live_active"])
+        self.assertIsNone(item["objective_id"])
+
+    def test_invalid_source_available_flag_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "source_available"):
+            self.evaluate(
+                weekly_plan=self.weekly_plan(source_available="no"),
+            )
+
     def test_metadata_locks_transaction_boundaries(self):
         metadata = self.evaluate()["metadata"]
         self.assertEqual(metadata["source_capability"], "CAP-176")

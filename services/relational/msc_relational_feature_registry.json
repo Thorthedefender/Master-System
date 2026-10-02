@@ -101,6 +101,14 @@
       "stateful": true,
       "dashboard_section": "MORNING_OPERATING_BRIEF",
       "guardrail": "credit only demonstrated Latvian/German retention; no exposure or missing-observation credit"
+    },
+    "VOCABULARY_WEEKLY_STATE": {
+      "enabled": true,
+      "owner": "GrowthLearningEngine",
+      "source_role": "persisted weekly vocabulary state + current-day word assignment + demonstrated retention updates",
+      "stateful": true,
+      "dashboard_section": "MORNING_OPERATING_BRIEF",
+      "guardrail": "preserve weekly word identity/state; deterministic day/week rollover; no invented words or retention; Thor-side only"
     }
   }
 }

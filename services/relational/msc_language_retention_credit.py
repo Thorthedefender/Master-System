@@ -359,6 +359,35 @@ class LanguageRetentionCreditEngine:
                 "word_results": [],
             }
 
+        performance_ids = [
+            item["performance_id"] for item in performance["items"]
+        ]
+        if len(performance_ids) != len(set(performance_ids)):
+            raise ValueError(
+                ERROR + ": performance_id values must be unique"
+            )
+
+        word_languages = {
+            item["word_id"]: item["language"] for item in words
+        }
+        identity_conflicts = [
+            item
+            for item in performance["items"]
+            if (
+                item["word_id"] in word_languages
+                and item["language"] != word_languages[item["word_id"]]
+            )
+        ]
+        if identity_conflicts:
+            return {
+                "result_state":
+                    "LANGUAGE_RETENTION_IDENTITY_CONTRADICTION",
+                "status": "CONTRADICTION_PRESERVED",
+                "credited_word_count": 0,
+                "assessed_word_count": len(words),
+                "word_results": [],
+            }
+
         by_word: dict[str, list[dict[str, Any]]] = {
             word_id: [] for word_id in word_ids
         }

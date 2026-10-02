@@ -2713,6 +2713,21 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - execution validation: route-contract JSON parsed at v1.120.0; exactly one CAP-247 table plus single evaluate/list/verify implementations were statically re-read; persistence insert is 19 columns / 19 placeholders; all four ontology result states, AUTH-036 container/title separation, title↔container anti-collapse, contradiction preservation, source-native alias integrity, CURRENT/HISTORICAL separation, CAP-257 non-implementation, deterministic dedupe, changed-source/new receipt, tamper detection, twenty-four targeted tests, and one POST/one GET Ontology API route are present. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
 
 
+### Executable validation receipt — transactions 00–162
+
+- **Owner-called verification batch:** workflow `PR33 Transactions 00-162 Full Validation`, run `37039743119`.
+- **Validated code head:** `26ff2479c7e48c51727a3d30ab8a2b08cbd8a85d`.
+- **Disposition:** **PASS / EXECUTABLE-VALIDATED** for transactions 00–162 inclusive.
+- **Static/coverage gate:** all 163 transaction rows 00–162 checked; forensic closeout receipts 82–162 present; route-contract JSON valid at v1.120.0; latest relational runtime contracts/routes through CAP-247 present.
+- **Executable gates:** ingest+migration regressions PASS; Learning Thor adapters/native-state regressions PASS; runtime container build/smoke PASS; changed top-level PR33 regression suite PASS with **1,316 tests / OK**; final summary PASS.
+- **Failure-to-repair audit trail:** the batch surfaced and closed real syntax, receipt-idempotence, immutable-history verification, bitemporal-fixture, stale-test-schema/API, deterministic-ordering, and R6 fixture defects. Repairs retained the intended authority and provenance boundaries rather than weakening validation.
+- **Historian repair result:** bitemporal test fixtures now obey the three-clock ordering invariant; replay mode-boundary and outcome-blind reconstruction receipts verify against their frozen persisted manifests so later decision/annotation changes cannot rewrite historical receipt meaning.
+- **Relationship-state repair result:** optional UNKNOWN/omitted booleans can survive persisted-manifest readback without becoming invalid evidence; upper-band source node order remains deterministic; BehavioralSelection fixtures remain separate from evidence-hard FormalSelection.
+- **Scope boundary:** this validation receipt ends at transaction 162. Transaction 163 / LT-AUDIT-MIG-257 and all later transactions remain unvalidated/open until implemented and included in a future owner-called batch.
+- **Build-ledger stamp:** `3f0f3fc8`; this forensic receipt commit is ledger-only and uses `[skip ci]`.
+
+
+
 ## G — Calibration, hold, confidence, promotion
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

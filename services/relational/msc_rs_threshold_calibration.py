@@ -145,8 +145,14 @@ class RSThresholdCalibrationEngine:
             raise ValueError(
                 ERROR + ": source calibration lineage does not belong to relation"
             )
+        if lineage.get("source_kind") != "learning_thor_calibration_state":
+            raise ValueError(
+                ERROR + ": source lineage is not Learning Thor calibration state"
+            )
         if lineage.get("semantic_schema") != "LT-RS-ACTION-SEM-0.1":
             raise ValueError(ERROR + ": unsupported action semantic schema")
+        if "PROMOTED" not in str(lineage.get("source_status") or "").upper():
+            raise ValueError(ERROR + ": source calibration status is not promoted")
         if not lineage.get("legacy_promoted"):
             raise ValueError(ERROR + ": source calibration is not promoted lineage")
         if lineage.get("runnable_profile_created"):
@@ -394,6 +400,7 @@ class RSThresholdCalibrationEngine:
             "cap_138_center_hold_implemented_here": False,
             "cap_139_confidence_strengthening_implemented_here": False,
             "cap_196_residual_tracking_implemented_here": False,
+            "cap_369_clean_nonoccurrence_anchor_implemented_here": False,
         }
 
     @staticmethod

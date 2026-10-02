@@ -20495,7 +20495,7 @@ class RelationalCalibrationStore:
         basis = _clean(raw.get("state_basis"), 4000) or None
         if (
             (
-                "romantic_observability" in raw
+                observability != "unknown"
                 or formal is not None
                 or state is not None
             )

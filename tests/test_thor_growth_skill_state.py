@@ -807,6 +807,53 @@ class ThorGrowthSkillStateEngineTests(unittest.TestCase):
             verification["errors"],
         )
 
+    def test_identical_skill_evidence_in_different_relation_does_not_collide(self):
+        first = self.evaluate()
+        second_relation = self.store.create_relation(
+            person_a_id="person-thor-2",
+            person_b_id="person-els-2",
+            label="Second relation",
+        )
+        second = self.engine.evaluate(
+            relation_id=second_relation["relation_id"],
+            skill_id="correct-attribution",
+            skill_name="Correct attribution",
+            state_horizon="2026-09-12T21:35:00-05:00",
+            signals=[self.signal()],
+        )
+        self.assertNotEqual(first["evaluation_id"], second["evaluation_id"])
+        self.assertNotEqual(
+            first["evaluation_fingerprint"],
+            second["evaluation_fingerprint"],
+        )
+
+    def test_relation_identity_manifest_tamper_is_detected(self):
+        first = self.evaluate()
+        with self.store.connect() as con:
+            row = con.execute(
+                """
+                SELECT source_manifest_json
+                FROM thor_growth_skill_evaluations
+                WHERE evaluation_id=?
+                """,
+                (first["evaluation_id"],),
+            ).fetchone()
+            manifest = json.loads(row["source_manifest_json"])
+            manifest["relation_id"] = "tampered-relation"
+            con.execute(
+                """
+                UPDATE thor_growth_skill_evaluations
+                SET source_manifest_json=?
+                WHERE evaluation_id=?
+                """,
+                (json.dumps(manifest), first["evaluation_id"]),
+            )
+        verification = self.engine.verify_evaluation(
+            first["evaluation_id"]
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn("relation_id_mismatch", verification["errors"])
+
     def test_list_returns_persisted_receipt(self):
         item = self.evaluate()
         items = self.engine.list_evaluations(self.relation_id)

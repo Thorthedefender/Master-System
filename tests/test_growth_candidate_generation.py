@@ -362,6 +362,40 @@ class GrowthCandidateGenerationEngineTests(unittest.TestCase):
         )
         self.assertEqual(result["contradictory_context_count"], 1)
 
+    def test_inactive_contradictory_context_surfaces_contradiction(self):
+        result = self.evaluate(
+            contexts=[
+                self.context(
+                    active=False,
+                    contradictory=True,
+                )
+            ]
+        )
+        self.assertEqual(
+            result["result_state"],
+            "CONTRADICTORY_GROWTH_CANDIDATE_CONTEXT",
+        )
+        self.assertEqual(
+            result["status"],
+            "CONTRADICTION_PRESERVED",
+        )
+        self.assertEqual(result["candidate_count"], 0)
+
+    def test_unresolved_contradictory_context_surfaces_contradiction(self):
+        result = self.evaluate(
+            contexts=[
+                self.context(
+                    active=None,
+                    contradictory=True,
+                )
+            ]
+        )
+        self.assertEqual(
+            result["result_state"],
+            "CONTRADICTORY_GROWTH_CANDIDATE_CONTEXT",
+        )
+        self.assertEqual(result["unresolved_context_count"], 1)
+
     def test_contradiction_is_preserved_without_scoring(self):
         result = self.evaluate(
             contexts=[self.context(contradictory=True)]

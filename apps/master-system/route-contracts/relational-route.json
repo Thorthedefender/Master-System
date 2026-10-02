@@ -13394,7 +13394,7 @@
         "relation_id": "required",
         "candidate_evaluation_id": "required verified CAP-197 staged candidate receipt",
         "replay_horizon": "required timezone-aware validation horizon",
-        "replay_fixtures": "versioned historical replay/negative-control fixtures with event time and available-to-engine time",
+        "replay_fixtures": "versioned historical replay/negative-control fixtures with source horizon, event time, available-to-engine time, source tier, expected/observed values, and explicit PASS/FAIL/UNKNOWN outcome",
         "promotion_checks": "semantic/timeline/pre-action/circular-anchor/invalid-positive/monotonicity-context/frontier-conflict checks",
         "backcheck": "threshold drift, confidence change, anchor overlap, replay error change, frontier effect, and reason"
       },
@@ -13410,7 +13410,8 @@
         "all_required_checks_must_pass_for_replay_pass": true,
         "failed_required_check_fails_validation": true,
         "unknown_or_missing_required_check_routes_to_review": true,
-        "action_table_calibration_fail_falls_back_to_previous_validated": true
+        "action_table_calibration_fail_falls_back_to_previous_validated": true,
+        "negative_control_validation_result_persisted": true
       },
       "promotion_prerequisites": {
         "required_checks": [

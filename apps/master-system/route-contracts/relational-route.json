@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.152.0",
+  "schema_version": "1.153.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -749,7 +749,9 @@
       "GET /api/relational/growth/accepted-system-freeze-evaluations",
       "POST /api/relational/growth/accepted-system-freeze-evaluations",
       "GET /api/relational/thor/friends-not-telemetry-evaluations",
-      "POST /api/relational/thor/friends-not-telemetry-evaluations"
+      "POST /api/relational/thor/friends-not-telemetry-evaluations",
+      "GET /api/relational/thor/care-control-evaluations",
+      "POST /api/relational/thor/care-control-evaluations"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -15775,6 +15777,92 @@
         "POST /api/relational/thor/friends-not-telemetry-evaluations"
       ],
       "native_error": "MSC-FRIENDS-NOT-TELEMETRY-001"
+    },
+    "care_control_distinction": {
+      "schema": "MSC-THOR-CARE-CONTROL-DISTINCTION-1.0",
+      "owner": "Thor Engine / Regulation Model",
+      "source_capability": "CAP-185",
+      "audit_unit": "LT-AUDIT-MIG-185",
+      "source_status": "CURRENT",
+      "source_discovery_state": "REPEATED-BEHAVIOR",
+      "source_evidence": [
+        "C09",
+        "CO-033",
+        "CO-035"
+      ],
+      "foundation_transactions": [
+        12,
+        174,
+        175,
+        194
+      ],
+      "work_type": "ENGINE",
+      "trigger": "care episode / Thor regulation review",
+      "input": {
+        "relation_id": "required Thor/runtime scope",
+        "state_horizon": "required source/runtime horizon",
+        "signals": "source-bounded SELF_REPORT/BEHAVIOR observations carrying care/support, over-responsibility, control impulse, controlling behavior, autonomy and provenance"
+      },
+      "distinction_rule": {
+        "support_care_is_over_responsibility": false,
+        "support_care_is_controlling_behavior": false,
+        "control_impulse_equals_controlling_behavior": false,
+        "regulated_unenacted_control_impulse_is_supported": true,
+        "care_requires_autonomy_respected": true,
+        "healthy_care_can_count_as_thor_growth": true,
+        "thor_growth_requires_counterpart_response": false
+      },
+      "decision_model": {
+        "care_with_autonomy": "CARE_SUPPORT_WITH_AUTONOMY / CARE_OBSERVED",
+        "over_responsibility_or_controlling_behavior": "OVER_RESPONSIBILITY_OR_CONTROL_OBSERVED / CONTROL_RISK_OBSERVED",
+        "control_impulse_not_enacted_with_autonomy": "CONTROL_IMPULSE_REGULATED_NOT_ENACTED / REGULATED_IMPULSE",
+        "care_plus_regulated_impulse": "CARE_SUPPORT_WITH_AUTONOMY with CARE_WITH_REGULATED_CONTROL_IMPULSE signal class",
+        "care_plus_over_responsibility_or_control": "MIXED_CARE_AND_CONTROL_EVIDENCE / MIXED_EVIDENCE",
+        "contradictory": "CONTRADICTORY_CARE_CONTROL_EVIDENCE / CONTRADICTION_PRESERVED",
+        "historical_only": "HISTORICAL_CARE_CONTROL_RECEIPT_ONLY / HISTORICAL_ONLY",
+        "missing_or_ambiguous": "UNKNOWN / UNKNOWN_NO_DATA or UNKNOWN_PARTIAL_DATA"
+      },
+      "scope_separation": {
+        "cap164_regulation_state_owner": "transaction 174",
+        "cap165_suppression_regulation_owner": "transaction 175",
+        "cap184_friends_not_telemetry_owner": "transaction 194",
+        "care_control_is_thor_side_only": true,
+        "numeric_care_score_invented": false,
+        "numeric_control_score_invented": false,
+        "automatic_daily_feature": false
+      },
+      "authority": {
+        "thor_engine_owns_distinction": true,
+        "downstream_presentation_can_redefine": false,
+        "counterpart_hidden_state_inferred": false,
+        "relationship_state_mutated": false,
+        "counterpart_state_mutated": false,
+        "raw_evidence_mutated": false,
+        "calibration_mutated": false,
+        "gates_mutated": false,
+        "consent_mutated": false,
+        "selection_mutated": false,
+        "enactment_mutated": false,
+        "automatic_behavior_executed": false
+      },
+      "persistence": {
+        "storage": "thor_care_control_evaluations",
+        "exact_signals_persisted": true,
+        "qualitative_descriptions_persisted": true,
+        "signal_classification_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_fingerprint": true,
+        "equivalent_request_deduplicates_after_verification": true,
+        "changed_behavior_or_impulse_creates_new_receipt": true,
+        "historical_live_separation": true,
+        "contradiction_preservation": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "api": [
+        "GET /api/relational/thor/care-control-evaluations",
+        "POST /api/relational/thor/care-control-evaluations"
+      ],
+      "native_error": "MSC-THOR-CARE-CONTROL-001"
     }
   },
   "measurement_architecture": {

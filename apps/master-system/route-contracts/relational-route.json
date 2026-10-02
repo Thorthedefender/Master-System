@@ -12512,7 +12512,7 @@
         "later_gate_version_invalidates_prior_receipt": false
       },
       "scope_separation": {
-        "CAP-256 Distress discussion boundary guard": "transaction 162-adjacent safety guard remains separate and untouched",
+        "CAP-256 Distress discussion boundary guard": "the existing distress/discussion safety guard remains separate and untouched",
         "CAP-258 Cuddle need domain separation": "transaction remains separate and untouched",
         "CAP-259 Private affection co-regulation": "transaction 164 remains separate and untouched"
       },

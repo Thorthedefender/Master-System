@@ -3456,6 +3456,24 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
 
 
 
+- [x] **Transaction 194 / LT-AUDIT-MIG-184 / CAP-184 — Friends-not-telemetry guardrail**
+  - disposition: `MIGRATE / RECLASSIFY` as a persisted Thor Engine / Social Ethics interpretation guard over source-bounded third-party social context.
+  - foundation reconciliation: transaction 12 provides Thor/Growth state; transaction 160 / CAP-146 already preserves external social-circle context by explicit identity and carries the same CO-034 non-telemetry principle at the Integration Model boundary. CAP-184 adds the dedicated ethics/interpretation result without changing CAP-146 state semantics.
+  - recovered behavior: friends remain people. Their distress/support needs are not reduced to counterpart telemetry, while healthy friend/support behavior may independently count toward Thor functioning under CO-033.
+  - blocked-reduction disposition: third-party context targeted at counterpart state/relationship without a source-explicit counterpart report -> `FRIENDS_NOT_TELEMETRY_GUARDRAIL_APPLIED / BLOCKED_REDUCTION`; no counterpart hidden state is inferred.
+  - explicit-report disposition: a source-explicit report about the counterpart is preserved separately as `third_party_reported` evidence. It is not promoted to hidden-state truth; when a friend need and report coexist, the report is retained while the friend's need remains non-telemetry.
+  - Thor-context disposition: social/support context explicitly used for Thor functioning -> `THOR_SOCIAL_FUNCTIONING_CONTEXT_PRESERVED / ALLOWED_THOR_CONTEXT`; ordinary social context with no counterpart inference -> `FRIEND_SOCIAL_CONTEXT_PRESERVED / PRESERVED`.
+  - missing/empty disposition: unavailable social source -> `UNKNOWN_NO_SOCIAL_CONTEXT / UNKNOWN_NO_DATA`; known empty source -> `FRIENDS_NOT_TELEMETRY_NO_SOCIAL_EVENT / NO_OP`.
+  - attribution/authority disposition: third-party context stays third-party-attributed. CAP-184 cannot mutate relationship/counterpart state, infer hidden state, inflate romance/selection, rewrite raw evidence, recalibrate, change gates/consent, or execute behavior.
+  - runtime disposition: social ethics is evaluated on relevant social/support interpretation events and is intentionally absent from automatic daily feature dispatch; feature registry remains at 12 entries.
+  - persistence/integrity: durable `friends_not_telemetry_evaluations` persists relation/date/context/horizon, normalized social events, per-event dispositions, aggregate blocked/Thor-functioning/explicit-report counts, source-manifest SHA-256, deterministic fingerprint and metadata. Equivalent requests dedupe after verified readback; changed social context creates a new receipt; date-scoped latest/history and tamper detection are supported.
+  - schema/error/API: `MSC-FRIENDS-NOT-TELEMETRY-1.0` / `MSC-FRIENDS-NOT-TELEMETRY-001`; `GET/POST /api/relational/thor/friends-not-telemetry-evaluations`; relational contract v1.152.0.
+  - representative fixtures: friend-distress counterpart block; support-need relationship block; Thor-functioning allowance; ordinary friend context; explicit third-party counterpart report; mixed friend need + report separation; missing source UNKNOWN; known-empty NO_OP; direct-report flag requirement; invalid target/source tier; duplicate IDs; invalid context/date; dedupe; changed-context/new receipt; date filtering; authority firewalls; CAP-146/Thor foundation metadata; result/firewall tamper detection.
+  - implementation/build-ledger chain: `a55d6397`, `46702472`, `a6d06661`, `2efe3dec`, build-ledger close `582558cd` (all `[skip ci]`).
+  - static validation: relational route-contract JSON parses at v1.152.0; CAP-184 has one engine/evaluator/verifier, 18 focused fixtures, one GET and one POST API route, CO-034 third-party non-telemetry semantics, CO-033 Thor-functioning allowance, explicit `third_party_reported` separation, CAP-146 scope separation and authority/no-hidden-state firewalls statically present. Automatic feature registry remains exactly 12 enabled features and contains no CAP-184 entry. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
+
+
+
 ## H — Thor runtime, growth learning, Sirius, weekly/language
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

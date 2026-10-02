@@ -168,6 +168,9 @@ from services.relational.msc_formal_selection_coordinate import (
 from services.relational.msc_known_observed_shadow_overlay import (
     KnownObservedShadowOverlayEngine,
 )
+from services.relational.msc_local_nonproof_aggregate_absence import (
+    LocalNonProofAggregateAbsenceEngine,
+)
 from services.relational.msc_support_mode_consent_guard import (
     SupportModeConsentGuard,
 )
@@ -314,6 +317,9 @@ RELATIONAL_FORMAL_SELECTION = FormalSelectionCoordinateEngine(
 )
 RELATIONAL_KNOWN_OBSERVED_SHADOW = KnownObservedShadowOverlayEngine(
     RELATIONAL_STORE
+)
+RELATIONAL_LOCAL_NONPROOF_AGGREGATE_ABSENCE = (
+    LocalNonProofAggregateAbsenceEngine(RELATIONAL_STORE)
 )
 RELATIONAL_SUPPORT_MODE_CONSENT_GUARD = SupportModeConsentGuard(
     RELATIONAL_STORE
@@ -10947,6 +10953,27 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/epistemic/local-nonproof-aggregate-absence-evaluations":
+                aggregate_snapshot_ids = body.get("aggregate_snapshot_ids")
+                item = RELATIONAL_LOCAL_NONPROOF_AGGREGATE_ABSENCE.evaluate(
+                    relation_id=body.get("relation_id"),
+                    local_snapshot_id=body.get("local_snapshot_id"),
+                    aggregate_snapshot_ids=(
+                        aggregate_snapshot_ids
+                        if isinstance(aggregate_snapshot_ids, list)
+                        else []
+                    ),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "local_nonproof_aggregate_absence_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/telemetry":
                 person_id = str(body.get("person_id") or "").strip()
                 self._require_identity_person(person_id)
@@ -14742,6 +14769,49 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_known_observed_shadow_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/epistemic/local-nonproof-aggregate-absence-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_LOCAL_NONPROOF_AGGREGATE_ABSENCE.list_evaluations(
+                    relation_id,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-LOCAL-NONPROOF-AGGREGATE-ABSENCE-1.0",
+                        "relation_id": relation_id,
+                        "local_nonproof_aggregate_absence_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_local_nonproof_aggregate_absence_query",
                         "detail": str(exc),
                     },
                 )

@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.132.0",
+  "schema_version": "1.133.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -709,7 +709,9 @@
       "GET /api/relational/thor/activation-alarm-evaluations",
       "POST /api/relational/thor/activation-alarm-evaluations",
       "GET /api/relational/thor/regulation-evaluations",
-      "POST /api/relational/thor/regulation-evaluations"
+      "POST /api/relational/thor/regulation-evaluations",
+      "GET /api/relational/thor/suppression-regulation-evaluations",
+      "POST /api/relational/thor/suppression-regulation-evaluations"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -13788,6 +13790,95 @@
         "POST /api/relational/thor/regulation-evaluations"
       ],
       "native_error": "MSC-THOR-REGULATION-001"
+    },
+    "thor_suppression_regulation_distinction": {
+      "schema": "MSC-THOR-SUPPRESSION-REGULATION-DISTINCTION-1.0",
+      "owner": "Thor Engine / Regulation Model",
+      "source_capability": "CAP-165",
+      "source_status": "CURRENT",
+      "source_discovery_state": "KNOWN",
+      "source_evidence": [
+        "C09",
+        "Sept15 EOD"
+      ],
+      "foundation_transactions": [
+        12
+      ],
+      "work_type": "ENGINE",
+      "input": {
+        "relation_id": "required",
+        "state_horizon": "required source/runtime horizon",
+        "signals": "Thor-side SELF_REPORT or BEHAVIOR signals carrying forced-near-zero, feelings-present, regulated-behavior, qualitative source wording, provenance, source tier, and historical/live state"
+      },
+      "distinction_policy": {
+        "forcing_feelings_near_zero_is_success": false,
+        "forced_near_zero_result": "POSSIBLE_OVER_SUPPRESSION",
+        "low_affect_alone_classifies_suppression": false,
+        "low_affect_alone_classifies_regulation": false,
+        "stable_day_alone_classifies_regulation": false,
+        "regulation_pattern_requires": [
+          "forced_near_zero=false",
+          "feelings_present=true",
+          "regulated_behavior_observed=true"
+        ],
+        "supported_result_states": [
+          "POSSIBLE_OVER_SUPPRESSION",
+          "REGULATION_PATTERN_SUPPORTED",
+          "UNRESOLVED_SUPPRESSION_REGULATION_DISTINCTION",
+          "UNKNOWN_NO_SUPPRESSION_REGULATION_DATA",
+          "HISTORICAL_SUPPRESSION_REGULATION_RECEIPT_ONLY",
+          "MIXED_SUPPRESSION_AND_REGULATION_EVIDENCE"
+        ],
+        "historical_only_signal_self_promotes_live": false,
+        "contradictions_preserved": true,
+        "numeric_suppression_score_required": false,
+        "numeric_regulation_score_required": false
+      },
+      "source_examples": {
+        "canonical_rule": "Suppression is not regulation; forcing feelings near zero is an overcorrection, not automatic success.",
+        "required_parity": "A report of forcing feelings near zero must classify possible over-suppression rather than regulation success.",
+        "sept15_eod_context": "Stable autonomous daily-life state is context only and cannot independently prove regulation or suppression."
+      },
+      "authority": {
+        "source_authority": "THOR-SIDE self-report/behavior distinction only",
+        "thor_state_is_ellie_state": false,
+        "classification_implies_counterpart_desire": false,
+        "classification_implies_relationship_movement": false,
+        "classification_implies_selection": false,
+        "classification_implies_enactment": false,
+        "classification_implies_consent": false
+      },
+      "mutation_policy": {
+        "evaluation_mutates_source_evidence": false,
+        "evaluation_mutates_ellie_state": false,
+        "evaluation_mutates_relationship_wall": false,
+        "evaluation_mutates_gates": false,
+        "evaluation_mutates_consent": false,
+        "evaluation_mutates_calibration": false
+      },
+      "scope_separation": {
+        "CAP-163 Thor activation/alarm state": "transaction 173 remains separate",
+        "CAP-164 Thor regulation state": "transaction 174 remains separate",
+        "CAP-166 Recovery state": "transaction 176 remains separate",
+        "CAP-167 Ordinary-life functioning": "transaction 177 remains separate",
+        "CAP-168 Growth skill model": "transaction 178 remains separate"
+      },
+      "persistence": {
+        "storage": "thor_suppression_regulation_evaluations",
+        "state_horizon_persisted": true,
+        "normalized_signals_persisted": true,
+        "source_wording_persisted": true,
+        "signal_classifications_persisted": true,
+        "live_historical_unresolved_contradiction_counts_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_evaluation_fingerprint": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "api": [
+        "GET /api/relational/thor/suppression-regulation-evaluations",
+        "POST /api/relational/thor/suppression-regulation-evaluations"
+      ],
+      "native_error": "MSC-THOR-SUPPRESSION-REGULATION-001"
     }
   },
   "measurement_architecture": {

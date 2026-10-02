@@ -35,7 +35,7 @@ class RELR6DiagnosticEngineTests(unittest.TestCase):
 
     @staticmethod
     def rel_r6_coordinates(
-        values=(6, 5, 4, 3, 3, 0),
+        values=(6, 5, 4, 3, 4, 0),
         *,
         status="active",
     ):

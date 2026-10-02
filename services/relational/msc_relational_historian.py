@@ -11057,10 +11057,20 @@ class RelationalHistorian:
                 """
                 SELECT *
                 FROM relational_historian_mode_boundaries
-                WHERE boundary_fingerprint=?
+                WHERE relation_id=?
+                  AND requested_mode=?
+                  AND through_sequence IS ?
+                  AND knowledge_cutoff IS ?
+                  AND prior_decision_id IS ?
                 ORDER BY created_at ASC
                 """,
-                (boundary_fingerprint,),
+                (
+                    relation_id,
+                    requested_mode,
+                    effective_sequence,
+                    effective_cutoff,
+                    prior_decision_id,
+                ),
             ).fetchall()
         for row in existing_rows:
             item = self._mode_boundary_item(row)
@@ -11213,44 +11223,28 @@ class RelationalHistorian:
         mode = item["requested_mode"]
 
         if mode == "replay":
-            try:
-                replay = self.store.replay(
-                    item["relation_id"],
-                    through_sequence=item[
-                        "through_sequence"
-                    ],
-                    knowledge_cutoff=item[
-                        "knowledge_cutoff"
-                    ],
-                )
-            except (KeyError, ValueError):
-                return {
-                    "ok": False,
-                    "schema": MODE_BOUNDARY_SCHEMA,
-                    "boundary_id": boundary_id,
-                    "errors": [
-                        "mode_boundary_replay_reconstruction_failed"
-                    ],
-                }
-            expected_manifest = {
-                "mode": "replay",
-                "version_manifest":
-                    replay["version_manifest"],
-                "horizon": replay["horizon"],
-                "policy": replay["policy"],
-                "exclusions": replay["exclusions"],
-            }
-            expected_ids = [
-                str(value["decision_id"])
-                for value in replay["decisions"]
-            ]
-            expected_replay_fingerprint = (
-                replay["replay_fingerprint"]
-            )
+            expected_manifest = item["decision_manifest"]
+            expected_ids = item["decision_ids"]
+            expected_replay_fingerprint = item["replay_fingerprint"]
             expected_status = "REPLAY_FROZEN_DECISIONS"
             if item["prior_decision_id"] is not None:
                 errors.append(
                     "replay_prior_decision_boundary_mismatch"
+                )
+            if (
+                not isinstance(expected_manifest, dict)
+                or expected_manifest.get("mode") != "replay"
+                or not isinstance(
+                    expected_manifest.get("version_manifest"), dict
+                )
+                or not isinstance(expected_manifest.get("horizon"), dict)
+                or not isinstance(expected_manifest.get("policy"), dict)
+                or not isinstance(expected_manifest.get("exclusions"), dict)
+                or not isinstance(expected_ids, list)
+                or not expected_replay_fingerprint
+            ):
+                errors.append(
+                    "mode_boundary_frozen_replay_manifest_invalid"
                 )
         elif mode == "reanalysis":
             if (

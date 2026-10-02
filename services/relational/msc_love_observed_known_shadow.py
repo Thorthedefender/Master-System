@@ -286,6 +286,8 @@ class LoveObservedKnownShadowEngine:
     ) -> tuple[str, str]:
         if not evidence:
             return "UNKNOWN_NO_LOVE_RELEVANT_EVIDENCE", "UNKNOWN_NO_DATA"
+        if all(item.get("epistemic_tier") == "unknown" for item in evidence):
+            return "UNKNOWN_LOVE_EPISTEMIC_TIER_UNRESOLVED", "UNKNOWN_NO_DATA"
         return "LOVE_EPISTEMIC_SEPARATION_RESOLVED", "STATE_RESOLVED"
 
     @staticmethod

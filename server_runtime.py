@@ -344,6 +344,9 @@ from services.relational.msc_accepted_system_freeze import (
 from services.relational.msc_friends_not_telemetry import (
     FriendsNotTelemetryGuardrailEngine,
 )
+from services.relational.msc_care_control_distinction import (
+    CareControlDistinctionEngine,
+)
 from services.relational.msc_relational_calibration_overlay import RelationalCalibrationOverlay
 from services.relational.msc_relational_historian import RelationalHistorian
 from services.relational.msc_relational_growth import RelationalGrowthEngine
@@ -676,6 +679,9 @@ RELATIONAL_ACCEPTED_SYSTEM_FREEZE = AcceptedSystemFreezeEngine(
     acceptance_feedback=RELATIONAL_GROWTH_ACCEPTANCE_FEEDBACK,
 )
 RELATIONAL_FRIENDS_NOT_TELEMETRY = FriendsNotTelemetryGuardrailEngine(
+    RELATIONAL_STORE
+)
+RELATIONAL_CARE_CONTROL_DISTINCTION = CareControlDistinctionEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_EOD = RelationalEODCoordinator(
@@ -10156,6 +10162,22 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/thor/care-control-evaluations":
+                item = RELATIONAL_CARE_CONTROL_DISTINCTION.evaluate(
+                    relation_id=body.get("relation_id"),
+                    state_horizon=body.get("state_horizon"),
+                    signals=body.get("signals") or [],
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "care_control_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/calibration-profiles":
                 item = RELATIONAL_CALIBRATION.create_profile(
                     relation_id=body.get("relation_id"),
@@ -15549,6 +15571,50 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_friends_not_telemetry_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/thor/care-control-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_CARE_CONTROL_DISTINCTION.list_evaluations(
+                    relation_id,
+                    limit=limit,
+                )
+                latest = RELATIONAL_CARE_CONTROL_DISTINCTION.latest_evaluation(
+                    relation_id,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-THOR-CARE-CONTROL-DISTINCTION-1.0",
+                        "relation_id": relation_id,
+                        "care_control_distinction": latest,
+                        "care_control_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_care_control_query",
                         "detail": str(exc),
                     },
                 )

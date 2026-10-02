@@ -3474,6 +3474,25 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
 
 
 
+- [x] **Transaction 195 / LT-AUDIT-MIG-185 / CAP-185 — Care-vs-control distinction**
+  - disposition: `MIGRATE / RECLASSIFY` as a persisted Thor Engine / Regulation Model behavior+impulse classifier that keeps care/support, over-responsibility, control impulse, and controlling behavior distinct.
+  - foundation reconciliation: transaction 12 provides Thor/Growth state; transaction 174 / CAP-164 owns regulation state; transaction 175 / CAP-165 owns suppression-vs-regulation; transaction 194 / CAP-184 owns friends-not-telemetry social ethics. CAP-185 consumes source-bounded care-episode evidence without changing those authorities.
+  - recovered behavior: CO-035 distinguishes support/care from over-responsibility or controlling behavior. CO-033 keeps healthy Thor behavior outcome-independent from counterpart response.
+  - care/autonomy disposition: care/support + explicit no over-responsibility + explicit no controlling behavior + autonomy respected -> `CARE_SUPPORT_WITH_AUTONOMY / CARE_OBSERVED`.
+  - over-responsibility/control disposition: explicit over-responsibility or controlling behavior -> `OVER_RESPONSIBILITY_OR_CONTROL_OBSERVED / CONTROL_RISK_OBSERVED`; care coexisting with either is retained as `MIXED_CARE_AND_CONTROL_EVIDENCE / MIXED_EVIDENCE`.
+  - impulse-vs-behavior disposition: control impulse alone is not controlling behavior. Explicit impulse + explicit non-enactment + autonomy respected -> `CONTROL_IMPULSE_REGULATED_NOT_ENACTED / REGULATED_IMPULSE`; care can coexist with that regulated impulse.
+  - uncertainty/contradiction disposition: ambiguous or partial dimensions -> `UNRESOLVED_CARE_CONTROL_DISTINCTION / UNKNOWN_PARTIAL_DATA`; no source -> `UNKNOWN_NO_CARE_CONTROL_DATA`; live contradiction -> `CONTRADICTORY_CARE_CONTROL_EVIDENCE`; historical-only evidence stays historical.
+  - qualitative/no-score disposition: source wording for care, impulse, behavior, and summary is preserved; no numeric care/control score is invented.
+  - authority disposition: Thor Engine owns the classification. CAP-185 cannot infer counterpart hidden state, mutate relationship/counterpart state, rewrite raw evidence, recalibrate, alter gates/consent, promote Selection/Enactment, or execute behavior.
+  - runtime disposition: evaluation occurs on care episode / Thor regulation review and is intentionally absent from automatic daily feature dispatch; registry remains at 12 enabled entries.
+  - persistence/integrity: durable `thor_care_control_evaluations` persists relation/horizon, normalized signals, per-signal classification, live/historical/unresolved/contradictory counts, care/over-responsibility/controlling-behavior/regulated-impulse counts, source-manifest SHA-256, deterministic fingerprint and metadata. Exact duplicate signals collapse within one request; equivalent evaluations dedupe after verified readback; changed behavior/impulse creates a new receipt; tamper detection is supported.
+  - schema/error/API: `MSC-THOR-CARE-CONTROL-DISTINCTION-1.0` / `MSC-THOR-CARE-CONTROL-001`; `GET/POST /api/relational/thor/care-control-evaluations`; relational contract v1.153.0.
+  - representative fixtures: care with autonomy; over-responsibility; controlling behavior; regulated unacted control impulse; care + regulated impulse; same-signal care+over-responsibility mixed state; same-signal care+controlling behavior mixed state; separate mixed signals; unresolved impulse; unresolved autonomy; no-data UNKNOWN; historical-only; contradiction; SELF_REPORT+BEHAVIOR support; invalid bool/source tier; conflicting duplicate id; exact duplicate collapse; evaluation dedupe; changed behavior/new receipt; authority firewalls; foundation/no-score metadata; tamper detection.
+  - implementation/build-ledger chain: `10e42940`, `262d435f`, `6aa115b8`, `84c6bfcd`, `7a98aa54`, build-ledger close `654c0671` (all `[skip ci]`).
+  - static validation: relational route-contract JSON parses at v1.153.0; CAP-185 has one engine/evaluator/verifier, 22 focused fixtures, one GET and one POST API route, CO-035 care/control distinction, over-responsibility and enacted-control separation, control-impulse/non-enactment distinction, mixed-evidence preservation, historical/live and uncertainty handling, no numeric-score invention and authority firewalls statically present. Automatic feature registry remains exactly 12 enabled features and contains no CAP-185 entry. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
+
+
+
 ## H — Thor runtime, growth learning, Sirius, weekly/language
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

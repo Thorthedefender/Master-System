@@ -200,6 +200,14 @@ class TopicLaneStateEngine:
         lane_state, source_native = cls._normalize_lane_state(
             value.get("lane_state")
         )
+        if "lane_state_source_native" in value:
+            preserved_native = value.get("lane_state_source_native")
+            preserved_state, _ = cls._normalize_lane_state(preserved_native)
+            if preserved_state != lane_state:
+                raise ValueError(
+                    ERROR + ": lane_state_source_native conflicts with lane_state"
+                )
+            source_native = preserved_native
         return {
             "packet_id": packet_id,
             "topic_key": topic_key,

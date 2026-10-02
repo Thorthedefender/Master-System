@@ -272,6 +272,9 @@ from services.relational.msc_calibration_residual_tracking import (
 from services.relational.msc_calibration_candidate_staging import (
     CalibrationCandidateStagingEngine,
 )
+from services.relational.msc_calibration_historical_replay_validation import (
+    CalibrationHistoricalReplayValidationEngine,
+)
 from services.relational.msc_relational_calibration_overlay import RelationalCalibrationOverlay
 from services.relational.msc_relational_historian import RelationalHistorian
 from services.relational.msc_relational_growth import RelationalGrowthEngine
@@ -526,6 +529,12 @@ RELATIONAL_CALIBRATION_RESIDUAL_TRACKING = (
 )
 RELATIONAL_CALIBRATION_CANDIDATE_STAGING = (
     CalibrationCandidateStagingEngine(RELATIONAL_STORE)
+)
+RELATIONAL_CALIBRATION_HISTORICAL_REPLAY = (
+    CalibrationHistoricalReplayValidationEngine(
+        RELATIONAL_STORE,
+        RELATIONAL_CALIBRATION_CANDIDATE_STAGING,
+    )
 )
 RELATIONAL_EOD = RelationalEODCoordinator(
     RELATIONAL_STORE,
@@ -9574,6 +9583,25 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/calibration/historical-replay-validations":
+                item = RELATIONAL_CALIBRATION_HISTORICAL_REPLAY.evaluate(
+                    relation_id=body.get("relation_id"),
+                    candidate_evaluation_id=body.get("candidate_evaluation_id"),
+                    replay_horizon=body.get("replay_horizon"),
+                    replay_fixtures=body.get("replay_fixtures"),
+                    promotion_checks=body.get("promotion_checks"),
+                    backcheck=body.get("backcheck"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "calibration_historical_replay_validation": item,
+                    },
+                )
+
             if route == "/api/relational/calibration-profiles":
                 item = RELATIONAL_CALIBRATION.create_profile(
                     relation_id=body.get("relation_id"),
@@ -13851,6 +13879,51 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_calibration_candidate_staging_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/calibration/historical-replay-validations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            candidate_key = str(
+                (query.get("candidate_key") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_CALIBRATION_HISTORICAL_REPLAY.list_validations(
+                    relation_id,
+                    candidate_key=candidate_key,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-CALIBRATION-HISTORICAL-REPLAY-VALIDATION-1.0",
+                        "relation_id": relation_id,
+                        "candidate_key": candidate_key,
+                        "calibration_historical_replay_validations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_calibration_historical_replay_query",
                         "detail": str(exc),
                     },
                 )

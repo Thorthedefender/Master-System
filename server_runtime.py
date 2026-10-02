@@ -20,6 +20,9 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 
 import server_attention_integrated as cognitive
+from services.fabric.msc_uncertainty_preservation import (
+    UncertaintyPreservationStore,
+)
 from services.notifications.msc_notification_router import NotificationRouter
 from services.identity.msc_identity_store import HumanIdentityStore
 from services.learning.msc_learning_store import LearningFabricStore
@@ -683,6 +686,9 @@ RELATIONAL_FRIENDS_NOT_TELEMETRY = FriendsNotTelemetryGuardrailEngine(
 )
 RELATIONAL_CARE_CONTROL_DISTINCTION = CareControlDistinctionEngine(
     RELATIONAL_STORE
+)
+DECISION_UNCERTAINTY_PRESERVATION = UncertaintyPreservationStore(
+    cognitive.DECISION_STORE.db_path
 )
 RELATIONAL_EOD = RelationalEODCoordinator(
     RELATIONAL_STORE,
@@ -13134,6 +13140,45 @@ class H(cognitive.H):
             if not self._connector_admin_allowed():
                 return self._connector_admin_denied()
             return self._send_augmented_page(CONNECTOR_PAGE, GLOBAL_PAGE_SCRIPTS)
+        if parsed.path == "/api/decision/uncertainty-preservation-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            subject_key = str(
+                (query.get("subject_key") or [""])[0]
+            ).strip() or None
+            target_scope = str(
+                (query.get("target_scope") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = DECISION_UNCERTAINTY_PRESERVATION.list_evaluations(
+                    subject_key=subject_key,
+                    target_scope=target_scope,
+                    limit=limit,
+                )
+                latest = DECISION_UNCERTAINTY_PRESERVATION.latest_evaluation(
+                    subject_key=subject_key,
+                    target_scope=target_scope,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-UNCERTAINTY-PRESERVATION-1.0",
+                        "subject_key": subject_key,
+                        "target_scope": target_scope,
+                        "uncertainty_preservation": latest,
+                        "uncertainty_preservation_evaluations": items,
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_uncertainty_preservation_query",
+                        "detail": str(exc),
+                    },
+                )
         if parsed.path == "/api/remote/status":
             return self.json(200, remote_status())
         if parsed.path == "/api/storage/health":
@@ -20123,6 +20168,33 @@ class H(cognitive.H):
                             "detail": str(exc),
                         },
                     )
+        if route == "/api/decision/uncertainty-preservation-evaluations":
+            try:
+                body = self._body_json()
+                item = DECISION_UNCERTAINTY_PRESERVATION.evaluate(
+                    subject_key=body.get("subject_key"),
+                    target_scope=body.get("target_scope"),
+                    state_horizon=body.get("state_horizon"),
+                    source_packets=body.get("source_packets") or [],
+                    coverage=body.get("coverage"),
+                    note=body.get("note") or "",
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "uncertainty_preservation_evaluation": item,
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_uncertainty_preservation_request",
+                        "detail": str(exc),
+                    },
+                )
         if route.startswith("/api/identity/"):
             return self._identity_post(route)
         if route == "/api/native-ingest/capture":

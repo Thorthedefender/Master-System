@@ -18,11 +18,15 @@ from typing import Any
 
 SCHEMA = "MSC-FRONTIER-MODEL-1.0"
 ERROR = "MSC-RC-FRONTIER-MODEL-001"
-PRIMARY_AUTHORITY_LAW = "AUTH-026"
+PRIMARY_AUTHORITY_LAW = "AUTH-010"
 AUTHORITY_LAWS = (
     "AUTH-001",
     "AUTH-002",
     "AUTH-003",
+    "AUTH-009",
+    "AUTH-010",
+    "AUTH-011",
+    "AUTH-019",
     "AUTH-020",
     "AUTH-021",
     "AUTH-024",
@@ -34,6 +38,7 @@ AUTHORITY_LAWS = (
     "AUTH-032",
     "AUTH-034",
     "AUTH-035",
+    "AUTH-036",
     "AUTH-038",
     "AUTH-039",
     "AUTH-040",

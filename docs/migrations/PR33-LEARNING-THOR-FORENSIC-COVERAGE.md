@@ -2587,6 +2587,26 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - execution validation: route-contract JSON parsed at v1.114.0; exactly one CAP-140 table plus single evaluate/list/verify implementations were statically re-read; persistence insert is 17 columns / 17 placeholders; CO-032/SP3-006 linkage law, all five result states, strict later-follow-through requirement, pending/non-observed/unlinked non-negative guards, AUTH-014 authority separation, CURRENT/HISTORICAL separation, CAP-141/CAP-142 non-implementation, deterministic dedupe, changed-source/new receipt, pending→completed new receipt, tamper detection, twenty-one transaction-specific tests, and one POST/one GET Reliability Model API route are present. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
 
 
+- [x] **Transaction 157 / LT-AUDIT-MIG-141 / CAP-141 — Ordinary-life integration tracking**
+  - foundation reconciliation: transaction 09 supplies the durable relationship-state substrate; CAP-141 owns only qualitative ordinary-life integration evidence.
+  - source recovery: C04/EOD repeated behavior plus CO-031 preserves the rule that work, money, health, family, home-life, and schedules can strengthen integration without romance inflation.
+  - native schema/error: added `MSC-ORDINARY-LIFE-INTEGRATION-1.0` / `MSC-RC-ORDINARY-LIFE-INTEGRATION-001`, backed by durable `ordinary_life_integration_evaluations`.
+  - packet/source model: evaluations freeze a non-empty set of unique ordinary-life packets with packet id, supported domain, explicit continuity state, source ref/tier/identity, and observation time.
+  - source-domain parity: work, money, health, family, home, and schedule are canonical; home-life/home_life/schedules normalize while preserving their source-native values.
+  - classifier parity: any explicit qualifying continuity resolves `ORDINARY_LIFE_CONTINUITY_INTEGRATION_EVIDENCE`; packet sets with no continuity resolve `ORDINARY_LIFE_PACKET_NO_CONTINUITY_SIGNAL`.
+  - uncertainty firewall: absence of continuity signal is not automatically negative relationship evidence.
+  - romance/numeric firewall: qualitative integration evidence cannot automatically inflate romance, apply numeric wall movement, or move R/S; AUTH-007 keeps numeric movement under Calibration authority.
+  - selection/enactment/consent firewall: CAP-141 cannot manufacture BehavioralSelection, FormalSelection, enactment, gate state, or consent.
+  - mutation boundary: evaluation does not mutate raw source, relationship state, R/S walls, selection, enactment, gates, consent, or calibration.
+  - historical/schema firewall: CURRENT and HISTORICAL receipts fingerprint separately; historical integration cannot self-promote into current state.
+  - future-scope firewall: CAP-142 / transaction 158 Family/child bridge tracking and CAP-146 / transaction 160 External-social-circle integration by identity remain separate and untouched; generic family continuity does not implement those specialized lanes.
+  - provenance/integrity: exact packet manifests, packet ids, normalized/source-native domain and continuity values, source provenance, source-manifest SHA-256, deterministic fingerprint, verified dedupe, changed-source/new-receipt behavior, expanded-packet-set/new-receipt behavior, prior receipt preservation, and readback tamper detection persist.
+  - API/visibility: added `GET/POST /api/relational/integration/ordinary-life-evaluations`. Relational route contract advances to v1.115.0.
+  - representative fixtures: blocking work/home/health/family continuity; money/schedule; no-continuity handling; all canonical domains; alias/source-native preservation; unsupported domain; missing provenance; invalid continuity; empty and duplicate packet rejection; boolean normalization; deterministic dedupe; changed source/new receipt; expanded packet set/new receipt; CURRENT/HISTORICAL separation; tamper detection; no relational-state mutation; romance/numeric firewalls; selection/enactment/consent/calibration firewalls; CAP-142/CAP-146 separation; query filtering and required identity validation.
+  - implementation/test/API/contract chain: `7443d306`, `b843c7c0`, `03e9ce43`, `820b462b` (all `[skip ci]`); build-ledger close `f813ab3c`.
+  - execution validation: route-contract JSON parsed at v1.115.0; exactly one CAP-141 table plus single evaluate/list/verify implementations were statically re-read; persistence insert is 16 columns / 16 placeholders; recovered CO-031 law, all six source-supported domains, both result states, no-continuity non-negative rule, romance/numeric R/S/selection/enactment/consent/calibration non-promotion, CURRENT/HISTORICAL separation, CAP-142/CAP-146 non-implementation, deterministic dedupe, changed-source/new receipt, tamper detection, twenty-one transaction-specific tests, and one POST/one GET Integration Model API route are present. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
+
+
 ## G — Calibration, hold, confidence, promotion
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

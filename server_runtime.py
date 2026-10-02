@@ -335,6 +335,9 @@ from services.relational.msc_target_language_word_of_day import (
 from services.relational.msc_language_retention_credit import (
     LanguageRetentionCreditEngine,
 )
+from services.relational.msc_growth_acceptance_feedback import (
+    GrowthAcceptanceFeedbackEngine,
+)
 from services.relational.msc_relational_calibration_overlay import RelationalCalibrationOverlay
 from services.relational.msc_relational_historian import RelationalHistorian
 from services.relational.msc_relational_growth import RelationalGrowthEngine
@@ -657,6 +660,9 @@ RELATIONAL_TARGET_LANGUAGE_WORD_OF_DAY = TargetLanguageWordOfDayEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_LANGUAGE_RETENTION_CREDIT = LanguageRetentionCreditEngine(
+    RELATIONAL_STORE
+)
+RELATIONAL_GROWTH_ACCEPTANCE_FEEDBACK = GrowthAcceptanceFeedbackEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_EOD = RelationalEODCoordinator(
@@ -10076,6 +10082,29 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/growth/acceptance-feedback-evaluations":
+                item = RELATIONAL_GROWTH_ACCEPTANCE_FEEDBACK.evaluate(
+                    relation_id=body.get("relation_id"),
+                    local_date=body.get("local_date"),
+                    run_context=body.get("run_context"),
+                    state_horizon=body.get("state_horizon"),
+                    subject_key=body.get("subject_key"),
+                    subject_version=body.get("subject_version"),
+                    rating=body.get("rating"),
+                    concrete_defects=body.get("concrete_defects"),
+                    source_ref=body.get("source_ref"),
+                    source_tier=body.get("source_tier"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "growth_acceptance_feedback_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/calibration-profiles":
                 item = RELATIONAL_CALIBRATION.create_profile(
                     relation_id=body.get("relation_id"),
@@ -15297,6 +15326,72 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_language_retention_credit_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/growth/acceptance-feedback-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            subject_key = str(
+                (query.get("subject_key") or [""])[0]
+            ).strip() or None
+            local_date = str(
+                (query.get("local_date") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_GROWTH_ACCEPTANCE_FEEDBACK.list_evaluations(
+                    relation_id,
+                    subject_key=subject_key,
+                    local_date=local_date,
+                    limit=limit,
+                )
+                latest = RELATIONAL_GROWTH_ACCEPTANCE_FEEDBACK.latest_evaluation(
+                    relation_id,
+                    subject_key=subject_key,
+                    local_date=local_date,
+                )
+                progression = (
+                    RELATIONAL_GROWTH_ACCEPTANCE_FEEDBACK.progression(
+                        relation_id,
+                        subject_key=subject_key,
+                        limit=limit,
+                    )
+                    if subject_key is not None
+                    else None
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-GROWTH-ACCEPTANCE-FEEDBACK-1.0",
+                        "relation_id": relation_id,
+                        "subject_key": subject_key,
+                        "local_date": local_date,
+                        "growth_acceptance_feedback": latest,
+                        "growth_acceptance_feedback_evaluations": items,
+                        "progression": progression,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_growth_acceptance_feedback_query",
                         "detail": str(exc),
                     },
                 )

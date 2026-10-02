@@ -25,6 +25,9 @@ from services.relational.msc_target_language_word_of_day import (
 from services.relational.msc_language_retention_credit import (
     LanguageRetentionCreditEngine,
 )
+from services.relational.msc_vocabulary_weekly_state import (
+    VocabularyWeeklyStateEngine,
+)
 
 SCHEMA = "MSC-RELATIONAL-RUNTIME-1.0"
 BOOT_SCHEMA = "MSC-RELATIONAL-BOOT-RECEIPT-1.0"
@@ -137,9 +140,9 @@ NO_DATA_ALLOWED_STATUSES = [
 ]
 FEATURE_REGISTRY_SOURCE_SCHEMA = "LT-GE-FEATURE-REGISTRY-1.0"
 FEATURE_REGISTRY_SOURCE_SHA256 = (
-    "a956fe24e242d5d01317c4371c107d56cd607ba3a2acd968e11642a2504acb8f"
+    "ca398aa9aa282916602e0039f1df7b080ddb60697b7c8a1dbabe81fd2265cfb7"
 )
-FEATURE_REGISTRY_SOURCE_BYTES = 3692
+FEATURE_REGISTRY_SOURCE_BYTES = 4131
 DEFAULT_FEATURE_REGISTRY_PATH = Path(__file__).with_name(
     "msc_relational_feature_registry.json"
 )
@@ -360,6 +363,12 @@ FEATURE_REGISTRY = {
         "dashboard_section": "MORNING_OPERATING_BRIEF",
         "guardrail": "credit_only_demonstrated_target_language_retention",
     },
+    "VOCABULARY_WEEKLY_STATE": {
+        "owner": "growth_learning",
+        "stateful": True,
+        "dashboard_section": "MORNING_OPERATING_BRIEF",
+        "guardrail": "preserve_weekly_vocabulary_no_invention_thor_side_only",
+    },
     "ETA_R_GIVEN_AFF": {
         "owner": "calibration",
         "stateful": True,
@@ -471,6 +480,9 @@ class RelationalRuntimeController:
             store
         )
         self.language_retention_credit = LanguageRetentionCreditEngine(
+            store
+        )
+        self.vocabulary_weekly_state = VocabularyWeeklyStateEngine(
             store
         )
         self.boot_manifest_path = Path(
@@ -1855,6 +1867,27 @@ class RelationalRuntimeController:
                         "retention source is partial or mis-scoped"
                         if status == "PARTIAL"
                         else "demonstrated retention receipt is available"
+                    )
+                ),
+                scope="feature",
+            )
+        if feature_key == "VOCABULARY_WEEKLY_STATE":
+            available = output.get("evaluation_id") is not None
+            return self._no_data_status(
+                status=status,
+                required_value="vocabulary_weekly_state_receipt",
+                available=available,
+                reason=(
+                    "weekly vocabulary state unavailable"
+                    if not available
+                    else (
+                        "no target-language word is assigned for this week"
+                        if status == "NO_OP"
+                        else (
+                            "weekly vocabulary state is partial or mis-scoped"
+                            if status == "PARTIAL"
+                            else "weekly vocabulary state is available"
+                        )
                     )
                 ),
                 scope="feature",
@@ -9978,6 +10011,96 @@ class RelationalRuntimeController:
                     "numeric_retention_score_invented": False,
                     "english_vocabulary_credit_awarded": False,
                     "weekly_state_machine_applied": False,
+                    "relationship_state_mutated": False,
+                    "counterpart_state_mutated": False,
+                },
+            )
+        if feature_key == "VOCABULARY_WEEKLY_STATE":
+            relation_id = (
+                relation_state.get("relations", [{}])[0].get(
+                    "relation_id"
+                )
+                if relation_state.get("relations")
+                else ""
+            )
+            if not relation_id:
+                return (
+                    "UNKNOWN",
+                    {
+                        "reason": "relation unavailable for weekly vocabulary state",
+                        "unrelated_replacement_generated": False,
+                        "relationship_state_mutated": False,
+                        "counterpart_state_mutated": False,
+                    },
+                )
+            with self.store.connect() as con:
+                runtime_row = con.execute(
+                    """
+                    SELECT local_date
+                    FROM relational_runtime_heads
+                    WHERE relation_id=?
+                    """,
+                    (relation_id,),
+                ).fetchone()
+            if runtime_row is None:
+                return (
+                    "UNKNOWN",
+                    {
+                        "reason": "current runtime date unavailable for weekly vocabulary state",
+                        "unrelated_replacement_generated": False,
+                        "relationship_state_mutated": False,
+                        "counterpart_state_mutated": False,
+                    },
+                )
+            local_date = str(runtime_row["local_date"])
+            item = self.vocabulary_weekly_state.evaluate(
+                relation_id=relation_id,
+                local_date=local_date,
+                run_context="MORNING",
+                state_horizon="runtime-day:" + local_date,
+                word_assignment={"source_available": False},
+                retention_updates={"source_available": False},
+                note="automatic runtime feature dispatch",
+                actor="relational-runtime",
+            )
+            source_status = str(item["status"])
+            runtime_status = (
+                "PASS"
+                if source_status == "ACTIVE"
+                else "NO_OP"
+                if source_status == "NO_OP"
+                else "PARTIAL"
+                if source_status in {"PARTIAL", "MISSCOPED"}
+                else "UNKNOWN"
+            )
+            result = item.get("result") or {}
+            return (
+                runtime_status,
+                {
+                    "evaluation_id": item["evaluation_id"],
+                    "local_date": item["local_date"],
+                    "week_key": item["week_key"],
+                    "result_state": item["result_state"],
+                    "vocabulary_status": source_status,
+                    "daily_state": item["daily_state"],
+                    "weekly_word_count": item["weekly_word_count"],
+                    "today_active_words": result.get(
+                        "today_active_words",
+                        [],
+                    ),
+                    "accumulated_weekly_words": result.get(
+                        "accumulated_weekly_words",
+                        [],
+                    ),
+                    "source_manifest_sha256":
+                        item["source_manifest_sha256"],
+                    "deterministic_day_week_rollover": True,
+                    "previous_week_state_carried_into_current_week": False,
+                    "unrelated_replacement_generated": False,
+                    "missing_assignment_fabricated": False,
+                    "retention_inferred_from_exposure": False,
+                    "word_selection_recomputed": False,
+                    "retention_credit_recomputed": False,
                     "relationship_state_mutated": False,
                     "counterpart_state_mutated": False,
                 },

@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.146.0",
+  "schema_version": "1.147.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -737,7 +737,9 @@
       "GET /api/relational/growth/weekly-band-consolidation-evaluations",
       "POST /api/relational/growth/weekly-band-consolidation-evaluations",
       "GET /api/relational/growth/eta-r-given-aff-evaluations",
-      "POST /api/relational/growth/eta-r-given-aff-evaluations"
+      "POST /api/relational/growth/eta-r-given-aff-evaluations",
+      "GET /api/relational/growth/conversation-meter-evaluations",
+      "POST /api/relational/growth/conversation-meter-evaluations"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -771,12 +773,12 @@
       "source_schema": "LT-GE-FEATURE-REGISTRY-1.0",
       "source_file": "services/relational/msc_relational_feature_registry.json",
       "source_reference": "Config/GE_Feature_Registry.json",
-      "recovered_source_bytes": 2637,
-      "recovered_source_sha256": "45d06d971debf60ed6610f09968566dc3d9cfbb1933b2b002573c6b906087256",
+      "recovered_source_bytes": 2972,
+      "recovered_source_sha256": "38c3e8f61a4ac07ca7145d09e02a43ade0a2afe7cabcb42dd60741d3cf375fc6",
       "resolution_phase": "after BOOT receipt, before analytic sequence",
       "registry_status": "ACTIVE",
-      "feature_count": 9,
-      "enabled_feature_count": 9,
+      "feature_count": 10,
+      "enabled_feature_count": 10,
       "allowed_no_data_statuses": [
         "UNKNOWN",
         "NO_OP",
@@ -806,7 +808,7 @@
       "trigger_ordinal": 11,
       "authority_source": "loaded MSC-RELATIONAL-FEATURE-REGISTRY-1.0 enabled_feature_keys",
       "static_registry_is_dispatch_authority": false,
-      "expected_enabled_feature_count": 9,
+      "expected_enabled_feature_count": 10,
       "dispatch_rule": "invoke and persist every loaded enabled feature exactly once per run",
       "feature_result_store": "relational_feature_results",
       "persisted_provenance": [
@@ -15200,6 +15202,92 @@
         "POST /api/relational/growth/eta-r-given-aff-evaluations"
       ],
       "native_error": "MSC-ETA-R-GIVEN-AFF-001"
+    },
+    "conversation_meter": {
+      "schema": "MSC-CONVERSATION-METER-1.0",
+      "owner": "Growth Engine / Feature; native ActionSensor / Orchestrator Command Surface",
+      "source_capability": "CAP-179",
+      "audit_unit": "LT-AUDIT-MIG-179",
+      "source_status": "CURRENT",
+      "source_discovery_state": "EXPLICIT-CORRECTION",
+      "source_evidence": [
+        "C01/C02 correction"
+      ],
+      "foundation_transactions": [
+        12
+      ],
+      "work_type": "UI/ANALYTICS",
+      "trigger": [
+        "MORNING",
+        "INTRADAY",
+        "STATUS",
+        "automatic DISPATCH_ENABLED_FEATURES"
+      ],
+      "source_scope": {
+        "local_date": "required ISO YYYY-MM-DD",
+        "current_day_event_register": "authoritative traffic scope",
+        "action_observations": "only actions whose evidence event is in the current-day register",
+        "prior_day_backfill_allowed": false,
+        "historical_state_used_as_current_activity": false
+      },
+      "display_contract": {
+        "traffic": "today-only current-day packet count",
+        "reciprocity": "explicit action-sensor reciprocity observations only",
+        "sustain": "explicit action-sensor sustain observations only",
+        "initiation": "explicit action-sensor initiation observations only",
+        "escalation": "explicit action-sensor escalation observations only",
+        "affordance": "explicit source/action metadata only; never inferred when absent",
+        "empty_open_day": "CONVERSATION_METER_OPEN_EMPTY / OPEN_EMPTY / meter_state EMPTY",
+        "current_day_traffic_without_action_classification": "CONVERSATION_METER_TRAFFIC_UNCLASSIFIED / PARTIAL",
+        "current_day_action_observations": "CONVERSATION_METER_CURRENT_DAY_ACTIVE / ACTIVE"
+      },
+      "golden_parity": {
+        "PAT-067": "no current-day interaction at morning boot renders OPEN/EMPTY",
+        "PAT-068": "first current-day packet updates meter from current-day data only",
+        "PAT-101": "meter binding/rendering repair does not recalibrate the wall",
+        "PAT-120": "runtime feature dispatch recalculates meter automatically from qualifying current-day state"
+      },
+      "authority": {
+        "source_authority": "Growth Engine / Feature presentation and analytics only",
+        "event_register_owns_current_day_traffic_scope": true,
+        "action_sensor_owns_action_metric_observations": true,
+        "downstream_presentation_may_redefine_meter": false,
+        "dashboard_output_is_evidence": false,
+        "missing_observation_is_negative_evidence": false,
+        "hidden_state_inferred": false,
+        "relationship_wall_mutated": false,
+        "calibration_mutated": false,
+        "gates_mutated": false,
+        "consent_mutated": false,
+        "raw_evidence_mutated": false,
+        "automatic_behavior_executed": false
+      },
+      "runtime_feature": {
+        "feature_key": "CONVERSATION_METER",
+        "registry_owner": "action_sensor",
+        "dashboard_section": "AFF_LOCAL_ESCALATION_AND_CONVERSATION_AFFORDANCE",
+        "active_receipt_maps_to": "PASS",
+        "open_empty_or_closed_empty_maps_to": "NO_OP",
+        "traffic_without_action_classification_maps_to": "PARTIAL",
+        "missing_current_day_register_maps_to": "UNKNOWN",
+        "automatic_current_day_evaluation_on_dispatch": true,
+        "explicit_open_empty_is_not_missing_data": true
+      },
+      "persistence": {
+        "storage": "conversation_meter_evaluations",
+        "event_register_snapshot_persisted": true,
+        "current_day_action_observations_persisted": true,
+        "derived_result_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_state_fingerprint": true,
+        "readback_verification": true,
+        "identical_state_deduplicated": true
+      },
+      "api": [
+        "GET /api/relational/growth/conversation-meter-evaluations",
+        "POST /api/relational/growth/conversation-meter-evaluations"
+      ],
+      "native_error": "MSC-CONVERSATION-METER-001"
     }
   },
   "measurement_architecture": {

@@ -19,6 +19,9 @@ from typing import Any, Callable
 
 from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
 from services.relational.msc_conversation_meter import ConversationMeterEngine
+from services.relational.msc_target_language_word_of_day import (
+    TargetLanguageWordOfDayEngine,
+)
 
 SCHEMA = "MSC-RELATIONAL-RUNTIME-1.0"
 BOOT_SCHEMA = "MSC-RELATIONAL-BOOT-RECEIPT-1.0"
@@ -131,9 +134,9 @@ NO_DATA_ALLOWED_STATUSES = [
 ]
 FEATURE_REGISTRY_SOURCE_SCHEMA = "LT-GE-FEATURE-REGISTRY-1.0"
 FEATURE_REGISTRY_SOURCE_SHA256 = (
-    "38c3e8f61a4ac07ca7145d09e02a43ade0a2afe7cabcb42dd60741d3cf375fc6"
+    "416ebb7de86ce321679a04a7bb2c44bf851ac8b5b9fefbc00fc83aa957a080ad"
 )
-FEATURE_REGISTRY_SOURCE_BYTES = 2972
+FEATURE_REGISTRY_SOURCE_BYTES = 3333
 DEFAULT_FEATURE_REGISTRY_PATH = Path(__file__).with_name(
     "msc_relational_feature_registry.json"
 )
@@ -342,6 +345,12 @@ FEATURE_REGISTRY = {
         "dashboard_section": "AFF_LOCAL_ESCALATION_AND_CONVERSATION_AFFORDANCE",
         "guardrail": "today_only_derived_presentation_not_evidence",
     },
+    "TARGET_LANGUAGE_WORD_OF_DAY": {
+        "owner": "growth_learning",
+        "stateful": True,
+        "dashboard_section": "MORNING_OPERATING_BRIEF",
+        "guardrail": "latvian_primary_german_secondary_no_english_vocab",
+    },
     "ETA_R_GIVEN_AFF": {
         "owner": "calibration",
         "stateful": True,
@@ -449,6 +458,9 @@ class RelationalRuntimeController:
         self.growth = growth
         self.overlay = overlay
         self.conversation_meter = ConversationMeterEngine(store)
+        self.target_language_word_of_day = TargetLanguageWordOfDayEngine(
+            store
+        )
         self.boot_manifest_path = Path(
             boot_manifest_path or DEFAULT_BOOT_MANIFEST_PATH
         )
@@ -1797,6 +1809,23 @@ class RelationalRuntimeController:
                         "current day is OPEN/EMPTY"
                         if output.get("meter_status") == "OPEN_EMPTY"
                         else "conversation meter emitted explicit current-day state"
+                    )
+                ),
+                scope="feature",
+            )
+        if feature_key == "TARGET_LANGUAGE_WORD_OF_DAY":
+            available = output.get("evaluation_id") is not None
+            return self._no_data_status(
+                status=status,
+                required_value="target_language_word_of_day_receipt",
+                available=available,
+                reason=(
+                    "current-day target-language word receipt unavailable"
+                    if not available
+                    else (
+                        "target-language source is mis-scoped"
+                        if status == "PARTIAL"
+                        else "target-language word receipt is available"
                     )
                 ),
                 scope="feature",
@@ -9738,6 +9767,96 @@ class RelationalRuntimeController:
             return (
                 "PASS" if int(summary.get("actions") or 0) > 0 else "NO_OP",
                 {"action_count": int(summary.get("actions") or 0)},
+            )
+        if feature_key == "TARGET_LANGUAGE_WORD_OF_DAY":
+            relation_id = (
+                relation_state.get("relations", [{}])[0].get(
+                    "relation_id"
+                )
+                if relation_state.get("relations")
+                else ""
+            )
+            if not relation_id:
+                return (
+                    "UNKNOWN",
+                    {
+                        "reason": "relation unavailable for target-language word-of-day",
+                        "latvian_primary": True,
+                        "german_secondary": True,
+                        "english_vocabulary_selected": False,
+                    },
+                )
+            with self.store.connect() as con:
+                runtime_row = con.execute(
+                    """
+                    SELECT local_date
+                    FROM relational_runtime_heads
+                    WHERE relation_id=?
+                    """,
+                    (relation_id,),
+                ).fetchone()
+            if runtime_row is None:
+                return (
+                    "UNKNOWN",
+                    {
+                        "reason": "current runtime date unavailable for target-language word-of-day",
+                        "latvian_primary": True,
+                        "german_secondary": True,
+                        "english_vocabulary_selected": False,
+                    },
+                )
+            local_date = str(runtime_row["local_date"])
+            item = self.target_language_word_of_day.latest_evaluation(
+                relation_id,
+                local_date=local_date,
+            )
+            if item is None:
+                return (
+                    "UNKNOWN",
+                    {
+                        "reason": (
+                            "current-day target-language word-of-day receipt unavailable; "
+                            "do not invent a language plan or English vocabulary substitute"
+                        ),
+                        "local_date": local_date,
+                        "latvian_primary": True,
+                        "german_secondary": True,
+                        "english_vocabulary_selected": False,
+                        "retention_credit_awarded": False,
+                        "weekly_state_machine_applied": False,
+                    },
+                )
+            source_status = str(item["status"])
+            runtime_status = (
+                "PASS"
+                if source_status == "ACTIVE"
+                else "PARTIAL"
+                if source_status == "MISSCOPED"
+                else "UNKNOWN"
+            )
+            return (
+                runtime_status,
+                {
+                    "evaluation_id": item["evaluation_id"],
+                    "local_date": item["local_date"],
+                    "result_state": item["result_state"],
+                    "word_status": source_status,
+                    "selected_language": item["selected_language"],
+                    "selected_word": item["selected_word"],
+                    "selected_candidate_id": item["selected_candidate_id"],
+                    "selection_source": item["selection_source"],
+                    "selected_word_payload":
+                        item["result"].get("selected_word_payload"),
+                    "source_manifest_sha256":
+                        item["source_manifest_sha256"],
+                    "latvian_primary": True,
+                    "german_secondary": True,
+                    "english_vocabulary_selected": False,
+                    "retention_credit_awarded": False,
+                    "weekly_state_machine_applied": False,
+                    "relationship_state_mutated": False,
+                    "counterpart_state_mutated": False,
+                },
             )
         if feature_key == "ETA_R_GIVEN_AFF":
             relation_id = (

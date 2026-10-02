@@ -257,6 +257,9 @@ from services.relational.msc_relational_calibration_registry import RelationalCa
 from services.relational.msc_rs_threshold_calibration import (
     RSThresholdCalibrationEngine,
 )
+from services.relational.msc_calibration_freeze_policy import (
+    CalibrationFreezePolicyEngine,
+)
 from services.relational.msc_relational_calibration_overlay import RelationalCalibrationOverlay
 from services.relational.msc_relational_historian import RelationalHistorian
 from services.relational.msc_relational_growth import RelationalGrowthEngine
@@ -496,6 +499,9 @@ RELATIONAL_CALIBRATION = RelationalCalibrationRegistry(RELATIONAL_STORE)
 RELATIONAL_RS_THRESHOLD_CALIBRATION = RSThresholdCalibrationEngine(
     RELATIONAL_STORE,
     RELATIONAL_CALIBRATION,
+)
+RELATIONAL_CALIBRATION_FREEZE_POLICY = CalibrationFreezePolicyEngine(
+    RELATIONAL_STORE
 )
 RELATIONAL_EOD = RelationalEODCoordinator(
     RELATIONAL_STORE,
@@ -9457,6 +9463,24 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/calibration/freeze-policy-evaluations":
+                item = RELATIONAL_CALIBRATION_FREEZE_POLICY.evaluate(
+                    relation_id=body.get("relation_id"),
+                    source_lineage_id=body.get("source_lineage_id"),
+                    candidate_residual=body.get("candidate_residual"),
+                    new_source=body.get("new_source"),
+                    model_bug=body.get("model_bug"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "calibration_freeze_policy_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/calibration-profiles":
                 item = RELATIONAL_CALIBRATION.create_profile(
                     relation_id=body.get("relation_id"),
@@ -13519,6 +13543,46 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_rs_threshold_calibration_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/calibration/freeze-policy-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_CALIBRATION_FREEZE_POLICY.list_evaluations(
+                    relation_id,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-CALIBRATION-FREEZE-POLICY-1.0",
+                        "relation_id": relation_id,
+                        "calibration_freeze_policy_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_calibration_freeze_policy_query",
                         "detail": str(exc),
                     },
                 )

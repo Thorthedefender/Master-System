@@ -14330,8 +14330,10 @@
           "GROWTH_CANDIDATES_GENERATED_WITH_CONTRADICTIONS",
           "NO_ACTIVE_GROWTH_CANDIDATES",
           "UNKNOWN_NO_GROWTH_CANDIDATE_CONTEXT",
-          "HISTORICAL_GROWTH_CANDIDATE_CONTEXT_ONLY"
-        ]
+          "HISTORICAL_GROWTH_CANDIDATE_CONTEXT_ONLY",
+          "CONTRADICTORY_GROWTH_CANDIDATE_CONTEXT"
+        ],
+        "contradictory_live_context_without_candidate": "CONTRADICTORY_GROWTH_CANDIDATE_CONTEXT / CONTRADICTION_PRESERVED"
       },
       "source_candidate_templates": {
         "ORDINARY_LIFE_CONTINUITY": "Ordinary-life autonomy / work-day continuity",

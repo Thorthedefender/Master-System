@@ -243,6 +243,7 @@ class SFiveBandWallEngineTests(unittest.TestCase):
         self.assertFalse(metadata["s_wall_implies_relationship_title"])
         self.assertFalse(metadata["s_wall_implies_enactment"])
         self.assertFalse(metadata["s_wall_implies_consent"])
+        self.assertFalse(metadata["s_wall_implies_physical_permission"])
         self.assertFalse(metadata["s_wall_implies_exclusivity"])
         self.assertFalse(metadata["s_wall_implies_declared_partner_choice"])
         self.assertFalse(metadata["evaluation_mutates_formal_selection"])

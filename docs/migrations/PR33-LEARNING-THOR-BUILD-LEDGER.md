@@ -2148,8 +2148,25 @@ Transactions **124–164**. Exact source evidence, MSC destination, foundation h
 
 Transactions **165–172**. Exact source evidence, MSC destination, foundation hints, and parity test live in the forensic coverage ledger.
 
-- [ ] **165 — LT-AUDIT-MIG-133 — R/S threshold calibration**
-  - foundation to reconcile, not auto-close: transaction(s) 10
+- [x] **165 — LT-AUDIT-MIG-133 — R/S threshold calibration**
+  - foundation reconciliation: transaction 10 already preserves the validated Learning Thor calibration as immutable `relational_calibration_source_lineage` and deliberately refuses to manufacture a runnable profile from an incomplete numeric lattice. CAP-133 now adds the source-faithful Action Threshold Calibrator receipt over that lineage.
+  - Sweep-02 reconciliation: Audit #1's CAP-133 row is superseded/outdated. Sweep 02/03 preserve the capability as `SUPERSEDED / MODIFIED / PARTIALLY_MIGRATED`; the current implementation therefore follows the later `LT-RS-CAL-0.8` / `LT-RS-ACTION-SEM-0.1` calibration contract rather than the stale generic row.
+  - source recovery: the active v0.8 calibration is deliberately partial and mode-specific. Thresholds are multidimensional empirical reachability regions; occurrence anchors provide occurrence-side bounds, while sparse/unsupported upper rungs remain `UNRESOLVED / NO CAUSAL PRE-ACTION ANCHOR` rather than receiving back-solved numeric values.
+  - native schema/error: added `MSC-RS-THRESHOLD-CALIBRATION-1.0` / `MSC-RC-RS-THRESHOLD-CALIBRATION-001`, backed by durable `rs_threshold_calibration_evaluations`.
+  - canonical source-lineage guard: evaluation requires same-relation promoted `learning_thor_calibration_state` lineage under `LT-RS-ACTION-SEM-0.1`; runnable/back-solved profiles and noncanonical source kinds fail closed.
+  - anchor model: explicit R|S domain, rung, actor/mode, threshold family, anchor kind, five-coordinate pre-action R/S vectors where applicable, source ref/basis/tier, confidence, horizon, and historical/live eligibility are frozen per receipt.
+  - calibrated-region semantics: valid occurrence anchors are grouped by domain+rung+actor/mode+threshold family and preserve low/high R/S reachability regions. One/two clean occurrence anchors never fabricate a numeric lower bound; `lower_bound` remains `UNRESOLVED`.
+  - recovered low-cost parity: R4 Ellie/receive can resolve as HIGH `CALIBRATED-PARTIAL`; R2 maintenance/reciprocity remains provisional at source-supported confidence; S1 activation/receive can be represented independently by actor/mode instead of collapsing into one frontier number.
+  - exclusion firewall: gate-censored events, invalid positive anchors, unread/pending events, and short unresolved windows are retained with explicit exclusion reasons and cannot become positive threshold anchors, clean non-occurrence, or zero-output evidence.
+  - uncertainty rule: unsupported R/S rungs remain explicit unresolved state; no complete numeric R1-R10 or S1-S10 lattice is claimed, and missing source produces `UNKNOWN_NO_DATA`.
+  - semantic/authority firewall: threshold != hidden desire, threshold != consent, threshold != guaranteed behavior, and threshold calibration cannot rewrite action-rung semantics. Derived output remains Tier-3/calibration-derived and cannot upgrade source evidence authority.
+  - mutation boundary: evaluation does not rewrite raw/source evidence, wall state, relationship state, action semantics, gates, consent, calibration overlay, or promoted profile.
+  - historical/live firewall: source horizon is frozen and historical/live anchor presence remains explicit; historical anchors do not self-promote into live state.
+  - scope firewall: CAP-137 freeze policy, CAP-138 center-hold adjudication, CAP-139 confidence strengthening, CAP-196 residual tracking, and Sweep-03 clean-nonoccurrence calibration remain separate transactions.
+  - provenance/integrity: exact calibration lineage + normalized anchor history + result manifest, source-manifest SHA-256, deterministic fingerprint, verified dedupe, changed-anchor/new-receipt behavior, prior receipt preservation, and tamper detection persist.
+  - API/visibility: added `GET/POST /api/relational/calibration/rs-threshold-evaluations`; relational route contract advances to v1.123.0.
+  - implementation/test/API/contract chain: `aa832d2f`, `ab68bf9b`, `110c22a1`, `6951635b`, `b5975559`, `38038a38`, `4698ef70` (all `[skip ci]`).
+  - verification: route-contract JSON parsed at v1.123.0; exactly one CAP-133 table plus single evaluate/list/verify implementations, 18-column/18-placeholder persistence, canonical Learning Thor source-kind/promoted-lineage guards, partial/mode-specific region fitting, unresolved lower/upper threshold preservation, all four exclusion classes, no hidden-desire/consent/guaranteed-behavior inference, Tier-3 authority, no profile/overlay/wall/source mutation, adjacent-capability separation, deterministic dedupe, changed-anchor/new receipt, tamper detection, twenty-seven targeted transaction tests, and one POST/one GET API route were statically re-read. No GitHub Actions were invoked. Executable-checkout validation remains deferred until the owner calls the next verification batch.
 - [ ] **166 — LT-AUDIT-MIG-137 — Calibration freeze policy**
   - foundation to reconcile, not auto-close: transaction(s) 10
 - [ ] **167 — LT-AUDIT-MIG-138 — Automatic center-hold adjudication**

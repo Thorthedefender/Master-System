@@ -177,6 +177,9 @@ from services.relational.msc_love_observed_known_shadow import (
 from services.relational.msc_structural_floor_level import (
     StructuralFloorLevelEngine,
 )
+from services.relational.msc_floor_confidence import (
+    FloorConfidenceEngine,
+)
 from services.relational.msc_support_mode_consent_guard import (
     SupportModeConsentGuard,
 )
@@ -332,6 +335,9 @@ RELATIONAL_LOVE_OBSERVED_KNOWN_SHADOW = (
 )
 RELATIONAL_STRUCTURAL_FLOOR_LEVEL = (
     StructuralFloorLevelEngine(RELATIONAL_STORE)
+)
+RELATIONAL_FLOOR_CONFIDENCE = (
+    FloorConfidenceEngine(RELATIONAL_STORE)
 )
 RELATIONAL_SUPPORT_MODE_CONSENT_GUARD = SupportModeConsentGuard(
     RELATIONAL_STORE
@@ -11029,6 +11035,28 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/floor/floor-confidence-evaluations":
+                history_snapshot_ids = body.get("history_snapshot_ids")
+                item = RELATIONAL_FLOOR_CONFIDENCE.evaluate(
+                    relation_id=body.get("relation_id"),
+                    node_key=body.get("node_key"),
+                    coordinate_key=body.get("coordinate_key"),
+                    history_snapshot_ids=(
+                        history_snapshot_ids
+                        if isinstance(history_snapshot_ids, list)
+                        else []
+                    ),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "floor_confidence_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/telemetry":
                 person_id = str(body.get("person_id") or "").strip()
                 self._require_identity_person(person_id)
@@ -14953,6 +14981,49 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_structural_floor_level_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/floor/floor-confidence-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_FLOOR_CONFIDENCE.list_evaluations(
+                    relation_id,
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-FLOOR-CONFIDENCE-1.0",
+                        "relation_id": relation_id,
+                        "floor_confidence_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_floor_confidence_query",
                         "detail": str(exc),
                     },
                 )

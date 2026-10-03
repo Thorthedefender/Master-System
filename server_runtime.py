@@ -369,6 +369,9 @@ from services.relational.msc_relational_eod import RelationalEODCoordinator
 from services.relational.msc_relational_prediction_register import (
     RelationalPredictionRegister,
 )
+from services.relational.msc_frozen_daily_forecast import (
+    FrozenDailyForecastEngine,
+)
 from services.projects.msc_project_registry import ProjectRegistry
 from services.storage.msc_sqlite import sqlite_health
 
@@ -583,6 +586,9 @@ RELATIONAL_BOUNDARY_RESPECT_CONTINUITY = BoundaryRespectContinuityEngine(
 )
 PROJECT_REGISTRY = ProjectRegistry(cognitive.integrated.master.STATE_DIR / "projects.sqlite3")
 RELATIONAL_PREDICTIONS = RelationalPredictionRegister(RELATIONAL_STORE)
+RELATIONAL_FROZEN_DAILY_FORECAST = FrozenDailyForecastEngine(
+    RELATIONAL_STORE
+)
 RELATIONAL_HISTORIAN = RelationalHistorian(RELATIONAL_STORE)
 RELATIONAL_GROWTH = RelationalGrowthEngine(
     RELATIONAL_STORE,
@@ -12474,6 +12480,25 @@ class H(cognitive.H):
                 )
                 return self.json(201, {"ok": True, "telemetry": item})
 
+            if route == "/api/relational/forecast/frozen-daily-evaluations":
+                item = RELATIONAL_FROZEN_DAILY_FORECAST.evaluate(
+                    relation_id=body.get("relation_id"),
+                    forecast_date=body.get("forecast_date"),
+                    evidence_cutoff=body.get("evidence_cutoff"),
+                    state_at_cutoff=body.get("state_at_cutoff"),
+                    forecast_output=body.get("forecast_output"),
+                    historical=body.get("historical", False),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "frozen_daily_forecast_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/forecasts":
                 item = RELATIONAL_STORE.create_forecast(
                     relation_id=body.get("relation_id"),
@@ -15077,6 +15102,56 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_thor_growth_process_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/forecast/frozen-daily-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            forecast_date = str(
+                (query.get("forecast_date") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_FROZEN_DAILY_FORECAST.list_evaluations(
+                    relation_id,
+                    forecast_date=forecast_date,
+                    limit=limit,
+                )
+                latest = RELATIONAL_FROZEN_DAILY_FORECAST.latest_evaluation(
+                    relation_id,
+                    forecast_date=forecast_date,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-FROZEN-DAILY-FORECAST-1.0",
+                        "relation_id": relation_id,
+                        "forecast_date": forecast_date,
+                        "frozen_daily_forecast_evaluation": latest,
+                        "frozen_daily_forecast_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_frozen_daily_forecast_query",
                         "detail": str(exc),
                     },
                 )

@@ -372,6 +372,9 @@ from services.relational.msc_relational_prediction_register import (
 from services.relational.msc_prediction_register import (
     PredictionRegisterEngine,
 )
+from services.relational.msc_forecast_outcome_scoring import (
+    ForecastOutcomeScoringEngine,
+)
 from services.relational.msc_frozen_daily_forecast import (
     FrozenDailyForecastEngine,
 )
@@ -596,6 +599,9 @@ RELATIONAL_BOUNDARY_RESPECT_CONTINUITY = BoundaryRespectContinuityEngine(
 PROJECT_REGISTRY = ProjectRegistry(cognitive.integrated.master.STATE_DIR / "projects.sqlite3")
 RELATIONAL_PREDICTIONS = RelationalPredictionRegister(RELATIONAL_STORE)
 RELATIONAL_CAP191_PREDICTIONS = PredictionRegisterEngine(
+    RELATIONAL_STORE
+)
+RELATIONAL_CAP192_OUTCOME_SCORING = ForecastOutcomeScoringEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_FROZEN_DAILY_FORECAST = FrozenDailyForecastEngine(
@@ -12585,6 +12591,43 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/forecast/outcome-scores":
+                item = RELATIONAL_CAP192_OUTCOME_SCORING.score(
+                    prediction_entry_id=body.get(
+                        "prediction_entry_id"
+                    ),
+                    evidence_event_ids=(
+                        body.get("evidence_event_ids")
+                        if isinstance(
+                            body.get("evidence_event_ids"),
+                            list,
+                        )
+                        else []
+                    ),
+                    resolution_class=body.get("resolution_class"),
+                    outcome_summary=body.get("outcome_summary"),
+                    hit_criteria=(
+                        body.get("hit_criteria")
+                        if isinstance(body.get("hit_criteria"), dict)
+                        else {}
+                    ),
+                    miss_criteria=(
+                        body.get("miss_criteria")
+                        if isinstance(body.get("miss_criteria"), dict)
+                        else {}
+                    ),
+                    error_score=body.get("error_score"),
+                    notes=body.get("notes") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "forecast_outcome_score": item,
+                    },
+                )
+
             if route == "/api/relational/forecasts":
                 item = RELATIONAL_STORE.create_forecast(
                     relation_id=body.get("relation_id"),
@@ -15394,6 +15437,56 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_prediction_register_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/forecast/outcome-scores":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            prediction_entry_id = str(
+                (query.get("prediction_entry_id") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_CAP192_OUTCOME_SCORING.list_scores(
+                    relation_id,
+                    prediction_entry_id=prediction_entry_id,
+                    limit=limit,
+                )
+                latest = RELATIONAL_CAP192_OUTCOME_SCORING.latest_score(
+                    relation_id,
+                    prediction_entry_id=prediction_entry_id,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-FORECAST-OUTCOME-SCORING-1.0",
+                        "relation_id": relation_id,
+                        "prediction_entry_id": prediction_entry_id,
+                        "forecast_outcome_score": latest,
+                        "forecast_outcome_scores": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_forecast_outcome_score_query",
                         "detail": str(exc),
                     },
                 )

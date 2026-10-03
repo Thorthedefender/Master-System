@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.158.0",
+  "schema_version": "1.159.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -14512,6 +14512,104 @@
         "POST /api/relational/forecast/frozen-daily-evaluations"
       ],
       "native_error": "MSC-FROZEN-DAILY-FORECAST-001"
+    },
+    "frozen_seven_day_forecast": {
+      "schema": "MSC-FROZEN-SEVEN-DAY-FORECAST-1.0",
+      "owner": "Forecast / 7-Day Forecast",
+      "source_capability": "CAP-189",
+      "audit_unit": "LT-AUDIT-MIG-189",
+      "source_status": "CURRENT",
+      "source_discovery_state": "KNOWN",
+      "source_evidence": [
+        "C11"
+      ],
+      "work_type": "FORECAST",
+      "migration_destination": "MSC Relational Prediction/Forecast",
+      "input": {
+        "relation_id": "required runtime scope only",
+        "forecast_start_date": "required ISO YYYY-MM-DD inclusive seven-day window start; window end is deterministically start + 6 days",
+        "evidence_cutoff": "required timezone-aware frozen evidence cutoff",
+        "state_at_cutoff": "source_available plus exact state object, provenance, source tier, source horizon, observed time, available-to-engine time, and contradiction flag",
+        "forecast_output": "optional explicit model output containing summary, claims, uncertainty, optional source-provided confidence, model id and version",
+        "historical": "optional boolean preserving historical forecast receipts without live promotion"
+      },
+      "freeze_policy": {
+        "horizon": "SEVEN_DAY",
+        "forecast_window_days": 7,
+        "forecast_window_inclusive": true,
+        "forecast_end_date_derived_from_start": true,
+        "reads_state_at_cutoff_only": true,
+        "state_at_cutoff_locked": true,
+        "evidence_cutoff_locked": true,
+        "basis_available_after_cutoff_rejected": true,
+        "late_evidence_retroactively_enters_frozen_forecast": false,
+        "future_outcome_rewrites_frozen_forecast": false,
+        "same_relation_window_start_cutoff_definition_is_immutable": true,
+        "equivalent_same_cutoff_request_deduplicates": true,
+        "changed_same_cutoff_definition_rejected": true
+      },
+      "result_model": {
+        "valid_live_basis_and_output": "FROZEN_SEVEN_DAY_FORECAST / FROZEN",
+        "missing_basis": "UNKNOWN_NO_SEVEN_DAY_FORECAST_BASIS / UNKNOWN_NO_DATA",
+        "missing_model_output": "UNKNOWN_NO_SEVEN_DAY_FORECAST_OUTPUT / UNKNOWN_PARTIAL_DATA",
+        "contradictory_basis": "CONTRADICTORY_SEVEN_DAY_FORECAST_BASIS / CONTRADICTION_PRESERVED",
+        "historical_receipt": "HISTORICAL_FROZEN_SEVEN_DAY_FORECAST / HISTORICAL_ONLY"
+      },
+      "source_tier_policy": {
+        "output_source_tier": "TIER3 / MODEL-DERIVED",
+        "model_output_is_source_evidence": false,
+        "model_output_can_upgrade_source_tier": false,
+        "numeric_probability_required": false,
+        "numeric_probability_invented_when_absent": false,
+        "source_provenance_preserved": true
+      },
+      "authority": {
+        "forecast_authority": true,
+        "downstream_presentation_can_redefine_forecast": false,
+        "mutation_authority": "SANDBOX_MODEL_OUTPUT_ONLY",
+        "forecast_output_mutates_source_state": false,
+        "forecast_output_mutates_live_state": false,
+        "forecast_output_mutates_counterpart_state": false,
+        "forecast_output_mutates_relationship_state": false,
+        "forecast_output_mutates_relationship_wall": false,
+        "forecast_output_mutates_gates": false,
+        "forecast_output_mutates_consent": false,
+        "forecast_output_mutates_calibration": false,
+        "forecast_output_executes_behavior": false,
+        "automatic_feedback_into_source_state": false
+      },
+      "scope_separation": {
+        "CAP-188 Frozen daily forecast": "transaction 201 remains separate; daily receipts are not widened into seven-day receipts",
+        "CAP-190 Frozen long-range forecast": "transaction 203 remains separate",
+        "CAP-191 Prediction register": "transaction 204 remains separate; preregistration and falsifiers are not implemented here",
+        "CAP-192 Forecast outcome scoring": "transaction 205 remains separate; outcomes do not rewrite the frozen forecast here"
+      },
+      "persistence": {
+        "storage": "frozen_seven_day_forecast_evaluations",
+        "forecast_start_date_persisted": true,
+        "forecast_end_date_in_manifest_and_result": true,
+        "forecast_end_date_deterministically_derived": true,
+        "evidence_cutoff_persisted": true,
+        "state_at_cutoff_snapshot_persisted": true,
+        "forecast_output_snapshot_persisted": true,
+        "historical_flag_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_evaluation_fingerprint": true,
+        "relation_window_start_cutoff_unique": true,
+        "forecast_start_date_filtering_supported": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "runtime": {
+        "runtime_role": "prospective model / frozen cutoff",
+        "native_runtime_behavior": true,
+        "automatic_seven_day_feature_registry_entry_required": false,
+        "invocation": "explicit API or parent workflow"
+      },
+      "api": [
+        "GET /api/relational/forecast/frozen-seven-day-evaluations",
+        "POST /api/relational/forecast/frozen-seven-day-evaluations"
+      ],
+      "native_error": "MSC-FROZEN-SEVEN-DAY-FORECAST-001"
     },
     "thor_growth_processing_loop": {
       "schema": "MSC-THOR-GROWTH-PROCESS-LOOP-1.0",

@@ -421,6 +421,14 @@ class NaughtyTestDependencyResolver:
         missing: list[str],
         incompatible: list[str],
     ) -> str:
+        if requested_profile_id and profile is None:
+            return "BLOCKED_UNKNOWN_PROFILE"
+        if (
+            requested_profile_id
+            and profile is not None
+            and profile.get("status") != "promoted"
+        ):
+            return "BLOCKED_PROFILE_NOT_PROMOTED"
         if current_profile is None:
             return "BLOCKED_NO_CURRENT_CALIBRATION_HEAD"
         if profile is None:

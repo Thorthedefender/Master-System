@@ -375,6 +375,9 @@ from services.relational.msc_frozen_daily_forecast import (
 from services.relational.msc_frozen_seven_day_forecast import (
     FrozenSevenDayForecastEngine,
 )
+from services.relational.msc_frozen_long_range_forecast import (
+    FrozenLongRangeForecastEngine,
+)
 from services.projects.msc_project_registry import ProjectRegistry
 from services.storage.msc_sqlite import sqlite_health
 
@@ -593,6 +596,9 @@ RELATIONAL_FROZEN_DAILY_FORECAST = FrozenDailyForecastEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_FROZEN_SEVEN_DAY_FORECAST = FrozenSevenDayForecastEngine(
+    RELATIONAL_STORE
+)
+RELATIONAL_FROZEN_LONG_RANGE_FORECAST = FrozenLongRangeForecastEngine(
     RELATIONAL_STORE
 )
 RELATIONAL_HISTORIAN = RelationalHistorian(RELATIONAL_STORE)
@@ -12524,6 +12530,26 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/forecast/frozen-long-range-evaluations":
+                item = RELATIONAL_FROZEN_LONG_RANGE_FORECAST.evaluate(
+                    relation_id=body.get("relation_id"),
+                    forecast_start_date=body.get("forecast_start_date"),
+                    forecast_end_date=body.get("forecast_end_date"),
+                    evidence_cutoff=body.get("evidence_cutoff"),
+                    state_at_cutoff=body.get("state_at_cutoff"),
+                    forecast_output=body.get("forecast_output"),
+                    historical=body.get("historical", False),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "frozen_long_range_forecast_evaluation": item,
+                    },
+                )
+
             if route == "/api/relational/forecasts":
                 item = RELATIONAL_STORE.create_forecast(
                     relation_id=body.get("relation_id"),
@@ -15227,6 +15253,62 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_frozen_seven_day_forecast_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/forecast/frozen-long-range-evaluations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            forecast_start_date = str(
+                (query.get("forecast_start_date") or [""])[0]
+            ).strip() or None
+            forecast_end_date = str(
+                (query.get("forecast_end_date") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_FROZEN_LONG_RANGE_FORECAST.list_evaluations(
+                    relation_id,
+                    forecast_start_date=forecast_start_date,
+                    forecast_end_date=forecast_end_date,
+                    limit=limit,
+                )
+                latest = RELATIONAL_FROZEN_LONG_RANGE_FORECAST.latest_evaluation(
+                    relation_id,
+                    forecast_start_date=forecast_start_date,
+                    forecast_end_date=forecast_end_date,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-FROZEN-LONG-RANGE-FORECAST-1.0",
+                        "relation_id": relation_id,
+                        "forecast_start_date": forecast_start_date,
+                        "forecast_end_date": forecast_end_date,
+                        "frozen_long_range_forecast_evaluation": latest,
+                        "frozen_long_range_forecast_evaluations": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_frozen_long_range_forecast_query",
                         "detail": str(exc),
                     },
                 )

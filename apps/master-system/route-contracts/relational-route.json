@@ -15740,7 +15740,9 @@
         "R0_reached_at_least_must_equal_all_draws": true,
         "R10_reached_at_least_must_equal_R10_exact": true,
         "cap201_result_count_must_equal_cap201_run_count": true,
-        "verified_cap201_run_required": true
+        "verified_cap201_run_required": true,
+        "exact_counts_must_be_integers": true,
+        "reached_at_least_counts_must_be_integers": true
       },
       "frozen_input_binding": {
         "r_lattice_required": true,

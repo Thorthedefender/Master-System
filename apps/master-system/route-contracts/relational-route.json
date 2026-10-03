@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.161.0",
+  "schema_version": "1.162.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -14816,6 +14816,95 @@
         "POST /api/relational/forecast/prediction-register"
       ],
       "native_error": "MSC-PREDICTION-REGISTER-001"
+    },
+    "forecast_outcome_scoring_cap192": {
+      "schema": "MSC-FORECAST-OUTCOME-SCORING-1.0",
+      "owner": "Forecast / Scoring",
+      "source_capability": "CAP-192",
+      "audit_unit": "LT-AUDIT-MIG-192",
+      "source_status": "CURRENT",
+      "source_discovery_state": "EXPLICIT",
+      "source_evidence": [
+        "C11"
+      ],
+      "work_type": "FORECAST/LEARNING LOOP",
+      "migration_destination": "MSC Relational Prediction/Forecast",
+      "input": {
+        "prediction_entry_id": "required immutable CAP-191 prediction receipt",
+        "evidence_event_ids": "required non-empty naturalistic outcome evidence from the same relation",
+        "resolution_class": "required UNRESOLVED, PARTIAL, HIT, or MISS",
+        "outcome_summary": "required source-bounded scoring summary",
+        "hit_criteria": "optional explicit scoring details for the preregistered hit conditions",
+        "miss_criteria": "optional explicit scoring details for the preregistered miss conditions",
+        "error_score": "optional explicit 0..1 score; null is preserved and no default is invented",
+        "notes": "optional bounded scoring note"
+      },
+      "scoring_policy": {
+        "input_contract": "frozen claim + naturalistic outcome",
+        "cap191_definition_must_verify_before_scoring": true,
+        "outcome_evidence_required": true,
+        "same_relation_evidence_required": true,
+        "runtime_eligible_evidence_required": true,
+        "manufactured_behavior_allowed": false,
+        "append_only_score_receipts": true,
+        "prediction_definition_rewritten": false,
+        "equivalent_score_deduplicates": true,
+        "numeric_error_score_required": false,
+        "numeric_error_score_invented_when_absent": false
+      },
+      "result_model": {
+        "resolution_classes": [
+          "UNRESOLVED",
+          "PARTIAL",
+          "HIT",
+          "MISS"
+        ],
+        "output_source_tier": "TIER3 / MODEL-DERIVED",
+        "outcome_scored": true,
+        "frozen_prediction_definition_rewritten": false
+      },
+      "authority": {
+        "scoring_output_is_source_evidence": false,
+        "scoring_output_moves_formal_state": false,
+        "downstream_presentation_can_redefine_score": false,
+        "scoring_output_mutates_source_state": false,
+        "scoring_output_mutates_live_state": false,
+        "scoring_output_mutates_counterpart_state": false,
+        "scoring_output_mutates_relationship_state": false,
+        "scoring_output_mutates_relationship_wall": false,
+        "scoring_output_mutates_gates": false,
+        "scoring_output_mutates_consent": false,
+        "scoring_output_mutates_calibration": false,
+        "scoring_output_executes_behavior": false
+      },
+      "scope_separation": {
+        "CAP-191 Prediction register": "transaction 204 remains frozen; scoring creates a separate receipt and never rewrites preregistration",
+        "CAP-193 Forecast error learning": "transaction 206 remains separate; CAP-192 persists scoring but does not run learning",
+        "CAP-194 Forecast-vs-prediction type separation": "transaction 207 remains separate",
+        "CAP-195 Forecast-vs-simulation firewall": "transaction 208 remains separate"
+      },
+      "persistence": {
+        "storage": "forecast_outcome_scores",
+        "frozen_prediction_snapshot_persisted": true,
+        "outcome_evidence_snapshot_persisted": true,
+        "resolution_class_persisted": true,
+        "nullable_error_score_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_score_fingerprint": true,
+        "prediction_filtering_supported": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "runtime": {
+        "runtime_role": "explicit naturalistic prediction outcome scoring",
+        "native_runtime_behavior": true,
+        "automatic_feature_registry_entry_required": false,
+        "invocation": "explicit API or parent workflow after outcome evidence arrives"
+      },
+      "api": [
+        "GET /api/relational/forecast/outcome-scores",
+        "POST /api/relational/forecast/outcome-scores"
+      ],
+      "native_error": "MSC-FORECAST-OUTCOME-SCORING-001"
     },
     "thor_growth_processing_loop": {
       "schema": "MSC-THOR-GROWTH-PROCESS-LOOP-1.0",

@@ -278,13 +278,18 @@ class NaughtyTestRRungDistributionEngine:
                 errors.append(level + "_distribution_row_not_object")
                 continue
             try:
-                exact = int(row["exact_highest_count"])
-                reached = int(row["reached_at_least_count"])
+                exact_raw = row["exact_highest_count"]
+                reached_raw = row["reached_at_least_count"]
                 exact_frequency = float(row["exact_highest_frequency"])
                 reached_frequency = float(row["reached_at_least_frequency"])
             except (KeyError, TypeError, ValueError):
                 errors.append(level + "_distribution_fields_invalid")
                 continue
+            if type(exact_raw) is not int or type(reached_raw) is not int:
+                errors.append(level + "_distribution_counts_must_be_integers")
+                continue
+            exact = exact_raw
+            reached = reached_raw
             if exact < 0 or reached < 0:
                 errors.append(level + "_distribution_count_negative")
             exact_counts.append(exact)

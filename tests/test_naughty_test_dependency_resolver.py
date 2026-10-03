@@ -246,7 +246,7 @@ class NaughtyTestDependencyResolverTests(unittest.TestCase):
         item = self.resolve(profile_id=candidate["profile_id"])
         self.assertEqual(
             item["dependency_status"],
-            "BLOCKED_NO_CURRENT_CALIBRATION_HEAD",
+            "BLOCKED_PROFILE_NOT_PROMOTED",
         )
         self.assertFalse(item["ready_for_simulation"])
         self.assertFalse(

@@ -30,6 +30,9 @@ from services.relational.msc_naughty_test_r_rung_distribution import (
 from services.relational.msc_naughty_test_s_rung_distribution import (
     NaughtyTestSRungDistributionEngine,
 )
+from services.relational.msc_naughty_test_controller_initiator_metrics import (
+    NaughtyTestControllerInitiatorMetricsEngine,
+)
 
 
 def _now() -> str:
@@ -61,6 +64,7 @@ class RelationalCalibrationRegistry:
         s_lattice: NaughtyTestSLatticeEngine | None = None,
         r_rung_distribution: NaughtyTestRRungDistributionEngine | None = None,
         s_rung_distribution: NaughtyTestSRungDistributionEngine | None = None,
+        controller_initiator_metrics: NaughtyTestControllerInitiatorMetricsEngine | None = None,
     ):
         self.store = store
         self._init_tables()
@@ -105,6 +109,14 @@ class RelationalCalibrationRegistry:
             s_rung_distribution
             if s_rung_distribution is not None
             else NaughtyTestSRungDistributionEngine(
+                store,
+                seeded_monte_carlo=self.seeded_monte_carlo,
+            )
+        )
+        self.controller_initiator_metrics = (
+            controller_initiator_metrics
+            if controller_initiator_metrics is not None
+            else NaughtyTestControllerInitiatorMetricsEngine(
                 store,
                 seeded_monte_carlo=self.seeded_monte_carlo,
             )
@@ -541,6 +553,7 @@ class RelationalCalibrationRegistry:
         s_lattice_request_id: str | None = None,
         r_rung_distribution_request_id: str | None = None,
         s_rung_distribution_request_id: str | None = None,
+        controller_initiator_metrics_request_id: str | None = None,
     ) -> dict[str, Any]:
         self.store.get_relation(relation_id)
         dependency_receipt = self.dependency_resolver.resolve(
@@ -656,6 +669,22 @@ class RelationalCalibrationRegistry:
             note="automatic CAP-205 S rung distribution receipt",
             actor="simulator",
         )
+        cap206_request_id = (
+            str(controller_initiator_metrics_request_id or "").strip()
+            or "simulation-directionality-" + cap201_request_id
+        )
+        controller_initiator_metrics_receipt = (
+            self.controller_initiator_metrics.run(
+                relation_id=relation_id,
+                request_id=cap206_request_id,
+                cap201_run_id=seeded_run["run_id"],
+                note=(
+                    "automatic CAP-206 controller/initiator "
+                    "simulation metrics receipt"
+                ),
+                actor="simulator",
+            )
+        )
         simulation_run_id = "rel-sim-" + uuid.uuid4().hex
         with self.store.connect() as c:
             c.execute(
@@ -700,6 +729,9 @@ class RelationalCalibrationRegistry:
                     "cap205_receipt_id": (
                         s_rung_distribution_receipt["receipt_id"]
                     ),
+                    "cap206_receipt_id": (
+                        controller_initiator_metrics_receipt["receipt_id"]
+                    ),
                 },
             )
         return {
@@ -711,6 +743,9 @@ class RelationalCalibrationRegistry:
             "s_lattice": s_lattice_receipt,
             "r_rung_distribution": r_rung_distribution_receipt,
             "s_rung_distribution": s_rung_distribution_receipt,
+            "controller_initiator_metrics": (
+                controller_initiator_metrics_receipt
+            ),
             "profile": profile,
             "evidence": fingerprint,
             "result": result,

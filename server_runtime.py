@@ -653,6 +653,9 @@ RELATIONAL_CAP200_NT_DEPENDENCIES = (
 RELATIONAL_CAP201_NT_MONTE_CARLO = (
     RELATIONAL_CALIBRATION.seeded_monte_carlo
 )
+RELATIONAL_CAP202_NT_MILLION_RUN = (
+    RELATIONAL_CALIBRATION.million_run
+)
 RELATIONAL_RS_THRESHOLD_CALIBRATION = RSThresholdCalibrationEngine(
     RELATIONAL_STORE,
     RELATIONAL_CALIBRATION,
@@ -10376,6 +10379,25 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/simulator/naughty-test/million-run":
+                item = RELATIONAL_CAP202_NT_MILLION_RUN.run(
+                    relation_id=body.get("relation_id"),
+                    request_id=body.get("request_id"),
+                    dependency_receipt_id=body.get(
+                        "dependency_receipt_id"
+                    ),
+                    cap201_request_id=body.get("cap201_request_id"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "naughty_test_million_run": item,
+                    },
+                )
+
             if route == "/api/relational/simulator/naughty-test/monte-carlo":
                 test_mode = bool(body.get("test_mode", False))
                 if test_mode and not _bool_env(
@@ -10435,6 +10457,9 @@ class H(cognitive.H):
                     ),
                     monte_carlo_request_id=body.get(
                         "monte_carlo_request_id"
+                    ),
+                    million_run_request_id=body.get(
+                        "million_run_request_id"
                     ),
                 )
                 return self.json(201, item)
@@ -16697,6 +16722,56 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_do_not_chase_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/simulator/naughty-test/million-run":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            dependency_receipt_id = str(
+                (query.get("dependency_receipt_id") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_CAP202_NT_MILLION_RUN.list_receipts(
+                    relation_id,
+                    dependency_receipt_id=dependency_receipt_id,
+                    limit=limit,
+                )
+                latest = RELATIONAL_CAP202_NT_MILLION_RUN.latest_receipt(
+                    relation_id,
+                    dependency_receipt_id=dependency_receipt_id,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-NAUGHTY-TEST-MILLION-RUN-1.0",
+                        "relation_id": relation_id,
+                        "dependency_receipt_id": dependency_receipt_id,
+                        "naughty_test_million_run": latest,
+                        "naughty_test_million_run_history": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_naughty_test_million_run_query",
                         "detail": str(exc),
                     },
                 )

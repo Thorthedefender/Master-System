@@ -656,6 +656,9 @@ RELATIONAL_CAP201_NT_MONTE_CARLO = (
 RELATIONAL_CAP202_NT_MILLION_RUN = (
     RELATIONAL_CALIBRATION.million_run
 )
+RELATIONAL_CAP203_NT_S_LATTICE = (
+    RELATIONAL_CALIBRATION.s_lattice
+)
 RELATIONAL_RS_THRESHOLD_CALIBRATION = RSThresholdCalibrationEngine(
     RELATIONAL_STORE,
     RELATIONAL_CALIBRATION,
@@ -10379,6 +10382,22 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/simulator/naughty-test/s-lattice":
+                item = RELATIONAL_CAP203_NT_S_LATTICE.run(
+                    relation_id=body.get("relation_id"),
+                    request_id=body.get("request_id"),
+                    cap201_run_id=body.get("cap201_run_id"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "naughty_test_s_lattice": item,
+                    },
+                )
+
             if route == "/api/relational/simulator/naughty-test/million-run":
                 item = RELATIONAL_CAP202_NT_MILLION_RUN.run(
                     relation_id=body.get("relation_id"),
@@ -10460,6 +10479,9 @@ class H(cognitive.H):
                     ),
                     million_run_request_id=body.get(
                         "million_run_request_id"
+                    ),
+                    s_lattice_request_id=body.get(
+                        "s_lattice_request_id"
                     ),
                 )
                 return self.json(201, item)
@@ -16722,6 +16744,56 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_do_not_chase_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/simulator/naughty-test/s-lattice":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            cap201_run_id = str(
+                (query.get("cap201_run_id") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_CAP203_NT_S_LATTICE.list_receipts(
+                    relation_id,
+                    cap201_run_id=cap201_run_id,
+                    limit=limit,
+                )
+                latest = RELATIONAL_CAP203_NT_S_LATTICE.latest_receipt(
+                    relation_id,
+                    cap201_run_id=cap201_run_id,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-NAUGHTY-TEST-S-LATTICE-1.0",
+                        "relation_id": relation_id,
+                        "cap201_run_id": cap201_run_id,
+                        "naughty_test_s_lattice": latest,
+                        "naughty_test_s_lattice_history": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_naughty_test_s_lattice_query",
                         "detail": str(exc),
                     },
                 )

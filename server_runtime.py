@@ -647,6 +647,9 @@ RELATIONAL_RUNTIME = RelationalRuntimeController(
     overlay=RELATIONAL_OVERLAY,
 )
 RELATIONAL_CALIBRATION = RelationalCalibrationRegistry(RELATIONAL_STORE)
+RELATIONAL_CAP200_NT_DEPENDENCIES = (
+    RELATIONAL_CALIBRATION.dependency_resolver
+)
 RELATIONAL_RS_THRESHOLD_CALIBRATION = RSThresholdCalibrationEngine(
     RELATIONAL_STORE,
     RELATIONAL_CALIBRATION,
@@ -10354,6 +10357,22 @@ class H(cognitive.H):
                 )
                 return self.json(200, {"ok": True, "profile": item})
 
+            if route == "/api/relational/simulator/naughty-test/dependencies":
+                item = RELATIONAL_CAP200_NT_DEPENDENCIES.resolve(
+                    relation_id=body.get("relation_id"),
+                    request_id=body.get("request_id"),
+                    profile_id=body.get("profile_id"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "naughty_test_dependency_resolution": item,
+                    },
+                )
+
             if route == "/api/relational/simulations":
                 test_mode = bool(body.get("test_mode", False))
                 if test_mode and not _bool_env("MSC_RELATIONAL_ALLOW_TEST_SIMULATION", False):
@@ -10370,6 +10389,9 @@ class H(cognitive.H):
                     profile_id=body.get("profile_id"),
                     simulation_count=int(body.get("simulation_count", 1000000)),
                     test_mode=test_mode,
+                    dependency_request_id=body.get(
+                        "dependency_request_id"
+                    ),
                 )
                 return self.json(201, item)
 
@@ -16631,6 +16653,61 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_do_not_chase_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/simulator/naughty-test/dependencies":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            dependency_status = str(
+                (query.get("dependency_status") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_CAP200_NT_DEPENDENCIES.list_receipts(
+                    relation_id,
+                    dependency_status=dependency_status,
+                    limit=limit,
+                )
+                latest = RELATIONAL_CAP200_NT_DEPENDENCIES.latest_receipt(
+                    relation_id,
+                    dependency_status=dependency_status,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": (
+                            "MSC-NAUGHTY-TEST-DEPENDENCY-"
+                            "RESOLVER-1.0"
+                        ),
+                        "relation_id": relation_id,
+                        "dependency_status": dependency_status,
+                        "naughty_test_dependency_resolution": latest,
+                        "naughty_test_dependency_history": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": (
+                            "invalid_naughty_test_dependency_query"
+                        ),
                         "detail": str(exc),
                     },
                 )

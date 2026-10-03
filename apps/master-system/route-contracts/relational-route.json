@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.164.0",
+  "schema_version": "1.165.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -15097,6 +15097,129 @@
         "POST /api/relational/forecast/type-decisions"
       ],
       "native_error": "MSC-FORECAST-PREDICTION-TYPE-SEPARATION-001"
+    },
+    "forecast_simulation_firewall_cap195": {
+      "schema": "MSC-FORECAST-SIMULATION-FIREWALL-1.0",
+      "owner": "Forecast/Simulator / Type Firewall",
+      "source_capability": "CAP-195",
+      "audit_unit": "LT-AUDIT-MIG-195",
+      "source_status": "CURRENT",
+      "source_discovery_state": "EXPLICIT",
+      "source_evidence": [
+        "C08",
+        "C11",
+        "AUTH-019",
+        "CO-022",
+        "VER-026"
+      ],
+      "work_type": "SAFETY",
+      "migration_destination": "MSC Forecast-Simulator Firewall",
+      "input": {
+        "relation_id": "required runtime scope only",
+        "request_id": "required stable firewall request identity",
+        "object_type": "required explicit FORECAST or SIMULATION; PREDICTION remains CAP-194 scope",
+        "authority": "required FORECAST or SIMULATOR_SANDBOX authority",
+        "object_ref": "optional source object/run/reference identity",
+        "object_schema": "optional schema identity; known opposite-domain schemas fail closed, unknown schemas never determine type",
+        "note": "optional bounded request context; prose never determines object type"
+      },
+      "type_policy": {
+        "forecast_and_simulation_are_distinct": true,
+        "object_type_inferred_from_keywords": false,
+        "schema_name_is_type_authority": false,
+        "forecast_expected_authority": "FORECAST",
+        "simulation_expected_authority": "SIMULATOR_SANDBOX",
+        "authority_mismatch_rejected": true,
+        "known_forecast_schema_relabelled_as_simulation_rejected": true,
+        "known_simulation_schema_relabelled_as_forecast_rejected": true,
+        "unknown_schema_preserved_without_type_inference": true,
+        "prediction_type_separation_owned_by_cap194": true
+      },
+      "known_schema_domains": {
+        "FORECAST": [
+          "MSC-FROZEN-DAILY-FORECAST-1.0",
+          "MSC-FROZEN-SEVEN-DAY-FORECAST-1.0",
+          "MSC-FROZEN-LONG-RANGE-FORECAST-1.0"
+        ],
+        "SIMULATION": [
+          "MSC-RELATIONAL-SIMULATOR-2.2"
+        ]
+      },
+      "simulation_firewall": {
+        "canonical_surface": "SIMULATION_REPORT",
+        "sandbox": true,
+        "may_render_as_forecast": false,
+        "may_be_called_observation": false,
+        "may_be_called_source_evidence": false,
+        "may_be_called_consent": false,
+        "may_be_called_selection": false,
+        "may_enter_live_wall_as_evidence": false,
+        "model_output_can_override_gate_evidence": false,
+        "model_output_can_move_formal_state": false,
+        "simulation_frequency_is_forecast_probability": false,
+        "simulation_frequency_is_behavior_probability": false,
+        "simulation_frequency_is_consent_probability": false,
+        "simulation_frequency_is_hidden_desire_probability": false
+      },
+      "forecast_firewall": {
+        "canonical_surface": "FORECAST_REPORT",
+        "sandbox": false,
+        "may_render_as_forecast": true,
+        "may_render_as_simulation": false,
+        "may_be_called_observation": false,
+        "may_be_called_source_evidence": false,
+        "may_be_called_consent": false,
+        "may_be_called_selection": false,
+        "may_enter_live_wall_as_evidence": false,
+        "model_output_can_override_gate_evidence": false,
+        "model_output_can_move_formal_state": false
+      },
+      "authority": {
+        "output_source_tier": "TIER3 / MODEL-DERIVED",
+        "output_is_source_evidence": false,
+        "output_moves_formal_state": false,
+        "downstream_presentation_can_redefine_object_type": false,
+        "output_mutates_source_state": false,
+        "output_mutates_live_state": false,
+        "output_mutates_counterpart_state": false,
+        "output_mutates_relationship_state": false,
+        "output_mutates_relationship_wall": false,
+        "output_mutates_gates": false,
+        "output_mutates_consent": false,
+        "output_mutates_selection": false,
+        "output_mutates_calibration": false,
+        "output_executes_behavior": false
+      },
+      "scope_separation": {
+        "CAP-194 forecast-vs-prediction type separation": "transaction 207 remains the owner of FORECAST vs PREDICTION request typing",
+        "CAP-200 Naughty Test dependency resolver": "transaction 209 remains separate and CAP-195 does not resolve simulator dependencies",
+        "CAP-201 seeded Monte Carlo": "transaction 210 remains separate and CAP-195 does not execute simulation",
+        "CAP-208 simulator zero-mutation receipt": "transaction 217 remains separate; CAP-195 enforces type/authority boundaries but does not replace the simulator run's zero-mutation receipt"
+      },
+      "persistence": {
+        "storage": "forecast_simulation_firewall_receipts",
+        "object_type_and_authority_persisted": true,
+        "object_ref_and_schema_persisted": true,
+        "schema_domain_verification_state_persisted": true,
+        "canonical_surface_persisted": true,
+        "firewall_status_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_receipt_fingerprint": true,
+        "relation_request_id_unique": true,
+        "object_type_filtering_supported": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "runtime": {
+        "runtime_role": "forecast/simulator type-and-authority firewall",
+        "native_runtime_behavior": true,
+        "automatic_feature_registry_entry_required": false,
+        "invocation": "explicit API or parent request router before forecast/simulation use"
+      },
+      "api": [
+        "GET /api/relational/forecast/simulation-firewall",
+        "POST /api/relational/forecast/simulation-firewall"
+      ],
+      "native_error": "MSC-FORECAST-SIMULATION-FIREWALL-001"
     },
     "thor_growth_processing_loop": {
       "schema": "MSC-THOR-GROWTH-PROCESS-LOOP-1.0",

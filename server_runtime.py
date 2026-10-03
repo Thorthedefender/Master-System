@@ -381,6 +381,9 @@ from services.relational.msc_forecast_error_learning import (
 from services.relational.msc_forecast_prediction_type import (
     ForecastPredictionTypeEngine,
 )
+from services.relational.msc_forecast_simulation_firewall import (
+    ForecastSimulationFirewallEngine,
+)
 from services.relational.msc_frozen_daily_forecast import (
     FrozenDailyForecastEngine,
 )
@@ -616,6 +619,9 @@ RELATIONAL_CAP193_ERROR_LEARNING = ForecastErrorLearningEngine(
 )
 RELATIONAL_CAP194_FORECAST_PREDICTION_TYPE = ForecastPredictionTypeEngine(
     RELATIONAL_STORE
+)
+RELATIONAL_CAP195_FORECAST_SIMULATION_FIREWALL = (
+    ForecastSimulationFirewallEngine(RELATIONAL_STORE)
 )
 RELATIONAL_FROZEN_DAILY_FORECAST = FrozenDailyForecastEngine(
     RELATIONAL_STORE
@@ -12676,6 +12682,28 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/forecast/simulation-firewall":
+                item = (
+                    RELATIONAL_CAP195_FORECAST_SIMULATION_FIREWALL
+                    .evaluate(
+                        relation_id=body.get("relation_id"),
+                        request_id=body.get("request_id"),
+                        object_type=body.get("object_type"),
+                        authority=body.get("authority"),
+                        object_ref=body.get("object_ref"),
+                        object_schema=body.get("object_schema"),
+                        note=body.get("note") or "",
+                        actor=actor,
+                    )
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "forecast_simulation_firewall": item,
+                    },
+                )
+
             if route == "/api/relational/forecasts":
                 item = RELATIONAL_STORE.create_forecast(
                     relation_id=body.get("relation_id"),
@@ -15645,6 +15673,66 @@ class H(cognitive.H):
                         "ok": False,
                         "error": (
                             "invalid_forecast_prediction_type_query"
+                        ),
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/forecast/simulation-firewall":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            object_type = str(
+                (query.get("object_type") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = (
+                    RELATIONAL_CAP195_FORECAST_SIMULATION_FIREWALL
+                    .list_receipts(
+                        relation_id,
+                        object_type=object_type,
+                        limit=limit,
+                    )
+                )
+                latest = (
+                    RELATIONAL_CAP195_FORECAST_SIMULATION_FIREWALL
+                    .latest_receipt(
+                        relation_id,
+                        object_type=object_type,
+                    )
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": (
+                            "MSC-FORECAST-SIMULATION-FIREWALL-1.0"
+                        ),
+                        "relation_id": relation_id,
+                        "object_type": object_type,
+                        "forecast_simulation_firewall": latest,
+                        "forecast_simulation_firewall_history": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": (
+                            "invalid_forecast_simulation_firewall_query"
                         ),
                         "detail": str(exc),
                     },

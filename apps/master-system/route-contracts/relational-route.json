@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.169.0",
+  "schema_version": "1.170.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -757,7 +757,9 @@
       "GET /api/relational/simulator/naughty-test/million-run",
       "POST /api/relational/simulator/naughty-test/million-run",
       "GET /api/relational/simulator/naughty-test/s-lattice",
-      "POST /api/relational/simulator/naughty-test/s-lattice"
+      "POST /api/relational/simulator/naughty-test/s-lattice",
+      "GET /api/relational/simulator/naughty-test/r-rung-distribution",
+      "POST /api/relational/simulator/naughty-test/r-rung-distribution"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -15416,7 +15418,7 @@
         "CAP-200 dependency resolver": "transaction 209 supplies the frozen current-compatible-head receipt consumed here",
         "CAP-202 1M-run execution mode": "implemented separately by transaction 211; CAP-201 remains the deterministic seeded executor consumed by CAP-202",
         "CAP-203 Full-band S lattice": "implemented separately by transaction 212; CAP-201 produces generic threshold data but CAP-203 owns explicit S1..S10 lattice parity",
-        "CAP-204 R rung distribution output": "transaction 213 remains separate",
+        "CAP-204 R rung distribution output": "implemented separately by transaction 213; CAP-204 owns explicit R0..R10 achievement-distribution parity over the verified CAP-201 run",
         "CAP-205 S rung distribution output": "transaction 214 remains separate",
         "CAP-206 Controller/initiator simulation metrics": "transaction 215 remains separate",
         "CAP-207 Simulator convergence check": "transaction 216 remains separate",
@@ -15505,7 +15507,7 @@
         "CAP-200 dependency resolver": "transaction 209 supplies the frozen current-compatible-head receipt",
         "CAP-201 Naughty Test seeded Monte Carlo": "transaction 210 owns deterministic seeded execution and is a mandatory CAP-202 dependency",
         "CAP-203 Full-band S lattice": "implemented separately by transaction 212; CAP-202 owns exact production draw count while CAP-203 owns S-threshold lattice parity",
-        "CAP-204 R rung distribution output": "transaction 213 remains separate",
+        "CAP-204 R rung distribution output": "implemented separately by transaction 213; CAP-204 owns explicit R0..R10 achievement-distribution parity over the verified CAP-201 run",
         "CAP-205 S rung distribution output": "transaction 214 remains separate",
         "CAP-206 Controller/initiator simulation metrics": "transaction 215 remains separate",
         "CAP-207 Simulator convergence check": "transaction 216 remains separate",
@@ -15632,7 +15634,7 @@
       "scope_separation": {
         "CAP-201 Naughty Test seeded Monte Carlo": "transaction 210 supplies the verified run whose frozen S priors and threshold output are bound here",
         "CAP-202 1M-run execution mode": "transaction 211 owns production draw-count parity; CAP-203 works for both verified test and production CAP-201 runs",
-        "CAP-204 R rung distribution output": "transaction 213 remains separate",
+        "CAP-204 R rung distribution output": "implemented separately by transaction 213; CAP-203 owns S-threshold lattice geometry while CAP-204 owns R achievement frequencies",
         "CAP-205 S rung distribution output": "transaction 214 remains separate; threshold-lattice geometry is not rung-achievement frequency",
         "CAP-206 Controller/initiator simulation metrics": "transaction 215 remains separate",
         "CAP-207 Simulator convergence check": "transaction 216 remains separate",
@@ -15684,6 +15686,139 @@
         "POST /api/relational/simulations (automatic CAP-203 receipt after verified CAP-201)"
       ],
       "native_error": "MSC-NAUGHTY-TEST-S-LATTICE-001"
+    },
+    "naughty_test_r_rung_distribution_cap204": {
+      "schema": "MSC-NAUGHTY-TEST-R-RUNG-DISTRIBUTION-1.0",
+      "owner": "Simulator / Distribution Reporter",
+      "source_capability": "CAP-204",
+      "audit_unit": "LT-AUDIT-MIG-204",
+      "source_status": "CURRENT",
+      "source_discovery_state": "EXPLICIT",
+      "source_evidence": [
+        "C08"
+      ],
+      "work_type": "SIMULATOR/UI",
+      "migration_destination": "MSC Simulator Sandbox",
+      "input": {
+        "relation_id": "required simulation scope",
+        "request_id": "required stable CAP-204 receipt identity",
+        "cap201_run_id": "required verified CAP-201 seeded Monte Carlo run",
+        "note": "optional bounded distribution-receipt context"
+      },
+      "distribution_policy": {
+        "domain": "R",
+        "required_levels": [
+          "R0",
+          "R1",
+          "R2",
+          "R3",
+          "R4",
+          "R5",
+          "R6",
+          "R7",
+          "R8",
+          "R9",
+          "R10"
+        ],
+        "exact_level_count": 11,
+        "R0_semantic": "no R threshold achieved in the draw",
+        "exact_highest_fields": [
+          "exact_highest_count",
+          "exact_highest_frequency"
+        ],
+        "reached_at_least_fields": [
+          "reached_at_least_count",
+          "reached_at_least_frequency"
+        ],
+        "exact_counts_must_be_nonnegative": true,
+        "exact_counts_must_partition_all_draws": true,
+        "exact_frequencies_must_match_counts_over_simulation_count": true,
+        "exact_frequencies_must_sum_to_one": true,
+        "reached_at_least_counts_must_equal_cumulative_tail": true,
+        "reached_at_least_frequencies_must_match_counts_over_simulation_count": true,
+        "reached_at_least_counts_monotonic_nonincreasing": true,
+        "R0_reached_at_least_must_equal_all_draws": true,
+        "R10_reached_at_least_must_equal_R10_exact": true,
+        "cap201_result_count_must_equal_cap201_run_count": true,
+        "verified_cap201_run_required": true
+      },
+      "frozen_input_binding": {
+        "r_lattice_required": true,
+        "r_lattice_exact_levels": [
+          "R1",
+          "R2",
+          "R3",
+          "R4",
+          "R5",
+          "R6",
+          "R7",
+          "R8",
+          "R9",
+          "R10"
+        ],
+        "r_lattice_low_central_high_bounds": "0 <= low <= central <= high <= 1",
+        "r_lattice_low_central_high_each_monotonic": true,
+        "r_output_triangular_required": true,
+        "r_output_triangular_bounds": "0 <= low <= mode <= high <= 1",
+        "source": "CAP-201 frozen CAP-200 state basis",
+        "full_input_hash_persisted": true
+      },
+      "scope_separation": {
+        "CAP-201 Naughty Test seeded Monte Carlo": "transaction 210 supplies the verified run and generic rung_achievement.r output bound here",
+        "CAP-202 1M-run execution mode": "transaction 211 owns production one-million execution; CAP-204 reports verified R distribution for either test or production CAP-201 runs",
+        "CAP-203 Full-band S lattice": "transaction 212 owns S threshold-lattice geometry and is not an R achievement distribution",
+        "CAP-205 S rung distribution output": "transaction 214 remains separate",
+        "CAP-206 Controller/initiator simulation metrics": "transaction 215 remains separate; initiator_cross_tab.r is explicitly excluded from CAP-204",
+        "CAP-207 Simulator convergence check": "transaction 216 remains separate",
+        "CAP-208 Simulator zero-mutation receipt": "transaction 217 remains separate"
+      },
+      "authority": {
+        "output_source_tier": "TIER3 / MODEL-DERIVED",
+        "r_distribution_is_source_evidence": false,
+        "r_distribution_moves_formal_state": false,
+        "r_distribution_mutates_source_state": false,
+        "r_distribution_mutates_live_state": false,
+        "r_distribution_mutates_counterpart_state": false,
+        "r_distribution_mutates_relationship_state": false,
+        "r_distribution_mutates_relationship_wall": false,
+        "r_distribution_mutates_gates": false,
+        "r_distribution_mutates_consent": false,
+        "r_distribution_mutates_calibration": false,
+        "r_distribution_promotes_profile": false,
+        "r_distribution_executes_behavior": false,
+        "rung_frequency_is_behavior_probability": false,
+        "rung_frequency_is_consent_probability": false,
+        "rung_frequency_is_hidden_desire_probability": false
+      },
+      "persistence": {
+        "storage": "naughty_test_r_rung_distribution_receipts",
+        "relation_request_identity_persisted": true,
+        "cap201_run_identity_persisted": true,
+        "dependency_receipt_and_profile_identity_persisted": true,
+        "state_fingerprint_persisted": true,
+        "simulation_count_and_test_mode_persisted": true,
+        "frozen_r_model_input_and_sha256_persisted": true,
+        "r_distribution_and_sha256_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_receipt_fingerprint": true,
+        "cap201_run_filtering_supported": true,
+        "cap201_input_distribution_and_manifest_tamper_detected_by_readback_verification": true
+      },
+      "runtime": {
+        "runtime_role": "R0..R10 rung-achievement distribution verifier/materializer over verified CAP-201 output",
+        "native_runtime_behavior": true,
+        "automatic_feature_registry_entry_required": false,
+        "every_native_simulation_materializes_cap204_after_cap201": true,
+        "cap204_reruns_monte_carlo": false,
+        "existing_simulation_entrypoint_accepts_r_rung_distribution_request_id": true,
+        "initiator_cross_tab_consumed_here": false
+      },
+      "api": [
+        "GET /api/relational/simulator/naughty-test/r-rung-distribution",
+        "POST /api/relational/simulator/naughty-test/r-rung-distribution",
+        "POST /api/relational/simulations (automatic CAP-204 receipt after verified CAP-201)"
+      ],
+      "native_error": "MSC-NAUGHTY-TEST-R-RUNG-DISTRIBUTION-001"
     },
     "thor_growth_processing_loop": {
       "schema": "MSC-THOR-GROWTH-PROCESS-LOOP-1.0",

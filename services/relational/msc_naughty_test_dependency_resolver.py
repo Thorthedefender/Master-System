@@ -823,9 +823,6 @@ class NaughtyTestDependencyResolver:
                 or item["incompatible_dependencies"]
             ):
                 errors.append("ready_with_dependency_errors")
-            current = self._current_profile(item["relation_id"])
-            if current is None or current["profile_id"] != item["profile_id"]:
-                errors.append("resolved_profile_no_longer_current_head")
             if item["profile_id"]:
                 profile_now = self._profile_by_id(
                     item["relation_id"],
@@ -833,8 +830,40 @@ class NaughtyTestDependencyResolver:
                 )
                 if profile_now is None:
                     errors.append("resolved_profile_missing")
-                elif profile_now["status"] != "promoted":
-                    errors.append("resolved_profile_not_promoted")
+                else:
+                    frozen_profile = profile or {}
+                    immutable_profile_checks = {
+                        "profile_version_changed": (
+                            profile_now.get("version"),
+                            frozen_profile.get("version"),
+                        ),
+                        "semantic_schema_changed": (
+                            profile_now.get("semantic_schema"),
+                            frozen_profile.get("semantic_schema"),
+                        ),
+                        "evidence_horizon_changed": (
+                            int(
+                                profile_now.get(
+                                    "evidence_horizon_sequence"
+                                )
+                                or 0
+                            ),
+                            frozen_profile.get(
+                                "evidence_horizon_sequence"
+                            ),
+                        ),
+                        "dependency_payload_changed": (
+                            self._dependency_snapshot(
+                                profile_now.get("payload") or {}
+                            ),
+                            item["dependencies"],
+                        ),
+                    }
+                    for error, (actual, expected) in (
+                        immutable_profile_checks.items()
+                    ):
+                        if actual != expected:
+                            errors.append(error)
         return {
             "ok": not errors,
             "schema": SCHEMA,

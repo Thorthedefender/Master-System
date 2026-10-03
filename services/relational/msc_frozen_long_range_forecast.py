@@ -663,30 +663,6 @@ class FrozenLongRangeForecastEngine:
 
         item = self._item(row)
         manifest = item["source_manifest"]
-        expected_decision = self._decision(
-            manifest["state_at_cutoff"],
-            manifest["forecast_output"],
-            historical=manifest["historical"],
-        )
-        expected_result = self._result(
-            expected_decision,
-            forecast_start_date=manifest["forecast_start_date"],
-            forecast_end_date=manifest["forecast_end_date"],
-            forecast_window_days=manifest["forecast_window_days"],
-        )
-        expected_hash = _sha(
-            {
-                "source_manifest": manifest,
-                "result": item["result"],
-            }
-        )
-        expected_fingerprint = _sha(
-            {
-                "source_manifest_sha256": expected_hash,
-                "metadata": item["metadata"],
-            }
-        )
-
         errors: list[str] = []
         try:
             (
@@ -709,6 +685,40 @@ class FrozenLongRangeForecastEngine:
             != expected_window_days
         ):
             errors.append("forecast_window_mismatch")
+
+        expected_decision = self._decision(
+            manifest["state_at_cutoff"],
+            manifest["forecast_output"],
+            historical=manifest["historical"],
+        )
+        expected_result = self._result(
+            expected_decision,
+            forecast_start_date=(
+                expected_start_date
+                or str(manifest.get("forecast_start_date") or "")
+            ),
+            forecast_end_date=(
+                expected_end_date
+                or str(manifest.get("forecast_end_date") or "")
+            ),
+            forecast_window_days=(
+                expected_window_days
+                if expected_window_days is not None
+                else -1
+            ),
+        )
+        expected_hash = _sha(
+            {
+                "source_manifest": manifest,
+                "result": item["result"],
+            }
+        )
+        expected_fingerprint = _sha(
+            {
+                "source_manifest_sha256": expected_hash,
+                "metadata": item["metadata"],
+            }
+        )
         for key in (
             "relation_id",
             "forecast_start_date",

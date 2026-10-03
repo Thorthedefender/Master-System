@@ -3673,6 +3673,23 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
 
 
 
+
+- [x] **Transaction 205 / LT-AUDIT-MIG-192 / CAP-192 — Forecast outcome scoring**
+  - disposition: `MIGRATE / RECLASSIFY` as an append-only Forecast / Scoring receipt in MSC Relational Prediction/Forecast.
+  - foundation reconciliation: the legacy `RelationalPredictionRegister` still contains combined score/close behavior, while CAP-191 now owns immutable preregistration. CAP-192 therefore uses a dedicated scorer over verified CAP-191 receipts and does not mutate the CAP-191 definition.
+  - recovered behavior: C11 describes frozen forecast/prediction holdouts followed by later outcome scoring. The scoring input is the frozen claim plus naturalistic outcome evidence; scoring does not redefine the prediction and does not itself run the forecast-error learning loop.
+  - holdout disposition: outcome evidence must belong to the same relation, be runtime-eligible, and become available strictly after the preregistration evidence cutoff. Tier-3/model-derived evidence and evidence marked `manufactured_for_prediction_test` are rejected as scoring evidence.
+  - scoring disposition: explicit `UNRESOLVED`, `PARTIAL`, `HIT`, and `MISS` classes are supported. A source-bounded outcome summary is required; hit/miss criteria are preserved as explicit scoring detail.
+  - error-score disposition: numeric `error_score` is optional. Missing source/model error remains `null`; CAP-192 never invents a default value.
+  - append-only disposition: each score is a deterministic immutable receipt. Equivalent requests deduplicate after verified readback; new outcome evidence creates a new score receipt. CAP-191 remains `OPEN / UNSCORED` because transaction 205 does not rewrite preregistration state.
+  - authority/source-tier disposition: scoring output is `TIER3 / MODEL-DERIVED`, not source evidence. It cannot mutate source/live/counterpart/relationship/wall/gate/consent/calibration state or execute behavior; downstream presentation cannot redefine the score.
+  - scope separation: CAP-193 Forecast error learning remains transaction 206; CAP-194 type separation remains 207; CAP-195 forecast/simulation firewall remains 208. No CAP-193 learning trigger exists in the CAP-192 engine.
+  - persistence/integrity: `forecast_outcome_scores` stores prediction identity/code, relation, resolution, outcome summary, evidence ids, hit/miss criteria, nullable error score, notes, exact frozen prediction/outcome evidence manifest, source-manifest SHA-256, deterministic fingerprint, and created time. Readback verifies score fields, manifest hash/fingerprint, and the referenced CAP-191 receipt.
+  - schema/error/API: `MSC-FORECAST-OUTCOME-SCORING-1.0` / `MSC-FORECAST-OUTCOME-SCORING-001`; `GET/POST /api/relational/forecast/outcome-scores`; relational contract v1.162.0.
+  - representative fixtures: valid HIT score; CAP-192 metadata; frozen CAP-191 snapshot preservation; no CAP-191 mutation; output-not-evidence/no relational authority; manufactured outcome rejection; unknown/empty evidence rejection; non-runtime rejection; Tier-3 rejection; pre-cutoff holdout rejection; cross-relation evidence rejection; all four resolution classes; invalid resolution; required outcome summary; nullable and explicit error score; invalid/boolean error score; criteria shape; deterministic dedupe; append-only second receipt; prediction filter/latest; prediction tamper blocks scoring; summary/error/manifest tamper detection; CAP-193/194/195 scope separation; no automatic feature registration.
+  - implementation/test/API/contract chain: `d3ab758d`, `38a09c37`, `9110e062`, `c1936098`, holdout hardening `26bc29bc`, `93308539`, `8f051914`, build-ledger close `0df57bc7` (all `[skip ci]`).
+  - static validation: route-contract JSON parses at v1.162.0; one CAP-192 scorer/verifier, 29 focused fixtures, 15-column/15-placeholder persistence insert, one POST and one GET route, verified CAP-191 prerequisite, naturalistic post-cutoff holdout enforcement, Tier-3/manufactured evidence rejection, append-only deterministic receipts, nullable error score, no CAP-191 rewrite, no CAP-193 trigger, authority firewalls, prediction filtering, and tamper verification are present. No GitHub Actions were invoked. Full executable-checkout validation remains deferred until the owner calls the next verification batch.
+
 ## H — Thor runtime, growth learning, Sirius, weekly/language
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.165.0",
+  "schema_version": "1.166.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -15220,6 +15220,132 @@
         "POST /api/relational/forecast/simulation-firewall"
       ],
       "native_error": "MSC-FORECAST-SIMULATION-FIREWALL-001"
+    },
+    "naughty_test_dependency_resolver_cap200": {
+      "schema": "MSC-NAUGHTY-TEST-DEPENDENCY-RESOLVER-1.0",
+      "owner": "Simulator / Dependency Resolver",
+      "source_capability": "CAP-200",
+      "audit_unit": "LT-AUDIT-MIG-200",
+      "source_status": "CURRENT",
+      "source_discovery_state": "EXPLICIT",
+      "source_evidence": [
+        "C08"
+      ],
+      "work_type": "SIMULATOR",
+      "migration_destination": "MSC Simulator Sandbox",
+      "input": {
+        "relation_id": "required simulation scope",
+        "request_id": "required stable dependency-resolution identity",
+        "profile_id": "optional explicit profile; when supplied it must be the current promoted head",
+        "note": "optional bounded dependency-resolution context"
+      },
+      "resolution_policy": {
+        "input_contract": "current compatible heads",
+        "current_promoted_calibration_head_required": true,
+        "candidate_profile_fallback_allowed": false,
+        "superseded_profile_fallback_allowed": false,
+        "stale_explicit_profile_allowed": false,
+        "unknown_explicit_profile_blocks": true,
+        "missing_dependency_invented": false,
+        "profile_evidence_horizon_may_exceed_current_evidence": false,
+        "frozen_evidence_fingerprint_bound_to_profile_horizon": true,
+        "one_frozen_receipt_per_relation_request_id": true,
+        "equivalent_request_deduplicates": true
+      },
+      "required_dependencies": [
+        "s_lattice",
+        "r_lattice",
+        "s_output_triangular",
+        "r_output_triangular",
+        "initiator_alpha",
+        "driver_alpha",
+        "primary_initiator",
+        "mechanics_beta",
+        "historical_frontiers",
+        "current_frontiers",
+        "gate_snapshot",
+        "directionality_evidence",
+        "nt_scenarios"
+      ],
+      "compatibility_checks": {
+        "s_lattice_requires_ordered_S1_S10": true,
+        "r_lattice_requires_ordered_R1_R10": true,
+        "output_triangular_requires_low_mode_high_0_1": true,
+        "initiator_and_driver_weights_must_be_positive": true,
+        "primary_initiator_must_exist_in_initiator_head": true,
+        "mechanics_beta_requires_canonical_five_mechanics": true,
+        "historical_frontiers_requires_nonempty_object": true,
+        "current_frontiers_requires_nonempty_object": true,
+        "gate_snapshot_requires_object": true,
+        "directionality_evidence_requires_current_counts_prior_transfer_and_status": true,
+        "nt_scenarios_requires_exact_NT0_NT7_axis": true,
+        "profile_horizon_must_match_frozen_evidence_fingerprint": true
+      },
+      "statuses": [
+        "RESOLVED_CURRENT_COMPATIBLE_HEADS",
+        "BLOCKED_NO_CURRENT_CALIBRATION_HEAD",
+        "BLOCKED_UNKNOWN_PROFILE",
+        "BLOCKED_NOT_CURRENT_PROMOTED_HEAD",
+        "BLOCKED_PROFILE_NOT_PROMOTED",
+        "BLOCKED_MISSING_DEPENDENCIES",
+        "BLOCKED_INCOMPATIBLE_DEPENDENCIES"
+      ],
+      "execution_boundary": {
+        "seed_generated_here": false,
+        "monte_carlo_executed_here": false,
+        "simulation_run_created_here": false,
+        "CAP-201_seeded_monte_carlo_implemented_here": false,
+        "CAP-202_million_run_mode_implemented_here": false,
+        "existing_simulation_entrypoint_requires_ready_CAP-200_receipt": true,
+        "dependency_receipt_returned_with_simulation_run": true
+      },
+      "authority": {
+        "output_source_tier": "TIER3 / MODEL-DERIVED",
+        "dependency_receipt_is_source_evidence": false,
+        "dependency_receipt_moves_formal_state": false,
+        "dependency_receipt_mutates_source_state": false,
+        "dependency_receipt_mutates_live_state": false,
+        "dependency_receipt_mutates_counterpart_state": false,
+        "dependency_receipt_mutates_relationship_state": false,
+        "dependency_receipt_mutates_relationship_wall": false,
+        "dependency_receipt_mutates_gates": false,
+        "dependency_receipt_mutates_consent": false,
+        "dependency_receipt_mutates_calibration": false,
+        "dependency_receipt_promotes_profile": false,
+        "dependency_receipt_executes_simulation": false,
+        "dependency_receipt_executes_behavior": false
+      },
+      "scope_separation": {
+        "CAP-201 Naughty Test seeded Monte Carlo": "transaction 210 remains separate; CAP-200 freezes dependencies but does not create or change the seed algorithm",
+        "CAP-202 1M-run execution mode": "transaction 211 remains separate",
+        "CAP-203 Full-band S lattice": "transaction 212 remains separate; CAP-200 only requires a compatible S dependency head",
+        "CAP-208 simulator zero-mutation receipt": "transaction 217 remains separate"
+      },
+      "persistence": {
+        "storage": "naughty_test_dependency_receipts",
+        "profile_identity_and_semantic_schema_persisted": true,
+        "evidence_horizon_and_fingerprint_persisted": true,
+        "missing_and_incompatible_dependencies_persisted": true,
+        "dependency_snapshot_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_receipt_fingerprint": true,
+        "relation_request_id_unique": true,
+        "dependency_status_filtering_supported": true,
+        "historical_receipt_survives_later_head_supersession": true,
+        "dependency_payload_tamper_detected_by_readback_verification": true
+      },
+      "runtime": {
+        "runtime_role": "pre-simulation current-compatible-head resolver",
+        "native_runtime_behavior": true,
+        "automatic_feature_registry_entry_required": false,
+        "invocation": "explicit API or mandatory preflight inside /api/relational/simulations"
+      },
+      "api": [
+        "GET /api/relational/simulator/naughty-test/dependencies",
+        "POST /api/relational/simulator/naughty-test/dependencies",
+        "POST /api/relational/simulations (CAP-200 dependency preflight)"
+      ],
+      "native_error": "MSC-NAUGHTY-TEST-DEPENDENCY-RESOLVER-001"
     },
     "thor_growth_processing_loop": {
       "schema": "MSC-THOR-GROWTH-PROCESS-LOOP-1.0",

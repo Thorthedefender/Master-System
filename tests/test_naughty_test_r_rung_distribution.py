@@ -244,6 +244,13 @@ class NaughtyTestRRungDistributionEngineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "frequency_count_mismatch"):
             self.execute()
 
+    def test_distribution_rejects_non_integer_counts(self):
+        self.seeded.item["result"]["rung_achievement"]["r"][2][
+            "exact_highest_count"
+        ] = 8.5
+        with self.assertRaisesRegex(ValueError, "counts_must_be_integers"):
+            self.execute()
+
     def test_distribution_rejects_non_cumulative_tail(self):
         self.seeded.item["result"]["rung_achievement"]["r"][4][
             "reached_at_least_count"

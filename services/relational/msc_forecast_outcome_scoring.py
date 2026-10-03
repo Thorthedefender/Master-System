@@ -36,6 +36,19 @@ def _sha(value: Any) -> str:
     return hashlib.sha256(_json(value).encode("utf-8")).hexdigest()
 
 
+def _aware_instant(value: str, field: str) -> datetime:
+    text = str(value or "").strip()
+    if not text:
+        raise ValueError(ERROR + f": {field} is required")
+    try:
+        instant = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError(ERROR + f": {field} must be ISO-8601") from exc
+    if instant.tzinfo is None or instant.utcoffset() is None:
+        raise ValueError(ERROR + f": {field} must be timezone-aware")
+    return instant
+
+
 class ForecastOutcomeScoringEngine:
     """Persist CAP-192 append-only outcome-score receipts."""
 
@@ -184,6 +197,8 @@ class ForecastOutcomeScoringEngine:
         self,
         relation_id: str,
         raw: Any,
+        *,
+        evidence_cutoff: str,
     ) -> tuple[list[str], list[dict[str, Any]]]:
         if not isinstance(raw, list):
             raise ValueError(
@@ -229,6 +244,23 @@ class ForecastOutcomeScoringEngine:
             if not bool(item.get("runtime_eligible", 1)):
                 raise ValueError(
                     ERROR + ": non-runtime evidence cannot score outcome"
+                )
+            if str(item.get("source_tier") or "").lower() == "tier3":
+                raise ValueError(
+                    ERROR
+                    + ": model-derived Tier-3 evidence cannot score a "
+                    + "naturalistic prediction outcome"
+                )
+            cutoff = _aware_instant(evidence_cutoff, "evidence_cutoff")
+            available = _aware_instant(
+                item["available_to_engine_at"],
+                "available_to_engine_at",
+            )
+            if available <= cutoff:
+                raise ValueError(
+                    ERROR
+                    + ": outcome evidence must become available after the "
+                    + "frozen prediction cutoff"
                 )
             item["runtime_eligible"] = bool(item["runtime_eligible"])
             item["metadata"] = metadata
@@ -295,6 +327,7 @@ class ForecastOutcomeScoringEngine:
         evidence_ids, evidence = self._outcome_evidence(
             relation_id,
             evidence_event_ids,
+            evidence_cutoff=prediction["evidence_cutoff"],
         )
         normalized_notes = self._clean(notes, 8000)
 

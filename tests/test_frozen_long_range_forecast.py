@@ -203,6 +203,7 @@ class FrozenLongRangeForecastEngineTests(unittest.TestCase):
         item = self.engine.evaluate(
             relation_id=self.relation_id,
             forecast_start_date="2026-09-17",
+            forecast_end_date="2026-10-16",
             evidence_cutoff="2026-09-17T08:00:00-05:00",
             state_at_cutoff=self.snapshot(),
             forecast_output=None,

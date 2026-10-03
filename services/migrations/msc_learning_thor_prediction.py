@@ -148,9 +148,14 @@ def materialize_learning_thor_predictions(
                 str(item.get("observation_window") or "").strip()
                 or None
             ),
-            confidence=float(item.get("confidence") or 0.5),
+            confidence=(
+                float(item["confidence"])
+                if item.get("confidence") is not None
+                else None
+            ),
             naturalistic_only=True,
             model_epoch="learning-thor-migration",
+            source_ref=str(candidate.get("relative_path") or "").strip() or None,
             actor=str(actor or "owner-admin"),
         )
         created.append(

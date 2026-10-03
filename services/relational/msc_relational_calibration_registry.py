@@ -13,6 +13,9 @@ from typing import Any
 
 from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
 from services.relational.msc_relational_simulator import run_full_simulation
+from services.relational.msc_naughty_test_dependency_resolver import (
+    NaughtyTestDependencyResolver,
+)
 
 
 def _now() -> str:
@@ -34,9 +37,19 @@ def _decode(raw: str | None, default: Any) -> Any:
 
 
 class RelationalCalibrationRegistry:
-    def __init__(self, store: RelationalCalibrationStore):
+    def __init__(
+        self,
+        store: RelationalCalibrationStore,
+        *,
+        dependency_resolver: NaughtyTestDependencyResolver | None = None,
+    ):
         self.store = store
         self._init_tables()
+        self.dependency_resolver = (
+            dependency_resolver
+            if dependency_resolver is not None
+            else NaughtyTestDependencyResolver(store)
+        )
 
     def _init_tables(self) -> None:
         with self.store.connect() as c:
@@ -463,39 +476,64 @@ class RelationalCalibrationRegistry:
         profile_id: str | None = None,
         simulation_count: int = 1_000_000,
         test_mode: bool = False,
+        dependency_request_id: str | None = None,
     ) -> dict[str, Any]:
         self.store.get_relation(relation_id)
-        if profile_id:
-            with self.store.connect() as c:
-                row = c.execute(
-                    """
-                    SELECT * FROM relational_calibration_profiles
-                    WHERE profile_id=? AND relation_id=?
-                    """,
-                    (profile_id, relation_id),
-                ).fetchone()
-            if row is None:
-                raise KeyError(profile_id)
-            profile = self._profile(row)
-        else:
-            profile = self.current_profile(relation_id)
-            if profile is None:
-                raise ValueError("no promoted calibration profile exists")
-
-        payload = profile["payload"]
-        horizon = int(profile["evidence_horizon_sequence"])
-        fingerprint = self.evidence_fingerprint(
-            relation_id,
-            through_sequence=horizon,
+        dependency_receipt = self.dependency_resolver.resolve(
+            relation_id=relation_id,
+            request_id=(
+                str(dependency_request_id or "").strip()
+                or "simulation-deps-" + uuid.uuid4().hex
+            ),
+            profile_id=profile_id,
+            note="automatic pre-run CAP-200 dependency resolution",
+            actor="simulator",
         )
-        # Profile identity is included so a semantic/calibration version change
-        # deterministically produces a new seed even when evidence is unchanged.
+        if not dependency_receipt["ready_for_simulation"]:
+            status = dependency_receipt["dependency_status"]
+            if status == "BLOCKED_NO_CURRENT_CALIBRATION_HEAD":
+                raise ValueError(
+                    "no promoted calibration profile exists; "
+                    "CAP-200 dependency resolution blocked"
+                )
+            raise ValueError(
+                "Naughty Test dependency resolution blocked: "
+                + status
+                + "; missing="
+                + ",".join(dependency_receipt["missing_dependencies"])
+                + "; incompatible="
+                + ",".join(
+                    dependency_receipt["incompatible_dependencies"]
+                )
+            )
+
+        resolved_profile_id = dependency_receipt["profile_id"]
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT * FROM relational_calibration_profiles
+                WHERE profile_id=? AND relation_id=?
+                """,
+                (resolved_profile_id, relation_id),
+            ).fetchone()
+        if row is None:
+            raise KeyError(resolved_profile_id)
+        profile = self._profile(row)
+        payload = dependency_receipt["dependencies"]
+        evidence = dependency_receipt["source_manifest"]["evidence"]
+        fingerprint = {
+            "sha256": dependency_receipt["evidence_fingerprint"],
+            "event_count": int(evidence["event_count"]),
+            "horizon_sequence": int(evidence["horizon_sequence"]),
+        }
+        # CAP-200 freezes dependency identity only. Existing simulator seed
+        # behavior remains unchanged here; CAP-201 owns seeded Monte Carlo.
         seed_material = (
             fingerprint["sha256"]
             + "|"
-            + str(profile["version"])
+            + str(dependency_receipt["profile_version"])
             + "|"
-            + str(profile["semantic_schema"])
+            + str(dependency_receipt["semantic_schema"])
         )
         result = run_full_simulation(
             evidence_fingerprint=seed_material,
@@ -551,6 +589,7 @@ class RelationalCalibrationRegistry:
         return {
             "ok": True,
             "simulation_run_id": simulation_run_id,
+            "dependency_resolution": dependency_receipt,
             "profile": profile,
             "evidence": fingerprint,
             "result": result,

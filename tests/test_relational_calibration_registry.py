@@ -308,5 +308,82 @@ class RelationalCalibrationRegistryTests(unittest.TestCase):
         )
 
 
+    def test_simulation_runtime_returns_cap203_s_lattice_receipt(self):
+        profile = self.create_profile("cap203-runtime")
+        self.registry.promote_profile(profile["profile_id"])
+        result = self.registry.run_simulation(
+            self.relation_id,
+            simulation_count=200,
+            test_mode=True,
+            dependency_request_id="cap203-runtime-deps",
+            monte_carlo_request_id="cap203-runtime-mc",
+            s_lattice_request_id="cap203-runtime-s-lattice",
+        )
+        receipt = result["s_lattice"]
+        self.assertEqual(
+            receipt["schema"],
+            "MSC-NAUGHTY-TEST-S-LATTICE-1.0",
+        )
+        self.assertEqual(
+            receipt["cap201_run_id"],
+            result["seeded_monte_carlo"]["run_id"],
+        )
+        self.assertEqual(
+            [row["level"] for row in receipt["s_lattice"]],
+            [f"S{i}" for i in range(1, 11)],
+        )
+        self.assertEqual(
+            [row["level"] for row in receipt["s_summary"]],
+            [f"S{i}" for i in range(1, 11)],
+        )
+        self.assertTrue(receipt["verification"]["ok"])
+        self.assertFalse(
+            receipt["rung_achievement_distribution_in_scope"]
+        )
+
+    def test_simulation_runtime_retry_deduplicates_cap203_receipt(self):
+        profile = self.create_profile("cap203-retry")
+        self.registry.promote_profile(profile["profile_id"])
+        kwargs = {
+            "simulation_count": 150,
+            "test_mode": True,
+            "dependency_request_id": "cap203-retry-deps",
+            "monte_carlo_request_id": "cap203-retry-mc",
+            "s_lattice_request_id": "cap203-retry-s-lattice",
+        }
+        first = self.registry.run_simulation(
+            self.relation_id,
+            **kwargs,
+        )
+        second = self.registry.run_simulation(
+            self.relation_id,
+            **kwargs,
+        )
+        self.assertEqual(
+            first["s_lattice"]["receipt_id"],
+            second["s_lattice"]["receipt_id"],
+        )
+        self.assertTrue(second["s_lattice"]["deduplicated"])
+
+    def test_cap203_receipt_is_threshold_lattice_not_s_rung_distribution(self):
+        profile = self.create_profile("cap203-scope")
+        self.registry.promote_profile(profile["profile_id"])
+        result = self.registry.run_simulation(
+            self.relation_id,
+            simulation_count=100,
+            test_mode=True,
+            dependency_request_id="cap203-scope-deps",
+            monte_carlo_request_id="cap203-scope-mc",
+            s_lattice_request_id="cap203-scope-s-lattice",
+        )
+        receipt = result["s_lattice"]
+        self.assertIn("s_summary", receipt)
+        self.assertIn("s_gap_summary", receipt)
+        self.assertNotIn("rung_achievement", receipt)
+        self.assertFalse(
+            receipt["metadata"]["cap_205_s_distribution_claimed_here"]
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

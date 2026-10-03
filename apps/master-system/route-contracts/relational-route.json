@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.162.0",
+  "schema_version": "1.163.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -14907,6 +14907,97 @@
         "POST /api/relational/forecast/outcome-scores"
       ],
       "native_error": "MSC-FORECAST-OUTCOME-SCORING-001"
+    },
+    "forecast_error_learning_cap193": {
+      "schema": "MSC-FORECAST-ERROR-LEARNING-1.0",
+      "owner": "Growth Learning / Forecast Learning",
+      "source_capability": "CAP-193",
+      "audit_unit": "LT-AUDIT-MIG-193",
+      "source_status": "CURRENT",
+      "source_discovery_state": "EXPLICIT",
+      "source_evidence": [
+        "C11"
+      ],
+      "work_type": "LEARNING LOOP",
+      "migration_destination": "MSC Growth Learning",
+      "input": {
+        "score_id": "required verified CAP-192 forecast outcome score",
+        "actor_person_id": "optional Learning source-person attribution",
+        "note": "optional bounded forecast-learning note"
+      },
+      "learning_policy": {
+        "input_contract": "verified CAP-192 forecast error",
+        "cap192_score_must_verify_before_learning": true,
+        "partial_hit_or_miss_with_numeric_error_is_learning_ready": true,
+        "unresolved_score_learning_status": "DEFERRED_UNRESOLVED",
+        "missing_error_score_learning_status": "DEFERRED_NO_ERROR_SCORE",
+        "missing_error_score_is_invented": false,
+        "learning_ready_status": "PENDING_OWNER_REVIEW",
+        "learning_candidate_requires_owner_review": true,
+        "training_candidate_created_automatically": false,
+        "automatic_training_allowed": false,
+        "automatic_model_update_allowed": false,
+        "automatic_calibration_update_allowed": false,
+        "equivalent_score_learning_deduplicates": true,
+        "changed_frozen_learning_receipt_rejected": true
+      },
+      "learning_fabric_projection": {
+        "source_kind": "forecast_error_learning",
+        "modality": "forecast_error",
+        "feature_type": "forecast_prediction_error",
+        "review_state": "pending",
+        "derivation_type": "documented",
+        "candidate_key": "forecast-error-learning:<CAP-192 score id>",
+        "observation_confidence": 1.0,
+        "observation_confidence_semantics": "deterministic projection fidelity of the verified scoring receipt; not forecast certainty",
+        "owner_review_required": true,
+        "training_registration_performed_here": false
+      },
+      "authority": {
+        "output_source_tier": "TIER3 / MODEL-DERIVED",
+        "learning_output_is_source_evidence": false,
+        "learning_output_moves_formal_state": false,
+        "downstream_presentation_can_redefine_learning_receipt": false,
+        "learning_output_mutates_source_state": false,
+        "learning_output_mutates_live_state": false,
+        "learning_output_mutates_counterpart_state": false,
+        "learning_output_mutates_relationship_state": false,
+        "learning_output_mutates_relationship_wall": false,
+        "learning_output_mutates_gates": false,
+        "learning_output_mutates_consent": false,
+        "learning_output_mutates_calibration": false,
+        "learning_output_updates_model_weights": false,
+        "learning_output_executes_behavior": false
+      },
+      "scope_separation": {
+        "CAP-192 Forecast outcome scoring": "transaction 205 remains immutable input and is never rewritten by learning",
+        "CAP-194 Forecast-vs-prediction type separation": "transaction 207 remains separate",
+        "CAP-195 Forecast-vs-simulation firewall": "transaction 208 remains separate"
+      },
+      "persistence": {
+        "storage": "forecast_error_learning_receipts",
+        "verified_score_snapshot_persisted": true,
+        "nullable_error_score_persisted": true,
+        "learning_status_persisted": true,
+        "learning_source_id_persisted": true,
+        "learning_observation_id_persisted": true,
+        "learning_manifest_sha256_persisted": true,
+        "deterministic_learning_fingerprint": true,
+        "one_frozen_receipt_per_score": true,
+        "score_filtering_supported": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "runtime": {
+        "runtime_role": "owner-gated forecast-error learning projection",
+        "native_runtime_behavior": true,
+        "automatic_feature_registry_entry_required": false,
+        "invocation": "explicit API or parent workflow after CAP-192 scoring"
+      },
+      "api": [
+        "GET /api/relational/growth/forecast-error-learning",
+        "POST /api/relational/growth/forecast-error-learning"
+      ],
+      "native_error": "MSC-FORECAST-ERROR-LEARNING-001"
     },
     "thor_growth_processing_loop": {
       "schema": "MSC-THOR-GROWTH-PROCESS-LOOP-1.0",

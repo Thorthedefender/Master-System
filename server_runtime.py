@@ -375,6 +375,9 @@ from services.relational.msc_prediction_register import (
 from services.relational.msc_forecast_outcome_scoring import (
     ForecastOutcomeScoringEngine,
 )
+from services.relational.msc_forecast_error_learning import (
+    ForecastErrorLearningEngine,
+)
 from services.relational.msc_frozen_daily_forecast import (
     FrozenDailyForecastEngine,
 )
@@ -603,6 +606,10 @@ RELATIONAL_CAP191_PREDICTIONS = PredictionRegisterEngine(
 )
 RELATIONAL_CAP192_OUTCOME_SCORING = ForecastOutcomeScoringEngine(
     RELATIONAL_STORE
+)
+RELATIONAL_CAP193_ERROR_LEARNING = ForecastErrorLearningEngine(
+    RELATIONAL_STORE,
+    learning_store=LEARNING_STORE,
 )
 RELATIONAL_FROZEN_DAILY_FORECAST = FrozenDailyForecastEngine(
     RELATIONAL_STORE
@@ -12628,6 +12635,24 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/growth/forecast-error-learning":
+                item = RELATIONAL_CAP193_ERROR_LEARNING.learn(
+                    score_id=body.get("score_id"),
+                    actor_person_id=(
+                        body.get("actor_person_id")
+                        or self._actor_person_id()
+                    ),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "forecast_error_learning": item,
+                    },
+                )
+
             if route == "/api/relational/forecasts":
                 item = RELATIONAL_STORE.create_forecast(
                     relation_id=body.get("relation_id"),
@@ -15487,6 +15512,56 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_forecast_outcome_score_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/growth/forecast-error-learning":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            score_id = str(
+                (query.get("score_id") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_CAP193_ERROR_LEARNING.list_learning(
+                    relation_id,
+                    score_id=score_id,
+                    limit=limit,
+                )
+                latest = RELATIONAL_CAP193_ERROR_LEARNING.latest_learning(
+                    relation_id,
+                    score_id=score_id,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-FORECAST-ERROR-LEARNING-1.0",
+                        "relation_id": relation_id,
+                        "score_id": score_id,
+                        "forecast_error_learning": latest,
+                        "forecast_error_learning_history": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_forecast_error_learning_query",
                         "detail": str(exc),
                     },
                 )

@@ -246,6 +246,9 @@ class PredictionRegisterEngine:
         item["owner"] = "Forecast/Prediction Experiment"
         item["result"] = self._result()
         item["metadata"] = self._metadata()
+        item["prediction_id"] = item["entry_id"]
+        item["state"] = item["result"]["state"]
+        item["resolution_class"] = item["result"]["resolution_class"]
         item["prediction_output_is_observation"] = False
         item["formal_state_mutated"] = False
         item["live_state_mutated"] = False

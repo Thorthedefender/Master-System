@@ -169,6 +169,27 @@ class ForecastOutcomeScoringEngineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "non-runtime evidence"):
             self.score(evidence_event_ids=[event["event_id"]])
 
+    def test_tier3_model_output_cannot_score_naturalistic_outcome(self):
+        event = self._event(
+            source_ref="C11/tier3",
+            source_revision_id="rev-tier3",
+            evidence_unit_id="outcome-tier3",
+            source_tier="tier3",
+        )
+        with self.assertRaisesRegex(ValueError, "Tier-3 evidence"):
+            self.score(evidence_event_ids=[event["event_id"]])
+
+    def test_pre_cutoff_evidence_cannot_be_reused_as_outcome(self):
+        event = self._event(
+            source_ref="C11/pre-cutoff",
+            source_revision_id="rev-pre-cutoff",
+            evidence_unit_id="outcome-pre-cutoff",
+            event_time="2026-09-17T07:00:00-05:00",
+            available_to_engine_at="2026-09-17T07:01:00-05:00",
+        )
+        with self.assertRaisesRegex(ValueError, "after the frozen"):
+            self.score(evidence_event_ids=[event["event_id"]])
+
     def test_other_relation_evidence_is_rejected(self):
         other = self.store.create_relation(
             person_a_id="person-a",

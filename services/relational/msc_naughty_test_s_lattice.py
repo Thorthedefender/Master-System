@@ -310,11 +310,16 @@ class NaughtyTestSLatticeEngine:
         threshold = result.get("threshold_lattice") or {}
         summary = threshold.get("s")
         gaps = threshold.get("s_adjacent_gaps")
-        errors.extend(self._validate_source_lattice(source_lattice))
-        if isinstance(source_lattice, list) and len(source_lattice) == 10:
+        source_errors = self._validate_source_lattice(source_lattice)
+        errors.extend(source_errors)
+        if (
+            not source_errors
+            and isinstance(source_lattice, list)
+            and len(source_lattice) == 10
+        ):
             errors.extend(self._validate_summary(source_lattice, summary))
         else:
-            errors.append("s_summary_not_verifiable_without_source_lattice")
+            errors.append("s_summary_not_verifiable_without_valid_source_lattice")
         errors.extend(self._validate_gaps(gaps))
         if result.get("sampler") != THRESHOLD_SAMPLER:
             errors.append("unexpected_threshold_sampler")

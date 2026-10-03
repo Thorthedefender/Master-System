@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.160.0",
+  "schema_version": "1.161.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -14711,6 +14711,111 @@
         "POST /api/relational/forecast/frozen-long-range-evaluations"
       ],
       "native_error": "MSC-FROZEN-LONG-RANGE-FORECAST-001"
+    },
+    "prediction_register_cap191": {
+      "schema": "MSC-PREDICTION-REGISTER-1.0",
+      "owner": "Forecast / Prediction Experiment",
+      "source_capability": "CAP-191",
+      "audit_unit": "LT-AUDIT-MIG-191",
+      "source_status": "CURRENT",
+      "source_discovery_state": "EXPLICIT",
+      "source_evidence": [
+        "Learning_Thor_Prediction_Register_2026-09-17.md"
+      ],
+      "work_type": "FORECAST/STATE STORE",
+      "migration_destination": "MSC Relational Prediction/Forecast",
+      "input": {
+        "relation_id": "required runtime scope only",
+        "code": "required stable prediction identity",
+        "title": "required human-readable label",
+        "prediction_text": "required frozen claim",
+        "evidence_cutoff": "required timezone-aware frozen evidence cutoff",
+        "hit_conditions": "required non-empty falsifier/hit condition list",
+        "miss_conditions": "required non-empty falsifier/miss condition list",
+        "basis_event_ids": "optional source evidence ids; each must exist in relation scope and be available by cutoff",
+        "observation_window": "optional descriptive observation window",
+        "confidence": "optional explicit source/model confidence; null is preserved and no default is invented",
+        "naturalistic_only": "must be true",
+        "source_ref": "optional source artifact reference",
+        "model_epoch": "model/version identity only; does not upgrade authority"
+      },
+      "preregistration_policy": {
+        "source_contract": "claim + cutoff + falsifier",
+        "append_only": true,
+        "definition_frozen": true,
+        "naturalistic_only": true,
+        "manufactured_behavior_allowed": false,
+        "same_relation_code_definition_is_immutable": true,
+        "equivalent_same_code_request_deduplicates": true,
+        "changed_same_code_definition_rejected": true,
+        "late_basis_rejected": true,
+        "numeric_confidence_required": false,
+        "numeric_confidence_invented_when_absent": false,
+        "outcome_scoring_owned_here": false
+      },
+      "result_model": {
+        "state": "OPEN",
+        "resolution_class": "UNSCORED",
+        "registered": true,
+        "definition_frozen": true,
+        "output_source_tier": "TIER3 / MODEL-DERIVED",
+        "outcome_scored": false
+      },
+      "authority": {
+        "prediction_output_is_observation": false,
+        "prediction_output_moves_formal_state": false,
+        "downstream_presentation_can_redefine_prediction": false,
+        "prediction_output_mutates_source_state": false,
+        "prediction_output_mutates_live_state": false,
+        "prediction_output_mutates_counterpart_state": false,
+        "prediction_output_mutates_relationship_state": false,
+        "prediction_output_mutates_relationship_wall": false,
+        "prediction_output_mutates_gates": false,
+        "prediction_output_mutates_consent": false,
+        "prediction_output_executes_behavior": false
+      },
+      "scope_separation": {
+        "CAP-188 Frozen daily forecast": "transaction 201 remains separate",
+        "CAP-189 Frozen 7-day forecast": "transaction 202 remains separate",
+        "CAP-190 Frozen long-range forecast": "transaction 203 remains separate",
+        "CAP-192 Forecast outcome scoring": "transaction 205 remains separate; no score/close operation exists on the CAP-191 engine",
+        "CAP-193 Forecast error learning": "transaction 206 remains separate",
+        "CAP-194 Forecast-vs-prediction type separation": "transaction 207 remains separate",
+        "CAP-195 Forecast-vs-simulation firewall": "transaction 208 remains separate"
+      },
+      "persistence": {
+        "storage": "prediction_register_entries",
+        "claim_persisted": true,
+        "evidence_cutoff_persisted": true,
+        "hit_and_miss_falsifiers_persisted": true,
+        "nullable_confidence_persisted": true,
+        "basis_event_ids_persisted": true,
+        "source_ref_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_entry_fingerprint": true,
+        "relation_code_unique": true,
+        "code_filtering_supported": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "migration": {
+        "learning_thor_candidate_schema": "MSC-LT-PREDICTION-REGISTER-CANDIDATE-1.0",
+        "owner_approval_required_before_materialization": true,
+        "incomplete_source_entries_are_not_materialized": true,
+        "absent_source_confidence_remains_null": true,
+        "model_output_is_observation": false,
+        "prediction_output_moves_formal_state": false
+      },
+      "runtime": {
+        "runtime_role": "preregistered naturalistic prediction experiment",
+        "native_runtime_behavior": true,
+        "automatic_feature_registry_entry_required": false,
+        "invocation": "explicit API, owner-approved migration materialization, or parent workflow"
+      },
+      "api": [
+        "GET /api/relational/forecast/prediction-register",
+        "POST /api/relational/forecast/prediction-register"
+      ],
+      "native_error": "MSC-PREDICTION-REGISTER-001"
     },
     "thor_growth_processing_loop": {
       "schema": "MSC-THOR-GROWTH-PROCESS-LOOP-1.0",

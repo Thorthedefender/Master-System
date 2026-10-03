@@ -18,6 +18,9 @@ from services.relational.msc_naughty_test_dependency_resolver import (
 from services.relational.msc_naughty_test_seeded_monte_carlo import (
     NaughtyTestSeededMonteCarloEngine,
 )
+from services.relational.msc_naughty_test_million_run import (
+    NaughtyTestMillionRunEngine,
+)
 
 
 def _now() -> str:
@@ -45,6 +48,7 @@ class RelationalCalibrationRegistry:
         *,
         dependency_resolver: NaughtyTestDependencyResolver | None = None,
         seeded_monte_carlo: NaughtyTestSeededMonteCarloEngine | None = None,
+        million_run: NaughtyTestMillionRunEngine | None = None,
     ):
         self.store = store
         self._init_tables()
@@ -59,6 +63,14 @@ class RelationalCalibrationRegistry:
             else NaughtyTestSeededMonteCarloEngine(
                 store,
                 dependency_resolver=self.dependency_resolver,
+            )
+        )
+        self.million_run = (
+            million_run
+            if million_run is not None
+            else NaughtyTestMillionRunEngine(
+                store,
+                seeded_monte_carlo=self.seeded_monte_carlo,
             )
         )
 
@@ -489,6 +501,7 @@ class RelationalCalibrationRegistry:
         test_mode: bool = False,
         dependency_request_id: str | None = None,
         monte_carlo_request_id: str | None = None,
+        million_run_request_id: str | None = None,
     ) -> dict[str, Any]:
         self.store.get_relation(relation_id)
         dependency_receipt = self.dependency_resolver.resolve(
@@ -541,15 +554,35 @@ class RelationalCalibrationRegistry:
             str(monte_carlo_request_id or "").strip()
             or "simulation-mc-" + dependency_receipt["request_id"]
         )
-        seeded_run = self.seeded_monte_carlo.run(
-            relation_id=relation_id,
-            request_id=cap201_request_id,
-            dependency_receipt_id=dependency_receipt["receipt_id"],
-            simulation_count=simulation_count,
-            test_mode=test_mode,
-            note="automatic CAP-201 seeded Monte Carlo execution",
-            actor="simulator",
-        )
+        million_run_receipt = None
+        if test_mode:
+            seeded_run = self.seeded_monte_carlo.run(
+                relation_id=relation_id,
+                request_id=cap201_request_id,
+                dependency_receipt_id=dependency_receipt["receipt_id"],
+                simulation_count=simulation_count,
+                test_mode=True,
+                note="automatic CAP-201 seeded Monte Carlo test execution",
+                actor="simulator",
+            )
+        else:
+            if int(simulation_count) != 1_000_000:
+                raise ValueError(
+                    "production full run requires exactly 1000000 draws"
+                )
+            cap202_request_id = (
+                str(million_run_request_id or "").strip()
+                or "simulation-1m-" + dependency_receipt["request_id"]
+            )
+            million_run_receipt = self.million_run.run(
+                relation_id=relation_id,
+                request_id=cap202_request_id,
+                dependency_receipt_id=dependency_receipt["receipt_id"],
+                cap201_request_id=cap201_request_id,
+                note="automatic CAP-202 one-million production execution",
+                actor="simulator",
+            )
+            seeded_run = million_run_receipt["seeded_monte_carlo"]
         result = seeded_run["result"]
         simulation_run_id = "rel-sim-" + uuid.uuid4().hex
         with self.store.connect() as c:
@@ -583,6 +616,11 @@ class RelationalCalibrationRegistry:
                     "simulation_count": int(result["simulation_count_actual"]),
                     "simulation_output_is_evidence": False,
                     "cap201_run_id": seeded_run["run_id"],
+                    "cap202_receipt_id": (
+                        million_run_receipt["receipt_id"]
+                        if million_run_receipt is not None
+                        else None
+                    ),
                 },
             )
         return {
@@ -590,6 +628,7 @@ class RelationalCalibrationRegistry:
             "simulation_run_id": simulation_run_id,
             "dependency_resolution": dependency_receipt,
             "seeded_monte_carlo": seeded_run,
+            "million_run_execution": million_run_receipt,
             "profile": profile,
             "evidence": fingerprint,
             "result": result,

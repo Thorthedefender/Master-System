@@ -14845,6 +14845,8 @@
         "outcome_evidence_required": true,
         "same_relation_evidence_required": true,
         "runtime_eligible_evidence_required": true,
+        "outcome_evidence_must_be_available_after_frozen_cutoff": true,
+        "tier3_model_derived_outcome_evidence_allowed": false,
         "manufactured_behavior_allowed": false,
         "append_only_score_receipts": true,
         "prediction_definition_rewritten": false,

@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.168.0",
+  "schema_version": "1.169.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -755,7 +755,9 @@
       "GET /api/relational/growth/do-not-chase-evaluations",
       "POST /api/relational/growth/do-not-chase-evaluations",
       "GET /api/relational/simulator/naughty-test/million-run",
-      "POST /api/relational/simulator/naughty-test/million-run"
+      "POST /api/relational/simulator/naughty-test/million-run",
+      "GET /api/relational/simulator/naughty-test/s-lattice",
+      "POST /api/relational/simulator/naughty-test/s-lattice"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -15413,7 +15415,7 @@
       "scope_separation": {
         "CAP-200 dependency resolver": "transaction 209 supplies the frozen current-compatible-head receipt consumed here",
         "CAP-202 1M-run execution mode": "implemented separately by transaction 211; CAP-201 remains the deterministic seeded executor consumed by CAP-202",
-        "CAP-203 Full-band S lattice": "transaction 212 remains separate; generic output may contain lattice data but CAP-201 does not claim that capability",
+        "CAP-203 Full-band S lattice": "implemented separately by transaction 212; CAP-201 produces generic threshold data but CAP-203 owns explicit S1..S10 lattice parity",
         "CAP-204 R rung distribution output": "transaction 213 remains separate",
         "CAP-205 S rung distribution output": "transaction 214 remains separate",
         "CAP-206 Controller/initiator simulation metrics": "transaction 215 remains separate",
@@ -15502,7 +15504,7 @@
       "scope_separation": {
         "CAP-200 dependency resolver": "transaction 209 supplies the frozen current-compatible-head receipt",
         "CAP-201 Naughty Test seeded Monte Carlo": "transaction 210 owns deterministic seeded execution and is a mandatory CAP-202 dependency",
-        "CAP-203 Full-band S lattice": "transaction 212 remains separate; CAP-202 does not claim lattice parity",
+        "CAP-203 Full-band S lattice": "implemented separately by transaction 212; CAP-202 owns exact production draw count while CAP-203 owns S-threshold lattice parity",
         "CAP-204 R rung distribution output": "transaction 213 remains separate",
         "CAP-205 S rung distribution output": "transaction 214 remains separate",
         "CAP-206 Controller/initiator simulation metrics": "transaction 215 remains separate",
@@ -15552,6 +15554,136 @@
         "POST /api/relational/simulations (CAP-202 execution for production mode)"
       ],
       "native_error": "MSC-NAUGHTY-TEST-MILLION-RUN-001"
+    },
+    "naughty_test_s_lattice_cap203": {
+      "schema": "MSC-NAUGHTY-TEST-S-LATTICE-1.0",
+      "owner": "Simulator / Outcome Lattice",
+      "source_capability": "CAP-203",
+      "audit_unit": "LT-AUDIT-MIG-203",
+      "source_status": "CURRENT",
+      "source_discovery_state": "EXPLICIT_LINEAGE",
+      "source_evidence": [
+        "C08 lineage"
+      ],
+      "work_type": "SIMULATOR",
+      "migration_destination": "MSC Simulator Sandbox",
+      "input": {
+        "relation_id": "required simulation scope",
+        "request_id": "required stable CAP-203 receipt identity",
+        "cap201_run_id": "required verified CAP-201 seeded Monte Carlo run",
+        "note": "optional bounded lattice-receipt context"
+      },
+      "lattice_policy": {
+        "domain": "S",
+        "required_levels": [
+          "S1",
+          "S2",
+          "S3",
+          "S4",
+          "S5",
+          "S6",
+          "S7",
+          "S8",
+          "S9",
+          "S10"
+        ],
+        "exact_level_count": 10,
+        "source_prior_fields": [
+          "low",
+          "central",
+          "high"
+        ],
+        "source_bounds": "0 <= low <= central <= high <= 1",
+        "source_low_monotonic_across_levels": true,
+        "source_central_monotonic_across_levels": true,
+        "source_high_monotonic_across_levels": true,
+        "threshold_sampler": "MONOTONIC_RANK_CORRELATED_LATTICE",
+        "shared_percentile_per_draw_required": true,
+        "simulator_monotonicity_pass_required": true,
+        "summary_fields": [
+          "mean",
+          "p05",
+          "median",
+          "p95",
+          "prior",
+          "evidence_status",
+          "confidence",
+          "semantic"
+        ],
+        "summary_prior_must_match_frozen_source_prior": true,
+        "summary_mean_monotonic_across_levels": true,
+        "summary_p05_monotonic_across_levels": true,
+        "summary_median_monotonic_across_levels": true,
+        "summary_p95_monotonic_across_levels": true,
+        "adjacent_gap_axis": [
+          "S1→S2",
+          "S2→S3",
+          "S3→S4",
+          "S4→S5",
+          "S5→S6",
+          "S6→S7",
+          "S7→S8",
+          "S8→S9",
+          "S9→S10"
+        ],
+        "verified_cap201_run_required": true,
+        "frozen_cap200_s_lattice_is_source_of_prior_geometry": true
+      },
+      "scope_separation": {
+        "CAP-201 Naughty Test seeded Monte Carlo": "transaction 210 supplies the verified run whose frozen S priors and threshold output are bound here",
+        "CAP-202 1M-run execution mode": "transaction 211 owns production draw-count parity; CAP-203 works for both verified test and production CAP-201 runs",
+        "CAP-204 R rung distribution output": "transaction 213 remains separate",
+        "CAP-205 S rung distribution output": "transaction 214 remains separate; threshold-lattice geometry is not rung-achievement frequency",
+        "CAP-206 Controller/initiator simulation metrics": "transaction 215 remains separate",
+        "CAP-207 Simulator convergence check": "transaction 216 remains separate",
+        "CAP-208 Simulator zero-mutation receipt": "transaction 217 remains separate"
+      },
+      "authority": {
+        "output_source_tier": "TIER3 / MODEL-DERIVED",
+        "s_lattice_output_is_source_evidence": false,
+        "s_lattice_output_moves_formal_state": false,
+        "s_lattice_output_mutates_source_state": false,
+        "s_lattice_output_mutates_live_state": false,
+        "s_lattice_output_mutates_counterpart_state": false,
+        "s_lattice_output_mutates_relationship_state": false,
+        "s_lattice_output_mutates_relationship_wall": false,
+        "s_lattice_output_mutates_gates": false,
+        "s_lattice_output_mutates_consent": false,
+        "s_lattice_output_mutates_calibration": false,
+        "s_lattice_output_promotes_profile": false,
+        "s_lattice_output_executes_behavior": false,
+        "threshold_position_is_behavior_probability": false,
+        "threshold_position_is_consent_probability": false
+      },
+      "persistence": {
+        "storage": "naughty_test_s_lattice_receipts",
+        "relation_request_identity_persisted": true,
+        "cap201_run_identity_persisted": true,
+        "dependency_receipt_and_profile_identity_persisted": true,
+        "state_fingerprint_persisted": true,
+        "sampler_count_and_test_mode_persisted": true,
+        "frozen_s_lattice_and_sha256_persisted": true,
+        "s_summary_and_sha256_persisted": true,
+        "s_adjacent_gap_summary_and_sha256_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_receipt_fingerprint": true,
+        "cap201_run_filtering_supported": true,
+        "cap201_source_summary_gap_and_manifest_tamper_detected_by_readback_verification": true
+      },
+      "runtime": {
+        "runtime_role": "full-band S threshold-lattice verifier/materializer over verified CAP-201 output",
+        "native_runtime_behavior": true,
+        "automatic_feature_registry_entry_required": false,
+        "every_native_simulation_materializes_cap203_after_cap201": true,
+        "cap203_reruns_monte_carlo": false,
+        "existing_simulation_entrypoint_accepts_s_lattice_request_id": true
+      },
+      "api": [
+        "GET /api/relational/simulator/naughty-test/s-lattice",
+        "POST /api/relational/simulator/naughty-test/s-lattice",
+        "POST /api/relational/simulations (automatic CAP-203 receipt after verified CAP-201)"
+      ],
+      "native_error": "MSC-NAUGHTY-TEST-S-LATTICE-001"
     },
     "thor_growth_processing_loop": {
       "schema": "MSC-THOR-GROWTH-PROCESS-LOOP-1.0",

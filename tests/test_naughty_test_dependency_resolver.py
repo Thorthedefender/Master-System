@@ -618,6 +618,76 @@ class NaughtyTestDependencyResolverTests(unittest.TestCase):
             verification["errors"],
         )
 
+    def test_registry_simulation_uses_cap200_receipt(self):
+        self.create_profile()
+        result = self.registry.run_simulation(
+            self.relation_id,
+            simulation_count=100,
+            test_mode=True,
+            dependency_request_id="integrated-run",
+        )
+        receipt = result["dependency_resolution"]
+        self.assertEqual(receipt["request_id"], "integrated-run")
+        self.assertTrue(receipt["ready_for_simulation"])
+        self.assertEqual(
+            receipt["dependency_status"],
+            "RESOLVED_CURRENT_COMPATIBLE_HEADS",
+        )
+
+    def test_registry_rejects_stale_explicit_profile_before_run(self):
+        first = self.create_profile(version="first")
+        self.create_profile(version="second")
+        with self.assertRaisesRegex(
+            ValueError,
+            "BLOCKED_NOT_CURRENT_PROMOTED_HEAD",
+        ):
+            self.registry.run_simulation(
+                self.relation_id,
+                profile_id=first["profile_id"],
+                simulation_count=100,
+                test_mode=True,
+                dependency_request_id="stale-run",
+            )
+        self.assertEqual(
+            self.registry.simulation_runs(self.relation_id),
+            [],
+        )
+
+    def test_registry_blocks_missing_dependency_before_run(self):
+        profile = self.create_profile()
+        payload = full_payload()
+        payload.pop("r_lattice")
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_calibration_profiles
+                SET payload_json=? WHERE profile_id=?
+                """,
+                (json.dumps(payload), profile["profile_id"]),
+            )
+        with self.assertRaisesRegex(
+            ValueError,
+            "BLOCKED_MISSING_DEPENDENCIES",
+        ):
+            self.registry.run_simulation(
+                self.relation_id,
+                simulation_count=100,
+                test_mode=True,
+                dependency_request_id="missing-run",
+            )
+        self.assertEqual(
+            self.registry.simulation_runs(self.relation_id),
+            [],
+        )
+
+    def test_resolver_alone_never_creates_simulation_run(self):
+        self.create_profile()
+        self.resolve()
+        self.assertEqual(
+            self.registry.simulation_runs(self.relation_id),
+            [],
+        )
+
     def test_relation_id_is_required(self):
         with self.assertRaisesRegex(ValueError, ERROR):
             self.resolve(relation_id="")

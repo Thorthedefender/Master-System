@@ -378,6 +378,9 @@ from services.relational.msc_forecast_outcome_scoring import (
 from services.relational.msc_forecast_error_learning import (
     ForecastErrorLearningEngine,
 )
+from services.relational.msc_forecast_prediction_type import (
+    ForecastPredictionTypeEngine,
+)
 from services.relational.msc_frozen_daily_forecast import (
     FrozenDailyForecastEngine,
 )
@@ -610,6 +613,9 @@ RELATIONAL_CAP192_OUTCOME_SCORING = ForecastOutcomeScoringEngine(
 RELATIONAL_CAP193_ERROR_LEARNING = ForecastErrorLearningEngine(
     RELATIONAL_STORE,
     learning_store=LEARNING_STORE,
+)
+RELATIONAL_CAP194_FORECAST_PREDICTION_TYPE = ForecastPredictionTypeEngine(
+    RELATIONAL_STORE
 )
 RELATIONAL_FROZEN_DAILY_FORECAST = FrozenDailyForecastEngine(
     RELATIONAL_STORE
@@ -12653,6 +12659,23 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/forecast/type-decisions":
+                item = RELATIONAL_CAP194_FORECAST_PREDICTION_TYPE.classify(
+                    relation_id=body.get("relation_id"),
+                    request_id=body.get("request_id"),
+                    request_intent=body.get("request_intent"),
+                    forecast_horizon=body.get("forecast_horizon"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "forecast_prediction_type_decision": item,
+                    },
+                )
+
             if route == "/api/relational/forecasts":
                 item = RELATIONAL_STORE.create_forecast(
                     relation_id=body.get("relation_id"),
@@ -15562,6 +15585,67 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_forecast_error_learning_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/forecast/type-decisions":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            request_intent = str(
+                (query.get("request_intent") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = (
+                    RELATIONAL_CAP194_FORECAST_PREDICTION_TYPE
+                    .list_decisions(
+                        relation_id,
+                        request_intent=request_intent,
+                        limit=limit,
+                    )
+                )
+                latest = (
+                    RELATIONAL_CAP194_FORECAST_PREDICTION_TYPE
+                    .latest_decision(
+                        relation_id,
+                        request_intent=request_intent,
+                    )
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": (
+                            "MSC-FORECAST-PREDICTION-TYPE-"
+                            "SEPARATION-1.0"
+                        ),
+                        "relation_id": relation_id,
+                        "request_intent": request_intent,
+                        "forecast_prediction_type_decision": latest,
+                        "forecast_prediction_type_decisions": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": (
+                            "invalid_forecast_prediction_type_query"
+                        ),
                         "detail": str(exc),
                     },
                 )

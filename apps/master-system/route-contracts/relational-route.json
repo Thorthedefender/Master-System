@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.163.0",
+  "schema_version": "1.164.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -14998,6 +14998,105 @@
         "POST /api/relational/growth/forecast-error-learning"
       ],
       "native_error": "MSC-FORECAST-ERROR-LEARNING-001"
+    },
+    "forecast_prediction_type_separation_cap194": {
+      "schema": "MSC-FORECAST-PREDICTION-TYPE-SEPARATION-1.0",
+      "owner": "Forecast / Type System",
+      "source_capability": "CAP-194",
+      "audit_unit": "LT-AUDIT-MIG-194",
+      "source_status": "CURRENT",
+      "source_discovery_state": "EXPLICIT",
+      "source_evidence": [
+        "C11",
+        "VER-026"
+      ],
+      "work_type": "STATE MODEL",
+      "migration_destination": "MSC Relational Prediction/Forecast",
+      "input": {
+        "relation_id": "required runtime scope only",
+        "request_id": "required stable request identity",
+        "request_intent": "required explicit FORECAST or PREDICTION; never inferred from keywords",
+        "forecast_horizon": "required only for FORECAST: DAILY, SEVEN_DAY, or LONG_RANGE",
+        "note": "optional bounded context; note content never changes explicit request type"
+      },
+      "type_policy": {
+        "forecast_definition": "horizon-bound model outlook/report",
+        "prediction_definition": "preregistered falsifiable prediction experiment",
+        "forecast_is_prediction": false,
+        "prediction_is_forecast": false,
+        "request_intent_inferred_from_keywords": false,
+        "silent_type_coercion_allowed": false,
+        "ambiguous_request_intent_rejected": true,
+        "prediction_with_forecast_horizon_rejected": true,
+        "forecast_without_horizon_rejected": true
+      },
+      "routing": {
+        "DAILY_FORECAST": {
+          "source_capability": "CAP-188",
+          "schema": "MSC-FROZEN-DAILY-FORECAST-1.0",
+          "route": "/api/relational/forecast/frozen-daily-evaluations"
+        },
+        "SEVEN_DAY_FORECAST": {
+          "source_capability": "CAP-189",
+          "schema": "MSC-FROZEN-SEVEN-DAY-FORECAST-1.0",
+          "route": "/api/relational/forecast/frozen-seven-day-evaluations"
+        },
+        "LONG_RANGE_FORECAST": {
+          "source_capability": "CAP-190",
+          "schema": "MSC-FROZEN-LONG-RANGE-FORECAST-1.0",
+          "route": "/api/relational/forecast/frozen-long-range-evaluations"
+        },
+        "PREDICTION_EXPERIMENT": {
+          "source_capability": "CAP-191",
+          "schema": "MSC-PREDICTION-REGISTER-1.0",
+          "route": "/api/relational/forecast/prediction-register"
+        }
+      },
+      "authority": {
+        "output_source_tier": "TIER3 / MODEL-DERIVED",
+        "type_decision_is_source_evidence": false,
+        "type_decision_moves_formal_state": false,
+        "downstream_presentation_can_redefine_type": false,
+        "type_decision_mutates_source_state": false,
+        "type_decision_mutates_live_state": false,
+        "type_decision_mutates_counterpart_state": false,
+        "type_decision_mutates_relationship_state": false,
+        "type_decision_mutates_relationship_wall": false,
+        "type_decision_mutates_gates": false,
+        "type_decision_mutates_consent": false,
+        "type_decision_mutates_calibration": false,
+        "type_decision_executes_behavior": false
+      },
+      "scope_separation": {
+        "CAP-188/189/190 forecasts": "CAP-194 classifies explicit forecast intent and routes by horizon; it does not generate the forecast",
+        "CAP-191 prediction register": "CAP-194 classifies explicit prediction intent and routes to preregistration; it does not register the claim",
+        "CAP-192 scoring": "outcome scoring remains transaction 205 behavior",
+        "CAP-193 error learning": "forecast-error learning remains transaction 206 behavior",
+        "CAP-195 forecast-vs-simulation firewall": "transaction 208 remains separate; SIMULATION intent is rejected here as out of scope"
+      },
+      "persistence": {
+        "storage": "forecast_prediction_type_decisions",
+        "request_intent_persisted": true,
+        "canonical_type_persisted": true,
+        "subtype_and_horizon_persisted": true,
+        "target_schema_and_route_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_decision_fingerprint": true,
+        "relation_request_id_unique": true,
+        "request_intent_filtering_supported": true,
+        "tamper_detected_by_readback_verification": true
+      },
+      "runtime": {
+        "runtime_role": "explicit forecast/prediction request type decision",
+        "native_runtime_behavior": true,
+        "automatic_feature_registry_entry_required": false,
+        "invocation": "explicit API or parent request router before forecast/prediction execution"
+      },
+      "api": [
+        "GET /api/relational/forecast/type-decisions",
+        "POST /api/relational/forecast/type-decisions"
+      ],
+      "native_error": "MSC-FORECAST-PREDICTION-TYPE-SEPARATION-001"
     },
     "thor_growth_processing_loop": {
       "schema": "MSC-THOR-GROWTH-PROCESS-LOOP-1.0",

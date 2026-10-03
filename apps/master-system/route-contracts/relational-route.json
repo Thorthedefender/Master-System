@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.166.0",
+  "schema_version": "1.167.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -15316,7 +15316,7 @@
         "dependency_receipt_executes_behavior": false
       },
       "scope_separation": {
-        "CAP-201 Naughty Test seeded Monte Carlo": "transaction 210 remains separate; CAP-200 freezes dependencies but does not create or change the seed algorithm",
+        "CAP-201 Naughty Test seeded Monte Carlo": "implemented separately by transaction 210; CAP-200 freezes dependencies but does not create or change the seed algorithm",
         "CAP-202 1M-run execution mode": "transaction 211 remains separate",
         "CAP-203 Full-band S lattice": "transaction 212 remains separate; CAP-200 only requires a compatible S dependency head",
         "CAP-208 simulator zero-mutation receipt": "transaction 217 remains separate"
@@ -15346,6 +15346,123 @@
         "POST /api/relational/simulations (CAP-200 dependency preflight)"
       ],
       "native_error": "MSC-NAUGHTY-TEST-DEPENDENCY-RESOLVER-001"
+    },
+    "naughty_test_seeded_monte_carlo_cap201": {
+      "schema": "MSC-NAUGHTY-TEST-SEEDED-MONTE-CARLO-1.0",
+      "owner": "Simulator / Monte Carlo Core",
+      "source_capability": "CAP-201",
+      "audit_unit": "LT-AUDIT-MIG-201",
+      "source_status": "CURRENT",
+      "source_discovery_state": "EXPLICIT",
+      "source_evidence": [
+        "C08"
+      ],
+      "work_type": "SIMULATOR",
+      "migration_destination": "MSC Simulator Sandbox",
+      "input": {
+        "relation_id": "required simulation scope",
+        "request_id": "required stable CAP-201 run identity",
+        "dependency_receipt_id": "required verified simulation-ready CAP-200 receipt",
+        "simulation_count": "required positive draw count; CAP-202 owns production one-million release parity",
+        "test_mode": "explicit reduced-count test gate only",
+        "note": "optional bounded run context; never influences seed"
+      },
+      "seed_policy": {
+        "policy": "DETERMINISTIC_EVIDENCE_HASH",
+        "state_source": "frozen CAP-200 dependency state",
+        "state_basis": [
+          "profile_id",
+          "profile_version",
+          "semantic_schema",
+          "evidence_horizon_sequence",
+          "evidence_fingerprint",
+          "frozen dependency snapshot"
+        ],
+        "state_fingerprint_sha256": true,
+        "cap201_namespace_applied_before_seed_hash": true,
+        "same_frozen_state_same_seed": true,
+        "request_id_changes_seed": false,
+        "note_changes_seed": false,
+        "simulation_count_changes_seed": false,
+        "changed_frozen_state_changes_seed": true,
+        "user_prose_or_probability_changes_seed": false
+      },
+      "dependency_policy": {
+        "verified_cap200_receipt_required": true,
+        "ready_for_simulation_required": true,
+        "required_dependency_status": "RESOLVED_CURRENT_COMPATIBLE_HEADS",
+        "live_runtime_path_resolves_cap200_immediately_before_cap201": true,
+        "historical_frozen_cap200_receipt_can_be_replayed_exactly": true,
+        "dependency_payload_reread_from_live_profile_for_execution": false,
+        "tampered_cap200_receipt_executes": false
+      },
+      "execution_policy": {
+        "monte_carlo_core": "MSC-RELATIONAL-SIMULATOR-2.2",
+        "generic_core_receives_frozen_cap200_dependencies": true,
+        "generic_core_seed_must_equal_cap201_expected_seed": true,
+        "generic_core_seed_policy_must_match": true,
+        "generic_core_draw_count_must_match_request": true,
+        "production_release_count_policy_redefined_here": false,
+        "CAP-202_million_run_mode_implemented_here": false,
+        "reduced_count_requires_test_mode_under_existing_core": true,
+        "equivalent_relation_request_id_deduplicates_without_rerun": true,
+        "changed_dependency_count_mode_or_note_under_same_request_id_rejected": true
+      },
+      "scope_separation": {
+        "CAP-200 dependency resolver": "transaction 209 supplies the frozen current-compatible-head receipt consumed here",
+        "CAP-202 1M-run execution mode": "transaction 211 remains separate; CAP-201 does not claim the one-million release contract",
+        "CAP-203 Full-band S lattice": "transaction 212 remains separate; generic output may contain lattice data but CAP-201 does not claim that capability",
+        "CAP-204 R rung distribution output": "transaction 213 remains separate",
+        "CAP-205 S rung distribution output": "transaction 214 remains separate",
+        "CAP-206 Controller/initiator simulation metrics": "transaction 215 remains separate",
+        "CAP-207 Simulator convergence check": "transaction 216 remains separate",
+        "CAP-208 Simulator zero-mutation receipt": "transaction 217 remains separate"
+      },
+      "authority": {
+        "output_source_tier": "TIER3 / MODEL-DERIVED",
+        "monte_carlo_output_is_source_evidence": false,
+        "monte_carlo_output_moves_formal_state": false,
+        "monte_carlo_output_mutates_source_state": false,
+        "monte_carlo_output_mutates_live_state": false,
+        "monte_carlo_output_mutates_counterpart_state": false,
+        "monte_carlo_output_mutates_relationship_state": false,
+        "monte_carlo_output_mutates_relationship_wall": false,
+        "monte_carlo_output_mutates_gates": false,
+        "monte_carlo_output_mutates_consent": false,
+        "monte_carlo_output_mutates_calibration": false,
+        "monte_carlo_output_promotes_profile": false,
+        "monte_carlo_output_executes_behavior": false,
+        "simulation_frequency_is_behavior_probability": false,
+        "simulation_frequency_is_consent_probability": false
+      },
+      "persistence": {
+        "storage": "naughty_test_seeded_monte_carlo_runs",
+        "relation_request_identity_persisted": true,
+        "dependency_receipt_id_persisted": true,
+        "profile_id_persisted": true,
+        "state_fingerprint_persisted": true,
+        "seed_policy_and_seed_persisted": true,
+        "simulation_count_and_test_mode_persisted": true,
+        "full_result_persisted": true,
+        "result_sha256_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_run_fingerprint": true,
+        "dependency_receipt_filtering_supported": true,
+        "seed_result_state_manifest_tamper_detected_by_readback_verification": true
+      },
+      "runtime": {
+        "runtime_role": "deterministic seeded Monte Carlo executor over frozen CAP-200 state",
+        "native_runtime_behavior": true,
+        "automatic_feature_registry_entry_required": false,
+        "existing_simulation_entrypoint_uses_cap201": true,
+        "existing_simulation_entrypoint_accepts_monte_carlo_request_id": true
+      },
+      "api": [
+        "GET /api/relational/simulator/naughty-test/monte-carlo",
+        "POST /api/relational/simulator/naughty-test/monte-carlo",
+        "POST /api/relational/simulations (CAP-201 execution after CAP-200 preflight)"
+      ],
+      "native_error": "MSC-NAUGHTY-TEST-SEEDED-MONTE-CARLO-001"
     },
     "thor_growth_processing_loop": {
       "schema": "MSC-THOR-GROWTH-PROCESS-LOOP-1.0",

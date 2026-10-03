@@ -666,8 +666,8 @@ class NaughtyTestRRungDistributionEngine:
                 errors.append("cap201_r_distribution_mismatch")
             if seeded["run_fingerprint"] != manifest.get("cap201_run_fingerprint"):
                 errors.append("cap201_run_fingerprint_mismatch")
-        except (KeyError, ValueError):
-            errors.append("cap201_run_missing")
+        except (KeyError, TypeError, ValueError):
+            errors.append("cap201_run_missing_or_invalid")
 
         return {
             "ok": not errors,

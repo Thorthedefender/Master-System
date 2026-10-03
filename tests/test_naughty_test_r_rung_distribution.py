@@ -344,6 +344,24 @@ class NaughtyTestRRungDistributionEngineTests(unittest.TestCase):
             verification["errors"],
         )
 
+    def test_persisted_r_model_input_tamper_is_detected(self):
+        item = self.execute()
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE naughty_test_r_rung_distribution_receipts
+                SET r_model_input_json=?
+                WHERE receipt_id=?
+                """,
+                ("{}", item["receipt_id"]),
+            )
+        verification = self.engine.verify_receipt(item["receipt_id"])
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "r_model_input_sha256_mismatch",
+            verification["errors"],
+        )
+
     def test_manifest_tamper_is_detected(self):
         item = self.execute()
         with self.store.connect() as con:

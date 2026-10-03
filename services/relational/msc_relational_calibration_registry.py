@@ -24,6 +24,9 @@ from services.relational.msc_naughty_test_million_run import (
 from services.relational.msc_naughty_test_s_lattice import (
     NaughtyTestSLatticeEngine,
 )
+from services.relational.msc_naughty_test_r_rung_distribution import (
+    NaughtyTestRRungDistributionEngine,
+)
 
 
 def _now() -> str:
@@ -53,6 +56,7 @@ class RelationalCalibrationRegistry:
         seeded_monte_carlo: NaughtyTestSeededMonteCarloEngine | None = None,
         million_run: NaughtyTestMillionRunEngine | None = None,
         s_lattice: NaughtyTestSLatticeEngine | None = None,
+        r_rung_distribution: NaughtyTestRRungDistributionEngine | None = None,
     ):
         self.store = store
         self._init_tables()
@@ -81,6 +85,14 @@ class RelationalCalibrationRegistry:
             s_lattice
             if s_lattice is not None
             else NaughtyTestSLatticeEngine(
+                store,
+                seeded_monte_carlo=self.seeded_monte_carlo,
+            )
+        )
+        self.r_rung_distribution = (
+            r_rung_distribution
+            if r_rung_distribution is not None
+            else NaughtyTestRRungDistributionEngine(
                 store,
                 seeded_monte_carlo=self.seeded_monte_carlo,
             )
@@ -515,6 +527,7 @@ class RelationalCalibrationRegistry:
         monte_carlo_request_id: str | None = None,
         million_run_request_id: str | None = None,
         s_lattice_request_id: str | None = None,
+        r_rung_distribution_request_id: str | None = None,
     ) -> dict[str, Any]:
         self.store.get_relation(relation_id)
         dependency_receipt = self.dependency_resolver.resolve(
@@ -608,6 +621,17 @@ class RelationalCalibrationRegistry:
             note="automatic CAP-203 full-band S lattice receipt",
             actor="simulator",
         )
+        cap204_request_id = (
+            str(r_rung_distribution_request_id or "").strip()
+            or "simulation-r-distribution-" + cap201_request_id
+        )
+        r_rung_distribution_receipt = self.r_rung_distribution.run(
+            relation_id=relation_id,
+            request_id=cap204_request_id,
+            cap201_run_id=seeded_run["run_id"],
+            note="automatic CAP-204 R rung distribution receipt",
+            actor="simulator",
+        )
         simulation_run_id = "rel-sim-" + uuid.uuid4().hex
         with self.store.connect() as c:
             c.execute(
@@ -646,6 +670,9 @@ class RelationalCalibrationRegistry:
                         else None
                     ),
                     "cap203_receipt_id": s_lattice_receipt["receipt_id"],
+                    "cap204_receipt_id": (
+                        r_rung_distribution_receipt["receipt_id"]
+                    ),
                 },
             )
         return {
@@ -655,6 +682,7 @@ class RelationalCalibrationRegistry:
             "seeded_monte_carlo": seeded_run,
             "million_run_execution": million_run_receipt,
             "s_lattice": s_lattice_receipt,
+            "r_rung_distribution": r_rung_distribution_receipt,
             "profile": profile,
             "evidence": fingerprint,
             "result": result,

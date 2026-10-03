@@ -234,5 +234,79 @@ class RelationalCalibrationRegistryTests(unittest.TestCase):
             )
 
 
+    def test_simulation_runtime_returns_cap201_seeded_run(self):
+        profile = self.create_profile("cap201-runtime")
+        self.registry.promote_profile(profile["profile_id"])
+        result = self.registry.run_simulation(
+            self.relation_id,
+            simulation_count=200,
+            test_mode=True,
+            dependency_request_id="cap201-runtime-deps",
+            monte_carlo_request_id="cap201-runtime-mc",
+        )
+        seeded = result["seeded_monte_carlo"]
+        self.assertEqual(
+            seeded["schema"],
+            "MSC-NAUGHTY-TEST-SEEDED-MONTE-CARLO-1.0",
+        )
+        self.assertEqual(
+            seeded["dependency_receipt_id"],
+            result["dependency_resolution"]["receipt_id"],
+        )
+        self.assertEqual(seeded["result"], result["result"])
+        self.assertTrue(seeded["verification"]["ok"])
+
+    def test_simulation_runtime_retry_deduplicates_cap201_run(self):
+        profile = self.create_profile("cap201-retry")
+        self.registry.promote_profile(profile["profile_id"])
+        kwargs = {
+            "simulation_count": 150,
+            "test_mode": True,
+            "dependency_request_id": "cap201-retry-deps",
+            "monte_carlo_request_id": "cap201-retry-mc",
+        }
+        first = self.registry.run_simulation(
+            self.relation_id,
+            **kwargs,
+        )
+        second = self.registry.run_simulation(
+            self.relation_id,
+            **kwargs,
+        )
+        self.assertEqual(
+            first["seeded_monte_carlo"]["run_id"],
+            second["seeded_monte_carlo"]["run_id"],
+        )
+        self.assertTrue(
+            second["seeded_monte_carlo"]["deduplicated"]
+        )
+
+    def test_simulation_runtime_same_state_keeps_same_cap201_seed(self):
+        profile = self.create_profile("cap201-seed")
+        self.registry.promote_profile(profile["profile_id"])
+        first = self.registry.run_simulation(
+            self.relation_id,
+            simulation_count=100,
+            test_mode=True,
+            dependency_request_id="cap201-seed-deps-1",
+            monte_carlo_request_id="cap201-seed-mc-1",
+        )
+        second = self.registry.run_simulation(
+            self.relation_id,
+            simulation_count=250,
+            test_mode=True,
+            dependency_request_id="cap201-seed-deps-2",
+            monte_carlo_request_id="cap201-seed-mc-2",
+        )
+        self.assertEqual(
+            first["seeded_monte_carlo"]["seed"],
+            second["seeded_monte_carlo"]["seed"],
+        )
+        self.assertNotEqual(
+            first["seeded_monte_carlo"]["simulation_count"],
+            second["seeded_monte_carlo"]["simulation_count"],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

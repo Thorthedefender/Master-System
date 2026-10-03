@@ -369,6 +369,9 @@ from services.relational.msc_relational_eod import RelationalEODCoordinator
 from services.relational.msc_relational_prediction_register import (
     RelationalPredictionRegister,
 )
+from services.relational.msc_prediction_register import (
+    PredictionRegisterEngine,
+)
 from services.relational.msc_frozen_daily_forecast import (
     FrozenDailyForecastEngine,
 )
@@ -592,6 +595,9 @@ RELATIONAL_BOUNDARY_RESPECT_CONTINUITY = BoundaryRespectContinuityEngine(
 )
 PROJECT_REGISTRY = ProjectRegistry(cognitive.integrated.master.STATE_DIR / "projects.sqlite3")
 RELATIONAL_PREDICTIONS = RelationalPredictionRegister(RELATIONAL_STORE)
+RELATIONAL_CAP191_PREDICTIONS = PredictionRegisterEngine(
+    RELATIONAL_STORE
+)
 RELATIONAL_FROZEN_DAILY_FORECAST = FrozenDailyForecastEngine(
     RELATIONAL_STORE
 )
@@ -3875,7 +3881,7 @@ def materialize_learning_thor_approved_predictions(
             result = materialize_learning_thor_predictions(
                 candidate,
                 migration_store=MIGRATION_STORE,
-                prediction_register=RELATIONAL_PREDICTIONS,
+                prediction_register=RELATIONAL_CAP191_PREDICTIONS,
                 actor=actor,
             )
         except Exception as exc:
@@ -12550,6 +12556,35 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/forecast/prediction-register":
+                item = RELATIONAL_CAP191_PREDICTIONS.register(
+                    relation_id=body.get("relation_id"),
+                    code=body.get("code"),
+                    title=body.get("title"),
+                    prediction_text=body.get("prediction_text"),
+                    evidence_cutoff=body.get("evidence_cutoff"),
+                    hit_conditions=body.get("hit_conditions"),
+                    miss_conditions=body.get("miss_conditions"),
+                    basis_event_ids=(
+                        body.get("basis_event_ids")
+                        if isinstance(body.get("basis_event_ids"), list)
+                        else []
+                    ),
+                    observation_window=body.get("observation_window"),
+                    confidence=body.get("confidence"),
+                    naturalistic_only=body.get("naturalistic_only", True),
+                    model_epoch=body.get("model_epoch") or "epoch-1",
+                    source_ref=body.get("source_ref"),
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "prediction_register_entry": item,
+                    },
+                )
+
             if route == "/api/relational/forecasts":
                 item = RELATIONAL_STORE.create_forecast(
                     relation_id=body.get("relation_id"),
@@ -15309,6 +15344,56 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_frozen_long_range_forecast_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/forecast/prediction-register":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            code = str(
+                (query.get("code") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_CAP191_PREDICTIONS.list_entries(
+                    relation_id,
+                    code=code,
+                    limit=limit,
+                )
+                latest = RELATIONAL_CAP191_PREDICTIONS.latest_entry(
+                    relation_id,
+                    code=code,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-PREDICTION-REGISTER-1.0",
+                        "relation_id": relation_id,
+                        "code": code,
+                        "prediction_register_entry": latest,
+                        "prediction_register_entries": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_prediction_register_query",
                         "detail": str(exc),
                     },
                 )

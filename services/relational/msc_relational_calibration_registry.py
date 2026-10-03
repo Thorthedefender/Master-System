@@ -12,9 +12,11 @@ import uuid
 from typing import Any
 
 from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
-from services.relational.msc_relational_simulator import run_full_simulation
 from services.relational.msc_naughty_test_dependency_resolver import (
     NaughtyTestDependencyResolver,
+)
+from services.relational.msc_naughty_test_seeded_monte_carlo import (
+    NaughtyTestSeededMonteCarloEngine,
 )
 
 
@@ -42,6 +44,7 @@ class RelationalCalibrationRegistry:
         store: RelationalCalibrationStore,
         *,
         dependency_resolver: NaughtyTestDependencyResolver | None = None,
+        seeded_monte_carlo: NaughtyTestSeededMonteCarloEngine | None = None,
     ):
         self.store = store
         self._init_tables()
@@ -49,6 +52,14 @@ class RelationalCalibrationRegistry:
             dependency_resolver
             if dependency_resolver is not None
             else NaughtyTestDependencyResolver(store)
+        )
+        self.seeded_monte_carlo = (
+            seeded_monte_carlo
+            if seeded_monte_carlo is not None
+            else NaughtyTestSeededMonteCarloEngine(
+                store,
+                dependency_resolver=self.dependency_resolver,
+            )
         )
 
     def _init_tables(self) -> None:
@@ -477,6 +488,7 @@ class RelationalCalibrationRegistry:
         simulation_count: int = 1_000_000,
         test_mode: bool = False,
         dependency_request_id: str | None = None,
+        monte_carlo_request_id: str | None = None,
     ) -> dict[str, Any]:
         self.store.get_relation(relation_id)
         dependency_receipt = self.dependency_resolver.resolve(
@@ -519,40 +531,26 @@ class RelationalCalibrationRegistry:
         if row is None:
             raise KeyError(resolved_profile_id)
         profile = self._profile(row)
-        payload = dependency_receipt["dependencies"]
         evidence = dependency_receipt["source_manifest"]["evidence"]
         fingerprint = {
             "sha256": dependency_receipt["evidence_fingerprint"],
             "event_count": int(evidence["event_count"]),
             "horizon_sequence": int(evidence["horizon_sequence"]),
         }
-        # CAP-200 freezes dependency identity only. Existing simulator seed
-        # behavior remains unchanged here; CAP-201 owns seeded Monte Carlo.
-        seed_material = (
-            fingerprint["sha256"]
-            + "|"
-            + str(dependency_receipt["profile_version"])
-            + "|"
-            + str(dependency_receipt["semantic_schema"])
+        cap201_request_id = (
+            str(monte_carlo_request_id or "").strip()
+            or "simulation-mc-" + dependency_receipt["request_id"]
         )
-        result = run_full_simulation(
-            evidence_fingerprint=seed_material,
-            s_lattice=payload.get("s_lattice"),
-            r_lattice=payload.get("r_lattice"),
-            s_output_triangular=payload.get("s_output_triangular"),
-            r_output_triangular=payload.get("r_output_triangular"),
-            initiator_alpha=payload.get("initiator_alpha"),
-            driver_alpha=payload.get("driver_alpha"),
-            primary_initiator=payload.get("primary_initiator"),
-            mechanics_beta=payload.get("mechanics_beta"),
-            historical_frontiers=payload.get("historical_frontiers"),
-            current_frontiers=payload.get("current_frontiers"),
-            gate_state=payload.get("gate_snapshot"),
-            directionality_evidence=payload.get("directionality_evidence"),
-            nt_scenarios=payload.get("nt_scenarios"),
+        seeded_run = self.seeded_monte_carlo.run(
+            relation_id=relation_id,
+            request_id=cap201_request_id,
+            dependency_receipt_id=dependency_receipt["receipt_id"],
             simulation_count=simulation_count,
             test_mode=test_mode,
+            note="automatic CAP-201 seeded Monte Carlo execution",
+            actor="simulator",
         )
+        result = seeded_run["result"]
         simulation_run_id = "rel-sim-" + uuid.uuid4().hex
         with self.store.connect() as c:
             c.execute(
@@ -584,12 +582,14 @@ class RelationalCalibrationRegistry:
                     "release_valid": bool(result["release_valid"]),
                     "simulation_count": int(result["simulation_count_actual"]),
                     "simulation_output_is_evidence": False,
+                    "cap201_run_id": seeded_run["run_id"],
                 },
             )
         return {
             "ok": True,
             "simulation_run_id": simulation_run_id,
             "dependency_resolution": dependency_receipt,
+            "seeded_monte_carlo": seeded_run,
             "profile": profile,
             "evidence": fingerprint,
             "result": result,

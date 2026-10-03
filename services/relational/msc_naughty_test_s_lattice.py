@@ -603,8 +603,19 @@ class NaughtyTestSLatticeEngine:
             if actual != expected:
                 errors.append(error)
 
-        errors.extend(self._validate_source_lattice(item["s_lattice"]))
-        errors.extend(self._validate_summary(item["s_lattice"], item["s_summary"]))
+        source_errors = self._validate_source_lattice(item["s_lattice"])
+        errors.extend(source_errors)
+        if not source_errors:
+            errors.extend(
+                self._validate_summary(
+                    item["s_lattice"],
+                    item["s_summary"],
+                )
+            )
+        else:
+            errors.append(
+                "s_summary_not_verifiable_without_valid_source_lattice"
+            )
         errors.extend(self._validate_gaps(item["s_gap_summary"]))
         if item["sampler"] != THRESHOLD_SAMPLER:
             errors.append("unexpected_threshold_sampler")

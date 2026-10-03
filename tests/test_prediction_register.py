@@ -328,7 +328,10 @@ class PredictionRegisterEngineTests(unittest.TestCase):
             self.register(relation_id="missing-relation")
 
     def test_forecast_id_is_not_fabricated(self):
-        self.assertIsNone(self.register()["forecast_id"])
+        item = self.register()
+        self.assertIsNone(item["forecast_id"])
+        self.assertEqual(item["prediction_id"], item["entry_id"])
+        self.assertEqual(item["state"], "OPEN")
 
 
 if __name__ == "__main__":

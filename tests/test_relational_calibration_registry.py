@@ -550,5 +550,101 @@ class RelationalCalibrationRegistryTests(unittest.TestCase):
         self.assertFalse(receipt["initiator_cross_tab_in_scope"])
 
 
+    def test_simulation_runtime_returns_cap206_directionality_receipt(self):
+        profile = self.create_profile("cap206-runtime")
+        self.registry.promote_profile(profile["profile_id"])
+        result = self.registry.run_simulation(
+            self.relation_id,
+            simulation_count=200,
+            test_mode=True,
+            dependency_request_id="cap206-runtime-deps",
+            monte_carlo_request_id="cap206-runtime-mc",
+            s_lattice_request_id="cap206-runtime-s-lattice",
+            r_rung_distribution_request_id="cap206-runtime-r-dist",
+            s_rung_distribution_request_id="cap206-runtime-s-dist",
+            controller_initiator_metrics_request_id=(
+                "cap206-runtime-directionality"
+            ),
+        )
+        receipt = result["controller_initiator_metrics"]
+        self.assertEqual(
+            receipt["schema"],
+            "MSC-NAUGHTY-TEST-CONTROLLER-INITIATOR-METRICS-1.0",
+        )
+        self.assertEqual(
+            receipt["cap201_run_id"],
+            result["seeded_monte_carlo"]["run_id"],
+        )
+        self.assertEqual(
+            sum(
+                row["count"]
+                for row in receipt["initiator_metrics"].values()
+            ),
+            200,
+        )
+        self.assertEqual(
+            sum(
+                row["count"]
+                for row in receipt["controller_metrics"].values()
+            ),
+            200,
+        )
+        self.assertTrue(receipt["verification"]["ok"])
+
+    def test_simulation_runtime_retry_deduplicates_cap206_receipt(self):
+        profile = self.create_profile("cap206-retry")
+        self.registry.promote_profile(profile["profile_id"])
+        kwargs = {
+            "simulation_count": 150,
+            "test_mode": True,
+            "dependency_request_id": "cap206-retry-deps",
+            "monte_carlo_request_id": "cap206-retry-mc",
+            "s_lattice_request_id": "cap206-retry-s-lattice",
+            "r_rung_distribution_request_id": "cap206-retry-r-dist",
+            "s_rung_distribution_request_id": "cap206-retry-s-dist",
+            "controller_initiator_metrics_request_id": (
+                "cap206-retry-directionality"
+            ),
+        }
+        first = self.registry.run_simulation(
+            self.relation_id,
+            **kwargs,
+        )
+        second = self.registry.run_simulation(
+            self.relation_id,
+            **kwargs,
+        )
+        self.assertEqual(
+            first["controller_initiator_metrics"]["receipt_id"],
+            second["controller_initiator_metrics"]["receipt_id"],
+        )
+        self.assertTrue(
+            second["controller_initiator_metrics"]["deduplicated"]
+        )
+
+    def test_cap206_receipt_keeps_convergence_and_zero_mutation_out_of_scope(self):
+        profile = self.create_profile("cap206-scope")
+        self.registry.promote_profile(profile["profile_id"])
+        result = self.registry.run_simulation(
+            self.relation_id,
+            simulation_count=100,
+            test_mode=True,
+            dependency_request_id="cap206-scope-deps",
+            monte_carlo_request_id="cap206-scope-mc",
+            s_lattice_request_id="cap206-scope-s-lattice",
+            r_rung_distribution_request_id="cap206-scope-r-dist",
+            s_rung_distribution_request_id="cap206-scope-s-dist",
+            controller_initiator_metrics_request_id=(
+                "cap206-scope-directionality"
+            ),
+        )
+        receipt = result["controller_initiator_metrics"]
+        self.assertIn("initiator_metrics", receipt)
+        self.assertIn("controller_metrics", receipt)
+        self.assertIn("initiator_cross_tab", receipt)
+        self.assertFalse(receipt["convergence_in_scope"])
+        self.assertFalse(receipt["zero_mutation_receipt_in_scope"])
+
+
 if __name__ == "__main__":
     unittest.main()

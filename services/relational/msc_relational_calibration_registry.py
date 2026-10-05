@@ -33,6 +33,9 @@ from services.relational.msc_naughty_test_s_rung_distribution import (
 from services.relational.msc_naughty_test_controller_initiator_metrics import (
     NaughtyTestControllerInitiatorMetricsEngine,
 )
+from services.relational.msc_naughty_test_convergence_check import (
+    NaughtyTestConvergenceCheckEngine,
+)
 
 
 def _now() -> str:
@@ -65,6 +68,7 @@ class RelationalCalibrationRegistry:
         r_rung_distribution: NaughtyTestRRungDistributionEngine | None = None,
         s_rung_distribution: NaughtyTestSRungDistributionEngine | None = None,
         controller_initiator_metrics: NaughtyTestControllerInitiatorMetricsEngine | None = None,
+        convergence_check: NaughtyTestConvergenceCheckEngine | None = None,
     ):
         self.store = store
         self._init_tables()
@@ -117,6 +121,14 @@ class RelationalCalibrationRegistry:
             controller_initiator_metrics
             if controller_initiator_metrics is not None
             else NaughtyTestControllerInitiatorMetricsEngine(
+                store,
+                seeded_monte_carlo=self.seeded_monte_carlo,
+            )
+        )
+        self.convergence_check = (
+            convergence_check
+            if convergence_check is not None
+            else NaughtyTestConvergenceCheckEngine(
                 store,
                 seeded_monte_carlo=self.seeded_monte_carlo,
             )
@@ -554,6 +566,7 @@ class RelationalCalibrationRegistry:
         r_rung_distribution_request_id: str | None = None,
         s_rung_distribution_request_id: str | None = None,
         controller_initiator_metrics_request_id: str | None = None,
+        convergence_check_request_id: str | None = None,
     ) -> dict[str, Any]:
         self.store.get_relation(relation_id)
         dependency_receipt = self.dependency_resolver.resolve(
@@ -685,6 +698,17 @@ class RelationalCalibrationRegistry:
                 actor="simulator",
             )
         )
+        cap207_request_id = (
+            str(convergence_check_request_id or "").strip()
+            or "simulation-convergence-" + cap201_request_id
+        )
+        convergence_check_receipt = self.convergence_check.run(
+            relation_id=relation_id,
+            request_id=cap207_request_id,
+            cap201_run_id=seeded_run["run_id"],
+            note="automatic CAP-207 simulator convergence receipt",
+            actor="simulator",
+        )
         simulation_run_id = "rel-sim-" + uuid.uuid4().hex
         with self.store.connect() as c:
             c.execute(
@@ -732,6 +756,9 @@ class RelationalCalibrationRegistry:
                     "cap206_receipt_id": (
                         controller_initiator_metrics_receipt["receipt_id"]
                     ),
+                    "cap207_receipt_id": (
+                        convergence_check_receipt["receipt_id"]
+                    ),
                 },
             )
         return {
@@ -746,6 +773,7 @@ class RelationalCalibrationRegistry:
             "controller_initiator_metrics": (
                 controller_initiator_metrics_receipt
             ),
+            "convergence_check": convergence_check_receipt,
             "profile": profile,
             "evidence": fingerprint,
             "result": result,

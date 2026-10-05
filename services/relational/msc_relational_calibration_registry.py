@@ -39,6 +39,9 @@ from services.relational.msc_naughty_test_convergence_check import (
 from services.relational.msc_naughty_test_zero_mutation_receipt import (
     NaughtyTestZeroMutationReceiptEngine,
 )
+from services.relational.msc_hydraulic_pressure import (
+    HydraulicPressureEngine,
+)
 
 
 def _now() -> str:
@@ -73,6 +76,7 @@ class RelationalCalibrationRegistry:
         controller_initiator_metrics: NaughtyTestControllerInitiatorMetricsEngine | None = None,
         convergence_check: NaughtyTestConvergenceCheckEngine | None = None,
         zero_mutation_receipt: NaughtyTestZeroMutationReceiptEngine | None = None,
+        hydraulic_pressure: HydraulicPressureEngine | None = None,
     ):
         self.store = store
         self._init_tables()
@@ -144,6 +148,11 @@ class RelationalCalibrationRegistry:
                 store,
                 seeded_monte_carlo=self.seeded_monte_carlo,
             )
+        )
+        self.hydraulic_pressure = (
+            hydraulic_pressure
+            if hydraulic_pressure is not None
+            else HydraulicPressureEngine(store)
         )
 
     def _init_tables(self) -> None:

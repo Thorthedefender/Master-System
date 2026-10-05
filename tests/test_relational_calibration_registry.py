@@ -646,5 +646,97 @@ class RelationalCalibrationRegistryTests(unittest.TestCase):
         self.assertFalse(receipt["zero_mutation_receipt_in_scope"])
 
 
+    def test_simulation_runtime_returns_cap207_convergence_receipt(self):
+        profile = self.create_profile("cap207-runtime")
+        self.registry.promote_profile(profile["profile_id"])
+        result = self.registry.run_simulation(
+            self.relation_id,
+            simulation_count=200,
+            test_mode=True,
+            dependency_request_id="cap207-runtime-deps",
+            monte_carlo_request_id="cap207-runtime-mc",
+            s_lattice_request_id="cap207-runtime-s-lattice",
+            r_rung_distribution_request_id="cap207-runtime-r-dist",
+            s_rung_distribution_request_id="cap207-runtime-s-dist",
+            controller_initiator_metrics_request_id=(
+                "cap207-runtime-directionality"
+            ),
+            convergence_check_request_id="cap207-runtime-convergence",
+        )
+        receipt = result["convergence_check"]
+        self.assertEqual(
+            receipt["schema"],
+            "MSC-NAUGHTY-TEST-CONVERGENCE-CHECK-1.0",
+        )
+        self.assertEqual(
+            receipt["cap201_run_id"],
+            result["seeded_monte_carlo"]["run_id"],
+        )
+        self.assertEqual(
+            len(receipt["convergence_diagnostic"]["details"]),
+            60,
+        )
+        self.assertEqual(
+            receipt["numeric_threshold_policy"],
+            "UNSPECIFIED_BY_SOURCE",
+        )
+        self.assertTrue(receipt["verification"]["ok"])
+
+    def test_simulation_runtime_retry_deduplicates_cap207_receipt(self):
+        profile = self.create_profile("cap207-retry")
+        self.registry.promote_profile(profile["profile_id"])
+        kwargs = {
+            "simulation_count": 150,
+            "test_mode": True,
+            "dependency_request_id": "cap207-retry-deps",
+            "monte_carlo_request_id": "cap207-retry-mc",
+            "s_lattice_request_id": "cap207-retry-s-lattice",
+            "r_rung_distribution_request_id": "cap207-retry-r-dist",
+            "s_rung_distribution_request_id": "cap207-retry-s-dist",
+            "controller_initiator_metrics_request_id": (
+                "cap207-retry-directionality"
+            ),
+            "convergence_check_request_id": "cap207-retry-convergence",
+        }
+        first = self.registry.run_simulation(
+            self.relation_id,
+            **kwargs,
+        )
+        second = self.registry.run_simulation(
+            self.relation_id,
+            **kwargs,
+        )
+        self.assertEqual(
+            first["convergence_check"]["receipt_id"],
+            second["convergence_check"]["receipt_id"],
+        )
+        self.assertTrue(second["convergence_check"]["deduplicated"])
+
+    def test_cap207_receipt_keeps_cap208_out_of_scope(self):
+        profile = self.create_profile("cap207-scope")
+        self.registry.promote_profile(profile["profile_id"])
+        result = self.registry.run_simulation(
+            self.relation_id,
+            simulation_count=100,
+            test_mode=True,
+            dependency_request_id="cap207-scope-deps",
+            monte_carlo_request_id="cap207-scope-mc",
+            s_lattice_request_id="cap207-scope-s-lattice",
+            r_rung_distribution_request_id="cap207-scope-r-dist",
+            s_rung_distribution_request_id="cap207-scope-s-dist",
+            controller_initiator_metrics_request_id=(
+                "cap207-scope-directionality"
+            ),
+            convergence_check_request_id="cap207-scope-convergence",
+        )
+        receipt = result["convergence_check"]
+        self.assertIn("convergence_diagnostic", receipt)
+        self.assertFalse(receipt["zero_mutation_receipt_in_scope"])
+        self.assertEqual(
+            receipt["pass_fail_without_source_threshold"],
+            "NOT_APPLICABLE",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

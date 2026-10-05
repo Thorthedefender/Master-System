@@ -738,5 +738,109 @@ class RelationalCalibrationRegistryTests(unittest.TestCase):
         )
 
 
+    def test_simulation_runtime_returns_cap208_zero_mutation_receipt(self):
+        profile = self.create_profile("cap208-runtime")
+        self.registry.promote_profile(profile["profile_id"])
+        result = self.registry.run_simulation(
+            self.relation_id,
+            simulation_count=200,
+            test_mode=True,
+            dependency_request_id="cap208-runtime-deps",
+            monte_carlo_request_id="cap208-runtime-mc",
+            s_lattice_request_id="cap208-runtime-s-lattice",
+            r_rung_distribution_request_id="cap208-runtime-r-dist",
+            s_rung_distribution_request_id="cap208-runtime-s-dist",
+            controller_initiator_metrics_request_id=(
+                "cap208-runtime-directionality"
+            ),
+            convergence_check_request_id="cap208-runtime-convergence",
+            zero_mutation_request_id="cap208-runtime-zero-mutation",
+        )
+        receipt = result["zero_mutation_receipt"]
+        self.assertEqual(
+            receipt["schema"],
+            "MSC-NAUGHTY-TEST-ZERO-MUTATION-RECEIPT-1.0",
+        )
+        self.assertEqual(
+            receipt["cap201_run_id"],
+            result["seeded_monte_carlo"]["run_id"],
+        )
+        self.assertTrue(receipt["zero_mutation_verified"])
+        self.assertTrue(receipt["verification"]["ok"])
+        self.assertEqual(
+            receipt["frozen_authority_snapshot"]["gate_state"],
+            receipt["output_authority_echo"]["gate_state"],
+        )
+        self.assertEqual(
+            result["mutations"],
+            {
+                "evidence": False,
+                "gates": False,
+                "wall": False,
+                "profile_promoted": False,
+            },
+        )
+
+    def test_simulation_runtime_retry_deduplicates_cap208_receipt(self):
+        profile = self.create_profile("cap208-retry")
+        self.registry.promote_profile(profile["profile_id"])
+        kwargs = {
+            "simulation_count": 150,
+            "test_mode": True,
+            "dependency_request_id": "cap208-retry-deps",
+            "monte_carlo_request_id": "cap208-retry-mc",
+            "s_lattice_request_id": "cap208-retry-s-lattice",
+            "r_rung_distribution_request_id": "cap208-retry-r-dist",
+            "s_rung_distribution_request_id": "cap208-retry-s-dist",
+            "controller_initiator_metrics_request_id": (
+                "cap208-retry-directionality"
+            ),
+            "convergence_check_request_id": "cap208-retry-convergence",
+            "zero_mutation_request_id": "cap208-retry-zero-mutation",
+        }
+        first = self.registry.run_simulation(
+            self.relation_id,
+            **kwargs,
+        )
+        second = self.registry.run_simulation(
+            self.relation_id,
+            **kwargs,
+        )
+        self.assertEqual(
+            first["zero_mutation_receipt"]["receipt_id"],
+            second["zero_mutation_receipt"]["receipt_id"],
+        )
+        self.assertTrue(
+            second["zero_mutation_receipt"]["deduplicated"]
+        )
+
+    def test_cap208_receipt_keeps_cap209_out_of_scope(self):
+        profile = self.create_profile("cap208-scope")
+        self.registry.promote_profile(profile["profile_id"])
+        result = self.registry.run_simulation(
+            self.relation_id,
+            simulation_count=100,
+            test_mode=True,
+            dependency_request_id="cap208-scope-deps",
+            monte_carlo_request_id="cap208-scope-mc",
+            s_lattice_request_id="cap208-scope-s-lattice",
+            r_rung_distribution_request_id="cap208-scope-r-dist",
+            s_rung_distribution_request_id="cap208-scope-s-dist",
+            controller_initiator_metrics_request_id=(
+                "cap208-scope-directionality"
+            ),
+            convergence_check_request_id="cap208-scope-convergence",
+            zero_mutation_request_id="cap208-scope-zero-mutation",
+        )
+        receipt = result["zero_mutation_receipt"]
+        self.assertFalse(
+            receipt["metadata"]["cap_209_hydraulic_pressure_claimed_here"]
+        )
+        self.assertEqual(
+            receipt["proof_scope"],
+            "SIMULATOR_VISIBLE_FROZEN_AUTHORITY_STATE",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

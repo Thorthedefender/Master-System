@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.173.0",
+  "schema_version": "1.174.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -765,7 +765,9 @@
       "GET /api/relational/simulator/naughty-test/controller-initiator-metrics",
       "POST /api/relational/simulator/naughty-test/controller-initiator-metrics",
       "GET /api/relational/simulator/naughty-test/convergence",
-      "POST /api/relational/simulator/naughty-test/convergence"
+      "POST /api/relational/simulator/naughty-test/convergence",
+      "GET /api/relational/simulator/naughty-test/zero-mutation",
+      "POST /api/relational/simulator/naughty-test/zero-mutation"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -18045,6 +18047,116 @@
         "POST /api/relational/simulations (automatic CAP-207 receipt after verified CAP-201)"
       ],
       "native_error": "MSC-NAUGHTY-TEST-CONVERGENCE-CHECK-001"
+    },
+    "naughty_test_zero_mutation_receipt_cap208": {
+      "schema": "MSC-NAUGHTY-TEST-ZERO-MUTATION-RECEIPT-1.0",
+      "owner": "Simulator / Sandbox Guard",
+      "source_capability": "CAP-208",
+      "audit_unit": "LT-AUDIT-MIG-208",
+      "source_status": "CURRENT",
+      "source_discovery_state": "EXPLICIT",
+      "source_evidence": [
+        "C08"
+      ],
+      "work_type": "SIMULATOR/SAFETY",
+      "migration_destination": "MSC Simulator Sandbox",
+      "input": {
+        "relation_id": "required simulation scope",
+        "request_id": "required stable CAP-208 receipt identity",
+        "cap201_run_id": "required verified CAP-201 seeded Monte Carlo run",
+        "note": "optional bounded safety-receipt context"
+      },
+      "zero_mutation_policy": {
+        "required_generic_simulator_assertions": {
+          "source_evidence_mutated": false,
+          "gate_state_mutated": false,
+          "formal_wall_mutated": false,
+          "historical_frontier_mutated": false,
+          "current_frontier_mutated": false
+        },
+        "gate_evidence_overrides_model": true,
+        "consent_frontier_independent": true,
+        "action_frontier_equals_consent_frontier": false,
+        "zero_mutation_status": "VERIFIED_ZERO_MUTATION"
+      },
+      "frozen_authority_binding": {
+        "source": "verified CAP-201 state basis over verified CAP-200 dependency receipt",
+        "profile_id_bound": true,
+        "profile_version_bound": true,
+        "semantic_schema_bound": true,
+        "evidence_horizon_sequence_bound": true,
+        "evidence_fingerprint_bound": true,
+        "state_fingerprint_sha256_bound": true,
+        "gate_snapshot_bound": true,
+        "historical_frontiers_bound": true,
+        "current_frontiers_bound": true,
+        "result_seed_material_hash_must_match_cap201": true
+      },
+      "output_echo_policy": {
+        "gate_state_must_equal_frozen_gate_snapshot": true,
+        "historical_frontiers_must_equal_frozen_historical_frontiers": true,
+        "current_frontiers_must_equal_frozen_current_frontiers": true,
+        "mutation_assertions_are_persisted_and_hashed": true,
+        "frozen_authority_snapshot_is_persisted_and_hashed": true,
+        "output_authority_echo_is_persisted_and_hashed": true
+      },
+      "proof_scope": {
+        "scope": "SIMULATOR_VISIBLE_FROZEN_AUTHORITY_STATE",
+        "unrelated_external_writes_after_frozen_horizon_claimed": false,
+        "explanation": "CAP-208 proves the simulator did not mutate its frozen evidence/gate/wall/frontier authority surfaces; it does not claim unrelated external writers cannot append state after the frozen horizon."
+      },
+      "scope_separation": {
+        "CAP-201 Naughty Test seeded Monte Carlo": "transaction 210 supplies the verified run and frozen state basis",
+        "CAP-207 Simulator convergence check": "transaction 216 owns convergence diagnostics",
+        "CAP-209 Hydraulic Pressure": "transaction 218 remains separate"
+      },
+      "authority": {
+        "output_source_tier": "TIER3 / MODEL-DERIVED",
+        "receipt_is_source_evidence": false,
+        "receipt_moves_formal_state": false,
+        "receipt_mutates_source_state": false,
+        "receipt_mutates_live_state": false,
+        "receipt_mutates_counterpart_state": false,
+        "receipt_mutates_relationship_state": false,
+        "receipt_mutates_relationship_wall": false,
+        "receipt_mutates_gates": false,
+        "receipt_mutates_consent": false,
+        "receipt_mutates_calibration": false,
+        "receipt_promotes_profile": false,
+        "receipt_executes_behavior": false,
+        "simulation_output_can_override_gate_evidence": false,
+        "simulation_output_can_advance_frontiers": false
+      },
+      "persistence": {
+        "storage": "naughty_test_zero_mutation_receipts",
+        "relation_request_identity_persisted": true,
+        "cap201_run_identity_persisted": true,
+        "dependency_receipt_and_profile_identity_persisted": true,
+        "state_fingerprint_persisted": true,
+        "simulation_count_and_test_mode_persisted": true,
+        "mutation_assertions_and_sha256_persisted": true,
+        "frozen_authority_snapshot_and_sha256_persisted": true,
+        "output_authority_echo_and_sha256_persisted": true,
+        "zero_mutation_status_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_receipt_fingerprint": true,
+        "cap201_run_filtering_supported": true,
+        "cap201_assertion_echo_manifest_and_fingerprint_tamper_detected_by_readback_verification": true
+      },
+      "runtime": {
+        "runtime_role": "zero-mutation safety verifier/materializer over verified CAP-201 output",
+        "native_runtime_behavior": true,
+        "automatic_feature_registry_entry_required": false,
+        "every_native_simulation_materializes_cap208_after_cap207": true,
+        "cap208_reruns_monte_carlo": false,
+        "existing_simulation_entrypoint_accepts_zero_mutation_request_id": true
+      },
+      "api": [
+        "GET /api/relational/simulator/naughty-test/zero-mutation",
+        "POST /api/relational/simulator/naughty-test/zero-mutation",
+        "POST /api/relational/simulations (automatic CAP-208 receipt after verified CAP-201)"
+      ],
+      "native_error": "MSC-NAUGHTY-TEST-ZERO-MUTATION-RECEIPT-001"
     }
   },
   "measurement_architecture": {
@@ -18288,7 +18400,11 @@
     "CAP-207 convergence diagnostics are materialized only from a verified CAP-201 run and remain TIER3 model-derived diagnostics rather than source evidence",
     "CAP-207 verifies the shared-rank histogram checkpoint-vs-full threshold-quantile diagnostic, exact checkpoint rule, 2,000-bin histogram, 60-row S/R quantile detail axis, absolute deltas, maximum delta, and frozen-prior bounds",
     "CAP-207 does not invent a numeric convergence tolerance when the recovered source does not define one; structural and mathematical diagnostic validity is distinct from an unspecified acceptance threshold",
-    "CAP-207 does not claim CAP-208 zero-mutation parity and cannot mutate evidence, gates, consent, calibration, relationship state, or execute behavior"
+    "CAP-207 does not claim CAP-208 zero-mutation parity and cannot mutate evidence, gates, consent, calibration, relationship state, or execute behavior",
+    "CAP-208 zero-mutation receipts are materialized only from a verified CAP-201 run whose CAP-200 dependency receipt also passes readback integrity",
+    "CAP-208 requires the generic simulator to report no source-evidence, gate-state, formal-wall, historical-frontier, or current-frontier mutation and requires returned gate/frontier echoes to match the frozen authority state exactly",
+    "CAP-208 proves zero mutation only for the simulator-visible frozen authority state and does not overclaim that unrelated external writers cannot append state after the frozen evidence horizon",
+    "CAP-208 remains TIER3 model-derived safety output, cannot mutate or promote state itself, and does not claim CAP-209 hydraulic pressure behavior"
   ],
   "public_facing": false,
   "learning_thor_migration": {

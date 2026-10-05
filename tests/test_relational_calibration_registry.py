@@ -842,5 +842,59 @@ class RelationalCalibrationRegistryTests(unittest.TestCase):
         )
 
 
+    def test_registry_exposes_cap209_hydraulic_pressure_engine(self):
+        receipt = self.registry.hydraulic_pressure.run(
+            relation_id=self.relation_id,
+            request_id="cap209-registry-pressure",
+            note="registry CAP-209 historical replay",
+            actor="owner-admin",
+        )
+        self.assertEqual(
+            receipt["schema"],
+            "MSC-HYDRAULIC-PRESSURE-1.0",
+        )
+        self.assertEqual(
+            receipt["metadata"]["source_capability"],
+            "CAP-209",
+        )
+        self.assertTrue(receipt["historical_replay_only"])
+        self.assertFalse(receipt["live_pressure_recomputed"])
+        self.assertTrue(receipt["verification"]["ok"])
+
+    def test_parent_simulation_does_not_auto_materialize_cap209(self):
+        profile = self.create_profile("cap209-parent-scope")
+        self.registry.promote_profile(profile["profile_id"])
+        result = self.registry.run_simulation(
+            self.relation_id,
+            simulation_count=100,
+            test_mode=True,
+            dependency_request_id="cap209-parent-deps",
+            monte_carlo_request_id="cap209-parent-mc",
+            s_lattice_request_id="cap209-parent-s-lattice",
+            r_rung_distribution_request_id="cap209-parent-r-dist",
+            s_rung_distribution_request_id="cap209-parent-s-dist",
+            controller_initiator_metrics_request_id=(
+                "cap209-parent-directionality"
+            ),
+            convergence_check_request_id="cap209-parent-convergence",
+            zero_mutation_request_id="cap209-parent-zero-mutation",
+        )
+        self.assertNotIn("hydraulic_pressure", result)
+
+    def test_cap209_registry_scope_keeps_cap210_out_of_scope(self):
+        receipt = self.registry.hydraulic_pressure.run(
+            relation_id=self.relation_id,
+            request_id="cap209-registry-scope",
+            note="CAP-209 scope boundary",
+            actor="owner-admin",
+        )
+        self.assertFalse(
+            receipt["metadata"]["cap_210_diameter_claimed_here"]
+        )
+        self.assertFalse(
+            receipt["metadata"]["automatic_parent_simulation_materialization"]
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

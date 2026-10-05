@@ -674,6 +674,9 @@ RELATIONAL_CAP207_NT_CONVERGENCE_CHECK = (
 RELATIONAL_CAP208_NT_ZERO_MUTATION_RECEIPT = (
     RELATIONAL_CALIBRATION.zero_mutation_receipt
 )
+RELATIONAL_CAP209_HYDRAULIC_PRESSURE = (
+    RELATIONAL_CALIBRATION.hydraulic_pressure
+)
 RELATIONAL_RS_THRESHOLD_CALIBRATION = RSThresholdCalibrationEngine(
     RELATIONAL_STORE,
     RELATIONAL_CALIBRATION,
@@ -10397,6 +10400,23 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/simulator/hydraulic/pressure":
+                item = RELATIONAL_CAP209_HYDRAULIC_PRESSURE.run(
+                    relation_id=body.get("relation_id"),
+                    request_id=body.get("request_id"),
+                    source_ref=body.get("source_ref")
+                    or "Hydraulic 1000 Sandbox Replay 2026-09-20",
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "hydraulic_pressure": item,
+                    },
+                )
+
             if route == "/api/relational/simulator/naughty-test/zero-mutation":
                 item = RELATIONAL_CAP208_NT_ZERO_MUTATION_RECEIPT.run(
                     relation_id=body.get("relation_id"),
@@ -16854,6 +16874,56 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_do_not_chase_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/simulator/hydraulic/pressure":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            source_ref = str(
+                (query.get("source_ref") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_CAP209_HYDRAULIC_PRESSURE.list_receipts(
+                    relation_id,
+                    source_ref=source_ref,
+                    limit=limit,
+                )
+                latest = RELATIONAL_CAP209_HYDRAULIC_PRESSURE.latest_receipt(
+                    relation_id,
+                    source_ref=source_ref,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-HYDRAULIC-PRESSURE-1.0",
+                        "relation_id": relation_id,
+                        "source_ref": source_ref,
+                        "hydraulic_pressure": latest,
+                        "hydraulic_pressure_history": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_hydraulic_pressure_query",
                         "detail": str(exc),
                     },
                 )

@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.171.0",
+  "schema_version": "1.172.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -761,7 +761,9 @@
       "GET /api/relational/simulator/naughty-test/r-rung-distribution",
       "POST /api/relational/simulator/naughty-test/r-rung-distribution",
       "GET /api/relational/simulator/naughty-test/s-rung-distribution",
-      "POST /api/relational/simulator/naughty-test/s-rung-distribution"
+      "POST /api/relational/simulator/naughty-test/s-rung-distribution",
+      "GET /api/relational/simulator/naughty-test/controller-initiator-metrics",
+      "POST /api/relational/simulator/naughty-test/controller-initiator-metrics"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -17812,6 +17814,127 @@
         "POST /api/relational/growth/do-not-chase-evaluations"
       ],
       "native_error": "MSC-DO-NOT-CHASE-GUARDRAIL-001"
+    },
+    "naughty_test_controller_initiator_metrics_cap206": {
+      "schema": "MSC-NAUGHTY-TEST-CONTROLLER-INITIATOR-METRICS-1.0",
+      "owner": "Simulator / Directionality Reporter",
+      "source_capability": "CAP-206",
+      "audit_unit": "LT-AUDIT-MIG-206",
+      "source_status": "CURRENT",
+      "source_discovery_state": "EXPLICIT",
+      "source_evidence": [
+        "C08",
+        "C07"
+      ],
+      "work_type": "SIMULATOR/UI",
+      "migration_destination": "MSC Simulator Sandbox",
+      "input": {
+        "relation_id": "required simulation scope",
+        "request_id": "required stable CAP-206 receipt identity",
+        "cap201_run_id": "required verified CAP-201 seeded Monte Carlo run",
+        "note": "optional bounded metrics-receipt context"
+      },
+      "directionality_policy": {
+        "initiator_source_field": "directionality.initiator",
+        "controller_source_field": "directionality.driver",
+        "controller_frozen_input_field": "driver_alpha",
+        "driver_is_preserved_source_alias": true,
+        "initiator_and_controller_sampled_separately_required": true,
+        "actor_counts_partition_simulation_draws": true,
+        "actor_model_frequency_equals_count_over_simulation_count": true,
+        "actor_model_frequencies_sum_to_one": true,
+        "frozen_dirichlet_alpha_bound": true,
+        "posterior_summary_recomputed_on_verification": true,
+        "directionality_evidence_basis_bound": true
+      },
+      "primary_initiator_mechanics_policy": {
+        "source_field": "primary_initiator_mechanics",
+        "frozen_primary_initiator_bound": true,
+        "primary_draw_count_equals_primary_initiator_count": true,
+        "frozen_mechanics_beta_bound": true,
+        "conditional_frequency_denominator": "primary initiator draws",
+        "mechanics_evidence_status_bound": true
+      },
+      "initiator_cross_tab_policy": {
+        "source_field": "rung_achievement.initiator_cross_tab",
+        "label": "GLOBAL-DIRECTIONALITY × LEVEL-ACHIEVEMENT / NOT RUNG-CONDITIONED",
+        "domains": [
+          "S0..S10",
+          "R0..R10"
+        ],
+        "actor_keys_match_initiator_metrics": true,
+        "per_actor_exact_counts_sum_to_actor_initiator_draws": true,
+        "per_actor_reached_at_least_is_cumulative_tail": true,
+        "frequencies_remain_over_global_simulation_count": true,
+        "aggregate_actor_exact_counts_match_global_rung_distributions": true,
+        "rung_conditioned_directionality_claimed": false
+      },
+      "frozen_input_binding": {
+        "source": "CAP-201 frozen CAP-200 state basis",
+        "initiator_alpha_required": true,
+        "driver_alpha_required": true,
+        "primary_initiator_required": true,
+        "mechanics_beta_required": true,
+        "directionality_evidence_required": true,
+        "full_directionality_input_hash_persisted": true
+      },
+      "scope_separation": {
+        "CAP-201 Naughty Test seeded Monte Carlo": "transaction 210 supplies the verified generic directionality/mechanics/cross-tab output bound here",
+        "CAP-204 R rung distribution output": "transaction 213 owns the global R0..R10 distribution; CAP-206 only reconciles actor cross-tabs to it",
+        "CAP-205 S rung distribution output": "transaction 214 owns the global S0..S10 distribution; CAP-206 only reconciles actor cross-tabs to it",
+        "CAP-207 Simulator convergence check": "transaction 216 remains separate",
+        "CAP-208 Simulator zero-mutation receipt": "transaction 217 remains separate"
+      },
+      "authority": {
+        "output_source_tier": "TIER3 / MODEL-DERIVED",
+        "metrics_are_source_evidence": false,
+        "metrics_move_formal_state": false,
+        "metrics_mutate_source_state": false,
+        "metrics_mutate_live_state": false,
+        "metrics_mutate_counterpart_state": false,
+        "metrics_mutate_relationship_state": false,
+        "metrics_mutate_relationship_wall": false,
+        "metrics_mutate_gates": false,
+        "metrics_mutate_consent": false,
+        "metrics_mutate_calibration": false,
+        "metrics_promote_profile": false,
+        "metrics_execute_behavior": false,
+        "model_frequency_is_behavior_probability": false,
+        "model_frequency_is_consent_probability": false,
+        "model_frequency_is_hidden_desire_probability": false,
+        "controller_label_is_relationship_authority": false
+      },
+      "persistence": {
+        "storage": "naughty_test_controller_initiator_metrics_receipts",
+        "relation_request_identity_persisted": true,
+        "cap201_run_identity_persisted": true,
+        "dependency_receipt_and_profile_identity_persisted": true,
+        "state_fingerprint_persisted": true,
+        "simulation_count_and_test_mode_persisted": true,
+        "directionality_input_and_sha256_persisted": true,
+        "initiator_metrics_and_sha256_persisted": true,
+        "controller_metrics_and_sha256_persisted": true,
+        "primary_initiator_mechanics_and_sha256_persisted": true,
+        "initiator_cross_tab_and_sha256_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_receipt_fingerprint": true,
+        "cap201_run_filtering_supported": true,
+        "cap201_input_output_and_manifest_tamper_detected_by_readback_verification": true
+      },
+      "runtime": {
+        "runtime_role": "controller/initiator directionality metrics verifier/materializer over verified CAP-201 output",
+        "native_runtime_behavior": true,
+        "automatic_feature_registry_entry_required": false,
+        "every_native_simulation_materializes_cap206_after_cap205": true,
+        "cap206_reruns_monte_carlo": false,
+        "existing_simulation_entrypoint_accepts_controller_initiator_metrics_request_id": true
+      },
+      "api": [
+        "GET /api/relational/simulator/naughty-test/controller-initiator-metrics",
+        "POST /api/relational/simulator/naughty-test/controller-initiator-metrics",
+        "POST /api/relational/simulations (automatic CAP-206 receipt after verified CAP-201)"
+      ],
+      "native_error": "MSC-NAUGHTY-TEST-CONTROLLER-INITIATOR-METRICS-001"
     }
   },
   "measurement_architecture": {
@@ -18047,7 +18170,11 @@
     "partial or categorical historical state may align structurally with a richer current snapshot; missing coordinates remain explicit coverage gaps and are never fabricated",
     "transaction 77 records the aligned pair only; Gap(d) calculation is transaction 78, gap velocity is transaction 79, and morphology comparison is transaction 80",
     "historical reconstruction cursors preserve stale/superseded source heads while selecting the explicit current primary; completeness is limited to the supplied source horizon and never implies later-date completeness",
-    "CAP-094 F friendship state is an explicit projection of exact F.value from a named snapshot: missing F is UNKNOWN rather than zero, no friendship threshold or recalibration is invented, historical snapshots are not silently rewritten, and F remains distinct from intimacy, romance, relationship title, FormalSelection, enactment, and consent"
+    "CAP-094 F friendship state is an explicit projection of exact F.value from a named snapshot: missing F is UNKNOWN rather than zero, no friendship threshold or recalibration is invented, historical snapshots are not silently rewritten, and F remains distinct from intimacy, romance, relationship title, FormalSelection, enactment, and consent",
+    "CAP-206 controller/initiator metrics are materialized only from a verified CAP-201 run and remain TIER3 model-derived output rather than source evidence",
+    "CAP-206 preserves the generic simulator driver field as the controller-side source alias, verifies initiator/controller draw partitions and posterior summaries against frozen CAP-200 priors, and never turns the controller label into relationship authority",
+    "CAP-206 initiator cross-tabs preserve GLOBAL-DIRECTIONALITY × LEVEL-ACHIEVEMENT / NOT RUNG-CONDITIONED semantics, reconcile actor counts back to the global S/R distributions, and do not claim rung-conditioned directionality",
+    "CAP-206 does not claim CAP-207 convergence or CAP-208 zero-mutation parity and cannot mutate evidence, gates, consent, calibration, relationship state, or execute behavior"
   ],
   "public_facing": false,
   "learning_thor_migration": {

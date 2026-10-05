@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.174.0",
+  "schema_version": "1.175.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -767,7 +767,9 @@
       "GET /api/relational/simulator/naughty-test/convergence",
       "POST /api/relational/simulator/naughty-test/convergence",
       "GET /api/relational/simulator/naughty-test/zero-mutation",
-      "POST /api/relational/simulator/naughty-test/zero-mutation"
+      "POST /api/relational/simulator/naughty-test/zero-mutation",
+      "GET /api/relational/simulator/hydraulic/pressure",
+      "POST /api/relational/simulator/hydraulic/pressure"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -18157,6 +18159,113 @@
         "POST /api/relational/simulations (automatic CAP-208 receipt after verified CAP-201)"
       ],
       "native_error": "MSC-NAUGHTY-TEST-ZERO-MUTATION-RECEIPT-001"
+    },
+    "hydraulic_pressure_cap209": {
+      "schema": "MSC-HYDRAULIC-PRESSURE-1.0",
+      "owner": "Simulator / Hydraulic Sandbox",
+      "source_capability": "CAP-209",
+      "audit_unit": "LT-AUDIT-MIG-209",
+      "source_status": "HISTORICAL",
+      "source_discovery_state": "KNOWN",
+      "source_evidence": [
+        "Hydraulic 1000 Sandbox Replay 2026-09-20"
+      ],
+      "source_build": "LT-HYD-1000-SBX-0.1",
+      "work_type": "SIMULATOR",
+      "migration_destination": "MSC Simulator Sandbox",
+      "source_semantics": {
+        "sensor_definition": "Pressure = recency-weighted evidence load; can rise while center holds.",
+        "scale": {
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "working_calibration": "taped sensor",
+        "approximate_uncertainty_plus_minus": 80,
+        "coefficients": "provisional in source; coefficient formula not recovered",
+        "source_coefficients_outcome_fitted": false,
+        "historical_replay_only": true
+      },
+      "recovered_pressure_replay": {
+        "daily_domains": [
+          "R",
+          "S"
+        ],
+        "replay_start_date": "2026-08-27",
+        "replay_end_date": "2026-09-20",
+        "daily_row_count": 25,
+        "R_start_pressure": 361,
+        "R_end_pressure": 806,
+        "S_start_pressure": 200,
+        "S_end_pressure": 394,
+        "upper_band_pressures": {
+          "DC": 707,
+          "REL": 775,
+          "GI": 837,
+          "CH": 548
+        },
+        "values_preserved_exactly_from_recovered_source": true
+      },
+      "formula_policy": {
+        "live_pressure_recomputation_supported": false,
+        "missing_coefficient_formula_may_be_invented": false,
+        "later_v2_requires_timeline_replay_before_installing_coefficients": true,
+        "unknown_or_missing_source_behavior": "explicit error / no fabricated replacement replay"
+      },
+      "wall_and_gate_policy": {
+        "master_wall_remains_authoritative": true,
+        "master_wall_mutated": false,
+        "live_wall_mutated": false,
+        "selection_enactment_gates_remain_separate": true,
+        "pressure_can_burst_selection_gate": false
+      },
+      "scope_separation": {
+        "CAP-210 Hydraulic Diameter": "transaction 219 remains separate",
+        "CAP-211 Hydraulic Strength": "transaction 220 remains separate",
+        "CAP-212 Hydraulic Qualified Flow": "transaction 221 remains separate",
+        "CAP-213 Hydraulic uncertainty envelope": "transaction 222 remains separate"
+      },
+      "authority": {
+        "output_source_tier": "TIER3 / MODEL-DERIVED",
+        "pressure_output_is_source_evidence": false,
+        "pressure_moves_formal_state": false,
+        "pressure_mutates_source_state": false,
+        "pressure_mutates_live_state": false,
+        "pressure_mutates_counterpart_state": false,
+        "pressure_mutates_relationship_state": false,
+        "pressure_mutates_master_wall": false,
+        "pressure_mutates_live_wall": false,
+        "pressure_mutates_gates": false,
+        "pressure_mutates_consent": false,
+        "pressure_promotes_profile": false,
+        "pressure_executes_behavior": false,
+        "pressure_can_override_selection_gate": false,
+        "pressure_can_override_enactment_gate": false
+      },
+      "persistence": {
+        "storage": "hydraulic_pressure_receipts",
+        "relation_request_identity_persisted": true,
+        "source_project_ref_build_status_persisted": true,
+        "pressure_payload_and_sha256_persisted": true,
+        "uncertainty_persisted": true,
+        "replay_horizon_and_R_S_endpoints_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_receipt_fingerprint": true,
+        "source_ref_filtering_supported": true,
+        "canonical_payload_and_manifest_tamper_detected_by_readback_verification": true
+      },
+      "runtime": {
+        "runtime_role": "historical Hydraulic Pressure replay migration adapter",
+        "native_runtime_behavior": true,
+        "automatic_parent_simulation_materialization": false,
+        "explicit_invocation_required": true,
+        "reason_not_auto_materialized": "recovered source does not preserve a calibrated live pressure coefficient formula",
+        "current_parent_simulation_result_shape_unchanged": true
+      },
+      "api": [
+        "GET /api/relational/simulator/hydraulic/pressure",
+        "POST /api/relational/simulator/hydraulic/pressure"
+      ],
+      "native_error": "MSC-HYDRAULIC-PRESSURE-001"
     }
   },
   "measurement_architecture": {
@@ -18404,7 +18513,11 @@
     "CAP-208 zero-mutation receipts are materialized only from a verified CAP-201 run whose CAP-200 dependency receipt also passes readback integrity",
     "CAP-208 requires the generic simulator to report no source-evidence, gate-state, formal-wall, historical-frontier, or current-frontier mutation and requires returned gate/frontier echoes to match the frozen authority state exactly",
     "CAP-208 proves zero mutation only for the simulator-visible frozen authority state and does not overclaim that unrelated external writers cannot append state after the frozen evidence horizon",
-    "CAP-208 remains TIER3 model-derived safety output, cannot mutate or promote state itself, and does not claim CAP-209 hydraulic pressure behavior"
+    "CAP-208 remains TIER3 model-derived safety output, cannot mutate or promote state itself, and does not claim CAP-209 hydraulic pressure behavior",
+    "CAP-209 preserves the recovered Hydraulic 1000 pressure replay as historical experimental TIER3 model-derived output and does not treat it as source evidence",
+    "CAP-209 preserves the source 0–1000 pressure scale, approximate ±80 taped-sensor uncertainty, exact R/S daily replay values and upper-band pressure values without inventing the missing coefficient formula",
+    "CAP-209 is explicit-invocation historical replay only because the recovered source does not preserve a calibrated live pressure formula; parent CAP-201 simulations do not auto-materialize hydraulic pressure",
+    "Hydraulic Pressure cannot mutate the master/live wall, bypass selection or enactment gates, create consent, or claim CAP-210 through CAP-213 behavior"
   ],
   "public_facing": false,
   "learning_thor_migration": {

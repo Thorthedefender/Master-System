@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.172.0",
+  "schema_version": "1.173.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -763,7 +763,9 @@
       "GET /api/relational/simulator/naughty-test/s-rung-distribution",
       "POST /api/relational/simulator/naughty-test/s-rung-distribution",
       "GET /api/relational/simulator/naughty-test/controller-initiator-metrics",
-      "POST /api/relational/simulator/naughty-test/controller-initiator-metrics"
+      "POST /api/relational/simulator/naughty-test/controller-initiator-metrics",
+      "GET /api/relational/simulator/naughty-test/convergence",
+      "POST /api/relational/simulator/naughty-test/convergence"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -17935,6 +17937,114 @@
         "POST /api/relational/simulations (automatic CAP-206 receipt after verified CAP-201)"
       ],
       "native_error": "MSC-NAUGHTY-TEST-CONTROLLER-INITIATOR-METRICS-001"
+    },
+    "naughty_test_convergence_check_cap207": {
+      "schema": "MSC-NAUGHTY-TEST-CONVERGENCE-CHECK-1.0",
+      "owner": "Simulator / Diagnostics",
+      "source_capability": "CAP-207",
+      "audit_unit": "LT-AUDIT-MIG-207",
+      "source_status": "CURRENT",
+      "source_discovery_state": "EXPLICIT",
+      "source_evidence": [
+        "C08"
+      ],
+      "work_type": "SIMULATOR/ACCEPTANCE",
+      "migration_destination": "MSC Simulator Sandbox",
+      "input": {
+        "relation_id": "required simulation scope",
+        "request_id": "required stable CAP-207 receipt identity",
+        "cap201_run_id": "required verified CAP-201 seeded Monte Carlo run",
+        "note": "optional bounded convergence-receipt context"
+      },
+      "convergence_policy": {
+        "method": "shared-rank histogram checkpoint vs full-run threshold quantiles",
+        "histogram_bins": 2000,
+        "checkpoint_rule": "min(simulation_count, min(100000, max(100, simulation_count//10)))",
+        "quantiles": [
+          0.05,
+          0.5,
+          0.95
+        ],
+        "domains": [
+          "S1..S10",
+          "R1..R10"
+        ],
+        "exact_detail_row_count": 60,
+        "detail_axis_order": "S then R; each quantile 0.05,0.5,0.95; each level 1..10",
+        "absolute_difference_recomputed": true,
+        "maximum_difference_recomputed": true,
+        "checkpoint_and_full_values_must_stay_inside_frozen_prior_ranges": true,
+        "per_quantile_threshold_values_must_be_monotonic_across_levels": true
+      },
+      "acceptance_semantics": {
+        "numeric_acceptance_threshold_defined_by_source": false,
+        "numeric_acceptance_threshold": null,
+        "threshold_policy_status": "UNSPECIFIED_BY_SOURCE",
+        "diagnostic_contract_status": "VERIFIED when structural/math checks pass",
+        "pass_fail_without_source_threshold": "NOT_APPLICABLE",
+        "measured_maximum_delta_is_preserved": true,
+        "invented_tolerance_forbidden": true
+      },
+      "frozen_input_binding": {
+        "source": "CAP-201 frozen CAP-200 state basis",
+        "s_lattice_required": true,
+        "r_lattice_required": true,
+        "ordered_S1_through_S10_required": true,
+        "ordered_R1_through_R10_required": true,
+        "low_central_high_bounds": "0 <= low <= central <= high <= 1",
+        "each_bound_monotonic_across_levels": true,
+        "convergence_input_hash_persisted": true
+      },
+      "scope_separation": {
+        "CAP-201 Naughty Test seeded Monte Carlo": "transaction 210 supplies the verified convergence diagnostic bound here",
+        "CAP-203 Full-band S lattice": "transaction 212 owns threshold-lattice output; CAP-207 binds to frozen S/R priors only for diagnostic verification",
+        "CAP-208 Simulator zero-mutation receipt": "transaction 217 remains separate"
+      },
+      "authority": {
+        "output_source_tier": "TIER3 / MODEL-DERIVED",
+        "diagnostic_is_source_evidence": false,
+        "diagnostic_moves_formal_state": false,
+        "diagnostic_mutates_source_state": false,
+        "diagnostic_mutates_live_state": false,
+        "diagnostic_mutates_counterpart_state": false,
+        "diagnostic_mutates_relationship_state": false,
+        "diagnostic_mutates_relationship_wall": false,
+        "diagnostic_mutates_gates": false,
+        "diagnostic_mutates_consent": false,
+        "diagnostic_mutates_calibration": false,
+        "diagnostic_promotes_profile": false,
+        "diagnostic_executes_behavior": false,
+        "measured_delta_is_behavior_probability": false,
+        "measured_delta_is_consent_probability": false
+      },
+      "persistence": {
+        "storage": "naughty_test_convergence_receipts",
+        "relation_request_identity_persisted": true,
+        "cap201_run_identity_persisted": true,
+        "dependency_receipt_and_profile_identity_persisted": true,
+        "state_fingerprint_persisted": true,
+        "simulation_count_and_test_mode_persisted": true,
+        "convergence_input_and_sha256_persisted": true,
+        "convergence_diagnostic_and_sha256_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_receipt_fingerprint": true,
+        "cap201_run_filtering_supported": true,
+        "cap201_input_diagnostic_and_manifest_tamper_detected_by_readback_verification": true
+      },
+      "runtime": {
+        "runtime_role": "checkpoint-vs-full-run convergence diagnostic verifier/materializer over verified CAP-201 output",
+        "native_runtime_behavior": true,
+        "automatic_feature_registry_entry_required": false,
+        "every_native_simulation_materializes_cap207_after_cap206": true,
+        "cap207_reruns_monte_carlo": false,
+        "existing_simulation_entrypoint_accepts_convergence_check_request_id": true
+      },
+      "api": [
+        "GET /api/relational/simulator/naughty-test/convergence",
+        "POST /api/relational/simulator/naughty-test/convergence",
+        "POST /api/relational/simulations (automatic CAP-207 receipt after verified CAP-201)"
+      ],
+      "native_error": "MSC-NAUGHTY-TEST-CONVERGENCE-CHECK-001"
     }
   },
   "measurement_architecture": {
@@ -18174,7 +18284,11 @@
     "CAP-206 controller/initiator metrics are materialized only from a verified CAP-201 run and remain TIER3 model-derived output rather than source evidence",
     "CAP-206 preserves the generic simulator driver field as the controller-side source alias, verifies initiator/controller draw partitions and posterior summaries against frozen CAP-200 priors, and never turns the controller label into relationship authority",
     "CAP-206 initiator cross-tabs preserve GLOBAL-DIRECTIONALITY × LEVEL-ACHIEVEMENT / NOT RUNG-CONDITIONED semantics, reconcile actor counts back to the global S/R distributions, and do not claim rung-conditioned directionality",
-    "CAP-206 does not claim CAP-207 convergence or CAP-208 zero-mutation parity and cannot mutate evidence, gates, consent, calibration, relationship state, or execute behavior"
+    "CAP-206 does not claim CAP-207 convergence or CAP-208 zero-mutation parity and cannot mutate evidence, gates, consent, calibration, relationship state, or execute behavior",
+    "CAP-207 convergence diagnostics are materialized only from a verified CAP-201 run and remain TIER3 model-derived diagnostics rather than source evidence",
+    "CAP-207 verifies the shared-rank histogram checkpoint-vs-full threshold-quantile diagnostic, exact checkpoint rule, 2,000-bin histogram, 60-row S/R quantile detail axis, absolute deltas, maximum delta, and frozen-prior bounds",
+    "CAP-207 does not invent a numeric convergence tolerance when the recovered source does not define one; structural and mathematical diagnostic validity is distinct from an unspecified acceptance threshold",
+    "CAP-207 does not claim CAP-208 zero-mutation parity and cannot mutate evidence, gates, consent, calibration, relationship state, or execute behavior"
   ],
   "public_facing": false,
   "learning_thor_migration": {

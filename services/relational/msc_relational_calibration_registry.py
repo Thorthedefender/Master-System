@@ -36,6 +36,9 @@ from services.relational.msc_naughty_test_controller_initiator_metrics import (
 from services.relational.msc_naughty_test_convergence_check import (
     NaughtyTestConvergenceCheckEngine,
 )
+from services.relational.msc_naughty_test_zero_mutation_receipt import (
+    NaughtyTestZeroMutationReceiptEngine,
+)
 
 
 def _now() -> str:
@@ -69,6 +72,7 @@ class RelationalCalibrationRegistry:
         s_rung_distribution: NaughtyTestSRungDistributionEngine | None = None,
         controller_initiator_metrics: NaughtyTestControllerInitiatorMetricsEngine | None = None,
         convergence_check: NaughtyTestConvergenceCheckEngine | None = None,
+        zero_mutation_receipt: NaughtyTestZeroMutationReceiptEngine | None = None,
     ):
         self.store = store
         self._init_tables()
@@ -129,6 +133,14 @@ class RelationalCalibrationRegistry:
             convergence_check
             if convergence_check is not None
             else NaughtyTestConvergenceCheckEngine(
+                store,
+                seeded_monte_carlo=self.seeded_monte_carlo,
+            )
+        )
+        self.zero_mutation_receipt = (
+            zero_mutation_receipt
+            if zero_mutation_receipt is not None
+            else NaughtyTestZeroMutationReceiptEngine(
                 store,
                 seeded_monte_carlo=self.seeded_monte_carlo,
             )
@@ -567,6 +579,7 @@ class RelationalCalibrationRegistry:
         s_rung_distribution_request_id: str | None = None,
         controller_initiator_metrics_request_id: str | None = None,
         convergence_check_request_id: str | None = None,
+        zero_mutation_request_id: str | None = None,
     ) -> dict[str, Any]:
         self.store.get_relation(relation_id)
         dependency_receipt = self.dependency_resolver.resolve(
@@ -709,6 +722,17 @@ class RelationalCalibrationRegistry:
             note="automatic CAP-207 simulator convergence receipt",
             actor="simulator",
         )
+        cap208_request_id = (
+            str(zero_mutation_request_id or "").strip()
+            or "simulation-zero-mutation-" + cap201_request_id
+        )
+        zero_mutation_receipt = self.zero_mutation_receipt.run(
+            relation_id=relation_id,
+            request_id=cap208_request_id,
+            cap201_run_id=seeded_run["run_id"],
+            note="automatic CAP-208 simulator zero-mutation receipt",
+            actor="simulator",
+        )
         simulation_run_id = "rel-sim-" + uuid.uuid4().hex
         with self.store.connect() as c:
             c.execute(
@@ -759,6 +783,9 @@ class RelationalCalibrationRegistry:
                     "cap207_receipt_id": (
                         convergence_check_receipt["receipt_id"]
                     ),
+                    "cap208_receipt_id": (
+                        zero_mutation_receipt["receipt_id"]
+                    ),
                 },
             )
         return {
@@ -774,6 +801,7 @@ class RelationalCalibrationRegistry:
                 controller_initiator_metrics_receipt
             ),
             "convergence_check": convergence_check_receipt,
+            "zero_mutation_receipt": zero_mutation_receipt,
             "profile": profile,
             "evidence": fingerprint,
             "result": result,

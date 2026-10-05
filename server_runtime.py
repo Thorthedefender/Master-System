@@ -668,6 +668,9 @@ RELATIONAL_CAP205_NT_S_RUNG_DISTRIBUTION = (
 RELATIONAL_CAP206_NT_CONTROLLER_INITIATOR_METRICS = (
     RELATIONAL_CALIBRATION.controller_initiator_metrics
 )
+RELATIONAL_CAP207_NT_CONVERGENCE_CHECK = (
+    RELATIONAL_CALIBRATION.convergence_check
+)
 RELATIONAL_RS_THRESHOLD_CALIBRATION = RSThresholdCalibrationEngine(
     RELATIONAL_STORE,
     RELATIONAL_CALIBRATION,
@@ -10391,6 +10394,22 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/simulator/naughty-test/convergence":
+                item = RELATIONAL_CAP207_NT_CONVERGENCE_CHECK.run(
+                    relation_id=body.get("relation_id"),
+                    request_id=body.get("request_id"),
+                    cap201_run_id=body.get("cap201_run_id"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "naughty_test_convergence_check": item,
+                    },
+                )
+
             if route == "/api/relational/simulator/naughty-test/controller-initiator-metrics":
                 item = RELATIONAL_CAP206_NT_CONTROLLER_INITIATOR_METRICS.run(
                     relation_id=body.get("relation_id"),
@@ -10548,6 +10567,9 @@ class H(cognitive.H):
                     ),
                     controller_initiator_metrics_request_id=body.get(
                         "controller_initiator_metrics_request_id"
+                    ),
+                    convergence_check_request_id=body.get(
+                        "convergence_check_request_id"
                     ),
                 )
                 return self.json(201, item)
@@ -16810,6 +16832,56 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_do_not_chase_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/simulator/naughty-test/convergence":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            cap201_run_id = str(
+                (query.get("cap201_run_id") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_CAP207_NT_CONVERGENCE_CHECK.list_receipts(
+                    relation_id,
+                    cap201_run_id=cap201_run_id,
+                    limit=limit,
+                )
+                latest = RELATIONAL_CAP207_NT_CONVERGENCE_CHECK.latest_receipt(
+                    relation_id,
+                    cap201_run_id=cap201_run_id,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-NAUGHTY-TEST-CONVERGENCE-CHECK-1.0",
+                        "relation_id": relation_id,
+                        "cap201_run_id": cap201_run_id,
+                        "naughty_test_convergence_check": latest,
+                        "naughty_test_convergence_history": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_naughty_test_convergence_query",
                         "detail": str(exc),
                     },
                 )

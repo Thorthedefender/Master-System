@@ -94,3 +94,11 @@ Transaction-labeled commits for 225–255 exist, but their changes generally con
 The authoritative build ledger now records transaction **226** as an implemented `CAP-217` Data Horizons panel; the forensic coverage ledger has its explicit implementation receipt. The source-run horizon/timestamp parity and end-to-end executable validation remain **UNVERIFIED**. Earlier run #14 was **FAILED**, not superseded by a passing run. This is not authorization to certify all 00–255.
 
 **Next authoritative implementation cursor:** **227 — LT-AUDIT-MIG-218 — System Health panel**. Complete one capability at a time and preserve all source/acceptance gaps. GitHub Actions were not run during transaction 226.
+
+## Transaction 227 follow-up — System Health
+
+The authoritative ledger now records **00–227** as implemented and **228–255** as open. CAP-218 has a dedicated one-slot source-bounded System Health projection, canonical section-6 integration, accessible UI, 11 regression fixtures, route contract v1.184.0 and its forensic implementation receipt. This projection must **not** report health checks PASS, current runtime fitness, executed report parity or authoritative persistence. Source health report validation, domain parity and full-run completion remain **UNVERIFIED**.
+
+- Commits: `da9955fd`, `a9a62550`, `501a651d`, `96680ae0`, `73c84d44`, `561a77f4`, `ad5d2bc4`, forensic receipt `3026318f` (all `[skip ci]`).
+- Historical GitHub validation run #14 remains **FAILED**. These new fixtures have not received a post-repair executable run; do not mark transactions 00–255 executable validated.
+- **Next authoritative implementation cursor: 228 — LT-AUDIT-MIG-219 — Thor Runtime panel.** Work one genuine capability at a time. No GitHub Actions were run for transaction 227.

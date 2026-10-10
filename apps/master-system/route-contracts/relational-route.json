@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.181.0",
+  "schema_version": "1.182.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -18728,6 +18728,33 @@
         "POST /api/relational/simulator/hydraulic/uncertainty-envelope"
       ],
       "native_error": "MSC-HYDRAULIC-UNCERTAINTY-ENVELOPE-001"
+    },
+    "current_heads_panel_cap216": {
+      "schema": "MSC-RELATIONAL-CURRENT-HEADS-PANEL-1.0",
+      "source_capability": "CAP-216",
+      "audit_unit": "LT-AUDIT-MIG-216",
+      "source_file": "GE_Dashboard_Schema.json",
+      "source_discovery_state": "KNOWN_WITH_PARTIAL_RUNTIME",
+      "owner": "Dashboard / Heads Panel",
+      "work_type": "UI",
+      "migration_destination": "MSC Dashboard / Reports",
+      "native_projection": "services/relational/msc_current_heads_panel.py",
+      "canonical_parent": "CURRENT_HEADS",
+      "source_slots": 8,
+      "status_states": ["PARTIAL", "UNKNOWN", "NO_OP", "NOT_APPLICABLE"],
+      "get_only": "GET /api/relational/dashboard/canonical",
+      "requires_explicit_single_verified_relation": true,
+      "unbound_catalog_no_op": true,
+      "source_payloads_rendered": false,
+      "source_refs_are_read_only": true,
+      "source_heads_verified": false,
+      "domain_parity_verified": false,
+      "full_run_passed": false,
+      "authoritative_writeback_verified": false,
+      "model_output_is_evidence": false,
+      "mutates_live_or_master_wall_consent_gates": false,
+      "ui": "apps/master-system/web/routes/master/relational/index.html",
+      "test": "tests/test_current_heads_panel.py"
     },
     "morning_operating_brief_cap215": {
       "schema": "MSC-RELATIONAL-MORNING-OPERATING-BRIEF-1.0",

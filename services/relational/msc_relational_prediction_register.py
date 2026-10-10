@@ -59,6 +59,7 @@ class RelationalPredictionRegister:
                     state_label TEXT NOT NULL,
                     registered_at TEXT NOT NULL,
                     closed_at TEXT,
+                    source_ref TEXT,
                     UNIQUE(relation_id,code)
                 );
                 CREATE INDEX IF NOT EXISTS idx_rel_prediction_state
@@ -81,6 +82,10 @@ class RelationalPredictionRegister:
                     ON relational_prediction_scores(prediction_id,created_at);
                 """
             )
+            # Upgrade existing prediction databases without resetting registered rows.
+            columns = {row["name"] for row in c.execute("PRAGMA table_info(relational_predictions)")}
+            if "source_ref" not in columns:
+                c.execute("ALTER TABLE relational_predictions ADD COLUMN source_ref TEXT")
 
     def register(
         self,
@@ -97,6 +102,7 @@ class RelationalPredictionRegister:
         confidence: float = 0.5,
         naturalistic_only: bool = True,
         model_epoch: str = "epoch-1",
+        source_ref: str | None = None,
         actor: str = "system",
     ) -> dict[str, Any]:
         if not naturalistic_only:
@@ -110,6 +116,7 @@ class RelationalPredictionRegister:
             raise ValueError("prediction code is required")
         normalized_hits = list(hit_conditions)
         normalized_misses = list(miss_conditions)
+        normalized_source_ref = str(source_ref or "").strip()[:2000] or None
         with self.store.connect() as c:
             existing_row = c.execute(
                 """
@@ -130,6 +137,7 @@ class RelationalPredictionRegister:
                 "hit_conditions": normalized_hits,
                 "miss_conditions": normalized_misses,
                 "naturalistic_only": True,
+                "source_ref": normalized_source_ref,
             }
             actual = {
                 key: existing.get(key)
@@ -150,6 +158,7 @@ class RelationalPredictionRegister:
                 "title": title,
                 "prediction": prediction_text,
                 "observation_window": observation_window,
+                "source_ref": normalized_source_ref,
             },
             falsification={
                 "hit_conditions": hit_conditions,
@@ -164,9 +173,11 @@ class RelationalPredictionRegister:
         with self.store.connect() as c:
             c.execute(
                 """
-                INSERT INTO relational_predictions VALUES(
-                    ?,?,?,?,?,?,?,?,?,?,1,'OPEN','open','OPEN',?,NULL
-                )
+                INSERT INTO relational_predictions(
+                    prediction_id,relation_id,forecast_id,code,title,prediction_text,
+                    evidence_cutoff,observation_window,hit_conditions_json,miss_conditions_json,
+                    naturalistic_only,state,resolution_class,state_label,registered_at,closed_at,source_ref
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,1,'OPEN','open','OPEN',?,NULL,?)
                 """,
                 (
                     prediction_id,
@@ -180,6 +191,7 @@ class RelationalPredictionRegister:
                     _json(hit_conditions),
                     _json(miss_conditions),
                     now(),
+                    normalized_source_ref,
                 ),
             )
             self.store._audit(
@@ -193,6 +205,7 @@ class RelationalPredictionRegister:
                     "code": code,
                     "forecast_id": forecast["forecast_id"],
                     "naturalistic_only": True,
+                    "source_ref": normalized_source_ref,
                 },
             )
             row = c.execute(

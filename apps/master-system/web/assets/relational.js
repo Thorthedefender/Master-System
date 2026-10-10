@@ -183,6 +183,10 @@
        !slotStatuses.every(status=>Number.isInteger(sectionCounts[status]) &&
          sectionCounts[status]===sections.filter(x=>x.status===status).length) ||
        !brief || brief.schema!=='MSC-RELATIONAL-MORNING-OPERATING-BRIEF-1.0' ||
+       // Availability does not certify a morning run, source report, or writeback.
+       brief.source_morning_brief_validated!==false ||
+       brief.domain_parity_verified!==false || brief.full_run_passed!==false ||
+       brief.report_date!==null || brief.narrative!==null ||
        brief.relation_id!==state.canonical.relation_id ||
        brief.scope!==(brief.relation_id===null?'UNBOUND_CATALOG_ONLY':'RELATION_SCOPED_READ_ONLY') ||
        brief.scope!==state.canonical.scope ||

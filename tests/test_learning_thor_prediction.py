@@ -145,6 +145,15 @@ class LearningThorPredictionMigrationTests(unittest.TestCase):
         state = self.predictions.state(self.relation["relation_id"])
         self.assertEqual(len(state["predictions"]), 2)
         by_code = {item["code"]: item for item in state["predictions"]}
+        # Migration provenance remains attached to each immutable native entry.
+        self.assertEqual(
+            by_code["P1"]["source_ref"],
+            self.candidate()["relative_path"],
+        )
+        self.assertEqual(
+            by_code["P2"]["source_ref"],
+            self.candidate()["relative_path"],
+        )
         self.assertTrue(by_code["P1"]["naturalistic_only"])
         self.assertEqual(
             by_code["P1"]["hit_conditions"][0],

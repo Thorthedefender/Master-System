@@ -167,7 +167,11 @@
         slot.source_scope===(present?'VERIFIED_RELATION_BOUNDED_SNAPSHOT':null) &&
         // CAP-215 projects references only; raw values or evidence promotion fail closed.
         slot.value===null && slot.promoted_to_evidence===false &&
-        slot.completeness_verified===false;
+        slot.completeness_verified===false &&
+        // Unbound catalogs carry no relation evidence; missing sources are never partial.
+        (brief.relation_id!==null || !present) &&
+        (present ? (slot.status==='PARTIAL' || slot.status==='NO_OP') :
+          slot.status===(brief.relation_id===null?'NO_OP':'UNKNOWN'));
     };
     if(state.canonical?.schema!==canonicalSchema || state.canonical?.source_schema!==canonicalSourceSchema ||
        state.canonical?.section_count!==28 || state.canonical?.sections?.length!==28 ||

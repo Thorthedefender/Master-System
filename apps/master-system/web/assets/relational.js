@@ -142,8 +142,11 @@
       renderMorningBrief();
       return;
     }
-    // Invalid entries invalidate the whole 28-section contract; never render a partial catalog.
-    if(contract.sections.some(x=>!x || typeof x!=='object' || Array.isArray(x))){
+    // Invalid nested records invalidate the whole contract; never render partial section data.
+    const validRecords=items=>Array.isArray(items) && items.every(item=>
+      item && typeof item==='object' && !Array.isArray(item));
+    if(contract.sections.some(x=>!x || typeof x!=='object' || Array.isArray(x) ||
+       !validRecords(x.available_sources) || !validRecords(x.field_audit))){
       $('canonical-status').textContent='SCHEMA ERROR · malformed canonical section entry';
       $('canonical-count').textContent='NOT VERIFIED';
       $('canonical-audit').textContent='Invalid section entries; no source-contract content rendered.';

@@ -43,6 +43,12 @@
     "master_wall_overlay","weekly_goals_head","calibration_state_head",
     "simulator_head","action_calibration_head"
   ]);
+  // CAP-217: source-aware horizon identities; inventory is explicitly not a timestamp.
+  const dataHorizonIds=Object.freeze([
+    "event_ledger_horizon","timeline_index_horizon","temporal_learning_horizon",
+    "event_register_horizon","daily_state_date","runtime_state_date",
+    "current_heads_date","observed_event_inventory"
+  ]);
   // CAP-215 slot identities and order must match the source renderer.
   const morningBriefSlotIds=Object.freeze([
     "boot_status",
@@ -225,6 +231,73 @@
       'current-head correctness, source-run parity, promotion and writeback not verified.';
   }
 
+  // CAP-217: source availability is not proof that a data horizon was verified.
+  function renderDataHorizons(){
+    const pane=$('data-horizons-fields'), notice=$('data-horizons-status');
+    const contract=state.canonical, sections=contract?.sections;
+    const section=Array.isArray(sections)?sections[4]:null, panel=section?.panel_output;
+    const statuses=['PARTIAL','UNKNOWN','NO_OP','NOT_APPLICABLE'];
+    const scope=contract?.relation_id===null?'UNBOUND_CATALOG_ONLY':'RELATION_SCOPED_READ_ONLY';
+    const validAuthority=a=>a && typeof a==='object' && !Array.isArray(a) &&
+      a.output_tier==='TIER3 / MODEL-DERIVED' && a.read_only===true &&
+      ['mutates_evidence','mutates_runtime_or_history','mutates_live_or_master_wall',
+        'mutates_consent_or_gates','fabricates_horizon_or_receipt'].every(k=>a[k]===false);
+    const validSlot=(slot,i)=>{
+      if(!slot || typeof slot!=='object' || Array.isArray(slot) ||
+         slot.field_id!==dataHorizonIds[i])return false;
+      const present=slot.source_present===true;
+      const expectedKey=i===7?'events':'data_horizons';
+      const expectedStatus=contract.relation_id===null?'NO_OP':present?'PARTIAL':'UNKNOWN';
+      return (slot.status===expectedStatus || (present && slot.status==='NO_OP')) &&
+        slot.source_key===(present?expectedKey:null) &&
+        slot.source_tier===(present?'READ_ONLY_SOURCE_REFERENCE':null) &&
+        slot.source_scope===(present?'VERIFIED_RELATION_BOUNDED_SNAPSHOT':null) &&
+        (contract.relation_id!==null || !present) &&
+        (slot.record_count===null || (present && Number.isSafeInteger(slot.record_count) &&
+          slot.record_count>=0)) && slot.value===null &&
+        slot.promoted_to_evidence===false && slot.completeness_verified===false;
+    };
+    if(contract?.schema!==canonicalSchema || contract?.source_schema!==canonicalSourceSchema ||
+       contract.section_count!==28 || !Array.isArray(sections) || sections.length!==28 ||
+       sections.some((x,i)=>!x || x.section_id!==canonicalSectionIds[i] || x.ordinal!==i+1) ||
+       contract.scope!==scope || !section || section.status!==panel?.status ||
+       !panel || panel.schema!=='MSC-RELATIONAL-DATA-HORIZONS-PANEL-1.0' ||
+       panel.source_capability!=='CAP-217' || panel.relation_id!==contract.relation_id ||
+       panel.scope!==contract.scope || panel.slot_count!==8 ||
+       !Array.isArray(panel.slots) || panel.slots.length!==8 ||
+       !panel.slots.every(validSlot) ||
+       !panel.slot_status_counts || typeof panel.slot_status_counts!=='object' ||
+       Array.isArray(panel.slot_status_counts) ||
+       !statuses.every(k=>Number.isInteger(panel.slot_status_counts[k]) &&
+         panel.slot_status_counts[k]===panel.slots.filter(x=>x.status===k).length) ||
+       panel.status!==(panel.relation_id===null?'NO_OP':
+         panel.slot_status_counts.PARTIAL>0?'PARTIAL':'UNKNOWN') ||
+       panel.domain_parity_verified!==false || panel.full_run_passed!==false ||
+       typeof panel.data_horizons_source_found!=='boolean' ||
+       typeof panel.event_inventory_source_found!=='boolean' ||
+       panel.event_inventory_source_found!==panel.slots?.[7]?.source_present ||
+       !validAuthority(panel.authority)){
+      pane.innerHTML='<div class="notice canonical-empty">Data Horizons unavailable or incomplete; no horizon inferred.</div>';
+      notice.textContent='UNVERIFIED · source-contract horizon projection unavailable';
+      $('data-horizons-audit').textContent='CAP-217 · no source-run, horizon accuracy or writeback verified.';
+      return;
+    }
+    const counts=panel.slot_status_counts;
+    notice.textContent='Relation: '+(panel.relation_id||'unbound · catalog only')+
+      ' · '+panel.status+' · '+counts.PARTIAL+' partial · '+counts.UNKNOWN+' unknown · '+
+      counts.NO_OP+' no-op · no full-run verification';
+    pane.innerHTML=panel.slots.map(slot=>
+      '<div class="canonical-record"><strong>'+esc(slot.field_id)+'</strong>'+
+      '<span>'+esc(slot.status)+' · '+(slot.source_present?
+        'bounded source reference (horizon value hidden)':'no source horizon verified')+
+      (slot.field_id==='observed_event_inventory'?' · inventory is not a horizon':'')+
+      '</span></div>'
+    ).join('');
+    $('data-horizons-audit').textContent=
+      'CAP-217 · GE_Dashboard_Schema.json · read-only source availability; '+
+      'timestamp correctness, event horizon parity and writeback not verified.';
+  }
+
   // CAP-215: read-only brief availability. Never interpret missing evidence
   // as a morning run, invent observations, or expose raw counterpart data.
   function renderMorningBrief(){
@@ -310,6 +383,7 @@
 
   function renderCanonical(){
     renderCurrentHeads();
+    renderDataHorizons();
     const pane=$('canonical-sections');
     const contract=state.canonical;
     if(!contract || !Array.isArray(contract.sections)){
@@ -409,6 +483,7 @@
       state.canonical=null;
       renderMorningBrief();
       renderCurrentHeads();
+      renderDataHorizons();
       $('canonical-status').textContent='Canonical dashboard unavailable: '+e.message;
       $('canonical-count').textContent='NOT VERIFIED';
       $('canonical-audit').textContent='No fallback synthetic dashboard generated.';

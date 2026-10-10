@@ -11,9 +11,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import uuid
 from datetime import datetime, timezone
 from typing import Any
+
+from services.relational.msc_hydraulic_pressure import LEGACY_DAILY_PRESSURE, LEGACY_UPPER_BAND_PRESSURE
+from services.relational.msc_hydraulic_diameter import LEGACY_DAILY_DIAMETER, LEGACY_UPPER_BAND_DIAMETER
+from services.relational.msc_hydraulic_strength import LEGACY_DAILY_STRENGTH, LEGACY_UPPER_BAND_STRENGTH
 
 
 SCHEMA = "MSC-HYDRAULIC-QUALIFIED-FLOW-1.0"
@@ -29,6 +34,8 @@ SENSOR_DEFINITION = (
 UNCERTAINTY_PLUS_MINUS = 80
 SCALE_MIN = 0
 SCALE_MAX = 1000
+SOURCE_FORMULA = "Pressure * sqrt(Diameter * Strength) / 1000"
+FORMULA_DISPLAY_TOLERANCE = 1.0  # published integer display precision, not CAP-213 uncertainty
 
 # Exact source Qualified Flow outputs. CAP-209/210/211 own input sensors;
 # uncertainty-envelope interpretation belongs to CAP-213.
@@ -86,6 +93,43 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def calculate_qualified_flow(pressure: float, diameter: float, strength: float) -> float:
+    """Recovered equation, for explicit sandbox inputs only; no wall access."""
+    for name, value in (("pressure", pressure), ("diameter", diameter), ("strength", strength)):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise ValueError(ERROR + ": " + name + " must be finite numeric")
+        if not SCALE_MIN <= value <= SCALE_MAX:
+            raise ValueError(ERROR + ": " + name + " outside recovered sensor axis")
+    return pressure * math.sqrt(diameter * strength) / 1000.0
+
+
+def _source_formula_discrepancies() -> list[dict[str, Any]]:
+    """Check all 54 input/output pairs without altering original display values."""
+    columns = (LEGACY_DAILY_PRESSURE, LEGACY_DAILY_DIAMETER, LEGACY_DAILY_STRENGTH, LEGACY_DAILY_QUALIFIED_FLOW)
+    if any(len(column) != 25 for column in columns):
+        raise RuntimeError(ERROR + ": incomplete hydraulic daily sensor evidence")
+    mismatches: list[dict[str, Any]] = []
+    for pressure, diameter, strength, flow in zip(*columns):
+        if not (pressure[0] == diameter[0] == strength[0] == flow[0]):
+            raise RuntimeError(ERROR + ": misaligned hydraulic replay dates")
+        for i, lane in ((1, "R"), (2, "S")):
+            computed = calculate_qualified_flow(pressure[i], diameter[i], strength[i])
+            if abs(computed - flow[i]) > FORMULA_DISPLAY_TOLERANCE:
+                raise RuntimeError(ERROR + ": daily replay exceeds source formula display tolerance")
+            if round(computed) != flow[i]:
+                mismatches.append({"date": flow[0], "lane": lane, "displayed": flow[i], "nearest_integer_formula": round(computed)})
+    upper_maps = [dict(col) for col in (LEGACY_UPPER_BAND_PRESSURE, LEGACY_UPPER_BAND_DIAMETER, LEGACY_UPPER_BAND_STRENGTH, LEGACY_UPPER_BAND_QUALIFIED_FLOW)]
+    if any(set(m) != {"DC", "REL", "GI", "CH"} for m in upper_maps):
+        raise RuntimeError(ERROR + ": misaligned hydraulic upper-band source domains")
+    for domain in ("DC", "REL", "GI", "CH"):
+        computed = calculate_qualified_flow(upper_maps[0][domain], upper_maps[1][domain], upper_maps[2][domain])
+        if abs(computed - upper_maps[3][domain]) > FORMULA_DISPLAY_TOLERANCE:
+            raise RuntimeError(ERROR + ": upper-band replay exceeds source formula display tolerance")
+        if round(computed) != upper_maps[3][domain]:
+            mismatches.append({"domain": domain, "displayed": upper_maps[3][domain], "nearest_integer_formula": round(computed)})
+    return mismatches
+
+
 def _qualified_flow_payload() -> dict[str, Any]:
     daily = [
         {
@@ -113,6 +157,9 @@ def _qualified_flow_payload() -> dict[str, Any]:
             "units": "hydraulic_qualified_flow_points",
         },
         "coefficient_status": "EXPLICIT_FORMULA_RECOVERED",
+        "source_formula": SOURCE_FORMULA,
+        "display_tolerance_not_uncertainty": FORMULA_DISPLAY_TOLERANCE,
+        "nearest_integer_formula_discrepancies": _source_formula_discrepancies(),
         "live_recomputation_status": "SANDBOX_INPUTS_ONLY_NO_LIVE_PROJECTION",
         "daily_replay": daily,
         "upper_band_replay": upper,
@@ -195,6 +242,8 @@ class HydraulicQualifiedFlowEngine:
             "scale": [SCALE_MIN, SCALE_MAX],
             "working_uncertainty_plus_minus": UNCERTAINTY_PLUS_MINUS,
             "coefficient_formula_recovered": True,
+            "explicit_source_formula": SOURCE_FORMULA,
+            "display_tolerance_not_uncertainty": FORMULA_DISPLAY_TOLERANCE,
             "new_live_coefficient_installed": False,
             "historical_replay_only": True,
             "cap_209_pressure_claimed_here": False,
@@ -292,6 +341,13 @@ class HydraulicQualifiedFlowEngine:
             != "SANDBOX_INPUTS_ONLY_NO_LIVE_PROJECTION"
         ):
             errors.append("live_recomputation_status_mismatch")
+
+        if value.get("source_formula") != SOURCE_FORMULA:
+            errors.append("source_formula_mismatch")
+        if value.get("display_tolerance_not_uncertainty") != FORMULA_DISPLAY_TOLERANCE:
+            errors.append("formula_display_tolerance_mismatch")
+        if value.get("nearest_integer_formula_discrepancies") != _source_formula_discrepancies():
+            errors.append("source_formula_discrepancies_mismatch")
 
         daily = value.get("daily_replay")
         expected_daily = _qualified_flow_payload()["daily_replay"]
@@ -407,6 +463,8 @@ class HydraulicQualifiedFlowEngine:
                 "scale_0_1000_preserved": True,
                 "working_uncertainty_plus_minus_80_preserved": True,
                 "coefficient_formula_recovered": True,
+                "explicit_source_formula_preserved": True,
+                "historical_display_values_preserved": True,
                 "new_live_coefficient_installed": False,
                 "qualified_flow_can_increase_while_center_holds": True,
                 "master_wall_remains_authoritative": True,
@@ -678,6 +736,8 @@ class HydraulicQualifiedFlowEngine:
         true_required = (
             "sensor_definition_preserved",
             "coefficient_formula_recovered",
+            "explicit_source_formula_preserved",
+            "historical_display_values_preserved",
             "recovered_replay_values_preserved_exactly",
             "scale_0_1000_preserved",
             "working_uncertainty_plus_minus_80_preserved",

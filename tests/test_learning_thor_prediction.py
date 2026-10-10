@@ -159,6 +159,19 @@ class LearningThorPredictionMigrationTests(unittest.TestCase):
             by_code["P1"]["hit_conditions"][0],
             "ordinary direct interaction resumes naturally",
         )
+        # Source provenance is part of the immutable preregistration definition.
+        with self.assertRaisesRegex(ValueError, "different frozen definition"):
+            self.predictions.register(
+                relation_id=self.relation["relation_id"],
+                code="P1",
+                title=by_code["P1"]["title"],
+                prediction_text=by_code["P1"]["prediction_text"],
+                evidence_cutoff=by_code["P1"]["evidence_cutoff"],
+                hit_conditions=by_code["P1"]["hit_conditions"],
+                miss_conditions=by_code["P1"]["miss_conditions"],
+                observation_window=by_code["P1"]["observation_window"],
+                source_ref="a-different-source-artifact",
+            )
         relational = self.relational.state(
             self.relation["relation_id"],
             limit=20,

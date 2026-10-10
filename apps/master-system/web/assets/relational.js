@@ -139,14 +139,10 @@
   // CAP-214: show all source-schema sections without fabricating per-panel output.
   // The server enforces relation scope and returns only read-only source metadata.
   function canonicalFieldLine(field){
-    const ready=field.source_present===true;
-    let value='';
-    if(ready && field.value !== null && typeof field.value!=='object'){
-      value=' · '+esc(field.value);
-    }else if(ready){
-      value=' · source value available (not rendered as raw JSON)';
-    }
-    return '<div class="canonical-record"><strong>'+esc(field.field_id)+'</strong><span>'+esc(field.status)+value+'</span></div>';
+    // Field audit is an availability report, never a raw source-value viewer.
+    const availability=field.source_present===true?
+      ' · source value available (content not rendered)':' · source not present';
+    return '<div class="canonical-record"><strong>'+esc(field.field_id)+'</strong><span>'+esc(field.status)+availability+'</span></div>';
   }
 
   // Every displayed canonical source is a read-only reference, not promoted evidence.

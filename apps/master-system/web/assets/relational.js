@@ -96,16 +96,45 @@
     return '<div class="canonical-record"><strong>'+esc(field.field_id)+'</strong><span>'+esc(field.status)+value+'</span></div>';
   }
 
+  // CAP-215: read-only brief availability. Never interpret missing evidence
+  // as a morning run, invent observations, or expose raw counterpart data.
+  function renderMorningBrief(){
+    const pane=$('morning-brief-fields'), notice=$('morning-brief-status');
+    const brief=state.canonical?.sections?.find(x=>x.section_id==='MORNING_OPERATING_BRIEF')?.panel_output;
+    if(!brief || brief.schema!=='MSC-RELATIONAL-MORNING-OPERATING-BRIEF-1.0' ||
+       !Array.isArray(brief.slots) || brief.slots.length!==15){
+      pane.innerHTML='<div class="notice canonical-empty">Morning Brief unavailable or incomplete; no synthetic replacement.</div>';
+      notice.textContent='UNVERIFIED · source-contract projection unavailable';
+      return;
+    }
+    const counts=brief.slot_status_counts||{};
+    notice.textContent='Relation: '+(brief.relation_id||'unbound · catalog only')+
+      ' · '+brief.status+' · '+String(counts.PARTIAL||0)+' sourced/partial · '+
+      String(counts.UNKNOWN||0)+' unknown · '+String(counts.NO_OP||0)+' no-op'+
+      ' · complete morning run not verified';
+    pane.innerHTML=brief.slots.map(x=>
+      '<div class="canonical-record"><strong>'+esc(x.field_id)+'</strong>'+
+      '<span>'+esc(x.status)+(x.source_key?' · source '+esc(x.source_key):' · source not present')+
+      (Number.isInteger(x.record_count)?' · '+x.record_count+' bounded records':'')+
+      ' · '+(x.source_present?'read-only source reference':'no inferred value')+'</span></div>'
+    ).join('');
+    $('morning-brief-audit').textContent=
+      'CAP-215 · C02/C03 · source report validated: no · authoritative writeback: not verified · '+
+      'owner controls, consent and gates unchanged. Report is an availability audit, not an executed morning brief.';
+  }
+
   function renderCanonical(){
     const pane=$('canonical-sections');
     const contract=state.canonical;
     if(!contract || !Array.isArray(contract.sections)){
       pane.innerHTML='<div class="notice canonical-empty">Canonical contract unavailable. No sections inferred.</div>';
+      renderMorningBrief();
       return;
     }
     if(contract.section_count!==28 || contract.sections.length!==28){
       $('canonical-status').textContent='SCHEMA ERROR · expected 28 canonical sections, received '+String(contract.sections.length);
       pane.innerHTML='<div class="notice canonical-empty">FAIL_GE2_DASH_CONTRACT_015 · Incomplete dashboard section contract.</div>';
+      renderMorningBrief();
       return;
     }
     const query=$('canonical-search').value.trim().toLowerCase();
@@ -122,6 +151,7 @@
         (sources||'<div class="canonical-record canonical-note">No source reference in the current relation scope.</div>')+
         '<div class="canonical-note">Field-by-field audit</div>'+audit+'</div></details>';
     }).join('')||'<div class="notice canonical-empty">No sections match this filter. All 28 remain in the underlying contract.</div>';
+    renderMorningBrief();
     const counts=contract.section_status_counts||{};
     $('canonical-status').textContent='Relation: '+(contract.relation_id||'unbound · catalog only')+
       ' · '+String(counts.PARTIAL||0)+' PARTIAL · '+String(counts.UNKNOWN||0)+' UNKNOWN · '+
@@ -144,6 +174,7 @@
       renderCanonical();
     }catch(e){
       state.canonical=null;
+      renderMorningBrief();
       $('canonical-status').textContent='Canonical dashboard unavailable: '+e.message;
       $('canonical-count').textContent='NOT VERIFIED';
       $('canonical-audit').textContent='No fallback synthetic dashboard generated.';

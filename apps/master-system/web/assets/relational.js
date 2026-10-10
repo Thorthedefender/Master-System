@@ -156,10 +156,18 @@
     const sections=Array.isArray(state.canonical?.sections)?state.canonical.sections:[];
     const brief=sections.find(x=>x && typeof x==='object' && x.section_id==='MORNING_OPERATING_BRIEF')?.panel_output;
     const slotStatuses=['PARTIAL','UNKNOWN','NO_OP','NOT_APPLICABLE'];
+    const sectionCounts=state.canonical?.section_status_counts;
+    const validRecords=items=>Array.isArray(items) && items.every(item=>
+      item && typeof item==='object' && !Array.isArray(item));
     if(state.canonical?.schema!==canonicalSchema || state.canonical?.source_schema!==canonicalSourceSchema ||
        state.canonical?.section_count!==28 || state.canonical?.sections?.length!==28 ||
        sections.some((x,i)=>!x || typeof x!=='object' || Array.isArray(x) ||
-         x.section_id!==canonicalSectionIds[i]) ||
+         x.section_id!==canonicalSectionIds[i] || x.ordinal!==i+1 ||
+         !slotStatuses.includes(x.status) ||
+         !validRecords(x.available_sources) || !validRecords(x.field_audit)) ||
+       !sectionCounts || typeof sectionCounts!=='object' || Array.isArray(sectionCounts) ||
+       !slotStatuses.every(status=>Number.isInteger(sectionCounts[status]) &&
+         sectionCounts[status]===sections.filter(x=>x.status===status).length) ||
        !brief || brief.schema!=='MSC-RELATIONAL-MORNING-OPERATING-BRIEF-1.0' ||
        brief.relation_id!==state.canonical.relation_id ||
        brief.slot_count!==15 ||

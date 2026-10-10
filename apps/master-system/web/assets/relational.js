@@ -101,7 +101,7 @@
   function renderMorningBrief(){
     const pane=$('morning-brief-fields'), notice=$('morning-brief-status');
     const sections=Array.isArray(state.canonical?.sections)?state.canonical.sections:[];
-    const brief=sections.find(x=>x.section_id==='MORNING_OPERATING_BRIEF')?.panel_output;
+    const brief=sections.find(x=>x && typeof x==='object' && x.section_id==='MORNING_OPERATING_BRIEF')?.panel_output;
     if(state.canonical?.section_count!==28 || state.canonical?.sections?.length!==28 ||
        !brief || brief.schema!=='MSC-RELATIONAL-MORNING-OPERATING-BRIEF-1.0' ||
        !Array.isArray(brief.slots) || brief.slots.length!==15){

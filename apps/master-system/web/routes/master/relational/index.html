@@ -57,6 +57,14 @@
 <p class="canonical-note" id="current-heads-audit">CAP-216 · GE_Dashboard_Schema.json · head accuracy and full-run parity not verified.</p>
 </section>
 
+<section class="section card" id="data-horizons-panel" aria-labelledby="data-horizons-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-217</div><h2 id="data-horizons-heading">Data Horizons</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Seven potential source horizon/date fields plus one separately identified event-inventory reference. Inventory presence is not proof of a timestamp or current event-ledger horizon. This view does not reconcile, mutate, or invent time boundaries.</p>
+<div class="notice" id="data-horizons-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="data-horizons-fields" aria-live="polite"></div>
+<p class="canonical-note" id="data-horizons-audit">CAP-217 · GE_Dashboard_Schema.json · domain parity, source-run validation and writeback not verified.</p>
+</section>
+
 <section class="section card" id="canonical-dashboard" aria-labelledby="canonical-heading">
 <div class="section-head"><div><div class="label">Learning Thor · source-contract dashboard</div><h2 id="canonical-heading">Canonical 28-section dashboard</h2></div><span class="pill" id="canonical-count">28 REQUIRED</span></div>
 <p class="micro">Read-only source-contract projection scoped to the selected relation. Every canonical section remains visible, including UNKNOWN and NO_OP. PARTIAL means some source-backed data is present, not that the panel or full run has passed. No inferred private state, synthetic data, gate changes, or writebacks.</p>

@@ -4261,6 +4261,19 @@ Sweep 02 expands the coverage surface but does **not** move the active cursor ah
 - After 296, complete remaining Sweep-02 units **318–400**; transaction 317 is already satisfied unless later source drift requires a refreshed lock.
 - After Sweep-02 units 318–400, execute Sweep-03 units **401–543**; acceptance/cutover transactions **297–316** close only after the expanded Audit-1 + Sweep-02 + Sweep-03 capability surface is dispositioned.
 
+## J — CAP-216 Current Heads capability implementation receipt
+
+- [x] **Transaction 225 / LT-AUDIT-MIG-216 / CAP-216 — Current Heads panel**
+  - status: `IMPLEMENTED / SOURCE_PARITY_PENDING` — a bounded, first-class MSC Dashboard / Reports panel, not a claim that native Learning Thor head generation, freshness, authority or completed morning/writeback execution is independently validated.
+  - source discovery: `GE_Dashboard_Schema.json`, all eight required head field names locked to the canonical 28-section source contract; earlier generic `CURRENT_HEADS` field audit was a partially reusable foundation, not CAP-216 parity.
+  - native projection: `services/relational/msc_current_heads_panel.py`, schema `MSC-RELATIONAL-CURRENT-HEADS-PANEL-1.0`, strict verified single-relation snapshot. Missing head `UNKNOWN`, known empty `NO_OP`, present bounded reference (including zero/false) `PARTIAL`; catalog mode `NO_OP`.
+  - authority and privacy: each slot has explicit source presence, immutable source key/tier/scope, bounded count, `value=null`, evidence promotion false and completeness false. Panel is read-only Tier-3 output with no evidence, live/master-wall, consent/gate, calibration or writeback authority; an invalid current_heads object fails closed.
+  - canonical integration: CAP-214 `CURRENT_HEADS` is exactly section 4 and embeds `panel_output` while replacing raw field audit values with panel slot references. Existing GET `/api/relational/dashboard/canonical` remains the sole owner-scoped read path; no secondary ingestion or writer is introduced.
+  - UI: accessible dedicated Current Heads panel on the Relational page; eight slot identities, counts, status, scope, source references, nonpromotion and authority must match before display. Malformed panels show `UNVERIFIED` without synthetic heads.
+  - focused tests: `tests/test_current_heads_panel.py` includes 11 fixtures; existing `tests/test_canonical_dashboard.py` now asserts redaction for zero/false source fields. Route-contract JSON parses at v1.182.0.
+  - commits: `234fe347`, `a03686a0`, `56873955`, `bf7e7d01`, `4d5cc222`, `cf5b862c`, `bd9313a3`, build-ledger close `810e1ce4` (all `[skip ci]`).
+  - acceptance debt: recovered source-current-head snapshot behavior, real corpus output/state effects, full-run receipts, and executable tests are **not verified**. This closeout establishes implementation scope only; a future owner-authorized validation pass and source-parity gate are required.
+
 ## Source/capability closure — transaction 297
 
 - [ ] Reconcile the current **569-file live source inventory/hash lock**, conversation-derived supplements, all **483 Sweep-03 forensic capabilities**, every prior PR33 migration receipt, transactions 317–400, and Sweep-03 transactions 401–543 into a durable coverage matrix.

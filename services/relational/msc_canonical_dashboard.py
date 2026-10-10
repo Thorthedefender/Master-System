@@ -87,11 +87,11 @@ def _available(value: Any) -> bool:
     return True  # A provided 0 or False is an actual value, not missing evidence.
 
 
-def _field_audit(source: Mapping[str, Any] | None, fields: tuple[str, ...]) -> list[dict[str, Any]]:
+def _field_audit(source: Mapping[str, Any] | None, fields: tuple[str, ...], *, missing_status: str = "UNKNOWN") -> list[dict[str, Any]]:
     return [
         {
             "field_id": key,
-            "status": "PARTIAL" if source is not None and key in source and _available(source[key]) else "UNKNOWN",
+            "status": "PARTIAL" if source is not None and key in source and _available(source[key]) else missing_status,
             "source_present": bool(source is not None and key in source and _available(source[key])),
             "value": source[key] if source is not None and key in source and _available(source[key]) else None,
         }
@@ -130,7 +130,7 @@ def build_canonical_dashboard(
         field_source = state.get(source_keys[0]) if source_keys else None
         if field_contract and not isinstance(field_source, dict):
             field_source = None
-        fields = _field_audit(field_source, field_contract) if field_contract else [
+        fields = _field_audit(field_source, field_contract, missing_status="NO_OP" if not relation_id else "UNKNOWN") if field_contract else [
             {"field_id": "section_payload", "status": status, "source_present": bool(found), "value": None}
         ]
         # Do not disclose uncontrolled raw source text or infer counterpart internals.

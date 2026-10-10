@@ -131,7 +131,7 @@ class NaughtyTestSeededMonteCarloEngineTests(unittest.TestCase):
             evidence_horizon_sequence=0,
         )
 
-    def run(self, **overrides):
+    def run_seeded_simulation(self, **overrides):
         values = {
             "relation_id": self.relation_id,
             "request_id": "mc-1",
@@ -145,7 +145,7 @@ class NaughtyTestSeededMonteCarloEngineTests(unittest.TestCase):
         return self.engine.run(**values)
 
     def test_seeded_run_executes_from_verified_cap200_receipt(self):
-        item = self.run()
+        item = self.run_seeded_simulation()
         self.assertEqual(item["schema"], SCHEMA)
         self.assertEqual(
             item["dependency_receipt_id"],
@@ -157,7 +157,7 @@ class NaughtyTestSeededMonteCarloEngineTests(unittest.TestCase):
         self.assertTrue(item["verification"]["ok"])
 
     def test_result_uses_exact_deterministic_seed(self):
-        item = self.run()
+        item = self.run_seeded_simulation()
         self.assertEqual(item["seed"], item["result"]["seed"])
         self.assertEqual(
             item["seed_policy"],
@@ -170,8 +170,8 @@ class NaughtyTestSeededMonteCarloEngineTests(unittest.TestCase):
             request_id="deps-2",
             note="different receipt note",
         )
-        first = self.run(request_id="mc-state-1")
-        second = self.run(
+        first = self.run_seeded_simulation(request_id="mc-state-1")
+        second = self.run_seeded_simulation(
             request_id="mc-state-2",
             dependency_receipt_id=second_dependency["receipt_id"],
         )
@@ -182,21 +182,21 @@ class NaughtyTestSeededMonteCarloEngineTests(unittest.TestCase):
         self.assertEqual(first["seed"], second["seed"])
 
     def test_request_id_does_not_change_seed(self):
-        first = self.run(request_id="mc-request-1")
-        second = self.run(request_id="mc-request-2")
+        first = self.run_seeded_simulation(request_id="mc-request-1")
+        second = self.run_seeded_simulation(request_id="mc-request-2")
         self.assertEqual(first["seed"], second["seed"])
 
     def test_note_does_not_change_seed(self):
-        first = self.run(request_id="mc-note-1", note="first")
-        second = self.run(request_id="mc-note-2", note="second")
+        first = self.run_seeded_simulation(request_id="mc-note-1", note="first")
+        second = self.run_seeded_simulation(request_id="mc-note-2", note="second")
         self.assertEqual(first["seed"], second["seed"])
 
     def test_draw_count_does_not_change_seed(self):
-        first = self.run(
+        first = self.run_seeded_simulation(
             request_id="mc-count-1",
             simulation_count=100,
         )
-        second = self.run(
+        second = self.run_seeded_simulation(
             request_id="mc-count-2",
             simulation_count=300,
         )
@@ -211,8 +211,8 @@ class NaughtyTestSeededMonteCarloEngineTests(unittest.TestCase):
             relation_id=self.relation_id,
             request_id="deps-state-2",
         )
-        first = self.run(request_id="mc-old-state")
-        second = self.run(
+        first = self.run_seeded_simulation(request_id="mc-old-state")
+        second = self.run_seeded_simulation(
             request_id="mc-new-state",
             dependency_receipt_id=second_dependency["receipt_id"],
         )
@@ -226,7 +226,7 @@ class NaughtyTestSeededMonteCarloEngineTests(unittest.TestCase):
         old_dependency = self.dependency
         second = self._create_profile("cal-replay-2")
         self.registry.promote_profile(second["profile_id"])
-        item = self.run(
+        item = self.run_seeded_simulation(
             request_id="mc-historical-replay",
             dependency_receipt_id=old_dependency["receipt_id"],
         )
@@ -238,35 +238,35 @@ class NaughtyTestSeededMonteCarloEngineTests(unittest.TestCase):
 
     def test_reduced_draw_count_requires_test_mode(self):
         with self.assertRaisesRegex(ValueError, "exactly 1000000 draws"):
-            self.run(test_mode=False, simulation_count=250)
+            self.run_seeded_simulation(test_mode=False, simulation_count=250)
 
     def test_positive_draw_count_is_required(self):
         with self.assertRaisesRegex(ValueError, "positive integer"):
-            self.run(simulation_count=0)
+            self.run_seeded_simulation(simulation_count=0)
 
     def test_boolean_draw_count_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "positive integer"):
-            self.run(simulation_count=True)
+            self.run_seeded_simulation(simulation_count=True)
 
     def test_relation_id_is_required(self):
         with self.assertRaisesRegex(ValueError, ERROR):
-            self.run(relation_id="")
+            self.run_seeded_simulation(relation_id="")
 
     def test_request_id_is_required(self):
         with self.assertRaisesRegex(ValueError, ERROR):
-            self.run(request_id="")
+            self.run_seeded_simulation(request_id="")
 
     def test_dependency_receipt_id_is_required(self):
         with self.assertRaisesRegex(ValueError, ERROR):
-            self.run(dependency_receipt_id="")
+            self.run_seeded_simulation(dependency_receipt_id="")
 
     def test_unknown_relation_is_rejected(self):
         with self.assertRaises(KeyError):
-            self.run(relation_id="missing-relation")
+            self.run_seeded_simulation(relation_id="missing-relation")
 
     def test_unknown_dependency_receipt_is_rejected(self):
         with self.assertRaises(KeyError):
-            self.run(dependency_receipt_id="missing-dependency")
+            self.run_seeded_simulation(dependency_receipt_id="missing-dependency")
 
     def test_dependency_receipt_from_another_relation_is_rejected(self):
         other = self.store.create_relation(
@@ -291,7 +291,7 @@ class NaughtyTestSeededMonteCarloEngineTests(unittest.TestCase):
             request_id="other-deps",
         )
         with self.assertRaisesRegex(ValueError, "another relation"):
-            self.run(dependency_receipt_id=other_dep["receipt_id"])
+            self.run_seeded_simulation(dependency_receipt_id=other_dep["receipt_id"])
 
     def test_blocked_dependency_receipt_cannot_execute(self):
         other = self.store.create_relation(
@@ -326,11 +326,11 @@ class NaughtyTestSeededMonteCarloEngineTests(unittest.TestCase):
             ValueError,
             "failed verification",
         ):
-            self.run()
+            self.run_seeded_simulation()
 
     def test_equivalent_request_deduplicates_without_new_run(self):
-        first = self.run()
-        second = self.run()
+        first = self.run_seeded_simulation()
+        second = self.run_seeded_simulation()
         self.assertEqual(first["run_id"], second["run_id"])
         self.assertTrue(second["deduplicated"])
         with self.store.connect() as con:
@@ -345,28 +345,28 @@ class NaughtyTestSeededMonteCarloEngineTests(unittest.TestCase):
         self.assertEqual(count, 1)
 
     def test_same_request_changed_draw_count_is_rejected(self):
-        self.run()
+        self.run_seeded_simulation()
         with self.assertRaisesRegex(ValueError, "different frozen"):
-            self.run(simulation_count=251)
+            self.run_seeded_simulation(simulation_count=251)
 
     def test_same_request_changed_note_is_rejected(self):
-        self.run(note="first")
+        self.run_seeded_simulation(note="first")
         with self.assertRaisesRegex(ValueError, "different frozen"):
-            self.run(note="second")
+            self.run_seeded_simulation(note="second")
 
     def test_same_request_changed_dependency_receipt_is_rejected(self):
-        self.run()
+        self.run_seeded_simulation()
         second_dependency = self.resolver.resolve(
             relation_id=self.relation_id,
             request_id="deps-other",
         )
         with self.assertRaisesRegex(ValueError, "different frozen"):
-            self.run(
+            self.run_seeded_simulation(
                 dependency_receipt_id=second_dependency["receipt_id"]
             )
 
     def test_run_is_persisted_with_result_hash(self):
-        item = self.run()
+        item = self.run_seeded_simulation()
         self.assertTrue(item["result_sha256"])
         self.assertEqual(
             item["result_sha256"],
@@ -374,12 +374,12 @@ class NaughtyTestSeededMonteCarloEngineTests(unittest.TestCase):
         )
 
     def test_latest_and_list_filter_by_dependency_receipt(self):
-        first = self.run()
+        first = self.run_seeded_simulation()
         second_dep = self.resolver.resolve(
             relation_id=self.relation_id,
             request_id="deps-filter",
         )
-        self.run(
+        self.run_seeded_simulation(
             request_id="mc-filter-2",
             dependency_receipt_id=second_dep["receipt_id"],
         )
@@ -395,7 +395,7 @@ class NaughtyTestSeededMonteCarloEngineTests(unittest.TestCase):
         self.assertEqual(len(items), 1)
 
     def test_metadata_is_cap201_and_cap202_remains_separate(self):
-        metadata = self.run()["metadata"]
+        metadata = self.run_seeded_simulation()["metadata"]
         self.assertEqual(metadata["source_capability"], "CAP-201")
         self.assertEqual(metadata["audit_unit"], "LT-AUDIT-MIG-201")
         self.assertFalse(
@@ -403,7 +403,7 @@ class NaughtyTestSeededMonteCarloEngineTests(unittest.TestCase):
         )
 
     def test_later_simulator_capabilities_are_not_claimed_here(self):
-        metadata = self.run()["metadata"]
+        metadata = self.run_seeded_simulation()["metadata"]
         self.assertFalse(
             metadata["cap_203_full_band_s_lattice_claimed_here"]
         )
@@ -422,14 +422,14 @@ class NaughtyTestSeededMonteCarloEngineTests(unittest.TestCase):
         )
 
     def test_output_is_model_derived_not_source_evidence(self):
-        item = self.run()
+        item = self.run_seeded_simulation()
         self.assertEqual(item["output_source_tier"], OUTPUT_SOURCE_TIER)
         self.assertFalse(
             item["authority"]["monte_carlo_output_is_source_evidence"]
         )
 
     def test_seeded_core_has_no_relational_authority(self):
-        authority = self.run()["authority"]
+        authority = self.run_seeded_simulation()["authority"]
         self.assertFalse(authority["monte_carlo_output_moves_formal_state"])
         self.assertFalse(
             authority["monte_carlo_output_mutates_source_state"]
@@ -457,7 +457,7 @@ class NaughtyTestSeededMonteCarloEngineTests(unittest.TestCase):
         self.assertFalse(authority["monte_carlo_output_executes_behavior"])
 
     def test_simulation_frequency_not_behavior_or_consent_probability(self):
-        authority = self.run()["authority"]
+        authority = self.run_seeded_simulation()["authority"]
         self.assertFalse(
             authority["simulation_frequency_is_behavior_probability"]
         )
@@ -466,7 +466,7 @@ class NaughtyTestSeededMonteCarloEngineTests(unittest.TestCase):
         )
 
     def test_readback_detects_seed_tamper(self):
-        item = self.run()
+        item = self.run_seeded_simulation()
         with self.store.connect() as con:
             con.execute(
                 """
@@ -484,7 +484,7 @@ class NaughtyTestSeededMonteCarloEngineTests(unittest.TestCase):
         )
 
     def test_readback_detects_seed_policy_tamper(self):
-        item = self.run()
+        item = self.run_seeded_simulation()
         with self.store.connect() as con:
             con.execute(
                 """
@@ -499,7 +499,7 @@ class NaughtyTestSeededMonteCarloEngineTests(unittest.TestCase):
         self.assertIn("unexpected_seed_policy", verification["errors"])
 
     def test_readback_detects_state_fingerprint_tamper(self):
-        item = self.run()
+        item = self.run_seeded_simulation()
         with self.store.connect() as con:
             con.execute(
                 """
@@ -517,7 +517,7 @@ class NaughtyTestSeededMonteCarloEngineTests(unittest.TestCase):
         )
 
     def test_readback_detects_result_tamper(self):
-        item = self.run()
+        item = self.run_seeded_simulation()
         with self.store.connect() as con:
             con.execute(
                 """
@@ -531,7 +531,7 @@ class NaughtyTestSeededMonteCarloEngineTests(unittest.TestCase):
         self.assertIn("result_sha256_mismatch", verification["errors"])
 
     def test_readback_detects_result_hash_tamper(self):
-        item = self.run()
+        item = self.run_seeded_simulation()
         with self.store.connect() as con:
             con.execute(
                 """
@@ -548,7 +548,7 @@ class NaughtyTestSeededMonteCarloEngineTests(unittest.TestCase):
         )
 
     def test_readback_detects_manifest_hash_tamper(self):
-        item = self.run()
+        item = self.run_seeded_simulation()
         with self.store.connect() as con:
             con.execute(
                 """
@@ -566,7 +566,7 @@ class NaughtyTestSeededMonteCarloEngineTests(unittest.TestCase):
         )
 
     def test_readback_detects_test_mode_tamper(self):
-        item = self.run()
+        item = self.run_seeded_simulation()
         with self.store.connect() as con:
             con.execute(
                 """
@@ -581,7 +581,7 @@ class NaughtyTestSeededMonteCarloEngineTests(unittest.TestCase):
 
     def test_no_automatic_feature_registry_entry_is_required(self):
         self.assertFalse(
-            self.run()["metadata"][
+            self.run_seeded_simulation()["metadata"][
                 "automatic_feature_registry_entry_required"
             ]
         )

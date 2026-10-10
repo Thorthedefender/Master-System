@@ -59,7 +59,7 @@ class HydraulicDiameterEngineTests(unittest.TestCase):
         self.assertEqual(item["schema"], SCHEMA)
         self.assertEqual(item["output_source_tier"], OUTPUT_SOURCE_TIER)
         self.assertEqual(item["metadata"]["source_capability"], "CAP-210")
-        self.assertEqual(item["metadata"]["audit_unit"], "LT-AUDIT-MIG-209")
+        self.assertEqual(item["metadata"]["audit_unit"], "LT-AUDIT-MIG-210")
         self.assertEqual(
             item["metadata"]["owner"],
             "Simulator/Hydraulic Sandbox",

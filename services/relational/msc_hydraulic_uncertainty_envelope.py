@@ -38,8 +38,8 @@ SOURCE_FORMULA = "Pressure * sqrt(Diameter * Strength) / 1000"
 UNCERTAINTY_TYPE = "APPROXIMATE_TAPED_SENSOR_AXIS_HALF_WIDTH"
 SCENARIO_TYPE = "DERIVED_FLOW_CORNERS_NOT_STATISTICAL_CONFIDENCE"
 
-# Exact source Uncertainty Envelope outputs. CAP-209/210/211 own input sensors;
-# uncertainty-envelope interpretation belongs to CAP-213.
+# Derived per-date source-anchored approximate half-width annotations (80),
+# NOT observed daily uncertainty measurements or calibrated error estimates.
 LEGACY_DAILY_UNCERTAINTY_ENVELOPE: tuple[tuple[str, int, int], ...] = tuple(
     (date, UNCERTAINTY_PLUS_MINUS, UNCERTAINTY_PLUS_MINUS) for date, _, _ in LEGACY_DAILY_QUALIFIED_FLOW
 )
@@ -139,6 +139,8 @@ def _uncertainty_envelope_payload() -> dict[str, Any]:
         "scenario_formula": SOURCE_FORMULA,
         "confidence_coverage_probability": None,
         "confidence_interval_claimed": False,
+        "per_date_half_width_is_annotation_not_observation": True,
+        "formula_corners_are_derived_nonstatistical_scenarios": True,
         "sensor_bands_by_date": sensor_bands,
         "upper_band_sensor_bands": upper_bands,
         "live_recomputation_status": "NO_LIVE_UNCERTAINTY_CALIBRATION",
@@ -152,7 +154,7 @@ def _uncertainty_envelope_payload() -> dict[str, Any]:
         "live_wall_mutated": False,
         "selection_enactment_gates_separate": True,
         "uncertainty_envelope_can_burst_selection_gate": False,
-        "uncertainty_envelope_can_increase_while_center_holds": True,
+        "uncertainty_envelope_is_not_formal_wall_state": True,
         "model_output_is_source_evidence": False,
     }
 
@@ -223,6 +225,8 @@ class HydraulicUncertaintyEnvelopeEngine:
             "scale": [SCALE_MIN, SCALE_MAX],
             "working_uncertainty_plus_minus": UNCERTAINTY_PLUS_MINUS,
             "source_axial_80_recovered": True,
+            "daily_half_width_is_source_annotation_only": True,
+            "flow_scenario_not_source_reported": True,
             "distribution_or_coverage_recovered": False,
             "new_live_coefficient_installed": False,
             "historical_replay_only": True,
@@ -331,6 +335,10 @@ class HydraulicUncertaintyEnvelopeEngine:
         if value.get("confidence_coverage_probability") is not None or value.get("confidence_interval_claimed") is not False:
             errors.append("unsupported_confidence_overclaim")
         expected_daily, expected_upper = _source_bands()
+        if value.get("per_date_half_width_is_annotation_not_observation") is not True:
+            errors.append("half_width_annotation_misrepresented")
+        if value.get("formula_corners_are_derived_nonstatistical_scenarios") is not True:
+            errors.append("formula_scenario_misrepresented")
         if value.get("sensor_bands_by_date") != expected_daily:
             errors.append("sensor_bands_by_date_mismatch")
         if value.get("upper_band_sensor_bands") != expected_upper:
@@ -383,7 +391,7 @@ class HydraulicUncertaintyEnvelopeEngine:
             "live_wall_mutated": False,
             "selection_enactment_gates_separate": True,
             "uncertainty_envelope_can_burst_selection_gate": False,
-            "uncertainty_envelope_can_increase_while_center_holds": True,
+            "uncertainty_envelope_is_not_formal_wall_state": True,
             "model_output_is_source_evidence": False,
             "upper_band_diagnostic_only": True,
         }
@@ -450,11 +458,13 @@ class HydraulicUncertaintyEnvelopeEngine:
                 "scale_0_1000_preserved": True,
                 "working_uncertainty_plus_minus_80_preserved": True,
                 "source_axial_80_recovered": True,
+                "daily_half_width_is_source_annotation_only": True,
+                "flow_scenario_not_source_reported": True,
                 "confidence_distribution_recovered": False,
                 "derived_scenarios_are_statistical_intervals": False,
                 "historical_display_values_preserved": True,
                 "new_live_coefficient_installed": False,
-                "uncertainty_envelope_can_increase_while_center_holds": True,
+                "uncertainty_envelope_is_not_formal_wall_state": True,
                 "master_wall_remains_authoritative": True,
                 "master_wall_mutated": False,
                 "live_wall_mutated": False,
@@ -726,11 +736,13 @@ class HydraulicUncertaintyEnvelopeEngine:
         true_required = (
             "sensor_definition_preserved",
             "source_axial_80_recovered",
+            "daily_half_width_is_source_annotation_only",
+            "flow_scenario_not_source_reported",
             "historical_display_values_preserved",
             "recovered_replay_values_preserved_exactly",
             "scale_0_1000_preserved",
             "working_uncertainty_plus_minus_80_preserved",
-            "uncertainty_envelope_can_increase_while_center_holds",
+            "uncertainty_envelope_is_not_formal_wall_state",
             "master_wall_remains_authoritative",
             "selection_enactment_gates_separate",
             "historical_lane_only",

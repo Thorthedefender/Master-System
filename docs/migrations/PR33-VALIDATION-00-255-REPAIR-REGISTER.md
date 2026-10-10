@@ -31,13 +31,13 @@ All repair commits carry `[skip ci]`; no new GitHub Actions validation was launc
 
 ## Forensic ledger discrepancy: do not auto-close
 
-The authoritative build ledger marks transactions **00–224** completed, but **225–255** unchecked. Independently, the forensic coverage ledger lacks `Transaction N /` closeout receipts for **211–255**. The completed (checked) **211–224** rows require a receipt reconciliation; the unchecked **225–255** rows require *actual dedicated capability-parity evidence* before being closed.
+The authoritative build ledger now records **00–225** implemented, while **226–255** remain unchecked. The forensic coverage ledger still lacks `Transaction N /` closeout receipts for **211–224** and **226–255**; CAP-216 transaction 225 now has an explicit implementation receipt. Checked transactions 211–224 still require receipt reconciliation. For transactions 226–255, dedicated implementation and source-parity evidence remain open.
 
 Transaction-labeled commits for 225–255 exist, but their changes generally concern *canonical dashboard/Morning Brief validation*, not the uniquely assigned capabilities below. Their commit labels alone **do not prove migration of those capabilities**. Preserve the authoritative assignments and treat this as sequencing drift, not proof of completion.
 
 | Transaction | Required capability per build ledger | Latest transaction-labeled commit (implementation scope) | Reconciliation |
 |---|---|---|---|
-| 225 | LT-AUDIT-MIG-216 — Current Heads panel | `6d6195cb6` guard null canonical section entries in morning preview [skip ci] | Open: dedicated capability parity not certified |
+| 225 | LT-AUDIT-MIG-216 — Current Heads panel | Prior drift: `6d6195cb6` Morning Brief guard; genuine CAP-216 implementation: `234fe347`–`bd9313a3` | Implemented: eight-slot read-only Current Heads panel, ledger and forensic receipt; full source parity and executable validation remain pending |
 | 226 | LT-AUDIT-MIG-217 — Data Horizons panel | `29e5b94e0` fail closed on malformed canonical section entries [skip ci] | Open: dedicated capability parity not certified |
 | 227 | LT-AUDIT-MIG-218 — System Health panel | `6e98b9866` reject malformed Morning Brief slot entries [skip ci] | Open: dedicated capability parity not certified |
 | 228 | LT-AUDIT-MIG-219 — Thor Runtime panel | `783f99137` fail closed on malformed canonical nested records [skip ci] | Open: dedicated capability parity not certified |
@@ -73,7 +73,7 @@ Transaction-labeled commits for 225–255 exist, but their changes generally con
 
 1. Verify the prediction and stale-profile code fixes with executable unit tests, including the expanded 00–255 suite; do not infer success from source inspection or local predicates.
 2. Reconcile and document real source-matched forensic closeouts for checked transactions 211–224.
-3. Resume capability delivery at original authoritative **transaction 225**, Current Heads panel. Work one genuine capability at a time through 255, checking the correct ledger row only after its dedicated acceptance evidence. Existing UI-hardening commits remain implementation history and may be reused where relevant.
+3. Resume capability delivery at original authoritative **transaction 226**, Data Horizons panel. Implement one genuine capability at a time through 255; close the correct ledger row only with its own bounded capability evidence. CAP-216 transaction 225 is implemented with source parity and executable validation still pending. Existing UI-hardening commits remain reusable implementation history, not substitute capability receipts.
 4. Re-run the PR33 00–255 validation workflow only at the owner's explicit instruction. The workflow must keep the ledger gate strict, produce an executable receipt only on true PASS, and not assert that any uncertified capability is complete.
 
-**Current state:** Known code-level regressions have repair commits; full suite rerun remains pending. Forensic capability parity **225–255** remains open. This register is a diagnostic and repair receipt, **not** the final validation PASS receipt.
+**Current state:** Known code-level regressions have repair commits; full suite rerun remains pending. Forensic capability parity **225–255** remains unverified; implementation units **226–255** remain open. This register is a diagnostic and repair receipt, **not** the final validation PASS receipt.

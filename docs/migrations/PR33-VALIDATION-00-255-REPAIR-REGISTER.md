@@ -38,7 +38,7 @@ Transaction-labeled commits for 225–255 exist, but their changes generally con
 | Transaction | Required capability per build ledger | Latest transaction-labeled commit (implementation scope) | Reconciliation |
 |---|---|---|---|
 | 225 | LT-AUDIT-MIG-216 — Current Heads panel | Prior drift: `6d6195cb6` Morning Brief guard; genuine CAP-216 implementation: `234fe347`–`bd9313a3` | Implemented: eight-slot read-only Current Heads panel, ledger and forensic receipt; full source parity and executable validation remain pending |
-| 226 | LT-AUDIT-MIG-217 — Data Horizons panel | `29e5b94e0` fail closed on malformed canonical section entries [skip ci] | Open: dedicated capability parity not certified |
+| 226 | LT-AUDIT-MIG-217 — Data Horizons panel | Historical drift: `29e5b94e0`; genuine CAP-217 implementation: `284689ef`–`6451a18f` | Implemented: eight-slot read-only source-bound Data Horizons and separate event inventory, with source/runtime parity and executable acceptance still pending |
 | 227 | LT-AUDIT-MIG-218 — System Health panel | `6e98b9866` reject malformed Morning Brief slot entries [skip ci] | Open: dedicated capability parity not certified |
 | 228 | LT-AUDIT-MIG-219 — Thor Runtime panel | `783f99137` fail closed on malformed canonical nested records [skip ci] | Open: dedicated capability parity not certified |
 | 229 | LT-AUDIT-MIG-220 — Observable counterpart panel | `805d0c137` lock canonical preview to required section identities [skip ci] | Open: dedicated capability parity not certified |
@@ -88,3 +88,9 @@ Transaction-labeled commits for 225–255 exist, but their changes generally con
 - **Committed repairs, one isolated commit each:** `16de0e63` S-lattice test helper rename (27 call sites); `4a31219e` boundary fixture order; `83fee424` explicit non-telemetry metadata flag; `1b3227d8` CAP-210 audit-ID expectation; `b1ebcb95` constrain ingest-startup fixture slice; `cc61b186` tokenized read-only private corpus preflight assertion; `9d4c2b4d` feature-count and missing-head UNKNOWN expectations; `26d62f9e` seeded Monte Carlo fixture helper rename (47 call sites).
 - **Safeguards:** no implementation or test change promotes model output to evidence, weakens gate/consent boundaries, invents source material, or converts UNKNOWN to PARTIAL; feature-count checks now compare the authoritative reported counts. Production ingest bootstrap remains bounded and post-listener.
 - **Verification still needed:** rerun the affected suites and the full PR33 check only at owner request. Fixes are committed but remain **unverified by post-repair GitHub Actions**; any additional failures hidden behind the prior unittest abort remain unknown. The current authoritative implementation cursor remains **transaction 226 — Data Horizons panel**.
+
+## Transaction 226 follow-up — Data Horizons
+
+The authoritative build ledger now records transaction **226** as an implemented `CAP-217` Data Horizons panel; the forensic coverage ledger has its explicit implementation receipt. The source-run horizon/timestamp parity and end-to-end executable validation remain **UNVERIFIED**. Earlier run #14 was **FAILED**, not superseded by a passing run. This is not authorization to certify all 00–255.
+
+**Next authoritative implementation cursor:** **227 — LT-AUDIT-MIG-218 — System Health panel**. Complete one capability at a time and preserve all source/acceptance gaps. GitHub Actions were not run during transaction 226.

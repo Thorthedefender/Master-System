@@ -150,7 +150,7 @@ class NaughtyTestSLatticeEngineTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def run(self, **overrides):
+    def run_s_lattice(self, **overrides):
         values = {
             "relation_id": self.relation_id,
             "request_id": "s-lattice-1",
@@ -162,7 +162,7 @@ class NaughtyTestSLatticeEngineTests(unittest.TestCase):
         return self.engine.run(**values)
 
     def test_full_band_receipt_covers_exact_S1_through_S10(self):
-        item = self.run()
+        item = self.run_s_lattice()
         self.assertEqual(item["schema"], SCHEMA)
         self.assertEqual(
             [row["level"] for row in item["s_lattice"]],
@@ -176,7 +176,7 @@ class NaughtyTestSLatticeEngineTests(unittest.TestCase):
         self.assertTrue(item["verification"]["ok"])
 
     def test_metadata_identifies_cap203_c08_lineage(self):
-        item = self.run()
+        item = self.run_s_lattice()
         metadata = item["metadata"]
         self.assertEqual(metadata["source_capability"], "CAP-203")
         self.assertEqual(metadata["audit_unit"], "LT-AUDIT-MIG-203")
@@ -189,7 +189,7 @@ class NaughtyTestSLatticeEngineTests(unittest.TestCase):
             "s_lattice"
         ] = s_lattice()[:-1]
         with self.assertRaisesRegex(ValueError, "exactly_10"):
-            self.run()
+            self.run_s_lattice()
 
     def test_source_lattice_requires_ordered_S1_through_S10(self):
         rows = s_lattice()
@@ -198,7 +198,7 @@ class NaughtyTestSLatticeEngineTests(unittest.TestCase):
             "s_lattice"
         ] = rows
         with self.assertRaisesRegex(ValueError, "exact_S1_S10"):
-            self.run()
+            self.run_s_lattice()
 
     def test_source_lattice_rejects_nonmonotonic_central_band(self):
         rows = s_lattice()
@@ -207,70 +207,70 @@ class NaughtyTestSLatticeEngineTests(unittest.TestCase):
             "s_lattice"
         ] = rows
         with self.assertRaisesRegex(ValueError, "central_not_monotonic|bounds_invalid"):
-            self.run()
+            self.run_s_lattice()
 
     def test_summary_prior_must_match_frozen_source_prior(self):
         self.seeded.item["result"]["threshold_lattice"]["s"][3]["prior"][
             "central"
         ] = 0.99
         with self.assertRaisesRegex(ValueError, "summary_prior_mismatch"):
-            self.run()
+            self.run_s_lattice()
 
     def test_summary_requires_all_ten_bands(self):
         self.seeded.item["result"]["threshold_lattice"]["s"].pop()
         with self.assertRaisesRegex(ValueError, "exactly_10"):
-            self.run()
+            self.run_s_lattice()
 
     def test_summary_quantiles_must_remain_ordered(self):
         row = self.seeded.item["result"]["threshold_lattice"]["s"][2]
         row["p05"] = 0.9
         with self.assertRaisesRegex(ValueError, "quantiles_invalid"):
-            self.run()
+            self.run_s_lattice()
 
     def test_summary_statistics_are_monotonic_across_bands(self):
         self.seeded.item["result"]["threshold_lattice"]["s"][5]["mean"] = 0.01
         with self.assertRaisesRegex(ValueError, "mean_not_monotonic"):
-            self.run()
+            self.run_s_lattice()
 
     def test_adjacent_gap_axis_requires_S1_to_S10(self):
         self.seeded.item["result"]["threshold_lattice"][
             "s_adjacent_gaps"
         ][0]["gap"] = "S1→S3"
         with self.assertRaisesRegex(ValueError, "adjacent_S1_S10"):
-            self.run()
+            self.run_s_lattice()
 
     def test_shared_percentile_sampler_is_required(self):
         self.seeded.item["result"]["threshold_lattice"][
             "shared_percentile_per_draw"
         ] = False
         with self.assertRaisesRegex(ValueError, "shared_percentile"):
-            self.run()
+            self.run_s_lattice()
 
     def test_monotonicity_pass_is_required(self):
         self.seeded.item["result"]["threshold_lattice"][
             "monotonicity_pass"
         ] = False
         with self.assertRaisesRegex(ValueError, "monotonicity_failed"):
-            self.run()
+            self.run_s_lattice()
 
     def test_expected_sampler_is_required(self):
         self.seeded.item["result"]["sampler"] = "OTHER"
         with self.assertRaisesRegex(ValueError, "unexpected_threshold_sampler"):
-            self.run()
+            self.run_s_lattice()
 
     def test_verified_cap201_run_is_required(self):
         self.seeded.verify_ok = False
         with self.assertRaisesRegex(ValueError, "CAP-201 run failed verification"):
-            self.run()
+            self.run_s_lattice()
 
     def test_receipt_propagates_run_count_and_test_mode(self):
-        item = self.run()
+        item = self.run_s_lattice()
         self.assertEqual(item["simulation_count"], 250)
         self.assertTrue(item["test_mode"])
         self.assertEqual(item["sampler"], THRESHOLD_SAMPLER)
 
     def test_rung_achievement_distribution_is_explicitly_out_of_scope(self):
-        item = self.run()
+        item = self.run_s_lattice()
         self.assertFalse(item["rung_achievement_distribution_in_scope"])
         self.assertFalse(
             item["metadata"]["cap_205_s_distribution_claimed_here"]
@@ -278,7 +278,7 @@ class NaughtyTestSLatticeEngineTests(unittest.TestCase):
         self.assertNotIn("rung_achievement", item)
 
     def test_authority_firewall_keeps_lattice_model_derived(self):
-        item = self.run()
+        item = self.run_s_lattice()
         self.assertEqual(item["output_source_tier"], OUTPUT_SOURCE_TIER)
         authority = item["authority"]
         self.assertFalse(authority["s_lattice_output_is_source_evidence"])
@@ -293,18 +293,18 @@ class NaughtyTestSLatticeEngineTests(unittest.TestCase):
         )
 
     def test_equivalent_retry_deduplicates(self):
-        first = self.run()
-        second = self.run()
+        first = self.run_s_lattice()
+        second = self.run_s_lattice()
         self.assertEqual(first["receipt_id"], second["receipt_id"])
         self.assertTrue(second["deduplicated"])
 
     def test_changed_run_under_same_request_is_rejected(self):
-        self.run()
+        self.run_s_lattice()
         with self.assertRaisesRegex(ValueError, ERROR):
-            self.run(cap201_run_id="nt-mc-other")
+            self.run_s_lattice(cap201_run_id="nt-mc-other")
 
     def test_persisted_lattice_tamper_is_detected(self):
-        item = self.run()
+        item = self.run_s_lattice()
         with self.store.connect() as con:
             con.execute(
                 """
@@ -319,7 +319,7 @@ class NaughtyTestSLatticeEngineTests(unittest.TestCase):
         self.assertIn("s_lattice_sha256_mismatch", verification["errors"])
 
     def test_manifest_tamper_is_detected(self):
-        item = self.run()
+        item = self.run_s_lattice()
         with self.store.connect() as con:
             con.execute(
                 """
@@ -337,7 +337,7 @@ class NaughtyTestSLatticeEngineTests(unittest.TestCase):
         )
 
     def test_list_and_latest_filter_by_cap201_run(self):
-        item = self.run()
+        item = self.run_s_lattice()
         listed = self.engine.list_receipts(
             self.relation_id,
             cap201_run_id="nt-mc-fixture",
@@ -352,11 +352,11 @@ class NaughtyTestSLatticeEngineTests(unittest.TestCase):
 
     def test_required_identity_inputs_fail_closed(self):
         with self.assertRaisesRegex(ValueError, ERROR):
-            self.run(relation_id="")
+            self.run_s_lattice(relation_id="")
         with self.assertRaisesRegex(ValueError, ERROR):
-            self.run(request_id="")
+            self.run_s_lattice(request_id="")
         with self.assertRaisesRegex(ValueError, ERROR):
-            self.run(cap201_run_id="")
+            self.run_s_lattice(cap201_run_id="")
 
 
 if __name__ == "__main__":

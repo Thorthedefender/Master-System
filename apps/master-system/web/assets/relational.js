@@ -37,6 +37,12 @@
     "WRITEBACK_VERIFICATION",
     "FINAL_RUN_RECEIPT"
   ]);
+  // CAP-216 Current Heads has eight source-locked fields, never raw head values.
+  const currentHeadIds=Object.freeze([
+    "formal_eod_head","current_timeline_head","current_live_wall_head",
+    "master_wall_overlay","weekly_goals_head","calibration_state_head",
+    "simulator_head","action_calibration_head"
+  ]);
   // CAP-215 slot identities and order must match the source renderer.
   const morningBriefSlotIds=Object.freeze([
     "boot_status",
@@ -156,6 +162,69 @@
         (Number.isSafeInteger(source.record_count) && source.record_count>=0)));
   }
 
+  // CAP-216: preserve eight independent head slots without publishing head contents.
+  function renderCurrentHeads(){
+    const pane=$('current-heads-fields'), notice=$('current-heads-status');
+    const contract=state.canonical, sections=contract?.sections;
+    const section=Array.isArray(sections)?sections[3]:null, panel=section?.panel_output;
+    const statuses=['PARTIAL','UNKNOWN','NO_OP','NOT_APPLICABLE'];
+    const scoped=contract?.relation_id===null?'UNBOUND_CATALOG_ONLY':'RELATION_SCOPED_READ_ONLY';
+    const validAuthority=a=>a && typeof a==='object' && !Array.isArray(a) &&
+      a.output_tier==='TIER3 / MODEL-DERIVED' && a.read_only===true &&
+      ['mutates_evidence','mutates_live_or_master_wall','mutates_consent_or_gates',
+        'promotes_calibration','fabricates_head_or_receipt'].every(k=>a[k]===false);
+    const validSlot=(slot,i)=>{
+      if(!slot || typeof slot!=='object' || Array.isArray(slot) ||
+         slot.field_id!==currentHeadIds[i])return false;
+      const present=slot.source_present===true, expected=contract.relation_id===null?'NO_OP':
+        present?'PARTIAL':'UNKNOWN';
+      return (slot.status===expected || (present && slot.status==='NO_OP')) &&
+        slot.source_present===present &&
+        slot.source_key===(present?'current_heads':null) &&
+        slot.source_tier===(present?'READ_ONLY_SOURCE_REFERENCE':null) &&
+        slot.source_scope===(present?'VERIFIED_RELATION_BOUNDED_SNAPSHOT':null) &&
+        (contract.relation_id!==null || !present) &&
+        (slot.record_count===null || (present && Number.isSafeInteger(slot.record_count) &&
+          slot.record_count>=0)) &&
+        slot.value===null && slot.promoted_to_evidence===false &&
+        slot.completeness_verified===false;
+    };
+    if(contract?.schema!==canonicalSchema || contract?.source_schema!==canonicalSourceSchema ||
+       contract.section_count!==28 || !Array.isArray(sections) || sections.length!==28 ||
+       sections.some((x,i)=>!x || x.section_id!==canonicalSectionIds[i] || x.ordinal!==i+1) ||
+       contract.scope!==scoped || !section || section.status!==panel?.status ||
+       !panel || panel.schema!=='MSC-RELATIONAL-CURRENT-HEADS-PANEL-1.0' ||
+       panel.source_capability!=='CAP-216' || panel.relation_id!==contract.relation_id ||
+       panel.scope!==contract.scope || panel.slot_count!==8 ||
+       !Array.isArray(panel.slots) || panel.slots.length!==8 ||
+       !panel.slots.every(validSlot) ||
+       !panel.slot_status_counts || typeof panel.slot_status_counts!=='object' ||
+       Array.isArray(panel.slot_status_counts) ||
+       !statuses.every(k=>Number.isInteger(panel.slot_status_counts[k]) &&
+         panel.slot_status_counts[k]===panel.slots.filter(x=>x.status===k).length) ||
+       panel.status!==(panel.relation_id===null?'NO_OP':
+         panel.slot_status_counts.PARTIAL>0?'PARTIAL':'UNKNOWN') ||
+       panel.domain_parity_verified!==false || panel.full_run_passed!==false ||
+       !validAuthority(panel.authority)){
+      pane.innerHTML='<div class="notice canonical-empty">Current Heads unavailable or incomplete; no head inferred.</div>';
+      notice.textContent='UNVERIFIED · source-contract head projection unavailable';
+      $('current-heads-audit').textContent='CAP-216 · source head availability, accuracy, and writeback not verified.';
+      return;
+    }
+    const counts=panel.slot_status_counts;
+    notice.textContent='Relation: '+(panel.relation_id||'unbound · catalog only')+
+      ' · '+panel.status+' · '+counts.PARTIAL+' partial · '+counts.UNKNOWN+' unknown · '+
+      counts.NO_OP+' no-op · no full-run verification';
+    pane.innerHTML=panel.slots.map(slot=>
+      '<div class="canonical-record"><strong>'+esc(slot.field_id)+'</strong>'+
+      '<span>'+esc(slot.status)+' · '+(slot.source_present?
+        'bounded source reference (head content hidden)':'no source head verified')+'</span></div>'
+    ).join('');
+    $('current-heads-audit').textContent=
+      'CAP-216 · GE_Dashboard_Schema.json · read-only source availability; '+
+      'current-head correctness, source-run parity, promotion and writeback not verified.';
+  }
+
   // CAP-215: read-only brief availability. Never interpret missing evidence
   // as a morning run, invent observations, or expose raw counterpart data.
   function renderMorningBrief(){
@@ -240,6 +309,7 @@
   }
 
   function renderCanonical(){
+    renderCurrentHeads();
     const pane=$('canonical-sections');
     const contract=state.canonical;
     if(!contract || !Array.isArray(contract.sections)){
@@ -338,6 +408,7 @@
       if(!isCurrent()) return;
       state.canonical=null;
       renderMorningBrief();
+      renderCurrentHeads();
       $('canonical-status').textContent='Canonical dashboard unavailable: '+e.message;
       $('canonical-count').textContent='NOT VERIFIED';
       $('canonical-audit').textContent='No fallback synthetic dashboard generated.';

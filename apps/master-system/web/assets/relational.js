@@ -161,6 +161,7 @@
          x.section_id!==canonicalSectionIds[i]) ||
        !brief || brief.schema!=='MSC-RELATIONAL-MORNING-OPERATING-BRIEF-1.0' ||
        brief.relation_id!==state.canonical.relation_id ||
+       brief.slot_count!==15 ||
        !Array.isArray(brief.slots) || brief.slots.length!==15 ||
        brief.slots.some((x,i)=>!x || typeof x!=='object' || Array.isArray(x) ||
          x.field_id!==morningBriefSlotIds[i])){

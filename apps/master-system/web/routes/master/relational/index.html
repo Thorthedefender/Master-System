@@ -15,6 +15,13 @@
 .field input,.field select,.field textarea{width:100%;box-sizing:border-box;background:#08101b;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:9px 10px}
 .field label{color:var(--muted);font-size:.78rem}.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.76rem}
 .coord-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.coord{border:1px solid var(--line);border-radius:10px;padding:10px;background:#08101b}
+.canonical-toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}.canonical-toolbar input,.canonical-toolbar select{background:#08101b;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px;max-width:100%}
+.canonical-toolbar input{flex:1;min-width:180px}.canonical-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.canonical-section{border:1px solid var(--line);border-radius:12px;background:#08101b;min-width:0;overflow:hidden}.canonical-section summary{cursor:pointer;padding:12px;display:flex;gap:9px;align-items:center;list-style:none}.canonical-section summary::-webkit-details-marker{display:none}.canonical-section summary:before{content:'▸';color:var(--muted)}.canonical-section[open] summary:before{content:'▾'}.canonical-section .canonical-title{flex:1;min-width:0;overflow-wrap:anywhere}.canonical-section .canonical-detail{border-top:1px solid var(--line);padding:12px}
+.canonical-state{display:inline-block;white-space:nowrap;font-size:.68rem;border:1px solid var(--line);border-radius:999px;padding:4px 7px;letter-spacing:.03em}.canonical-state[data-state="PARTIAL"]{border-color:#9b7b2a;color:#eed28f}.canonical-state[data-state="UNKNOWN"]{border-color:#97613e;color:#ffcc9a}.canonical-state[data-state="NO_OP"]{border-color:#526074;color:#c8d1dc}
+.canonical-subgroup{display:flex;gap:7px;flex-wrap:wrap;align-items:center}.canonical-record{border-top:1px solid var(--line);padding:7px 0}.canonical-record:first-child{border-top:0}.canonical-record strong,.canonical-record span{display:block;overflow-wrap:anywhere}.canonical-record span{font-size:.78rem;color:var(--muted)}.canonical-note{font-size:.78rem;color:var(--muted);line-height:1.5}.canonical-empty{grid-column:1/-1}
+@media(max-width:900px){.canonical-grid{grid-template-columns:1fr}}
+
 @media(max-width:900px){.rel-hero{display:block}.rel-grid,.field-row,.coord-grid{grid-template-columns:1fr}.rel-metrics{grid-template-columns:repeat(2,1fr)}}
 </style>
 </head>
@@ -32,6 +39,15 @@
 <div class="card"><div class="label">Evidence events</div><div class="value" id="m-events">—</div></div>
 <div class="card"><div class="label">Active gates</div><div class="value" id="m-gates">—</div></div>
 <div class="card"><div class="label">Frozen EOD closes</div><div class="value" id="m-eod">—</div></div>
+</section>
+
+<section class="section card" id="canonical-dashboard" aria-labelledby="canonical-heading">
+<div class="section-head"><div><div class="label">Learning Thor · source-contract dashboard</div><h2 id="canonical-heading">Canonical 28-section dashboard</h2></div><span class="pill" id="canonical-count">28 REQUIRED</span></div>
+<p class="micro">Read-only source-contract projection scoped to the selected relation. Every canonical section remains visible, including UNKNOWN and NO_OP. PARTIAL means some source-backed data is present, not that the panel or full run has passed. No inferred private state, synthetic data, gate changes, or writebacks.</p>
+<div class="canonical-toolbar"><label for="canonical-search" class="micro">Find section</label><input id="canonical-search" type="search" placeholder="Search the 28 sections" autocomplete="off"><label for="canonical-filter" class="micro">Show</label><select id="canonical-filter"><option value="ALL">All states</option><option value="PARTIAL">Source available (partial)</option><option value="UNKNOWN">Unknown</option><option value="NO_OP">No scope / no-op</option><option value="NOT_APPLICABLE">Not applicable</option></select></div>
+<div class="notice" id="canonical-status" role="status" aria-live="polite">Loading canonical dashboard contract…</div>
+<div class="canonical-grid section" id="canonical-sections" aria-live="polite"></div>
+<div class="canonical-note" id="canonical-audit">Full domain parity and authoritative writeback verification are not claimed by this view. The remaining panel capabilities are audited separately.</div>
 </section>
 
 <section class="section card">

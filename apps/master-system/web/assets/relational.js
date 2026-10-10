@@ -184,6 +184,8 @@
        sections.some((x,i)=>!x || typeof x!=='object' || Array.isArray(x) ||
          x.section_id!==canonicalSectionIds[i] || x.ordinal!==i+1 ||
          !slotStatuses.includes(x.status) ||
+         x.requires_domain_parity_validation!==true ||
+         x.model_output_is_evidence!==false || x.mutates_authoritative_state!==false ||
          !validRecords(x.available_sources) || !validRecords(x.field_audit)) ||
        !sectionCounts || typeof sectionCounts!=='object' || Array.isArray(sectionCounts) ||
        !slotStatuses.every(status=>Number.isInteger(sectionCounts[status]) &&
@@ -268,13 +270,15 @@
     const sectionCounts=contract.section_status_counts;
     if(contract.sections.some((x,i)=>!x || typeof x!=='object' || Array.isArray(x) ||
        x.section_id!==canonicalSectionIds[i] || x.ordinal!==i+1 || !sectionStatuses.includes(x.status) ||
+       x.requires_domain_parity_validation!==true ||
+       x.model_output_is_evidence!==false || x.mutates_authoritative_state!==false ||
        !validRecords(x.available_sources) || !validRecords(x.field_audit)) ||
        !sectionCounts || typeof sectionCounts!=='object' || Array.isArray(sectionCounts) ||
        !sectionStatuses.every(status=>Number.isInteger(sectionCounts[status]) &&
          sectionCounts[status]===contract.sections.filter(x=>x.status===status).length)){
       $('canonical-status').textContent='SCHEMA ERROR · invalid canonical section contract';
       $('canonical-count').textContent='NOT VERIFIED';
-      $('canonical-audit').textContent='Section identity/order/ordinal, status totals, or record shape invalid; no source-contract content rendered.';
+      $('canonical-audit').textContent='Section identity/order/ordinal, authority flags, status totals, or record shape invalid; no source-contract content rendered.';
       pane.innerHTML='<div class="notice canonical-empty">FAIL_GE2_DASH_CONTRACT_015 · Invalid dashboard section contract.</div>';
       renderMorningBrief();
       return;

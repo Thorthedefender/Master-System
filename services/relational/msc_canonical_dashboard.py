@@ -14,6 +14,7 @@ from typing import Any, Mapping
 from services.relational.msc_morning_operating_brief import build_morning_operating_brief
 from services.relational.msc_current_heads_panel import HEAD_FIELDS, build_current_heads_panel
 from services.relational.msc_data_horizons_panel import build_data_horizons_panel
+from services.relational.msc_system_health_panel import build_system_health_panel
 
 SCHEMA = "MSC-RELATIONAL-CANONICAL-DASHBOARD-1.0"
 SOURCE_SCHEMA = "LT-GE-DASHBOARD-SCHEMA-1.2"
@@ -131,12 +132,16 @@ def build_canonical_dashboard(
                                if key == "CURRENT_HEADS" else None)
         data_horizons_panel = (build_data_horizons_panel(relation_id=relation_id, relational_state=relational_state)
                                if key == "DATA_HORIZONS" else None)
+        system_health_panel = (build_system_health_panel(relation_id=relation_id, relational_state=relational_state)
+                               if key == "SYSTEM_HEALTH" else None)
         if morning_brief is not None:
             status = morning_brief["status"]
         elif current_heads_panel is not None:
             status = current_heads_panel["status"]
         elif data_horizons_panel is not None:
             status = data_horizons_panel["status"]
+        elif system_health_panel is not None:
+            status = system_health_panel["status"]
         field_contract = HEAD_FIELDS if key == "CURRENT_HEADS" else WRITEBACK_FIELDS if key == "WRITEBACK_VERIFICATION" else ()
         field_source = state.get(source_keys[0]) if source_keys else None
         if field_contract and not isinstance(field_source, dict):
@@ -152,6 +157,9 @@ def build_canonical_dashboard(
         elif data_horizons_panel is not None:
             # Never turn raw event records into a certified historical horizon.
             fields = data_horizons_panel["slots"]
+        elif system_health_panel is not None:
+            # Health availability is not a passing health check or evidence.
+            fields = system_health_panel["slots"]
         # Do not disclose uncontrolled raw source text or infer counterpart internals.
         available_sources = [
             {"source_key": name, "record_count": len(value) if isinstance(value, (list, dict)) else None,
@@ -169,6 +177,7 @@ def build_canonical_dashboard(
             **({"panel_output": morning_brief} if morning_brief is not None else {}),
             **({"panel_output": current_heads_panel} if current_heads_panel is not None else {}),
             **({"panel_output": data_horizons_panel} if data_horizons_panel is not None else {}),
+            **({"panel_output": system_health_panel} if system_health_panel is not None else {}),
             "requires_domain_parity_validation": True,
             "model_output_is_evidence": False,
             "mutates_authoritative_state": False,

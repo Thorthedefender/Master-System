@@ -11,6 +11,8 @@ import json
 from pathlib import Path
 from typing import Any, Mapping
 
+from services.relational.msc_morning_operating_brief import build_morning_operating_brief
+
 SCHEMA = "MSC-RELATIONAL-CANONICAL-DASHBOARD-1.0"
 SOURCE_SCHEMA = "LT-GE-DASHBOARD-SCHEMA-1.2"
 ERROR = "MSC-CANONICAL-DASHBOARD-214"
@@ -126,6 +128,10 @@ def build_canonical_dashboard(
             status = "PARTIAL"  # Presence is not 28-section domain validation.
         else:
             status = "UNKNOWN"
+        morning_brief = (build_morning_operating_brief(relation_id=relation_id, relational_state=relational_state)
+                         if key == "MORNING_OPERATING_BRIEF" else None)
+        if morning_brief is not None:
+            status = morning_brief["status"]
         field_contract = HEAD_FIELDS if key == "CURRENT_HEADS" else WRITEBACK_FIELDS if key == "WRITEBACK_VERIFICATION" else ()
         field_source = state.get(source_keys[0]) if source_keys else None
         if field_contract and not isinstance(field_source, dict):
@@ -133,6 +139,8 @@ def build_canonical_dashboard(
         fields = _field_audit(field_source, field_contract, missing_status="NO_OP" if not relation_id else "UNKNOWN") if field_contract else [
             {"field_id": "section_payload", "status": status, "source_present": bool(found), "value": None}
         ]
+        if morning_brief is not None:
+            fields = morning_brief["slots"]
         # Do not disclose uncontrolled raw source text or infer counterpart internals.
         available_sources = [
             {"source_key": name, "record_count": len(value) if isinstance(value, (list, dict)) else None,
@@ -147,6 +155,7 @@ def build_canonical_dashboard(
             "status": status,
             "available_sources": available_sources,
             "field_audit": fields,
+            **({"panel_output": morning_brief} if morning_brief is not None else {}),
             "requires_domain_parity_validation": True,
             "model_output_is_evidence": False,
             "mutates_authoritative_state": False,

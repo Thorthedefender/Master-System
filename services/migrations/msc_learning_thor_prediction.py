@@ -151,7 +151,7 @@ def materialize_learning_thor_predictions(
             confidence=(
                 float(item["confidence"])
                 if item.get("confidence") is not None
-                else None
+                else 0.5  # Native preregistration's neutral default, not evidence.
             ),
             naturalistic_only=True,
             model_epoch="learning-thor-migration",

@@ -155,6 +155,7 @@
     const pane=$('morning-brief-fields'), notice=$('morning-brief-status');
     const sections=Array.isArray(state.canonical?.sections)?state.canonical.sections:[];
     const brief=sections.find(x=>x && typeof x==='object' && x.section_id==='MORNING_OPERATING_BRIEF')?.panel_output;
+    const slotStatuses=['PARTIAL','UNKNOWN','NO_OP','NOT_APPLICABLE'];
     if(state.canonical?.schema!==canonicalSchema || state.canonical?.source_schema!==canonicalSourceSchema ||
        state.canonical?.section_count!==28 || state.canonical?.sections?.length!==28 ||
        sections.some((x,i)=>!x || typeof x!=='object' || Array.isArray(x) ||
@@ -164,13 +165,17 @@
        brief.slot_count!==15 ||
        !Array.isArray(brief.slots) || brief.slots.length!==15 ||
        brief.slots.some((x,i)=>!x || typeof x!=='object' || Array.isArray(x) ||
-         x.field_id!==morningBriefSlotIds[i])){
+         x.field_id!==morningBriefSlotIds[i] || !slotStatuses.includes(x.status)) ||
+       !brief.slot_status_counts || typeof brief.slot_status_counts!=='object' ||
+       Array.isArray(brief.slot_status_counts) ||
+       !slotStatuses.every(status=>Number.isInteger(brief.slot_status_counts[status]) &&
+         brief.slot_status_counts[status]===brief.slots.filter(x=>x.status===status).length)){
       pane.innerHTML='<div class="notice canonical-empty">Morning Brief unavailable or incomplete; no synthetic replacement.</div>';
       notice.textContent='UNVERIFIED · source-contract projection unavailable';
       $('morning-brief-audit').textContent='CAP-215 · C02/C03 · source report validated: no · authoritative writeback: not verified · source-contract projection unavailable or incomplete.';
       return;
     }
-    const counts=brief.slot_status_counts||{};
+    const counts=brief.slot_status_counts;
     notice.textContent='Relation: '+(brief.relation_id||'unbound · catalog only')+
       ' · '+brief.status+' · '+String(counts.PARTIAL||0)+' sourced/partial · '+
       String(counts.UNKNOWN||0)+' unknown · '+String(counts.NO_OP||0)+' no-op'+

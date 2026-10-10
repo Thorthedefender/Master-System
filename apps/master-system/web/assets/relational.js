@@ -4,6 +4,8 @@
   let state={people:[],data:null,relationId:'',canonical:null};
   let canonicalRequestVersion=0;
   let relationalRequestVersion=0;
+  const canonicalSchema='MSC-RELATIONAL-CANONICAL-DASHBOARD-1.0';
+  const canonicalSourceSchema='LT-GE-DASHBOARD-SCHEMA-1.2';
   // Version-locked CAP-214 section order, mirrored from msc_canonical_dashboard_schema.json.
   const canonicalSectionIds=Object.freeze([
     "BOOT_STATUS",
@@ -153,7 +155,8 @@
     const pane=$('morning-brief-fields'), notice=$('morning-brief-status');
     const sections=Array.isArray(state.canonical?.sections)?state.canonical.sections:[];
     const brief=sections.find(x=>x && typeof x==='object' && x.section_id==='MORNING_OPERATING_BRIEF')?.panel_output;
-    if(state.canonical?.section_count!==28 || state.canonical?.sections?.length!==28 ||
+    if(state.canonical?.schema!==canonicalSchema || state.canonical?.source_schema!==canonicalSourceSchema ||
+       state.canonical?.section_count!==28 || state.canonical?.sections?.length!==28 ||
        sections.some((x,i)=>!x || typeof x!=='object' || Array.isArray(x) ||
          x.section_id!==canonicalSectionIds[i]) ||
        !brief || brief.schema!=='MSC-RELATIONAL-MORNING-OPERATING-BRIEF-1.0' ||
@@ -193,6 +196,14 @@
         $('canonical-audit').textContent='Missing or malformed canonical sections; structural parity not verified.';
       }
       pane.innerHTML='<div class="notice canonical-empty">Canonical contract unavailable. No sections inferred.</div>';
+      renderMorningBrief();
+      return;
+    }
+    if(contract.schema!==canonicalSchema || contract.source_schema!==canonicalSourceSchema){
+      $('canonical-status').textContent='SCHEMA ERROR · unsupported canonical dashboard contract version';
+      $('canonical-count').textContent='NOT VERIFIED';
+      $('canonical-audit').textContent='Canonical or source schema mismatch; no source-contract content rendered.';
+      pane.innerHTML='<div class="notice canonical-empty">FAIL_GE2_DASH_CONTRACT_015 · Unsupported dashboard contract version.</div>';
       renderMorningBrief();
       return;
     }

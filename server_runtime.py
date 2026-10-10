@@ -257,6 +257,7 @@ from services.relational.msc_boundary_respect_continuity import (
 )
 from services.relational.msc_relational_runtime import RelationalRuntimeController
 from services.relational.msc_relational_calibration_registry import RelationalCalibrationRegistry
+from services.relational.msc_canonical_dashboard import build_canonical_dashboard
 from services.relational.msc_rs_threshold_calibration import (
     RSThresholdCalibrationEngine,
 )
@@ -14212,6 +14213,31 @@ class H(cognitive.H):
                         "error": "invalid_bitemporal_query",
                         "detail": str(exc),
                     },
+                )
+        if parsed.path == "/api/relational/dashboard/canonical":
+            # CAP-214: read-only source-contract projection, no run, writeback,
+            # inference or cross-relation state read when scope is unbound.
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str((query.get("relation_id") or [""])[0]).strip() or None
+            try:
+                if relation_id:
+                    RELATIONAL_STORE.get_relation(relation_id)
+                    scoped_state = RELATIONAL_STORE.state(relation_id, limit=200)
+                else:
+                    scoped_state = None
+                result = build_canonical_dashboard(
+                    relation_id=relation_id,
+                    relational_state=scoped_state,
+                )
+                return self.json(200, result)
+            except KeyError:
+                return self.json(
+                    404, {"ok": False, "error": "relational_entity_not_found"}
+                )
+            except ValueError as exc:
+                return self.json(
+                    400, {"ok": False, "error": "invalid_canonical_dashboard_scope",
+                          "detail": str(exc)}
                 )
         if parsed.path == "/api/relational/state":
             query = urllib.parse.parse_qs(parsed.query)

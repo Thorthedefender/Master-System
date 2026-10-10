@@ -896,5 +896,38 @@ class RelationalCalibrationRegistryTests(unittest.TestCase):
         )
 
 
+
+    def test_registry_exposes_cap210_hydraulic_diameter_engine(self):
+        receipt = self.registry.hydraulic_diameter.run(
+            relation_id=self.relation_id,
+            request_id="cap210-registry-diameter",
+            note="registry CAP-210 historical replay",
+            actor="owner-admin",
+        )
+        self.assertEqual(
+            receipt["schema"],
+            "MSC-HYDRAULIC-DIAMETER-1.0",
+        )
+        self.assertEqual(receipt["metadata"]["source_capability"], "CAP-210")
+        self.assertEqual(receipt["r_start_diameter"], 328)
+        self.assertEqual(receipt["r_end_diameter"], 654)
+        self.assertEqual(receipt["s_start_diameter"], 289)
+        self.assertEqual(receipt["s_end_diameter"], 572)
+        self.assertTrue(receipt["historical_replay_only"])
+        self.assertFalse(receipt["live_diameter_recomputed"])
+        self.assertTrue(receipt["verification"]["ok"])
+
+    def test_cap210_remains_explicit_only_and_separate_from_cap209(self):
+        receipt = self.registry.hydraulic_diameter.run(
+            relation_id=self.relation_id,
+            request_id="cap210-registry-scope",
+        )
+        self.assertFalse(
+            receipt["metadata"]["automatic_parent_simulation_materialization"]
+        )
+        self.assertFalse(receipt["metadata"]["cap_209_pressure_claimed_here"])
+        self.assertFalse(receipt["metadata"]["cap_211_strength_claimed_here"])
+
+
 if __name__ == "__main__":
     unittest.main()

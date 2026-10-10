@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.176.0",
+  "schema_version": "1.177.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -771,7 +771,9 @@
       "GET /api/relational/simulator/hydraulic/pressure",
       "POST /api/relational/simulator/hydraulic/pressure",
       "GET /api/relational/simulator/hydraulic/diameter",
-      "POST /api/relational/simulator/hydraulic/diameter"
+      "POST /api/relational/simulator/hydraulic/diameter",
+      "GET /api/relational/simulator/hydraulic/strength",
+      "POST /api/relational/simulator/hydraulic/strength"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -18375,6 +18377,114 @@
         "POST /api/relational/simulator/hydraulic/diameter"
       ],
       "native_error": "MSC-HYDRAULIC-DIAMETER-001"
+    },
+    "hydraulic_strength_cap211": {
+      "schema": "MSC-HYDRAULIC-STRENGTH-1.0",
+      "owner": "Simulator / Hydraulic Sandbox",
+      "source_capability": "CAP-211",
+      "audit_unit": "LT-AUDIT-MIG-211",
+      "source_status": "HISTORICAL",
+      "source_discovery_state": "KNOWN",
+      "source_evidence": [
+        "Hydraulic 1000 Sandbox Replay 2026-09-20"
+      ],
+      "source_build": "LT-HYD-1000-SBX-0.1",
+      "work_type": "SIMULATOR",
+      "migration_destination": "MSC Simulator Sandbox",
+      "source_semantics": {
+        "sensor_definition": "Strength = rolling lower-envelope durability / settlement support.",
+        "scale": {
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "working_calibration": "taped sensor",
+        "approximate_uncertainty_plus_minus": 80,
+        "coefficients": "provisional in source; coefficient formula not recovered",
+        "source_coefficients_outcome_fitted": false,
+        "historical_replay_only": true
+      },
+      "recovered_strength_replay": {
+        "daily_domains": [
+          "R",
+          "S"
+        ],
+        "replay_start_date": "2026-08-27",
+        "replay_end_date": "2026-09-20",
+        "daily_row_count": 25,
+        "R_start_strength": 423,
+        "R_end_strength": 750,
+        "S_start_strength": 400,
+        "S_end_strength": 701,
+        "upper_band_strength_proxies": {
+          "DC": 524,
+          "REL": 374,
+          "GI": 418,
+          "CH": 274
+        },
+        "values_preserved_exactly_from_recovered_source": true,
+        "upper_band_labels_are_proxies_not_formal_selection": true
+      },
+      "formula_policy": {
+        "live_strength_recomputation_supported": false,
+        "missing_coefficient_formula_may_be_invented": false,
+        "later_v2_requires_timeline_replay_before_installing_coefficients": true,
+        "unknown_or_missing_source_behavior": "explicit error / no fabricated replacement replay"
+      },
+      "wall_and_gate_policy": {
+        "master_wall_remains_authoritative": true,
+        "master_wall_mutated": false,
+        "live_wall_mutated": false,
+        "selection_enactment_gates_remain_separate": true,
+        "strength_can_burst_selection_gate": false
+      },
+      "scope_separation": {
+        "CAP-209 Hydraulic Pressure": "transaction 218 implemented independently",
+        "CAP-210 Hydraulic Diameter": "transaction 219 implemented independently",
+        "CAP-212 Hydraulic Qualified Flow": "transaction 221 remains open",
+        "CAP-213 Hydraulic uncertainty envelope": "transaction 222 remains open"
+      },
+      "authority": {
+        "output_source_tier": "TIER3 / MODEL-DERIVED",
+        "strength_output_is_source_evidence": false,
+        "strength_moves_formal_state": false,
+        "strength_mutates_source_state": false,
+        "strength_mutates_live_state": false,
+        "strength_mutates_counterpart_state": false,
+        "strength_mutates_relationship_state": false,
+        "strength_mutates_master_wall": false,
+        "strength_mutates_live_wall": false,
+        "strength_mutates_gates": false,
+        "strength_mutates_consent": false,
+        "strength_promotes_profile": false,
+        "strength_executes_behavior": false,
+        "strength_can_override_selection_gate": false,
+        "strength_can_override_enactment_gate": false
+      },
+      "persistence": {
+        "storage": "hydraulic_strength_receipts",
+        "relation_request_identity_persisted": true,
+        "source_project_ref_build_status_persisted": true,
+        "strength_payload_and_sha256_persisted": true,
+        "uncertainty_persisted": true,
+        "replay_horizon_and_R_S_endpoints_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_receipt_fingerprint": true,
+        "source_ref_filtering_supported": true,
+        "canonical_payload_and_manifest_tamper_detected_by_readback_verification": true
+      },
+      "runtime": {
+        "runtime_role": "explicit historical Hydraulic Strength replay migration adapter",
+        "native_runtime_behavior": true,
+        "automatic_parent_simulation_materialization": false,
+        "explicit_invocation_required": true,
+        "reason_not_auto_materialized": "exact live Strength coefficients unavailable; recovered observations are not a calibrated live formula",
+        "current_parent_simulation_result_shape_unchanged": true
+      },
+      "api": [
+        "GET /api/relational/simulator/hydraulic/strength",
+        "POST /api/relational/simulator/hydraulic/strength"
+      ],
+      "native_error": "MSC-HYDRAULIC-STRENGTH-001"
     }
   },
   "measurement_architecture": {
@@ -18629,7 +18739,10 @@
     "Hydraulic Pressure cannot mutate the master/live wall, bypass selection or enactment gates, create consent, or claim CAP-210 through CAP-213 behavior",
     "CAP-210 preserves exact historical 25-day R/S and four upper-band Hydraulic Diameter readings, not live measurements",
     "CAP-210 never invents unavailable diameter coefficients; no calibrated live recomputation is installed",
-    "CAP-210 is TIER3 model-derived read-only output; it cannot mutate walls, gates, consent, source evidence, or selection"
+    "CAP-210 is TIER3 model-derived read-only output; it cannot mutate walls, gates, consent, source evidence, or selection",
+    "CAP-211 preserves exact 25-day R/S hydraulic Strength and four upper-band Strength proxy readings on the 0–1000 taped axis with approximate ±80 uncertainty",
+    "CAP-211 does not invent missing Strength coefficients or auto-run alongside CAP-201; model output never becomes source evidence",
+    "CAP-211 cannot mutate canonical or live walls, source evidence, profiles, counterpart state, consent, gates, selection, or enactment"
   ],
   "public_facing": false,
   "learning_thor_migration": {

@@ -1,7 +1,7 @@
 (() => {
   const $=id=>document.getElementById(id);
   const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let state={people:[],data:null,relationId:''};
+  let state={people:[],data:null,relationId:'',canonical:null};
 
   async function req(url,options={}){
     const r=await fetch(url,{cache:'no-store',...options}); let p={}; try{p=await r.json()}catch(_){}
@@ -83,6 +83,74 @@
     ).join('');
   }
 
+  // CAP-214: show all source-schema sections without fabricating per-panel output.
+  // The server enforces relation scope and returns only read-only source metadata.
+  function canonicalFieldLine(field){
+    const ready=field.source_present===true;
+    let value='';
+    if(ready && field.value !== null && typeof field.value!=='object'){
+      value=' · '+esc(field.value);
+    }else if(ready){
+      value=' · source value available (not rendered as raw JSON)';
+    }
+    return '<div class="canonical-record"><strong>'+esc(field.field_id)+'</strong><span>'+esc(field.status)+value+'</span></div>';
+  }
+
+  function renderCanonical(){
+    const pane=$('canonical-sections');
+    const contract=state.canonical;
+    if(!contract || !Array.isArray(contract.sections)){
+      pane.innerHTML='<div class="notice canonical-empty">Canonical contract unavailable. No sections inferred.</div>';
+      return;
+    }
+    if(contract.section_count!==28 || contract.sections.length!==28){
+      $('canonical-status').textContent='SCHEMA ERROR · expected 28 canonical sections, received '+String(contract.sections.length);
+      pane.innerHTML='<div class="notice canonical-empty">FAIL_GE2_DASH_CONTRACT_015 · Incomplete dashboard section contract.</div>';
+      return;
+    }
+    const query=$('canonical-search').value.trim().toLowerCase();
+    const filter=$('canonical-filter').value;
+    const shown=contract.sections.filter(x=>(filter==='ALL'||x.status===filter)&&
+      (!query||(String(x.title)+' '+String(x.section_id)+' '+String(x.group)).toLowerCase().includes(query)));
+    pane.innerHTML=shown.map(section=>{
+      const sources=(section.available_sources||[]).map(x=>
+        '<div class="canonical-record"><strong>'+esc(x.source_key)+'</strong><span>Read-only source reference'+(Number.isInteger(x.record_count)?' · '+x.record_count+' records':'')+' · no evidence promotion</span></div>'
+      ).join('');
+      const audit=(section.field_audit||[]).map(canonicalFieldLine).join('');
+      return '<details class="canonical-section"><summary><span class="mono">'+esc(String(section.ordinal).padStart(2,'0'))+'</span><strong class="canonical-title">'+esc(section.title)+'</strong><span class="canonical-state" data-state="'+esc(section.status)+'">'+esc(section.status)+'</span></summary>'+
+        '<div class="canonical-detail"><div class="canonical-note">Source section '+esc(section.section_id)+' · '+esc(section.group)+' · Domain parity not yet validated.</div>'+
+        (sources||'<div class="canonical-record canonical-note">No source reference in the current relation scope.</div>')+
+        '<div class="canonical-note">Field-by-field audit</div>'+audit+'</div></details>';
+    }).join('')||'<div class="notice canonical-empty">No sections match this filter. All 28 remain in the underlying contract.</div>';
+    const counts=contract.section_status_counts||{};
+    $('canonical-status').textContent='Relation: '+(contract.relation_id||'unbound · catalog only')+
+      ' · '+String(counts.PARTIAL||0)+' PARTIAL · '+String(counts.UNKNOWN||0)+' UNKNOWN · '+
+      String(counts.NO_OP||0)+' NO_OP · '+String(counts.NOT_APPLICABLE||0)+' NOT_APPLICABLE'+
+      ' · displaying '+shown.length+' of 28';
+    $('canonical-count').textContent=String(contract.section_count)+' REQUIRED';
+    $('canonical-audit').textContent='Source: GE_Dashboard_Schema.json · '+
+      'structural parity '+(contract.contract_audit?.structural_parity?'verified':'unverified')+
+      ' · field/domain parity '+(contract.contract_audit?.full_run_passed?'verified':'not yet verified')+
+      ' · no source evidence, gate, consent, or live-wall writes.';
+  }
+
+  async function refreshCanonical(){
+    const query=state.relationId?'?relation_id='+encodeURIComponent(state.relationId):'';
+    try{
+      const projection=await req('/api/relational/dashboard/canonical'+query);
+      // Never show stale relation data if the selection changed during a request.
+      if((projection.relation_id||'')!==state.relationId) return;
+      state.canonical=projection;
+      renderCanonical();
+    }catch(e){
+      state.canonical=null;
+      $('canonical-status').textContent='Canonical dashboard unavailable: '+e.message;
+      $('canonical-count').textContent='NOT VERIFIED';
+      $('canonical-audit').textContent='No fallback synthetic dashboard generated.';
+      $('canonical-sections').innerHTML='<div class="notice canonical-empty">Source contract unavailable. No sections silently omitted or synthesized.</div>';
+    }
+  }
+
   async function refresh(){
     setMode('LOADING','warn'); $('message').textContent='Refreshing Relational Calibration Node…';
     try{
@@ -91,6 +159,7 @@
       const data=await req('/api/relational/state'+q);
       if(!state.relationId) renderRelations(data);
       state.data=data; render();
+      await refreshCanonical();
       setMode('LIVE','good');
       $('message').textContent='RC7/V2.2 + MUAC R6 relational state live. Process, formal selection, enactment, consent, calibration, and evidence remain separately attributable.';
     }catch(e){setMode('ERROR','bad');$('message').textContent='Relational node unavailable: '+e.message}
@@ -141,6 +210,8 @@
     }catch(e){$('gate-result').textContent='Gate update failed: '+e.message}
   }
 
+  $('canonical-search').oninput=renderCanonical;
+  $('canonical-filter').onchange=renderCanonical;
   $('refresh').onclick=refresh;
   $('relation').onchange=e=>{state.relationId=e.target.value;refresh()};
   $('relation-add').onclick=addRelation;

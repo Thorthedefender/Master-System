@@ -160,6 +160,12 @@
     const sectionCounts=state.canonical?.section_status_counts;
     const validRecords=items=>Array.isArray(items) && items.every(item=>
       item && typeof item==='object' && !Array.isArray(item));
+    const validBriefSource=slot=>{
+      const present=typeof slot.source_key==='string' && slot.source_key.length>0;
+      return (present || slot.source_key===null) && slot.source_present===present &&
+        slot.source_tier===(present?'READ_ONLY_SOURCE_REFERENCE':null) &&
+        slot.source_scope===(present?'VERIFIED_RELATION_BOUNDED_SNAPSHOT':null);
+    };
     if(state.canonical?.schema!==canonicalSchema || state.canonical?.source_schema!==canonicalSourceSchema ||
        state.canonical?.section_count!==28 || state.canonical?.sections?.length!==28 ||
        sections.some((x,i)=>!x || typeof x!=='object' || Array.isArray(x) ||
@@ -174,7 +180,8 @@
        brief.slot_count!==15 ||
        !Array.isArray(brief.slots) || brief.slots.length!==15 ||
        brief.slots.some((x,i)=>!x || typeof x!=='object' || Array.isArray(x) ||
-         x.field_id!==morningBriefSlotIds[i] || !slotStatuses.includes(x.status)) ||
+         x.field_id!==morningBriefSlotIds[i] || !slotStatuses.includes(x.status) ||
+         !validBriefSource(x)) ||
        !brief.slot_status_counts || typeof brief.slot_status_counts!=='object' ||
        Array.isArray(brief.slot_status_counts) ||
        !slotStatuses.every(status=>Number.isInteger(brief.slot_status_counts[status]) &&

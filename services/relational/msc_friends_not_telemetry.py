@@ -285,6 +285,7 @@ class FriendsNotTelemetryGuardrailEngine:
             "foundation_transactions": [12, 160],
             "reads": ["social context"],
             "friends_remain_people": True,
+            "third_party_is_telemetry_device": False,
             "third_party_distress_is_counterpart_telemetry": False,
             "third_party_support_need_is_counterpart_telemetry": False,
             "healthy_friend_behavior_may_support_thor_functioning": True,

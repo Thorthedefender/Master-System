@@ -4369,7 +4369,7 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             run["verification"]["checks"][
                 "feature_registry_enabled_count"
             ],
-            9,
+            registry["enabled_feature_count"],
         )
 
         self.assertFalse(
@@ -4596,7 +4596,7 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             run["verification"]["checks"][
                 "feature_dispatch_completed_count"
             ],
-            9,
+            dispatch["completed_feature_count"],
         )
         self.assertFalse(
             run["verification"]["checks"][
@@ -4660,7 +4660,8 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         )
 
         weekly = feature_rows["WEEKLY_BAND_CONSOLIDATION"]
-        self.assertEqual(weekly["status"], "PARTIAL")
+        # A missing weekly goals head is UNKNOWN, not partial evidence.
+        self.assertEqual(weekly["status"], "UNKNOWN")
         self.assertTrue(
             weekly["output"]["missing_data_status"]["missing_data"]
         )

@@ -49,6 +49,14 @@
 <p class="canonical-note" id="morning-brief-audit">Report parity, source execution, and receipt validation remain unverified.</p>
 </section>
 
+<section class="section card" id="current-heads-panel" aria-labelledby="current-heads-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-216</div><h2 id="current-heads-heading">Current Heads</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Eight source-contract head slots. PARTIAL means a bounded source reference exists, not that the head is fresh, authoritative, or verified. No head content is rendered, no fallback head is fabricated, and no persistence, consent, or wall state is changed.</p>
+<div class="notice" id="current-heads-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="current-heads-fields" aria-live="polite"></div>
+<p class="canonical-note" id="current-heads-audit">CAP-216 · GE_Dashboard_Schema.json · head accuracy and full-run parity not verified.</p>
+</section>
+
 <section class="section card" id="canonical-dashboard" aria-labelledby="canonical-heading">
 <div class="section-head"><div><div class="label">Learning Thor · source-contract dashboard</div><h2 id="canonical-heading">Canonical 28-section dashboard</h2></div><span class="pill" id="canonical-count">28 REQUIRED</span></div>
 <p class="micro">Read-only source-contract projection scoped to the selected relation. Every canonical section remains visible, including UNKNOWN and NO_OP. PARTIAL means some source-backed data is present, not that the panel or full run has passed. No inferred private state, synthetic data, gate changes, or writebacks.</p>

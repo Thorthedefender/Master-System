@@ -1,0 +1,194 @@
+"""CAP-214 canonical Learning Thor 28-section dashboard, read-only projection.
+
+A faithful structural migration of LT-GE-DASHBOARD-SCHEMA-1.2.
+A section is always present even when source data is unknown. This renderer
+never synthesizes observation, invokes a workflow, or promotes a derived value
+to source evidence. Subsequent CAP-215..237 panels own deeper domain parity.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, Mapping
+
+SCHEMA = "MSC-RELATIONAL-CANONICAL-DASHBOARD-1.0"
+SOURCE_SCHEMA = "LT-GE-DASHBOARD-SCHEMA-1.2"
+ERROR = "MSC-CANONICAL-DASHBOARD-214"
+SOURCE_PATH = Path(__file__).with_name("msc_canonical_dashboard_schema.json")
+STATES = frozenset({"UNKNOWN", "NO_OP", "NOT_APPLICABLE", "PARTIAL"})
+HEAD_FIELDS = (
+    "formal_eod_head", "current_timeline_head", "current_live_wall_head",
+    "master_wall_overlay", "weekly_goals_head", "calibration_state_head",
+    "simulator_head", "action_calibration_head",
+)
+WRITEBACK_FIELDS = (
+    "event_ledger_horizon", "timeline_index_horizon", "temporal_learning_horizon",
+    "daily_state_date", "event_register_horizon", "runtime_state_date",
+    "current_heads_date", "writeback_receipt_id", "repair_report_status",
+)
+
+# Canonical registry is the single source of dashboard section wiring.
+# Each key names a read-only, relation-scoped output from a known state projection
+# or explicit future input. Presence alone never proves full domain parity.
+SECTION_REGISTRY: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    ("BOOT_STATUS", "Runtime", ("boot_status",)),
+    ("PRE_ANALYTIC_BOOT_RECEIPT", "Runtime", ("pre_analytic_boot_receipt",)),
+    ("DAY_ROLLOVER_STATUS", "Runtime", ("day_rollover_status",)),
+    ("CURRENT_HEADS", "Runtime", ("current_heads",)),
+    ("DATA_HORIZONS", "Runtime", ("data_horizons", "events")),
+    ("SYSTEM_HEALTH", "Runtime", ("system_health",)),
+    ("THOR_RUNTIME", "Runtime", ("thor_runtime",)),
+    ("ELLIE_OBSERVABLE_CONTEXT", "Evidence", ("counterpart_observable_context",)),
+    ("SHARED_INTERFACE", "Evidence", ("shared_interface",)),
+    ("R_S_ACTION_SENSORS", "Evidence", ("r_s_action_sensors",)),
+    ("RELATIONSHIP_WALL", "State", ("relationship_wall", "snapshots")),
+    ("DC_DIAGNOSTIC_AND_RC_CONTROLLER", "State", ("dc_diagnostic_and_rc_controller",)),
+    ("BOUNDARY_AND_GATES", "State", ("active_gates",)),
+    ("TEMPORAL_CONTEXT_AND_WINDOWS", "State", ("temporal_context_and_windows",)),
+    ("TRAJECTORY_DELTA_VELOCITY_ACCELERATION", "State", ("trajectory_delta_velocity_acceleration",)),
+    ("AFF_LOCAL_ESCALATION_AND_CONVERSATION_AFFORDANCE", "State", ("aff_local_escalation_and_conversation_affordance",)),
+    ("R_TRANSMISSION_METRICS", "State", ("r_transmission_metrics",)),
+    ("SENSOR_WALL_COCALIBRATION", "State", ("sensor_wall_cocalibration",)),
+    ("CALIBRATION_LIVE_OVERLAY", "Calibration", ("calibration_live_overlay",)),
+    ("WEEKLY_GROWTH_OBJECTIVE", "Growth", ("weekly_growth_objective",)),
+    ("SIRIUS_SUSTAINABILITY", "Growth", ("sirius_sustainability",)),
+    ("GROWTH_CANDIDATE_COMPETITION", "Growth", ("growth_candidate_competition",)),
+    ("SELECTED_OBJECTIVE", "Growth", ("selected_objective",)),
+    ("UNKNOWNS_AND_CONFIDENCE", "Audit", ("unknowns_and_confidence",)),
+    ("MORNING_OPERATING_BRIEF", "Reports", ("morning_operating_brief",)),
+    ("PERSISTENCE_RESULT", "Audit", ("persistence_result",)),
+    ("WRITEBACK_VERIFICATION", "Audit", ("writeback_verification",)),
+    ("FINAL_RUN_RECEIPT", "Audit", ("final_run_receipt",)),
+)
+
+
+def _source_contract() -> dict[str, Any]:
+    doc = json.loads(SOURCE_PATH.read_text(encoding="utf-8"))
+    expected = [name for name, _, _ in SECTION_REGISTRY]
+    if doc.get("schema") != SOURCE_SCHEMA or doc.get("required_sections") != expected:
+        raise RuntimeError(ERROR + ": source section order/registry drift")
+    if doc.get("current_head_fields") != list(HEAD_FIELDS) or doc.get("writeback_fields") != list(WRITEBACK_FIELDS):
+        raise RuntimeError(ERROR + ": source field contract drift")
+    policy = doc.get("field_contract") or {}
+    if not policy.get("every_section_required") or policy.get("silent_omission") != "FAIL_GE2_DASH_CONTRACT_015":
+        raise RuntimeError(ERROR + ": required section firewall disabled")
+    if set(policy.get("missing_data_render_as") or []) != STATES:
+        raise RuntimeError(ERROR + ": missing data status contract drift")
+    if not policy.get("feature_sections_derived_from_registry") or not policy.get("field_by_field_audit_required_before_pass"):
+        raise RuntimeError(ERROR + ": registry or per-field audit disabled")
+    return doc
+
+
+def _available(value: Any) -> bool:
+    if value is None:
+        return False
+    if isinstance(value, (list, dict, str)):
+        return bool(value)
+    return True  # A provided 0 or False is an actual value, not missing evidence.
+
+
+def _field_audit(source: Mapping[str, Any] | None, fields: tuple[str, ...]) -> list[dict[str, Any]]:
+    return [
+        {
+            "field_id": key,
+            "status": "PARTIAL" if source is not None and key in source and _available(source[key]) else "UNKNOWN",
+            "source_present": bool(source is not None and key in source and _available(source[key])),
+            "value": source[key] if source is not None and key in source and _available(source[key]) else None,
+        }
+        for key in fields
+    ]
+
+
+def build_canonical_dashboard(
+    *,
+    relation_id: str | None = None,
+    relational_state: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Project known relation-scoped fields. No model inference, source mutation, or fake head."""
+    source = _source_contract()
+    relation_id = str(relation_id or "").strip() or None
+    if relational_state is not None and (not relation_id or relational_state.get("ok") is not True):
+        raise ValueError(ERROR + ": requires a verified relation-scoped state")
+    state: Mapping[str, Any] = relational_state or {}
+    sections: list[dict[str, Any]] = []
+    for ordinal, (key, group, source_keys) in enumerate(SECTION_REGISTRY, 1):
+        found = [(name, state[name]) for name in source_keys if name in state and _available(state[name])]
+        if not relation_id:
+            status = "NO_OP"  # Explicitly unbound, not a claim of no source data.
+        elif found:
+            status = "PARTIAL"  # Presence is not 28-section domain validation.
+        else:
+            status = "UNKNOWN"
+        field_contract = HEAD_FIELDS if key == "CURRENT_HEADS" else WRITEBACK_FIELDS if key == "WRITEBACK_VERIFICATION" else ()
+        field_source = state.get(source_keys[0]) if source_keys else None
+        if field_contract and not isinstance(field_source, dict):
+            field_source = None
+        fields = _field_audit(field_source, field_contract) if field_contract else [
+            {"field_id": "section_payload", "status": status, "source_present": bool(found), "value": None}
+        ]
+        # Do not disclose uncontrolled raw source text or infer counterpart internals.
+        available_sources = [
+            {"source_key": name, "record_count": len(value) if isinstance(value, (list, dict)) else None,
+             "source_tier": "READ_ONLY_SOURCE_REFERENCE", "promoted_to_evidence": False}
+            for name, value in found
+        ]
+        sections.append({
+            "ordinal": ordinal,
+            "section_id": key,
+            "title": key.replace("_", " ").title(),
+            "group": group,
+            "status": status,
+            "available_sources": available_sources,
+            "field_audit": fields,
+            "requires_domain_parity_validation": True,
+            "model_output_is_evidence": False,
+            "mutates_authoritative_state": False,
+        })
+    missing_fields = [
+        {"section_id": section["section_id"], "field_id": field["field_id"], "status": field["status"]}
+        for section in sections for field in section["field_audit"]
+        if field["status"] == "UNKNOWN"
+    ]
+    ids = [x["section_id"] for x in sections]
+    if len(ids) != 28 or ids != source["required_sections"] or len(set(ids)) != 28:
+        raise RuntimeError(ERROR + ": FAIL_GE2_DASH_CONTRACT_015")
+    counts = {status: sum(s["status"] == status for s in sections) for status in ("PARTIAL", "UNKNOWN", "NO_OP", "NOT_APPLICABLE")}
+    return {
+        "ok": True,
+        "schema": SCHEMA,
+        "source_schema": SOURCE_SCHEMA,
+        "source_ref": "GE_Dashboard_Schema.json",
+        "source_project": "Learning Thor",
+        "source_capability": "CAP-214",
+        "audit_unit": "LT-AUDIT-MIG-214",
+        "relation_id": relation_id,
+        "scope": "RELATION_SCOPED_READ_ONLY" if relation_id else "UNBOUND_CATALOG_ONLY",
+        "source_status": "EXPLICIT / CONTRACT-RECOVERED",
+        "sections": sections,
+        "section_count": len(sections),
+        "section_status_counts": counts,
+        "field_by_field_audit": {
+            "performed": True, "missing_fields": missing_fields,
+            "unverified_count": len(missing_fields),
+        },
+        "contract_audit": {
+            "structural_parity": True,
+            "field_by_field_completeness": len(missing_fields) == 0,
+            "domain_parity_verified": False,
+            "full_run_passed": False,
+            "silent_omission": "FAIL_GE2_DASH_CONTRACT_015",
+            "prose_only_substitution_allowed": False,
+            "feature_sections_derived_from_registry": True,
+            "missing_data_states": list(source["field_contract"]["missing_data_render_as"]),
+            "reason_not_fully_passed": "CAP-215..237 panel-level domain parity and native run/writeback receipts not verified",
+        },
+        "authority": {
+            "output_source_tier": "TIER3 / MODEL-DERIVED",
+            "dashboard_creates_source_evidence": False,
+            "dashboard_mutates_live_or_master_wall": False,
+            "dashboard_mutates_consent_or_gates": False,
+            "dashboard_infers_counterpart_internal_state": False,
+            "dashboard_promotes_profile": False,
+            "dashboard_runs_analytics_or_writeback": False,
+        },
+    }

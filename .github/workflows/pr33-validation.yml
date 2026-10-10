@@ -1,7 +1,8 @@
 name: PR33 Transactions 00-255 Full Validation
 
 on:
-  # Manual validation batch: updating this workflow triggers the branch-only push run.
+  # Owner-requested transaction 00-255 verification rerun after CAP-216 transaction 225.
+  # A change to this workflow on the PR33 branch explicitly triggers validation.
   push:
     branches:
       - learning-thor-migration-v1
@@ -193,7 +194,7 @@ jobs:
           if missing_receipts:
               errors.append(f"missing PR33 forensic closeout receipts: {missing_receipts}")
           if errors:
-              raise SystemExit("PR33 00-255 ledger audit failed:\\n" + "\\n".join(errors))
+              raise SystemExit("PR33 00-255 ledger audit failed:\n" + "\n".join(errors))
 
           print("PR33 ledger baseline is coherent through transaction 255")
           print("all 256 transaction rows (00-255) are checked")

@@ -242,8 +242,13 @@
     const query=requestedRelationId?'?relation_id='+encodeURIComponent(requestedRelationId):'';
     try{
       const projection=await req('/api/relational/dashboard/canonical'+query);
-      // Reject stale responses, even when two requests target the same relation.
-      if(!isCurrent() || (projection.relation_id||'')!==requestedRelationId) return;
+      // Ignore superseded responses, but fail closed if the current response
+      // belongs to another relation (including an unbound catalog).
+      if(!isCurrent()) return;
+      if(!projection || typeof projection!=='object' || Array.isArray(projection) ||
+         projection.relation_id!==(requestedRelationId||null)){
+        throw new Error('canonical dashboard relation scope mismatch');
+      }
       state.canonical=projection;
       renderCanonical();
     }catch(e){

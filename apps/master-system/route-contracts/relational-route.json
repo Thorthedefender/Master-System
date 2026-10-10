@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.175.0",
+  "schema_version": "1.176.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -769,7 +769,9 @@
       "GET /api/relational/simulator/naughty-test/zero-mutation",
       "POST /api/relational/simulator/naughty-test/zero-mutation",
       "GET /api/relational/simulator/hydraulic/pressure",
-      "POST /api/relational/simulator/hydraulic/pressure"
+      "POST /api/relational/simulator/hydraulic/pressure",
+      "GET /api/relational/simulator/hydraulic/diameter",
+      "POST /api/relational/simulator/hydraulic/diameter"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -18266,6 +18268,113 @@
         "POST /api/relational/simulator/hydraulic/pressure"
       ],
       "native_error": "MSC-HYDRAULIC-PRESSURE-001"
+    },
+    "hydraulic_diameter_cap210": {
+      "schema": "MSC-HYDRAULIC-DIAMETER-1.0",
+      "owner": "Simulator / Hydraulic Sandbox",
+      "source_capability": "CAP-210",
+      "audit_unit": "LT-AUDIT-MIG-210",
+      "source_status": "HISTORICAL",
+      "source_discovery_state": "KNOWN",
+      "source_evidence": [
+        "Hydraulic 1000 Sandbox Replay 2026-09-20"
+      ],
+      "source_build": "LT-HYD-1000-SBX-0.1",
+      "work_type": "SIMULATOR",
+      "migration_destination": "MSC Simulator Sandbox",
+      "source_semantics": {
+        "sensor_definition": "Diameter = local A/O/W access blended with Aff + RC network-width support.",
+        "scale": {
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "working_calibration": "taped sensor",
+        "approximate_uncertainty_plus_minus": 80,
+        "coefficients": "provisional in source; coefficient formula not recovered",
+        "source_coefficients_outcome_fitted": false,
+        "historical_replay_only": true
+      },
+      "recovered_diameter_replay": {
+        "daily_domains": [
+          "R",
+          "S"
+        ],
+        "replay_start_date": "2026-08-27",
+        "replay_end_date": "2026-09-20",
+        "daily_row_count": 25,
+        "R_start_diameter": 328,
+        "R_end_diameter": 654,
+        "S_start_diameter": 289,
+        "S_end_diameter": 572,
+        "upper_band_diameters": {
+          "DC": 644,
+          "REL": 644,
+          "GI": 758,
+          "CH": 464
+        },
+        "values_preserved_exactly_from_recovered_source": true
+      },
+      "formula_policy": {
+        "live_diameter_recomputation_supported": false,
+        "missing_coefficient_formula_may_be_invented": false,
+        "later_v2_requires_timeline_replay_before_installing_coefficients": true,
+        "unknown_or_missing_source_behavior": "explicit error / no fabricated replacement replay"
+      },
+      "wall_and_gate_policy": {
+        "master_wall_remains_authoritative": true,
+        "master_wall_mutated": false,
+        "live_wall_mutated": false,
+        "selection_enactment_gates_remain_separate": true,
+        "diameter_can_burst_selection_gate": false
+      },
+      "scope_separation": {
+        "CAP-209 Hydraulic Pressure": "transaction 218 implemented separately",
+        "CAP-211 Hydraulic Strength": "transaction 220 remains separate",
+        "CAP-212 Hydraulic Qualified Flow": "transaction 221 remains separate",
+        "CAP-213 Hydraulic uncertainty envelope": "transaction 222 remains separate"
+      },
+      "authority": {
+        "output_source_tier": "TIER3 / MODEL-DERIVED",
+        "diameter_output_is_source_evidence": false,
+        "diameter_moves_formal_state": false,
+        "diameter_mutates_source_state": false,
+        "diameter_mutates_live_state": false,
+        "diameter_mutates_counterpart_state": false,
+        "diameter_mutates_relationship_state": false,
+        "diameter_mutates_master_wall": false,
+        "diameter_mutates_live_wall": false,
+        "diameter_mutates_gates": false,
+        "diameter_mutates_consent": false,
+        "diameter_promotes_profile": false,
+        "diameter_executes_behavior": false,
+        "diameter_can_override_selection_gate": false,
+        "diameter_can_override_enactment_gate": false
+      },
+      "persistence": {
+        "storage": "hydraulic_diameter_receipts",
+        "relation_request_identity_persisted": true,
+        "source_project_ref_build_status_persisted": true,
+        "diameter_payload_and_sha256_persisted": true,
+        "uncertainty_persisted": true,
+        "replay_horizon_and_R_S_endpoints_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_receipt_fingerprint": true,
+        "source_ref_filtering_supported": true,
+        "canonical_payload_and_manifest_tamper_detected_by_readback_verification": true
+      },
+      "runtime": {
+        "runtime_role": "historical Hydraulic Diameter replay migration adapter",
+        "native_runtime_behavior": true,
+        "automatic_parent_simulation_materialization": false,
+        "explicit_invocation_required": true,
+        "reason_not_auto_materialized": "recovered source does not preserve a calibrated live diameter coefficient formula",
+        "current_parent_simulation_result_shape_unchanged": true
+      },
+      "api": [
+        "GET /api/relational/simulator/hydraulic/diameter",
+        "POST /api/relational/simulator/hydraulic/diameter"
+      ],
+      "native_error": "MSC-HYDRAULIC-DIAMETER-001"
     }
   },
   "measurement_architecture": {
@@ -18517,7 +18626,10 @@
     "CAP-209 preserves the recovered Hydraulic 1000 pressure replay as historical experimental TIER3 model-derived output and does not treat it as source evidence",
     "CAP-209 preserves the source 0–1000 pressure scale, approximate ±80 taped-sensor uncertainty, exact R/S daily replay values and upper-band pressure values without inventing the missing coefficient formula",
     "CAP-209 is explicit-invocation historical replay only because the recovered source does not preserve a calibrated live pressure formula; parent CAP-201 simulations do not auto-materialize hydraulic pressure",
-    "Hydraulic Pressure cannot mutate the master/live wall, bypass selection or enactment gates, create consent, or claim CAP-210 through CAP-213 behavior"
+    "Hydraulic Pressure cannot mutate the master/live wall, bypass selection or enactment gates, create consent, or claim CAP-210 through CAP-213 behavior",
+    "CAP-210 preserves exact historical 25-day R/S and four upper-band Hydraulic Diameter readings, not live measurements",
+    "CAP-210 never invents unavailable diameter coefficients; no calibrated live recomputation is installed",
+    "CAP-210 is TIER3 model-derived read-only output; it cannot mutate walls, gates, consent, source evidence, or selection"
   ],
   "public_facing": false,
   "learning_thor_migration": {

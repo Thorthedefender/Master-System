@@ -129,11 +129,15 @@ class MorningOperatingBriefTests(unittest.TestCase):
         html = (root / "apps/master-system/web/routes/master/relational/index.html").read_text(encoding="utf-8")
         js = (root / "apps/master-system/web/assets/relational.js").read_text(encoding="utf-8")
         route = (root / "apps/master-system/route-contracts/relational-route.json").read_text(encoding="utf-8")
+        runtime = (root / "services/relational/msc_relational_runtime.py").read_text(encoding="utf-8")
         self.assertIn('id="morning-brief-fields"', html)
         self.assertIn('id="morning-brief-status"', html)
         self.assertIn("function renderMorningBrief()", js)
         self.assertIn("renderMorningBrief();", js)
         self.assertIn('"morning_operating_brief_cap215"', route)
+        self.assertIn('elif stage == "RENDER_MORNING_OPERATING_BRIEF":', runtime)
+        self.assertIn('"source_morning_run_verified": False', runtime)
+        self.assertIn('status = "PARTIAL"', runtime)
         self.assertNotIn("post('/api/relational/dashboard/morning", js)
 
 

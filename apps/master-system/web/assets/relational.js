@@ -2,6 +2,37 @@
   const $=id=>document.getElementById(id);
   const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let state={people:[],data:null,relationId:'',canonical:null};
+  // Version-locked CAP-214 section order, mirrored from msc_canonical_dashboard_schema.json.
+  const canonicalSectionIds=Object.freeze([
+    "BOOT_STATUS",
+    "PRE_ANALYTIC_BOOT_RECEIPT",
+    "DAY_ROLLOVER_STATUS",
+    "CURRENT_HEADS",
+    "DATA_HORIZONS",
+    "SYSTEM_HEALTH",
+    "THOR_RUNTIME",
+    "ELLIE_OBSERVABLE_CONTEXT",
+    "SHARED_INTERFACE",
+    "R_S_ACTION_SENSORS",
+    "RELATIONSHIP_WALL",
+    "DC_DIAGNOSTIC_AND_RC_CONTROLLER",
+    "BOUNDARY_AND_GATES",
+    "TEMPORAL_CONTEXT_AND_WINDOWS",
+    "TRAJECTORY_DELTA_VELOCITY_ACCELERATION",
+    "AFF_LOCAL_ESCALATION_AND_CONVERSATION_AFFORDANCE",
+    "R_TRANSMISSION_METRICS",
+    "SENSOR_WALL_COCALIBRATION",
+    "CALIBRATION_LIVE_OVERLAY",
+    "WEEKLY_GROWTH_OBJECTIVE",
+    "SIRIUS_SUSTAINABILITY",
+    "GROWTH_CANDIDATE_COMPETITION",
+    "SELECTED_OBJECTIVE",
+    "UNKNOWNS_AND_CONFIDENCE",
+    "MORNING_OPERATING_BRIEF",
+    "PERSISTENCE_RESULT",
+    "WRITEBACK_VERIFICATION",
+    "FINAL_RUN_RECEIPT"
+  ]);
 
   async function req(url,options={}){
     const r=await fetch(url,{cache:'no-store',...options}); let p={}; try{p=await r.json()}catch(_){}
@@ -103,7 +134,8 @@
     const sections=Array.isArray(state.canonical?.sections)?state.canonical.sections:[];
     const brief=sections.find(x=>x && typeof x==='object' && x.section_id==='MORNING_OPERATING_BRIEF')?.panel_output;
     if(state.canonical?.section_count!==28 || state.canonical?.sections?.length!==28 ||
-       sections.some(x=>!x || typeof x!=='object' || Array.isArray(x)) ||
+       sections.some((x,i)=>!x || typeof x!=='object' || Array.isArray(x) ||
+         x.section_id!==canonicalSectionIds[i]) ||
        !brief || brief.schema!=='MSC-RELATIONAL-MORNING-OPERATING-BRIEF-1.0' ||
        !Array.isArray(brief.slots) || brief.slots.length!==15 ||
        brief.slots.some(x=>!x || typeof x!=='object' || Array.isArray(x))){
@@ -145,11 +177,12 @@
     // Invalid nested records invalidate the whole contract; never render partial section data.
     const validRecords=items=>Array.isArray(items) && items.every(item=>
       item && typeof item==='object' && !Array.isArray(item));
-    if(contract.sections.some(x=>!x || typeof x!=='object' || Array.isArray(x) ||
+    if(contract.sections.some((x,i)=>!x || typeof x!=='object' || Array.isArray(x) ||
+       x.section_id!==canonicalSectionIds[i] ||
        !validRecords(x.available_sources) || !validRecords(x.field_audit))){
-      $('canonical-status').textContent='SCHEMA ERROR · malformed canonical section entry';
+      $('canonical-status').textContent='SCHEMA ERROR · invalid canonical section contract';
       $('canonical-count').textContent='NOT VERIFIED';
-      $('canonical-audit').textContent='Invalid section entries; no source-contract content rendered.';
+      $('canonical-audit').textContent='Section identity/order or record shape invalid; no source-contract content rendered.';
       pane.innerHTML='<div class="notice canonical-empty">FAIL_GE2_DASH_CONTRACT_015 · Invalid dashboard section contract.</div>';
       renderMorningBrief();
       return;

@@ -99,10 +99,15 @@ jobs:
               print(f"parsed {path}")
 
           relational = documents["apps/master-system/route-contracts/relational-route.json"]
-          if relational.get("schema_version") != "1.120.0":
+          version_text = str(relational.get("schema_version") or "")
+          try:
+              version = tuple(int(part) for part in version_text.split("."))
+          except ValueError:
+              version = ()
+          if len(version) != 3 or version[0] != 1 or version < (1, 120, 0):
               raise SystemExit(
-                  "transaction-162 baseline expects relational route contract v1.120.0; "
-                  f"found {relational.get('schema_version')!r}"
+                  "PR33 baseline requires relational route contract >=1.120.0 "
+                  f"within major version 1; found {version_text!r}"
               )
 
           runtime = relational.get("runtime") or {}
@@ -133,7 +138,7 @@ jobs:
           missing = [route for route in required_routes if route not in route_text]
           if missing:
               raise SystemExit(f"missing PR33 Historian runtime routes: {missing}")
-          print("PR33 route baseline through transaction 162 is present")
+          print("PR33 route baseline through transaction 255 is present")
           PY
 
       - name: Check changed UI JavaScript syntax

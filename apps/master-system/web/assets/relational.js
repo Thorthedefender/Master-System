@@ -149,6 +149,17 @@
     return '<div class="canonical-record"><strong>'+esc(field.field_id)+'</strong><span>'+esc(field.status)+value+'</span></div>';
   }
 
+  // Every displayed canonical source is a read-only reference, not promoted evidence.
+  function validCanonicalSources(items){
+    return Array.isArray(items) && items.every(source=>source &&
+      typeof source==='object' && !Array.isArray(source) &&
+      typeof source.source_key==='string' && source.source_key.length>0 &&
+      source.source_tier==='READ_ONLY_SOURCE_REFERENCE' &&
+      source.promoted_to_evidence===false &&
+      (source.record_count===null ||
+        (Number.isSafeInteger(source.record_count) && source.record_count>=0)));
+  }
+
   // CAP-215: read-only brief availability. Never interpret missing evidence
   // as a morning run, invent observations, or expose raw counterpart data.
   function renderMorningBrief(){
@@ -186,7 +197,7 @@
          !slotStatuses.includes(x.status) ||
          x.requires_domain_parity_validation!==true ||
          x.model_output_is_evidence!==false || x.mutates_authoritative_state!==false ||
-         !validRecords(x.available_sources) || !validRecords(x.field_audit)) ||
+         !validCanonicalSources(x.available_sources) || !validRecords(x.field_audit)) ||
        !sectionCounts || typeof sectionCounts!=='object' || Array.isArray(sectionCounts) ||
        !slotStatuses.every(status=>Number.isInteger(sectionCounts[status]) &&
          sectionCounts[status]===sections.filter(x=>x.status===status).length) ||
@@ -272,7 +283,7 @@
        x.section_id!==canonicalSectionIds[i] || x.ordinal!==i+1 || !sectionStatuses.includes(x.status) ||
        x.requires_domain_parity_validation!==true ||
        x.model_output_is_evidence!==false || x.mutates_authoritative_state!==false ||
-       !validRecords(x.available_sources) || !validRecords(x.field_audit)) ||
+       !validCanonicalSources(x.available_sources) || !validRecords(x.field_audit)) ||
        !sectionCounts || typeof sectionCounts!=='object' || Array.isArray(sectionCounts) ||
        !sectionStatuses.every(status=>Number.isInteger(sectionCounts[status]) &&
          sectionCounts[status]===contract.sections.filter(x=>x.status===status).length)){

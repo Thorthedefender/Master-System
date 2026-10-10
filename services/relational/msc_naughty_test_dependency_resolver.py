@@ -426,6 +426,13 @@ class NaughtyTestDependencyResolver:
         if (
             requested_profile_id
             and profile is not None
+            and profile.get("status") == "superseded"
+        ):
+            # A previously promoted head was replaced; never call it current.
+            return "BLOCKED_NOT_CURRENT_PROMOTED_HEAD"
+        if (
+            requested_profile_id
+            and profile is not None
             and profile.get("status") != "promoted"
         ):
             return "BLOCKED_PROFILE_NOT_PROMOTED"

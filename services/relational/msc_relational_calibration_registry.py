@@ -48,6 +48,9 @@ from services.relational.msc_hydraulic_diameter import (
 from services.relational.msc_hydraulic_strength import (
     HydraulicStrengthEngine,
 )
+from services.relational.msc_hydraulic_qualified_flow import (
+    HydraulicQualifiedFlowEngine,
+)
 
 
 def _now() -> str:
@@ -85,6 +88,7 @@ class RelationalCalibrationRegistry:
         hydraulic_pressure: HydraulicPressureEngine | None = None,
         hydraulic_diameter: HydraulicDiameterEngine | None = None,
         hydraulic_strength: HydraulicStrengthEngine | None = None,
+        hydraulic_qualified_flow: HydraulicQualifiedFlowEngine | None = None,
     ):
         self.store = store
         self._init_tables()
@@ -171,6 +175,11 @@ class RelationalCalibrationRegistry:
             hydraulic_strength
             if hydraulic_strength is not None
             else HydraulicStrengthEngine(store)
+        )
+        self.hydraulic_qualified_flow = (
+            hydraulic_qualified_flow
+            if hydraulic_qualified_flow is not None
+            else HydraulicQualifiedFlowEngine(store)
         )
 
     def _init_tables(self) -> None:

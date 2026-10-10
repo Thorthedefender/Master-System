@@ -4399,6 +4399,19 @@ Sweep 02 expands the coverage surface but does **not** move the active cursor ah
   - pending source-parity acceptance: execute representative original Learning Thor 28-domain fixtures against the recovered source, verify identical domain output/state effects and unknown handling, complete individually assigned CAP-215..237 panels and authoritative runtime/writeback receipts, and obtain a future owner-authorized full executable validation PASS. Neither the 15 green focused cases nor this receipt proves complete operational dashboard parity.
   - status: `IMPLEMENTED / FOCUSED_TESTS_PASSED / SOURCE_PARITY_AND_FULL_BATCH_VALIDATION_PENDING`.
 
+## J — CAP-217 Data Horizons capability implementation receipt
+
+- [x] **Transaction 226 / LT-AUDIT-MIG-217 / CAP-217 — Data Horizons panel**
+  - status: `IMPLEMENTED / SOURCE_PARITY_PENDING`. A read-only source-availability projection for Dashboard / Horizons; not a validated source-runtime data-horizon report or executed EOD/morning receipt.
+  - source discovery: `GE_Dashboard_Schema.json` requires canonical section `DATA_HORIZONS`. Existing native writeback source contract identifies event-ledger, timeline-index, temporal-learning, and event-register horizon fields, plus daily-state, runtime-state and current-heads dates. These source references are not proof of the underlying actual timestamp or freshness.
+  - source inventory: a distinct eighth `observed_event_inventory` slot counts bounded relation-scoped native `events`. This inventory is **not** represented as an event-ledger horizon; no missing time coordinate is invented.
+  - implementation: `services/relational/msc_data_horizons_panel.py`, schema `MSC-RELATIONAL-DATA-HORIZONS-PANEL-1.0`, eight ordered slots with `UNKNOWN`, `NO_OP` or `PARTIAL` only when justified by known source presence; no raw event or timestamp payloads. A missing relation, cross-relation event list or malformed source fails closed.
+  - authority: Tier-3, read-only, `value=null` on every slot; no evidence promotion, runtime/history/wall/gate/consent mutation, fabricated receipts, source-run parity or executed writeback claims.
+  - integration: canonical section 5 embeds `panel_output`; the canonical audit uses redacted source references. The existing owner-only GET `/api/relational/dashboard/canonical` remains the sole API. A dedicated accessible Data Horizons card validates eight ordered fields, counts, relation scope, status and authority before rendering.
+  - test/contract: `tests/test_data_horizons_panel.py` defines 11 bounded source, unknown/empty, non-disclosure, malformed input, relation-scope, canonical integration and frontend guard fixtures. Relational route contract v1.183.0 explicitly reserves CAP-217 and rejects source-run or authority promotion claims.
+  - implementation commits: `284689ef`, `8172d857`, `631a867d`, `ea198ec7`, `4425bfb1`, `4f3e75db`, build-ledger `f3319898` (all `[skip ci]`).
+  - acceptance debt: actual Learning Thor data-horizon values, source-system state effects, authoritative freshness, full-run receipt, real corpus parity and executable-checkout regressions **remain unverified**. This receipt is implementation evidence only.
+
 ## J — CAP-216 Current Heads capability implementation receipt
 
 - [x] **Transaction 225 / LT-AUDIT-MIG-216 / CAP-216 — Current Heads panel**

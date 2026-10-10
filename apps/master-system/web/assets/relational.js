@@ -2,6 +2,7 @@
   const $=id=>document.getElementById(id);
   const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let state={people:[],data:null,relationId:'',canonical:null};
+  let canonicalRequestVersion=0;
   // Version-locked CAP-214 section order, mirrored from msc_canonical_dashboard_schema.json.
   const canonicalSectionIds=Object.freeze([
     "BOOT_STATUS",
@@ -234,14 +235,19 @@
   }
 
   async function refreshCanonical(){
-    const query=state.relationId?'?relation_id='+encodeURIComponent(state.relationId):'';
+    const requestedRelationId=state.relationId;
+    const requestVersion=++canonicalRequestVersion;
+    const isCurrent=()=>requestVersion===canonicalRequestVersion && requestedRelationId===state.relationId;
+    const query=requestedRelationId?'?relation_id='+encodeURIComponent(requestedRelationId):'';
     try{
       const projection=await req('/api/relational/dashboard/canonical'+query);
-      // Never show stale relation data if the selection changed during a request.
-      if((projection.relation_id||'')!==state.relationId) return;
+      // Reject stale responses, even when two requests target the same relation.
+      if(!isCurrent() || (projection.relation_id||'')!==requestedRelationId) return;
       state.canonical=projection;
       renderCanonical();
     }catch(e){
+      // An older failure must never clear a newer projection or its audit.
+      if(!isCurrent()) return;
       state.canonical=null;
       renderMorningBrief();
       $('canonical-status').textContent='Canonical dashboard unavailable: '+e.message;
@@ -313,7 +319,17 @@
   $('canonical-search').oninput=renderCanonical;
   $('canonical-filter').onchange=renderCanonical;
   $('refresh').onclick=refresh;
-  $('relation').onchange=e=>{state.relationId=e.target.value;refresh()};
+  $('relation').onchange=e=>{
+    state.relationId=e.target.value;
+    // Clear the previous relation's read-only projection immediately.
+    canonicalRequestVersion++;
+    state.canonical=null;
+    $('canonical-status').textContent='Refreshing canonical dashboard for selected relation…';
+    $('canonical-count').textContent='NOT VERIFIED';
+    $('canonical-audit').textContent='Waiting for the selected relation-scoped source contract.';
+    renderCanonical();
+    refresh();
+  };
   $('relation-add').onclick=addRelation;
   $('gate-add').onclick=addGate;
   refresh();

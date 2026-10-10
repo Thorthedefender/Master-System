@@ -105,9 +105,11 @@
     if(state.canonical?.section_count!==28 || state.canonical?.sections?.length!==28 ||
        sections.some(x=>!x || typeof x!=='object' || Array.isArray(x)) ||
        !brief || brief.schema!=='MSC-RELATIONAL-MORNING-OPERATING-BRIEF-1.0' ||
-       !Array.isArray(brief.slots) || brief.slots.length!==15){
+       !Array.isArray(brief.slots) || brief.slots.length!==15 ||
+       brief.slots.some(x=>!x || typeof x!=='object' || Array.isArray(x))){
       pane.innerHTML='<div class="notice canonical-empty">Morning Brief unavailable or incomplete; no synthetic replacement.</div>';
       notice.textContent='UNVERIFIED · source-contract projection unavailable';
+      $('morning-brief-audit').textContent='CAP-215 · C02/C03 · source report validated: no · authoritative writeback: not verified · source-contract projection unavailable or incomplete.';
       return;
     }
     const counts=brief.slot_status_counts||{};

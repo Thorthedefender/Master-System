@@ -249,6 +249,7 @@
       const expectedKey=i===7?'events':'data_horizons';
       const expectedStatus=contract.relation_id===null?'NO_OP':present?'PARTIAL':'UNKNOWN';
       return (slot.status===expectedStatus || (present && slot.status==='NO_OP')) &&
+        slot.source_present===present &&
         slot.source_key===(present?expectedKey:null) &&
         slot.source_tier===(present?'READ_ONLY_SOURCE_REFERENCE':null) &&
         slot.source_scope===(present?'VERIFIED_RELATION_BOUNDED_SNAPSHOT':null) &&

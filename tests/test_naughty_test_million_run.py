@@ -87,7 +87,7 @@ class NaughtyTestMillionRunEngineTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def run(self, **overrides):
+    def run_release(self, **overrides):
         values = {
             "relation_id": self.relation_id,
             "request_id": "release-1",
@@ -100,7 +100,7 @@ class NaughtyTestMillionRunEngineTests(unittest.TestCase):
         return self.engine.run(**values)
 
     def test_cap202_forces_exact_one_million_production_draws(self):
-        item = self.run()
+        item = self.run_release()
         call = self.seeded.calls[-1]
         self.assertEqual(
             call["simulation_count"],
@@ -114,7 +114,7 @@ class NaughtyTestMillionRunEngineTests(unittest.TestCase):
         self.assertTrue(item["verification"]["ok"])
 
     def test_cap202_receipt_identifies_source_contract(self):
-        item = self.run()
+        item = self.run_release()
         self.assertEqual(item["schema"], SCHEMA)
         self.assertEqual(
             item["metadata"]["source_capability"],
@@ -136,41 +136,41 @@ class NaughtyTestMillionRunEngineTests(unittest.TestCase):
     def test_cap202_requires_verified_cap201_run(self):
         self.seeded.verify_ok = False
         with self.assertRaisesRegex(RuntimeError, "CAP-202 contract"):
-            self.run()
+            self.run_release()
 
     def test_cap202_rejects_non_million_cap201_result(self):
         self.seeded.item["simulation_count"] = 999_999
         self.seeded.item["result"]["simulation_count_actual"] = 999_999
         with self.assertRaisesRegex(RuntimeError, "one_million|one-million"):
-            self.run()
+            self.run_release()
 
     def test_cap202_rejects_test_mode_cap201_result(self):
         self.seeded.item["test_mode"] = True
         self.seeded.item["result"]["test_mode"] = True
         with self.assertRaisesRegex(RuntimeError, "test_mode"):
-            self.run()
+            self.run_release()
 
     def test_cap202_rejects_non_release_valid_result(self):
         self.seeded.item["result"]["release_valid"] = False
         with self.assertRaisesRegex(RuntimeError, "release_valid"):
-            self.run()
+            self.run_release()
 
     def test_equivalent_retry_deduplicates_without_rerun(self):
-        first = self.run()
-        second = self.run()
+        first = self.run_release()
+        second = self.run_release()
         self.assertEqual(first["receipt_id"], second["receipt_id"])
         self.assertTrue(second["deduplicated"])
         self.assertEqual(len(self.seeded.calls), 1)
 
     def test_changed_dependency_under_same_request_is_rejected(self):
-        self.run()
+        self.run_release()
         with self.assertRaisesRegex(ValueError, ERROR):
-            self.run(dependency_receipt_id="dep-2")
+            self.run_release(dependency_receipt_id="dep-2")
 
     def test_changed_note_under_same_request_is_rejected(self):
-        self.run()
+        self.run_release()
         with self.assertRaisesRegex(ValueError, ERROR):
-            self.run(note="different")
+            self.run_release(note="different")
 
     def test_default_cap201_request_identity_is_stable(self):
         self.engine.run(
@@ -184,7 +184,7 @@ class NaughtyTestMillionRunEngineTests(unittest.TestCase):
         )
 
     def test_authority_firewall_keeps_output_model_derived(self):
-        item = self.run()
+        item = self.run_release()
         self.assertEqual(item["output_source_tier"], OUTPUT_SOURCE_TIER)
         authority = item["authority"]
         self.assertFalse(
@@ -207,7 +207,7 @@ class NaughtyTestMillionRunEngineTests(unittest.TestCase):
         )
 
     def test_scope_does_not_claim_later_simulator_capabilities(self):
-        metadata = self.run()["metadata"]
+        metadata = self.run_release()["metadata"]
         self.assertFalse(
             metadata["cap_203_full_band_s_lattice_claimed_here"]
         )
@@ -228,7 +228,7 @@ class NaughtyTestMillionRunEngineTests(unittest.TestCase):
         )
 
     def test_receipt_readback_detects_persisted_count_tamper(self):
-        item = self.run()
+        item = self.run_release()
         with self.store.connect() as con:
             con.execute(
                 """
@@ -246,7 +246,7 @@ class NaughtyTestMillionRunEngineTests(unittest.TestCase):
         )
 
     def test_receipt_readback_detects_manifest_tamper(self):
-        item = self.run()
+        item = self.run_release()
         with self.store.connect() as con:
             con.execute(
                 """
@@ -264,7 +264,7 @@ class NaughtyTestMillionRunEngineTests(unittest.TestCase):
         )
 
     def test_list_and_latest_support_dependency_filter(self):
-        item = self.run()
+        item = self.run_release()
         listed = self.engine.list_receipts(
             self.relation_id,
             dependency_receipt_id="dep-1",
@@ -279,11 +279,11 @@ class NaughtyTestMillionRunEngineTests(unittest.TestCase):
 
     def test_required_identity_inputs_fail_closed(self):
         with self.assertRaisesRegex(ValueError, ERROR):
-            self.run(relation_id="")
+            self.run_release(relation_id="")
         with self.assertRaisesRegex(ValueError, ERROR):
-            self.run(request_id="")
+            self.run_release(request_id="")
         with self.assertRaisesRegex(ValueError, ERROR):
-            self.run(dependency_receipt_id="")
+            self.run_release(dependency_receipt_id="")
 
 
 if __name__ == "__main__":

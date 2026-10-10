@@ -13,6 +13,7 @@ from typing import Any, Mapping
 
 from services.relational.msc_morning_operating_brief import build_morning_operating_brief
 from services.relational.msc_current_heads_panel import HEAD_FIELDS, build_current_heads_panel
+from services.relational.msc_data_horizons_panel import build_data_horizons_panel
 
 SCHEMA = "MSC-RELATIONAL-CANONICAL-DASHBOARD-1.0"
 SOURCE_SCHEMA = "LT-GE-DASHBOARD-SCHEMA-1.2"
@@ -128,10 +129,14 @@ def build_canonical_dashboard(
                          if key == "MORNING_OPERATING_BRIEF" else None)
         current_heads_panel = (build_current_heads_panel(relation_id=relation_id, relational_state=relational_state)
                                if key == "CURRENT_HEADS" else None)
+        data_horizons_panel = (build_data_horizons_panel(relation_id=relation_id, relational_state=relational_state)
+                               if key == "DATA_HORIZONS" else None)
         if morning_brief is not None:
             status = morning_brief["status"]
         elif current_heads_panel is not None:
             status = current_heads_panel["status"]
+        elif data_horizons_panel is not None:
+            status = data_horizons_panel["status"]
         field_contract = HEAD_FIELDS if key == "CURRENT_HEADS" else WRITEBACK_FIELDS if key == "WRITEBACK_VERIFICATION" else ()
         field_source = state.get(source_keys[0]) if source_keys else None
         if field_contract and not isinstance(field_source, dict):
@@ -144,6 +149,9 @@ def build_canonical_dashboard(
         elif current_heads_panel is not None:
             # HEAD values must not leak through the canonical field audit.
             fields = current_heads_panel["slots"]
+        elif data_horizons_panel is not None:
+            # Never turn raw event records into a certified historical horizon.
+            fields = data_horizons_panel["slots"]
         # Do not disclose uncontrolled raw source text or infer counterpart internals.
         available_sources = [
             {"source_key": name, "record_count": len(value) if isinstance(value, (list, dict)) else None,
@@ -160,6 +168,7 @@ def build_canonical_dashboard(
             "field_audit": fields,
             **({"panel_output": morning_brief} if morning_brief is not None else {}),
             **({"panel_output": current_heads_panel} if current_heads_panel is not None else {}),
+            **({"panel_output": data_horizons_panel} if data_horizons_panel is not None else {}),
             "requires_domain_parity_validation": True,
             "model_output_is_evidence": False,
             "mutates_authoritative_state": False,

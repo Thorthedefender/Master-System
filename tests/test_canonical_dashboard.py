@@ -80,9 +80,11 @@ class CanonicalDashboardTests(unittest.TestCase):
             s for s in d["sections"] if s["section_id"] == "CURRENT_HEADS"
         )["field_audit"]}
         self.assertTrue(fields["simulator_head"]["source_present"])
-        self.assertEqual(fields["simulator_head"]["value"], 0)
+        self.assertIsNone(fields["simulator_head"]["value"])
+        self.assertEqual(fields["simulator_head"]["status"], "PARTIAL")
         self.assertTrue(fields["action_calibration_head"]["source_present"])
-        self.assertIs(fields["action_calibration_head"]["value"], False)
+        self.assertIsNone(fields["action_calibration_head"]["value"])
+        self.assertEqual(fields["action_calibration_head"]["status"], "PARTIAL")
 
     def test_no_relational_state_without_explicit_relation_scope(self):
         with self.assertRaisesRegex(ValueError, "verified matching relation-scoped state"):

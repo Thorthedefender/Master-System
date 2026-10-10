@@ -41,6 +41,14 @@
 <div class="card"><div class="label">Frozen EOD closes</div><div class="value" id="m-eod">—</div></div>
 </section>
 
+<section class="section card" id="morning-operating-brief" aria-labelledby="morning-brief-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-215</div><h2 id="morning-brief-heading">Morning Operating Brief</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">A bounded morning source-availability audit for the selected relation, not a fabricated morning run. Known empty snapshots remain distinct from absent data. Uncertainty and source gaps stay visible. No private-state inference, consent/gate change, growth execution or writeback.</p>
+<div class="notice" id="morning-brief-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="morning-brief-fields" aria-live="polite"></div>
+<p class="canonical-note" id="morning-brief-audit">Report parity, source execution, and receipt validation remain unverified.</p>
+</section>
+
 <section class="section card" id="canonical-dashboard" aria-labelledby="canonical-heading">
 <div class="section-head"><div><div class="label">Learning Thor · source-contract dashboard</div><h2 id="canonical-heading">Canonical 28-section dashboard</h2></div><span class="pill" id="canonical-count">28 REQUIRED</span></div>
 <p class="micro">Read-only source-contract projection scoped to the selected relation. Every canonical section remains visible, including UNKNOWN and NO_OP. PARTIAL means some source-backed data is present, not that the panel or full run has passed. No inferred private state, synthetic data, gate changes, or writebacks.</p>

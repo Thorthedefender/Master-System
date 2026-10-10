@@ -190,7 +190,9 @@
       return;
     }
     if(contract.section_count!==28 || contract.sections.length!==28){
-      $('canonical-status').textContent='SCHEMA ERROR · expected 28 canonical sections, received '+String(contract.sections.length);
+      $('canonical-status').textContent='SCHEMA ERROR · expected 28 canonical sections; declared '+String(contract.section_count)+', received '+String(contract.sections.length);
+      $('canonical-count').textContent='NOT VERIFIED';
+      $('canonical-audit').textContent='Section count mismatch; structural parity not verified and no source-contract content rendered.';
       pane.innerHTML='<div class="notice canonical-empty">FAIL_GE2_DASH_CONTRACT_015 · Incomplete dashboard section contract.</div>';
       renderMorningBrief();
       return;

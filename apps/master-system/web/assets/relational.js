@@ -185,6 +185,13 @@
     const pane=$('canonical-sections');
     const contract=state.canonical;
     if(!contract || !Array.isArray(contract.sections)){
+      // A null projection also represents an intentional in-flight reset; keep
+      // its existing loading status. A malformed returned contract must fail closed.
+      if(contract){
+        $('canonical-status').textContent='SCHEMA ERROR · canonical section list unavailable';
+        $('canonical-count').textContent='NOT VERIFIED';
+        $('canonical-audit').textContent='Missing or malformed canonical sections; structural parity not verified.';
+      }
       pane.innerHTML='<div class="notice canonical-empty">Canonical contract unavailable. No sections inferred.</div>';
       renderMorningBrief();
       return;

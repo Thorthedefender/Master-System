@@ -966,5 +966,35 @@ class RelationalCalibrationRegistryTests(unittest.TestCase):
         self.assertFalse(receipt["authority"]["strength_mutates_consent"])
 
 
+
+    def test_registry_exposes_cap212_qualified_flow_historical_adapter(self):
+        receipt = self.registry.hydraulic_qualified_flow.run(
+            relation_id=self.relation_id, request_id="cap212-registry",
+            note="recovered historical source replay", actor="owner-admin",
+        )
+        self.assertEqual(receipt["schema"], "MSC-HYDRAULIC-QUALIFIED-FLOW-1.0")
+        self.assertEqual(receipt["metadata"]["source_capability"], "CAP-212")
+        self.assertEqual(receipt["metadata"]["audit_unit"], "LT-AUDIT-MIG-212")
+        self.assertEqual(
+            (receipt["r_start_qualified_flow"], receipt["r_end_qualified_flow"],
+             receipt["s_start_qualified_flow"], receipt["s_end_qualified_flow"]),
+            (134, 565, 68, 249),
+        )
+        self.assertTrue(receipt["verification"]["ok"])
+        self.assertFalse(receipt["live_qualified_flow_recomputed"])
+
+    def test_cap212_parent_simulation_never_automaterializes_recovered_flow(self):
+        receipt = self.registry.hydraulic_qualified_flow.run(
+            relation_id=self.relation_id, request_id="cap212-scope",
+        )
+        self.assertFalse(receipt["metadata"]["automatic_parent_simulation_materialization"])
+        self.assertFalse(receipt["metadata"]["cap_209_pressure_claimed_here"])
+        self.assertFalse(receipt["metadata"]["cap_210_diameter_claimed_here"])
+        self.assertFalse(receipt["metadata"]["cap_211_strength_claimed_here"])
+        self.assertFalse(receipt["metadata"]["cap_213_uncertainty_envelope_claimed_here"])
+        self.assertFalse(receipt["authority"]["qualified_flow_mutates_master_wall"])
+        self.assertFalse(receipt["authority"]["qualified_flow_mutates_consent"])
+
+
 if __name__ == "__main__":
     unittest.main()

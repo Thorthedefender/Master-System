@@ -683,6 +683,9 @@ RELATIONAL_CAP210_HYDRAULIC_DIAMETER = (
 RELATIONAL_CAP211_HYDRAULIC_STRENGTH = (
     RELATIONAL_CALIBRATION.hydraulic_strength
 )
+RELATIONAL_CAP212_HYDRAULIC_QUALIFIED_FLOW = (
+    RELATIONAL_CALIBRATION.hydraulic_qualified_flow
+)
 RELATIONAL_RS_THRESHOLD_CALIBRATION = RSThresholdCalibrationEngine(
     RELATIONAL_STORE,
     RELATIONAL_CALIBRATION,
@@ -10406,6 +10409,23 @@ class H(cognitive.H):
                     },
                 )
 
+            if route == "/api/relational/simulator/hydraulic/qualified-flow":
+                item = RELATIONAL_CAP212_HYDRAULIC_QUALIFIED_FLOW.run(
+                    relation_id=body.get("relation_id"),
+                    request_id=body.get("request_id"),
+                    source_ref=body.get("source_ref")
+                    or "Hydraulic 1000 Sandbox Replay 2026-09-20",
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "hydraulic_qualified_flow": item,
+                    },
+                )
+
             if route == "/api/relational/simulator/hydraulic/strength":
                 item = RELATIONAL_CAP211_HYDRAULIC_STRENGTH.run(
                     relation_id=body.get("relation_id"),
@@ -16914,6 +16934,56 @@ class H(cognitive.H):
                     {
                         "ok": False,
                         "error": "invalid_do_not_chase_query",
+                        "detail": str(exc),
+                    },
+                )
+
+        if parsed.path == "/api/relational/simulator/hydraulic/qualified-flow":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            source_ref = str(
+                (query.get("source_ref") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_CAP212_HYDRAULIC_QUALIFIED_FLOW.list_receipts(
+                    relation_id,
+                    source_ref=source_ref,
+                    limit=limit,
+                )
+                latest = RELATIONAL_CAP212_HYDRAULIC_QUALIFIED_FLOW.latest_receipt(
+                    relation_id,
+                    source_ref=source_ref,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-HYDRAULIC-QUALIFIED-FLOW-1.0",
+                        "relation_id": relation_id,
+                        "source_ref": source_ref,
+                        "hydraulic_qualified_flow": latest,
+                        "hydraulic_qualified_flow_history": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_hydraulic_qualified_flow_query",
                         "detail": str(exc),
                     },
                 )

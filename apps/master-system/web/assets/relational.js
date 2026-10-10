@@ -324,6 +324,9 @@
         // CAP-215 projects references only; raw values or evidence promotion fail closed.
         slot.value===null && slot.promoted_to_evidence===false &&
         slot.completeness_verified===false &&
+        // Counts describe bounded source snapshots, not invented or unsafe records.
+        (slot.record_count===null ||
+          (present && Number.isSafeInteger(slot.record_count) && slot.record_count>=0)) &&
         // Unbound catalogs carry no relation evidence; missing sources are never partial.
         (brief.relation_id!==null || !present) &&
         (present ? (slot.status==='PARTIAL' || slot.status==='NO_OP') :

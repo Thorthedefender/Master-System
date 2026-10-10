@@ -33,6 +33,24 @@
     "WRITEBACK_VERIFICATION",
     "FINAL_RUN_RECEIPT"
   ]);
+  // CAP-215 slot identities and order must match the source renderer.
+  const morningBriefSlotIds=Object.freeze([
+    "boot_status",
+    "pre_analytic_boot_receipt",
+    "day_rollover_status",
+    "current_heads",
+    "data_horizons",
+    "system_health",
+    "thor_runtime",
+    "observable_evidence",
+    "boundary_and_gates",
+    "weekly_growth_objective",
+    "target_language_word_of_day",
+    "language_retention_credit",
+    "vocabulary_weekly_state",
+    "writeback_verification",
+    "final_run_receipt"
+  ]);
 
   async function req(url,options={}){
     const r=await fetch(url,{cache:'no-store',...options}); let p={}; try{p=await r.json()}catch(_){}
@@ -138,7 +156,8 @@
          x.section_id!==canonicalSectionIds[i]) ||
        !brief || brief.schema!=='MSC-RELATIONAL-MORNING-OPERATING-BRIEF-1.0' ||
        !Array.isArray(brief.slots) || brief.slots.length!==15 ||
-       brief.slots.some(x=>!x || typeof x!=='object' || Array.isArray(x))){
+       brief.slots.some((x,i)=>!x || typeof x!=='object' || Array.isArray(x) ||
+         x.field_id!==morningBriefSlotIds[i])){
       pane.innerHTML='<div class="notice canonical-empty">Morning Brief unavailable or incomplete; no synthetic replacement.</div>';
       notice.textContent='UNVERIFIED · source-contract projection unavailable';
       $('morning-brief-audit').textContent='CAP-215 · C02/C03 · source report validated: no · authoritative writeback: not verified · source-contract projection unavailable or incomplete.';

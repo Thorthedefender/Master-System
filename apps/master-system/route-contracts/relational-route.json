@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.180.0",
+  "schema_version": "1.181.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -18729,6 +18729,36 @@
       ],
       "native_error": "MSC-HYDRAULIC-UNCERTAINTY-ENVELOPE-001"
     },
+    "morning_operating_brief_cap215": {
+      "schema": "MSC-RELATIONAL-MORNING-OPERATING-BRIEF-1.0",
+      "audit_unit": "LT-AUDIT-MIG-215",
+      "source_capability": "CAP-215",
+      "source_evidence_register": "C02/C03",
+      "source_discovery_state": "KNOWN_WITH_PARTIAL_RUNTIME",
+      "owner": "Dashboard / Brief Renderer",
+      "work_type": "UI",
+      "migration_destination": "MSC Dashboard / Reports",
+      "native_projection": "services/relational/msc_morning_operating_brief.py",
+      "canonical_parent": "MORNING_OPERATING_BRIEF",
+      "source_slots": 15,
+      "status_states": ["PARTIAL", "UNKNOWN", "NO_OP", "NOT_APPLICABLE"],
+      "get_only": "GET /api/relational/dashboard/canonical",
+      "on_demand_read_only": true,
+      "requires_explicit_single_verified_relation": true,
+      "unbound_catalog_no_op": true,
+      "zero_count_is_bounded_snapshot_only": true,
+      "prose_only_substitution_forbidden": true,
+      "source_morning_run_verified": false,
+      "domain_parity_verified": false,
+      "full_run_passed": false,
+      "authoritative_writeback_verified": false,
+      "no_inferred_private_state": true,
+      "no_source_evidence_promotion": true,
+      "no_mutation_of_live_wall_master_wall_consent_gates": true,
+      "no_growth_or_analytics_execution": true,
+      "ui": "apps/master-system/web/routes/master/relational/index.html",
+      "test": "tests/test_morning_operating_brief.py"
+    },
     "canonical_dashboard_cap214": {
       "schema": "MSC-RELATIONAL-CANONICAL-DASHBOARD-1.0",
       "source_schema": "LT-GE-DASHBOARD-SCHEMA-1.2",
@@ -19083,7 +19113,9 @@
     "CAP-213 is explicit TIER3 read-only sandbox output and cannot modify source evidence, canonical or live wall, selection/enactment gates, consent, or counterpart state",
     "CAP-214 must emit exactly 28 ordered canonical dashboard sections from LT-GE-DASHBOARD-SCHEMA-1.2, with explicit UNKNOWN/NO_OP/NOT_APPLICABLE/PARTIAL missing-data handling",
     "CAP-214 fails closed on missing source sections, does not pass domain parity until panel-level validation, and cannot fabricate runtime heads, source observations, writeback receipts or uncertainty",
-    "CAP-214 relational dashboard is read-only and relation-scoped, without evidence promotion, live/master wall mutation, consent, gate or counterpart inference"
+    "CAP-214 relational dashboard is read-only and relation-scoped, without evidence promotion, live/master wall mutation, consent, gate or counterpart inference",
+    "CAP-215 Morning Operating Brief renders 15 audited source-backed slots on a verified single relation, preserving UNKNOWN/PARTIAL/NO_OP and bounded zero counts",
+    "CAP-215 read-only TIER3 summary never certifies a morning run from a presentation stage, invents narrative or writeback, infers counterpart private state or changes evidence/consent/gates/walls"
   ],
   "public_facing": false,
   "learning_thor_migration": {

@@ -51,6 +51,9 @@ from services.relational.msc_hydraulic_strength import (
 from services.relational.msc_hydraulic_qualified_flow import (
     HydraulicQualifiedFlowEngine,
 )
+from services.relational.msc_hydraulic_uncertainty_envelope import (
+    HydraulicUncertaintyEnvelopeEngine,
+)
 
 
 def _now() -> str:
@@ -89,6 +92,7 @@ class RelationalCalibrationRegistry:
         hydraulic_diameter: HydraulicDiameterEngine | None = None,
         hydraulic_strength: HydraulicStrengthEngine | None = None,
         hydraulic_qualified_flow: HydraulicQualifiedFlowEngine | None = None,
+        hydraulic_uncertainty_envelope: HydraulicUncertaintyEnvelopeEngine | None = None,
     ):
         self.store = store
         self._init_tables()
@@ -180,6 +184,11 @@ class RelationalCalibrationRegistry:
             hydraulic_qualified_flow
             if hydraulic_qualified_flow is not None
             else HydraulicQualifiedFlowEngine(store)
+        )
+        self.hydraulic_uncertainty_envelope = (
+            hydraulic_uncertainty_envelope
+            if hydraulic_uncertainty_envelope is not None
+            else HydraulicUncertaintyEnvelopeEngine(store)
         )
 
     def _init_tables(self) -> None:

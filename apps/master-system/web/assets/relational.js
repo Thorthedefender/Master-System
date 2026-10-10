@@ -164,7 +164,10 @@
       const present=typeof slot.source_key==='string' && slot.source_key.length>0;
       return (present || slot.source_key===null) && slot.source_present===present &&
         slot.source_tier===(present?'READ_ONLY_SOURCE_REFERENCE':null) &&
-        slot.source_scope===(present?'VERIFIED_RELATION_BOUNDED_SNAPSHOT':null);
+        slot.source_scope===(present?'VERIFIED_RELATION_BOUNDED_SNAPSHOT':null) &&
+        // CAP-215 projects references only; raw values or evidence promotion fail closed.
+        slot.value===null && slot.promoted_to_evidence===false &&
+        slot.completeness_verified===false;
     };
     if(state.canonical?.schema!==canonicalSchema || state.canonical?.source_schema!==canonicalSourceSchema ||
        state.canonical?.section_count!==28 || state.canonical?.sections?.length!==28 ||

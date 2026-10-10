@@ -12,17 +12,13 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from services.relational.msc_morning_operating_brief import build_morning_operating_brief
+from services.relational.msc_current_heads_panel import HEAD_FIELDS, build_current_heads_panel
 
 SCHEMA = "MSC-RELATIONAL-CANONICAL-DASHBOARD-1.0"
 SOURCE_SCHEMA = "LT-GE-DASHBOARD-SCHEMA-1.2"
 ERROR = "MSC-CANONICAL-DASHBOARD-214"
 SOURCE_PATH = Path(__file__).with_name("msc_canonical_dashboard_schema.json")
 STATES = frozenset({"UNKNOWN", "NO_OP", "NOT_APPLICABLE", "PARTIAL"})
-HEAD_FIELDS = (
-    "formal_eod_head", "current_timeline_head", "current_live_wall_head",
-    "master_wall_overlay", "weekly_goals_head", "calibration_state_head",
-    "simulator_head", "action_calibration_head",
-)
 WRITEBACK_FIELDS = (
     "event_ledger_horizon", "timeline_index_horizon", "temporal_learning_horizon",
     "daily_state_date", "event_register_horizon", "runtime_state_date",
@@ -130,8 +126,12 @@ def build_canonical_dashboard(
             status = "UNKNOWN"
         morning_brief = (build_morning_operating_brief(relation_id=relation_id, relational_state=relational_state)
                          if key == "MORNING_OPERATING_BRIEF" else None)
+        current_heads_panel = (build_current_heads_panel(relation_id=relation_id, relational_state=relational_state)
+                               if key == "CURRENT_HEADS" else None)
         if morning_brief is not None:
             status = morning_brief["status"]
+        elif current_heads_panel is not None:
+            status = current_heads_panel["status"]
         field_contract = HEAD_FIELDS if key == "CURRENT_HEADS" else WRITEBACK_FIELDS if key == "WRITEBACK_VERIFICATION" else ()
         field_source = state.get(source_keys[0]) if source_keys else None
         if field_contract and not isinstance(field_source, dict):
@@ -141,6 +141,9 @@ def build_canonical_dashboard(
         ]
         if morning_brief is not None:
             fields = morning_brief["slots"]
+        elif current_heads_panel is not None:
+            # HEAD values must not leak through the canonical field audit.
+            fields = current_heads_panel["slots"]
         # Do not disclose uncontrolled raw source text or infer counterpart internals.
         available_sources = [
             {"source_key": name, "record_count": len(value) if isinstance(value, (list, dict)) else None,
@@ -156,6 +159,7 @@ def build_canonical_dashboard(
             "available_sources": available_sources,
             "field_audit": fields,
             **({"panel_output": morning_brief} if morning_brief is not None else {}),
+            **({"panel_output": current_heads_panel} if current_heads_panel is not None else {}),
             "requires_domain_parity_validation": True,
             "model_output_is_evidence": False,
             "mutates_authoritative_state": False,

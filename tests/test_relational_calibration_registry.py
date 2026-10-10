@@ -996,5 +996,42 @@ class RelationalCalibrationRegistryTests(unittest.TestCase):
         self.assertFalse(receipt["authority"]["qualified_flow_mutates_consent"])
 
 
+
+    def test_registry_exposes_cap213_hydraulic_uncertainty_envelope(self):
+        receipt = self.registry.hydraulic_uncertainty_envelope.run(
+            relation_id=self.relation_id,
+            request_id="cap213-registry-uncertainty",
+            note="source uncertainty working annotation",
+            actor="owner-admin",
+        )
+        self.assertEqual(receipt["schema"], "MSC-HYDRAULIC-UNCERTAINTY-ENVELOPE-1.0")
+        self.assertEqual(receipt["metadata"]["source_capability"], "CAP-213")
+        self.assertEqual(receipt["metadata"]["audit_unit"], "LT-AUDIT-MIG-213")
+        self.assertTrue(receipt["verification"]["ok"])
+        self.assertEqual(receipt["uncertainty_plus_minus"], 80)
+        self.assertEqual(
+            (receipt["r_start_uncertainty_envelope"],
+             receipt["r_end_uncertainty_envelope"],
+             receipt["s_start_uncertainty_envelope"],
+             receipt["s_end_uncertainty_envelope"]),
+            (80, 80, 80, 80),
+        )
+        self.assertFalse(receipt["live_uncertainty_envelope_recomputed"])
+
+    def test_cap213_registry_never_auto_materializes_probabilistic_predictions(self):
+        receipt = self.registry.hydraulic_uncertainty_envelope.run(
+            relation_id=self.relation_id, request_id="cap213-registry-scope",
+        )
+        metadata = receipt["metadata"]
+        self.assertFalse(metadata["automatic_parent_simulation_materialization"])
+        self.assertFalse(metadata["distribution_or_coverage_recovered"])
+        self.assertFalse(metadata["cap_209_pressure_claimed_here"])
+        self.assertFalse(metadata["cap_210_diameter_claimed_here"])
+        self.assertFalse(metadata["cap_211_strength_claimed_here"])
+        self.assertFalse(metadata["cap_212_qualified_flow_claimed_here"])
+        self.assertFalse(receipt["authority"]["uncertainty_envelope_mutates_master_wall"])
+        self.assertFalse(receipt["authority"]["uncertainty_envelope_mutates_consent"])
+
+
 if __name__ == "__main__":
     unittest.main()

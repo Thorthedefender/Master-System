@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.179.0",
+  "schema_version": "1.180.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -777,7 +777,8 @@
       "GET /api/relational/simulator/hydraulic/qualified-flow",
       "POST /api/relational/simulator/hydraulic/qualified-flow",
       "GET /api/relational/simulator/hydraulic/uncertainty-envelope",
-      "POST /api/relational/simulator/hydraulic/uncertainty-envelope"
+      "POST /api/relational/simulator/hydraulic/uncertainty-envelope",
+      "GET /api/relational/dashboard/canonical"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -18727,6 +18728,95 @@
         "POST /api/relational/simulator/hydraulic/uncertainty-envelope"
       ],
       "native_error": "MSC-HYDRAULIC-UNCERTAINTY-ENVELOPE-001"
+    },
+    "canonical_dashboard_cap214": {
+      "schema": "MSC-RELATIONAL-CANONICAL-DASHBOARD-1.0",
+      "source_schema": "LT-GE-DASHBOARD-SCHEMA-1.2",
+      "source_file": "GE_Dashboard_Schema.json",
+      "source_capability": "CAP-214",
+      "audit_unit": "LT-AUDIT-MIG-214",
+      "source_discovery_state": "KNOWN",
+      "source_status": "EXPLICIT / CONTRACT-RECOVERED",
+      "owner": "Dashboard / Canonical Dashboard",
+      "work_type": "UI",
+      "migration_destination": "MSC Dashboard / Reports",
+      "required_section_count": 28,
+      "section_ids": [
+        "BOOT_STATUS",
+        "PRE_ANALYTIC_BOOT_RECEIPT",
+        "DAY_ROLLOVER_STATUS",
+        "CURRENT_HEADS",
+        "DATA_HORIZONS",
+        "SYSTEM_HEALTH",
+        "THOR_RUNTIME",
+        "ELLIE_OBSERVABLE_CONTEXT",
+        "SHARED_INTERFACE",
+        "R_S_ACTION_SENSORS",
+        "RELATIONSHIP_WALL",
+        "DC_DIAGNOSTIC_AND_RC_CONTROLLER",
+        "BOUNDARY_AND_GATES",
+        "TEMPORAL_CONTEXT_AND_WINDOWS",
+        "TRAJECTORY_DELTA_VELOCITY_ACCELERATION",
+        "AFF_LOCAL_ESCALATION_AND_CONVERSATION_AFFORDANCE",
+        "R_TRANSMISSION_METRICS",
+        "SENSOR_WALL_COCALIBRATION",
+        "CALIBRATION_LIVE_OVERLAY",
+        "WEEKLY_GROWTH_OBJECTIVE",
+        "SIRIUS_SUSTAINABILITY",
+        "GROWTH_CANDIDATE_COMPETITION",
+        "SELECTED_OBJECTIVE",
+        "UNKNOWNS_AND_CONFIDENCE",
+        "MORNING_OPERATING_BRIEF",
+        "PERSISTENCE_RESULT",
+        "WRITEBACK_VERIFICATION",
+        "FINAL_RUN_RECEIPT"
+      ],
+      "exact_source_section_order_required": true,
+      "schema_contract": {
+        "missing_data_states": [
+          "UNKNOWN",
+          "NO_OP",
+          "NOT_APPLICABLE",
+          "PARTIAL"
+        ],
+        "all_sections_always_emitted": true,
+        "missing_section_error": "FAIL_GE2_DASH_CONTRACT_015",
+        "generic_prose_cannot_replace_section_fields": true,
+        "sections_derived_from_canonical_registry": true,
+        "field_by_field_audit_required": true,
+        "current_heads_required_fields": 8,
+        "writeback_verification_required_fields": 9,
+        "missing_data_must_not_be_fabricated": true
+      },
+      "runtime": {
+        "source_contract": "services/relational/msc_canonical_dashboard_schema.json",
+        "projection": "services/relational/msc_canonical_dashboard.py",
+        "user_interface": "apps/master-system/web/routes/master/relational/index.html",
+        "client": "apps/master-system/web/assets/relational.js",
+        "explicit_relation_scope_or_unbound_catalog": true,
+        "read_only_projection": true,
+        "on_demand_get_only": true,
+        "unknown_fields_not_auto_populated": true,
+        "true_full_run_parity_claimed": false,
+        "missing_panel_parity_separate_transactions": "CAP-215..CAP-237",
+        "state_projection_authority": "RELATIONAL_STORE.state (single verified relation only)",
+        "unbound_status": "NO_OP"
+      },
+      "authority": {
+        "output_source_tier": "TIER3 / MODEL-DERIVED",
+        "no_authoritative_writeback": true,
+        "no_cross_relation_read": true,
+        "no_source_evidence_promotion": true,
+        "no_actor_internal_state_inference": true,
+        "no_wall_or_gate_mutation": true,
+        "no_consent_or_counterpart_state_mutation": true,
+        "no_simulation_auto_execution": true,
+        "no_undocumented_data_or_fake_receipts": true
+      },
+      "api": [
+        "GET /api/relational/dashboard/canonical"
+      ],
+      "native_error": "MSC-CANONICAL-DASHBOARD-214"
     }
   },
   "measurement_architecture": {
@@ -18990,7 +19080,10 @@
     "CAP-212 cannot auto-project live flow, compute CAP-213 uncertainty envelopes, or mutate evidence, master/live wall, consent, selection/enactment gates, or authority",
     "CAP-213 preserves approximately +/-80 taped-sensor working uncertainty on 0–1000 historical hydraulic axes and clips diagnostic bands to those axes",
     "CAP-213 formula corner propagation is newly derived nonstatistical what-if analysis; no source probability distribution, coverage confidence, or calibrated live forecast is inferred",
-    "CAP-213 is explicit TIER3 read-only sandbox output and cannot modify source evidence, canonical or live wall, selection/enactment gates, consent, or counterpart state"
+    "CAP-213 is explicit TIER3 read-only sandbox output and cannot modify source evidence, canonical or live wall, selection/enactment gates, consent, or counterpart state",
+    "CAP-214 must emit exactly 28 ordered canonical dashboard sections from LT-GE-DASHBOARD-SCHEMA-1.2, with explicit UNKNOWN/NO_OP/NOT_APPLICABLE/PARTIAL missing-data handling",
+    "CAP-214 fails closed on missing source sections, does not pass domain parity until panel-level validation, and cannot fabricate runtime heads, source observations, writeback receipts or uncertainty",
+    "CAP-214 relational dashboard is read-only and relation-scoped, without evidence promotion, live/master wall mutation, consent, gate or counterpart inference"
   ],
   "public_facing": false,
   "learning_thor_migration": {

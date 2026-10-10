@@ -4412,6 +4412,19 @@ Sweep 02 expands the coverage surface but does **not** move the active cursor ah
   - commits: `234fe347`, `a03686a0`, `56873955`, `bf7e7d01`, `4d5cc222`, `cf5b862c`, `bd9313a3`, build-ledger close `810e1ce4` (all `[skip ci]`).
   - acceptance debt: recovered source-current-head snapshot behavior, real corpus output/state effects, full-run receipts, and executable tests are **not verified**. This closeout establishes implementation scope only; a future owner-authorized validation pass and source-parity gate are required.
 
+## J — CAP-215 Morning Operating Brief forensic implementation receipt
+
+- [x] **Transaction 224 / LT-AUDIT-MIG-215 / CAP-215 — Morning Operating Brief**
+  - disposition: `UI / MIGRATE / SOURCE_CONTRACT_RECLASSIFY`, bounded read-only availability renderer; this closeout establishes an MSC implementation, **not** executed morning-source parity or a verified full morning run.
+  - source evidence: C02/C03; recovered Learning Thor brief contract, including feature-registry associations for Word-of-Day, retention credit, and vocabulary state. Exact source-native morning-run outputs and domain effects have not yet been independently verified.
+  - native projection: `services/relational/msc_morning_operating_brief.py`, `MSC-RELATIONAL-MORNING-OPERATING-BRIEF-1.0`; 15 stable audited slots including boot, day rollover, current heads, data horizons, health, runtime, observable evidence, boundary/gates, weekly growth, language and retention, writeback verification, and final run receipt.
+  - relation and status fidelity: only a verified single-relation snapshot may be projected; unavailable fields are `UNKNOWN`, explicitly empty bounded containers `NO_OP`, present sources `PARTIAL`, and an unbound catalog `NO_OP`. Counts are bounded source metadata, not claims of complete history.
+  - trust and authority: slots contain source references and `value=null` with evidence promotion false; report validation flags and full-run flags are false. No fabricated report date or narrative, hidden counterpart state, consent/gate mutation, wall mutation, growth execution, or writeback receipt is permitted.
+  - integration: CAP-214 canonical `MORNING_OPERATING_BRIEF` section 25 embeds the 15-slot panel. The existing owner-scoped `GET /api/relational/dashboard/canonical` is the only read path. The Relational page has an accessible read-only Morning Operating Brief panel with fail-closed structural and authority checks. Runtime presentation cannot report a synthetic morning-run PASS.
+  - focused regression inventory: `tests/test_morning_operating_brief.py` contains 16 fixtures for schema and slot shape, scoped source distinction, non-disclosure, bounded statuses, canonical integration, UI, and runtime-stage truthfulness. The test inventory is recorded; this receipt does **not** certify a full executable-checkout PASS.
+  - implementation commits: `62fbca44`, `7fc8f7b0`, `f477b36b`, `2df8a121`, `2c587396`, `807b0d09`, `7f0557d3`, `53c15d1d`, `f96ee83b` (all `[skip ci]`).
+  - remaining gates: source-side executed morning receipt, exact C02/C03 domain output/state parity, genuine full-run/report-date provenance, and authoritative persistence/writeback verification **remain unverified**. PR33 transaction-batch executable validation also remains FAILED/pending repair. This is a bounded implementation closeout only.
+
 ## Source/capability closure — transaction 297
 
 - [ ] Reconcile the current **569-file live source inventory/hash lock**, conversation-derived supplements, all **483 Sweep-03 forensic capabilities**, every prior PR33 migration receipt, transactions 317–400, and Sweep-03 transactions 401–543 into a durable coverage matrix.

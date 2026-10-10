@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.178.0",
+  "schema_version": "1.179.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -775,7 +775,9 @@
       "GET /api/relational/simulator/hydraulic/strength",
       "POST /api/relational/simulator/hydraulic/strength",
       "GET /api/relational/simulator/hydraulic/qualified-flow",
-      "POST /api/relational/simulator/hydraulic/qualified-flow"
+      "POST /api/relational/simulator/hydraulic/qualified-flow",
+      "GET /api/relational/simulator/hydraulic/uncertainty-envelope",
+      "POST /api/relational/simulator/hydraulic/uncertainty-envelope"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -18621,6 +18623,110 @@
         ],
         "difference_policy": "never overwrite source values with derived nearest-integer values"
       }
+    },
+    "hydraulic_uncertainty_envelope_cap213": {
+      "schema": "MSC-HYDRAULIC-UNCERTAINTY-ENVELOPE-1.0",
+      "owner": "Simulator / Hydraulic Sandbox",
+      "source_capability": "CAP-213",
+      "audit_unit": "LT-AUDIT-MIG-213",
+      "source_status": "HISTORICAL",
+      "source_discovery_state": "KNOWN",
+      "source_evidence": [
+        "Hydraulic 1000 Sandbox Replay 2026-09-20"
+      ],
+      "source_build": "LT-HYD-1000-SBX-0.1",
+      "work_type": "SIMULATOR",
+      "migration_destination": "MSC Simulator Sandbox",
+      "source_semantics": {
+        "scale": {
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "source_uncertainty": "approximate +/-80 working taped-sensor annotation on each new hydraulic sensor axis",
+        "sensor_band_construction": "clip(value - 80,0,1000) .. clip(value + 80,0,1000)",
+        "source_coefficient_distribution_recovered": false,
+        "source_coverage_probability_recovered": false,
+        "source_uncertainty_is_empirical_confidence_interval": false,
+        "historical_source_readings": "25 daily R/S readings per Pressure, Diameter, Strength, and Qualified Flow sensor; four diagnostic upper-band readings",
+        "source_data_are_historical_only": true,
+        "caveat": "Repeated +/-80 half-width at each historical date is a source annotation, not 25 observed measurement errors"
+      },
+      "recovered_source_inputs": {
+        "sources": [
+          "CAP-209 Pressure",
+          "CAP-210 Diameter",
+          "CAP-211 Strength",
+          "CAP-212 Qualified Flow"
+        ],
+        "daily_dates": [
+          "2026-08-27",
+          "2026-09-20"
+        ],
+        "daily_row_count": 25,
+        "lanes": [
+          "R",
+          "S"
+        ],
+        "upper_domains": [
+          "DC",
+          "REL",
+          "GI",
+          "CH"
+        ],
+        "half_width_approximate_points": 80,
+        "nominal_values_preserved_exactly": true,
+        "direct_qualified_flow_band": "qualified_flow ± approximately 80 points, clipped to source axis",
+        "formula_corner_scenario": "Evaluate recovered Pressure * sqrt(Diameter * Strength) / 1000 at each lower and upper input corner",
+        "corner_scenarios_are_derived_not_recovered_source_predictions": true,
+        "statistical_confidence_interval_claimed": false,
+        "probability_distribution_claimed": false,
+        "flow_formula_corners_not_equivalent_to_direct_flow_band": true
+      },
+      "calibration_policy": {
+        "live_calibration_installed": false,
+        "source_error_correlations_inferred": false,
+        "any_probability_or_95_percent_confidence_claim_rejected": true,
+        "model_is_explicit_historical_sandbox_only": true,
+        "source_half_width_is_approximate_not_fitted": true,
+        "derived_flow_corners_are_nonstatistical_what_if": true
+      },
+      "scope_separation": {
+        "CAP-209 Hydraulic Pressure": "transaction 218 separate",
+        "CAP-210 Hydraulic Diameter": "transaction 219 separate",
+        "CAP-211 Hydraulic Strength": "transaction 220 separate",
+        "CAP-212 Hydraulic Qualified Flow": "transaction 221 separate",
+        "CAP-213 Hydraulic uncertainty envelope": "transaction 222 solely owns source uncertainty annotation"
+      },
+      "wall_and_gate_policy": {
+        "master_wall_remains_authoritative": true,
+        "live_wall_mutated": false,
+        "master_wall_mutated": false,
+        "output_source_tier": "TIER3 / MODEL-DERIVED",
+        "source_evidence_promoted": false,
+        "consent_or_counterpart_mutated": false,
+        "selection_or_enactment_gates_bypassed": false
+      },
+      "persistence": {
+        "storage": "hydraulic_uncertainty_envelope_receipts",
+        "source_manifest_and_payload_sha256": true,
+        "canonical_sensor_bands_and_derived_scenarios_verified_on_readback": true,
+        "relation_request_idempotency_verified": true,
+        "source_ref_filtering_supported": true,
+        "cross_capability_source_scope_preserved": true
+      },
+      "runtime": {
+        "runtime_role": "explicit CAP-213 uncertainty annotation and formula-corner diagnostics",
+        "native_runtime_behavior": true,
+        "automatic_parent_simulation_materialization": false,
+        "current_parent_simulation_result_shape_unchanged": true,
+        "source_formula_for_corner_scenarios_only": true,
+        "explicit_invocation_required": true
+      },
+      "api": [
+        "GET /api/relational/simulator/hydraulic/uncertainty-envelope",
+        "POST /api/relational/simulator/hydraulic/uncertainty-envelope"
+      ],
+      "native_error": "MSC-HYDRAULIC-UNCERTAINTY-ENVELOPE-001"
     }
   },
   "measurement_architecture": {
@@ -18881,7 +18987,10 @@
     "CAP-211 cannot mutate canonical or live walls, source evidence, profiles, counterpart state, consent, gates, selection, or enactment",
     "CAP-212 preserves the historical 25-day R/S Qualified Flow source values and four upper-band upstream diagnostic values exactly",
     "CAP-212 evaluates the recovered explicit Pressure × sqrt(Diameter × Strength) / 1000 equation only in the sandbox; two nearest-integer discrepancies remain explicit and never rewrite the source",
-    "CAP-212 cannot auto-project live flow, compute CAP-213 uncertainty envelopes, or mutate evidence, master/live wall, consent, selection/enactment gates, or authority"
+    "CAP-212 cannot auto-project live flow, compute CAP-213 uncertainty envelopes, or mutate evidence, master/live wall, consent, selection/enactment gates, or authority",
+    "CAP-213 preserves approximately +/-80 taped-sensor working uncertainty on 0–1000 historical hydraulic axes and clips diagnostic bands to those axes",
+    "CAP-213 formula corner propagation is newly derived nonstatistical what-if analysis; no source probability distribution, coverage confidence, or calibrated live forecast is inferred",
+    "CAP-213 is explicit TIER3 read-only sandbox output and cannot modify source evidence, canonical or live wall, selection/enactment gates, consent, or counterpart state"
   ],
   "public_facing": false,
   "learning_thor_migration": {

@@ -65,6 +65,14 @@
 <p class="canonical-note" id="data-horizons-audit">CAP-217 · GE_Dashboard_Schema.json · domain parity, source-run validation and writeback not verified.</p>
 </section>
 
+<section class="section card" id="system-health-panel" aria-labelledby="system-health-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-218</div><h2 id="system-health-heading">System Health</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Bounded availability of a relation-scoped health source. Source presence is not a passing check, heartbeat, fresh system status or a verified runtime report. Health payloads remain hidden; no repairs or writebacks are performed.</p>
+<div class="notice" id="system-health-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="system-health-fields" aria-live="polite"></div>
+<p class="canonical-note" id="system-health-audit">CAP-218 · GE_Dashboard_Schema.json · health checks, source parity and full-run validation not verified.</p>
+</section>
+
 <section class="section card" id="canonical-dashboard" aria-labelledby="canonical-heading">
 <div class="section-head"><div><div class="label">Learning Thor · source-contract dashboard</div><h2 id="canonical-heading">Canonical 28-section dashboard</h2></div><span class="pill" id="canonical-count">28 REQUIRED</span></div>
 <p class="micro">Read-only source-contract projection scoped to the selected relation. Every canonical section remains visible, including UNKNOWN and NO_OP. PARTIAL means some source-backed data is present, not that the panel or full run has passed. No inferred private state, synthetic data, gate changes, or writebacks.</p>

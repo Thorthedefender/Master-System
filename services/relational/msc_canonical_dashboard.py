@@ -107,8 +107,15 @@ def build_canonical_dashboard(
     """Project known relation-scoped fields. No model inference, source mutation, or fake head."""
     source = _source_contract()
     relation_id = str(relation_id or "").strip() or None
-    if relational_state is not None and (not relation_id or relational_state.get("ok") is not True):
-        raise ValueError(ERROR + ": requires a verified relation-scoped state")
+    if relation_id is not None and len(relation_id) > 300:
+        raise ValueError(ERROR + ": invalid relation scope")
+    if relational_state is not None and (
+        not relation_id or relational_state.get("ok") is not True
+        or not isinstance(relational_state.get("relations"), list)
+        or len(relational_state["relations"]) != 1
+        or relational_state["relations"][0].get("relation_id") != relation_id
+    ):
+        raise ValueError(ERROR + ": requires a verified matching relation-scoped state")
     state: Mapping[str, Any] = relational_state or {}
     sections: list[dict[str, Any]] = []
     for ordinal, (key, group, source_keys) in enumerate(SECTION_REGISTRY, 1):
@@ -173,7 +180,7 @@ def build_canonical_dashboard(
         },
         "contract_audit": {
             "structural_parity": True,
-            "field_by_field_completeness": len(missing_fields) == 0,
+            "field_by_field_completeness": False,  # domain fields are PARTIAL/UNKNOWN, not fully validated
             "domain_parity_verified": False,
             "full_run_passed": False,
             "silent_omission": "FAIL_GE2_DASH_CONTRACT_015",

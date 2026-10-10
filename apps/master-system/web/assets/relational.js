@@ -222,15 +222,20 @@
       renderMorningBrief();
       return;
     }
-    // Invalid nested records invalidate the whole contract; never render partial section data.
+    // Invalid section statuses, totals, or nested records invalidate the whole contract.
     const validRecords=items=>Array.isArray(items) && items.every(item=>
       item && typeof item==='object' && !Array.isArray(item));
+    const sectionStatuses=['PARTIAL','UNKNOWN','NO_OP','NOT_APPLICABLE'];
+    const sectionCounts=contract.section_status_counts;
     if(contract.sections.some((x,i)=>!x || typeof x!=='object' || Array.isArray(x) ||
-       x.section_id!==canonicalSectionIds[i] ||
-       !validRecords(x.available_sources) || !validRecords(x.field_audit))){
+       x.section_id!==canonicalSectionIds[i] || !sectionStatuses.includes(x.status) ||
+       !validRecords(x.available_sources) || !validRecords(x.field_audit)) ||
+       !sectionCounts || typeof sectionCounts!=='object' || Array.isArray(sectionCounts) ||
+       !sectionStatuses.every(status=>Number.isInteger(sectionCounts[status]) &&
+         sectionCounts[status]===contract.sections.filter(x=>x.status===status).length)){
       $('canonical-status').textContent='SCHEMA ERROR · invalid canonical section contract';
       $('canonical-count').textContent='NOT VERIFIED';
-      $('canonical-audit').textContent='Section identity/order or record shape invalid; no source-contract content rendered.';
+      $('canonical-audit').textContent='Section identity/order, status totals, or record shape invalid; no source-contract content rendered.';
       pane.innerHTML='<div class="notice canonical-empty">FAIL_GE2_DASH_CONTRACT_015 · Invalid dashboard section contract.</div>';
       renderMorningBrief();
       return;
@@ -250,7 +255,7 @@
         '<div class="canonical-note">Field-by-field audit</div>'+audit+'</div></details>';
     }).join('')||'<div class="notice canonical-empty">No sections match this filter. All 28 remain in the underlying contract.</div>';
     renderMorningBrief();
-    const counts=contract.section_status_counts||{};
+    const counts=sectionCounts;
     $('canonical-status').textContent='Relation: '+(contract.relation_id||'unbound · catalog only')+
       ' · '+String(counts.PARTIAL||0)+' PARTIAL · '+String(counts.UNKNOWN||0)+' UNKNOWN · '+
       String(counts.NO_OP||0)+' NO_OP · '+String(counts.NOT_APPLICABLE||0)+' NOT_APPLICABLE'+

@@ -20123,9 +20123,21 @@ class RelationalRuntimeController:
                         ),
                         "automatic_execution": False,
                     }
-            elif stage in {"RENDER_CANONICAL_DASHBOARD", "RENDER_MORNING_OPERATING_BRIEF"}:
+            elif stage == "RENDER_CANONICAL_DASHBOARD":
                 status = "PASS"
-                detail = {"presentation_only": True}
+                detail = {"presentation_only": True, "domain_parity_verified": False}
+            elif stage == "RENDER_MORNING_OPERATING_BRIEF":
+                # CAP-215: a scheduled step is not a generated, source-verified
+                # morning brief or a successful writeback. Surface the gap.
+                status = "PARTIAL"
+                detail = {
+                    "presentation_only": True,
+                    "report_generated": False,
+                    "source_morning_run_verified": False,
+                    "domain_parity_verified": False,
+                    "owner_gates_unchanged": True,
+                    "required_read_only_projection": "GET /api/relational/dashboard/canonical",
+                }
             else:
                 status = "PASS"
                 detail = {}

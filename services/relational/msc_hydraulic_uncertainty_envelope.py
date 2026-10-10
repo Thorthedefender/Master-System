@@ -35,7 +35,8 @@ UNCERTAINTY_PLUS_MINUS = 80
 SCALE_MIN = 0
 SCALE_MAX = 1000
 SOURCE_FORMULA = "Pressure * sqrt(Diameter * Strength) / 1000"
-FORMULA_DISPLAY_TOLERANCE = 1.0  # published integer display precision, not CAP-213 uncertainty
+UNCERTAINTY_TYPE = "APPROXIMATE_TAPED_SENSOR_AXIS_HALF_WIDTH"
+SCENARIO_TYPE = "DERIVED_FLOW_CORNERS_NOT_STATISTICAL_CONFIDENCE"
 
 # Exact source Uncertainty Envelope outputs. CAP-209/210/211 own input sensors;
 # uncertainty-envelope interpretation belongs to CAP-213.
@@ -66,6 +67,45 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def axial_band(value: int) -> dict[str, int | bool]:
+    """Source approximate +/-80 on 0..1000, clipped; no statistical meaning."""
+    if isinstance(value, bool) or not isinstance(value, int) or not SCALE_MIN <= value <= SCALE_MAX:
+        raise ValueError(ERROR + ": invalid source sensor point")
+    lo = max(SCALE_MIN, value - UNCERTAINTY_PLUS_MINUS)
+    hi = min(SCALE_MAX, value + UNCERTAINTY_PLUS_MINUS)
+    return {"nominal": value, "lower": lo, "upper": hi,
+            "clipped_lower": lo != value - UNCERTAINTY_PLUS_MINUS,
+            "clipped_upper": hi != value + UNCERTAINTY_PLUS_MINUS}
+
+
+def _band_entry(p: int, d: int, st: int, flow: int) -> dict[str, Any]:
+    bands = {"pressure": axial_band(p), "diameter": axial_band(d),
+             "strength": axial_band(st), "qualified_flow": axial_band(flow)}
+    scenario_lower = calculate_qualified_flow(bands["pressure"]["lower"], bands["diameter"]["lower"], bands["strength"]["lower"])
+    scenario_upper = calculate_qualified_flow(bands["pressure"]["upper"], bands["diameter"]["upper"], bands["strength"]["upper"])
+    return {"sensors": bands, "source_nominal_qualified_flow": flow,
+            "derived_flow_corner_scenario": {"lower": scenario_lower, "upper": scenario_upper}}
+
+
+def _source_bands() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    cols = (LEGACY_DAILY_PRESSURE, LEGACY_DAILY_DIAMETER, LEGACY_DAILY_STRENGTH, LEGACY_DAILY_QUALIFIED_FLOW)
+    if any(len(col) != 25 for col in cols):
+        raise RuntimeError(ERROR + ": incomplete source daily series")
+    daily = []
+    for p, d, st, flow in zip(*cols):
+        if not (p[0] == d[0] == st[0] == flow[0]):
+            raise RuntimeError(ERROR + ": source date mismatch")
+        daily.append({"date": flow[0], "R": _band_entry(p[1], d[1], st[1], flow[1]),
+                      "S": _band_entry(p[2], d[2], st[2], flow[2])})
+    upper_maps = [dict(col) for col in (LEGACY_UPPER_BAND_PRESSURE, LEGACY_UPPER_BAND_DIAMETER,
+                                        LEGACY_UPPER_BAND_STRENGTH, LEGACY_UPPER_BAND_QUALIFIED_FLOW)]
+    if any(set(m) != {"DC", "REL", "GI", "CH"} for m in upper_maps):
+        raise RuntimeError(ERROR + ": source upper-band mismatch")
+    upper = [{"domain": domain, **_band_entry(*(m[domain] for m in upper_maps))}
+             for domain in ("DC", "REL", "GI", "CH")]
+    return daily, upper
+
+
 def _uncertainty_envelope_payload() -> dict[str, Any]:
     daily = [
         {
@@ -79,6 +119,7 @@ def _uncertainty_envelope_payload() -> dict[str, Any]:
         {"domain": domain, "uncertainty_envelope": uncertainty_envelope}
         for domain, uncertainty_envelope in LEGACY_UPPER_BAND_UNCERTAINTY_ENVELOPE
     ]
+    sensor_bands, upper_bands = _source_bands()
     return {
         "source_project": SOURCE_PROJECT,
         "source_ref": SOURCE_REF,
@@ -92,11 +133,15 @@ def _uncertainty_envelope_payload() -> dict[str, Any]:
             "approximate_plus_minus": UNCERTAINTY_PLUS_MINUS,
             "units": "hydraulic_uncertainty_envelope_points",
         },
-        "coefficient_status": "EXPLICIT_FORMULA_RECOVERED",
-        "source_formula": SOURCE_FORMULA,
-        "display_tolerance_not_uncertainty": FORMULA_DISPLAY_TOLERANCE,
-        "nearest_integer_formula_discrepancies": _source_formula_discrepancies(),
-        "live_recomputation_status": "SANDBOX_INPUTS_ONLY_NO_LIVE_PROJECTION",
+        "coefficient_status": "STATISTICAL_DISTRIBUTION_NOT_RECOVERED",
+        "source_uncertainty_type": UNCERTAINTY_TYPE,
+        "derived_scenario_type": SCENARIO_TYPE,
+        "scenario_formula": SOURCE_FORMULA,
+        "confidence_coverage_probability": None,
+        "confidence_interval_claimed": False,
+        "sensor_bands_by_date": sensor_bands,
+        "upper_band_sensor_bands": upper_bands,
+        "live_recomputation_status": "NO_LIVE_UNCERTAINTY_CALIBRATION",
         "daily_replay": daily,
         "upper_band_replay": upper,
         "upper_band_diagnostic_only": True,
@@ -177,9 +222,8 @@ class HydraulicUncertaintyEnvelopeEngine:
             "sensor_definition": SENSOR_DEFINITION,
             "scale": [SCALE_MIN, SCALE_MAX],
             "working_uncertainty_plus_minus": UNCERTAINTY_PLUS_MINUS,
-            "coefficient_formula_recovered": True,
-            "explicit_source_formula": SOURCE_FORMULA,
-            "display_tolerance_not_uncertainty": FORMULA_DISPLAY_TOLERANCE,
+            "source_axial_80_recovered": True,
+            "distribution_or_coverage_recovered": False,
             "new_live_coefficient_installed": False,
             "historical_replay_only": True,
             "cap_209_pressure_claimed_here": False,
@@ -233,7 +277,7 @@ class HydraulicUncertaintyEnvelopeEngine:
         item["authority"] = self._authority()
         item["historical_replay_only"] = True
         item["live_uncertainty_envelope_recomputed"] = False
-        item["formula_status"] = "EXPLICIT FORMULA RECOVERED / HISTORICAL SANDBOX ONLY"
+        item["formula_status"] = "SOURCE AXIAL +/-80 ONLY; STATISTICAL CONFIDENCE UNKNOWN"
         item["formal_state_mutated"] = False
         item["live_state_mutated"] = False
         item["profile_promoted"] = False
@@ -270,20 +314,27 @@ class HydraulicUncertaintyEnvelopeEngine:
             != UNCERTAINTY_PLUS_MINUS
         ):
             errors.append("working_uncertainty_mismatch")
-        if value.get("coefficient_status") != "EXPLICIT_FORMULA_RECOVERED":
+        if value.get("coefficient_status") != "STATISTICAL_DISTRIBUTION_NOT_RECOVERED":
             errors.append("coefficient_status_mismatch")
         if (
             value.get("live_recomputation_status")
-            != "SANDBOX_INPUTS_ONLY_NO_LIVE_PROJECTION"
+            != "NO_LIVE_UNCERTAINTY_CALIBRATION"
         ):
             errors.append("live_recomputation_status_mismatch")
 
-        if value.get("source_formula") != SOURCE_FORMULA:
-            errors.append("source_formula_mismatch")
-        if value.get("display_tolerance_not_uncertainty") != FORMULA_DISPLAY_TOLERANCE:
-            errors.append("formula_display_tolerance_mismatch")
-        if value.get("nearest_integer_formula_discrepancies") != _source_formula_discrepancies():
-            errors.append("source_formula_discrepancies_mismatch")
+        if value.get("source_uncertainty_type") != UNCERTAINTY_TYPE:
+            errors.append("uncertainty_type_mismatch")
+        if value.get("derived_scenario_type") != SCENARIO_TYPE:
+            errors.append("scenario_interpretation_mismatch")
+        if value.get("scenario_formula") != SOURCE_FORMULA:
+            errors.append("scenario_formula_mismatch")
+        if value.get("confidence_coverage_probability") is not None or value.get("confidence_interval_claimed") is not False:
+            errors.append("unsupported_confidence_overclaim")
+        expected_daily, expected_upper = _source_bands()
+        if value.get("sensor_bands_by_date") != expected_daily:
+            errors.append("sensor_bands_by_date_mismatch")
+        if value.get("upper_band_sensor_bands") != expected_upper:
+            errors.append("upper_band_sensor_bands_mismatch")
 
         daily = value.get("daily_replay")
         expected_daily = _uncertainty_envelope_payload()["daily_replay"]
@@ -398,8 +449,9 @@ class HydraulicUncertaintyEnvelopeEngine:
                 "recovered_replay_values_preserved_exactly": True,
                 "scale_0_1000_preserved": True,
                 "working_uncertainty_plus_minus_80_preserved": True,
-                "coefficient_formula_recovered": True,
-                "explicit_source_formula_preserved": True,
+                "source_axial_80_recovered": True,
+                "confidence_distribution_recovered": False,
+                "derived_scenarios_are_statistical_intervals": False,
                 "historical_display_values_preserved": True,
                 "new_live_coefficient_installed": False,
                 "uncertainty_envelope_can_increase_while_center_holds": True,
@@ -657,6 +709,8 @@ class HydraulicUncertaintyEnvelopeEngine:
         execution = manifest.get("execution_contract") or {}
         false_required = (
             "new_live_coefficient_installed",
+            "confidence_distribution_recovered",
+            "derived_scenarios_are_statistical_intervals",
             "master_wall_mutated",
             "live_wall_mutated",
             "uncertainty_envelope_can_burst_selection_gate",
@@ -671,8 +725,7 @@ class HydraulicUncertaintyEnvelopeEngine:
                 errors.append(key + "_execution_contract_invalid")
         true_required = (
             "sensor_definition_preserved",
-            "coefficient_formula_recovered",
-            "explicit_source_formula_preserved",
+            "source_axial_80_recovered",
             "historical_display_values_preserved",
             "recovered_replay_values_preserved_exactly",
             "scale_0_1000_preserved",

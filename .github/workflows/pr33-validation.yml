@@ -176,23 +176,24 @@ jobs:
               for checked, number in re.findall(r"- \[([ x])\] \*\*(\d{1,3})\s+—", ledger)
           }
           missing = [number for number in range(0, 256) if number not in rows]
-          if missing:
-              raise SystemExit(f"missing PR33 transaction rows through 255: {missing}")
-
-          not_checked = [number for number in range(0, 256) if not rows[number]]
-          if not_checked:
-              raise SystemExit(f"expected completed PR33 transactions are not checked: {not_checked}")
-
+          not_checked = [
+              number for number in range(0, 256)
+              if number in rows and not rows[number]
+          ]
           missing_receipts = [
-              number
-              for number in range(82, 256)
+              number for number in range(82, 256)
               if f"Transaction {number} /" not in coverage
           ]
+          # Report all gaps in one run without silently certifying any capability.
+          errors = []
+          if missing:
+              errors.append(f"missing PR33 transaction rows: {missing}")
+          if not_checked:
+              errors.append(f"unclosed PR33 transactions: {not_checked}")
           if missing_receipts:
-              raise SystemExit(
-                  "missing PR33 forensic closeout receipts for transactions "
-                  f"82-255: {missing_receipts}"
-              )
+              errors.append(f"missing PR33 forensic closeout receipts: {missing_receipts}")
+          if errors:
+              raise SystemExit("PR33 00-255 ledger audit failed:\\n" + "\\n".join(errors))
 
           print("PR33 ledger baseline is coherent through transaction 255")
           print("all 256 transaction rows (00-255) are checked")

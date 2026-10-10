@@ -160,6 +160,12 @@
     const sectionCounts=state.canonical?.section_status_counts;
     const validRecords=items=>Array.isArray(items) && items.every(item=>
       item && typeof item==='object' && !Array.isArray(item));
+    const validBriefAuthority=authority=>authority && typeof authority==='object' &&
+      !Array.isArray(authority) && authority.output_tier==='TIER3 / MODEL-DERIVED' &&
+      authority.read_only===true &&
+      ['mutates_evidence','mutates_live_or_master_wall','mutates_consent_or_gates',
+        'infers_counterpart_private_state','auto_executes_objectives',
+        'fabricates_morning_receipt_or_writeback'].every(key=>authority[key]===false);
     const validBriefSource=slot=>{
       const present=typeof slot.source_key==='string' && slot.source_key.length>0;
       return (present || slot.source_key===null) && slot.source_present===present &&
@@ -183,6 +189,7 @@
        !slotStatuses.every(status=>Number.isInteger(sectionCounts[status]) &&
          sectionCounts[status]===sections.filter(x=>x.status===status).length) ||
        !brief || brief.schema!=='MSC-RELATIONAL-MORNING-OPERATING-BRIEF-1.0' ||
+       !validBriefAuthority(brief.authority) ||
        // Availability does not certify a morning run, source report, or writeback.
        brief.source_morning_brief_validated!==false ||
        brief.domain_parity_verified!==false || brief.full_run_passed!==false ||

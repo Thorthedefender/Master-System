@@ -3,6 +3,7 @@
   const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let state={people:[],data:null,relationId:'',canonical:null};
   let canonicalRequestVersion=0;
+  let relationalRequestVersion=0;
   // Version-locked CAP-214 section order, mirrored from msc_canonical_dashboard_schema.json.
   const canonicalSectionIds=Object.freeze([
     "BOOT_STATUS",
@@ -258,17 +259,27 @@
   }
 
   async function refresh(){
+    const requestedRelationId=state.relationId;
+    const requestVersion=++relationalRequestVersion;
+    const isCurrent=()=>requestVersion===relationalRequestVersion && requestedRelationId===state.relationId;
     setMode('LOADING','warn'); $('message').textContent='Refreshing Relational Calibration Node…';
     try{
-      const identity=await req('/api/identity/state'); state.people=identity.people||[]; renderPeople();
-      const q=state.relationId?'?relation_id='+encodeURIComponent(state.relationId)+'&limit=200':'?limit=200';
+      const identity=await req('/api/identity/state');
+      if(!isCurrent()) return;
+      state.people=identity.people||[]; renderPeople();
+      const q=requestedRelationId?'?relation_id='+encodeURIComponent(requestedRelationId)+'&limit=200':'?limit=200';
       const data=await req('/api/relational/state'+q);
-      if(!state.relationId) renderRelations(data);
+      // A superseded result must not replace the selected relation's state.
+      if(!isCurrent()) return;
+      if(!requestedRelationId) renderRelations(data);
       state.data=data; render();
       setMode('LIVE','good');
       $('message').textContent='RC7/V2.2 + MUAC R6 relational state live. Process, formal selection, enactment, consent, calibration, and evidence remain separately attributable.';
-    }catch(e){setMode('ERROR','bad');$('message').textContent='Relational node unavailable: '+e.message}
-    await refreshCanonical(); // Never withhold the contract catalog if another service fails.
+    }catch(e){
+      if(!isCurrent()) return;
+      setMode('ERROR','bad'); $('message').textContent='Relational node unavailable: '+e.message;
+    }
+    if(isCurrent()) await refreshCanonical(); // Preserve the contract catalog when current state loading fails.
   }
 
   async function reviewCandidate(candidateId,action){
@@ -321,6 +332,10 @@
   $('refresh').onclick=refresh;
   $('relation').onchange=e=>{
     state.relationId=e.target.value;
+    // Invalidate old state requests and clear the previous relation's visible data.
+    relationalRequestVersion++;
+    state.data=null;
+    render();
     // Clear the previous relation's read-only projection immediately.
     canonicalRequestVersion++;
     state.canonical=null;

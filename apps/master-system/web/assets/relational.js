@@ -277,6 +277,9 @@
       $('message').textContent='RC7/V2.2 + MUAC R6 relational state live. Process, formal selection, enactment, consent, calibration, and evidence remain separately attributable.';
     }catch(e){
       if(!isCurrent()) return;
+      // A failed current refresh must not leave previous evidence/gates presented as live.
+      state.data=null;
+      render();
       setMode('ERROR','bad'); $('message').textContent='Relational node unavailable: '+e.message;
     }
     if(isCurrent()) await refreshCanonical(); // Preserve the contract catalog when current state loading fails.

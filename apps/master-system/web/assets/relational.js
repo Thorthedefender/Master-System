@@ -309,14 +309,41 @@
     }catch(e){$('candidate-result').textContent='Candidate review failed: '+e.message}
   }
 
+  async function selectRelation(relationId){
+    state.relationId=relationId;
+    $('relation').value=relationId;
+    // Invalidate pending requests before clearing the previous relation's display.
+    relationalRequestVersion++;
+    canonicalRequestVersion++;
+    state.data=null;
+    state.canonical=null;
+    render();
+    $('canonical-status').textContent='Refreshing canonical dashboard for selected relation…';
+    $('canonical-count').textContent='NOT VERIFIED';
+    $('canonical-audit').textContent='Waiting for the selected relation-scoped source contract.';
+    renderCanonical();
+    await refresh();
+  }
+
   async function addRelation(){
     const a=$('person-a').value,b=$('person-b').value;
     if(!a||!b||a===b){$('relation-result').textContent='Choose two different canonical people.';return}
     try{
       const x=await post('/api/relational/relations',{person_a_id:a,person_b_id:b,label:$('relation-label').value.trim(),model_epoch:'epoch-1'});
-      state.relationId=x.relation.relation_id;
-      $('relation-result').textContent='Relation ready · '+x.relation.relation_id;
-      await refresh();
+      const relation=x.relation;
+      if(!relation || typeof relation.relation_id!=='string' || !relation.relation_id){
+        throw new Error('missing created relation ID');
+      }
+      // A scoped refresh does not repopulate the relation picker: add the new entry explicitly.
+      const select=$('relation');
+      if(!Array.from(select.options).some(option=>option.value===relation.relation_id)){
+        const option=document.createElement('option');
+        option.value=relation.relation_id;
+        option.textContent=relation.label||personName(a)+' ↔ '+personName(b);
+        select.add(option);
+      }
+      $('relation-result').textContent='Relation ready · '+relation.relation_id;
+      await selectRelation(relation.relation_id);
     }catch(e){$('relation-result').textContent='Relation creation failed: '+e.message}
   }
 
@@ -338,21 +365,7 @@
   $('canonical-search').oninput=renderCanonical;
   $('canonical-filter').onchange=renderCanonical;
   $('refresh').onclick=refresh;
-  $('relation').onchange=e=>{
-    state.relationId=e.target.value;
-    // Invalidate old state requests and clear the previous relation's visible data.
-    relationalRequestVersion++;
-    state.data=null;
-    render();
-    // Clear the previous relation's read-only projection immediately.
-    canonicalRequestVersion++;
-    state.canonical=null;
-    $('canonical-status').textContent='Refreshing canonical dashboard for selected relation…';
-    $('canonical-count').textContent='NOT VERIFIED';
-    $('canonical-audit').textContent='Waiting for the selected relation-scoped source contract.';
-    renderCanonical();
-    refresh();
-  };
+  $('relation').onchange=e=>{selectRelation(e.target.value)};
   $('relation-add').onclick=addRelation;
   $('gate-add').onclick=addGate;
   refresh();

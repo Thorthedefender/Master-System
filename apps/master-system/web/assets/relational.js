@@ -159,10 +159,10 @@
       const data=await req('/api/relational/state'+q);
       if(!state.relationId) renderRelations(data);
       state.data=data; render();
-      await refreshCanonical();
       setMode('LIVE','good');
       $('message').textContent='RC7/V2.2 + MUAC R6 relational state live. Process, formal selection, enactment, consent, calibration, and evidence remain separately attributable.';
     }catch(e){setMode('ERROR','bad');$('message').textContent='Relational node unavailable: '+e.message}
+    await refreshCanonical(); // Never withhold the contract catalog if another service fails.
   }
 
   async function reviewCandidate(candidateId,action){

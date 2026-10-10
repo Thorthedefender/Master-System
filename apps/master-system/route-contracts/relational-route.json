@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.177.0",
+  "schema_version": "1.178.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -773,7 +773,9 @@
       "GET /api/relational/simulator/hydraulic/diameter",
       "POST /api/relational/simulator/hydraulic/diameter",
       "GET /api/relational/simulator/hydraulic/strength",
-      "POST /api/relational/simulator/hydraulic/strength"
+      "POST /api/relational/simulator/hydraulic/strength",
+      "GET /api/relational/simulator/hydraulic/qualified-flow",
+      "POST /api/relational/simulator/hydraulic/qualified-flow"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -18485,6 +18487,140 @@
         "POST /api/relational/simulator/hydraulic/strength"
       ],
       "native_error": "MSC-HYDRAULIC-STRENGTH-001"
+    },
+    "hydraulic_qualified_flow_cap212": {
+      "schema": "MSC-HYDRAULIC-QUALIFIED-FLOW-1.0",
+      "owner": "Simulator / Hydraulic Sandbox",
+      "source_capability": "CAP-212",
+      "audit_unit": "LT-AUDIT-MIG-212",
+      "source_status": "HISTORICAL",
+      "source_discovery_state": "KNOWN",
+      "source_evidence": [
+        "Hydraulic 1000 Sandbox Replay 2026-09-20"
+      ],
+      "source_build": "LT-HYD-1000-SBX-0.1",
+      "work_type": "SIMULATOR",
+      "migration_destination": "MSC Simulator Sandbox",
+      "source_semantics": {
+        "sensor_definition": "Qualified Flow = Pressure × sqrt(Diameter × Strength) / 1000.",
+        "scale": {
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "working_calibration": "taped sensor",
+        "approximate_uncertainty_plus_minus": 80,
+        "explicit_formula": "Pressure * sqrt(Diameter * Strength) / 1000",
+        "formula_recovered": true,
+        "source_inputs": [
+          "CAP-209 Pressure",
+          "CAP-210 Diameter",
+          "CAP-211 Strength"
+        ],
+        "coefficient_refitting_permitted": false,
+        "source_integer_display_tolerance_points": 1,
+        "display_tolerance_is_not_uncertainty_envelope": true,
+        "historical_replay_only": true
+      },
+      "formula_policy": {
+        "source_formula_recovered": true,
+        "manual_sandbox_numeric_evaluation_supported": true,
+        "live_wall_recalculation_supported": false,
+        "inputs_must_be_bounded_finite_0_1000": true,
+        "source_display_difference_tolerance": 1,
+        "uncertainty_interval_not_calculated_here": true,
+        "unrecovered_input_coefficients_not_invented": true
+      },
+      "wall_and_gate_policy": {
+        "master_wall_remains_authoritative": true,
+        "master_wall_mutated": false,
+        "live_wall_mutated": false,
+        "selection_enactment_gates_remain_separate": true,
+        "upstream_diagnostic_not_formal_selection": true,
+        "qualified_flow_can_burst_selection_gate": false
+      },
+      "scope_separation": {
+        "CAP-209 Hydraulic Pressure": "transaction 218 implemented independently",
+        "CAP-210 Hydraulic Diameter": "transaction 219 implemented independently",
+        "CAP-211 Hydraulic Strength": "transaction 220 implemented independently",
+        "CAP-213 Hydraulic uncertainty envelope": "transaction 222 remains open"
+      },
+      "authority": {
+        "output_source_tier": "TIER3 / MODEL-DERIVED",
+        "qualified_flow_output_is_source_evidence": false,
+        "qualified_flow_moves_formal_state": false,
+        "qualified_flow_mutates_source_state": false,
+        "qualified_flow_mutates_live_state": false,
+        "qualified_flow_mutates_counterpart_state": false,
+        "qualified_flow_mutates_relationship_state": false,
+        "qualified_flow_mutates_master_wall": false,
+        "qualified_flow_mutates_live_wall": false,
+        "qualified_flow_mutates_gates": false,
+        "qualified_flow_mutates_consent": false,
+        "qualified_flow_promotes_profile": false,
+        "qualified_flow_executes_behavior": false,
+        "qualified_flow_can_override_selection_gate": false,
+        "qualified_flow_can_override_enactment_gate": false
+      },
+      "persistence": {
+        "storage": "hydraulic_qualified_flow_receipts",
+        "relation_request_identity_persisted": true,
+        "source_project_ref_build_status_persisted": true,
+        "qualified_flow_payload_and_sha256_persisted": true,
+        "uncertainty_persisted": true,
+        "replay_horizon_and_R_S_endpoints_persisted": true,
+        "source_manifest_sha256_persisted": true,
+        "deterministic_receipt_fingerprint": true,
+        "source_ref_filtering_supported": true,
+        "canonical_payload_and_manifest_tamper_detected_by_readback_verification": true
+      },
+      "runtime": {
+        "runtime_role": "explicit historical Hydraulic Qualified Flow replay with recovered sandbox calculation",
+        "native_runtime_behavior": true,
+        "automatic_parent_simulation_materialization": false,
+        "explicit_invocation_required": true,
+        "reason_not_auto_materialized": "recovered historical input series are not live sensor evidence; auto-calculating and projecting flow would misrepresent source confidence",
+        "current_parent_simulation_result_shape_unchanged": true
+      },
+      "api": [
+        "GET /api/relational/simulator/hydraulic/qualified-flow",
+        "POST /api/relational/simulator/hydraulic/qualified-flow"
+      ],
+      "native_error": "MSC-HYDRAULIC-QUALIFIED-FLOW-001",
+      "recovered_qualified_flow_replay": {
+        "daily_domains": [
+          "R",
+          "S"
+        ],
+        "start_date": "2026-08-27",
+        "end_date": "2026-09-20",
+        "daily_row_count": 25,
+        "R_start_flow": 134,
+        "R_end_flow": 565,
+        "S_start_flow": 68,
+        "S_end_flow": 249,
+        "upper_band_upstream_diagnostic_flow": {
+          "DC": 411,
+          "REL": 380,
+          "GI": 471,
+          "CH": 195
+        },
+        "replay_values_preserved_exactly": true,
+        "nearest_integer_formula_differences": [
+          {
+            "date": "2026-09-11",
+            "lane": "S",
+            "source_flow": 47,
+            "nearest_integer_formula": 46
+          },
+          {
+            "date": "2026-09-20",
+            "lane": "R",
+            "source_flow": 565,
+            "nearest_integer_formula": 564
+          }
+        ],
+        "difference_policy": "never overwrite source values with derived nearest-integer values"
+      }
     }
   },
   "measurement_architecture": {
@@ -18742,7 +18878,10 @@
     "CAP-210 is TIER3 model-derived read-only output; it cannot mutate walls, gates, consent, source evidence, or selection",
     "CAP-211 preserves exact 25-day R/S hydraulic Strength and four upper-band Strength proxy readings on the 0–1000 taped axis with approximate ±80 uncertainty",
     "CAP-211 does not invent missing Strength coefficients or auto-run alongside CAP-201; model output never becomes source evidence",
-    "CAP-211 cannot mutate canonical or live walls, source evidence, profiles, counterpart state, consent, gates, selection, or enactment"
+    "CAP-211 cannot mutate canonical or live walls, source evidence, profiles, counterpart state, consent, gates, selection, or enactment",
+    "CAP-212 preserves the historical 25-day R/S Qualified Flow source values and four upper-band upstream diagnostic values exactly",
+    "CAP-212 evaluates the recovered explicit Pressure × sqrt(Diameter × Strength) / 1000 equation only in the sandbox; two nearest-integer discrepancies remain explicit and never rewrite the source",
+    "CAP-212 cannot auto-project live flow, compute CAP-213 uncertainty envelopes, or mutate evidence, master/live wall, consent, selection/enactment gates, or authority"
   ],
   "public_facing": false,
   "learning_thor_migration": {

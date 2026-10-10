@@ -110,8 +110,11 @@ class BoundaryRespectContinuityEngineTests(unittest.TestCase):
         return self.engine.evaluate(**payload)
 
     def test_respected_limit_with_observed_continuation_supports_continuity(self):
+        # Establish fixtures before snapshotting; evaluation itself must not mutate.
+        event = self.event("default")
+        gate = self.gate()
         before = self.store.state(self.relation_id)
-        result = self.evaluate()
+        result = self.evaluate(event=event, gate=gate)
         after = self.store.state(self.relation_id)
 
         self.assertEqual(result["schema"], SCHEMA)

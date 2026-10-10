@@ -154,7 +154,8 @@
   function renderMorningBrief(){
     const pane=$('morning-brief-fields'), notice=$('morning-brief-status');
     const sections=Array.isArray(state.canonical?.sections)?state.canonical.sections:[];
-    const brief=sections.find(x=>x && typeof x==='object' && x.section_id==='MORNING_OPERATING_BRIEF')?.panel_output;
+    const morningSection=sections.find(x=>x && typeof x==='object' && x.section_id==='MORNING_OPERATING_BRIEF');
+    const brief=morningSection?.panel_output;
     const slotStatuses=['PARTIAL','UNKNOWN','NO_OP','NOT_APPLICABLE'];
     const sectionCounts=state.canonical?.section_status_counts;
     const validRecords=items=>Array.isArray(items) && items.every(item=>
@@ -179,7 +180,8 @@
        !slotStatuses.every(status=>Number.isInteger(brief.slot_status_counts[status]) &&
          brief.slot_status_counts[status]===brief.slots.filter(x=>x.status===status).length) ||
        brief.status!==(brief.relation_id===null?'NO_OP':
-         brief.slot_status_counts.PARTIAL>0?'PARTIAL':'UNKNOWN')){
+         brief.slot_status_counts.PARTIAL>0?'PARTIAL':'UNKNOWN') ||
+       morningSection.status!==brief.status){
       pane.innerHTML='<div class="notice canonical-empty">Morning Brief unavailable or incomplete; no synthetic replacement.</div>';
       notice.textContent='UNVERIFIED · source-contract projection unavailable';
       $('morning-brief-audit').textContent='CAP-215 · C02/C03 · source report validated: no · authoritative writeback: not verified · source-contract projection unavailable or incomplete.';

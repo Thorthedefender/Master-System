@@ -180,6 +180,8 @@
          sectionCounts[status]===sections.filter(x=>x.status===status).length) ||
        !brief || brief.schema!=='MSC-RELATIONAL-MORNING-OPERATING-BRIEF-1.0' ||
        brief.relation_id!==state.canonical.relation_id ||
+       brief.scope!==(brief.relation_id===null?'UNBOUND_CATALOG_ONLY':'RELATION_SCOPED_READ_ONLY') ||
+       brief.scope!==state.canonical.scope ||
        brief.slot_count!==15 ||
        !Array.isArray(brief.slots) || brief.slots.length!==15 ||
        brief.slots.some((x,i)=>!x || typeof x!=='object' || Array.isArray(x) ||

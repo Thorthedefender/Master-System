@@ -169,7 +169,9 @@
        !brief.slot_status_counts || typeof brief.slot_status_counts!=='object' ||
        Array.isArray(brief.slot_status_counts) ||
        !slotStatuses.every(status=>Number.isInteger(brief.slot_status_counts[status]) &&
-         brief.slot_status_counts[status]===brief.slots.filter(x=>x.status===status).length)){
+         brief.slot_status_counts[status]===brief.slots.filter(x=>x.status===status).length) ||
+       brief.status!==(brief.relation_id===null?'NO_OP':
+         brief.slot_status_counts.PARTIAL>0?'PARTIAL':'UNKNOWN')){
       pane.innerHTML='<div class="notice canonical-empty">Morning Brief unavailable or incomplete; no synthetic replacement.</div>';
       notice.textContent='UNVERIFIED · source-contract projection unavailable';
       $('morning-brief-audit').textContent='CAP-215 · C02/C03 · source report validated: no · authoritative writeback: not verified · source-contract projection unavailable or incomplete.';

@@ -103,6 +103,7 @@
     const sections=Array.isArray(state.canonical?.sections)?state.canonical.sections:[];
     const brief=sections.find(x=>x && typeof x==='object' && x.section_id==='MORNING_OPERATING_BRIEF')?.panel_output;
     if(state.canonical?.section_count!==28 || state.canonical?.sections?.length!==28 ||
+       sections.some(x=>!x || typeof x!=='object' || Array.isArray(x)) ||
        !brief || brief.schema!=='MSC-RELATIONAL-MORNING-OPERATING-BRIEF-1.0' ||
        !Array.isArray(brief.slots) || brief.slots.length!==15){
       pane.innerHTML='<div class="notice canonical-empty">Morning Brief unavailable or incomplete; no synthetic replacement.</div>';
@@ -136,6 +137,15 @@
     if(contract.section_count!==28 || contract.sections.length!==28){
       $('canonical-status').textContent='SCHEMA ERROR · expected 28 canonical sections, received '+String(contract.sections.length);
       pane.innerHTML='<div class="notice canonical-empty">FAIL_GE2_DASH_CONTRACT_015 · Incomplete dashboard section contract.</div>';
+      renderMorningBrief();
+      return;
+    }
+    // Invalid entries invalidate the whole 28-section contract; never render a partial catalog.
+    if(contract.sections.some(x=>!x || typeof x!=='object' || Array.isArray(x))){
+      $('canonical-status').textContent='SCHEMA ERROR · malformed canonical section entry';
+      $('canonical-count').textContent='NOT VERIFIED';
+      $('canonical-audit').textContent='Invalid section entries; no source-contract content rendered.';
+      pane.innerHTML='<div class="notice canonical-empty">FAIL_GE2_DASH_CONTRACT_015 · Invalid dashboard section contract.</div>';
       renderMorningBrief();
       return;
     }

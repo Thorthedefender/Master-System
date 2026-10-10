@@ -4438,6 +4438,18 @@ Sweep 02 expands the coverage surface but does **not** move the active cursor ah
   - implementation commits: `62fbca44`, `7fc8f7b0`, `f477b36b`, `2df8a121`, `2c587396`, `807b0d09`, `7f0557d3`, `53c15d1d`, `f96ee83b` (all `[skip ci]`).
   - remaining gates: source-side executed morning receipt, exact C02/C03 domain output/state parity, genuine full-run/report-date provenance, and authoritative persistence/writeback verification **remain unverified**. PR33 transaction-batch executable validation also remains FAILED/pending repair. This is a bounded implementation closeout only.
 
+## J — CAP-218 System Health panel implementation receipt
+
+- [x] **Transaction 227 / LT-AUDIT-MIG-218 / CAP-218 — System Health panel**
+  - status: `IMPLEMENTED / SOURCE_PARITY_PENDING`. The read-only capability is an availability audit, **not** a passing health check, healthy-runtime verdict or completed source-project acceptance.
+  - source foundation: `GE_Dashboard_Schema.json` requires `SYSTEM_HEALTH` in the 28-section dashboard but does not provide a recovered detailed metric/check schema. Similar existing UI does not establish source parity.
+  - native panel: `services/relational/msc_system_health_panel.py`, schema `MSC-RELATIONAL-SYSTEM-HEALTH-PANEL-1.0`, exactly one `system_health` reference slot scoped to a verified single-relation state. Absent source `UNKNOWN`, explicit empty source `NO_OP`, populated source `PARTIAL`, unbound catalog `NO_OP`; invalid mapping/scope fails closed.
+  - authority/uncertainty: raw health contents never returned, per-slot `value=null`, source tier `READ_ONLY_SOURCE_REFERENCE`, evidence promotion and completeness both false. Health checks are `null`; source report, domain parity and full run flags are false. Tier-3 derived availability cannot mutate health/runtime/evidence/walls/consent/gates or fabricate a green status/receipt.
+  - canonical/UI: CAP-214 section 6 embeds the redacted panel under the existing owner-only canonical GET; dedicated accessible System Health card validates contract, source/scope/status/counts, unverified claims and authority before display, else shows `UNVERIFIED`.
+  - fixtures/contract: 11 tests in `tests/test_system_health_panel.py` cover source/unbound/empty/malformed/cross-relation state, secret redaction, no health promotion/mutation, canonical section 6 and UI guards. Relational route contract v1.184.0 registers the bounded projection.
+  - implementation commits: `da9955fd`, `a9a62550`, `501a651d`, `96680ae0`, `73c84d44`, `561a77f4`, build ledger `ad5d2bc4` (all `[skip ci]`).
+  - acceptance debt: real source System Health output, executed health checks/receipts, full source-contract parity, and executable validation still **UNVERIFIED**. No GitHub Actions run.
+
 ## Source/capability closure — transaction 297
 
 - [ ] Reconcile the current **569-file live source inventory/hash lock**, conversation-derived supplements, all **483 Sweep-03 forensic capabilities**, every prior PR33 migration receipt, transactions 317–400, and Sweep-03 transactions 401–543 into a durable coverage matrix.

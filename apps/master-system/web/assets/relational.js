@@ -418,6 +418,67 @@
       'Thor runtime execution, state parity, consent and writeback remain unverified.';
   }
 
+  // CAP-220: observable counterpart source availability, not private mental state.
+  function renderObservableCounterpart(){
+    const pane=$('observable-counterpart-fields'), notice=$('observable-counterpart-status');
+    const contract=state.canonical, sections=contract?.sections;
+    const section=Array.isArray(sections)?sections[7]:null, panel=section?.panel_output;
+    const statuses=['PARTIAL','UNKNOWN','NO_OP','NOT_APPLICABLE'];
+    const scope=contract?.relation_id===null?'UNBOUND_CATALOG_ONLY':'RELATION_SCOPED_READ_ONLY';
+    const authority=a=>a && typeof a==='object' && !Array.isArray(a) &&
+      a.output_tier==='TIER3 / MODEL-DERIVED' && a.read_only===true &&
+      ['mutates_counterpart_or_runtime','mutates_evidence','mutates_live_or_master_wall',
+       'mutates_consent_or_gates','infers_private_state_or_intent',
+       'conflates_person_or_role_aliases','fabricates_observation_or_receipt'].every(k=>a[k]===false);
+    const slot=panel?.slots?.[0], present=slot?.source_present===true;
+    const slotStatus=contract?.relation_id===null?'NO_OP':present?'PARTIAL':'UNKNOWN';
+    const validSlot=slot && typeof slot==='object' && !Array.isArray(slot) &&
+      slot.field_id==='counterpart_observable_context' &&
+      (slot.status===slotStatus || (present && slot.status==='NO_OP')) &&
+      slot.source_key===(present?'counterpart_observable_context':null) &&
+      slot.source_tier===(present?'READ_ONLY_SOURCE_REFERENCE':null) &&
+      slot.source_scope===(present?'VERIFIED_RELATION_BOUNDED_SNAPSHOT':null) &&
+      (contract?.relation_id!==null || !present) &&
+      (slot.record_count===null || (present && Number.isSafeInteger(slot.record_count) &&
+        slot.record_count>=0)) &&
+      slot.value===null && slot.promoted_to_evidence===false &&
+      slot.completeness_verified===false;
+    if(contract?.schema!==canonicalSchema || contract?.source_schema!==canonicalSourceSchema ||
+       contract.section_count!==28 || !Array.isArray(sections) || sections.length!==28 ||
+       sections.some((x,i)=>!x || x.section_id!==canonicalSectionIds[i] || x.ordinal!==i+1) ||
+       contract.scope!==scope || !section || section.section_id!=='ELLIE_OBSERVABLE_CONTEXT' ||
+       section.status!==panel?.status ||
+       !panel || panel.schema!=='MSC-RELATIONAL-OBSERVABLE-COUNTERPART-PANEL-1.0' ||
+       panel.source_capability!=='CAP-220' || panel.audit_unit!=='LT-AUDIT-MIG-220' ||
+       panel.relation_id!==contract.relation_id || panel.scope!==contract.scope ||
+       panel.slot_count!==1 || !Array.isArray(panel.slots) || panel.slots.length!==1 || !validSlot ||
+       !panel.slot_status_counts || typeof panel.slot_status_counts!=='object' ||
+       Array.isArray(panel.slot_status_counts) ||
+       !statuses.every(k=>Number.isInteger(panel.slot_status_counts[k]) &&
+         panel.slot_status_counts[k]===panel.slots.filter(x=>x.status===k).length) ||
+       panel.status!==(panel.relation_id===null?'NO_OP':
+         panel.slot_status_counts.PARTIAL>0?'PARTIAL':'UNKNOWN') ||
+       panel.counterpart_observable_source_found!==present ||
+       panel.direct_observation_verified!==false || panel.counterpart_private_state_verified!==false ||
+       panel.identity_binding_verified!==false || panel.consent_or_intent_verified!==false ||
+       panel.domain_parity_verified!==false || panel.full_run_passed!==false ||
+       !authority(panel.authority)){
+      pane.innerHTML='<div class="notice canonical-empty">Observable counterpart context unavailable or incomplete. No private state inferred.</div>';
+      notice.textContent='UNVERIFIED · source-contract counterpart projection unavailable';
+      $('observable-counterpart-audit').textContent='CAP-220 · source, identity, consent and observation unverified.';
+      return;
+    }
+    const counts=panel.slot_status_counts;
+    notice.textContent='Relation: '+(panel.relation_id||'unbound · catalog only')+
+      ' · '+panel.status+' · '+counts.PARTIAL+' sourced/partial · '+
+      counts.UNKNOWN+' unknown · '+counts.NO_OP+' no-op · no private-state inference';
+    pane.innerHTML='<div class="canonical-record"><strong>counterpart_observable_context</strong><span>'+
+      esc(slot.status)+' · '+(present?'bounded observable source reference (contents hidden)':
+      'no verified observable counterpart source')+'</span></div>';
+    $('observable-counterpart-audit').textContent=
+      'CAP-220 · GE_Dashboard_Schema.json · read-only availability; direct observation, identity, intent, consent, source parity and writeback remain unverified.';
+  }
+
   // CAP-215: read-only brief availability. Never interpret missing evidence
   // as a morning run, invent observations, or expose raw counterpart data.
   function renderMorningBrief(){
@@ -509,6 +570,7 @@
     renderDataHorizons();
     renderSystemHealth();
     renderThorRuntime();
+    renderObservableCounterpart();
     const pane=$('canonical-sections');
     const contract=state.canonical;
     if(!contract || !Array.isArray(contract.sections)){
@@ -611,6 +673,7 @@
       renderDataHorizons();
       renderSystemHealth();
       renderThorRuntime();
+    renderObservableCounterpart();
       $('canonical-status').textContent='Canonical dashboard unavailable: '+e.message;
       $('canonical-count').textContent='NOT VERIFIED';
       $('canonical-audit').textContent='No fallback synthetic dashboard generated.';

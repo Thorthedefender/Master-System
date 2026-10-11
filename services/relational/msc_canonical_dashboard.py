@@ -18,6 +18,7 @@ from services.relational.msc_system_health_panel import build_system_health_pane
 from services.relational.msc_thor_runtime_panel import build_thor_runtime_panel
 from services.relational.msc_observable_counterpart_panel import build_observable_counterpart_panel
 from services.relational.msc_relationship_wall_panel import build_relationship_wall_panel
+from services.relational.msc_boundary_gate_panel import build_boundary_gate_panel
 
 SCHEMA = "MSC-RELATIONAL-CANONICAL-DASHBOARD-1.0"
 SOURCE_SCHEMA = "LT-GE-DASHBOARD-SCHEMA-1.2"
@@ -143,6 +144,8 @@ def build_canonical_dashboard(
                              if key == "ELLIE_OBSERVABLE_CONTEXT" else None)
         relationship_wall_panel = (build_relationship_wall_panel(relation_id=relation_id, relational_state=relational_state)
                                    if key == "RELATIONSHIP_WALL" else None)
+        boundary_gate_panel = (build_boundary_gate_panel(relation_id=relation_id, relational_state=relational_state)
+                               if key == "BOUNDARY_AND_GATES" else None)
         if morning_brief is not None:
             status = morning_brief["status"]
         elif current_heads_panel is not None:
@@ -157,6 +160,8 @@ def build_canonical_dashboard(
             status = counterpart_panel["status"]
         elif relationship_wall_panel is not None:
             status = relationship_wall_panel["status"]
+        elif boundary_gate_panel is not None:
+            status = boundary_gate_panel["status"]
         field_contract = HEAD_FIELDS if key == "CURRENT_HEADS" else WRITEBACK_FIELDS if key == "WRITEBACK_VERIFICATION" else ()
         field_source = state.get(source_keys[0]) if source_keys else None
         if field_contract and not isinstance(field_source, dict):
@@ -184,6 +189,9 @@ def build_canonical_dashboard(
         elif relationship_wall_panel is not None:
             # Snapshot/wall availability is not certified relationship state.
             fields = relationship_wall_panel["slots"]
+        elif boundary_gate_panel is not None:
+            # A gate source list is not consent or a passed boundary.
+            fields = boundary_gate_panel["slots"]
         # Do not disclose uncontrolled raw source text or infer counterpart internals.
         available_sources = [
             {"source_key": name, "record_count": len(value) if isinstance(value, (list, dict)) else None,
@@ -205,6 +213,7 @@ def build_canonical_dashboard(
             **({"panel_output": thor_runtime_panel} if thor_runtime_panel is not None else {}),
             **({"panel_output": counterpart_panel} if counterpart_panel is not None else {}),
             **({"panel_output": relationship_wall_panel} if relationship_wall_panel is not None else {}),
+            **({"panel_output": boundary_gate_panel} if boundary_gate_panel is not None else {}),
             "requires_domain_parity_validation": True,
             "model_output_is_evidence": False,
             "mutates_authoritative_state": False,

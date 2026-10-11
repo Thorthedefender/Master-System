@@ -27,6 +27,7 @@ from services.relational.msc_unknowns_confidence_panel import build_unknowns_con
 from services.relational.msc_persistence_writeback_panel import (
     WRITEBACK_FIELDS, build_persistence_writeback_panel,
 )
+from services.relational.msc_final_run_receipt_panel import build_final_run_receipt_panel
 
 SCHEMA = "MSC-RELATIONAL-CANONICAL-DASHBOARD-1.0"
 SOURCE_SCHEMA = "LT-GE-DASHBOARD-SCHEMA-1.2"
@@ -164,6 +165,9 @@ def build_canonical_dashboard(
         persistence_writeback_panel = (build_persistence_writeback_panel(
             section_id=key, relation_id=relation_id, relational_state=relational_state)
             if key in ("PERSISTENCE_RESULT", "WRITEBACK_VERIFICATION") else None)
+        final_run_receipt_panel = (build_final_run_receipt_panel(
+            relation_id=relation_id, relational_state=relational_state)
+            if key == "FINAL_RUN_RECEIPT" else None)
         if morning_brief is not None:
             status = morning_brief["status"]
         elif current_heads_panel is not None:
@@ -192,6 +196,8 @@ def build_canonical_dashboard(
             status = unknowns_confidence_panel["status"]
         elif persistence_writeback_panel is not None:
             status = persistence_writeback_panel["status"]
+        elif final_run_receipt_panel is not None:
+            status = final_run_receipt_panel["status"]
         # CAP-228 owns the redacted nine-field writeback audit; never stage raw
         # receipt or horizon values in generic canonical field projections.
         field_contract = HEAD_FIELDS if key == "CURRENT_HEADS" else ()
@@ -242,6 +248,9 @@ def build_canonical_dashboard(
         elif persistence_writeback_panel is not None:
             # Receipt and horizon availability cannot certify durable writeback.
             fields = persistence_writeback_panel["slots"]
+        elif final_run_receipt_panel is not None:
+            # Source receipt presence cannot certify a complete, native run.
+            fields = final_run_receipt_panel["slots"]
         # Do not disclose uncontrolled raw source text or infer counterpart internals.
         available_sources = [
             {"source_key": name, "record_count": len(value) if isinstance(value, (list, dict)) else None,
@@ -270,6 +279,7 @@ def build_canonical_dashboard(
             **({"panel_output": weekly_objective_panel} if weekly_objective_panel is not None else {}),
             **({"panel_output": unknowns_confidence_panel} if unknowns_confidence_panel is not None else {}),
             **({"panel_output": persistence_writeback_panel} if persistence_writeback_panel is not None else {}),
+            **({"panel_output": final_run_receipt_panel} if final_run_receipt_panel is not None else {}),
             "requires_domain_parity_validation": True,
             "model_output_is_evidence": False,
             "mutates_authoritative_state": False,

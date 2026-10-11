@@ -208,3 +208,15 @@ Source-project parity, receipt authentication, write success, readback, horizon/
 Unrelated CAP-224 trajectory UI section-index mismatch remains recorded and open; not addressed by CAP-228.
 
 **Next authoritative implementation cursor: 238 — LT-AUDIT-MIG-229 — Final Run Receipt panel.** One transaction per Continue.
+
+## Transaction 238 follow-up — Final Run Receipt panel
+
+Authoritative ledger transactions **00–238** have implementation receipts; **239–255** remain open. CAP-229 adds a redacted, relation-verified `final_run_receipt` source-availability projection at canonical dashboard section 28, accessible fail-closed UI, 16 focused regression test methods and relational route contract v1.195.0. A claimed source `PASS`, `run_id`, imported legacy EOD close or receipt object is **not** proof of authentic native execution or completed 28-section acceptance.
+
+The historical `LT-GE-EOD-CLOSE-1.2` adapter explicitly does not mint native MSC run receipts. CAP-229 preserves this historical/live separation and does not execute any engine, writeback, approval or validation. Implementation receipt: `docs/migrations/source-audit/PR33-TXN-238-CAP-229-RECEIPT.md`.
+
+Source-project parity, actual authenticated receipt contents, run identity, executed engines, source-horizon consistency, source completeness, native write/readback, gate controls, post-repair 00–255 batch validation, and consolidated forensic parity remain **UNVERIFIED**. Historical owner-triggered PR33 full verification run #14 remains **FAILED**; CAP-229 focused tests and post-repair full verification were not executed as GitHub Actions. **No GitHub Actions were started.**
+
+Separate preexisting CAP-224 trajectory frontend section-index mismatch remains recorded and unresolved (`sections[13]` vs canonical `sections[14]`), not silently repaired here.
+
+**Next authoritative implementation cursor: 239 — LT-AUDIT-MIG-230 — Live Wall Tracker report.** One transaction per Continue.

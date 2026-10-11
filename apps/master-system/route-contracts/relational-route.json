@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.194.0",
+  "schema_version": "1.195.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -18728,6 +18728,56 @@
         "POST /api/relational/simulator/hydraulic/uncertainty-envelope"
       ],
       "native_error": "MSC-HYDRAULIC-UNCERTAINTY-ENVELOPE-001"
+    },
+    "final_run_receipt_panel_cap229": {
+      "schema": "MSC-RELATIONAL-FINAL-RUN-RECEIPT-PANEL-1.0",
+      "source_capability": "CAP-229",
+      "audit_unit": "LT-AUDIT-MIG-229",
+      "source_file": "GE_Dashboard_Schema.json",
+      "source_discovery_state": "KNOWN_WITH_PARTIAL_RUNTIME",
+      "owner": "Dashboard / Final Run Receipt Panel",
+      "work_type": "UI",
+      "migration_destination": "MSC Dashboard / Reports",
+      "native_projection": "services/relational/msc_final_run_receipt_panel.py",
+      "canonical_parent": "FINAL_RUN_RECEIPT",
+      "canonical_ordinal": 28,
+      "source_slots": [
+        "final_run_receipt"
+      ],
+      "status_states": [
+        "PARTIAL",
+        "UNKNOWN",
+        "NO_OP",
+        "NOT_APPLICABLE"
+      ],
+      "get_only": "GET /api/relational/dashboard/canonical",
+      "requires_explicit_single_verified_relation": true,
+      "rejects_explicit_cross_relation_receipt_source": true,
+      "unbound_catalog_no_op": true,
+      "source_payloads_rendered": false,
+      "source_reference_is_read_only": true,
+      "record_count_meaning": "TOP_LEVEL_SOURCE_KEYS_NOT_VERIFIED_RUNS",
+      "historical_eod_adapter": "services/migrations/msc_learning_thor_eod_close.py",
+      "legacy_close_is_native_run_receipt": false,
+      "source_pass_is_executable_validation": false,
+      "receipt_authenticity_verified": false,
+      "receipt_run_identity_verified": false,
+      "receipt_source_lineage_verified": false,
+      "engine_execution_verified": false,
+      "required_sections_passed_verified": false,
+      "writeback_and_readback_verified": false,
+      "horizon_consistency_verified": false,
+      "historical_live_separation_verified": false,
+      "native_receipt_verified": false,
+      "post_repair_validation_verified": false,
+      "domain_parity_verified": false,
+      "full_run_passed": false,
+      "authoritative_writeback_verified": false,
+      "model_output_is_evidence": false,
+      "mutates_receipts_runtime_storage_evidence_wall_or_consent": false,
+      "automatically_executes_engines_or_writeback": false,
+      "ui": "apps/master-system/web/routes/master/relational/index.html",
+      "test": "tests/test_final_run_receipt_panel.py"
     },
     "persistence_writeback_panel_cap228": {
       "schema": "MSC-RELATIONAL-PERSISTENCE-WRITEBACK-PANEL-1.0",

@@ -3273,8 +3273,12 @@ Transactions **223–246**. Exact source evidence, MSC destination, foundation h
   - implementation: `services/relational/msc_persistence_writeback_panel.py` accepts only typed objects for an explicitly verified single relation, rejects explicitly cross-relation source identities, keeps section 26 as a single opaque source slot and section 27 as nine separate source-status slots, hides all raw source values, and never fabricates write/readback receipts. Accessible fail-closed two-section UI, route contract v1.194.0, and 19 focused regression methods in `tests/test_persistence_writeback_panel.py`.
   - independent implementation receipt: `docs/migrations/source-audit/PR33-TXN-237-CAP-228-RECEIPT.md`.
   - still `UNVERIFIED`: source parity; authenticated receipts; native storage writes; readback; atomicity; restart durability; horizon coherence; actual repair reports; EOD execution; strict 00–255 executable acceptance. No GitHub Actions run.
-- [ ] **238 — LT-AUDIT-MIG-229 — Final Run Receipt panel**
-  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [x] **238 — LT-AUDIT-MIG-229 — Final Run Receipt panel**
+  - disposition: `UI / MIGRATE`; read-only, single-relation final receipt source-availability audit in canonical dashboard section 28. A source `PASS`, imported historical EOD close, run ID or receipt text is **not** an authenticated native execution, valid readback, completed 28-section run or verified post-repair acceptance.
+  - foundation reconciliation: `GE_Dashboard_Schema.json` requires `FINAL_RUN_RECEIPT`; `services/migrations/msc_learning_thor_eod_close.py` preserves historical close lineage as imported, not native MSC execution. The panel does not bypass source provenance, invoke runtime, write receipts, or claim historical/live equivalence.
+  - implementation: `services/relational/msc_final_run_receipt_panel.py` validates an opaque `final_run_receipt` source in exactly one verified relation, rejects malformed and explicit cross-relation objects, redacts source content and counts top-level keys only. Canonical section 28, dedicated accessible fail-closed UI, relational route contract v1.195.0, and 16 focused regression methods in `tests/test_final_run_receipt_panel.py`.
+  - independent implementation receipt: `docs/migrations/source-audit/PR33-TXN-238-CAP-229-RECEIPT.md`.
+  - remains `UNVERIFIED`: source-project parity, authenticated native run/receipt ID, actual engine execution, full section acceptance, write/readback, horizon and lineage coherence, historical/live separation, consent/gate semantics, complete forensic reconciliation and full 00–255 post-repair executable verification. No GitHub Actions run.
 - [ ] **239 — LT-AUDIT-MIG-230 — Live Wall Tracker report**
   - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
 - [ ] **240 — LT-AUDIT-MIG-231 — Formal EOD Master Wall report**

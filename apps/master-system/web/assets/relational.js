@@ -358,6 +358,66 @@
       'health checks, freshness, domain parity, execution and writeback not verified.';
   }
 
+  // CAP-219: bounded source availability, never proof that Thor ran or is regulated.
+  function renderThorRuntime(){
+    const pane=$('thor-runtime-fields'), notice=$('thor-runtime-status');
+    const contract=state.canonical, sections=contract?.sections;
+    const section=Array.isArray(sections)?sections[6]:null, panel=section?.panel_output;
+    const statuses=['PARTIAL','UNKNOWN','NO_OP','NOT_APPLICABLE'];
+    const scope=contract?.relation_id===null?'UNBOUND_CATALOG_ONLY':'RELATION_SCOPED_READ_ONLY';
+    const authority=a=>a && typeof a==='object' && !Array.isArray(a) &&
+      a.output_tier==='TIER3 / MODEL-DERIVED' && a.read_only===true &&
+      ['mutates_thor_or_runtime','mutates_evidence','mutates_live_or_master_wall',
+        'mutates_consent_or_gates','executes_growth_or_behavior',
+        'fabricates_thor_state_or_receipt'].every(k=>a[k]===false);
+    const slot=panel?.slots?.[0], present=slot?.source_present===true;
+    const slotStatus=contract?.relation_id===null?'NO_OP':present?'PARTIAL':'UNKNOWN';
+    const validSlot=slot && typeof slot==='object' && !Array.isArray(slot) &&
+      slot.field_id==='thor_runtime' &&
+      (slot.status===slotStatus || (present && slot.status==='NO_OP')) &&
+      slot.source_present===present && slot.source_key===(present?'thor_runtime':null) &&
+      slot.source_tier===(present?'READ_ONLY_SOURCE_REFERENCE':null) &&
+      slot.source_scope===(present?'VERIFIED_RELATION_BOUNDED_SNAPSHOT':null) &&
+      (contract?.relation_id!==null || !present) &&
+      (slot.record_count===null || (present && Number.isSafeInteger(slot.record_count) &&
+        slot.record_count>=0)) &&
+      slot.value===null && slot.promoted_to_evidence===false &&
+      slot.completeness_verified===false;
+    if(contract?.schema!==canonicalSchema || contract?.source_schema!==canonicalSourceSchema ||
+       contract.section_count!==28 || !Array.isArray(sections) || sections.length!==28 ||
+       sections.some((x,i)=>!x || x.section_id!==canonicalSectionIds[i] || x.ordinal!==i+1) ||
+       contract.scope!==scope || !section || section.status!==panel?.status ||
+       !panel || panel.schema!=='MSC-RELATIONAL-THOR-RUNTIME-PANEL-1.0' ||
+       panel.source_capability!=='CAP-219' || panel.relation_id!==contract.relation_id ||
+       panel.scope!==contract.scope || panel.slot_count!==1 ||
+       !Array.isArray(panel.slots) || panel.slots.length!==1 || !validSlot ||
+       !panel.slot_status_counts || typeof panel.slot_status_counts!=='object' ||
+       Array.isArray(panel.slot_status_counts) ||
+       !statuses.every(k=>Number.isInteger(panel.slot_status_counts[k]) &&
+         panel.slot_status_counts[k]===panel.slots.filter(x=>x.status===k).length) ||
+       panel.status!==(panel.relation_id===null?'NO_OP':
+         panel.slot_status_counts.PARTIAL>0?'PARTIAL':'UNKNOWN') ||
+       panel.thor_runtime_source_found!==present ||
+       panel.source_runtime_receipt_verified!==false || panel.thor_state_verified!==false ||
+       panel.domain_parity_verified!==false || panel.full_run_passed!==false ||
+       !authority(panel.authority)){
+      pane.innerHTML='<div class="notice canonical-empty">Thor Runtime unavailable or incomplete; no state inferred.</div>';
+      notice.textContent='UNVERIFIED · source-contract Thor runtime unavailable';
+      $('thor-runtime-audit').textContent='CAP-219 · runtime state, receipt and writeback not verified.';
+      return;
+    }
+    const counts=panel.slot_status_counts;
+    notice.textContent='Relation: '+(panel.relation_id||'unbound · catalog only')+
+      ' · '+panel.status+' · '+counts.PARTIAL+' sourced/partial · '+
+      counts.UNKNOWN+' unknown · '+counts.NO_OP+' no-op · execution not verified';
+    pane.innerHTML='<div class="canonical-record"><strong>thor_runtime</strong><span>'+
+      esc(slot.status)+' · '+(present?'bounded source reference (raw Thor state hidden)':
+        'no source runtime verified')+'</span></div>';
+    $('thor-runtime-audit').textContent=
+      'CAP-219 · GE_Dashboard_Schema.json · read-only availability; '+
+      'Thor runtime execution, state parity, consent and writeback remain unverified.';
+  }
+
   // CAP-215: read-only brief availability. Never interpret missing evidence
   // as a morning run, invent observations, or expose raw counterpart data.
   function renderMorningBrief(){
@@ -448,6 +508,7 @@
     renderCurrentHeads();
     renderDataHorizons();
     renderSystemHealth();
+    renderThorRuntime();
     const pane=$('canonical-sections');
     const contract=state.canonical;
     if(!contract || !Array.isArray(contract.sections)){
@@ -549,6 +610,7 @@
       renderCurrentHeads();
       renderDataHorizons();
       renderSystemHealth();
+      renderThorRuntime();
       $('canonical-status').textContent='Canonical dashboard unavailable: '+e.message;
       $('canonical-count').textContent='NOT VERIFIED';
       $('canonical-audit').textContent='No fallback synthetic dashboard generated.';

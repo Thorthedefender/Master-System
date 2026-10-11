@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.192.0",
+  "schema_version": "1.193.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -18728,6 +18728,53 @@
         "POST /api/relational/simulator/hydraulic/uncertainty-envelope"
       ],
       "native_error": "MSC-HYDRAULIC-UNCERTAINTY-ENVELOPE-001"
+    },
+    "unknowns_confidence_panel_cap227": {
+      "schema": "MSC-RELATIONAL-UNKNOWNS-CONFIDENCE-PANEL-1.0",
+      "source_capability": "CAP-227",
+      "audit_unit": "LT-AUDIT-MIG-227",
+      "source_file": "GE_Dashboard_Schema.json",
+      "owner": "Dashboard / Unknowns and Confidence Panel",
+      "work_type": "UI",
+      "migration_destination": "MSC Dashboard / Reports",
+      "native_projection": "services/relational/msc_unknowns_confidence_panel.py",
+      "canonical_parent": "UNKNOWNS_AND_CONFIDENCE",
+      "source_slots": [
+        "unknowns_and_confidence"
+      ],
+      "status_states": [
+        "PARTIAL",
+        "UNKNOWN",
+        "NO_OP",
+        "NOT_APPLICABLE"
+      ],
+      "get_only": "GET /api/relational/dashboard/canonical",
+      "requires_explicit_single_verified_relation": true,
+      "rejects_explicit_cross_relation_source": true,
+      "unbound_catalog_no_op": true,
+      "source_payloads_rendered": false,
+      "source_reference_is_read_only": true,
+      "record_count_meaning": "TOP_LEVEL_SOURCE_KEYS_NOT_CONFIDENCE_SCORES",
+      "uncertainty_policy_owner": "CAP-186 / services/fabric/msc_uncertainty_preservation.py",
+      "qualitative_confidence_owner": "CAP-139 / services/relational/msc_confidence_strengthening_under_hold.py",
+      "unknowns_enumeration_verified": false,
+      "missingness_coverage_verified": false,
+      "censoring_and_conflicts_verified": false,
+      "source_lineage_verified": false,
+      "confidence_calibration_verified": false,
+      "confidence_direction_verified": false,
+      "historical_live_separation_verified": false,
+      "missingness_interpreted_as_negative": false,
+      "uncertainty_collapsed_to_certainty": false,
+      "confidence_score_inferred": false,
+      "domain_parity_verified": false,
+      "full_run_passed": false,
+      "authoritative_writeback_verified": false,
+      "model_output_is_evidence": false,
+      "mutates_authoritative_state": false,
+      "automatically_executes_uncertainty_or_confidence_engine": false,
+      "ui": "apps/master-system/web/routes/master/relational/index.html",
+      "test": "tests/test_unknowns_confidence_panel.py"
     },
     "weekly_objective_panel_cap226": {
       "schema": "MSC-RELATIONAL-WEEKLY-OBJECTIVE-PANEL-1.0",

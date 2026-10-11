@@ -3262,8 +3262,11 @@ Transactions **223–246**. Exact source evidence, MSC destination, foundation h
   - implementation: `services/relational/msc_weekly_objective_panel.py` accepts an opaque object only for a matching verified relation, rejects explicitly cross-relation sources, hides raw goal/progress data, and treats absent source as `UNKNOWN`, empty as a `NO_OP` slot with an unverified panel, and source-populated as `PARTIAL` presence only. Dedicated accessible fail-closed UI, canonical section 20 wiring, contract v1.192.0, and 15 focused regression methods `tests/test_weekly_objective_panel.py`.
   - independent implementation receipt: `docs/migrations/source-audit/PR33-TXN-235-CAP-226-RECEIPT.md`.
   - still `UNVERIFIED`: source-project domain parity, objective metadata and current week, verified live active state, carry progression, historical/live firewall, Sirius/owner gate clearance, learning outcomes, native execution, persistence/readback and full executable PR33 acceptance. No GitHub Actions run.
-- [ ] **236 — LT-AUDIT-MIG-227 — Unknowns/Confidence panel**
-  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [x] **236 — LT-AUDIT-MIG-227 — Unknowns/Confidence panel**
+  - disposition: `UI / MIGRATE`; opaque relation-bounded `unknowns_and_confidence` source-availability projection, canonical section 24. Source presence does not establish complete coverage, calibrated confidence or provenance.
+  - foundation: CAP-186 `services/fabric/msc_uncertainty_preservation.py` retains interpretation-policy authority (missing/partial/censored coverage is not negative evidence). CAP-139 `services/relational/msc_confidence_strengthening_under_hold.py` retains qualitative confidence authority. This presentation slice neither invokes nor replaces either engine.
+  - implementation: `services/relational/msc_unknowns_confidence_panel.py` rejects bad source types and mismatched relations, emits one redacted source slot and top-level source-key count, and does not infer direction, probability or certainty. Canonical section 24, accessible fail-closed UI, v1.193.0 route contract, and 16 test methods in `tests/test_unknowns_confidence_panel.py`.
+  - receipt: `docs/migrations/source-audit/PR33-TXN-236-CAP-227-RECEIPT.md`. Source parity, completeness, calibration, native execution, historical/live separation, persistence/writeback and full PR33 validation remain `UNVERIFIED`. No GitHub Actions run.
 - [ ] **237 — LT-AUDIT-MIG-228 — Persistence/Writeback panel**
   - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
 - [ ] **238 — LT-AUDIT-MIG-229 — Final Run Receipt panel**

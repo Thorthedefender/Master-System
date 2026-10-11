@@ -899,6 +899,85 @@
       'CAP-226 · GE_Dashboard_Schema.json · historical weekly goals cannot certify current week, installation, carry, owner selection, Sirius clearance or writeback.';
   }
 
+  // CAP-227: preserve missingness and uncertainty; never infer confidence.
+  function renderUnknownsConfidence(){
+    const pane=$('unknowns-confidence-fields'), notice=$('unknowns-confidence-status');
+    const contract=state.canonical, sections=contract?.sections;
+    const section=Array.isArray(sections)?sections[23]:null, panel=section?.panel_output;
+    const statuses=['PARTIAL','UNKNOWN','NO_OP','NOT_APPLICABLE'];
+    const scope=contract?.relation_id===null?'UNBOUND_CATALOG_ONLY':'RELATION_SCOPED_READ_ONLY';
+    const authority=a=>a && typeof a==='object' && !Array.isArray(a) &&
+      a.output_tier==='TIER3 / MODEL-DERIVED' && a.read_only===true &&
+      ['mutates_observations_or_evidence','mutates_counterpart_or_relationship_wall',
+       'mutates_confidence_or_uncertainty_policy','mutates_calibration_consent_or_gates',
+       'runs_confidence_or_uncertainty_engine','promotes_unknowns_to_negative_evidence',
+       'fabricates_confidence_or_receipt'].every(k=>a[k]===false);
+    const slot=panel?.slots?.[0], present=slot?.source_present===true;
+    const expectedStatus=contract?.relation_id===null?'NO_OP':
+      !present?'UNKNOWN':slot?.record_count===0?'NO_OP':'PARTIAL';
+    const validSlot=slot && typeof slot==='object' && !Array.isArray(slot) &&
+      typeof slot.source_present==='boolean' &&
+      slot.field_id==='unknowns_and_confidence' && slot.status===expectedStatus &&
+      slot.source_key===(present?'unknowns_and_confidence':null) &&
+      slot.source_tier===(present?'READ_ONLY_SOURCE_REFERENCE':null) &&
+      slot.source_scope===(present?'VERIFIED_RELATION_BOUNDED_SNAPSHOT':null) &&
+      (contract?.relation_id!==null || !present) &&
+      (present?Number.isSafeInteger(slot.record_count) && slot.record_count>=0:
+       slot.record_count===null) &&
+      slot.record_count_kind===(present?'TOP_LEVEL_SOURCE_KEYS':null) &&
+      slot.value===null && slot.promoted_to_evidence===false &&
+      slot.completeness_verified===false;
+    const counts=panel?.slot_status_counts;
+    const audit=section?.field_audit;
+    const validAudit=Array.isArray(audit) && audit.length===1 &&
+      audit[0] && typeof audit[0]==='object' && !Array.isArray(audit[0]) &&
+      audit[0].field_id===slot?.field_id && audit[0].status===slot?.status &&
+      audit[0].source_present===slot?.source_present &&
+      audit[0].source_key===slot?.source_key && audit[0].value===null &&
+      audit[0].promoted_to_evidence===false && audit[0].completeness_verified===false;
+    if(contract?.schema!==canonicalSchema || contract?.source_schema!==canonicalSourceSchema ||
+       contract.section_count!==28 || !Array.isArray(sections) || sections.length!==28 ||
+       sections.some((x,i)=>!x || x.section_id!==canonicalSectionIds[i] || x.ordinal!==i+1) ||
+       contract.scope!==scope || !section || section.section_id!=='UNKNOWNS_AND_CONFIDENCE' ||
+       section.status!==panel?.status || !validAudit ||
+       !panel || panel.schema!=='MSC-RELATIONAL-UNKNOWNS-CONFIDENCE-PANEL-1.0' ||
+       panel.source_capability!=='CAP-227' || panel.audit_unit!=='LT-AUDIT-MIG-227' ||
+       panel.relation_id!==contract.relation_id || panel.scope!==contract.scope ||
+       panel.slot_count!==1 || !Array.isArray(panel.slots) || panel.slots.length!==1 ||
+       !validSlot || !counts || typeof counts!=='object' || Array.isArray(counts) ||
+       !statuses.every(k=>Number.isInteger(counts[k]) &&
+         counts[k]===panel.slots.filter(x=>x.status===k).length) ||
+       panel.status!==(panel.relation_id===null?'NO_OP':
+         counts.PARTIAL>0?'PARTIAL':'UNKNOWN') ||
+       panel.unknowns_confidence_source_found!==present ||
+       typeof panel.source_relation_id_verified!=='boolean' ||
+       panel.unknowns_enumeration_verified!==false ||
+       panel.missingness_coverage_verified!==false ||
+       panel.censoring_and_conflicts_verified!==false ||
+       panel.source_lineage_verified!==false ||
+       panel.confidence_calibration_verified!==false ||
+       panel.confidence_direction_verified!==false ||
+       panel.historical_live_separation_verified!==false ||
+       panel.missingness_interpreted_as_negative!==false ||
+       panel.uncertainty_collapsed_to_certainty!==false ||
+       panel.confidence_score_inferred!==false ||
+       panel.domain_parity_verified!==false || panel.full_run_passed!==false ||
+       !authority(panel.authority)){
+      pane.innerHTML='<div class="notice canonical-empty">Unknowns/Confidence unavailable or incomplete; no evidence direction or confidence inferred.</div>';
+      notice.textContent='UNVERIFIED · uncertainty source contract unavailable';
+      $('unknowns-confidence-audit').textContent='CAP-227 · missingness, conflict, calibration and runtime parity unverified.';
+      return;
+    }
+    notice.textContent='Relation: '+esc(panel.relation_id||'unbound · catalog only')+
+      ' · '+panel.status+' · '+counts.PARTIAL+' sourced/partial · '+
+      counts.UNKNOWN+' unknown · '+counts.NO_OP+' no-op · confidence unverified';
+    pane.innerHTML='<div class="canonical-record"><strong>unknowns_and_confidence</strong><span>'+
+      esc(slot.status)+' · '+(present?'bounded uncertainty source keys (contents hidden)':
+      'no verified uncertainty source')+' · no certainty, probability or direction inferred</span></div>';
+    $('unknowns-confidence-audit').textContent=
+      'CAP-227 · GE_Dashboard_Schema.json · missing/partial/censored information stays unknown; source coverage, conflicts, calibrated confidence and writeback remain unverified.';
+  }
+
   // CAP-215: read-only brief availability. Never interpret missing evidence
   // as a morning run, invent observations, or expose raw counterpart data.
   function renderMorningBrief(){
@@ -997,6 +1076,7 @@
     renderTrajectory();
     renderCalibrationOverlay();
     renderWeeklyObjective();
+    renderUnknownsConfidence();
     const pane=$('canonical-sections');
     const contract=state.canonical;
     if(!contract || !Array.isArray(contract.sections)){
@@ -1106,6 +1186,7 @@
     renderTrajectory();
     renderCalibrationOverlay();
     renderWeeklyObjective();
+    renderUnknownsConfidence();
       $('canonical-status').textContent='Canonical dashboard unavailable: '+e.message;
       $('canonical-count').textContent='NOT VERIFIED';
       $('canonical-audit').textContent='No fallback synthetic dashboard generated.';

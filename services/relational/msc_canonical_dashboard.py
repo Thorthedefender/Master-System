@@ -23,6 +23,7 @@ from services.relational.msc_temporal_context_panel import build_temporal_contex
 from services.relational.msc_trajectory_panel import build_trajectory_panel
 from services.relational.msc_calibration_overlay_panel import build_calibration_overlay_panel
 from services.relational.msc_weekly_objective_panel import build_weekly_objective_panel
+from services.relational.msc_unknowns_confidence_panel import build_unknowns_confidence_panel
 
 SCHEMA = "MSC-RELATIONAL-CANONICAL-DASHBOARD-1.0"
 SOURCE_SCHEMA = "LT-GE-DASHBOARD-SCHEMA-1.2"
@@ -160,6 +161,9 @@ def build_canonical_dashboard(
         weekly_objective_panel = (build_weekly_objective_panel(
             relation_id=relation_id, relational_state=relational_state)
             if key == "WEEKLY_GROWTH_OBJECTIVE" else None)
+        unknowns_confidence_panel = (build_unknowns_confidence_panel(
+            relation_id=relation_id, relational_state=relational_state)
+            if key == "UNKNOWNS_AND_CONFIDENCE" else None)
         if morning_brief is not None:
             status = morning_brief["status"]
         elif current_heads_panel is not None:
@@ -184,6 +188,8 @@ def build_canonical_dashboard(
             status = calibration_overlay_panel["status"]
         elif weekly_objective_panel is not None:
             status = weekly_objective_panel["status"]
+        elif unknowns_confidence_panel is not None:
+            status = unknowns_confidence_panel["status"]
         field_contract = HEAD_FIELDS if key == "CURRENT_HEADS" else WRITEBACK_FIELDS if key == "WRITEBACK_VERIFICATION" else ()
         field_source = state.get(source_keys[0]) if source_keys else None
         if field_contract and not isinstance(field_source, dict):
@@ -226,6 +232,9 @@ def build_canonical_dashboard(
         elif weekly_objective_panel is not None:
             # Historical/source objective content is not a current activated plan.
             fields = weekly_objective_panel["slots"]
+        elif unknowns_confidence_panel is not None:
+            # Missing evidence is neither negative evidence nor calibrated confidence.
+            fields = unknowns_confidence_panel["slots"]
         # Do not disclose uncontrolled raw source text or infer counterpart internals.
         available_sources = [
             {"source_key": name, "record_count": len(value) if isinstance(value, (list, dict)) else None,
@@ -252,6 +261,7 @@ def build_canonical_dashboard(
             **({"panel_output": trajectory_panel} if trajectory_panel is not None else {}),
             **({"panel_output": calibration_overlay_panel} if calibration_overlay_panel is not None else {}),
             **({"panel_output": weekly_objective_panel} if weekly_objective_panel is not None else {}),
+            **({"panel_output": unknowns_confidence_panel} if unknowns_confidence_panel is not None else {}),
             "requires_domain_parity_validation": True,
             "model_output_is_evidence": False,
             "mutates_authoritative_state": False,

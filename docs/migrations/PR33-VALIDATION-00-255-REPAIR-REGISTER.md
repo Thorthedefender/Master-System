@@ -184,3 +184,15 @@ Receipt: `docs/migrations/source-audit/PR33-TXN-235-CAP-226-RECEIPT.md`. Source-
 **Preexisting separate CAP-224 defect remains open:** trajectory UI indexes `sections[13]` instead of section 15 (`sections[14]`); logged under transaction 234 follow-up, not silently resolved by CAP-226.
 
 **Next authoritative implementation cursor: 236 — LT-AUDIT-MIG-227 — Unknowns/Confidence panel.** One transaction per Continue.
+
+## Transaction 236 follow-up — Unknowns/Confidence panel
+
+Implementation receipts now cover **00–236**; ledger transactions **237–255** remain open. CAP-227 exposes a redacted, verified single-relation availability projection for `unknowns_and_confidence` in canonical dashboard section 24, accessible fail-closed UI, 16 focused regression test methods and route contract v1.193.0. Top-level source-key counts are not enumerated unknowns, valid proof packets, coverage or calibrated confidence scores. Missing, partial, censored and contradictory data do not automatically become negative evidence.
+
+Existing interpretation authority stays with CAP-186 Uncertainty Preservation; qualitative confidence stays with CAP-139 Confidence Strengthening Under Hold. This dashboard does not execute those engines. Independent implementation receipt: `docs/migrations/source-audit/PR33-TXN-236-CAP-227-RECEIPT.md`.
+
+Source-project behavioral parity, evidence/unknown coverage, source lineage, confidence correctness, historical/live separation, native engine validation, persistence and authoritative writeback are **UNVERIFIED**. Historical PR33 full verification run #14 remains **FAILED**. No GitHub Actions have been run for CAP-227 or the post-repair full batch; the independent receipts require consolidated reconciliation.
+
+Separate preexisting CAP-224 trajectory frontend section-index defect remains open (wrong `sections[13]` instead of `sections[14]`); not silently folded into CAP-227.
+
+**Next authoritative implementation cursor: 237 — LT-AUDIT-MIG-228 — Persistence/Writeback panel.** One transaction per Continue.

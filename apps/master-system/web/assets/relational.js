@@ -479,6 +479,75 @@
       'CAP-220 · GE_Dashboard_Schema.json · read-only availability; direct observation, identity, intent, consent, source parity and writeback remain unverified.';
   }
 
+  // CAP-221: wall/snapshot inventory is not verified relational state.
+  function renderRelationshipWall(){
+    const pane=$('relationship-wall-fields'), notice=$('relationship-wall-status');
+    const contract=state.canonical, sections=contract?.sections;
+    const section=Array.isArray(sections)?sections[10]:null, panel=section?.panel_output;
+    const statuses=['PARTIAL','UNKNOWN','NO_OP','NOT_APPLICABLE'];
+    const sourceKeys=['relationship_wall','snapshots'];
+    const scope=contract?.relation_id===null?'UNBOUND_CATALOG_ONLY':'RELATION_SCOPED_READ_ONLY';
+    const authority=a=>a && typeof a==='object' && !Array.isArray(a) &&
+      a.output_tier==='TIER3 / MODEL-DERIVED' && a.read_only===true &&
+      ['mutates_relational_wall_or_snapshots','mutates_evidence','mutates_consent_or_gates',
+       'executes_wall_calibration_or_replay','infers_counterpart_private_state',
+       'fabricates_measurement_or_receipt'].every(k=>a[k]===false);
+    const validSlot=(slot,key)=>{
+      if(!slot || typeof slot!=='object' || Array.isArray(slot) ||
+         typeof slot.source_present!=='boolean')return false;
+      const present=slot.source_present;
+      const expectedStatus=contract?.relation_id===null?'NO_OP':
+        !present?'UNKNOWN':slot.record_count===0?'NO_OP':'PARTIAL';
+      return slot.field_id===key && slot.status===expectedStatus &&
+        slot.source_key===(present?key:null) &&
+        slot.source_tier===(present?'READ_ONLY_SOURCE_REFERENCE':null) &&
+        slot.source_scope===(present?'VERIFIED_RELATION_BOUNDED_SNAPSHOT':null) &&
+        (contract?.relation_id!==null || !present) &&
+        (present ? Number.isSafeInteger(slot.record_count) && slot.record_count>=0 :
+          slot.record_count===null) &&
+        slot.value===null && slot.promoted_to_evidence===false &&
+        slot.completeness_verified===false;
+    };
+    const validSlots=Array.isArray(panel?.slots) && panel.slots.length===2 &&
+      sourceKeys.every((key,i)=>validSlot(panel.slots[i],key));
+    const counts=panel?.slot_status_counts;
+    if(contract?.schema!==canonicalSchema || contract?.source_schema!==canonicalSourceSchema ||
+       contract.section_count!==28 || !Array.isArray(sections) || sections.length!==28 ||
+       sections.some((x,i)=>!x || x.section_id!==canonicalSectionIds[i] || x.ordinal!==i+1) ||
+       contract.scope!==scope || !section || section.section_id!=='RELATIONSHIP_WALL' ||
+       section.status!==panel?.status ||
+       !panel || panel.schema!=='MSC-RELATIONAL-RELATIONSHIP-WALL-PANEL-1.0' ||
+       panel.source_capability!=='CAP-221' || panel.audit_unit!=='LT-AUDIT-MIG-221' ||
+       panel.relation_id!==contract.relation_id || panel.scope!==contract.scope ||
+       panel.slot_count!==2 || !validSlots ||
+       !counts || typeof counts!=='object' || Array.isArray(counts) ||
+       !statuses.every(k=>Number.isInteger(counts[k]) &&
+         counts[k]===panel.slots.filter(x=>x.status===k).length) ||
+       panel.status!==(panel.relation_id===null?'NO_OP':counts.PARTIAL>0?'PARTIAL':'UNKNOWN') ||
+       panel.relationship_wall_source_found!==panel.slots[0].source_present ||
+       panel.snapshot_inventory_source_found!==panel.slots[1].source_present ||
+       panel.wall_values_verified!==false || panel.snapshot_currentness_verified!==false ||
+       panel.r_s_band_parity_verified!==false || panel.calibration_verified!==false ||
+       panel.domain_parity_verified!==false || panel.full_run_passed!==false ||
+       !authority(panel.authority)){
+      pane.innerHTML='<div class="notice canonical-empty">Relationship Wall unavailable or incomplete. No state inferred.</div>';
+      notice.textContent='UNVERIFIED · source-contract wall projection unavailable';
+      $('relationship-wall-audit').textContent='CAP-221 · wall measurement, snapshot parity and writeback not verified.';
+      return;
+    }
+    notice.textContent='Relation: '+esc(panel.relation_id||'unbound · catalog only')+
+      ' · '+panel.status+' · '+counts.PARTIAL+' sourced/partial · '+
+      counts.UNKNOWN+' unknown · '+counts.NO_OP+' no-op · no live wall verified';
+    pane.innerHTML=panel.slots.map(slot=>
+      '<div class="canonical-record"><strong>'+esc(slot.field_id)+'</strong><span>'+
+      esc(slot.status)+' · '+(slot.source_present?
+        'relation-scoped source inventory (contents hidden)':'no verified source')+
+      ' · not a certified live R/S measurement</span></div>'
+    ).join('');
+    $('relationship-wall-audit').textContent=
+      'CAP-221 · GE_Dashboard_Schema.json · source inventory only; wall values, R/S band parity, snapshot currentness, calibration, consent and writeback remain unverified.';
+  }
+
   // CAP-215: read-only brief availability. Never interpret missing evidence
   // as a morning run, invent observations, or expose raw counterpart data.
   function renderMorningBrief(){
@@ -571,6 +640,7 @@
     renderSystemHealth();
     renderThorRuntime();
     renderObservableCounterpart();
+    renderRelationshipWall();
     const pane=$('canonical-sections');
     const contract=state.canonical;
     if(!contract || !Array.isArray(contract.sections)){
@@ -674,6 +744,7 @@
       renderSystemHealth();
       renderThorRuntime();
     renderObservableCounterpart();
+    renderRelationshipWall();
       $('canonical-status').textContent='Canonical dashboard unavailable: '+e.message;
       $('canonical-count').textContent='NOT VERIFIED';
       $('canonical-audit').textContent='No fallback synthetic dashboard generated.';

@@ -132,3 +132,14 @@ The independent implementation receipt is `docs/migrations/source-audit/PR33-TXN
 The historical PR33 GitHub verification run #14 remains **FAILED**. CAP-221 fixtures and the complete suite have **not** received executable post-repair GitHub validation. The standalone forensic implementation receipt must be reconciled with the consolidated forensic coverage ledger before a strict final passing receipt can be declared. **No GitHub Actions were started.**
 
 **Next authoritative implementation cursor: 231 — LT-AUDIT-MIG-222 — Boundary/Gate panel.** Continue one original capability at a time.
+
+
+## Transaction 231 follow-up — Boundary/Gate
+
+The authoritative build ledger now marks **00–231** implemented and **232–255** open. CAP-222 adds a verified-relation-scope, one-slot, redacted `active_gates` source-availability projection at canonical section 13, accessible fail-closed UI, 13 focused fixtures, and relational route contract v1.188.0. Explicit cross-relation/malformed entries are rejected; a missing per-entry relation ID does not confer verified per-entry scope or authority.
+
+The standalone forensic implementation receipt is `docs/migrations/source-audit/PR33-TXN-231-CAP-222-RECEIPT.md`. Source presence, even an empty list, does **not** certify that consent was granted, no restrictions remain, a hard boundary passed, or native Boundary/Consent gate evaluation ran. Consent and gate state are unchanged.
+
+Historical owner-triggered PR33 GitHub verification run #14 remains **FAILED**. CAP-222 tests and the full PR33 suite are **not post-repair executable validated**. The independent receipt still requires consolidated forensic coverage reconciliation for final strict validation. **No GitHub Actions were started.**
+
+**Next authoritative implementation cursor: 232 — LT-AUDIT-MIG-223 — Temporal Context panel.** Continue one genuine capability per user instruction.

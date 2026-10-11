@@ -3226,8 +3226,15 @@ Transactions **223–246**. Exact source evidence, MSC destination, foundation h
   - contract/tests: Relational route v1.187.0 registers CAP-221 and `tests/test_relationship_wall_panel.py` defines 13 fixtures for source type/scope, partial/unknown/no-op, cross-relation snapshots, no private source leak or promotion, canonical section 11 and UI guards.
   - independent forensic receipt: `docs/migrations/source-audit/PR33-TXN-230-CAP-221-RECEIPT.md`.
   - acceptance debt: Learning Thor source wall schema and actual example-level R/S wall/snapshot parity, current-run measurements, live authoritative writeback, calibration and executable acceptance all remain `UNVERIFIED`. Existing local file/static contracts are not post-repair executable validation. No GitHub Actions were run.
-- [ ] **231 — LT-AUDIT-MIG-222 — Boundary/Gate panel**
-  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [x] **231 — LT-AUDIT-MIG-222 — Boundary/Gate panel**
+  - disposition: `UI / MIGRATE` one read-only, verified-relation-scope Boundary/Gate source-inventory panel at canonical dashboard section 13. Source presence is **never** consent, a gate PASS, absence of boundaries, override authorization, or an approved action.
+  - foundation: CAP-214 already registered `BOUNDARY_AND_GATES` and `active_gates`, but the generic section lacked dedicated typed source, native authority and consent nonpromotion guards. Reuse native canonical GET, not a new gate authority or execution engine.
+  - source contract: `GE_Dashboard_Schema.json` establishes section identity but not authoritative per-gate parity. Accept an optional relation-scoped `active_gates` list of objects; reject invalid types, nonobject entries, and records with an explicit mismatching relation ID. An entry without its own relation ID stays unverified for row identity despite verified top-level relation scope; it never establishes gate authority. Missing source => `UNKNOWN`; empty source => `NO_OP` slot but `UNKNOWN` panel; populated => `PARTIAL`; unbound => `NO_OP`.
+  - implementation: `services/relational/msc_boundary_gate_panel.py` emits a single redacted source slot with bounded count and no raw gate metadata, consent data, private note, direct evidence or clearance. All effective-gate, registry-readback, consent, domain, run and writeback verification remain false. No native gate evaluation is invoked.
+  - canonical/UI: CAP-214 section 13 embeds CAP-222 `panel_output` and redacted audit. Accessible standalone card verifies exact section/slot identity, scope, status counts, read-only authority and nonpermission/nonconsent flags, failing closed on bad contracts.
+  - contract/tests: relational route contract v1.188.0; `tests/test_boundary_gate_panel.py` defines 13 focused fixtures including malformed/cross-relation records, legacy unscoped entries, status/nonpermission, no raw value leakage, no mutation, section 13 and UI guards.
+  - implementation evidence: `docs/migrations/source-audit/PR33-TXN-231-CAP-222-RECEIPT.md`; no substitute for source parity or executable certification.
+  - acceptance debt: source-project gate coverage and fixture parity, native registry/consent authority, live gate evaluations, provenance and executable post-repair verification remain `UNVERIFIED`; no GitHub Actions were run.
 - [ ] **232 — LT-AUDIT-MIG-223 — Temporal Context panel**
   - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
 - [ ] **233 — LT-AUDIT-MIG-224 — Trajectory panel**

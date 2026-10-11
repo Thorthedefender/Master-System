@@ -612,6 +612,73 @@
       'CAP-222 · GE_Dashboard_Schema.json · read-only source inventory; hard boundaries, consent, native registry readback, effective gate decisions, parity and writeback remain unverified.';
   }
 
+  // CAP-223: a temporal source reference is not a validated timestamp/window.
+  function renderTemporalContext(){
+    const pane=$('temporal-context-fields'), notice=$('temporal-context-status');
+    const contract=state.canonical, sections=contract?.sections;
+    const section=Array.isArray(sections)?sections[13]:null, panel=section?.panel_output;
+    const statuses=['PARTIAL','UNKNOWN','NO_OP','NOT_APPLICABLE'];
+    const scope=contract?.relation_id===null?'UNBOUND_CATALOG_ONLY':'RELATION_SCOPED_READ_ONLY';
+    const authority=a=>a && typeof a==='object' && !Array.isArray(a) &&
+      a.output_tier==='TIER3 / MODEL-DERIVED' && a.read_only===true &&
+      ['mutates_temporal_history_or_runtime','mutates_evidence_or_timestamps',
+       'mutates_relational_wall_or_calibration','mutates_consent_or_gates',
+       'runs_temporal_engine_or_censoring','fabricates_time_window_or_receipt']
+       .every(k=>a[k]===false);
+    const slot=panel?.slots?.[0], present=slot?.source_present===true;
+    const expectedStatus=contract?.relation_id===null?'NO_OP':
+      !present?'UNKNOWN':slot?.record_count===0?'NO_OP':'PARTIAL';
+    const validSlot=slot && typeof slot==='object' && !Array.isArray(slot) &&
+      typeof slot.source_present==='boolean' &&
+      slot.field_id==='temporal_context_and_windows' && slot.status===expectedStatus &&
+      slot.source_key===(present?'temporal_context_and_windows':null) &&
+      slot.source_tier===(present?'READ_ONLY_SOURCE_REFERENCE':null) &&
+      slot.source_scope===(present?'VERIFIED_RELATION_BOUNDED_SNAPSHOT':null) &&
+      (contract?.relation_id!==null || !present) &&
+      (present ? Number.isSafeInteger(slot.record_count) && slot.record_count>=0 :
+        slot.record_count===null) &&
+      slot.record_count_kind===(present?'TOP_LEVEL_SOURCE_KEYS':null) &&
+      slot.value===null && slot.promoted_to_evidence===false &&
+      slot.completeness_verified===false;
+    const counts=panel?.slot_status_counts;
+    if(contract?.schema!==canonicalSchema || contract?.source_schema!==canonicalSourceSchema ||
+       contract.section_count!==28 || !Array.isArray(sections) || sections.length!==28 ||
+       sections.some((x,i)=>!x || x.section_id!==canonicalSectionIds[i] || x.ordinal!==i+1) ||
+       contract.scope!==scope || !section || section.section_id!=='TEMPORAL_CONTEXT_AND_WINDOWS' ||
+       section.status!==panel?.status ||
+       !panel || panel.schema!=='MSC-RELATIONAL-TEMPORAL-CONTEXT-PANEL-1.0' ||
+       panel.source_capability!=='CAP-223' || panel.audit_unit!=='LT-AUDIT-MIG-223' ||
+       panel.relation_id!==contract.relation_id || panel.scope!==contract.scope ||
+       panel.slot_count!==1 || !Array.isArray(panel.slots) || panel.slots.length!==1 ||
+       !validSlot ||
+       !counts || typeof counts!=='object' || Array.isArray(counts) ||
+       !statuses.every(k=>Number.isInteger(counts[k]) &&
+         counts[k]===panel.slots.filter(x=>x.status===k).length) ||
+       panel.status!==(panel.relation_id===null?'NO_OP':
+         counts.PARTIAL>0?'PARTIAL':'UNKNOWN') ||
+       panel.temporal_source_found!==present ||
+       typeof panel.source_relation_id_verified!=='boolean' ||
+       panel.source_timestamps_verified!==false ||
+       panel.availability_windows_verified!==false ||
+       panel.timezone_alignment_verified!==false ||
+       panel.cross_day_censoring_verified!==false ||
+       panel.live_recency_verified!==false || panel.domain_parity_verified!==false ||
+       panel.full_run_passed!==false || !authority(panel.authority)){
+      pane.innerHTML='<div class="notice canonical-empty">Temporal Context unavailable or incomplete; no clock or window claims inferred.</div>';
+      notice.textContent='UNVERIFIED · temporal source contract unavailable';
+      $('temporal-context-audit').textContent='CAP-223 · source timing, window, clock and runtime parity unverified.';
+      return;
+    }
+    notice.textContent='Relation: '+esc(panel.relation_id||'unbound · catalog only')+
+      ' · '+panel.status+' · '+counts.PARTIAL+' sourced/partial · '+
+      counts.UNKNOWN+' unknown · '+counts.NO_OP+' no-op · timing not validated';
+    pane.innerHTML='<div class="canonical-record"><strong>temporal_context_and_windows</strong><span>'+
+      esc(slot.status)+' · '+(present?'bounded temporal source keys (contents hidden)':
+      'no verified temporal context source')+' · no validated timestamps or windows</span></div>';
+    $('temporal-context-audit').textContent=
+      'CAP-223 · GE_Dashboard_Schema.json · source-only availability; event times, availability windows, timezone alignment, cross-day censoring, freshness and writeback remain unverified.';
+  }
+
   // CAP-215: read-only brief availability. Never interpret missing evidence
   // as a morning run, invent observations, or expose raw counterpart data.
   function renderMorningBrief(){
@@ -706,6 +773,7 @@
     renderObservableCounterpart();
     renderRelationshipWall();
     renderBoundaryGate();
+    renderTemporalContext();
     const pane=$('canonical-sections');
     const contract=state.canonical;
     if(!contract || !Array.isArray(contract.sections)){
@@ -811,6 +879,7 @@
     renderObservableCounterpart();
     renderRelationshipWall();
     renderBoundaryGate();
+    renderTemporalContext();
       $('canonical-status').textContent='Canonical dashboard unavailable: '+e.message;
       $('canonical-count').textContent='NOT VERIFIED';
       $('canonical-audit').textContent='No fallback synthetic dashboard generated.';

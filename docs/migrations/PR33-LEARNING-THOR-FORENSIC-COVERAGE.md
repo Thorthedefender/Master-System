@@ -4450,6 +4450,18 @@ Sweep 02 expands the coverage surface but does **not** move the active cursor ah
   - implementation commits: `da9955fd`, `a9a62550`, `501a651d`, `96680ae0`, `73c84d44`, `561a77f4`, build ledger `ad5d2bc4` (all `[skip ci]`).
   - acceptance debt: real source System Health output, executed health checks/receipts, full source-contract parity, and executable validation still **UNVERIFIED**. No GitHub Actions run.
 
+## J — CAP-219 Thor Runtime implementation receipt
+
+- [x] **Transaction 228 / LT-AUDIT-MIG-219 / CAP-219 — Thor Runtime panel**
+  - status: `IMPLEMENTED / SOURCE_PARITY_PENDING`. This is a read-only source-availability projection, not certification that Thor executed, reached a healthy/regulatory state or persisted authoritative runtime results.
+  - source and scope: `GE_Dashboard_Schema.json` names section 7 `THOR_RUNTIME`. The recovered source does not prove detailed Thor state or full execution parity. The panel accepts only a verified one-relation `thor_runtime` object; malformed types and cross-relation snapshots are rejected.
+  - status fidelity: missing source is `UNKNOWN`, known empty source `NO_OP`, nonempty source `PARTIAL`, unbound catalog `NO_OP`. No inferred activation, regulation, consent, freshness or full-run `PASS`.
+  - nonpromotion: `services/relational/msc_thor_runtime_panel.py` publishes a redacted `thor_runtime` slot with null value, bounded count, read-only provenance and explicit Tier-3 authority. Source evidence, runtime, walls, consent/gates, growth actions and receipts are unchanged.
+  - canonical UI integration: section 7 embeds CAP-219 `panel_output`; accessible dedicated Relational card validates identity, scope, status counts and nonpromotion flags and fails closed. Only existing GET `/api/relational/dashboard/canonical` is used.
+  - fixtures and contract: `tests/test_thor_runtime_panel.py` has 11 tests for source lock, scope, missing/empty/partial, no raw content, nonmutation, section 7 and UI. Relational route contract v1.185.0 registers CAP-219.
+  - implementation commits: `bbcbb9d7`, `acdda75e`, `008a3956`, `3f24f7b9`, `28fa6957`, `ec2cf5ac`, ledger `318beea0` (all `[skip ci]`).
+  - acceptance debt: source-project output/state parity, true Thor runtime execution receipt, live state authority and executable validation remain `UNVERIFIED`. GitHub Actions not run.
+
 ## Source/capability closure — transaction 297
 
 - [ ] Reconcile the current **569-file live source inventory/hash lock**, conversation-derived supplements, all **483 Sweep-03 forensic capabilities**, every prior PR33 migration receipt, transactions 317–400, and Sweep-03 transactions 401–543 into a durable coverage matrix.

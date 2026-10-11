@@ -679,6 +679,73 @@
       'CAP-223 · GE_Dashboard_Schema.json · source-only availability; event times, availability windows, timezone alignment, cross-day censoring, freshness and writeback remain unverified.';
   }
 
+  // CAP-224: a source reference cannot certify trajectory derivatives.
+  function renderTrajectory(){
+    const pane=$('trajectory-fields'), notice=$('trajectory-status');
+    const contract=state.canonical, sections=contract?.sections;
+    const section=Array.isArray(sections)?sections[13]:null, panel=section?.panel_output;
+    const statuses=['PARTIAL','UNKNOWN','NO_OP','NOT_APPLICABLE'];
+    const scope=contract?.relation_id===null?'UNBOUND_CATALOG_ONLY':'RELATION_SCOPED_READ_ONLY';
+    const authority=a=>a && typeof a==='object' && !Array.isArray(a) &&
+      a.output_tier==='TIER3 / MODEL-DERIVED' && a.read_only===true &&
+      ['mutates_trajectory_or_historical_state','mutates_evidence_or_observations',
+       'mutates_relational_wall_or_calibration','mutates_consent_or_gates',
+       'runs_trajectory_engine','fabricates_trajectory_or_receipt']
+       .every(k=>a[k]===false);
+    const slot=panel?.slots?.[0], present=slot?.source_present===true;
+    const expectedStatus=contract?.relation_id===null?'NO_OP':
+      !present?'UNKNOWN':slot?.record_count===0?'NO_OP':'PARTIAL';
+    const validSlot=slot && typeof slot==='object' && !Array.isArray(slot) &&
+      typeof slot.source_present==='boolean' &&
+      slot.field_id==='trajectory_delta_velocity_acceleration' && slot.status===expectedStatus &&
+      slot.source_key===(present?'trajectory_delta_velocity_acceleration':null) &&
+      slot.source_tier===(present?'READ_ONLY_SOURCE_REFERENCE':null) &&
+      slot.source_scope===(present?'VERIFIED_RELATION_BOUNDED_SNAPSHOT':null) &&
+      (contract?.relation_id!==null || !present) &&
+      (present ? Number.isSafeInteger(slot.record_count) && slot.record_count>=0 :
+        slot.record_count===null) &&
+      slot.record_count_kind===(present?'TOP_LEVEL_SOURCE_KEYS':null) &&
+      slot.value===null && slot.promoted_to_evidence===false &&
+      slot.completeness_verified===false;
+    const counts=panel?.slot_status_counts;
+    if(contract?.schema!==canonicalSchema || contract?.source_schema!==canonicalSourceSchema ||
+       contract.section_count!==28 || !Array.isArray(sections) || sections.length!==28 ||
+       sections.some((x,i)=>!x || x.section_id!==canonicalSectionIds[i] || x.ordinal!==i+1) ||
+       contract.scope!==scope || !section || section.section_id!=='TRAJECTORY_DELTA_VELOCITY_ACCELERATION' ||
+       section.status!==panel?.status ||
+       !panel || panel.schema!=='MSC-RELATIONAL-TRAJECTORY-PANEL-1.0' ||
+       panel.source_capability!=='CAP-224' || panel.audit_unit!=='LT-AUDIT-MIG-224' ||
+       panel.relation_id!==contract.relation_id || panel.scope!==contract.scope ||
+       panel.slot_count!==1 || !Array.isArray(panel.slots) || panel.slots.length!==1 ||
+       !validSlot ||
+       !counts || typeof counts!=='object' || Array.isArray(counts) ||
+       !statuses.every(k=>Number.isInteger(counts[k]) &&
+         counts[k]===panel.slots.filter(x=>x.status===k).length) ||
+       panel.status!==(panel.relation_id===null?'NO_OP':
+         counts.PARTIAL>0?'PARTIAL':'UNKNOWN') ||
+       panel.trajectory_source_found!==present ||
+       typeof panel.source_relation_id_verified!=='boolean' ||
+       panel.delta_verified!==false ||
+       panel.velocity_verified!==false ||
+       panel.acceleration_verified!==false ||
+       panel.baseline_timebase_verified!==false ||
+       panel.historical_live_separation_verified!==false || panel.gate_and_consent_verified!==false || panel.domain_parity_verified!==false ||
+       panel.full_run_passed!==false || !authority(panel.authority)){
+      pane.innerHTML='<div class="notice canonical-empty">Trajectory unavailable or incomplete; no derivative or baseline claims inferred.</div>';
+      notice.textContent='UNVERIFIED · trajectory source contract unavailable';
+      $('trajectory-audit').textContent='CAP-224 · source timing, window, clock and runtime parity unverified.';
+      return;
+    }
+    notice.textContent='Relation: '+esc(panel.relation_id||'unbound · catalog only')+
+      ' · '+panel.status+' · '+counts.PARTIAL+' sourced/partial · '+
+      counts.UNKNOWN+' unknown · '+counts.NO_OP+' no-op · timing not validated';
+    pane.innerHTML='<div class="canonical-record"><strong>trajectory_delta_velocity_acceleration</strong><span>'+
+      esc(slot.status)+' · '+(present?'bounded trajectory source keys (contents hidden)':
+      'no verified trajectory context source')+' · no computed delta, velocity or acceleration</span></div>';
+    $('trajectory-audit').textContent=
+      'CAP-224 · GE_Dashboard_Schema.json · source-only availability; event times, availability windows, timezone alignment, cross-day censoring, freshness and writeback remain unverified.';
+  }
+
   // CAP-215: read-only brief availability. Never interpret missing evidence
   // as a morning run, invent observations, or expose raw counterpart data.
   function renderMorningBrief(){
@@ -774,6 +841,7 @@
     renderRelationshipWall();
     renderBoundaryGate();
     renderTemporalContext();
+    renderTrajectory();
     const pane=$('canonical-sections');
     const contract=state.canonical;
     if(!contract || !Array.isArray(contract.sections)){
@@ -880,6 +948,7 @@
     renderRelationshipWall();
     renderBoundaryGate();
     renderTemporalContext();
+    renderTrajectory();
       $('canonical-status').textContent='Canonical dashboard unavailable: '+e.message;
       $('canonical-count').textContent='NOT VERIFIED';
       $('canonical-audit').textContent='No fallback synthetic dashboard generated.';

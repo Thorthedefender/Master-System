@@ -3244,8 +3244,12 @@ Transactions **223–246**. Exact source evidence, MSC destination, foundation h
   - contract/tests: relational route v1.189.0; `tests/test_temporal_context_panel.py` contains 14 focused fixtures for absent/empty/populated/unbound sources, optional relation identity, malformed/cross-relation source rejection, redaction, nonmutation, section-14 integration and UI guards.
   - independent implementation receipt: `docs/migrations/source-audit/PR33-TXN-232-CAP-223-RECEIPT.md`.
   - acceptance debt: recovered source-project temporal field and window parity, actual chronology/provenance, current-vs-historical horizon semantics, timezone and cross-day correctness, native execution/receipt, and full executable validation remain `UNVERIFIED`. No GitHub Actions were run.
-- [ ] **233 — LT-AUDIT-MIG-224 — Trajectory panel**
-  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [x] **233 — LT-AUDIT-MIG-224 — Trajectory panel**
+  - disposition: `UI / MIGRATE`; source-bounded read-only Trajectory panel in canonical section 15. This is not a measured or executed trajectory.
+  - foundation: CAP-214 reserved `TRAJECTORY_DELTA_VELOCITY_ACCELERATION` and the `trajectory_delta_velocity_acceleration` source without a dedicated CAP-224 source/scope/noninference contract. Reuse the existing single-relation canonical GET without duplicating native trajectory engines.
+  - implementation: `services/relational/msc_trajectory_panel.py`, redacted canonical section-15 field audit, accessible fail-closed UI, relational route v1.190.0 and 14 focused test methods in `tests/test_trajectory_panel.py`.
+  - independent implementation receipt: `docs/migrations/source-audit/PR33-TXN-233-CAP-224-RECEIPT.md`.
+  - acceptance debt: source-project parity; validated delta, velocity and acceleration; baseline/timebase/confidence; historical/live separation; gate and consent semantics; native execution/writeback and full executable PR33 acceptance all `UNVERIFIED`. GitHub Actions not run.
 - [ ] **234 — LT-AUDIT-MIG-225 — Calibration Overlay panel**
   - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
 - [ ] **235 — LT-AUDIT-MIG-226 — Weekly Objective panel**

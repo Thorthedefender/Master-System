@@ -20,6 +20,7 @@ from services.relational.msc_observable_counterpart_panel import build_observabl
 from services.relational.msc_relationship_wall_panel import build_relationship_wall_panel
 from services.relational.msc_boundary_gate_panel import build_boundary_gate_panel
 from services.relational.msc_temporal_context_panel import build_temporal_context_panel
+from services.relational.msc_trajectory_panel import build_trajectory_panel
 
 SCHEMA = "MSC-RELATIONAL-CANONICAL-DASHBOARD-1.0"
 SOURCE_SCHEMA = "LT-GE-DASHBOARD-SCHEMA-1.2"
@@ -149,6 +150,8 @@ def build_canonical_dashboard(
                                if key == "BOUNDARY_AND_GATES" else None)
         temporal_context_panel = (build_temporal_context_panel(relation_id=relation_id, relational_state=relational_state)
                                   if key == "TEMPORAL_CONTEXT_AND_WINDOWS" else None)
+        trajectory_panel = (build_trajectory_panel(relation_id=relation_id, relational_state=relational_state)
+                            if key == "TRAJECTORY_DELTA_VELOCITY_ACCELERATION" else None)
         if morning_brief is not None:
             status = morning_brief["status"]
         elif current_heads_panel is not None:
@@ -167,6 +170,8 @@ def build_canonical_dashboard(
             status = boundary_gate_panel["status"]
         elif temporal_context_panel is not None:
             status = temporal_context_panel["status"]
+        elif trajectory_panel is not None:
+            status = trajectory_panel["status"]
         field_contract = HEAD_FIELDS if key == "CURRENT_HEADS" else WRITEBACK_FIELDS if key == "WRITEBACK_VERIFICATION" else ()
         field_source = state.get(source_keys[0]) if source_keys else None
         if field_contract and not isinstance(field_source, dict):
@@ -200,6 +205,9 @@ def build_canonical_dashboard(
         elif temporal_context_panel is not None:
             # A temporal source object is not a valid observed timestamp or window.
             fields = temporal_context_panel["slots"]
+        elif trajectory_panel is not None:
+            # An opaque source is not a measured delta, velocity or acceleration.
+            fields = trajectory_panel["slots"]
         # Do not disclose uncontrolled raw source text or infer counterpart internals.
         available_sources = [
             {"source_key": name, "record_count": len(value) if isinstance(value, (list, dict)) else None,
@@ -223,6 +231,7 @@ def build_canonical_dashboard(
             **({"panel_output": relationship_wall_panel} if relationship_wall_panel is not None else {}),
             **({"panel_output": boundary_gate_panel} if boundary_gate_panel is not None else {}),
             **({"panel_output": temporal_context_panel} if temporal_context_panel is not None else {}),
+            **({"panel_output": trajectory_panel} if trajectory_panel is not None else {}),
             "requires_domain_parity_validation": True,
             "model_output_is_evidence": False,
             "mutates_authoritative_state": False,

@@ -154,3 +154,13 @@ Standalone implementation receipt: `docs/migrations/source-audit/PR33-TXN-232-CA
 Historical PR33 full verification run #14 remains **FAILED**; CAP-223 executable fixtures and the post-repair full validation have not been run as GitHub Actions. The independent forensic implementation receipt still requires consolidation before strict 00–255 acceptance can be claimed. **No GitHub Actions were started.**
 
 **Next authoritative implementation cursor: 233 — LT-AUDIT-MIG-224 — Trajectory panel.** One original capability at a time.
+
+## Transaction 233 follow-up — Trajectory panel
+
+The authoritative ledger now marks **00–233** implemented, leaving **234–255** open. CAP-224 has a relation-scoped, redacted one-slot `trajectory_delta_velocity_acceleration` source-availability projection in canonical section 15, accessible fail-closed UI, 14 focused fixture methods and relational route contract v1.190.0. A top-level source-key count is **not** a count of valid trajectory measurements.
+
+The independent implementation receipt is `docs/migrations/source-audit/PR33-TXN-233-CAP-224-RECEIPT.md`. The panel does **not** certify delta, velocity, acceleration, trend, baseline, time axis, confidence, historical/live parity, consent/gates, source project execution, or writeback. Independent receipts still require consolidation before strict 00–255 verification.
+
+Owner-triggered historical PR33 validation run #14 remains **FAILED**. CAP-224 fixtures and post-repair full verification have not been run in GitHub Actions. **No GitHub Actions were started.**
+
+**Next authoritative implementation cursor: 234 — LT-AUDIT-MIG-225 — Calibration Overlay panel.** One capability per Continue.

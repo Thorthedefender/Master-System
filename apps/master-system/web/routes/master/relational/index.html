@@ -73,6 +73,14 @@
 <p class="canonical-note" id="system-health-audit">CAP-218 · GE_Dashboard_Schema.json · health checks, source parity and full-run validation not verified.</p>
 </section>
 
+<section class="section card" id="thor-runtime-panel" aria-labelledby="thor-runtime-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-219</div><h2 id="thor-runtime-heading">Thor Runtime</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">A bounded, relation-scoped runtime source audit—not a claim that Thor executed, is regulated, or has an authoritative active state. Unknown values remain unknown. No growth execution, gate changes, evidence promotion or writeback.</p>
+<div class="notice" id="thor-runtime-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="thor-runtime-fields" aria-live="polite"></div>
+<p class="canonical-note" id="thor-runtime-audit">CAP-219 · GE_Dashboard_Schema.json · source runtime receipt, state parity and full-run verification pending.</p>
+</section>
+
 <section class="section card" id="canonical-dashboard" aria-labelledby="canonical-heading">
 <div class="section-head"><div><div class="label">Learning Thor · source-contract dashboard</div><h2 id="canonical-heading">Canonical 28-section dashboard</h2></div><span class="pill" id="canonical-count">28 REQUIRED</span></div>
 <p class="micro">Read-only source-contract projection scoped to the selected relation. Every canonical section remains visible, including UNKNOWN and NO_OP. PARTIAL means some source-backed data is present, not that the panel or full run has passed. No inferred private state, synthetic data, gate changes, or writebacks.</p>

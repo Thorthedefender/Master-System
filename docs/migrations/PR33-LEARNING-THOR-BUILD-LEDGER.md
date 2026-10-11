@@ -3208,8 +3208,15 @@ Transactions **223–246**. Exact source evidence, MSC destination, foundation h
   - focused tests: `tests/test_thor_runtime_panel.py` defines 11 fixtures covering source lock, unbound and unknown states, empty/partial state, no raw disclosure, malformed source, wrong/multiple relations, no mutation, section-7 embedding and UI safeguards.
   - implementation commits (all `[skip ci]`): `bbcbb9d7`, `acdda75e`, `008a3956`, `3f24f7b9`, `28fa6957`, `ec2cf5ac`.
   - remaining acceptance: recovered Learning Thor Thor-state schema and representative runtime output/state parity, actual executed source runtime receipt and domain/full-run verification remain `UNVERIFIED`. Static source/contract review only; no GitHub Actions were run for this transaction.
-- [ ] **229 — LT-AUDIT-MIG-220 — Observable counterpart panel**
-  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [x] **229 — LT-AUDIT-MIG-220 — Observable counterpart panel**
+  - disposition: `UI / MIGRATE` dedicated, read-only counterpart *observable-source availability* panel at canonical dashboard section 8. This is not a private mental-state model, a verified direct observation or a consent/intent inference.
+  - foundation reconciliation: CAP-214 names `ELLIE_OBSERVABLE_CONTEXT` and maps `counterpart_observable_context`, but the generic canonical section lacked CAP-220's guarded source/uncertainty surface. Reuse the verified single-relation GET; no parallel importer, writer or automatic identity alias merge.
+  - source contract: `GE_Dashboard_Schema.json` establishes section identity, not a field-level verified-observation contract. Only a verified single-relation `counterpart_observable_context` object is accepted; missing `UNKNOWN`, explicitly empty `NO_OP` slot with `UNKNOWN` panel, nonempty `PARTIAL`, unbound `NO_OP`. Malformed source and cross-relation snapshots fail closed.
+  - implementation: `services/relational/msc_observable_counterpart_panel.py` emits one redacted slot with null value, source tier/scope and bounded record count; no raw source text, identity inference, evidence promotion, consent change, private-state claim or authoritative writeback.
+  - canonical and accessible UI: section 8 embeds CAP-220 `panel_output`; dedicated Relational panel verifies section order/identity, status counts, scope, source nonpromotion, read-only authority, and all observation/privacy/consent gates, failing closed on mismatch.
+  - focused fixtures: `tests/test_observable_counterpart_panel.py` has 11 tests covering scope/source/authority/no-leak/contract/UI; route contract v1.186.0 declares the capability.
+  - independent forensic implementation receipt: `docs/migrations/source-audit/PR33-TXN-229-CAP-220-RECEIPT.md`.
+  - acceptance debt: recovered source example-level observable-context parity, direct evidence basis, identity-role binding, live domain behavior and full executable validation remain `UNVERIFIED`. No GitHub Actions were run; no source project parity or authoritative runtime PASS is asserted.
 - [ ] **230 — LT-AUDIT-MIG-221 — Relationship Wall panel**
   - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
 - [ ] **231 — LT-AUDIT-MIG-222 — Boundary/Gate panel**

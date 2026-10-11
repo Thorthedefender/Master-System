@@ -164,3 +164,13 @@ The independent implementation receipt is `docs/migrations/source-audit/PR33-TXN
 Owner-triggered historical PR33 validation run #14 remains **FAILED**. CAP-224 fixtures and post-repair full verification have not been run in GitHub Actions. **No GitHub Actions were started.**
 
 **Next authoritative implementation cursor: 234 — LT-AUDIT-MIG-225 — Calibration Overlay panel.** One capability per Continue.
+
+## Transaction 234 follow-up — Calibration Live Overlay
+
+Transactions **00–234** have implementation receipts; authoritative ledger rows **235–255** remain open. CAP-225 supplies a relation-verified redacted `calibration_live_overlay` source panel at canonical section 19, a fail-closed accessible UI, 14 focused regression fixtures and relational route contract v1.191.0. Source-key counts **do not** measure valid calibration parameters or certify any installed/approved profile, promoted floor, consent state, execution or writeback.
+
+Receipt: `docs/migrations/source-audit/PR33-TXN-234-CAP-225-RECEIPT.md`. The current native calibration registry, owner confirmation, evidence source and historical/live boundaries remain unchanged. Source-project parity and executable post-repair acceptance remain **UNVERIFIED**. The owner-triggered prior full verification run #14 remains **FAILED**. **No GitHub Actions were started** and no new PASS is claimed.
+
+**Separate previously identified regression to repair in its own unit:** CAP-224 Trajectory frontend currently selects `sections[13]` rather than its canonical section-15 index `sections[14]`. Its source fixture checks canonical section 15 but the JS fixture has no index-specific assertion. This is a recorded UI mismatch requiring its own repair; CAP-224 should not be treated as executable accepted.
+
+**Next authoritative implementation cursor: 235 — LT-AUDIT-MIG-226 — Weekly Objective panel.** One capability per owner Continue.

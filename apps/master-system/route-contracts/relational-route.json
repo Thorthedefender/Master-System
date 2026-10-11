@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.190.0",
+  "schema_version": "1.191.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -18728,6 +18728,49 @@
         "POST /api/relational/simulator/hydraulic/uncertainty-envelope"
       ],
       "native_error": "MSC-HYDRAULIC-UNCERTAINTY-ENVELOPE-001"
+    },
+    "calibration_overlay_panel_cap225": {
+      "schema": "MSC-RELATIONAL-CALIBRATION-OVERLAY-PANEL-1.0",
+      "source_capability": "CAP-225",
+      "audit_unit": "LT-AUDIT-MIG-225",
+      "source_file": "GE_Dashboard_Schema.json",
+      "source_discovery_state": "KNOWN_WITH_PARTIAL_RUNTIME",
+      "owner": "Dashboard / Calibration Live Overlay Source Panel",
+      "work_type": "UI",
+      "migration_destination": "MSC Dashboard / Reports",
+      "native_projection": "services/relational/msc_calibration_overlay_panel.py",
+      "canonical_parent": "CALIBRATION_LIVE_OVERLAY",
+      "source_slots": [
+        "calibration_live_overlay"
+      ],
+      "status_states": [
+        "PARTIAL",
+        "UNKNOWN",
+        "NO_OP",
+        "NOT_APPLICABLE"
+      ],
+      "get_only": "GET /api/relational/dashboard/canonical",
+      "requires_explicit_single_verified_relation": true,
+      "rejects_explicit_cross_relation_calibration_source": true,
+      "unbound_catalog_no_op": true,
+      "source_payloads_rendered": false,
+      "source_reference_is_read_only": true,
+      "record_count_meaning": "TOP_LEVEL_SOURCE_KEYS_NOT_VERIFIED_PARAMETERS",
+      "calibration_profile_verified": false,
+      "calibration_values_verified": false,
+      "source_lineage_verified": false,
+      "overlay_currentness_verified": false,
+      "historical_live_separation_verified": false,
+      "owner_promotion_verified": false,
+      "consent_and_gates_verified": false,
+      "domain_parity_verified": false,
+      "full_run_passed": false,
+      "authoritative_writeback_verified": false,
+      "model_output_is_evidence": false,
+      "mutates_profiles_floors_wall_evidence_or_gates": false,
+      "automatically_executes_calibration_or_promotion": false,
+      "ui": "apps/master-system/web/routes/master/relational/index.html",
+      "test": "tests/test_calibration_overlay_panel.py"
     },
     "trajectory_panel_cap224": {
       "schema": "MSC-RELATIONAL-TRAJECTORY-PANEL-1.0",

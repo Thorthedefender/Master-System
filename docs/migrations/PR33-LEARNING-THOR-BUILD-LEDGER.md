@@ -3250,8 +3250,12 @@ Transactions **223–246**. Exact source evidence, MSC destination, foundation h
   - implementation: `services/relational/msc_trajectory_panel.py`, redacted canonical section-15 field audit, accessible fail-closed UI, relational route v1.190.0 and 14 focused test methods in `tests/test_trajectory_panel.py`.
   - independent implementation receipt: `docs/migrations/source-audit/PR33-TXN-233-CAP-224-RECEIPT.md`.
   - acceptance debt: source-project parity; validated delta, velocity and acceleration; baseline/timebase/confidence; historical/live separation; gate and consent semantics; native execution/writeback and full executable PR33 acceptance all `UNVERIFIED`. GitHub Actions not run.
-- [ ] **234 — LT-AUDIT-MIG-225 — Calibration Overlay panel**
-  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [x] **234 — LT-AUDIT-MIG-225 — Calibration Overlay panel**
+  - disposition: `UI / MIGRATE`, read-only one-relation Calibration Overlay source-availability panel in canonical section 19. This is **not** an installed profile, approved floor, live calibration result, engine run or writeback.
+  - foundation reconciliation: CAP-214 reserved `CALIBRATION_LIVE_OVERLAY` over `calibration_live_overlay`, while native `RelationalCalibrationOverlay` and `RelationalCalibrationRegistry` already own authoritative stored profiles, floor-candidate promotion and owner confirmation. Reuse the verified canonical GET; do not bypass native calibration.
+  - implementation: `services/relational/msc_calibration_overlay_panel.py` validates one relation and typed opaque calibration source, rejects explicitly cross-relation objects, emits only redacted source presence and top-level source-key counts, and preserves UNKNOWN/NO_OP/PARTIAL as availability states. Canonical section 19, accessible fail-closed UI, route contract v1.191.0, and 14 focused regression fixtures `tests/test_calibration_overlay_panel.py` accompany it.
+  - independent implementation receipt: `docs/migrations/source-audit/PR33-TXN-234-CAP-225-RECEIPT.md`.
+  - still `UNVERIFIED`: source project and full candidate/profile parity, source lineage, recency, owner promotion, confidence, historical/live separation, valid calibration, consent/gate state, native executable results, writeback and strict PR33 acceptance. GitHub Actions were not run.
 - [ ] **235 — LT-AUDIT-MIG-226 — Weekly Objective panel**
   - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
 - [ ] **236 — LT-AUDIT-MIG-227 — Unknowns/Confidence panel**

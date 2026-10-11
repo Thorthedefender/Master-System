@@ -121,6 +121,14 @@
 <p class="canonical-note" id="trajectory-audit">CAP-224 · GE_Dashboard_Schema.json · derivative validity, source parity, historic/live separation, gate authority and executable acceptance remain unverified.</p>
 </section>
 
+<section class="section card" id="calibration-overlay-panel" aria-labelledby="calibration-overlay-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-225</div><h2 id="calibration-overlay-heading">Calibration Live Overlay</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Displays only whether one relation-scoped calibration source exists. A source is not a verified calibration value, installed profile, approved floor, validated source lineage, current calibration or permission to act. Raw profile data stays hidden. Owner-gated calibration and all writes remain native to their existing services.</p>
+<div class="notice" id="calibration-overlay-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="calibration-overlay-fields" aria-live="polite"></div>
+<p class="canonical-note" id="calibration-overlay-audit">CAP-225 · GE_Dashboard_Schema.json · profile, source lineage, floor promotion, currentness, consent and executable parity remain unverified.</p>
+</section>
+
 <section class="section card" id="canonical-dashboard" aria-labelledby="canonical-heading">
 <div class="section-head"><div><div class="label">Learning Thor · source-contract dashboard</div><h2 id="canonical-heading">Canonical 28-section dashboard</h2></div><span class="pill" id="canonical-count">28 REQUIRED</span></div>
 <p class="micro">Read-only source-contract projection scoped to the selected relation. Every canonical section remains visible, including UNKNOWN and NO_OP. PARTIAL means some source-backed data is present, not that the panel or full run has passed. No inferred private state, synthetic data, gate changes, or writebacks.</p>

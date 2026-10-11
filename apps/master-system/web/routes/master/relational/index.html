@@ -97,6 +97,14 @@
 <p class="canonical-note" id="relationship-wall-audit">CAP-221 · GE_Dashboard_Schema.json · source wall parity, live measurements, calibration, and executable acceptance remain unverified.</p>
 </section>
 
+<section class="section card" id="boundary-gate-panel" aria-labelledby="boundary-gate-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-222</div><h2 id="boundary-gate-heading">Boundary &amp; Gate Sources</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Relation-scoped source availability only. Neither a nonempty list nor an empty list is a boundary decision, verified consent, open gate, or permission to act. Private gate notes remain hidden. This panel cannot change gates, waive boundaries, approve actions or perform writeback.</p>
+<div class="notice" id="boundary-gate-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="boundary-gate-fields" aria-live="polite"></div>
+<p class="canonical-note" id="boundary-gate-audit">CAP-222 · GE_Dashboard_Schema.json · boundary registry authority, consent, gate decisions and source parity not verified.</p>
+</section>
+
 <section class="section card" id="canonical-dashboard" aria-labelledby="canonical-heading">
 <div class="section-head"><div><div class="label">Learning Thor · source-contract dashboard</div><h2 id="canonical-heading">Canonical 28-section dashboard</h2></div><span class="pill" id="canonical-count">28 REQUIRED</span></div>
 <p class="micro">Read-only source-contract projection scoped to the selected relation. Every canonical section remains visible, including UNKNOWN and NO_OP. PARTIAL means some source-backed data is present, not that the panel or full run has passed. No inferred private state, synthetic data, gate changes, or writebacks.</p>

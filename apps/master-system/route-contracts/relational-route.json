@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.185.0",
+  "schema_version": "1.186.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -18728,6 +18728,36 @@
         "POST /api/relational/simulator/hydraulic/uncertainty-envelope"
       ],
       "native_error": "MSC-HYDRAULIC-UNCERTAINTY-ENVELOPE-001"
+    },
+    "observable_counterpart_panel_cap220": {
+      "schema": "MSC-RELATIONAL-OBSERVABLE-COUNTERPART-PANEL-1.0",
+      "source_capability": "CAP-220",
+      "audit_unit": "LT-AUDIT-MIG-220",
+      "source_file": "GE_Dashboard_Schema.json",
+      "source_discovery_state": "KNOWN_WITH_PARTIAL_RUNTIME",
+      "owner": "Dashboard / Evidence Panel",
+      "work_type": "UI",
+      "migration_destination": "MSC Dashboard / Reports",
+      "native_projection": "services/relational/msc_observable_counterpart_panel.py",
+      "canonical_parent": "ELLIE_OBSERVABLE_CONTEXT",
+      "source_slots": 1,
+      "status_states": ["PARTIAL", "UNKNOWN", "NO_OP", "NOT_APPLICABLE"],
+      "get_only": "GET /api/relational/dashboard/canonical",
+      "requires_explicit_single_verified_relation": true,
+      "unbound_catalog_no_op": true,
+      "source_payloads_rendered": false,
+      "source_reference_is_read_only": true,
+      "private_state_inferred": false,
+      "identity_binding_verified": false,
+      "consent_or_intent_verified": false,
+      "direct_observation_verified": false,
+      "domain_parity_verified": false,
+      "full_run_passed": false,
+      "authoritative_writeback_verified": false,
+      "model_output_is_evidence": false,
+      "mutates_counterpart_evidence_wall_consent_or_gates": false,
+      "ui": "apps/master-system/web/routes/master/relational/index.html",
+      "test": "tests/test_observable_counterpart_panel.py"
     },
     "thor_runtime_panel_cap219": {
       "schema": "MSC-RELATIONAL-THOR-RUNTIME-PANEL-1.0",

@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.184.0",
+  "schema_version": "1.185.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -18728,6 +18728,35 @@
         "POST /api/relational/simulator/hydraulic/uncertainty-envelope"
       ],
       "native_error": "MSC-HYDRAULIC-UNCERTAINTY-ENVELOPE-001"
+    },
+    "thor_runtime_panel_cap219": {
+      "schema": "MSC-RELATIONAL-THOR-RUNTIME-PANEL-1.0",
+      "source_capability": "CAP-219",
+      "audit_unit": "LT-AUDIT-MIG-219",
+      "source_file": "GE_Dashboard_Schema.json",
+      "source_discovery_state": "KNOWN_WITH_PARTIAL_RUNTIME",
+      "owner": "Dashboard / Thor Panel",
+      "work_type": "UI",
+      "migration_destination": "MSC Dashboard / Reports",
+      "native_projection": "services/relational/msc_thor_runtime_panel.py",
+      "canonical_parent": "THOR_RUNTIME",
+      "source_slots": 1,
+      "status_states": ["PARTIAL", "UNKNOWN", "NO_OP", "NOT_APPLICABLE"],
+      "get_only": "GET /api/relational/dashboard/canonical",
+      "requires_explicit_single_verified_relation": true,
+      "unbound_catalog_no_op": true,
+      "source_payloads_rendered": false,
+      "source_reference_is_read_only": true,
+      "thor_runtime_receipt_verified": false,
+      "thor_state_verified": false,
+      "domain_parity_verified": false,
+      "full_run_passed": false,
+      "authoritative_writeback_verified": false,
+      "model_output_is_evidence": false,
+      "mutates_thor_runtime_or_authoritative_state": false,
+      "automatically_executes_growth_or_behavior": false,
+      "ui": "apps/master-system/web/routes/master/relational/index.html",
+      "test": "tests/test_thor_runtime_panel.py"
     },
     "system_health_panel_cap218": {
       "schema": "MSC-RELATIONAL-SYSTEM-HEALTH-PANEL-1.0",

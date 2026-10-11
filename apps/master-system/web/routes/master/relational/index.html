@@ -129,6 +129,14 @@
 <p class="canonical-note" id="calibration-overlay-audit">CAP-225 · GE_Dashboard_Schema.json · profile, source lineage, floor promotion, currentness, consent and executable parity remain unverified.</p>
 </section>
 
+<section class="section card" id="weekly-objective-panel" aria-labelledby="weekly-objective-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-226</div><h2 id="weekly-objective-heading">Weekly Growth Objective</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Displays source availability for one selected relation, not an activated growth plan. Historic weekly objectives (including W38) are not automatically current; active status, same-week carry, progress, Sirius clearance and owner selection require independent native verification. Raw objectives remain hidden, and this panel does not execute or write back.</p>
+<div class="notice" id="weekly-objective-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="weekly-objective-fields" aria-live="polite"></div>
+<p class="canonical-note" id="weekly-objective-audit">CAP-226 · GE_Dashboard_Schema.json · source presence alone cannot verify a current objective, growth result or execution.</p>
+</section>
+
 <section class="section card" id="canonical-dashboard" aria-labelledby="canonical-heading">
 <div class="section-head"><div><div class="label">Learning Thor · source-contract dashboard</div><h2 id="canonical-heading">Canonical 28-section dashboard</h2></div><span class="pill" id="canonical-count">28 REQUIRED</span></div>
 <p class="micro">Read-only source-contract projection scoped to the selected relation. Every canonical section remains visible, including UNKNOWN and NO_OP. PARTIAL means some source-backed data is present, not that the panel or full run has passed. No inferred private state, synthetic data, gate changes, or writebacks.</p>

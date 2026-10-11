@@ -174,3 +174,13 @@ Receipt: `docs/migrations/source-audit/PR33-TXN-234-CAP-225-RECEIPT.md`. The cur
 **Separate previously identified regression to repair in its own unit:** CAP-224 Trajectory frontend currently selects `sections[13]` rather than its canonical section-15 index `sections[14]`. Its source fixture checks canonical section 15 but the JS fixture has no index-specific assertion. This is a recorded UI mismatch requiring its own repair; CAP-224 should not be treated as executable accepted.
 
 **Next authoritative implementation cursor: 235 — LT-AUDIT-MIG-226 — Weekly Objective panel.** One capability per owner Continue.
+
+## Transaction 235 follow-up — Weekly Growth Objective panel
+
+Authoritative ledger transactions **00–235** now have implementation receipts; **236–255** remain open. CAP-226 exposes a redacted, relation-verified `weekly_growth_objective` availability slot in canonical section 20, an accessible fail-closed UI, 15 focused regression methods and route contract v1.192.0. Existing CAP-176 installs and carries weekly objectives and CAP-177 owns band consolidation; the panel does neither. Historical W38 is **not** treated as an active plan. Source-key count is **not** an objective or completed-goal count.
+
+Receipt: `docs/migrations/source-audit/PR33-TXN-235-CAP-226-RECEIPT.md`. Source-project parity, current-week and carry checks, gate/Sirius/owner clearance, native execution, persistence and full executable acceptance remain **UNVERIFIED**. The owner-triggered historical PR33 verification run #14 remains **FAILED**; focused fixtures and post-repair full validation were not run as GitHub Actions. **No GitHub Actions were started.** Independent receipts still need consolidated forensic reconciliation.
+
+**Preexisting separate CAP-224 defect remains open:** trajectory UI indexes `sections[13]` instead of section 15 (`sections[14]`); logged under transaction 234 follow-up, not silently resolved by CAP-226.
+
+**Next authoritative implementation cursor: 236 — LT-AUDIT-MIG-227 — Unknowns/Confidence panel.** One transaction per Continue.

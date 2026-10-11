@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.191.0",
+  "schema_version": "1.192.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -18728,6 +18728,54 @@
         "POST /api/relational/simulator/hydraulic/uncertainty-envelope"
       ],
       "native_error": "MSC-HYDRAULIC-UNCERTAINTY-ENVELOPE-001"
+    },
+    "weekly_objective_panel_cap226": {
+      "schema": "MSC-RELATIONAL-WEEKLY-OBJECTIVE-PANEL-1.0",
+      "source_capability": "CAP-226",
+      "audit_unit": "LT-AUDIT-MIG-226",
+      "source_file": "GE_Dashboard_Schema.json",
+      "source_discovery_state": "KNOWN_WITH_PARTIAL_RUNTIME",
+      "owner": "Dashboard / Weekly Objective Source Panel",
+      "work_type": "UI",
+      "migration_destination": "MSC Dashboard / Reports",
+      "native_projection": "services/relational/msc_weekly_objective_panel.py",
+      "canonical_parent": "WEEKLY_GROWTH_OBJECTIVE",
+      "source_slots": [
+        "weekly_growth_objective"
+      ],
+      "status_states": [
+        "PARTIAL",
+        "UNKNOWN",
+        "NO_OP",
+        "NOT_APPLICABLE"
+      ],
+      "get_only": "GET /api/relational/dashboard/canonical",
+      "requires_explicit_single_verified_relation": true,
+      "rejects_explicit_cross_relation_weekly_source": true,
+      "unbound_catalog_no_op": true,
+      "source_payloads_rendered": false,
+      "source_reference_is_read_only": true,
+      "record_count_meaning": "TOP_LEVEL_SOURCE_KEYS_NOT_GOAL_COUNTS",
+      "native_weekly_objective_owner": "CAP-176 / services/relational/msc_weekly_growth_objective.py",
+      "native_band_mode_owner": "CAP-177 / services/relational/msc_weekly_band_consolidation.py",
+      "historical_week_w38_is_currently_active": false,
+      "objective_identity_verified": false,
+      "week_window_verified": false,
+      "current_week_verified": false,
+      "live_active_verified": false,
+      "same_week_carry_verified": false,
+      "growth_progress_verified": false,
+      "sirius_clearance_verified": false,
+      "historical_live_separation_verified": false,
+      "owner_selection_verified": false,
+      "domain_parity_verified": false,
+      "full_run_passed": false,
+      "authoritative_writeback_verified": false,
+      "model_output_is_evidence": false,
+      "mutates_weekly_goals_growth_wall_evidence_or_gates": false,
+      "automatically_executes_weekly_goal_or_band_engine": false,
+      "ui": "apps/master-system/web/routes/master/relational/index.html",
+      "test": "tests/test_weekly_objective_panel.py"
     },
     "calibration_overlay_panel_cap225": {
       "schema": "MSC-RELATIONAL-CALIBRATION-OVERLAY-PANEL-1.0",

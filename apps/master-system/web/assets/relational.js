@@ -823,6 +823,82 @@
       'CAP-225 · GE_Dashboard_Schema.json · source availability only; profile parameters, provenance, promotion, confidence, recency and writeback remain unverified.';
   }
 
+  // CAP-226: a historical weekly goal is not an installed or active plan.
+  function renderWeeklyObjective(){
+    const pane=$('weekly-objective-fields'), notice=$('weekly-objective-status');
+    const contract=state.canonical, sections=contract?.sections;
+    const section=Array.isArray(sections)?sections[19]:null, panel=section?.panel_output;
+    const statuses=['PARTIAL','UNKNOWN','NO_OP','NOT_APPLICABLE'];
+    const scope=contract?.relation_id===null?'UNBOUND_CATALOG_ONLY':'RELATION_SCOPED_READ_ONLY';
+    const authority=a=>a && typeof a==='object' && !Array.isArray(a) &&
+      a.output_tier==='TIER3 / MODEL-DERIVED' && a.read_only===true &&
+      ['mutates_weekly_objective_or_growth_state','mutates_counterpart_or_relationship_wall',
+       'mutates_evidence_or_source_lineage','mutates_calibration_consent_or_gates',
+       'runs_weekly_objective_or_band_engine','selects_or_activates_objective',
+       'fabricates_growth_receipt'].every(k=>a[k]===false);
+    const slot=panel?.slots?.[0], present=slot?.source_present===true;
+    const expectedStatus=contract?.relation_id===null?'NO_OP':
+      !present?'UNKNOWN':slot?.record_count===0?'NO_OP':'PARTIAL';
+    const validSlot=slot && typeof slot==='object' && !Array.isArray(slot) &&
+      typeof slot.source_present==='boolean' &&
+      slot.field_id==='weekly_growth_objective' && slot.status===expectedStatus &&
+      slot.source_key===(present?'weekly_growth_objective':null) &&
+      slot.source_tier===(present?'READ_ONLY_SOURCE_REFERENCE':null) &&
+      slot.source_scope===(present?'VERIFIED_RELATION_BOUNDED_SNAPSHOT':null) &&
+      (contract?.relation_id!==null || !present) &&
+      (present?Number.isSafeInteger(slot.record_count) && slot.record_count>=0:
+       slot.record_count===null) &&
+      slot.record_count_kind===(present?'TOP_LEVEL_SOURCE_KEYS':null) &&
+      slot.value===null && slot.promoted_to_evidence===false &&
+      slot.completeness_verified===false;
+    const counts=panel?.slot_status_counts;
+    const audit=section?.field_audit;
+    const validAudit=Array.isArray(audit) && audit.length===1 &&
+      audit[0] && typeof audit[0]==='object' && !Array.isArray(audit[0]) &&
+      audit[0].field_id===slot?.field_id && audit[0].status===slot?.status &&
+      audit[0].source_present===slot?.source_present &&
+      audit[0].source_key===slot?.source_key && audit[0].value===null &&
+      audit[0].promoted_to_evidence===false &&
+      audit[0].completeness_verified===false;
+    if(contract?.schema!==canonicalSchema || contract?.source_schema!==canonicalSourceSchema ||
+       contract.section_count!==28 || !Array.isArray(sections) || sections.length!==28 ||
+       sections.some((x,i)=>!x || x.section_id!==canonicalSectionIds[i] || x.ordinal!==i+1) ||
+       contract.scope!==scope || !section || section.section_id!=='WEEKLY_GROWTH_OBJECTIVE' ||
+       section.status!==panel?.status || !validAudit ||
+       !panel || panel.schema!=='MSC-RELATIONAL-WEEKLY-OBJECTIVE-PANEL-1.0' ||
+       panel.source_capability!=='CAP-226' || panel.audit_unit!=='LT-AUDIT-MIG-226' ||
+       panel.relation_id!==contract.relation_id || panel.scope!==contract.scope ||
+       panel.slot_count!==1 || !Array.isArray(panel.slots) || panel.slots.length!==1 ||
+       !validSlot || !counts || typeof counts!=='object' || Array.isArray(counts) ||
+       !statuses.every(k=>Number.isInteger(counts[k]) &&
+         counts[k]===panel.slots.filter(x=>x.status===k).length) ||
+       panel.status!==(panel.relation_id===null?'NO_OP':
+         counts.PARTIAL>0?'PARTIAL':'UNKNOWN') ||
+       panel.weekly_objective_source_found!==present ||
+       typeof panel.source_relation_id_verified!=='boolean' ||
+       panel.objective_identity_verified!==false || panel.week_window_verified!==false ||
+       panel.current_week_verified!==false || panel.live_active_verified!==false ||
+       panel.same_week_carry_verified!==false || panel.growth_progress_verified!==false ||
+       panel.sirius_clearance_verified!==false ||
+       panel.historical_live_separation_verified!==false ||
+       panel.owner_selection_verified!==false ||
+       panel.domain_parity_verified!==false || panel.full_run_passed!==false ||
+       !authority(panel.authority)){
+      pane.innerHTML='<div class="notice canonical-empty">Weekly objective unavailable or unverifiable; no live or selected goal inferred.</div>';
+      notice.textContent='UNVERIFIED · weekly objective source contract unavailable';
+      $('weekly-objective-audit').textContent='CAP-226 · source, current week, growth activation and runtime parity unverified.';
+      return;
+    }
+    notice.textContent='Relation: '+esc(panel.relation_id||'unbound · catalog only')+
+      ' · '+panel.status+' · '+counts.PARTIAL+' sourced/partial · '+
+      counts.UNKNOWN+' unknown · '+counts.NO_OP+' no-op · current goal unverified';
+    pane.innerHTML='<div class="canonical-record"><strong>weekly_growth_objective</strong><span>'+
+      esc(slot.status)+' · '+(present?'bounded weekly source keys (contents hidden)':
+      'no verified weekly objective source')+' · no activation or progress inferred</span></div>';
+    $('weekly-objective-audit').textContent=
+      'CAP-226 · GE_Dashboard_Schema.json · historical weekly goals cannot certify current week, installation, carry, owner selection, Sirius clearance or writeback.';
+  }
+
   // CAP-215: read-only brief availability. Never interpret missing evidence
   // as a morning run, invent observations, or expose raw counterpart data.
   function renderMorningBrief(){
@@ -920,6 +996,7 @@
     renderTemporalContext();
     renderTrajectory();
     renderCalibrationOverlay();
+    renderWeeklyObjective();
     const pane=$('canonical-sections');
     const contract=state.canonical;
     if(!contract || !Array.isArray(contract.sections)){
@@ -1028,6 +1105,7 @@
     renderTemporalContext();
     renderTrajectory();
     renderCalibrationOverlay();
+    renderWeeklyObjective();
       $('canonical-status').textContent='Canonical dashboard unavailable: '+e.message;
       $('canonical-count').textContent='NOT VERIFIED';
       $('canonical-audit').textContent='No fallback synthetic dashboard generated.';

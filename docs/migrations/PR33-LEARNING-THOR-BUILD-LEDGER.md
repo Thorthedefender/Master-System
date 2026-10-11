@@ -3217,8 +3217,15 @@ Transactions **223–246**. Exact source evidence, MSC destination, foundation h
   - focused fixtures: `tests/test_observable_counterpart_panel.py` has 11 tests covering scope/source/authority/no-leak/contract/UI; route contract v1.186.0 declares the capability.
   - independent forensic implementation receipt: `docs/migrations/source-audit/PR33-TXN-229-CAP-220-RECEIPT.md`.
   - acceptance debt: recovered source example-level observable-context parity, direct evidence basis, identity-role binding, live domain behavior and full executable validation remain `UNVERIFIED`. No GitHub Actions were run; no source project parity or authoritative runtime PASS is asserted.
-- [ ] **230 — LT-AUDIT-MIG-221 — Relationship Wall panel**
-  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [x] **230 — LT-AUDIT-MIG-221 — Relationship Wall panel**
+  - disposition: `UI / MIGRATE` dedicated source-bounded, read-only Relationship Wall panel at canonical dashboard section 11; source inventory availability is not certified R/S wall values, an automatically selected state, or a current relationship measurement.
+  - foundation reconciliation: CAP-214 defined `RELATIONSHIP_WALL` with source keys `relationship_wall` and `snapshots`, but its generic section lacked a dedicated CAP-221 scope, typed-source, privacy and wall-authority guard. Reuses existing canonical GET and native wall engines without executing them or creating a competing wall runtime.
+  - source contract: `GE_Dashboard_Schema.json` fixes section identity but not full field-wise wall parity. Accept only an optional relation-scoped wall object and an optional list of snapshots, each snapshot explicitly carrying the matching relation identifier; malformed or cross-relation sources fail closed. Each source slot has `UNKNOWN` when missing, `NO_OP` when explicitly empty and `PARTIAL` only when nonempty. Without a bound relation the catalog is `NO_OP`.
+  - implementation: `services/relational/msc_relationship_wall_panel.py` emits two stable redacted source-availability slots with bounded counts and null values; source tiers, scopes and no-evidence-promotion flags are explicit. Presence does not certify wall values, snapshots currentness, R/S band parity, calibration, model inference or authoritative writeback.
+  - canonical and UI integration: CAP-214 section 11 embeds the CAP-221 panel/field audit, and a separate accessible Relationship Wall UI card validates section identity/order, two source slots, status counts, scope, redaction and read-only authority; malformed or inconsistent contracts fail closed.
+  - contract/tests: Relational route v1.187.0 registers CAP-221 and `tests/test_relationship_wall_panel.py` defines 13 fixtures for source type/scope, partial/unknown/no-op, cross-relation snapshots, no private source leak or promotion, canonical section 11 and UI guards.
+  - independent forensic receipt: `docs/migrations/source-audit/PR33-TXN-230-CAP-221-RECEIPT.md`.
+  - acceptance debt: Learning Thor source wall schema and actual example-level R/S wall/snapshot parity, current-run measurements, live authoritative writeback, calibration and executable acceptance all remain `UNVERIFIED`. Existing local file/static contracts are not post-repair executable validation. No GitHub Actions were run.
 - [ ] **231 — LT-AUDIT-MIG-222 — Boundary/Gate panel**
   - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
 - [ ] **232 — LT-AUDIT-MIG-223 — Temporal Context panel**

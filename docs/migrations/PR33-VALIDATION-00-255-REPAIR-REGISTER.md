@@ -121,3 +121,14 @@ This implementation **does not** verify anyone's private intent, consent, identi
 The historical GitHub verification run #14 remains **FAILED**. CAP-220 fixtures and the PR33 full suite have **not** been re-run as GitHub Actions. The large consolidated forensic coverage file was not updated; the standalone implementation receipt must still be reconciled into any strict consolidated receipt gate before declaring 00–255 verified. **No GitHub Actions were started.**
 
 **Next authoritative implementation cursor: 230 — LT-AUDIT-MIG-221 — Relationship Wall panel.** Continue one original capability at a time.
+
+
+## Transaction 230 follow-up — Relationship Wall
+
+The authoritative build ledger now marks **00–230** implemented, leaving **231–255** open. CAP-221 is a two-slot, redacted, read-only `RELATIONSHIP_WALL` section-11 projection over source `relationship_wall` and the relation-scoped `snapshots` inventory. The panel enforces single-relation source boundaries and rejects malformed source types or cross-relation snapshots. An accessible fail-closed UI card, 13 focused regression fixtures, and relational route contract v1.187.0 are present.
+
+The independent implementation receipt is `docs/migrations/source-audit/PR33-TXN-230-CAP-221-RECEIPT.md`. This *does not* certify native wall parity, R/S band values, snapshot currentness, relationship selection, calibration, source completeness or authoritative writeback. Native wall computations are not invoked; no evidence or consent is changed.
+
+The historical PR33 GitHub verification run #14 remains **FAILED**. CAP-221 fixtures and the complete suite have **not** received executable post-repair GitHub validation. The standalone forensic implementation receipt must be reconciled with the consolidated forensic coverage ledger before a strict final passing receipt can be declared. **No GitHub Actions were started.**
+
+**Next authoritative implementation cursor: 231 — LT-AUDIT-MIG-222 — Boundary/Gate panel.** Continue one original capability at a time.

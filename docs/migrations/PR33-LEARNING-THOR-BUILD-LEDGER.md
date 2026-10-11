@@ -3199,8 +3199,15 @@ Transactions **223–246**. Exact source evidence, MSC destination, foundation h
   - regression coverage: `tests/test_system_health_panel.py` adds 11 fixtures for unbound/unknown/no-op/partial distinctions, untrusted source PASS treatment, raw-data suppression, invalid/cross-relation scope failures, zero mutations, canonical section 6 integration and UI fail-closed guards.
   - implementation commits (all `[skip ci]`): `da9955fd`, `a9a62550`, `501a651d`, `96680ae0`, `73c84d44`, `561a77f4`.
   - remaining acceptance: recovered Learning Thor System Health schema and representative report/state parity, real executed source health receipt, all runtime checks and full executable tests remain unverified. No GitHub Actions run for this transaction.
-- [ ] **228 — LT-AUDIT-MIG-219 — Thor Runtime panel**
-  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [x] **228 — LT-AUDIT-MIG-219 — Thor Runtime panel**
+  - disposition: `UI / MIGRATE` one explicit read-only Thor Runtime source-availability panel at canonical dashboard section 7, without inventing actor state, successful runtime execution, a green health/activation indicator or model-derived evidence.
+  - foundation reconciliation: CAP-214 included the `THOR_RUNTIME` source schema key, but that generic section did not provide a dedicated CAP-219 verified-source and uncertainty surface. Reuse canonical relation selection and the owner-only GET, not a second ingestion or runtime writer.
+  - source contract: `GE_Dashboard_Schema.json` fixes the section identity but does not authorize a field-level Thor-state claim. A verified single-relation `thor_runtime` source object is the only accepted input: absent `UNKNOWN`, explicit empty map `NO_OP`, nonempty map `PARTIAL`, unbound catalog `NO_OP`. Sourced status never means executed run or verified active state.
+  - implementation: `services/relational/msc_thor_runtime_panel.py` schema `MSC-RELATIONAL-THOR-RUNTIME-PANEL-1.0` returns one stable redacted slot, source-key/tier/scope, bounded record count, null value, evidence-promotion false, completeness false, and all authority or run-verification claims explicitly false.
+  - integration and UI: CAP-214 canonical section 7 embeds the read-only projection as `panel_output` and replaces its generic audit with the bounded slot; a dedicated accessible Relational Thor Runtime card validates section order, relation identity, statuses, counts, scope, source nonpromotion and authority, failing closed without inferred Thor state. Route contract v1.185.0 registers CAP-219.
+  - focused tests: `tests/test_thor_runtime_panel.py` defines 11 fixtures covering source lock, unbound and unknown states, empty/partial state, no raw disclosure, malformed source, wrong/multiple relations, no mutation, section-7 embedding and UI safeguards.
+  - implementation commits (all `[skip ci]`): `bbcbb9d7`, `acdda75e`, `008a3956`, `3f24f7b9`, `28fa6957`, `ec2cf5ac`.
+  - remaining acceptance: recovered Learning Thor Thor-state schema and representative runtime output/state parity, actual executed source runtime receipt and domain/full-run verification remain `UNVERIFIED`. Static source/contract review only; no GitHub Actions were run for this transaction.
 - [ ] **229 — LT-AUDIT-MIG-220 — Observable counterpart panel**
   - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
 - [ ] **230 — LT-AUDIT-MIG-221 — Relationship Wall panel**

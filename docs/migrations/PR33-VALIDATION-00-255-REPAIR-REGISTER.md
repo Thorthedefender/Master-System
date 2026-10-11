@@ -102,3 +102,12 @@ The authoritative ledger now records **00–227** as implemented and **228–255
 - Commits: `da9955fd`, `a9a62550`, `501a651d`, `96680ae0`, `73c84d44`, `561a77f4`, `ad5d2bc4`, forensic receipt `3026318f` (all `[skip ci]`).
 - Historical GitHub validation run #14 remains **FAILED**. These new fixtures have not received a post-repair executable run; do not mark transactions 00–255 executable validated.
 - **Next authoritative implementation cursor: 228 — LT-AUDIT-MIG-219 — Thor Runtime panel.** Work one genuine capability at a time. No GitHub Actions were run for transaction 227.
+
+
+## Transaction 228 follow-up — Thor Runtime
+
+The authoritative build ledger records transactions **00–228** as implemented, and **229–255** remain open. CAP-219 has a source-bounded one-slot Thor Runtime projection, canonical section-7 redacted integration, accessible fail-closed panel, 11 focused test fixtures, relational route contract v1.185.0 and a forensic implementation receipt. The `thor_runtime` availability signal is **not** an executed Thor run, a verified Thor state or evidence of regulation, private counterpart state, consent, gate or authoritative writeback.
+
+- Commits (all `[skip ci]`): `bbcbb9d7`, `acdda75e`, `008a3956`, `3f24f7b9`, `28fa6957`, `ec2cf5ac`, build-ledger `318beea0`, forensic receipt `4ead1371`.
+- The historical GitHub verification run #14 remains **FAILED**. CAP-219 runtime/source parity and new executable fixtures are **UNVERIFIED**. No GitHub Actions run.
+- **Next authoritative implementation cursor: 229 — LT-AUDIT-MIG-220 — Observable counterpart panel.** Implement one original capability per user Continue; do not substitute unrelated hardening commits for coverage.

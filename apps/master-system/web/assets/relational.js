@@ -978,6 +978,113 @@
       'CAP-227 · GE_Dashboard_Schema.json · missing/partial/censored information stays unknown; source coverage, conflicts, calibrated confidence and writeback remain unverified.';
   }
 
+  // CAP-228: two distinct source audits, neither a persistence receipt validator.
+  function renderPersistenceWriteback(){
+    const pane=$('persistence-writeback-fields'), notice=$('persistence-writeback-status');
+    const contract=state.canonical, sections=contract?.sections;
+    const persistence=Array.isArray(sections)?sections[25]:null;
+    const writeback=Array.isArray(sections)?sections[26]:null;
+    const statuses=['PARTIAL','UNKNOWN','NO_OP','NOT_APPLICABLE'];
+    const scope=contract?.relation_id===null?'UNBOUND_CATALOG_ONLY':'RELATION_SCOPED_READ_ONLY';
+    const fields=['event_ledger_horizon','timeline_index_horizon','temporal_learning_horizon',
+      'daily_state_date','event_register_horizon','runtime_state_date',
+      'current_heads_date','writeback_receipt_id','repair_report_status'];
+    const authority=a=>a && typeof a==='object' && !Array.isArray(a) &&
+      a.output_tier==='TIER3 / MODEL-DERIVED' && a.read_only===true &&
+      ['writes_storage_or_head_state','mutates_event_ledger_or_historian',
+       'mutates_runtime_or_relation_state','mutates_consent_gates_or_calibration',
+       'runs_persistence_or_readback','fabricates_receipt_or_repair_report']
+        .every(k=>a[k]===false);
+    const validPair=(section,id,expectedFields,sourceKey)=>{
+      const panel=section?.panel_output, slots=panel?.slots, counts=panel?.slot_status_counts;
+      if(!section || section.section_id!==id || !panel ||
+         panel.schema!=='MSC-RELATIONAL-PERSISTENCE-WRITEBACK-PANEL-1.0' ||
+         panel.source_capability!=='CAP-228' || panel.audit_unit!=='LT-AUDIT-MIG-228' ||
+         panel.section_id!==id || panel.source_key!==sourceKey ||
+         panel.relation_id!==contract.relation_id || panel.scope!==scope ||
+         section.status!==panel.status ||
+         panel.slot_count!==expectedFields.length ||
+         !Array.isArray(slots) || slots.length!==expectedFields.length ||
+         !Array.isArray(section.field_audit) || section.field_audit.length!==slots.length ||
+         !counts || typeof counts!=='object' || Array.isArray(counts) ||
+         !statuses.every(k=>Number.isInteger(counts[k]) &&
+            counts[k]===slots.filter(x=>x.status===k).length) ||
+         panel.status!==(panel.relation_id===null?'NO_OP':
+            counts.PARTIAL>0?'PARTIAL':'UNKNOWN') ||
+         typeof panel.source_object_found!=='boolean' ||
+         typeof panel.source_relation_id_verified!=='boolean' ||
+         typeof panel.source_receipt_id_found!=='boolean' ||
+         (id==='PERSISTENCE_RESULT' && panel.source_receipt_id_found!==false) ||
+         panel.persisted_state_verified!==false ||
+         panel.writeback_executed_verified!==false ||
+         panel.readback_consistency_verified!==false ||
+         panel.write_atomicity_verified!==false ||
+         panel.restart_durability_verified!==false ||
+         panel.horizon_coherence_verified!==false ||
+         panel.receipt_authenticity_verified!==false ||
+         panel.repair_report_verified!==false ||
+         panel.source_lineage_verified!==false ||
+         panel.domain_parity_verified!==false || panel.full_run_passed!==false ||
+         !authority(panel.authority))return false;
+      return slots.every((slot,i)=>{
+        const present=slot?.source_present===true, audit=section.field_audit[i];
+        const expectedStatus=contract.relation_id===null?'NO_OP':
+          !present?'UNKNOWN':
+          id==='PERSISTENCE_RESULT'?(slot.record_count===0?'NO_OP':'PARTIAL'):null;
+        return slot && typeof slot==='object' && !Array.isArray(slot) &&
+          typeof slot.source_present==='boolean' &&
+          slot.field_id===expectedFields[i] &&
+          (expectedStatus===null?['NO_OP','PARTIAL'].includes(slot.status):
+           slot.status===expectedStatus) &&
+          slot.source_key===(present?sourceKey:null) &&
+          slot.source_tier===(present?'READ_ONLY_SOURCE_REFERENCE':null) &&
+          slot.source_scope===(present?'VERIFIED_RELATION_BOUNDED_SNAPSHOT':null) &&
+          (contract.relation_id!==null || !present) &&
+          (id==='PERSISTENCE_RESULT'?
+            (present?Number.isSafeInteger(slot.record_count) && slot.record_count>=0:
+                     slot.record_count===null) &&
+            slot.record_count_kind===(present?'TOP_LEVEL_SOURCE_KEYS':null):
+            slot.record_count===null && slot.record_count_kind===null) &&
+          slot.value===null && slot.promoted_to_evidence===false &&
+          slot.completeness_verified===false &&
+          audit && typeof audit==='object' && !Array.isArray(audit) &&
+          ['field_id','status','source_present','source_key','source_tier',
+           'source_scope','record_count','record_count_kind','value',
+           'promoted_to_evidence','completeness_verified']
+            .every(k=>audit[k]===slot[k]);
+      }) &&
+      (id!=='WRITEBACK_VERIFICATION' ||
+       panel.source_receipt_id_found ===
+          (slots[7]?.source_present===true));
+    };
+    if(contract?.schema!==canonicalSchema || contract?.source_schema!==canonicalSourceSchema ||
+       contract.section_count!==28 || !Array.isArray(sections) || sections.length!==28 ||
+       sections.some((x,i)=>!x || x.section_id!==canonicalSectionIds[i] || x.ordinal!==i+1) ||
+       contract.scope!==scope ||
+       !validPair(persistence,'PERSISTENCE_RESULT',['persistence_result'],'persistence_result') ||
+       !validPair(writeback,'WRITEBACK_VERIFICATION',fields,'writeback_verification')){
+      pane.innerHTML='<div class="notice canonical-empty">Persistence/writeback source contract unavailable or incomplete. No storage, receipt or readback verified.</div>';
+      notice.textContent='UNVERIFIED · persistence and writeback source contracts unavailable';
+      $('persistence-writeback-audit').textContent='CAP-228 · write, readback, atomicity, durability and source parity not verified.';
+      return;
+    }
+    const p=persistence.panel_output, w=writeback.panel_output;
+    notice.textContent='Relation: '+esc(contract.relation_id||'unbound · catalog only')+
+      ' · persistence '+p.status+' · writeback '+w.status+
+      ' · '+w.slot_status_counts.PARTIAL+' writeback fields source-present (not validated)';
+    const line=(slot)=>'<div class="canonical-record"><strong>'+esc(slot.field_id)+'</strong><span>'+
+      esc(slot.status)+' · '+(slot.source_present?'bounded source reference (content hidden)':
+      'no verified source field')+'</span></div>';
+    pane.innerHTML='<div class="canonical-record"><strong>26 · Persistence Result</strong><span>'+
+      esc(p.status)+' · no storage/readback clearance</span></div>'+
+      p.slots.map(line).join('')+
+      '<div class="canonical-record"><strong>27 · Writeback Verification</strong><span>'+
+      esc(w.status)+' · 9 required fields · no horizon/receipt validation</span></div>'+
+      w.slots.map(line).join('');
+    $('persistence-writeback-audit').textContent=
+      'CAP-228 · GE_Dashboard_Schema.json · source-only audit: no verified persisted state, authenticated receipt, matching readback, atomicity, restart durability, horizon coherence or executed EOD.';
+  }
+
   // CAP-215: read-only brief availability. Never interpret missing evidence
   // as a morning run, invent observations, or expose raw counterpart data.
   function renderMorningBrief(){
@@ -1077,6 +1184,7 @@
     renderCalibrationOverlay();
     renderWeeklyObjective();
     renderUnknownsConfidence();
+    renderPersistenceWriteback();
     const pane=$('canonical-sections');
     const contract=state.canonical;
     if(!contract || !Array.isArray(contract.sections)){
@@ -1187,6 +1295,7 @@
     renderCalibrationOverlay();
     renderWeeklyObjective();
     renderUnknownsConfidence();
+    renderPersistenceWriteback();
       $('canonical-status').textContent='Canonical dashboard unavailable: '+e.message;
       $('canonical-count').textContent='NOT VERIFIED';
       $('canonical-audit').textContent='No fallback synthetic dashboard generated.';

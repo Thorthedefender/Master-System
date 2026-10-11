@@ -145,6 +145,14 @@
 <p class="canonical-note" id="unknowns-confidence-audit">CAP-227 · GE_Dashboard_Schema.json · uncertainty, coverage, lineage and calibrated confidence remain unverified.</p>
 </section>
 
+<section class="section card" id="persistence-writeback-panel" aria-labelledby="persistence-writeback-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-228</div><h2 id="persistence-writeback-heading">Persistence and Writeback Verification</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Source audit for canonical sections 26 and 27. A persistence result, writeback receipt ID, reported success or nonempty horizon is not independently verified storage, durable readback, transaction atomicity or proof of a completed run. All nine source-locked writeback fields remain visible as statuses while raw identifiers and data are hidden. This panel cannot write to storage or run readback.</p>
+<div class="notice" id="persistence-writeback-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="persistence-writeback-fields" aria-live="polite"></div>
+<p class="canonical-note" id="persistence-writeback-audit">CAP-228 · GE_Dashboard_Schema.json · write, readback, atomicity, durability, horizon coherence and receipt authenticity remain unverified.</p>
+</section>
+
 <section class="section card" id="canonical-dashboard" aria-labelledby="canonical-heading">
 <div class="section-head"><div><div class="label">Learning Thor · source-contract dashboard</div><h2 id="canonical-heading">Canonical 28-section dashboard</h2></div><span class="pill" id="canonical-count">28 REQUIRED</span></div>
 <p class="micro">Read-only source-contract projection scoped to the selected relation. Every canonical section remains visible, including UNKNOWN and NO_OP. PARTIAL means some source-backed data is present, not that the panel or full run has passed. No inferred private state, synthetic data, gate changes, or writebacks.</p>

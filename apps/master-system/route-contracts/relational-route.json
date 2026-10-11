@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.193.0",
+  "schema_version": "1.194.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -18728,6 +18728,75 @@
         "POST /api/relational/simulator/hydraulic/uncertainty-envelope"
       ],
       "native_error": "MSC-HYDRAULIC-UNCERTAINTY-ENVELOPE-001"
+    },
+    "persistence_writeback_panel_cap228": {
+      "schema": "MSC-RELATIONAL-PERSISTENCE-WRITEBACK-PANEL-1.0",
+      "source_capability": "CAP-228",
+      "audit_unit": "LT-AUDIT-MIG-228",
+      "source_file": "GE_Dashboard_Schema.json",
+      "source_discovery_state": "KNOWN_WITH_PARTIAL_RUNTIME",
+      "owner": "Dashboard / Persistence and Writeback Audit",
+      "work_type": "UI",
+      "migration_destination": "MSC Dashboard / Reports",
+      "native_projection": "services/relational/msc_persistence_writeback_panel.py",
+      "canonical_parents": [
+        "PERSISTENCE_RESULT",
+        "WRITEBACK_VERIFICATION"
+      ],
+      "source_fields": [
+        "persistence_result",
+        "writeback_verification"
+      ],
+      "writeback_field_ids": [
+        "event_ledger_horizon",
+        "timeline_index_horizon",
+        "temporal_learning_horizon",
+        "daily_state_date",
+        "event_register_horizon",
+        "runtime_state_date",
+        "current_heads_date",
+        "writeback_receipt_id",
+        "repair_report_status"
+      ],
+      "canonical_sections": [
+        26,
+        27
+      ],
+      "slot_counts_by_section": {
+        "PERSISTENCE_RESULT": 1,
+        "WRITEBACK_VERIFICATION": 9
+      },
+      "status_states": [
+        "PARTIAL",
+        "UNKNOWN",
+        "NO_OP",
+        "NOT_APPLICABLE"
+      ],
+      "get_only": "GET /api/relational/dashboard/canonical",
+      "requires_explicit_single_verified_relation": true,
+      "rejects_explicit_cross_relation_sources": true,
+      "unbound_catalog_no_op": true,
+      "source_payloads_rendered": false,
+      "source_reference_is_read_only": true,
+      "receipt_id_is_verification": false,
+      "reported_pass_is_execution_proof": false,
+      "persisted_state_verified": false,
+      "writeback_executed_verified": false,
+      "readback_consistency_verified": false,
+      "write_atomicity_verified": false,
+      "restart_durability_verified": false,
+      "horizon_coherence_verified": false,
+      "receipt_authenticity_verified": false,
+      "repair_report_verified": false,
+      "source_lineage_verified": false,
+      "domain_parity_verified": false,
+      "full_run_passed": false,
+      "authoritative_writeback_verified": false,
+      "model_output_is_evidence": false,
+      "mutates_storage_historian_evidence_runtime_wall_or_consent": false,
+      "automatically_runs_writeback_or_readback": false,
+      "ui": "apps/master-system/web/routes/master/relational/index.html",
+      "test": "tests/test_persistence_writeback_panel.py"
     },
     "unknowns_confidence_panel_cap227": {
       "schema": "MSC-RELATIONAL-UNKNOWNS-CONFIDENCE-PANEL-1.0",

@@ -196,3 +196,15 @@ Source-project behavioral parity, evidence/unknown coverage, source lineage, con
 Separate preexisting CAP-224 trajectory frontend section-index defect remains open (wrong `sections[13]` instead of `sections[14]`); not silently folded into CAP-227.
 
 **Next authoritative implementation cursor: 237 — LT-AUDIT-MIG-228 — Persistence/Writeback panel.** One transaction per Continue.
+
+## Transaction 237 follow-up — Persistence / Writeback panel
+
+Implementation receipts now cover **00–237**; authoritative transactions **238–255** remain open. CAP-228 implements one read-only, relation-verified, two-section dashboard source audit: `PERSISTENCE_RESULT` at canonical section 26 and `WRITEBACK_VERIFICATION` at section 27. All nine source-required writeback fields retain individual `PARTIAL`/`UNKNOWN`/`NO_OP` availability distinctions; raw horizon, receipt, report and persistence object data are redacted. Source presence, receipt IDs and claimed `PASS` reports are **not** evidence of successful writeback, completed execution or durable readback. Existing native persistence logic is not replaced or executed.
+
+The implementation includes 19 new test methods, accessible fail-closed UI, route contract v1.194.0, and `docs/migrations/source-audit/PR33-TXN-237-CAP-228-RECEIPT.md`. CAP-214 generic writeback field auditing previously exposed raw values; CAP-228 now uses a redacted nine-slot projection.
+
+Source-project parity, receipt authentication, write success, readback, horizon/clock coherence, storage atomicity, restart durability, report verification, EOD integration, strict 00–255 full validation remain **UNVERIFIED**. Historical owner-triggered PR33 verification run #14 remains **FAILED**. CAP-228 fixtures and post-repair full verification were not executed through GitHub Actions. **No GitHub Actions were started.**
+
+Unrelated CAP-224 trajectory UI section-index mismatch remains recorded and open; not addressed by CAP-228.
+
+**Next authoritative implementation cursor: 238 — LT-AUDIT-MIG-229 — Final Run Receipt panel.** One transaction per Continue.

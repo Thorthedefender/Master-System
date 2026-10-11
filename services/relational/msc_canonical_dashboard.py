@@ -24,18 +24,15 @@ from services.relational.msc_trajectory_panel import build_trajectory_panel
 from services.relational.msc_calibration_overlay_panel import build_calibration_overlay_panel
 from services.relational.msc_weekly_objective_panel import build_weekly_objective_panel
 from services.relational.msc_unknowns_confidence_panel import build_unknowns_confidence_panel
+from services.relational.msc_persistence_writeback_panel import (
+    WRITEBACK_FIELDS, build_persistence_writeback_panel,
+)
 
 SCHEMA = "MSC-RELATIONAL-CANONICAL-DASHBOARD-1.0"
 SOURCE_SCHEMA = "LT-GE-DASHBOARD-SCHEMA-1.2"
 ERROR = "MSC-CANONICAL-DASHBOARD-214"
 SOURCE_PATH = Path(__file__).with_name("msc_canonical_dashboard_schema.json")
 STATES = frozenset({"UNKNOWN", "NO_OP", "NOT_APPLICABLE", "PARTIAL"})
-WRITEBACK_FIELDS = (
-    "event_ledger_horizon", "timeline_index_horizon", "temporal_learning_horizon",
-    "daily_state_date", "event_register_horizon", "runtime_state_date",
-    "current_heads_date", "writeback_receipt_id", "repair_report_status",
-)
-
 # Canonical registry is the single source of dashboard section wiring.
 # Each key names a read-only, relation-scoped output from a known state projection
 # or explicit future input. Presence alone never proves full domain parity.
@@ -164,6 +161,9 @@ def build_canonical_dashboard(
         unknowns_confidence_panel = (build_unknowns_confidence_panel(
             relation_id=relation_id, relational_state=relational_state)
             if key == "UNKNOWNS_AND_CONFIDENCE" else None)
+        persistence_writeback_panel = (build_persistence_writeback_panel(
+            section_id=key, relation_id=relation_id, relational_state=relational_state)
+            if key in ("PERSISTENCE_RESULT", "WRITEBACK_VERIFICATION") else None)
         if morning_brief is not None:
             status = morning_brief["status"]
         elif current_heads_panel is not None:
@@ -190,7 +190,11 @@ def build_canonical_dashboard(
             status = weekly_objective_panel["status"]
         elif unknowns_confidence_panel is not None:
             status = unknowns_confidence_panel["status"]
-        field_contract = HEAD_FIELDS if key == "CURRENT_HEADS" else WRITEBACK_FIELDS if key == "WRITEBACK_VERIFICATION" else ()
+        elif persistence_writeback_panel is not None:
+            status = persistence_writeback_panel["status"]
+        # CAP-228 owns the redacted nine-field writeback audit; never stage raw
+        # receipt or horizon values in generic canonical field projections.
+        field_contract = HEAD_FIELDS if key == "CURRENT_HEADS" else ()
         field_source = state.get(source_keys[0]) if source_keys else None
         if field_contract and not isinstance(field_source, dict):
             field_source = None
@@ -235,6 +239,9 @@ def build_canonical_dashboard(
         elif unknowns_confidence_panel is not None:
             # Missing evidence is neither negative evidence nor calibrated confidence.
             fields = unknowns_confidence_panel["slots"]
+        elif persistence_writeback_panel is not None:
+            # Receipt and horizon availability cannot certify durable writeback.
+            fields = persistence_writeback_panel["slots"]
         # Do not disclose uncontrolled raw source text or infer counterpart internals.
         available_sources = [
             {"source_key": name, "record_count": len(value) if isinstance(value, (list, dict)) else None,
@@ -262,6 +269,7 @@ def build_canonical_dashboard(
             **({"panel_output": calibration_overlay_panel} if calibration_overlay_panel is not None else {}),
             **({"panel_output": weekly_objective_panel} if weekly_objective_panel is not None else {}),
             **({"panel_output": unknowns_confidence_panel} if unknowns_confidence_panel is not None else {}),
+            **({"panel_output": persistence_writeback_panel} if persistence_writeback_panel is not None else {}),
             "requires_domain_parity_validation": True,
             "model_output_is_evidence": False,
             "mutates_authoritative_state": False,

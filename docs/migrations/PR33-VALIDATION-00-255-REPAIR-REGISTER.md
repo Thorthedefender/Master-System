@@ -111,3 +111,13 @@ The authoritative build ledger records transactions **00–228** as implemented,
 - Commits (all `[skip ci]`): `bbcbb9d7`, `acdda75e`, `008a3956`, `3f24f7b9`, `28fa6957`, `ec2cf5ac`, build-ledger `318beea0`, forensic receipt `4ead1371`.
 - The historical GitHub verification run #14 remains **FAILED**. CAP-219 runtime/source parity and new executable fixtures are **UNVERIFIED**. No GitHub Actions run.
 - **Next authoritative implementation cursor: 229 — LT-AUDIT-MIG-220 — Observable counterpart panel.** Implement one original capability per user Continue; do not substitute unrelated hardening commits for coverage.
+
+## Transaction 229 follow-up — Observable Counterpart
+
+The authoritative build ledger now marks **00–229** implemented and **230–255** open. The new `CAP-220` observable counterpart panel uses only the already-verified one-relation canonical GET, a read-only redacted source-availability slot in section 8, an accessible fail-closed UI, 11 focused regression fixtures, and relational route contract v1.186.0. A standalone forensic implementation receipt is at `docs/migrations/source-audit/PR33-TXN-229-CAP-220-RECEIPT.md`.
+
+This implementation **does not** verify anyone's private intent, consent, identity alias, direct observation, source-domain parity, or runtime state. Cross-relation and malformed sources fail closed; no original counterpart payload is shown or promoted.
+
+The historical GitHub verification run #14 remains **FAILED**. CAP-220 fixtures and the PR33 full suite have **not** been re-run as GitHub Actions. The large consolidated forensic coverage file was not updated; the standalone implementation receipt must still be reconciled into any strict consolidated receipt gate before declaring 00–255 verified. **No GitHub Actions were started.**
+
+**Next authoritative implementation cursor: 230 — LT-AUDIT-MIG-221 — Relationship Wall panel.** Continue one original capability at a time.

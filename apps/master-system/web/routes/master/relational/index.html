@@ -89,6 +89,14 @@
 <p class="canonical-note" id="observable-counterpart-audit">CAP-220 · GE_Dashboard_Schema.json · direct observation, identity parity and full-run validation not verified.</p>
 </section>
 
+<section class="section card" id="relationship-wall-panel" aria-labelledby="relationship-wall-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-221</div><h2 id="relationship-wall-heading">Relationship Wall</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Relation-scoped wall and snapshot source availability only. Counts do not establish measured R/S bands, a live wall, current calibration, selection, consent, or authoritative state. Source values stay hidden; no wall update or historical replay runs here.</p>
+<div class="notice" id="relationship-wall-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="relationship-wall-fields" aria-live="polite"></div>
+<p class="canonical-note" id="relationship-wall-audit">CAP-221 · GE_Dashboard_Schema.json · source wall parity, live measurements, calibration, and executable acceptance remain unverified.</p>
+</section>
+
 <section class="section card" id="canonical-dashboard" aria-labelledby="canonical-heading">
 <div class="section-head"><div><div class="label">Learning Thor · source-contract dashboard</div><h2 id="canonical-heading">Canonical 28-section dashboard</h2></div><span class="pill" id="canonical-count">28 REQUIRED</span></div>
 <p class="micro">Read-only source-contract projection scoped to the selected relation. Every canonical section remains visible, including UNKNOWN and NO_OP. PARTIAL means some source-backed data is present, not that the panel or full run has passed. No inferred private state, synthetic data, gate changes, or writebacks.</p>

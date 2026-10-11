@@ -105,6 +105,14 @@
 <p class="canonical-note" id="boundary-gate-audit">CAP-222 · GE_Dashboard_Schema.json · boundary registry authority, consent, gate decisions and source parity not verified.</p>
 </section>
 
+<section class="section card" id="temporal-context-panel" aria-labelledby="temporal-context-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-223</div><h2 id="temporal-context-heading">Temporal Context &amp; Windows</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">One relation-scoped source-availability audit, not a reconstructed timeline. A source object does not establish event-time accuracy, valid availability windows, timezone alignment, cross-day censoring, a current horizon, or live freshness. Raw chronology and personal context remain hidden; no temporal computation or writeback is performed.</p>
+<div class="notice" id="temporal-context-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="temporal-context-fields" aria-live="polite"></div>
+<p class="canonical-note" id="temporal-context-audit">CAP-223 · GE_Dashboard_Schema.json · source timestamps, window correctness, clock alignment, domain parity and full-run validation remain unverified.</p>
+</section>
+
 <section class="section card" id="canonical-dashboard" aria-labelledby="canonical-heading">
 <div class="section-head"><div><div class="label">Learning Thor · source-contract dashboard</div><h2 id="canonical-heading">Canonical 28-section dashboard</h2></div><span class="pill" id="canonical-count">28 REQUIRED</span></div>
 <p class="micro">Read-only source-contract projection scoped to the selected relation. Every canonical section remains visible, including UNKNOWN and NO_OP. PARTIAL means some source-backed data is present, not that the panel or full run has passed. No inferred private state, synthetic data, gate changes, or writebacks.</p>

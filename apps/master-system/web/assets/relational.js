@@ -548,6 +548,70 @@
       'CAP-221 · GE_Dashboard_Schema.json · source inventory only; wall values, R/S band parity, snapshot currentness, calibration, consent and writeback remain unverified.';
   }
 
+  // CAP-222: source inventory cannot grant consent or pass a hard boundary.
+  function renderBoundaryGate(){
+    const pane=$('boundary-gate-fields'), notice=$('boundary-gate-status');
+    const contract=state.canonical, sections=contract?.sections;
+    const section=Array.isArray(sections)?sections[12]:null, panel=section?.panel_output;
+    const statuses=['PARTIAL','UNKNOWN','NO_OP','NOT_APPLICABLE'];
+    const scope=contract?.relation_id===null?'UNBOUND_CATALOG_ONLY':'RELATION_SCOPED_READ_ONLY';
+    const authority=a=>a && typeof a==='object' && !Array.isArray(a) &&
+      a.output_tier==='TIER3 / MODEL-DERIVED' && a.read_only===true &&
+      ['mutates_gate_or_boundary_state','mutates_consent_or_identity',
+       'mutates_evidence_or_relational_wall','executes_gate_evaluations',
+       'overrides_hard_boundary_or_consent','fabricates_clearance_or_receipt']
+       .every(k=>a[k]===false);
+    const slot=panel?.slots?.[0], present=slot?.source_present===true;
+    const expectedStatus=contract?.relation_id===null?'NO_OP':
+      !present?'UNKNOWN':slot?.record_count===0?'NO_OP':'PARTIAL';
+    const validSlot=slot && typeof slot==='object' && !Array.isArray(slot) &&
+      typeof slot.source_present==='boolean' &&
+      slot.field_id==='active_gates' && slot.status===expectedStatus &&
+      slot.source_key===(present?'active_gates':null) &&
+      slot.source_tier===(present?'READ_ONLY_SOURCE_REFERENCE':null) &&
+      slot.source_scope===(present?'VERIFIED_RELATION_BOUNDED_SNAPSHOT':null) &&
+      (contract?.relation_id!==null || !present) &&
+      (present ? Number.isSafeInteger(slot.record_count) && slot.record_count>=0 :
+        slot.record_count===null) &&
+      slot.value===null && slot.promoted_to_evidence===false &&
+      slot.completeness_verified===false;
+    const counts=panel?.slot_status_counts;
+    if(contract?.schema!==canonicalSchema || contract?.source_schema!==canonicalSourceSchema ||
+       contract.section_count!==28 || !Array.isArray(sections) || sections.length!==28 ||
+       sections.some((x,i)=>!x || x.section_id!==canonicalSectionIds[i] || x.ordinal!==i+1) ||
+       contract.scope!==scope || !section || section.section_id!=='BOUNDARY_AND_GATES' ||
+       section.status!==panel?.status ||
+       !panel || panel.schema!=='MSC-RELATIONAL-BOUNDARY-GATE-PANEL-1.0' ||
+       panel.source_capability!=='CAP-222' || panel.audit_unit!=='LT-AUDIT-MIG-222' ||
+       panel.relation_id!==contract.relation_id || panel.scope!==contract.scope ||
+       panel.slot_count!==1 || !Array.isArray(panel.slots) || panel.slots.length!==1 ||
+       !validSlot ||
+       !counts || typeof counts!=='object' || Array.isArray(counts) ||
+       !statuses.every(k=>Number.isInteger(counts[k]) &&
+         counts[k]===panel.slots.filter(x=>x.status===k).length) ||
+       panel.status!==(panel.relation_id===null?'NO_OP':
+         counts.PARTIAL>0?'PARTIAL':'UNKNOWN') ||
+       panel.gate_source_found!==present ||
+       typeof panel.all_gate_entries_relation_verified!=='boolean' ||
+       panel.effective_gate_state_verified!==false || panel.consent_verified!==false ||
+       panel.boundary_registry_readback_verified!==false ||
+       panel.gate_authority_verified!==false || panel.domain_parity_verified!==false ||
+       panel.full_run_passed!==false || !authority(panel.authority)){
+      pane.innerHTML='<div class="notice canonical-empty">Boundary/Gate projection unavailable or incomplete. No gate clearance inferred.</div>';
+      notice.textContent='UNVERIFIED · boundary and gate source contract unavailable';
+      $('boundary-gate-audit').textContent='CAP-222 · registry authority, consent and gate decisions not verified.';
+      return;
+    }
+    notice.textContent='Relation: '+esc(panel.relation_id||'unbound · catalog only')+
+      ' · '+panel.status+' · '+counts.PARTIAL+' sourced/partial · '+
+      counts.UNKNOWN+' unknown · '+counts.NO_OP+' no-op · consent and gate state unverified';
+    pane.innerHTML='<div class="canonical-record"><strong>active_gates</strong><span>'+
+      esc(slot.status)+' · '+(present?'bounded gate source inventory (contents hidden)':
+      'no verified gate source')+' · never a permission or clearance</span></div>';
+    $('boundary-gate-audit').textContent=
+      'CAP-222 · GE_Dashboard_Schema.json · read-only source inventory; hard boundaries, consent, native registry readback, effective gate decisions, parity and writeback remain unverified.';
+  }
+
   // CAP-215: read-only brief availability. Never interpret missing evidence
   // as a morning run, invent observations, or expose raw counterpart data.
   function renderMorningBrief(){
@@ -641,6 +705,7 @@
     renderThorRuntime();
     renderObservableCounterpart();
     renderRelationshipWall();
+    renderBoundaryGate();
     const pane=$('canonical-sections');
     const contract=state.canonical;
     if(!contract || !Array.isArray(contract.sections)){
@@ -745,6 +810,7 @@
       renderThorRuntime();
     renderObservableCounterpart();
     renderRelationshipWall();
+    renderBoundaryGate();
       $('canonical-status').textContent='Canonical dashboard unavailable: '+e.message;
       $('canonical-count').textContent='NOT VERIFIED';
       $('canonical-audit').textContent='No fallback synthetic dashboard generated.';

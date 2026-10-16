@@ -161,6 +161,14 @@
 <p class="canonical-note" id="final-run-receipt-audit">CAP-229 · GE_Dashboard_Schema.json · native run, receipt authenticity, readback, source parity and full acceptance unverified.</p>
 </section>
 
+<section class="section card" id="live-wall-tracker-report" aria-labelledby="live-wall-tracker-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-230 / REP-017</div><h2 id="live-wall-tracker-heading">Live Wall Tracker</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Intraday source-coverage report. Shows bounded relation-scoped wall, snapshots, packet inventory, horizon sources and current-head references. Exact packet horizon, chronological decode, live change/hold, confidence, and open branches remain unknown until native verification. No wall recomputation, backfilled observations, formal EOD promotion, or persistent report is performed.</p>
+<div class="notice" id="live-wall-tracker-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="live-wall-tracker-fields" aria-live="polite"></div>
+<p class="canonical-note" id="live-wall-tracker-audit">REP-017 · source inventory only · packet chronology, live currentness, formal separation, provenance and run acceptance unverified.</p>
+</section>
+
 <section class="section card" id="canonical-dashboard" aria-labelledby="canonical-heading">
 <div class="section-head"><div><div class="label">Learning Thor · source-contract dashboard</div><h2 id="canonical-heading">Canonical 28-section dashboard</h2></div><span class="pill" id="canonical-count">28 REQUIRED</span></div>
 <p class="micro">Read-only source-contract projection scoped to the selected relation. Every canonical section remains visible, including UNKNOWN and NO_OP. PARTIAL means some source-backed data is present, not that the panel or full run has passed. No inferred private state, synthetic data, gate changes, or writebacks.</p>

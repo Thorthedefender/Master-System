@@ -28,6 +28,7 @@ from services.relational.msc_persistence_writeback_panel import (
     WRITEBACK_FIELDS, build_persistence_writeback_panel,
 )
 from services.relational.msc_final_run_receipt_panel import build_final_run_receipt_panel
+from services.relational.msc_live_wall_tracker_report import build_live_wall_tracker_report
 
 SCHEMA = "MSC-RELATIONAL-CANONICAL-DASHBOARD-1.0"
 SOURCE_SCHEMA = "LT-GE-DASHBOARD-SCHEMA-1.2"
@@ -304,6 +305,9 @@ def build_canonical_dashboard(
         "relation_id": relation_id,
         "scope": "RELATION_SCOPED_READ_ONLY" if relation_id else "UNBOUND_CATALOG_ONLY",
         "source_status": "EXPLICIT / CONTRACT-RECOVERED",
+        "live_wall_tracker_report": build_live_wall_tracker_report(
+            relation_id=relation_id, relational_state=relational_state,
+        ),
         "sections": sections,
         "section_count": len(sections),
         "section_status_counts": counts,

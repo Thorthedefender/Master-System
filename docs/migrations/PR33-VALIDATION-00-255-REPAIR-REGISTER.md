@@ -220,3 +220,15 @@ Source-project parity, actual authenticated receipt contents, run identity, exec
 Separate preexisting CAP-224 trajectory frontend section-index mismatch remains recorded and unresolved (`sections[13]` vs canonical `sections[14]`), not silently repaired here.
 
 **Next authoritative implementation cursor: 239 — LT-AUDIT-MIG-230 — Live Wall Tracker report.** One transaction per Continue.
+
+## Transaction 239 follow-up — REP-017 Live Wall Tracker report
+
+Implementation receipts now cover **00–239**, while authoritative transactions **240–255** remain open. CAP-230 adds a source-bounded redacted `REP-017` report read-only projection, attached to canonical dashboard GET as `live_wall_tracker_report` **outside** the 28 locked source sections. It inventories wall source, snapshots, events, source horizon object and current heads under strict single-relation checks; it also renders six explicit `UNKNOWN` requirements (exact source horizon, packet chronology, decoder provenance, live delta/hold, confidence/coverage, open branches). Bounded row counts are **not** full coverage, complete packet chronology or validated live-wall measurement. Claimed source status cannot authenticate currentness, wall values, formal/live separation or a durable versioned report.
+
+Dedicated accessible fail-closed UI, 18 source regression fixtures, and route contract v1.196.0 were added. Implementation receipt: `docs/migrations/source-audit/PR33-TXN-239-CAP-230-RECEIPT.md`.
+
+Native packet decode, live wall recompute, source-clock/horizon checks, confidence calibration, branch carry, formal/historical separation, persistence/readback, source-project parity, cross-run acceptance and strict 00–255 validation remain **UNVERIFIED**. Historical owner-triggered PR33 validation run #14 remains **FAILED**. Focused tests and full post-repair verification were not executed as GitHub Actions. **No GitHub Actions were started.**
+
+Previously logged separate CAP-224 trajectory frontend section index defect remains open (`sections[13]` vs `sections[14]`), not folded into CAP-230.
+
+**Next authoritative implementation cursor: 240 — LT-AUDIT-MIG-231 — Formal EOD Master Wall report.** One transaction per Continue.

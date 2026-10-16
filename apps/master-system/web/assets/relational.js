@@ -1165,6 +1165,98 @@
       'CAP-229 · GE_Dashboard_Schema.json · source presence only; native execution, section completeness, authenticated receipt, readback and post-repair batch PASS unverified.';
   }
 
+  // CAP-230 / REP-017: source inventories are not a decoded live wall report.
+  function renderLiveWallTracker(){
+    const pane=$('live-wall-tracker-fields'), notice=$('live-wall-tracker-status');
+    const contract=state.canonical, report=contract?.live_wall_tracker_report;
+    const keys=['relationship_wall','snapshots','events','data_horizons','current_heads'];
+    const obligations=['exact_source_horizon','packet_chronology','decoder_provenance',
+      'live_delta_or_hold','confidence_and_coverage','open_cross_day_branches'];
+    const statuses=['PARTIAL','UNKNOWN','NO_OP','NOT_APPLICABLE'];
+    const scope=contract?.relation_id===null?'UNBOUND_CATALOG_ONLY':'RELATION_SCOPED_READ_ONLY';
+    const authority=a=>a && typeof a==='object' && !Array.isArray(a) &&
+      a.output_tier==='TIER3 / MODEL-DERIVED' && a.read_only===true &&
+      ['mutates_live_wall_or_snapshots','mutates_formal_or_historical_wall',
+       'mutates_evidence_or_source_lineage','mutates_consent_or_gates',
+       'runs_ingest_decode_replay_or_calibration','creates_persisted_report_or_receipt',
+       'infers_counterpart_private_state'].every(k=>a[k]===false);
+    const slots=report?.slots, counts=report?.slot_status_counts;
+    const validSlots=Array.isArray(slots) && slots.length===keys.length &&
+      slots.every((slot,i)=>{
+        if(!slot || typeof slot!=='object' || Array.isArray(slot) ||
+           typeof slot.source_present!=='boolean')return false;
+        const present=slot.source_present;
+        const expected=contract?.relation_id===null?'NO_OP':
+          !present?'UNKNOWN':slot.record_count===0?'NO_OP':'PARTIAL';
+        return slot.field_id===keys[i] && slot.status===expected &&
+          slot.source_key===(present?keys[i]:null) &&
+          slot.source_tier===(present?'READ_ONLY_SOURCE_REFERENCE':null) &&
+          slot.source_scope===(present?'VERIFIED_RELATION_BOUNDED_SNAPSHOT':null) &&
+          (contract?.relation_id!==null || !present) &&
+          (present?Number.isSafeInteger(slot.record_count) && slot.record_count>=0:
+           slot.record_count===null) &&
+          slot.record_count_kind===(present?
+            (keys[i]==='snapshots'||keys[i]==='events'?'INVENTORY_ROWS':'TOP_LEVEL_SOURCE_KEYS'):
+            null) &&
+          slot.value===null && slot.promoted_to_evidence===false &&
+          slot.completeness_verified===false;
+      });
+    const validObligations=Array.isArray(report?.report_obligations) &&
+      report.report_obligation_count===obligations.length &&
+      report.report_obligations.length===obligations.length &&
+      report.report_obligations.every((item,i)=>item &&
+        typeof item==='object' && !Array.isArray(item) &&
+        item.field_id===obligations[i] &&
+        item.status===(contract?.relation_id===null?'NO_OP':'UNKNOWN') &&
+        item.verified===false && item.value===null);
+    if(contract?.schema!==canonicalSchema || contract?.source_schema!==canonicalSourceSchema ||
+       contract.section_count!==28 || !Array.isArray(contract.sections) ||
+       contract.sections.length!==28 ||
+       contract.sections.some((x,i)=>!x || x.section_id!==canonicalSectionIds[i] || x.ordinal!==i+1) ||
+       contract.scope!==scope ||
+       !report || report.schema!=='MSC-RELATIONAL-LIVE-WALL-TRACKER-REPORT-1.0' ||
+       report.source_capability!=='CAP-230' || report.audit_unit!=='LT-AUDIT-MIG-230' ||
+       report.report_id!=='REP-017' ||
+       report.report_kind!=='VERSIONED_LIVE_SOURCE_AUDIT_ONLY' ||
+       report.relation_id!==contract.relation_id || report.scope!==scope ||
+       report.slot_count!==keys.length || !validSlots || !validObligations ||
+       !counts || typeof counts!=='object' || Array.isArray(counts) ||
+       !statuses.every(k=>Number.isInteger(counts[k]) &&
+         counts[k]===slots.filter(x=>x.status===k).length) ||
+       report.status!==(report.relation_id===null?'NO_OP':
+          counts.PARTIAL>0?'PARTIAL':'UNKNOWN') ||
+       report.actual_packet_horizon_verified!==false ||
+       report.chronology_verified!==false || report.decoder_verified!==false ||
+       report.live_wall_currentness_verified!==false ||
+       report.live_vs_formal_separation_verified!==false ||
+       report.delta_or_hold_verified!==false || report.confidence_verified!==false ||
+       report.open_branches_verified!==false ||
+       report.packet_inventory_complete!==false ||
+       report.source_lineage_verified!==false ||
+       report.persistence_verified!==false ||
+       report.domain_parity_verified!==false || report.full_run_passed!==false ||
+       !authority(report.authority)){
+      pane.innerHTML='<div class="notice canonical-empty">Live Wall Tracker unavailable or unverifiable; no live wall, packet chronology or report completion inferred.</div>';
+      notice.textContent='UNVERIFIED · Live Wall Tracker source contract unavailable';
+      $('live-wall-tracker-audit').textContent='CAP-230 · source coverage, wall currentness and live/formal separation not verified.';
+      return;
+    }
+    notice.textContent='Relation: '+esc(report.relation_id||'unbound · catalog only')+
+      ' · '+report.status+' · '+counts.PARTIAL+' populated source inventories · '+
+      counts.UNKNOWN+' missing · live report unverified';
+    const line=s=>'<div class="canonical-record"><strong>'+esc(s.field_id)+
+      '</strong><span>'+esc(s.status)+' · '+(s.source_present?
+        'bounded source'+(s.record_count_kind==='INVENTORY_ROWS'?
+          ' · '+s.record_count+' rows (may be truncated)':' keys (contents hidden)'):
+        'no source verified')+'</span></div>';
+    pane.innerHTML=slots.map(line).join('')+
+      '<div class="canonical-record"><strong>Required live-report checks</strong><span>All six require native evidence</span></div>'+
+      report.report_obligations.map(x=>'<div class="canonical-record"><strong>'+
+        esc(x.field_id)+'</strong><span>'+esc(x.status)+' · not verified</span></div>').join('');
+    $('live-wall-tracker-audit').textContent=
+      'REP-017 · packet order, exact horizon, decode, delta/hold, confidence, branches and live/formal separation are unverified. No wall or source mutation.';
+  }
+
   // CAP-215: read-only brief availability. Never interpret missing evidence
   // as a morning run, invent observations, or expose raw counterpart data.
   function renderMorningBrief(){
@@ -1266,6 +1358,7 @@
     renderUnknownsConfidence();
     renderPersistenceWriteback();
     renderFinalRunReceipt();
+    renderLiveWallTracker();
     const pane=$('canonical-sections');
     const contract=state.canonical;
     if(!contract || !Array.isArray(contract.sections)){
@@ -1378,6 +1471,7 @@
     renderUnknownsConfidence();
     renderPersistenceWriteback();
     renderFinalRunReceipt();
+    renderLiveWallTracker();
       $('canonical-status').textContent='Canonical dashboard unavailable: '+e.message;
       $('canonical-count').textContent='NOT VERIFIED';
       $('canonical-audit').textContent='No fallback synthetic dashboard generated.';

@@ -1346,6 +1346,98 @@
       'REP-018 · native freeze, delta/morphology, branches, selection/enactment, exact horizon and readback unverified. Historical imports remain separate.';
   }
 
+
+  // CAP-232: historical sources cannot backfill measured live/formal state.
+  function renderHistoricalWall(){
+    const pane=$('historical-wall-fields'), notice=$('historical-wall-status');
+    const contract=state.canonical, report=contract?.historical_wall_report;
+    const keys=['migration_wall_snapshots','migration_head_seeds','snapshots','eod_closes','measurement_cutovers'];
+    const obligations=['historical_source_horizon','historical_wall_topology',
+      'historical_frontier','source_cutoff_and_calendar_lock',
+      'model_and_decoder_version_pin','historical_numeric_support'];
+    const statuses=['PARTIAL','UNKNOWN','NO_OP','NOT_APPLICABLE'];
+    const scope=contract?.relation_id===null?'UNBOUND_CATALOG_ONLY':'RELATION_SCOPED_READ_ONLY';
+    const authority=a=>a && typeof a==='object' && !Array.isArray(a) &&
+      a.output_tier==='TIER3 / MODEL-DERIVED' && a.read_only===true &&
+      ['mutates_historical_sources_or_imports','mutates_live_or_formal_wall',
+       'mutates_evidence_or_lineage','mutates_consent_or_gates',
+       'runs_replay_recalibration_or_ingest','creates_persisted_wall_or_receipt',
+       'promotes_historical_to_native','infers_counterpart_private_state']
+        .every(k=>a[k]===false);
+    const slots=report?.slots, counts=report?.slot_status_counts;
+    const validSlots=Array.isArray(slots) && slots.length===keys.length &&
+      slots.every((slot,i)=>{
+        if(!slot || typeof slot!=='object' || Array.isArray(slot) ||
+           typeof slot.source_present!=='boolean')return false;
+        const present=slot.source_present;
+        const expected=contract?.relation_id===null?'NO_OP':
+          !present?'UNKNOWN':slot.record_count===0?'NO_OP':'PARTIAL';
+        return slot.field_id===keys[i] && slot.status===expected &&
+          slot.source_key===(present?keys[i]:null) &&
+          slot.source_tier===(present?'READ_ONLY_SOURCE_REFERENCE':null) &&
+          slot.source_scope===(present?'VERIFIED_RELATION_BOUNDED_SNAPSHOT':null) &&
+          (contract?.relation_id!==null || !present) &&
+          (present?Number.isSafeInteger(slot.record_count) && slot.record_count>=0:
+           slot.record_count===null) &&
+          slot.record_count_kind===(present?'BOUNDED_INVENTORY_ROWS':null) &&
+          slot.value===null && slot.promoted_to_evidence===false &&
+          slot.completeness_verified===false;
+      });
+    const validObligations=Array.isArray(report?.report_obligations) &&
+      report.report_obligation_count===obligations.length &&
+      report.report_obligations.length===obligations.length &&
+      report.report_obligations.every((item,i)=>item &&
+        typeof item==='object' && !Array.isArray(item) &&
+        item.field_id===obligations[i] &&
+        item.status===(contract?.relation_id===null?'NO_OP':'UNKNOWN') &&
+        item.verified===false && item.value===null);
+    if(contract?.schema!==canonicalSchema || contract?.source_schema!==canonicalSourceSchema ||
+       contract.section_count!==28 || !Array.isArray(contract.sections) ||
+       contract.sections.length!==28 ||
+       contract.sections.some((x,i)=>!x || x.section_id!==canonicalSectionIds[i] || x.ordinal!==i+1) ||
+       contract.scope!==scope ||
+       !report || report.schema!=='MSC-RELATIONAL-HISTORICAL-WALL-REPORT-1.0' ||
+       report.source_capability!=='CAP-232' || report.audit_unit!=='LT-AUDIT-MIG-232' ||
+       report.report_id!=='REP-019' || report.report_kind!=='HISTORICAL_SOURCE_AUDIT_ONLY' ||
+       report.relation_id!==contract.relation_id || report.scope!==scope ||
+       report.slot_count!==keys.length || !validSlots || !validObligations ||
+       !counts || typeof counts!=='object' || Array.isArray(counts) ||
+       !statuses.every(k=>Number.isInteger(counts[k]) &&
+         counts[k]===slots.filter(x=>x.status===k).length) ||
+       report.status!==(report.relation_id===null?'NO_OP':
+          counts.PARTIAL>0?'PARTIAL':'UNKNOWN') ||
+       report.historical_state_reconstructed_verified!==false ||
+       report.source_cutoff_verified!==false ||
+       report.topology_verified!==false || report.frontier_verified!==false ||
+       report.historical_numeric_support_verified!==false ||
+       report.calendar_lock_verified!==false || report.version_pin_verified!==false ||
+       report.source_lineage_verified!==false ||
+       report.historical_vs_live_separation_verified!==false ||
+       report.legacy_import_promoted_to_native!==false ||
+       report.hindsight_used_as_historical_evidence!==false ||
+       report.inventory_complete!==false || report.persistence_verified!==false ||
+       report.domain_parity_verified!==false || report.full_run_passed!==false ||
+       !authority(report.authority)){
+      pane.innerHTML='<div class="notice canonical-empty">Historical Wall unavailable or unverifiable. No reconstructed state, topology or frontier inferred.</div>';
+      notice.textContent='UNVERIFIED · Historical Wall source contract unavailable';
+      $('historical-wall-audit').textContent='CAP-232 · source horizon, cutoff, model pinning, topology and frontier unverified.';
+      return;
+    }
+    notice.textContent='Relation: '+esc(report.relation_id||'unbound · catalog only')+
+      ' · '+report.status+' · '+counts.PARTIAL+' populated inventories · '+
+      counts.UNKNOWN+' unknown · historical wall reconstruction unverified';
+    const line=slot=>'<div class="canonical-record"><strong>'+esc(slot.field_id)+
+      '</strong><span>'+esc(slot.status)+' · '+(slot.source_present?
+        'bounded inventory '+slot.record_count+' rows (may be truncated, contents hidden)':
+        'no verified source')+'</span></div>';
+    pane.innerHTML=slots.map(line).join('')+
+      '<div class="canonical-record"><strong>Required historical wall checks</strong><span>All six require source-locked replay evidence</span></div>'+
+      report.report_obligations.map(item=>'<div class="canonical-record"><strong>'+
+        esc(item.field_id)+'</strong><span>'+esc(item.status)+' · not verified</span></div>').join('');
+    $('historical-wall-audit').textContent=
+      'REP-019 · historical source horizon, calendar cutoff, topology, frontier, decoder/model pin and numeric support unverified. Imported artifacts remain separate from live/formal state.';
+  }
+
   // CAP-215: read-only brief availability. Never interpret missing evidence
   // as a morning run, invent observations, or expose raw counterpart data.
   function renderMorningBrief(){
@@ -1449,6 +1541,7 @@
     renderFinalRunReceipt();
     renderLiveWallTracker();
     renderFormalEODMasterWall();
+    renderHistoricalWall();
     const pane=$('canonical-sections');
     const contract=state.canonical;
     if(!contract || !Array.isArray(contract.sections)){
@@ -1563,6 +1656,7 @@
     renderFinalRunReceipt();
     renderLiveWallTracker();
     renderFormalEODMasterWall();
+    renderHistoricalWall();
       $('canonical-status').textContent='Canonical dashboard unavailable: '+e.message;
       $('canonical-count').textContent='NOT VERIFIED';
       $('canonical-audit').textContent='No fallback synthetic dashboard generated.';

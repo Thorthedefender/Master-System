@@ -177,6 +177,14 @@
 <p class="canonical-note" id="formal-eod-master-wall-audit">REP-018 · source inventory only · freeze, delta, branches, historical/native separation and EOD acceptance require independent verification.</p>
 </section>
 
+<section class="section card" id="historical-wall-report" aria-labelledby="historical-wall-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-232 / REP-019</div><h2 id="historical-wall-heading">Historical Wall</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Source-bounded historical wall inventory, separate from the intraday Live Wall Tracker and frozen Formal EOD Master Wall. Imported historical snapshots and head seeds are not current native measurements. Historical cutoff, topology, frontier, version pin, calendar lock and unsupported numeric values remain unknown until independently verified. No historical replay, recalibration or writeback occurs here.</p>
+<div class="notice" id="historical-wall-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="historical-wall-fields" aria-live="polite"></div>
+<p class="canonical-note" id="historical-wall-audit">REP-019 · bounded historical source inventory only · historical replay, source cutoff, topology, frontier and numeric support unverified.</p>
+</section>
+
 <section class="section card" id="canonical-dashboard" aria-labelledby="canonical-heading">
 <div class="section-head"><div><div class="label">Learning Thor · source-contract dashboard</div><h2 id="canonical-heading">Canonical 28-section dashboard</h2></div><span class="pill" id="canonical-count">28 REQUIRED</span></div>
 <p class="micro">Read-only source-contract projection scoped to the selected relation. Every canonical section remains visible, including UNKNOWN and NO_OP. PARTIAL means some source-backed data is present, not that the panel or full run has passed. No inferred private state, synthetic data, gate changes, or writebacks.</p>

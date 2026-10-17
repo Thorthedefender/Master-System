@@ -244,3 +244,15 @@ Actual frozen EOD state, time-locked source horizon, observed delta/morphology, 
 Previously logged separate CAP-224 trajectory frontend index defect remains open (`sections[13]` vs canonical `sections[14]`), not folded into CAP-231.
 
 **Next authoritative implementation cursor: 241 — LT-AUDIT-MIG-232 — Historical Wall report.** One transaction per Continue.
+
+## Transaction 241 follow-up — Historical Wall report
+
+Implementation receipts now cover ledger transactions **00–241**; **242–255** remain open. CAP-232 introduces a standalone, read-only `REP-019 Historical Wall` source report in top-level canonical dashboard output **outside** the mandatory 28 sections. It inventories five verified single-relation, redacted bounded row sources: migration wall snapshots, migration head seeds, regular snapshots, EOD closes and measurement cutovers. Six explicitly `UNKNOWN` historical replay obligations include historical source horizon, topology, frontier, cutoff/calendar lock, model/decoder version pin and numeric support. Historical imports are never silently promoted to native live/formal state. Empty inventories are **not** a verified empty historical wall.
+
+Dedicated fail-closed accessible UI, 19 focused fixture methods, route contract v1.198.0 and receipt `docs/migrations/source-audit/PR33-TXN-241-CAP-232-RECEIPT.md` added. Neither replay, recalibration, ingestion, writeback nor EOD close is executed.
+
+Historical source-project equivalence, date/cutoff accuracy, topology/frontier, supported numeric calibration, source metadata and lineage, historical/live separation, durable report writeback and executable 00–255 verification remain **UNVERIFIED**. Historical owner-triggered full verification run #14 remains **FAILED**. Focused fixtures and full postrepair GitHub Actions validation have not been run. **No GitHub Actions were started.**
+
+Separate previously observed CAP-224 Trajectory frontend index mismatch remains open (`sections[13]` vs expected `sections[14]`) and is not part of CAP-232.
+
+**Next authoritative implementation cursor: 242 — LT-AUDIT-MIG-233 — Historical-live comparison report.** One transaction per Continue.

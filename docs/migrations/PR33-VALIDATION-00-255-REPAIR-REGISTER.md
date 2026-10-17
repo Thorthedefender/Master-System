@@ -232,3 +232,15 @@ Native packet decode, live wall recompute, source-clock/horizon checks, confiden
 Previously logged separate CAP-224 trajectory frontend section index defect remains open (`sections[13]` vs `sections[14]`), not folded into CAP-230.
 
 **Next authoritative implementation cursor: 240 — LT-AUDIT-MIG-231 — Formal EOD Master Wall report.** One transaction per Continue.
+
+## Transaction 240 follow-up — Formal EOD Master Wall report
+
+Implementation receipts now cover authoritative ledger transactions **00–240**; **241–255** remain open. CAP-231 implements a separate redacted `REP-018` Formal EOD Master Wall source report with five relation-verified, bounded native/historical inventories: `eod_closes`, `formal_states`, `snapshots`, `migration_wall_snapshots`, `migration_head_seeds`. It exposes six explicitly unknown formal report obligations: frozen formal state, delta/morphology, branch carry, selection/enactment, exact source horizon and writeback/readback. Historical import inventories cannot be silently promoted to native frozen EOD wall state.
+
+The report is a top-level canonical dashboard projection **outside** its 28 required sections, backed only by the existing read-only canonical GET. Dedicated accessible fail-closed UI, 19 focused regression methods, relational route contract v1.197.0 and independent implementation receipt `docs/migrations/source-audit/PR33-TXN-240-CAP-231-RECEIPT.md` were added. This transaction neither executes EOD close/replay nor mutates source, historical, live, or formal walls.
+
+Actual frozen EOD state, time-locked source horizon, observed delta/morphology, branch carry, selection/enactment, version immutability, verified receipt/writeback/readback, representative source parity, and strict post-repair 00–255 executable batch acceptance remain **UNVERIFIED**. Historical owner-triggered run #14 remains **FAILED**. No focused GitHub Actions regression or new full-batch GitHub Actions validation has been run. **No GitHub Actions were started.**
+
+Previously logged separate CAP-224 trajectory frontend index defect remains open (`sections[13]` vs canonical `sections[14]`), not folded into CAP-231.
+
+**Next authoritative implementation cursor: 241 — LT-AUDIT-MIG-232 — Historical Wall report.** One transaction per Continue.

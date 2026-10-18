@@ -7,6 +7,33 @@
   "scope": "bitemporal_relational_evidence_rc7_v22_muac_r6",
   "parent_route": "/master/dashboard",
   "runtime": {
+    "naughty_test_command": {
+      "schema": "MSC-NAUGHTY-TEST-COMMAND-1.0",
+      "source_capability": "CAP-004",
+      "audit_unit": "LT-AUDIT-MIG-004",
+      "route": "/api/relational/simulator/naughty-test/command",
+      "method": "POST",
+      "exact_command": "Run Naughty Test",
+      "required_request_fields": ["command", "relation_id", "request_id", "confirm_execute"],
+      "existing_relational_mutation_role_guard": true,
+      "literal_boolean_confirmation_required": true,
+      "native_execution_order": [
+        "CAP-200 current-head dependency resolution",
+        "CAP-202 one-million-draw production simulation",
+        "CAP-208 simulator-visible zero-mutation verification"
+      ],
+      "client_custom_draw_count_seed_or_test_mode_allowed": false,
+      "simulator_no_dependencies_status": "BLOCKED_DEPENDENCIES",
+      "verified_native_completion_status": "NATIVE_SIMULATION_VERIFIED",
+      "simulation_count": 1000000,
+      "output_source_tier": "TIER3 / MODEL-DERIVED",
+      "simulated_result_is_evidence": false,
+      "counterpart_person_outcome_probability_claim": false,
+      "formal_wall_consent_or_calibration_autopromotion": false,
+      "cap203_through_cap207_verified_by_command": false,
+      "private_source_parity_verified": false,
+      "independent_owner_acceptance_verified": false
+    },
     "eod_close_alias": {
       "schema": "MSC-EOD-CLOSE-ALIAS-1.0",
       "source_capability": "CAP-003",

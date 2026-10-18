@@ -110,6 +110,7 @@ from services.system.msc_local_fault_router import route_local_fault
 from services.system.msc_regression_fixture_registry import (
     build_fixture_registry, preview_fixture_for_fault,
 )
+from services.system.msc_focused_regression_runner import preview_focused_regression
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
 from services.financial.msc_financial_store import FinancialStore
 from services.calendar.msc_calendar_store import CalendarStore
@@ -14220,6 +14221,20 @@ class H(cognitive.H):
                 )
         # CAP-239: GET-only pinned regression fixture definitions.
         # Source files are hashed/read, never imported, collected or executed.
+        # CAP-240: GET plan only; no web-triggered local test execution.
+        if parsed.path == "/api/repair/focused-regression/preview":
+            query = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+            required = {"subsystem", "fault_kind", "reproduction"}
+            try:
+                if set(query) != required or any(len(v) != 1 for v in query.values()):
+                    raise ValueError("invalid focused regression query")
+                return self.json(200, preview_focused_regression(
+                    {k: query[k][0] for k in required}
+                ))
+            except (ValueError, TypeError):
+                return self.json(400, {
+                    "ok": False, "error": "invalid_focused_regression_preview"
+                })
         if parsed.path == "/api/repair/fixture-registry":
             query = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
             try:

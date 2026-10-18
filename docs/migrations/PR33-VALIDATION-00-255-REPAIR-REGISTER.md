@@ -332,3 +332,11 @@ The GET-only `/api/repair/fixture-registry` serves the bounded catalog or a CAP-
 **UNVERIFIED**: representative source-project C03 fixture equivalence and gap coverage; native runner execution/results; side effects; durable owner-approved fixture extensions; live validation; defect resolution and full 00–255 acceptance. Prior owner-triggered run #14 is still **FAILED**. CAP-224 trajectory JS mismatch remains separate. **No GitHub Actions started.**
 
 **Next authoritative cursor: transaction 249 — LT-AUDIT-MIG-240 — Focused regression runner.** Exactly one transaction per Continue.
+
+## Transaction 249 follow-up — Focused regression runner (CAP-240)
+
+Transaction receipts now cover **00–249**; **250–255** remain in the current validation range. A real but **never automatically invoked** focused unittest runner is now implemented at `services/system/msc_focused_regression_runner.py`, using CAP-238 local fault routing and CAP-239 pinned native baseline fixture definitions. Default CLI and `GET /api/repair/focused-regression/preview` do not start test processes; there is no HTTP run endpoint. Local CLI execution requires a separate absolute operator-prepared staged working tree and marker, verified Git blob pin, declared reproduced fault, explicit operator acknowledgement and extra safety acknowledgement for integrity/consent/cross-scope faults. Staged checkout is not a true OS/network sandbox; operator-managed isolation is mandatory for safe execution.
+
+Single allowlisted test discovery, strict 5–180 second deadline, scrubbed environment, disabled stdin, no shell/GitHub Actions, no private output, and unambiguous non-PASS for 0 tests, failed exit, timeout or spawn failure are covered by 30 dedicated mocked tests at `tests/test_focused_regression_runner.py`. Local unittest PASS does **not** establish private C03 source parity, actual bug reproduction, owner approval, cross regression, live validation or freeze clearance. Receipt: `docs/migrations/source-audit/PR33-TXN-249-CAP-240-RECEIPT.md`. **No full or focused tests executed in GitHub Actions.** Prior verification #14 still **FAILED**. CAP-224 trajectory JS defect remains open.
+
+**Next authoritative cursor: transaction 250 — LT-AUDIT-MIG-241 — Cross-regression runner.** One transaction per Continue.

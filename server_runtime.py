@@ -115,6 +115,7 @@ from services.system.msc_cross_regression_runner import preview_cross_regression
 from services.system.msc_pending_live_validation import PendingLiveValidationStore
 from services.system.msc_growth_engine_v2_command import execute_growth_engine_v2_command
 from services.system.msc_morning_start_alias import MorningStartNeedsContext, execute_morning_start_alias
+from services.system.msc_eod_close_alias import EODCloseNeedsContext, execute_eod_close_alias
 from services.system.msc_migration_freeze_defect_register import MigrationFreezeDefectRegister
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
 from services.financial.msc_financial_store import FinancialStore
@@ -13117,6 +13118,33 @@ class H(cognitive.H):
                     actor=actor,
                 )
                 return self.json(201, {"ok": True, "exposure": item})
+
+            if route == "/api/relational/eod/alias/execute":
+                # CAP-003: only a fully staged and operator-confirmed native
+                # close may invoke the authoritative EOD coordinator.
+                if set(body) != {
+                    "command", "relation_id", "staged_close",
+                    "confirm_close", "confirm_formal_freeze",
+                }:
+                    raise ValueError("formal EOD alias requires exact bounded preclose fields")
+                try:
+                    result = execute_eod_close_alias(
+                        command=body["command"],
+                        relation_id=body["relation_id"],
+                        staged_close=body["staged_close"],
+                        eod=RELATIONAL_EOD,
+                        confirm_close=body["confirm_close"],
+                        confirm_formal_freeze=body["confirm_formal_freeze"],
+                        actor=self._actor_person_id() or "operator-unverified",
+                    )
+                except EODCloseNeedsContext:
+                    return self.json(409, {
+                        "ok": False, "error": "eod_close_requires_verified_staging_or_context",
+                        "formal_close_executed": False,
+                    })
+                except PermissionError:
+                    return self.json(403, {"ok": False, "error": "eod_close_explicit_confirmation_required"})
+                return self.json(201 if result["ok"] else 409, result)
 
             if route == "/api/relational/eod":
                 item = RELATIONAL_EOD.close_day(

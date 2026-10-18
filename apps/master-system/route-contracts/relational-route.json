@@ -7,6 +7,26 @@
   "scope": "bitemporal_relational_evidence_rc7_v22_muac_r6",
   "parent_route": "/master/dashboard",
   "runtime": {
+    "eod_close_alias": {
+      "schema": "MSC-EOD-CLOSE-ALIAS-1.0",
+      "source_capability": "CAP-003",
+      "audit_unit": "LT-AUDIT-MIG-003",
+      "route": "/api/relational/eod/alias/execute",
+      "method": "POST",
+      "exact_request_fields": [
+        "command", "relation_id", "staged_close",
+        "confirm_close", "confirm_formal_freeze"
+      ],
+      "requires_two_positive_literal_boolean_confirmations": true,
+      "requires_native_verified_runtime_and_writeback_pins": true,
+      "requires_complete_reviewed_native_eod_staging": true,
+      "requires_current_America_Chicago_date": true,
+      "allows_implicit_bedtime_freeze": false,
+      "native_owner": "RelationalEODCoordinator.close_day",
+      "formal_freeze_branch_carry_writeback_checkpoint_verified_for_pass": true,
+      "source_project_parity_verified": false,
+      "independently_authenticated_operator": false
+    },
     "morning_start_alias": {
       "schema": "MSC-MORNING-START-ALIAS-1.0",
       "source_capability": "CAP-002",

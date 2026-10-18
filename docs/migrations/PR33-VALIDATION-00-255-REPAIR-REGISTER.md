@@ -384,3 +384,11 @@ Implementation receipts now cover **00–254**, leaving **255** in the owner-req
 Updated route contract; added `services/system/msc_morning_start_alias.py`, shared `services/system/msc_growth_engine_native_run.py`, 11 mocked/nonexecuting tests and `docs/migrations/source-audit/PR33-TXN-254-CAP-002-RECEIPT.md`. Tests not executed. No GitHub Actions manually launched. Source-private parity, real host full run, owner authorization and acceptance, independent CMD-003 day-window state, original FAILED verification #14 and separate CAP-224 JS repair remain outstanding.
 
 **Next authoritative cursor: 255 — LT-AUDIT-MIG-003 — EOD-close alias.** One transaction per Continue.
+
+## Transaction 255 follow-up — Guarded EOD-close alias (CAP-003)
+
+**00–255 implementation receipts are now present**, but executable validation is **NOT PASS**. CAP-003 adds only a guarded invocation of the existing native Relational EOD coordinator, with no independent freeze writer. It recognizes explicit formal-close commands and leaves casual bedtime/good-night text unresolved, requires both explicit confirmations, a complete reviewed native staged-close payload, Chicago current-day timestamp/horizon, and native run/writeback receipt pins. Missing staging or runtime mismatch cannot start a formal close. It delegates source reconciliation, frozen close, branch carry, next-day checkpoint, native readback and idempotence to `RELATIONAL_EOD.close_day`. A command PASS requires verified returned native freeze, checkpoint, writeback and final EOD receipt.
+
+Code: `services/system/msc_eod_close_alias.py`; route `POST /api/relational/eod/alias/execute`; 14 mocked/nonexecuting tests `tests/test_eod_close_alias.py`; receipt `docs/migrations/source-audit/PR33-TXN-255-CAP-003-RECEIPT.md`; route contract updated. No local or GitHub Actions tests were run. The previously owner-triggered #14 validation remains **FAILED**, CAP-224 trajectory JavaScript mismatch is separately outstanding, and real historical/private C01 parity, on-host EOD workflow, independently authenticated owner acceptance and full 00–255 executable validation remain unverified. Treat this as **implementation, not validated migration acceptance**.
+
+**Next authoritative cursor: 256 — LT-AUDIT-MIG-004 — `Run Naughty Test` command.** Stop after 255; one transaction per Continue.

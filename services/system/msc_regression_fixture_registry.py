@@ -49,7 +49,7 @@ def _pin_state(root: Path, relative_path: str, expected_blob_sha: str) -> str:
             content = handle.read(MAX_FILE_BYTES + 1)
         if len(content) > MAX_FILE_BYTES:
             return "FILE_TOO_LARGE"
-        blob = b"blob " + str(len(content)).encode("ascii") + b"\\0" + content
+        blob = b"blob " + str(len(content)).encode("ascii") + b"\0" + content
         actual = hashlib.sha1(blob).hexdigest()  # Git's object format, not source authentication.
         return "PIN_MATCH" if actual == expected_blob_sha else "PIN_MISMATCH"
     except OSError:

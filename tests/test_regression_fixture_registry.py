@@ -127,7 +127,7 @@ class RegressionFixtureRegistryTests(unittest.TestCase):
         _, _, path, sha = FIXTURE_DEFINITIONS[0]
         contents = (root / path).read_bytes()
         actual = hashlib.sha1(
-            b"blob " + str(len(contents)).encode("ascii") + b"\\0" + contents
+            b"blob " + str(len(contents)).encode("ascii") + b"\0" + contents
         ).hexdigest()
         self.assertEqual(actual, sha)
 

@@ -118,6 +118,7 @@ from services.system.msc_morning_start_alias import MorningStartNeedsContext, ex
 from services.system.msc_eod_close_alias import EODCloseNeedsContext, execute_eod_close_alias
 from services.system.msc_naughty_test_command import execute_naughty_test_command
 from services.system.msc_contextual_simulator_rerun import ContextualRerunBindings, execute_contextual_rerun
+from services.system.msc_available_historical_wall_command import execute_available_historical_wall_command
 from services.system.msc_migration_freeze_defect_register import MigrationFreezeDefectRegister
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
 from services.financial.msc_financial_store import FinancialStore
@@ -11021,6 +11022,18 @@ class H(cognitive.H):
                     201,
                     {"ok": True, "mode_boundary": item},
                 )
+
+            if route == "/api/relational/historian/available-wall/command":
+                # CAP-006: existing relational device role guard; source-only
+                # read with no historian replay, mutation or live-wall promotion.
+                if set(body) != {"command", "relation_id"}:
+                    raise ValueError("CAP-006 historical wall command accepts only command and relation_id")
+                item = execute_available_historical_wall_command(
+                    command=body["command"],
+                    relation_id=body["relation_id"],
+                    relational_store=RELATIONAL_STORE,
+                )
+                return self.json(200, item)
 
             if route == "/api/relational/historian/reconstruction-cursors":
                 item = (

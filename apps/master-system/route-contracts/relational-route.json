@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.204.0",
+  "schema_version": "1.205.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -7,6 +7,25 @@
   "scope": "bitemporal_relational_evidence_rc7_v22_muac_r6",
   "parent_route": "/master/dashboard",
   "runtime": {
+    "available_historical_wall_command": {
+      "schema": "MSC-AVAILABLE-HISTORICAL-WALL-COMMAND-1.0",
+      "source_capability": "CAP-006",
+      "audit_unit": "LT-AUDIT-MIG-006",
+      "method": "POST",
+      "route": "/api/relational/historian/available-wall/command",
+      "command": "Run the available historical wall",
+      "exact_request_fields": ["command", "relation_id"],
+      "existing_relational_role_guard": true,
+      "source": "CAP-232 REP-019 relation-scoped native historical inventory",
+      "per_source_inventory_limit": 200,
+      "historical_wall_computed": false,
+      "historical_source_horizon_topology_frontier_verified": false,
+      "promotes_legacy_import_to_live": false,
+      "mutates_sources_or_replays": false,
+      "output_tier": "TIER3 / MODEL-DERIVED",
+      "source_project_parity_verified": false
+    },
+
     "contextual_simulator_rerun": {
       "schema": "MSC-CONTEXTUAL-SIMULATOR-RERUN-1.0",
       "source_capability": "CAP-005",

@@ -409,3 +409,12 @@ Ledger transaction **257 / LT-AUDIT-MIG-005** is implemented and bounded. A veri
 New CAP-005 service, 12 mocked nonexecuting tests, route contract v1.204.0 and receipt \`docs/migrations/source-audit/PR33-TXN-257-CAP-005-RECEIPT.md\` are recorded. No GitHub Actions launched. Source parity, actual on-host native simulation, owner acceptance, full post-repair executable 00–255 verification and independently tracked CAP-224 Trajectory UI index drift remain unresolved.
 
 **Next authoritative sequential cursor: 258 — LT-AUDIT-MIG-006 — Available historical wall command.** One transaction per Continue.
+
+
+## Transaction 258 follow-up — Available historical wall command (CAP-006)
+
+Implementation receipts now cover sequential **00–258**, but verification acceptance remains open. CAP-006 is an explicit read-only command backed by the existing CAP-232 historical-source audit; it uses only the bounded per-relation native relational state read and never invokes receipt-writing Historian reconstruction/replay. Populated migration wall/head-seed inventories remain **HISTORICAL_IMPORT_REFERENCES_AVAILABLE_UNVERIFIED**, not a computed source horizon, topology, frontier, numeric wall or formal/live state. Empty/unsupported source inventories remain \`HISTORICAL_WALL_CONTEXT_UNKNOWN\`. Six obligations stay UNKNOWN. This is a bounded inspection capability, not source-project execution parity.
+
+Added CAP-006 service, 14 mocked/nonexecuting fixture methods, strictly scoped POST and relational contract v1.205.0; receipt \`docs/migrations/source-audit/PR33-TXN-258-CAP-006-RECEIPT.md\`. No GitHub Actions manually started and no complete native tests claimed. Prior owner-triggered verification remains FAILED, CAP-224 trajectory JS defect is separate, and historical numeric/calendrical reconstruction, native readback and owner acceptance still require future proof.
+
+**Next authoritative cursor: transaction 259 — LT-AUDIT-MIG-007 — Live wall recalculation command.** Exactly one transaction per Continue.

@@ -376,3 +376,11 @@ Implementation receipts now cover **00–253**, leaving **254–255** in the pen
 New mocked regression fixture `tests/test_growth_engine_v2_command.py` and receipt `docs/migrations/source-audit/PR33-TXN-253-CAP-001-RECEIPT.md` are committed **without test execution**. Private source parity, actual on-host native run, independent operator authentication, full 00–255 verification and separate CAP-224 JS repair remain outstanding. Prior verification #14 remains FAILED. **No GitHub Actions run.**
 
 **Next authoritative cursor: 254 — LT-AUDIT-MIG-002 — Morning-start alias.** One transaction per Continue.
+
+## Transaction 254 follow-up — Confirmed Morning-start full-run alias (CAP-002)
+
+Implementation receipts now cover **00–254**, leaving **255** in the owner-requested 00–255 verification range. C01/C02 distinguishes the explicit CMD-002 morning full engine run from CMD-003 generic morning/day-observation-window openings. CAP-002 accepts a bounded, explicit full-run morning phrase with `confirm_execute: true` and an existing relation; shorter `morning`, `good morning`, and `start the day` are held as context-required (HTTP 409, zero engine invocation), not silently escalated to analytics. The existing relational role gate stays in front. Shared native Growth Engine execution preserves CAP-001 exact-command behavior, Chicago date, native boot/analytic/writeback/readback authority and verified receipt requirements. Alias provenance is persisted as CAP-002 with a separate runtime mode.
+
+Updated route contract; added `services/system/msc_morning_start_alias.py`, shared `services/system/msc_growth_engine_native_run.py`, 11 mocked/nonexecuting tests and `docs/migrations/source-audit/PR33-TXN-254-CAP-002-RECEIPT.md`. Tests not executed. No GitHub Actions manually launched. Source-private parity, real host full run, owner authorization and acceptance, independent CMD-003 day-window state, original FAILED verification #14 and separate CAP-224 JS repair remain outstanding.
+
+**Next authoritative cursor: 255 — LT-AUDIT-MIG-003 — EOD-close alias.** One transaction per Continue.

@@ -7,6 +7,35 @@
   "scope": "bitemporal_relational_evidence_rc7_v22_muac_r6",
   "parent_route": "/master/dashboard",
   "runtime": {
+    "morning_start_alias": {
+      "schema": "MSC-MORNING-START-ALIAS-1.0",
+      "source_capability": "CAP-002",
+      "audit_unit": "LT-AUDIT-MIG-002",
+      "route": "/api/relational/runtime/morning-start/execute",
+      "method": "POST",
+      "required_fields": ["command", "relation_id", "confirm_execute"],
+      "explicit_full_run_phrases": [
+        "good morning start the daily growth engine",
+        "good morning, start the daily growth engine",
+        "good morning! start the daily growth engine",
+        "start daily engine",
+        "start daily growth engine",
+        "start the daily growth engine"
+      ],
+      "ambiguous_day_window_phrases_not_executed": [
+        "morning", "good morning", "start the day"
+      ],
+      "ambiguous_http_status": 409,
+      "uses_existing_relational_mutation_policy": true,
+      "operator_acknowledgement_required": true,
+      "independently_authenticated_owner_proven": false,
+      "local_date_timezone": "America/Chicago",
+      "delegates_to": "RelationalRuntimeController.cold_start",
+      "native_receipts_and_consistency_required": true,
+      "private_source_parity_verified": false,
+      "standalone_day_window_command_implemented": false,
+      "readback": "/api/relational/runtime/runs/{run_id}"
+    },
     "growth_engine_v2_command": {
       "schema": "MSC-GROWTH-ENGINE-V2-COMMAND-1.0",
       "source_capability": "CAP-001",

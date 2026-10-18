@@ -114,6 +114,7 @@ from services.system.msc_focused_regression_runner import preview_focused_regres
 from services.system.msc_cross_regression_runner import preview_cross_regression
 from services.system.msc_pending_live_validation import PendingLiveValidationStore
 from services.system.msc_growth_engine_v2_command import execute_growth_engine_v2_command
+from services.system.msc_morning_start_alias import MorningStartNeedsContext, execute_morning_start_alias
 from services.system.msc_migration_freeze_defect_register import MigrationFreezeDefectRegister
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
 from services.financial.msc_financial_store import FinancialStore
@@ -9538,6 +9539,29 @@ class H(cognitive.H):
                     )
                 except PermissionError:
                     return self.json(403, {"ok": False, "error": "growth_engine_v2_confirmation_required"})
+                return self.json(201 if item["ok"] else 409, item)
+
+            if route == "/api/relational/runtime/morning-start/execute":
+                # CAP-002 only: full-run phrases are intentionally distinct
+                # from CMD-003 greetings / day-window-only requests.
+                if set(body) != {"command", "relation_id", "confirm_execute"}:
+                    raise ValueError("morning start requires exactly command, relation_id, confirm_execute")
+                try:
+                    item = execute_morning_start_alias(
+                        command=body["command"],
+                        relation_id=body["relation_id"],
+                        operator_acknowledged=body["confirm_execute"],
+                        runtime=RELATIONAL_RUNTIME,
+                    )
+                except MorningStartNeedsContext:
+                    return self.json(409, {
+                        "ok": False,
+                        "error": "morning_intent_requires_context",
+                        "full_engine_run_executed": False,
+                        "daily_window_opened": False,
+                    })
+                except PermissionError:
+                    return self.json(403, {"ok": False, "error": "morning_start_confirmation_required"})
                 return self.json(201 if item["ok"] else 409, item)
 
             if route == "/api/relational/runtime/run":

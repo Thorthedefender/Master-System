@@ -154,6 +154,22 @@ class CrossRegressionRunnerTests(unittest.TestCase):
                 self.assertEqual(r["status"], "FIXTURE_PIN_BLOCKED")
                 run.assert_not_called()
 
+    def test_later_suite_symlink_blocks_before_first_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            stage = self.stage(tmp)
+            target = next(x[2] for x in FIXTURE_DEFINITIONS if x[1] == "LEARNING")
+            file = stage / target
+            file.unlink()
+            try:
+                file.symlink_to(Path(__file__).resolve().parents[1] / target)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlinks unavailable on this host")
+            with patch("services.system.msc_cross_regression_runner.execute_focused_regression") as run:
+                result = execute_cross_regression(
+                    self.req(), workspace_root=stage, operator_acknowledged=True)
+                self.assertEqual(result["status"], "FIXTURE_PATH_BLOCKED")
+                run.assert_not_called()
+
     def test_execute_all_three_serial_suites(self):
         with tempfile.TemporaryDirectory() as tmp:
             stage = self.stage(tmp)

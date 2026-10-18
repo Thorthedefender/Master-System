@@ -174,13 +174,22 @@ def execute_cross_regression(
         result["status"] = "SAFETY_ACKNOWLEDGEMENT_REQUIRED"
         return result
 
-    # Pin and scope preflight: no suite may start if any planned fixture drifted.
+    # Full preflight: reject even a later suite's symlink or path escape
+    # before the *first* child can run. CAP-240 rechecks each pin at dispatch.
     for suite in result["suites"]:
         rows = build_fixture_registry(
             subsystem=suite["subsystem"], repository_root=stage,
         )["fixtures"]
         if len(rows) != 1 or rows[0]["definition_state"] != "PIN_MATCH":
             result["status"] = "FIXTURE_PIN_BLOCKED"
+            return result
+        file = stage / rows[0]["test_module_path"]
+        try:
+            if file.is_symlink() or not file.resolve(strict=True).is_relative_to(stage):
+                result["status"] = "FIXTURE_PATH_BLOCKED"
+                return result
+        except (OSError, ValueError):
+            result["status"] = "FIXTURE_PATH_BLOCKED"
             return result
 
     result["runner_state"] = "STARTED"

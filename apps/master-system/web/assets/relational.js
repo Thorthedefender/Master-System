@@ -1438,6 +1438,109 @@
       'REP-019 · historical source horizon, calendar cutoff, topology, frontier, decoder/model pin and numeric support unverified. Imported artifacts remain separate from live/formal state.';
   }
 
+  // CAP-233 / REP-020: inventory is not a calendar-locked comparison.
+  function renderHistoricalLiveComparison(){
+    const pane=$('historical-live-comparison-fields'), notice=$('historical-live-comparison-status');
+    const contract=state.canonical, report=contract?.historical_live_comparison_report;
+    const fields=['migration_wall_snapshots','migration_head_seeds','relationship_wall',
+      'events','current_heads','snapshots'];
+    const lanes=['HISTORICAL_IMPORT','HISTORICAL_IMPORT','LIVE_CANDIDATE_UNVERIFIED',
+      'LIVE_CANDIDATE_UNVERIFIED','LIVE_CANDIDATE_UNVERIFIED','UNCLASSIFIED_SOURCE'];
+    const obligations=['historical_state_at_cutoff','live_state_at_matching_cutoff',
+      'calendar_locked_alignment','state_delta','gap_inventory','gap_velocity',
+      'morphology_comparison'];
+    const statuses=['PARTIAL','UNKNOWN','NO_OP','NOT_APPLICABLE'];
+    const scope=contract?.relation_id===null?'UNBOUND_CATALOG_ONLY':'RELATION_SCOPED_READ_ONLY';
+    const authority=a=>a && typeof a==='object' && !Array.isArray(a) &&
+      a.output_tier==='TIER3 / MODEL-DERIVED' && a.read_only===true &&
+      ['mutates_historical_or_live_wall','mutates_formal_heads_or_source_cursors',
+       'mutates_evidence_or_lineage','mutates_consent_or_gates',
+       'runs_replay_decode_or_recalibration','creates_persisted_comparison_or_receipt',
+       'infers_counterpart_private_state','reclassifies_missing_coverage_as_negative']
+        .every(k=>a[k]===false);
+    const slots=report?.slots, counts=report?.slot_status_counts;
+    const validSlots=Array.isArray(slots) && slots.length===fields.length &&
+      slots.every((slot,i)=>{
+        if(!slot || typeof slot!=='object' || Array.isArray(slot) ||
+           typeof slot.source_present!=='boolean')return false;
+        const present=slot.source_present;
+        const expected=contract?.relation_id===null?'NO_OP':
+          !present?'UNKNOWN':slot.record_count===0?'NO_OP':'PARTIAL';
+        const kind=['migration_wall_snapshots','migration_head_seeds','events','snapshots']
+          .includes(fields[i])?'BOUNDED_INVENTORY_ROWS':'TOP_LEVEL_SOURCE_KEYS';
+        return slot.field_id===fields[i] && slot.source_lane===lanes[i] &&
+          slot.status===expected &&
+          slot.source_key===(present?fields[i]:null) &&
+          slot.source_tier===(present?'READ_ONLY_SOURCE_REFERENCE':null) &&
+          slot.source_scope===(present?'VERIFIED_RELATION_BOUNDED_SNAPSHOT':null) &&
+          (contract?.relation_id!==null || !present) &&
+          (present?Number.isSafeInteger(slot.record_count) && slot.record_count>=0:
+           slot.record_count===null) &&
+          slot.record_count_kind===(present?kind:null) &&
+          slot.value===null && slot.promoted_to_evidence===false &&
+          slot.completeness_verified===false;
+      });
+    const validObligations=Array.isArray(report?.report_obligations) &&
+      report.report_obligation_count===obligations.length &&
+      report.report_obligations.length===obligations.length &&
+      report.report_obligations.every((item,i)=>item &&
+        typeof item==='object' && !Array.isArray(item) &&
+        item.field_id===obligations[i] &&
+        item.status===(contract?.relation_id===null?'NO_OP':'UNKNOWN') &&
+        item.verified===false && item.value===null);
+    if(contract?.schema!==canonicalSchema || contract?.source_schema!==canonicalSourceSchema ||
+       contract.section_count!==28 || !Array.isArray(contract.sections) ||
+       contract.sections.length!==28 ||
+       contract.sections.some((x,i)=>!x || x.section_id!==canonicalSectionIds[i] || x.ordinal!==i+1) ||
+       contract.scope!==scope ||
+       !report || report.schema!=='MSC-RELATIONAL-HISTORICAL-LIVE-COMPARISON-REPORT-1.0' ||
+       report.source_capability!=='CAP-233' || report.audit_unit!=='LT-AUDIT-MIG-233' ||
+       report.report_id!=='REP-020' ||
+       report.report_kind!=='HISTORICAL_LIVE_SOURCE_AUDIT_ONLY' ||
+       report.relation_id!==contract.relation_id || report.scope!==scope ||
+       report.slot_count!==fields.length || !validSlots || !validObligations ||
+       !counts || typeof counts!=='object' || Array.isArray(counts) ||
+       !statuses.every(k=>Number.isInteger(counts[k]) &&
+         counts[k]===slots.filter(x=>x.status===k).length) ||
+       report.status!==(report.relation_id===null?'NO_OP':
+         counts.PARTIAL>0?'PARTIAL':'UNKNOWN') ||
+       report.historical_state_verified!==false || report.live_state_verified!==false ||
+       report.historical_live_calendar_lock_verified!==false ||
+       report.matched_cutoffs_verified!==false ||
+       report.state_delta_verified!==false ||
+       report.gap_inventory_verified!==false ||
+       report.gap_velocity_verified!==false ||
+       report.morphology_verified!==false ||
+       report.sample_coverage_verified!==false ||
+       report.hindsight_firewall_verified!==false ||
+       report.historical_source_promoted_to_live!==false ||
+       report.phase_shift_mode_applied!==false ||
+       report.inventory_complete!==false || report.source_lineage_verified!==false ||
+       report.persistence_verified!==false ||
+       report.domain_parity_verified!==false || report.full_run_passed!==false ||
+       !authority(report.authority)){
+      pane.innerHTML='<div class="notice canonical-empty">Historical–live comparison contract unavailable or unverifiable. No calendar-locked delta, gap velocity or morphology inferred.</div>';
+      notice.textContent='UNVERIFIED · historical–live comparison contract unavailable';
+      $('historical-live-comparison-audit').textContent=
+        'CAP-233 · calendar alignment, state/delta, gap coverage and morphology unverified.';
+      return;
+    }
+    notice.textContent='Relation: '+esc(report.relation_id||'unbound · catalog only')+
+      ' · '+report.status+' · '+counts.PARTIAL+' sourced/partial inventories · '+
+      counts.UNKNOWN+' unknown · no numeric comparison validated';
+    const line=slot=>'<div class="canonical-record"><strong>'+
+      esc(slot.field_id)+'</strong><span>'+esc(slot.source_lane)+' · '+esc(slot.status)+
+      ' · '+(slot.source_present?'bounded '+slot.record_count_kind.toLowerCase()+
+        ' '+slot.record_count+' (may be truncated; contents hidden)':'no verified source')+
+      '</span></div>';
+    pane.innerHTML=slots.map(line).join('')+
+      '<div class="canonical-record"><strong>Required comparison checks</strong><span>All seven require calendar-locked source verification</span></div>'+
+      report.report_obligations.map(item=>'<div class="canonical-record"><strong>'+
+        esc(item.field_id)+'</strong><span>'+esc(item.status)+' · not verified</span></div>').join('');
+    $('historical-live-comparison-audit').textContent=
+      'REP-020 · calendar-locked historical/live states, deltas, gap inventory, gap velocity and morphology unverified. No phase shift, source promotion, hindsight backfill or mutation.';
+  }
+
   // CAP-215: read-only brief availability. Never interpret missing evidence
   // as a morning run, invent observations, or expose raw counterpart data.
   function renderMorningBrief(){
@@ -1542,6 +1645,7 @@
     renderLiveWallTracker();
     renderFormalEODMasterWall();
     renderHistoricalWall();
+    renderHistoricalLiveComparison();
     const pane=$('canonical-sections');
     const contract=state.canonical;
     if(!contract || !Array.isArray(contract.sections)){
@@ -1657,6 +1761,7 @@
     renderLiveWallTracker();
     renderFormalEODMasterWall();
     renderHistoricalWall();
+    renderHistoricalLiveComparison();
       $('canonical-status').textContent='Canonical dashboard unavailable: '+e.message;
       $('canonical-count').textContent='NOT VERIFIED';
       $('canonical-audit').textContent='No fallback synthetic dashboard generated.';

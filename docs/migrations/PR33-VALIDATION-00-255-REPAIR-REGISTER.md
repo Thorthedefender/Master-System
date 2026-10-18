@@ -256,3 +256,15 @@ Historical source-project equivalence, date/cutoff accuracy, topology/frontier, 
 Separate previously observed CAP-224 Trajectory frontend index mismatch remains open (`sections[13]` vs expected `sections[14]`) and is not part of CAP-232.
 
 **Next authoritative implementation cursor: 242 — LT-AUDIT-MIG-233 — Historical-live comparison report.** One transaction per Continue.
+
+## Transaction 242 follow-up — Historical–Live Comparison report
+
+Authoritative implementation receipts now cover **00–242**; ledger **243–255** remains open. CAP-233 implements a relation-verified `REP-020` source-availability audit with six distinct redacted source slots/lane assignments and seven explicitly unverified comparison obligations. Historical import sources stay `HISTORICAL_IMPORT`, live-candidate sources are **not** certified live, and ordinary snapshots remain `UNCLASSIFIED_SOURCE`. Populated inventories are `PARTIAL` references, not computed differences, matched calendar windows, gap velocity or morphology.
+
+The canonical GET includes the report as a **separate** `historical_live_comparison_report` field without changing the 28 mandatory sections. Accessible fail-closed UI, 19 focused regression methods and route contract v1.199.0 are prepared. Independent receipt: `docs/migrations/source-audit/PR33-TXN-242-CAP-233-RECEIPT.md`. CAP-008 Historian / Comparison Router still owns actual comparison execution. No replay, ingestion, phase shift, recalibration, wall mutation, consent change or report writeback is performed.
+
+Calendar locks, correct historical/live cutoffs and sourcing, measured state deltas, gap/velocity and morphology, complete coverage, source-project behavioral parity, native execution, persistence/readback and full post-repair executable validation are **UNVERIFIED**. Historical owner-triggered full verification run #14 remains **FAILED**; focused fixtures and post-repair verification were not executed as GitHub Actions. **No GitHub Actions started**.
+
+Separate CAP-224 trajectory frontend mismatch (`sections[13]` instead of `sections[14]`) remains open and is not silently repaired by CAP-233.
+
+**Next authoritative implementation cursor: 243 — LT-AUDIT-MIG-234 — Prediction Register report.** Exactly one transaction per Continue.

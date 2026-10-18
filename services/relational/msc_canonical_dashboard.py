@@ -31,6 +31,7 @@ from services.relational.msc_final_run_receipt_panel import build_final_run_rece
 from services.relational.msc_live_wall_tracker_report import build_live_wall_tracker_report
 from services.relational.msc_formal_eod_master_wall_report import build_formal_eod_master_wall_report
 from services.relational.msc_historical_wall_report import build_historical_wall_report
+from services.relational.msc_historical_live_comparison_report import build_historical_live_comparison_report
 
 SCHEMA = "MSC-RELATIONAL-CANONICAL-DASHBOARD-1.0"
 SOURCE_SCHEMA = "LT-GE-DASHBOARD-SCHEMA-1.2"
@@ -314,6 +315,9 @@ def build_canonical_dashboard(
             relation_id=relation_id, relational_state=relational_state,
         ),
         "historical_wall_report": build_historical_wall_report(
+            relation_id=relation_id, relational_state=relational_state,
+        ),
+        "historical_live_comparison_report": build_historical_live_comparison_report(
             relation_id=relation_id, relational_state=relational_state,
         ),
         "sections": sections,

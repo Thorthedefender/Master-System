@@ -185,6 +185,14 @@
 <p class="canonical-note" id="historical-wall-audit">REP-019 · bounded historical source inventory only · historical replay, source cutoff, topology, frontier and numeric support unverified.</p>
 </section>
 
+<section class="section card" id="historical-live-comparison-report" aria-labelledby="historical-live-comparison-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-233 / REP-020</div><h2 id="historical-live-comparison-heading">Historical–Live Comparison</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Source-bounded comparison inventory for a selected relation. Historical imported snapshots and head seeds stay historical; current wall, event and head sources are only candidate live inputs. Unclassified snapshots are not assumed live. Dates, source cutoffs, calendar-lock equality, state delta, gaps, gap velocity and morphology remain unknown until validated by the Historian/Comparison authority. No hindsight backfill, phase shift, replay, recalibration or writeback.</p>
+<div class="notice" id="historical-live-comparison-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="historical-live-comparison-fields" aria-live="polite"></div>
+<p class="canonical-note" id="historical-live-comparison-audit">REP-020 · historical/live sources not reconciled · comparison values and source coverage unverified.</p>
+</section>
+
 <section class="section card" id="canonical-dashboard" aria-labelledby="canonical-heading">
 <div class="section-head"><div><div class="label">Learning Thor · source-contract dashboard</div><h2 id="canonical-heading">Canonical 28-section dashboard</h2></div><span class="pill" id="canonical-count">28 REQUIRED</span></div>
 <p class="micro">Read-only source-contract projection scoped to the selected relation. Every canonical section remains visible, including UNKNOWN and NO_OP. PARTIAL means some source-backed data is present, not that the panel or full run has passed. No inferred private state, synthetic data, gate changes, or writebacks.</p>

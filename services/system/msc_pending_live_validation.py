@@ -163,12 +163,18 @@ class PendingLiveValidationStore:
                 if observation_kind in {"SIGNAL_REPORTED", "CONFLICTING_REPORT"}
                 else "PENDING_LIVE"
             )
-            seq = int(prior["observation_count"]) + 2
+            # History may contain deferrals as well as observations. Always
+            # number against the event ledger, not the observation counter.
+            seq = c.execute(
+                "SELECT COALESCE(MAX(sequence_number),0)+1 "
+                "FROM pending_live_validation_events WHERE case_id=?",
+                (key,),
+            ).fetchone()[0]
             c.execute("""
                 INSERT INTO pending_live_validation_events (
                     event_id,case_id,sequence_number,event_kind,category,recorded_at
                 ) VALUES (?,?,?,?,?,?)
-            """, ("plv-event-" + uuid.uuid4().hex, key, seq,
+            """, ("plv-event-" + uuid.uuid4().hex, key, int(seq),
                   "OBSERVATION_DECLARED_UNVERIFIED", observation_kind, ts))
             c.execute("""
                 UPDATE pending_live_validations

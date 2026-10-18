@@ -217,6 +217,14 @@
 <p class="canonical-note" id="repair-regression-audit">CAP-236 · native repair results, source parity, owner approval and live validation remain unverified.</p>
 </section>
 
+<section class="section card" id="evidence-provenance-inspector" aria-labelledby="evidence-provenance-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-237 / C03-C04</div><h2 id="evidence-provenance-heading">Evidence / Provenance Inspector</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">A bounded, single-relation source inventory for evidence events, text payloads, correction sequences, user corrections and audit entries. Event source fields are inspected only for declared presence. Values, identities, source paths, hashes, message contents and private metadata remain hidden; populated fields never prove authenticity, lineage, consent or source-project parity.</p>
+<div class="notice" id="evidence-provenance-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="evidence-provenance-fields" aria-live="polite"></div>
+<p class="canonical-note" id="evidence-provenance-audit">CAP-237 · native source presence only; source identity, time cutoffs, hashes, correction lineage, and cross-Fabric provenance remain unverified.</p>
+</section>
+
 <section class="section card" id="canonical-dashboard" aria-labelledby="canonical-heading">
 <div class="section-head"><div><div class="label">Learning Thor · source-contract dashboard</div><h2 id="canonical-heading">Canonical 28-section dashboard</h2></div><span class="pill" id="canonical-count">28 REQUIRED</span></div>
 <p class="micro">Read-only source-contract projection scoped to the selected relation. Every canonical section remains visible, including UNKNOWN and NO_OP. PARTIAL means some source-backed data is present, not that the panel or full run has passed. No inferred private state, synthetic data, gate changes, or writebacks.</p>

@@ -35,6 +35,7 @@ from services.relational.msc_historical_live_comparison_report import build_hist
 from services.relational.msc_prediction_register_report import build_prediction_register_report
 from services.relational.msc_calibration_audit_report import build_calibration_audit_report
 from services.relational.msc_repair_regression_report import build_repair_regression_report
+from services.relational.msc_evidence_provenance_inspector import build_evidence_provenance_inspector
 
 SCHEMA = "MSC-RELATIONAL-CANONICAL-DASHBOARD-1.0"
 SOURCE_SCHEMA = "LT-GE-DASHBOARD-SCHEMA-1.2"
@@ -330,6 +331,9 @@ def build_canonical_dashboard(
             relation_id=relation_id, relational_state=relational_state,
         ),
         "repair_regression_report": build_repair_regression_report(
+            relation_id=relation_id, relational_state=relational_state,
+        ),
+        "evidence_provenance_inspector": build_evidence_provenance_inspector(
             relation_id=relation_id, relational_state=relational_state,
         ),
         "sections": sections,

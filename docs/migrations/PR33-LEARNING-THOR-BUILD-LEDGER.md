@@ -3319,8 +3319,11 @@ Transactions **223–246**. Exact source evidence, MSC destination, foundation h
   - implementation: `services/relational/msc_repair_regression_report.py` adds four optional, strictly relation-matched, 200-row-bounded and redacted inventories (repair cases, focused/cross-regressions, pending live validation) and eight explicitly `UNKNOWN` obligations. No sources are fabricated or automatically wired; historical PASS artifacts never certify repair. Canonical dashboard report remains outside the required 28 sections; guarded accessible UI, route contract v1.202.0 and 16 focused tests added.
   - independent receipt: `docs/migrations/source-audit/PR33-TXN-245-CAP-236-RECEIPT.md`.
   - `UNVERIFIED`: native producer, C03 behavioral parity, reproduction, focused/cross-run execution, live validation, defect closure, owner authorization, persistence/readback and 00–255 executable acceptance. No GitHub Actions run.
-- [ ] **246 — LT-AUDIT-MIG-237 — Evidence/Provenance inspector**
-  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [x] **246 — LT-AUDIT-MIG-237 — Evidence/Provenance inspector**
+  - disposition: `UI/DATA / MIGRATE`; recovered C03/C04 Evidence/Provenance inspector uses the existing native relational store's relation-filtered source snapshot. Structural field inspection does **not** authenticate provenance, hashes, evidence tiers, correction authority or cross-Fabric lineage.
+  - implementation: `services/relational/msc_evidence_provenance_inspector.py` strictly checks verified one-relation state and five 200-row native inventory lanes (events, text payloads, text-correction sequences, user corrections and audit). An eight-field event provenance presence matrix and ten-position redacted missing-field sample provide useful structural inspection without exporting raw text, source refs, hashes, IDs or metadata. Nine explicit source-authenticity/lineage/authority obligations remain `UNKNOWN`. Existing canonical GET projects a distinct top-level inspector without altering the 28 canonical sections; accessible fail-closed UI, route contract v1.203.0 and 19 focused regression fixtures added. No parser, ingestion, correction, approval or source mutation.
+  - independent receipt: `docs/migrations/source-audit/PR33-TXN-246-CAP-237-RECEIPT.md`.
+  - `UNVERIFIED`: representative private C03/C04 source parity; identity/revision checks, evidence-unit uniqueness, raw-text hash recheck, bitemporal cutoff, correction/audit chain authentication, owner/consent authority, complete corpus coverage, cross-Fabric reconciliation, durable inspector receipt and full 00–255 acceptance. No GitHub Actions run.
 
 ### Wave — L — Repair, regression, migration controls
 

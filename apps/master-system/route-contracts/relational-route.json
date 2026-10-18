@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.202.0",
+  "schema_version": "1.203.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -18728,6 +18728,68 @@
         "POST /api/relational/simulator/hydraulic/uncertainty-envelope"
       ],
       "native_error": "MSC-HYDRAULIC-UNCERTAINTY-ENVELOPE-001"
+    },
+    "evidence_provenance_inspector_cap237": {
+      "schema": "MSC-RELATIONAL-EVIDENCE-PROVENANCE-INSPECTOR-1.0",
+      "source_capability": "CAP-237",
+      "audit_unit": "LT-AUDIT-MIG-237",
+      "source_contract": "Learning Thor C03/C04",
+      "source_discovery_state": "KNOWN_WITH_PARTIAL_RUNTIME",
+      "owner": "Dashboard / Evidence Inspector",
+      "work_type": "UI/DATA",
+      "migration_destination": "MSC Dashboard / Reports",
+      "native_projection": "services/relational/msc_evidence_provenance_inspector.py",
+      "native_sources": [
+        "events",
+        "text_payloads",
+        "text_correction_sequences",
+        "user_corrections",
+        "audit"
+      ],
+      "native_read": "RELATIONAL_STORE.state(relation_id, limit=200)",
+      "native_source_wired": true,
+      "source_inventory_limit": 200,
+      "event_structural_fields": [
+        "source_kind",
+        "source_ref",
+        "source_revision_id",
+        "evidence_unit_id",
+        "source_tier",
+        "event_time",
+        "available_to_engine_at",
+        "ingested_at"
+      ],
+      "redacted_event_sample_limit": 10,
+      "inspection_obligations": [
+        "source_identity_and_revision",
+        "evidence_unit_uniqueness",
+        "source_tier_and_eligibility",
+        "event_time_and_knowledge_cutoff",
+        "raw_text_hash_integrity",
+        "normalization_and_correction_lineage",
+        "append_only_correction_and_audit_chain",
+        "owner_attribution_and_consent_authority",
+        "cross_fabric_provenance_reconciliation"
+      ],
+      "status_states": [
+        "PARTIAL",
+        "UNKNOWN",
+        "NO_OP",
+        "NOT_APPLICABLE"
+      ],
+      "get_only": "GET /api/relational/dashboard/canonical",
+      "requires_explicit_single_verified_relation": true,
+      "source_values_and_identifiers_rendered": false,
+      "field_presence_is_provenance_authentication": false,
+      "native_integrity_verified": false,
+      "cross_fabric_reconciliation_verified": false,
+      "source_project_parity_verified": false,
+      "full_run_passed": false,
+      "model_output_is_evidence": false,
+      "mutation_or_engine_run": false,
+      "canonical_section_count_unchanged": 28,
+      "test": "tests/test_evidence_provenance_inspector.py",
+      "ui": "apps/master-system/web/routes/master/relational/index.html"
     },
     "repair_regression_report_cap236": {
       "schema": "MSC-RELATIONAL-REPAIR-REGRESSION-REPORT-1.0",

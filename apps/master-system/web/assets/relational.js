@@ -1812,6 +1812,105 @@
       'CAP-236 · historical C03 artifacts are not executable regression, repair approval, freeze clearance or source parity.';
   }
 
+  // CAP-237: inspector only checks structural presence; no provenance promotion.
+  function renderEvidenceProvenance(){
+    const pane=$('evidence-provenance-fields'),notice=$('evidence-provenance-status');
+    const c=state.canonical, r=c?.evidence_provenance_inspector;
+    const fields=["events","text_payloads","text_correction_sequences","user_corrections","audit"];
+    const lanes=["NATIVE_EVENT_SOURCE_NOT_VERIFIED_PROVENANCE","TEXT_PAYLOAD_SOURCE_NOT_HASH_AUDIT","TEXT_CORRECTION_SOURCE_NOT_LINEAGE_PROOF","USER_CORRECTIONS_NOT_AUTHORIZATION_PROOF","AUDIT_RECORDS_NOT_APPEND_ONLY_CHAIN_PROOF"];
+    const eventFields=["source_kind","source_ref","source_revision_id","evidence_unit_id","source_tier","event_time","available_to_engine_at","ingested_at"];
+    const checks=["source_identity_and_revision","evidence_unit_uniqueness","source_tier_and_eligibility","event_time_and_knowledge_cutoff","raw_text_hash_integrity","normalization_and_correction_lineage","append_only_correction_and_audit_chain","owner_attribution_and_consent_authority","cross_fabric_provenance_reconciliation"];
+    const flags=["source_project_parity_verified","native_evidence_authenticity_verified","source_identity_authenticated","source_revision_authenticated","evidence_unit_uniqueness_verified","raw_text_hash_rechecked","bitemporal_cutoff_verified","correction_lineage_verified","audit_chain_verified","owner_authority_verified","ingest_provenance_reconciled","cross_relation_exposure","source_payload_exposed","source_reference_promoted_to_evidence","bounded_inventories_complete","domain_parity_verified","full_run_passed"];
+    const auth=["mutates_raw_evidence","mutates_corrections_or_audit","mutates_relational_wall_or_heads","mutates_consent_or_gates","promotes_source_tier","executes_ingest_or_replay","fabricates_provenance_receipt"];
+    const statuses=['PARTIAL','UNKNOWN','NO_OP','NOT_APPLICABLE'];
+    const scope=c?.relation_id===null?'UNBOUND_CATALOG_ONLY':'RELATION_SCOPED_READ_ONLY';
+    const slots=r?.slots,counts=r?.slot_status_counts;
+    const validSlots=Array.isArray(slots)&&slots.length===fields.length&&
+      slots.every((s,i)=>{
+        const present=s?.source_present;
+        const status=c?.relation_id===null?'NO_OP':!present?'UNKNOWN':
+          s.record_count===0?'NO_OP':'PARTIAL';
+        return s&&typeof s==='object'&&!Array.isArray(s)&&typeof present==='boolean'&&
+          s.field_id===fields[i]&&s.source_lane===lanes[i]&&s.status===status&&
+          s.source_key===(present?fields[i]:null)&&
+          s.source_tier===(present?'READ_ONLY_SOURCE_REFERENCE':null)&&
+          s.source_scope===(present?'VERIFIED_RELATION_BOUNDED_SNAPSHOT':null)&&
+          (c?.relation_id!==null||!present)&&
+          (present?Number.isSafeInteger(s.record_count)&&s.record_count>=0&&
+            s.record_count<=200:s.record_count===null)&&
+          s.record_count_kind===(present?'BOUNDED_INVENTORY_ROWS':null)&&
+          s.value===null&&s.promoted_to_evidence===false&&s.completeness_verified===false;
+      });
+    const n=slots?.[0]?.record_count;
+    const validAudit=Array.isArray(r?.event_field_audit)&&
+      r.event_provenance_field_count===eventFields.length&&
+      r.event_field_audit.length===eventFields.length&&
+      r.event_field_audit.every((a,i)=>a&&a.field_id===eventFields[i]&&
+        a.status===(c?.relation_id===null?'NO_OP':!slots[0].source_present?'UNKNOWN':
+          n===0?'NO_OP':'PARTIAL')&&
+        a.record_count_kind==='BOUNDED_EVENT_FIELD_PRESENCE'&&
+        (n===null?a.present_count===null&&a.missing_count===null:
+          Number.isSafeInteger(a.present_count)&&a.present_count>=0&&
+          Number.isSafeInteger(a.missing_count)&&a.missing_count>=0&&
+          a.present_count+a.missing_count===n)&&
+        a.verified===false&&a.value===null);
+    const samples=r?.event_samples;
+    const validSamples=Array.isArray(samples)&&r.event_sample_limit===10&&
+      samples.length===(n===null?0:Math.min(n,10))&&
+      samples.every((s,i)=>s&&s.ordinal===i+1&&
+        s.provenance_verified===false&&Array.isArray(s.missing_fields)&&
+        s.missing_fields.every(f=>eventFields.includes(f))&&
+        new Set(s.missing_fields).size===s.missing_fields.length);
+    const validChecks=Array.isArray(r?.inspection_obligations)&&
+      r.inspection_obligation_count===checks.length&&
+      r.inspection_obligations.length===checks.length&&
+      r.inspection_obligations.every((o,i)=>o&&o.field_id===checks[i]&&
+        o.status===(c?.relation_id===null?'NO_OP':'UNKNOWN')&&
+        o.verified===false&&o.value===null);
+    if(c?.schema!==canonicalSchema||c?.source_schema!==canonicalSourceSchema||
+       c.section_count!==28||!Array.isArray(c.sections)||c.sections.length!==28||
+       c.sections.some((x,i)=>!x||x.section_id!==canonicalSectionIds[i]||x.ordinal!==i+1)||
+       c.scope!==scope||!r||r.schema!=='MSC-RELATIONAL-EVIDENCE-PROVENANCE-INSPECTOR-1.0'||
+       r.source_capability!=='CAP-237'||r.audit_unit!=='LT-AUDIT-MIG-237'||
+       r.report_kind!=='EVIDENCE_PROVENANCE_REDACTED_FIELD_INSPECTION_ONLY'||
+       r.relation_id!==c.relation_id||r.scope!==scope||
+       r.slot_count!==fields.length||!validSlots||!validAudit||!validSamples||!validChecks||
+       !counts||!statuses.every(k=>Number.isInteger(counts[k])&&
+         counts[k]===slots.filter(s=>s.status===k).length)||
+       r.status!==(r.relation_id===null?'NO_OP':counts.PARTIAL>0?'PARTIAL':'UNKNOWN')||
+       !flags.every(k=>r[k]===false)||
+       r.authority?.output_tier!=='TIER3 / MODEL-DERIVED'||
+       r.authority?.read_only!==true||!auth.every(k=>r.authority[k]===false)){
+      pane.innerHTML='<div class="notice canonical-empty">Evidence/Provenance inspector contract missing or invalid. No source verification claimed.</div>';
+      notice.textContent='UNVERIFIED · provenance inspector unavailable';
+      $('evidence-provenance-audit').textContent='CAP-237 · source provenance not authenticated.';
+      return;
+    }
+    notice.textContent='Relation: '+esc(r.relation_id||'unbound · catalog only')+
+      ' · '+r.status+' · evidence contents hidden; no identity, hashes or chain verified';
+    pane.innerHTML=slots.map(s=>'<div class="canonical-record"><strong>'+
+      esc(s.field_id)+'</strong><span>'+esc(s.source_lane)+' · '+esc(s.status)+
+      ' · '+(s.source_present?'bounded rows: '+s.record_count+' (not verified)':
+        'no verified source')+'</span></div>').join('')+
+      '<div class="canonical-record"><strong>Event provenance field presence</strong>'+
+      '<span>Only structural presence counts · source values hidden</span></div>'+
+      r.event_field_audit.map(a=>'<div class="canonical-record"><strong>'+
+        esc(a.field_id)+'</strong><span>'+esc(a.status)+' · '+
+        (a.present_count===null?'source unavailable':'present: '+a.present_count+
+        ', missing: '+a.missing_count)+' · not authenticated</span></div>').join('')+
+      samples.map(s=>'<div class="canonical-record"><strong>Bounded event #'+
+        s.ordinal+'</strong><span>'+(!s.missing_fields.length?
+          'Declared fields present; still unverified':'Missing declared fields: '+
+          s.missing_fields.map(esc).join(', '))+'</span></div>').join('')+
+      '<div class="canonical-record"><strong>Provenance verification obligations</strong>'+
+      '<span>All nine remain UNKNOWN pending independent validation</span></div>'+
+      r.inspection_obligations.map(o=>'<div class="canonical-record"><strong>'+
+        esc(o.field_id)+'</strong><span>'+esc(o.status)+
+        ' · not verified</span></div>').join('');
+    $('evidence-provenance-audit').textContent=
+      'CAP-237 · bounded native field presence is not source authentication, hash verification, correction chain integrity, consent or cross-Fabric reconciliation.';
+  }
+
   // CAP-215: read-only brief availability. Never interpret missing evidence
   // as a morning run, invent observations, or expose raw counterpart data.
   function renderMorningBrief(){
@@ -1920,6 +2019,7 @@
     renderPredictionRegister();
     renderCalibrationAudit();
     renderRepairRegression();
+    renderEvidenceProvenance();
     const pane=$('canonical-sections');
     const contract=state.canonical;
     if(!contract || !Array.isArray(contract.sections)){
@@ -2039,6 +2139,7 @@
     renderPredictionRegister();
     renderCalibrationAudit();
     renderRepairRegression();
+    renderEvidenceProvenance();
       $('canonical-status').textContent='Canonical dashboard unavailable: '+e.message;
       $('canonical-count').textContent='NOT VERIFIED';
       $('canonical-audit').textContent='No fallback synthetic dashboard generated.';

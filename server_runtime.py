@@ -106,6 +106,7 @@ from services.migrations.msc_learning_thor_prediction import (
 )
 from services.ingest.msc_ingest_projection_store import IngestProjectionStore
 from services.system.msc_system_registry import SystemRegistry
+from services.system.msc_local_fault_router import route_local_fault
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
 from services.financial.msc_financial_store import FinancialStore
 from services.calendar.msc_calendar_store import CalendarStore
@@ -22237,6 +22238,16 @@ class H(cognitive.H):
                             "detail": str(exc),
                         },
                     )
+        # CAP-238: pure local-fault routing preview, never a repair/test runner.
+        # This route runs before any mutation handler and performs no writes.
+        if route == "/api/repair/local-fault/preview":
+            try:
+                body = self._body_json()
+                return self.json(200, route_local_fault(body))
+            except (ValueError, TypeError):
+                return self.json(
+                    400, {"ok": False, "error": "invalid_local_fault_preview"}
+                )
         if route == "/api/decision/uncertainty-preservation-evaluations":
             try:
                 body = self._body_json()

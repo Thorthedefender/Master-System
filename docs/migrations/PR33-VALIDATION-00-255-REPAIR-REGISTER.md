@@ -312,3 +312,13 @@ Nine explicit source/identity/time/hash/correction/owner/cross-Fabric obligation
 **UNVERIFIED**: private C03/C04 source-project parity, source-ref/revision and evidence-unit identity, raw text hashes, bitemporal historical cutoff, append-only audit/correction lineage, provenance cross-Fabric replay, consent/owner gating, complete source population, persisted inspector readback and post-repair 00–255 batch acceptance. Historical owner-triggered verification run #14 is still **FAILED**. Previously reported CAP-224 trajectory JS index mismatch remains independently open.
 
 **Next authoritative cursor: transaction 247 — LT-AUDIT-MIG-238 — Local-fault router.** One transaction per Continue.
+
+## Transaction 247 follow-up — Local-fault router (CAP-238)
+
+The authoritative ledger records **00–247** implemented/bounded, with **248–255** the remaining units in this verification range. C03 requires a local-fault routing mechanism, but neither an authenticated source-project execution protocol nor a native fixture registry/runner was proven here. `services/system/msc_local_fault_router.py` introduces an eight-owner, ten-fault-kind allowlisted deterministic router, with strict object/enum input, local owner, code path hint, planned focused fixture family and bounded cross-regression scope. Unknown owners or faults fail to `MANUAL_TRIAGE_REQUIRED`. Claimed reproduction is never independently verified.
+
+Source-integrity, consent-gate and cross-scope safety failures produce owner-safety/freeze **recommendations** without modifying freeze state or consent. `POST /api/repair/local-fault/preview` in `server_runtime.py` exposes only the pure routing preview; no code execution, shell, repair, tests, fixture registration, GH Actions or privileged state mutation is available. The router refuses unexpected payloads and omits raw private fault text. CAP-239 fixture registry, CAP-240 focused regression, CAP-241 cross-regression, CAP-242 pending live validation and CAP-243 freeze-defect register remain separate open transactions. Added `tests/test_local_fault_router.py` with 25 focused regression methods and source receipt `docs/migrations/source-audit/PR33-TXN-247-CAP-238-RECEIPT.md`.
+
+**UNVERIFIED**: private C03 parity, source-grounded diagnoses, executed native focused/cross-run acceptance, real fix reproduction, live validation, freeze/owner closure, durable audit and full 00–255 verification. Historical owner-triggered verification run #14 remains **FAILED**. No GitHub Actions launched. Existing CAP-224 trajectory JS index defect remains separate.
+
+**Next authoritative cursor: 248 — LT-AUDIT-MIG-239 — Regression fixture registry.** One transaction per Continue.

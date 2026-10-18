@@ -3329,8 +3329,11 @@ Transactions **223–246**. Exact source evidence, MSC destination, foundation h
 
 Transactions **247–252**. Exact source evidence, MSC destination, foundation hints, and parity test live in the forensic coverage ledger.
 
-- [ ] **247 — LT-AUDIT-MIG-238 — Local-fault router**
-  - foundation to reconcile, not auto-close: transaction(s) existing repair/runtime partial
+- [x] **247 — LT-AUDIT-MIG-238 — Local-fault router**
+  - disposition: `RUNTIME / MIGRATE`; Learning Thor C03 calls for local fault isolation without an automatic cross-system repair blast radius. No trusted executable source-project router, persistent fault fixture registry or owner-approved remediation protocol is proven. Existing per-fabric native paths are routing hints, not a repair engine.
+  - implementation: `services/system/msc_local_fault_router.py` adds a pure, deterministic, allowlisted fault router across eight native ownership lanes and ten explicit fault classes. Declared reproduction is never authenticated; unrecognized fault kinds/owners route to manual triage. Source-integrity, consent and cross-scope faults require owner safety/freeze review (recommendation only, without changing a freeze). Single-owner and scoped-regression plans are returned with CAP-239/240/241 fixture/runner gates explicitly pending; no test, repair, import, shell command, approval or source mutation is executed.
+  - native access: guarded read-only-in-effect `POST /api/repair/local-fault/preview` in `server_runtime.py` consumes only three enumerated labels; rejects extra payloads and exposes no raw fault descriptions, secrets, IDs, source paths or stack traces. Dedicated `tests/test_local_fault_router.py` (25 focused fixtures) and independent `docs/migrations/source-audit/PR33-TXN-247-CAP-238-RECEIPT.md` document the safe boundary.
+  - `UNVERIFIED`: source-project parity, actual fault reproduction, native registry integration, focused/cross regression execution, live validation, freeze defect and owner resolution, end-to-end runtime acceptance. GitHub Actions not run.
 - [ ] **248 — LT-AUDIT-MIG-239 — Regression fixture registry**
   - foundation to reconcile, not auto-close: transaction(s) existing repair/runtime partial
 - [ ] **249 — LT-AUDIT-MIG-240 — Focused regression runner**

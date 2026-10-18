@@ -1741,6 +1741,77 @@
       'REP-024 · source availability only; no certified old/new calibration, anchor, residual, replay PASS, owner promotion, consent or append-only integrity.';
   }
 
+  // CAP-236: source inventory never establishes an executed repair or regression PASS.
+  function renderRepairRegression(){
+    const pane=$('repair-regression-fields'), notice=$('repair-regression-status');
+    const c=state.canonical, r=c?.repair_regression_report;
+    const fields=["repair_cases","focused_regression_runs","cross_regression_runs","pending_live_validations"];
+    const lanes=["REPAIR_CASE_SOURCE_NOT_VERIFIED_FIX","FOCUSED_TEST_SOURCE_NOT_VERIFIED_PASS","CROSS_REGRESSION_SOURCE_NOT_VERIFIED_PASS","PENDING_VALIDATION_NOT_ACCEPTANCE"];
+    const checks=["source_grounded_fault_and_reproduction","scoped_repair_and_change_lineage","focused_regression_fixture_and_result","cross_regression_side_effect_check","regression_failure_and_reopen_policy","pending_live_validation_resolution","migration_freeze_defect_disposition","owner_review_and_native_receipt"];
+    const flags=["native_repair_source_wired","focused_regression_executed","cross_regression_executed","live_validation_executed","repair_verified","fix_authorized","regression_result_verified","migration_freeze_cleared","bounded_inventories_complete","source_project_parity_verified","cross_relation_exposure","claimed_pass_treated_as_verified","source_artifact_treated_as_executable_result","domain_parity_verified","full_run_passed"];
+    const auth=["executes_focused_or_cross_regressions","executes_or_approves_repairs","mutates_evidence_or_provenance","mutates_relational_wall_or_calibration","mutates_consent_or_gates","clears_migration_freeze_defects","fabricates_pass_or_repair_receipts"];
+    const scope=c?.relation_id===null?'UNBOUND_CATALOG_ONLY':'RELATION_SCOPED_READ_ONLY';
+    const statuses=['PARTIAL','UNKNOWN','NO_OP','NOT_APPLICABLE'];
+    const slots=r?.slots, counts=r?.slot_status_counts;
+    const validSlots=Array.isArray(slots) && slots.length===fields.length &&
+      slots.every((s,i)=>{
+        const present=s?.source_present;
+        const expected=c?.relation_id===null?'NO_OP':!present?'UNKNOWN':
+          s.record_count===0?'NO_OP':'PARTIAL';
+        return s && typeof s==='object' && !Array.isArray(s) &&
+          typeof present==='boolean' && s.field_id===fields[i] &&
+          s.source_lane===lanes[i] && s.status===expected &&
+          s.source_key===(present?fields[i]:null) &&
+          s.source_tier===(present?'READ_ONLY_SOURCE_REFERENCE':null) &&
+          s.source_scope===(present?'VERIFIED_RELATION_BOUNDED_SNAPSHOT':null) &&
+          (c?.relation_id!==null || !present) &&
+          (present?Number.isSafeInteger(s.record_count) && s.record_count>=0 &&
+            s.record_count<=200:s.record_count===null) &&
+          s.record_count_kind===(present?'BOUNDED_INVENTORY_ROWS':null) &&
+          s.value===null && s.promoted_to_evidence===false &&
+          s.completeness_verified===false;
+      });
+    const validChecks=Array.isArray(r?.report_obligations) &&
+      r.report_obligation_count===checks.length &&
+      r.report_obligations.length===checks.length &&
+      r.report_obligations.every((o,i)=>o && o.field_id===checks[i] &&
+        o.status===(c?.relation_id===null?'NO_OP':'UNKNOWN') &&
+        o.verified===false && o.value===null);
+    if(c?.schema!==canonicalSchema || c?.source_schema!==canonicalSourceSchema ||
+       c.section_count!==28 || !Array.isArray(c.sections) || c.sections.length!==28 ||
+       c.sections.some((x,i)=>!x || x.section_id!==canonicalSectionIds[i] || x.ordinal!==i+1) ||
+       c.scope!==scope || !r ||
+       r.schema!=='MSC-RELATIONAL-REPAIR-REGRESSION-REPORT-1.0' ||
+       r.source_capability!=='CAP-236' || r.audit_unit!=='LT-AUDIT-MIG-236' ||
+       r.report_kind!=='REPAIR_REGRESSION_SOURCE_AUDIT_ONLY' ||
+       r.relation_id!==c.relation_id || r.scope!==scope ||
+       r.slot_count!==fields.length || !validSlots || !validChecks ||
+       !counts || !statuses.every(k=>Number.isInteger(counts[k]) &&
+          counts[k]===slots.filter(x=>x.status===k).length) ||
+       r.status!==(r.relation_id===null?'NO_OP':counts.PARTIAL>0?'PARTIAL':'UNKNOWN') ||
+       !flags.every(k=>r[k]===false) ||
+       r.authority?.output_tier!=='TIER3 / MODEL-DERIVED' ||
+       r.authority?.read_only!==true || !auth.every(k=>r.authority[k]===false)){
+      pane.innerHTML='<div class="notice canonical-empty">Repair/Regression report unavailable or invalid. No verified repair or PASS.</div>';
+      notice.textContent='UNVERIFIED · repair report contract unavailable';
+      $('repair-regression-audit').textContent='CAP-236 · no verified repair or regression receipt';
+      return;
+    }
+    notice.textContent='Relation: '+esc(r.relation_id||'unbound · catalog only')+
+      ' · '+r.status+' · no native repair producer wired; no checks run';
+    pane.innerHTML=slots.map(s=>'<div class="canonical-record"><strong>'+
+      esc(s.field_id)+'</strong><span>'+esc(s.source_lane)+' · '+esc(s.status)+
+      ' · '+(s.source_present?'bounded rows: '+s.record_count+' (not a PASS)':
+        'no verified source')+'</span></div>').join('')+
+      '<div class="canonical-record"><strong>Required verification</strong>'+
+      '<span>All eight checks require native and owner validation</span></div>'+
+      r.report_obligations.map(o=>'<div class="canonical-record"><strong>'+
+        esc(o.field_id)+'</strong><span>'+esc(o.status)+
+        ' · not verified</span></div>').join('');
+    $('repair-regression-audit').textContent=
+      'CAP-236 · historical C03 artifacts are not executable regression, repair approval, freeze clearance or source parity.';
+  }
+
   // CAP-215: read-only brief availability. Never interpret missing evidence
   // as a morning run, invent observations, or expose raw counterpart data.
   function renderMorningBrief(){
@@ -1848,6 +1919,7 @@
     renderHistoricalLiveComparison();
     renderPredictionRegister();
     renderCalibrationAudit();
+    renderRepairRegression();
     const pane=$('canonical-sections');
     const contract=state.canonical;
     if(!contract || !Array.isArray(contract.sections)){
@@ -1966,6 +2038,7 @@
     renderHistoricalLiveComparison();
     renderPredictionRegister();
     renderCalibrationAudit();
+    renderRepairRegression();
       $('canonical-status').textContent='Canonical dashboard unavailable: '+e.message;
       $('canonical-count').textContent='NOT VERIFIED';
       $('canonical-audit').textContent='No fallback synthetic dashboard generated.';

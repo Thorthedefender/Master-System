@@ -3314,8 +3314,11 @@ Transactions **223–246**. Exact source evidence, MSC destination, foundation h
   - implementation: `services/relational/msc_calibration_audit_report.py` projects four bounded, redacted native inventory lanes (residual/stage/replay/promotion) and seven explicit unverified report obligations. Existing canonical GET enriches verified relation state using four read-only native lists (200 rows each). Adds accessible fail-closed UI, route contract v1.201.0, and 17 focused methods in `tests/test_calibration_audit_report.py`.
   - independent receipt: `docs/migrations/source-audit/PR33-TXN-244-CAP-235-RECEIPT.md`.
   - `UNVERIFIED`: exact old/new calibration values, eligible anchors, residual accuracy, replay result validity, owner authorization, append-only lineage, historical/live separation, source-project behavior parity, native persistence/readback and full PR33 executable post-repair acceptance. No GitHub Actions run.
-- [ ] **245 — LT-AUDIT-MIG-236 — Repair/Regression report**
-  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [x] **245 — LT-AUDIT-MIG-236 — Repair/Regression report**
+  - disposition: `UI / MIGRATE`; C03 and repair artifacts define report obligations, but no verified per-relation native repair/regression-results producer exists at this boundary. Future CAP-238–243 units own the runner, fixture, validation and freeze controls.
+  - implementation: `services/relational/msc_repair_regression_report.py` adds four optional, strictly relation-matched, 200-row-bounded and redacted inventories (repair cases, focused/cross-regressions, pending live validation) and eight explicitly `UNKNOWN` obligations. No sources are fabricated or automatically wired; historical PASS artifacts never certify repair. Canonical dashboard report remains outside the required 28 sections; guarded accessible UI, route contract v1.202.0 and 16 focused tests added.
+  - independent receipt: `docs/migrations/source-audit/PR33-TXN-245-CAP-236-RECEIPT.md`.
+  - `UNVERIFIED`: native producer, C03 behavioral parity, reproduction, focused/cross-run execution, live validation, defect closure, owner authorization, persistence/readback and 00–255 executable acceptance. No GitHub Actions run.
 - [ ] **246 — LT-AUDIT-MIG-237 — Evidence/Provenance inspector**
   - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
 

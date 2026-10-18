@@ -292,3 +292,13 @@ Still **UNVERIFIED**: source-project behavioral parity, calibration numeric accu
 Separate CAP-224 trajectory JS index regression remains open and is not silently repaired here.
 
 **Next authoritative cursor: transaction 245 — LT-AUDIT-MIG-236 — Repair/Regression report.** One transaction per owner Continue.
+
+## Transaction 245 follow-up — Repair/Regression report (CAP-236)
+
+Authoritative implementation ledger transactions **00–245** are now recorded; **246–255** remain open. C03 plus repair artifacts establishes the repair-report source boundary, but no verified relation-bound native repair/regression-results producer was found. This transaction exposes four optional, redacted source inventories (strictly verified single relation, 200-row cap) and eight explicit unknown report obligations via top-level canonical `repair_regression_report`. The native producer is explicitly **UNWIRED**, so normal GET reports `UNKNOWN`; a historical artifact, source status or claimed PASS does not certify a native repair or tests.
+
+New `services/relational/msc_repair_regression_report.py`, 16 regression fixture methods in `tests/test_repair_regression_report.py`, fail-closed accessible UI, relational route contract v1.202.0 and receipt `docs/migrations/source-audit/PR33-TXN-245-CAP-236-RECEIPT.md`. Required canonical sections remain 28. CAP-238–243 repair execution/regression/validation controls remain separate future transactions. No repair executes, defect closes, owner decision is forged or source-state writeback occurs.
+
+**UNVERIFIED:** C03 representative parity, native repair producer, fault reproduction, focused and cross-regression execution/results, side-effects, pending-live validation, migration-freeze defect closure, owner approval, persisted native readback and 00–255 full executable acceptance. Historical user-run verification #14 remains **FAILED**; **no GitHub Actions started**. Existing CAP-224 trajectory frontend index issue remains separate.
+
+**Next authoritative cursor: 246 — LT-AUDIT-MIG-237 — Evidence/Provenance inspector.** One transaction per Continue.

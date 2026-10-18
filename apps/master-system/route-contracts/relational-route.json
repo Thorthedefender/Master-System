@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.201.0",
+  "schema_version": "1.202.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -18728,6 +18728,54 @@
         "POST /api/relational/simulator/hydraulic/uncertainty-envelope"
       ],
       "native_error": "MSC-HYDRAULIC-UNCERTAINTY-ENVELOPE-001"
+    },
+    "repair_regression_report_cap236": {
+      "schema": "MSC-RELATIONAL-REPAIR-REGRESSION-REPORT-1.0",
+      "source_capability": "CAP-236",
+      "audit_unit": "LT-AUDIT-MIG-236",
+      "source_contract": "Learning Thor C03 + repair artifacts",
+      "source_discovery_state": "KNOWN_WITH_PARTIAL_RUNTIME",
+      "owner": "Dashboard / Repair Report",
+      "work_type": "UI",
+      "migration_destination": "MSC Dashboard / Reports",
+      "native_projection": "services/relational/msc_repair_regression_report.py",
+      "optional_native_source_fields": [
+        "repair_cases",
+        "focused_regression_runs",
+        "cross_regression_runs",
+        "pending_live_validations"
+      ],
+      "native_producer_wired": false,
+      "source_inventory_limit": 200,
+      "report_obligations": [
+        "source_grounded_fault_and_reproduction",
+        "scoped_repair_and_change_lineage",
+        "focused_regression_fixture_and_result",
+        "cross_regression_side_effect_check",
+        "regression_failure_and_reopen_policy",
+        "pending_live_validation_resolution",
+        "migration_freeze_defect_disposition",
+        "owner_review_and_native_receipt"
+      ],
+      "status_states": [
+        "PARTIAL",
+        "UNKNOWN",
+        "NO_OP",
+        "NOT_APPLICABLE"
+      ],
+      "get_only": "GET /api/relational/dashboard/canonical",
+      "requires_explicit_single_verified_relation": true,
+      "source_records_rendered": false,
+      "claimed_regression_pass_is_verified": false,
+      "historical_artifact_is_native_repair_receipt": false,
+      "pending_live_validation_is_acceptance": false,
+      "source_project_parity_verified": false,
+      "full_run_passed": false,
+      "model_output_is_evidence": false,
+      "mutation_or_engine_run": false,
+      "canonical_section_count_unchanged": 28,
+      "test": "tests/test_repair_regression_report.py",
+      "ui": "apps/master-system/web/routes/master/relational/index.html"
     },
     "calibration_audit_report_cap235": {
       "schema": "MSC-RELATIONAL-CALIBRATION-AUDIT-REPORT-1.0",

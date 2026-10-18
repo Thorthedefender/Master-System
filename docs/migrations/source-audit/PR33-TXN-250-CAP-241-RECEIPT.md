@@ -14,7 +14,7 @@ CAP-238 provides local fault routing and related cross-domain scopes. CAP-239 pi
 
 The local all-pass status `ALL_LOCAL_SUITES_PASSED_UNVERIFIED` never asserts source-project C03 parity, root cause fixed, cross-regression acceptance, owner/safety authority, side effects absent, live validation, or freeze clearance. The staged marker is not OS/network isolation; tests may mutate their separately isolated staging environment.
 
-Added `tests/test_cross_regression_runner.py` (32 mocked/nonexecuting regression fixtures), updated migration ledgers, and this receipt. **No actual regression suites or GitHub Actions were run in this transaction.**
+Added `tests/test_cross_regression_runner.py` (33 mocked/nonexecuting regression fixtures), updated migration ledgers, and this receipt. **No actual regression suites or GitHub Actions were run in this transaction.**
 
 ## Open validation obligations
 

@@ -3,6 +3,7 @@ name: PR33 Transactions 00-255 Full Validation
 on:
   # Owner-requested transaction 00-255 verification rerun after CAP-216 transaction 225.
   # A change to this workflow on the PR33 branch explicitly triggers validation.
+  # Owner-requested validation rerun after transaction 256; source head a3c20227766aba35c8cfa333a736f7ab5a76a76e.
   push:
     branches:
       - learning-thor-migration-v1

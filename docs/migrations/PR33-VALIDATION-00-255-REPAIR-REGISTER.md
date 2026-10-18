@@ -322,3 +322,13 @@ Source-integrity, consent-gate and cross-scope safety failures produce owner-saf
 **UNVERIFIED**: private C03 parity, source-grounded diagnoses, executed native focused/cross-run acceptance, real fix reproduction, live validation, freeze/owner closure, durable audit and full 00–255 verification. Historical owner-triggered verification run #14 remains **FAILED**. No GitHub Actions launched. Existing CAP-224 trajectory JS index defect remains separate.
 
 **Next authoritative cursor: 248 — LT-AUDIT-MIG-239 — Regression fixture registry.** One transaction per Continue.
+
+## Transaction 248 follow-up — Regression fixture registry (CAP-239)
+
+Authoritative transaction receipts now cover **00–248**; **249–255** remain open in the original 00–255 range. CAP-239 adds `services/system/msc_regression_fixture_registry.py`, a static, source-pinned native fixture registry that is separate from runner execution and independently owner-gated. Eight existing MSC test modules (Ingest, Relational, Identity, Learning, Provenance, Runtime, Migration, Connector) were inspected and mapped to eight unique CAP-238 local-owner keys. Each fixture pins the existing Git blob SHA, permits only the trusted literal test path, compares the file bytes against the Git object format without loading/executing test code, and reports `PIN_MATCH`, `PIN_MISMATCH`, `FILE_MISSING`, `FILE_TOO_LARGE` or `FILE_UNREADABLE`. Pin match indicates an unchanged definition, **not** fixture coverage, a regression PASS, owner approval or private C03 equivalence.
+
+The GET-only `/api/repair/fixture-registry` serves the bounded catalog or a CAP-238-routed fixture preview with all three allowlisted query labels; it rejects malformed/extra query keys. The preview preserves safety review, reproduction uncertainty and owner authorization, and cannot execute tests or mutate registry/repair state. Dedicated tests `tests/test_regression_fixture_registry.py` (25 new methods) and receipt `docs/migrations/source-audit/PR33-TXN-248-CAP-239-RECEIPT.md` are included. CAP-240 focused runner, CAP-241 cross runner, live validation and freeze register remain open.
+
+**UNVERIFIED**: representative source-project C03 fixture equivalence and gap coverage; native runner execution/results; side effects; durable owner-approved fixture extensions; live validation; defect resolution and full 00–255 acceptance. Prior owner-triggered run #14 is still **FAILED**. CAP-224 trajectory JS mismatch remains separate. **No GitHub Actions started.**
+
+**Next authoritative cursor: transaction 249 — LT-AUDIT-MIG-240 — Focused regression runner.** Exactly one transaction per Continue.

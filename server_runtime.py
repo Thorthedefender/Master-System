@@ -107,6 +107,9 @@ from services.migrations.msc_learning_thor_prediction import (
 from services.ingest.msc_ingest_projection_store import IngestProjectionStore
 from services.system.msc_system_registry import SystemRegistry
 from services.system.msc_local_fault_router import route_local_fault
+from services.system.msc_regression_fixture_registry import (
+    build_fixture_registry, preview_fixture_for_fault,
+)
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
 from services.financial.msc_financial_store import FinancialStore
 from services.calendar.msc_calendar_store import CalendarStore
@@ -14214,6 +14217,23 @@ class H(cognitive.H):
                         "error": "invalid_bitemporal_query",
                         "detail": str(exc),
                     },
+                )
+        # CAP-239: GET-only pinned regression fixture definitions.
+        # Source files are hashed/read, never imported, collected or executed.
+        if parsed.path == "/api/repair/fixture-registry":
+            query = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+            try:
+                if not query:
+                    return self.json(200, build_fixture_registry())
+                required = {"subsystem", "fault_kind", "reproduction"}
+                if set(query) != required or any(len(value) != 1 for value in query.values()):
+                    raise ValueError("invalid fixture query shape")
+                return self.json(200, preview_fixture_for_fault(
+                    {key: query[key][0] for key in required}
+                ))
+            except (TypeError, ValueError):
+                return self.json(
+                    400, {"ok": False, "error": "invalid_regression_fixture_query"}
                 )
         if parsed.path == "/api/relational/dashboard/canonical":
             # CAP-214: read-only source-contract projection, no run, writeback,

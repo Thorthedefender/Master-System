@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.200.0",
+  "schema_version": "1.201.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -18728,6 +18728,62 @@
         "POST /api/relational/simulator/hydraulic/uncertainty-envelope"
       ],
       "native_error": "MSC-HYDRAULIC-UNCERTAINTY-ENVELOPE-001"
+    },
+    "calibration_audit_report_cap235": {
+      "schema": "MSC-RELATIONAL-CALIBRATION-AUDIT-REPORT-1.0",
+      "source_capability": "CAP-235",
+      "audit_unit": "LT-AUDIT-MIG-235",
+      "report_id": "REP-024",
+      "source_file": "Learning Thor C07 / Calibration Audit report",
+      "source_discovery_state": "KNOWN_WITH_PARTIAL_RUNTIME",
+      "owner": "Dashboard / Calibration Audit source report",
+      "work_type": "UI",
+      "migration_destination": "MSC Dashboard / Reports",
+      "native_projection": "services/relational/msc_calibration_audit_report.py",
+      "native_sources": [
+        "calibration_residual_evaluations",
+        "calibration_candidate_staging_evaluations",
+        "calibration_historical_replay_validations",
+        "calibration_append_only_promotions"
+      ],
+      "native_read_services": [
+        "RELATIONAL_CALIBRATION_RESIDUAL_TRACKING.list_evaluations",
+        "RELATIONAL_CALIBRATION_CANDIDATE_STAGING.list_evaluations",
+        "RELATIONAL_CALIBRATION_HISTORICAL_REPLAY.list_validations",
+        "RELATIONAL_CALIBRATION_APPEND_ONLY_PROMOTION.list_promotions"
+      ],
+      "source_inventory_limit": 200,
+      "report_obligations": [
+        "old_calibration_baseline",
+        "proposed_new_calibration",
+        "source_grounded_anchors",
+        "measured_residuals",
+        "historical_replay_validation",
+        "owner_promotion_decision",
+        "append_only_version_lineage"
+      ],
+      "status_states": [
+        "PARTIAL",
+        "UNKNOWN",
+        "NO_OP",
+        "NOT_APPLICABLE"
+      ],
+      "get_only": "GET /api/relational/dashboard/canonical",
+      "requires_explicit_single_verified_relation": true,
+      "source_records_rendered": false,
+      "source_reference_is_read_only": true,
+      "candidate_staging_is_promotion": false,
+      "replay_attempt_is_validation": false,
+      "owner_promotion_verified": false,
+      "residual_accuracy_verified": false,
+      "append_only_lineage_verified": false,
+      "source_project_parity_verified": false,
+      "full_run_passed": false,
+      "model_output_is_evidence": false,
+      "mutation_or_engine_run": false,
+      "canonical_section_count_unchanged": 28,
+      "test": "tests/test_calibration_audit_report.py",
+      "ui": "apps/master-system/web/routes/master/relational/index.html"
     },
     "prediction_register_report_cap234": {
       "schema": "MSC-RELATIONAL-PREDICTION-REGISTER-REPORT-1.0",

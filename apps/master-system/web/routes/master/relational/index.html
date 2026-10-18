@@ -201,6 +201,14 @@
 <p class="canonical-note" id="prediction-register-audit">REP-021 · native register inventory and contextual forecasts only · result/score/lineage verification pending.</p>
 </section>
 
+<section class="section card" id="calibration-audit-report" aria-labelledby="calibration-audit-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-235 / REP-024</div><h2 id="calibration-audit-heading">Calibration Audit</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Four bounded native source inventories: residual evaluations, staged candidates, historical replay attempts and append-only promotions. Source entries do not verify old/new calibration correctness, anchor validity, replay success or owner authorization. All seven report checks remain explicitly unverified; private source data and numbers stay hidden.</p>
+<div class="notice" id="calibration-audit-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="calibration-audit-fields" aria-live="polite"></div>
+<p class="canonical-note" id="calibration-audit-audit">REP-024 · native source inventory only · independent replay, anchor, consent and promotion validation pending.</p>
+</section>
+
 <section class="section card" id="canonical-dashboard" aria-labelledby="canonical-heading">
 <div class="section-head"><div><div class="label">Learning Thor · source-contract dashboard</div><h2 id="canonical-heading">Canonical 28-section dashboard</h2></div><span class="pill" id="canonical-count">28 REQUIRED</span></div>
 <p class="micro">Read-only source-contract projection scoped to the selected relation. Every canonical section remains visible, including UNKNOWN and NO_OP. PARTIAL means some source-backed data is present, not that the panel or full run has passed. No inferred private state, synthetic data, gate changes, or writebacks.</p>

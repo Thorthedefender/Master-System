@@ -280,3 +280,15 @@ All source-project parity, per-entry native authenticity, naturalistic outcome a
 Separate preexisting CAP-224 trajectory frontend section index regression remains recorded and unresolved, outside this transaction.
 
 **Next authoritative implementation cursor: 244 — LT-AUDIT-MIG-235 — Calibration Audit report.** One transaction per Continue.
+
+## Transaction 244 follow-up — Calibration Audit report (REP-024)
+
+Implementation receipts now cover **00–244**; authoritative transactions **245–255** remain open. CAP-235 adds a relation-bounded, redacted Calibration Audit report with native source inventories for residual evaluations, candidate staging, historical replay validations and append-only promotions. Existing canonical GET now calls four read-only native list methods bounded to 200 rows each. A source row does not establish an eligible anchor, accurate residual, replay PASS, or owner-approved promotion; source records and calibration numbers are withheld. Seven recovered report obligations are explicitly `UNKNOWN` until verified. Source reports are a separate top-level field and do not create a 29th canonical section.
+
+New source: `services/relational/msc_calibration_audit_report.py`; 17 regression methods: `tests/test_calibration_audit_report.py`; accessible fail-closed UI and route contract v1.201.0. Independent receipt: `docs/migrations/source-audit/PR33-TXN-244-CAP-235-RECEIPT.md`.
+
+Still **UNVERIFIED**: source-project behavioral parity, calibration numeric accuracy, anchor eligibility, replay correctness, owner promotion, append-only lineage, historical/live separation, consent/gate parity, native persistence/readback and full post-repair 00–255 validation. Historical owner-triggered verification run #14 remains **FAILED**. Focused test methods were added but not run in GitHub Actions. **No GitHub Actions started.**
+
+Separate CAP-224 trajectory JS index regression remains open and is not silently repaired here.
+
+**Next authoritative cursor: transaction 245 — LT-AUDIT-MIG-236 — Repair/Regression report.** One transaction per owner Continue.

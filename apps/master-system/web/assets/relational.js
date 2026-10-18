@@ -1638,6 +1638,109 @@
       'REP-021 · source availability only; no verified frozen claim, falsifier, outcome, score/error, append-only integrity or persisted native readback. Forecast context is not outcome evidence.';
   }
 
+  // CAP-235 / REP-024: calibration source rows never certify promotion.
+  function renderCalibrationAudit(){
+    const pane=$('calibration-audit-fields'), notice=$('calibration-audit-status');
+    const contract=state.canonical, report=contract?.calibration_audit_report;
+    const fields=['calibration_residual_evaluations','calibration_candidate_staging_evaluations',
+      'calibration_historical_replay_validations','calibration_append_only_promotions'];
+    const lanes=['NATIVE_RESIDUAL_INVENTORY','STAGED_CANDIDATES_NOT_APPROVED',
+      'REPLAY_ATTEMPTS_NOT_ACCEPTANCE','PROMOTION_RECORDS_NOT_VERIFIED_AUTHORITY'];
+    const obligations=['old_calibration_baseline','proposed_new_calibration',
+      'source_grounded_anchors','measured_residuals','historical_replay_validation',
+      'owner_promotion_decision','append_only_version_lineage'];
+    const statuses=['PARTIAL','UNKNOWN','NO_OP','NOT_APPLICABLE'];
+    const scope=contract?.relation_id===null?'UNBOUND_CATALOG_ONLY':'RELATION_SCOPED_READ_ONLY';
+    const authority=a=>a && typeof a==='object' && !Array.isArray(a) &&
+      a.output_tier==='TIER3 / MODEL-DERIVED' && a.read_only===true &&
+      ['mutates_calibration_profiles_or_candidates','mutates_replay_validations_or_promotions',
+       'mutates_relational_wall_or_live_state','mutates_evidence_or_provenance',
+       'mutates_consent_or_gates','executes_calibration_replay_or_promotion',
+       'fabricates_replay_pass_or_promotion_receipt'].every(k=>a[k]===false);
+    const slots=report?.slots, counts=report?.slot_status_counts;
+    const validSlots=Array.isArray(slots) && slots.length===fields.length &&
+      slots.every((slot,i)=>{
+        if(!slot || typeof slot!=='object' || Array.isArray(slot) ||
+           typeof slot.source_present!=='boolean')return false;
+        const present=slot.source_present;
+        const expected=contract?.relation_id===null?'NO_OP':
+          !present?'UNKNOWN':slot.record_count===0?'NO_OP':'PARTIAL';
+        return slot.field_id===fields[i] && slot.source_lane===lanes[i] &&
+          slot.status===expected &&
+          slot.source_key===(present?fields[i]:null) &&
+          slot.source_tier===(present?'READ_ONLY_SOURCE_REFERENCE':null) &&
+          slot.source_scope===(present?'VERIFIED_RELATION_BOUNDED_SNAPSHOT':null) &&
+          (contract?.relation_id!==null || !present) &&
+          (present?Number.isSafeInteger(slot.record_count) && slot.record_count>=0:
+           slot.record_count===null) &&
+          slot.record_count_kind===(present?'BOUNDED_INVENTORY_ROWS':null) &&
+          slot.value===null && slot.promoted_to_evidence===false &&
+          slot.completeness_verified===false;
+      });
+    const validObligations=Array.isArray(report?.report_obligations) &&
+      report.report_obligation_count===obligations.length &&
+      report.report_obligations.length===obligations.length &&
+      report.report_obligations.every((item,i)=>item &&
+        typeof item==='object' && !Array.isArray(item) &&
+        item.field_id===obligations[i] &&
+        item.status===(contract?.relation_id===null?'NO_OP':'UNKNOWN') &&
+        item.verified===false && item.value===null);
+    if(contract?.schema!==canonicalSchema || contract?.source_schema!==canonicalSourceSchema ||
+       contract.section_count!==28 || !Array.isArray(contract.sections) ||
+       contract.sections.length!==28 ||
+       contract.sections.some((x,i)=>!x || x.section_id!==canonicalSectionIds[i] || x.ordinal!==i+1) ||
+       contract.scope!==scope ||
+       !report || report.schema!=='MSC-RELATIONAL-CALIBRATION-AUDIT-REPORT-1.0' ||
+       report.source_capability!=='CAP-235' || report.audit_unit!=='LT-AUDIT-MIG-235' ||
+       report.report_id!=='REP-024' ||
+       report.report_kind!=='CALIBRATION_AUDIT_SOURCE_INVENTORY_ONLY' ||
+       report.relation_id!==contract.relation_id || report.scope!==scope ||
+       report.slot_count!==fields.length || !validSlots || !validObligations ||
+       !counts || typeof counts!=='object' || Array.isArray(counts) ||
+       !statuses.every(k=>Number.isInteger(counts[k]) &&
+         counts[k]===slots.filter(x=>x.status===k).length) ||
+       report.status!==(report.relation_id===null?'NO_OP':
+         counts.PARTIAL>0?'PARTIAL':'UNKNOWN') ||
+       report.native_residual_inventory_found!==slots[0].source_present ||
+       report.native_staging_inventory_found!==slots[1].source_present ||
+       report.native_replay_inventory_found!==slots[2].source_present ||
+       report.native_promotion_inventory_found!==slots[3].source_present ||
+       report.old_new_parameter_parity_verified!==false ||
+       report.anchor_eligibility_verified!==false ||
+       report.residual_accuracy_verified!==false ||
+       report.replay_validation_verified!==false ||
+       report.owner_promotion_verified!==false ||
+       report.consent_gates_verified!==false ||
+       report.append_only_lineage_verified!==false ||
+       report.historical_live_separation_verified!==false ||
+       report.bounded_inventories_complete!==false ||
+       report.source_project_parity_verified!==false ||
+       report.cross_relation_exposure!==false ||
+       report.staging_treated_as_promotion!==false ||
+       report.replay_attempt_treated_as_validation!==false ||
+       report.domain_parity_verified!==false || report.full_run_passed!==false ||
+       !authority(report.authority)){
+      pane.innerHTML='<div class="notice canonical-empty">Calibration audit source contract unavailable or unverified. No replay validation or promotion inferred.</div>';
+      notice.textContent='UNVERIFIED · calibration audit contract unavailable';
+      $('calibration-audit-audit').textContent=
+        'REP-024 · anchor, residual, replay and promotion authority not verified.';
+      return;
+    }
+    notice.textContent='Relation: '+esc(report.relation_id||'unbound · catalog only')+
+      ' · '+report.status+' · '+counts.PARTIAL+' sourced/partial inventories · '+
+      counts.UNKNOWN+' unknown · no calibration changes verified';
+    const line=slot=>'<div class="canonical-record"><strong>'+
+      esc(slot.field_id)+'</strong><span>'+esc(slot.source_lane)+' · '+esc(slot.status)+
+      ' · '+(slot.source_present?'bounded source rows: '+slot.record_count+
+        ' (may be truncated; contents hidden)':'no verified source')+'</span></div>';
+    pane.innerHTML=slots.map(line).join('')+
+      '<div class="canonical-record"><strong>Required calibration audit checks</strong><span>All seven require native validation and source parity</span></div>'+
+      report.report_obligations.map(item=>'<div class="canonical-record"><strong>'+
+        esc(item.field_id)+'</strong><span>'+esc(item.status)+' · not verified</span></div>').join('');
+    $('calibration-audit-audit').textContent=
+      'REP-024 · source availability only; no certified old/new calibration, anchor, residual, replay PASS, owner promotion, consent or append-only integrity.';
+  }
+
   // CAP-215: read-only brief availability. Never interpret missing evidence
   // as a morning run, invent observations, or expose raw counterpart data.
   function renderMorningBrief(){
@@ -1744,6 +1847,7 @@
     renderHistoricalWall();
     renderHistoricalLiveComparison();
     renderPredictionRegister();
+    renderCalibrationAudit();
     const pane=$('canonical-sections');
     const contract=state.canonical;
     if(!contract || !Array.isArray(contract.sections)){
@@ -1861,6 +1965,7 @@
     renderHistoricalWall();
     renderHistoricalLiveComparison();
     renderPredictionRegister();
+    renderCalibrationAudit();
       $('canonical-status').textContent='Canonical dashboard unavailable: '+e.message;
       $('canonical-count').textContent='NOT VERIFIED';
       $('canonical-audit').textContent='No fallback synthetic dashboard generated.';

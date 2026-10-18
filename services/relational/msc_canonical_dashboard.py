@@ -33,6 +33,7 @@ from services.relational.msc_formal_eod_master_wall_report import build_formal_e
 from services.relational.msc_historical_wall_report import build_historical_wall_report
 from services.relational.msc_historical_live_comparison_report import build_historical_live_comparison_report
 from services.relational.msc_prediction_register_report import build_prediction_register_report
+from services.relational.msc_calibration_audit_report import build_calibration_audit_report
 
 SCHEMA = "MSC-RELATIONAL-CANONICAL-DASHBOARD-1.0"
 SOURCE_SCHEMA = "LT-GE-DASHBOARD-SCHEMA-1.2"
@@ -322,6 +323,9 @@ def build_canonical_dashboard(
             relation_id=relation_id, relational_state=relational_state,
         ),
         "prediction_register_report": build_prediction_register_report(
+            relation_id=relation_id, relational_state=relational_state,
+        ),
+        "calibration_audit_report": build_calibration_audit_report(
             relation_id=relation_id, relational_state=relational_state,
         ),
         "sections": sections,

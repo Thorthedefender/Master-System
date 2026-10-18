@@ -14230,6 +14230,21 @@ class H(cognitive.H):
                         "prediction_register_entries": RELATIONAL_CAP191_PREDICTIONS.list_entries(
                             relation_id, limit=200
                         ),
+                        # CAP-235: four read-only, relation-scoped native
+                        # calibration audit inventories; no evaluations,
+                        # replay runs, profile promotion, or writeback.
+                        "calibration_residual_evaluations": RELATIONAL_CALIBRATION_RESIDUAL_TRACKING.list_evaluations(
+                            relation_id, limit=200
+                        ),
+                        "calibration_candidate_staging_evaluations": RELATIONAL_CALIBRATION_CANDIDATE_STAGING.list_evaluations(
+                            relation_id, limit=200
+                        ),
+                        "calibration_historical_replay_validations": RELATIONAL_CALIBRATION_HISTORICAL_REPLAY.list_validations(
+                            relation_id, limit=200
+                        ),
+                        "calibration_append_only_promotions": RELATIONAL_CALIBRATION_APPEND_ONLY_PROMOTION.list_promotions(
+                            relation_id, limit=200
+                        ),
                     }
                 else:
                     scoped_state = None

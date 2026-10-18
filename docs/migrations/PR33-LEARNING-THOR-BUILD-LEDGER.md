@@ -3308,8 +3308,12 @@ Transactions **223–246**. Exact source evidence, MSC destination, foundation h
   - implementation: `services/relational/msc_prediction_register_report.py` strictly validates relation-matched native prediction rows and contextual forecast rows; emits two redacted `PARTIAL`/`UNKNOWN`/`NO_OP` availability slots and seven explicit unverified REP-021 obligations for claim, frozen cutoff, falsifier, naturalistic outcome, score/error, status, append-only lineage. Accessible fail-closed report UI, route contract v1.200.0, and 16 focused regression methods in `tests/test_prediction_register_report.py`.
   - independent receipt: `docs/migrations/source-audit/PR33-TXN-243-CAP-234-RECEIPT.md`.
   - remains `UNVERIFIED`: exhaustive source-project behavioral parity, verified per-entry state/outcome and score, append-only chain authentication, frozen cutoff integrity, naturalistic adjudication, full inventory coverage (source list bounded to 200), persistence/readback and post-repair executable 00–255 acceptance. No GitHub Actions run.
-- [ ] **244 — LT-AUDIT-MIG-235 — Calibration Audit report**
-  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [x] **244 — LT-AUDIT-MIG-235 — Calibration Audit report**
+  - disposition: `UI / MIGRATE`; recovered `REP-024` Calibration Audit is a versioned report requiring old/new calibration, anchors, residuals, historical replay validation and owner promotion decision. Source inventory presence is not verification of these obligations.
+  - existing foundation: CAP-197 native candidate staging, CAP-198 historical replay validation and CAP-199 append-only promotion, plus residual tracking, expose relation-filtered read-only inventory methods. This audit does not invoke evaluation or promotion, disclose anchors or source hashes, edit the canonical 28 sections, write EOD, or override consent/gate authority.
+  - implementation: `services/relational/msc_calibration_audit_report.py` projects four bounded, redacted native inventory lanes (residual/stage/replay/promotion) and seven explicit unverified report obligations. Existing canonical GET enriches verified relation state using four read-only native lists (200 rows each). Adds accessible fail-closed UI, route contract v1.201.0, and 17 focused methods in `tests/test_calibration_audit_report.py`.
+  - independent receipt: `docs/migrations/source-audit/PR33-TXN-244-CAP-235-RECEIPT.md`.
+  - `UNVERIFIED`: exact old/new calibration values, eligible anchors, residual accuracy, replay result validity, owner authorization, append-only lineage, historical/live separation, source-project behavior parity, native persistence/readback and full PR33 executable post-repair acceptance. No GitHub Actions run.
 - [ ] **245 — LT-AUDIT-MIG-236 — Repair/Regression report**
   - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
 - [ ] **246 — LT-AUDIT-MIG-237 — Evidence/Provenance inspector**

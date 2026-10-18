@@ -113,6 +113,7 @@ from services.system.msc_regression_fixture_registry import (
 from services.system.msc_focused_regression_runner import preview_focused_regression
 from services.system.msc_cross_regression_runner import preview_cross_regression
 from services.system.msc_pending_live_validation import PendingLiveValidationStore
+from services.system.msc_migration_freeze_defect_register import MigrationFreezeDefectRegister
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
 from services.financial.msc_financial_store import FinancialStore
 from services.calendar.msc_calendar_store import CalendarStore
@@ -475,6 +476,7 @@ MIGRATION_STORE = MigrationStore(cognitive.integrated.master.STATE_DIR / "migrat
 INGEST_PROJECTION_STORE = IngestProjectionStore(cognitive.integrated.master.STATE_DIR / "ingest-projections.sqlite3")
 SYSTEM_REGISTRY = SystemRegistry(cognitive.integrated.master.STATE_DIR / "system-registry.sqlite3")
 PENDING_LIVE_VALIDATIONS = PendingLiveValidationStore(cognitive.integrated.master.STATE_DIR / "repair-pending-live-validation.sqlite3")
+MIGRATION_FREEZE_DEFECTS = MigrationFreezeDefectRegister(cognitive.integrated.master.STATE_DIR / "repair-migration-freeze-defects.sqlite3")
 FINANCIAL_STORE = FinancialStore(cognitive.integrated.master.STATE_DIR / "financial-node.sqlite3")
 CALENDAR_STORE = CalendarStore(cognitive.integrated.master.STATE_DIR / "calendar-node.sqlite3")
 RELATIONAL_STORE = RelationalCalibrationStore(cognitive.integrated.master.STATE_DIR / "relational-calibration.sqlite3")
@@ -14228,6 +14230,21 @@ class H(cognitive.H):
         # CAP-241: cross-owner preview only. Real suites are local-operator CLI only.
         # CAP-242: status only. Live validation writes are local-operator CLI,
         # not an HTTP mutation, and no run or owner acceptance is inferred.
+        # CAP-243: metadata readback only; registry cannot change a real
+        # migration/deployment freeze or approve release, and HTTP cannot write.
+        if parsed.path == "/api/repair/migration-freeze-defects":
+            if not self._connector_admin_allowed():
+                return self._connector_admin_denied()
+            query = urllib.parse.parse_qs(parsed.query,keep_blank_values=True)
+            try:
+                if set(query)-{"limit"} or any(len(v)!=1 for v in query.values()):
+                    raise ValueError("invalid migration freeze query")
+                limit = int(query["limit"][0]) if "limit" in query else 100
+                return self.json(200,MIGRATION_FREEZE_DEFECTS.state(limit=limit))
+            except (TypeError,ValueError):
+                return self.json(400,{
+                    "ok":False,"error":"invalid_migration_freeze_defect_query"
+                })
         if parsed.path == "/api/repair/pending-live-validations":
             if not self._connector_admin_allowed():
                 return self._connector_admin_denied()

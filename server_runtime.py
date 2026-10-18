@@ -112,6 +112,7 @@ from services.system.msc_regression_fixture_registry import (
 )
 from services.system.msc_focused_regression_runner import preview_focused_regression
 from services.system.msc_cross_regression_runner import preview_cross_regression
+from services.system.msc_pending_live_validation import PendingLiveValidationStore
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
 from services.financial.msc_financial_store import FinancialStore
 from services.calendar.msc_calendar_store import CalendarStore
@@ -473,6 +474,7 @@ GENERATION_STORE = GenerationStore(cognitive.integrated.master.STATE_DIR / "gene
 MIGRATION_STORE = MigrationStore(cognitive.integrated.master.STATE_DIR / "migration-plans.sqlite3")
 INGEST_PROJECTION_STORE = IngestProjectionStore(cognitive.integrated.master.STATE_DIR / "ingest-projections.sqlite3")
 SYSTEM_REGISTRY = SystemRegistry(cognitive.integrated.master.STATE_DIR / "system-registry.sqlite3")
+PENDING_LIVE_VALIDATIONS = PendingLiveValidationStore(cognitive.integrated.master.STATE_DIR / "repair-pending-live-validation.sqlite3")
 FINANCIAL_STORE = FinancialStore(cognitive.integrated.master.STATE_DIR / "financial-node.sqlite3")
 CALENDAR_STORE = CalendarStore(cognitive.integrated.master.STATE_DIR / "calendar-node.sqlite3")
 RELATIONAL_STORE = RelationalCalibrationStore(cognitive.integrated.master.STATE_DIR / "relational-calibration.sqlite3")
@@ -14224,6 +14226,21 @@ class H(cognitive.H):
         # Source files are hashed/read, never imported, collected or executed.
         # CAP-240: GET plan only; no web-triggered local test execution.
         # CAP-241: cross-owner preview only. Real suites are local-operator CLI only.
+        # CAP-242: status only. Live validation writes are local-operator CLI,
+        # not an HTTP mutation, and no run or owner acceptance is inferred.
+        if parsed.path == "/api/repair/pending-live-validations":
+            if not self._connector_admin_allowed():
+                return self._connector_admin_denied()
+            query = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+            try:
+                if set(query) - {"limit"} or any(len(v) != 1 for v in query.values()):
+                    raise ValueError("invalid pending live query")
+                limit = int(query["limit"][0]) if "limit" in query else 100
+                return self.json(200, PENDING_LIVE_VALIDATIONS.state(limit=limit))
+            except (TypeError, ValueError):
+                return self.json(400, {
+                    "ok": False, "error": "invalid_pending_live_validation_query"
+                })
         if parsed.path == "/api/repair/cross-regression/preview":
             query = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
             required = {"subsystem", "fault_kind", "reproduction"}

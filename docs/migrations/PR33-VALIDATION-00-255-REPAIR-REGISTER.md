@@ -350,3 +350,11 @@ Default CLI and strict three-label GET `/api/repair/cross-regression/preview` ne
 Added 33 dedicated mocked/nonexecuting boundary tests at `tests/test_cross_regression_runner.py` and independent receipt `docs/migrations/source-audit/PR33-TXN-250-CAP-241-RECEIPT.md`. Full suites were not run and no GitHub Actions started. Prior owner-triggered verification run #14 remains **FAILED**. The independent CAP-224 trajectory frontend index problem remains open.
 
 **Next authoritative cursor: 251 — LT-AUDIT-MIG-242 — Pending-live-validation state.** One transaction per Continue.
+
+## Transaction 251 follow-up — Pending-live-validation state (CAP-242)
+
+Authoritative transaction receipts now cover **00–251** and leave **252–255** outstanding in the 00–255 range. `services/system/msc_pending_live_validation.py` adds a separate MSC-owned durable SQLite pending-live-validation ledger, with deterministic CAP-238 allowed subsystem/fault classifications, locally minted opaque case IDs, append-only case/observation/defer events, and explicit readback. Allowed states are **PENDING_LIVE**, **OBSERVATION_RECORDED_UNVERIFIED** and **DEFERRED_PENDING_LIVE**. Neither observed signal, missing observation nor the existence of a case certifies a repair, authenticates a source, approves owner acceptance or clears a migration freeze. No PASSED, RESOLVED or CLOSED state is supported.
+
+CLI actions to register/record a declared observation/defer require explicit operator acknowledgement (not proof of authenticated owner identity) and only accept enumerated categories; private source payloads and claimed PASS fields are excluded. Owner-role-policy-guarded, read-only `GET /api/repair/pending-live-validations` returns bounded case status metadata; no HTTP mutation or live-test execution. Independent receipt `docs/migrations/source-audit/PR33-TXN-251-CAP-242-RECEIPT.md`; `tests/test_pending_live_validation.py` adds 31 isolated temporary SQLite test methods, not executed during this commit. Previous verification #14 remains FAILED and CAP-224 trajectory UI regression stays separate. **No GitHub Actions launched.**
+
+**Next authoritative cursor: 252 — LT-AUDIT-MIG-243 — Migration-freeze defect register.** One transaction per Continue.

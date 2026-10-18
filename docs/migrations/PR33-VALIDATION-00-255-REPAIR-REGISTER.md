@@ -400,3 +400,12 @@ Code: `services/system/msc_eod_close_alias.py`; route `POST /api/relational/eod/
 Added `services/system/msc_naughty_test_command.py`, exact `POST /api/relational/simulator/naughty-test/command` binding, 14 mocked/nonexecuting tests in `tests/test_naughty_test_command.py`, route contract and `docs/migrations/source-audit/PR33-TXN-256-CAP-004-RECEIPT.md`. Tests are **written but not run**; no GitHub Actions triggered manually. Historical C08 parity, on-host million-draw execution, owner authentication/acceptance, CAP-203–207 derived-proof aggregation and the previous owner-triggered FAILED validation #14 (including separate CAP-224 JS drift) remain outstanding. No migration acceptance or release is implied.
 
 **Next authoritative cursor: 257 — LT-AUDIT-MIG-005 — `Run that back again` contextual rerun.** One transaction per Continue.
+
+
+## Transaction 257 follow-up — Contextual simulator rerun (CAP-005)
+
+Ledger transaction **257 / LT-AUDIT-MIG-005** is implemented and bounded. A verified relation-scoped prior native CAP-202 + CAP-208 simulator context is pinned append-only per request before reusing the current compatible canonical heads via the existing CAP-004/CAP-200/202/208 command chain. Missing or unverified predecessor returns \`CONTEXT_REQUIRED\` or \`CONTEXT_UNVERIFIED\` and never launches a new simulator run. Confirmation, route role policy, production million-run, model-derived output and source/consent/wall/calibration nonpromotion boundaries are retained.
+
+New CAP-005 service, 12 mocked nonexecuting tests, route contract v1.204.0 and receipt \`docs/migrations/source-audit/PR33-TXN-257-CAP-005-RECEIPT.md\` are recorded. No GitHub Actions launched. Source parity, actual on-host native simulation, owner acceptance, full post-repair executable 00–255 verification and independently tracked CAP-224 Trajectory UI index drift remain unresolved.
+
+**Next authoritative sequential cursor: 258 — LT-AUDIT-MIG-006 — Available historical wall command.** One transaction per Continue.

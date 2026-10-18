@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.203.0",
+  "schema_version": "1.204.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -7,6 +7,26 @@
   "scope": "bitemporal_relational_evidence_rc7_v22_muac_r6",
   "parent_route": "/master/dashboard",
   "runtime": {
+    "contextual_simulator_rerun": {
+      "schema": "MSC-CONTEXTUAL-SIMULATOR-RERUN-1.0",
+      "source_capability": "CAP-005",
+      "audit_unit": "LT-AUDIT-MIG-005",
+      "route": "/api/relational/simulator/naughty-test/rerun",
+      "method": "POST",
+      "exact_request_fields": ["command", "relation_id", "request_id", "confirm_execute"],
+      "command": "run that back again",
+      "role_guard": "existing relational mutation role policy",
+      "confirmed_execution_required": true,
+      "context": "relation-scoped native verified CAP-202 and CAP-208 receipts",
+      "per_request_append_only_prior_context_pin": true,
+      "rerun_mode": "CUMULATIVE_CURRENT_CANONICAL",
+      "new_run_dependencies": ["CAP-200", "CAP-202", "CAP-208"],
+      "prior_profile_or_seed_replayed": false,
+      "output_tier": "TIER3 / MODEL-DERIVED",
+      "source_or_consent_promotion": false,
+      "private_source_parity_verified": false
+    },
+
     "naughty_test_command": {
       "schema": "MSC-NAUGHTY-TEST-COMMAND-1.0",
       "source_capability": "CAP-004",

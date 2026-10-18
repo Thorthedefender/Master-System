@@ -117,6 +117,7 @@ from services.system.msc_growth_engine_v2_command import execute_growth_engine_v
 from services.system.msc_morning_start_alias import MorningStartNeedsContext, execute_morning_start_alias
 from services.system.msc_eod_close_alias import EODCloseNeedsContext, execute_eod_close_alias
 from services.system.msc_naughty_test_command import execute_naughty_test_command
+from services.system.msc_contextual_simulator_rerun import ContextualRerunBindings, execute_contextual_rerun
 from services.system.msc_migration_freeze_defect_register import MigrationFreezeDefectRegister
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
 from services.financial.msc_financial_store import FinancialStore
@@ -689,6 +690,7 @@ RELATIONAL_CAP207_NT_CONVERGENCE_CHECK = (
 RELATIONAL_CAP208_NT_ZERO_MUTATION_RECEIPT = (
     RELATIONAL_CALIBRATION.zero_mutation_receipt
 )
+RELATIONAL_CAP005_RERUN_CONTEXT = ContextualRerunBindings(RELATIONAL_STORE)
 RELATIONAL_CAP209_HYDRAULIC_PRESSURE = (
     RELATIONAL_CALIBRATION.hydraulic_pressure
 )
@@ -10467,6 +10469,26 @@ class H(cognitive.H):
                     )
                 except PermissionError:
                     return self.json(403, {"ok": False, "error": "naughty_test_explicit_confirmation_required"})
+                return self.json(201 if item["ok"] else 409, item)
+
+            if route == "/api/relational/simulator/naughty-test/rerun":
+                # CAP-005: native prior receipt pin and fresh current-head run.
+                if set(body) != {"command", "relation_id", "request_id", "confirm_execute"}:
+                    raise ValueError("CAP-005 contextual rerun requires exact invocation fields")
+                try:
+                    item = execute_contextual_rerun(
+                        command=body["command"],
+                        relation_id=body["relation_id"],
+                        request_id=body["request_id"],
+                        confirmed=body["confirm_execute"],
+                        binding_store=RELATIONAL_CAP005_RERUN_CONTEXT,
+                        dependency_resolver=RELATIONAL_CAP200_NT_DEPENDENCIES,
+                        million_runner=RELATIONAL_CAP202_NT_MILLION_RUN,
+                        zero_mutation_engine=RELATIONAL_CAP208_NT_ZERO_MUTATION_RECEIPT,
+                        actor=self._actor_person_id() or "operator-unverified",
+                    )
+                except PermissionError:
+                    return self.json(403, {"ok": False, "error": "contextual_rerun_confirmation_required"})
                 return self.json(201 if item["ok"] else 409, item)
 
             if route == "/api/relational/simulator/naughty-test/dependencies":

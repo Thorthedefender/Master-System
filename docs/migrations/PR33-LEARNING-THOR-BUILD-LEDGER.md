@@ -3360,8 +3360,10 @@ Transactions **247–252**. Exact source evidence, MSC destination, foundation h
 
 Transactions **253–274**. Exact source evidence, MSC destination, foundation hints, and parity test live in the forensic coverage ledger.
 
-- [ ] **253 — LT-AUDIT-MIG-001 — `Run Growth Engine V2.` execution API**
-  - foundation to reconcile, not auto-close: transaction(s) existing runtime partial
+- [x] **253 — LT-AUDIT-MIG-001 — `Run Growth Engine V2.` execution API**
+  - disposition: `ORCHESTRATION / RUNTIME / MIGRATE`. `POST /api/relational/runtime/growth-engine-v2/execute` dispatches only the exact source command, explicitly bound `relation_id` and positive operator acknowledgement under the existing relational mutation role policy. `services/system/msc_growth_engine_v2_command.py` resolves the America/Chicago runtime date and calls the original MSC `RelationalRuntimeController.cold_start`; no parallel importer, engine, feature inference, boot receipt or persistence authority. Unsupported commands and future morning/EOD aliases are rejected.
+  - gate: no client date, metadata, source evidence or analytic overrides. Command PASS requires native PASS, matching relation/day/run, durable boot/writeback IDs and native consistency PASS. Native UNKNOWN/NO_OP/PARTIAL states remain available via `GET /api/relational/runtime/runs/{run_id}`; command success never establishes source-project private parity or owner acceptance.
+  - tests/receipt: `tests/test_growth_engine_v2_command.py` (9 mocked/nonexecuting tests) and `docs/migrations/source-audit/PR33-TXN-253-CAP-001-RECEIPT.md`. **UNVERIFIED:** live host execution, C02/C03 fixture parity, independent operator identity validation, owner decision and 00–255 batch verification; no GitHub Actions run.
 - [ ] **254 — LT-AUDIT-MIG-002 — Morning-start alias**
   - foundation to reconcile, not auto-close: transaction(s) existing runtime partial
 - [ ] **255 — LT-AUDIT-MIG-003 — EOD-close alias**

@@ -368,3 +368,11 @@ A CAP-242 pending case link requires existing native case readback and matching 
 **UNVERIFIED**: native freeze interlocks, source authentication, owner authority, C03 parity, actual CAP-240/241 results, live validation and follow-up acceptance of all 00–255, and cryptographic tamper-evidence (append-only is an application rule). Earlier owner-triggered run #14 remains **FAILED**; unrelated CAP-224 trajectory JS mismatch remains outstanding. **No GitHub Actions run.**
 
 **Next authoritative cursor: transaction 253 — LT-AUDIT-MIG-001 — Run Growth Engine V2 execution API.** One transaction per Continue.
+
+## Transaction 253 follow-up — Growth Engine V2 execution API (CAP-001)
+
+Implementation receipts now cover **00–253**, leaving **254–255** in the pending 00–255 batch. CAP-001 provides an exact command endpoint bound to an explicit relational identity, configured relational mutation role policy and operator acknowledgement. It delegates to native boot/analytic/writeback semantics on the America/Chicago runtime date. Only a native PASS plus matching identity/day, boot/writeback receipts and consistency readback can become command PASS. No aliases, historical source auto-promotion or owner acceptance inferred.
+
+New mocked regression fixture `tests/test_growth_engine_v2_command.py` and receipt `docs/migrations/source-audit/PR33-TXN-253-CAP-001-RECEIPT.md` are committed **without test execution**. Private source parity, actual on-host native run, independent operator authentication, full 00–255 verification and separate CAP-224 JS repair remain outstanding. Prior verification #14 remains FAILED. **No GitHub Actions run.**
+
+**Next authoritative cursor: 254 — LT-AUDIT-MIG-002 — Morning-start alias.** One transaction per Continue.

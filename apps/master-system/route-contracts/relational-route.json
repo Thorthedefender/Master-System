@@ -7,6 +7,22 @@
   "scope": "bitemporal_relational_evidence_rc7_v22_muac_r6",
   "parent_route": "/master/dashboard",
   "runtime": {
+    "growth_engine_v2_command": {
+      "schema": "MSC-GROWTH-ENGINE-V2-COMMAND-1.0",
+      "source_capability": "CAP-001",
+      "audit_unit": "LT-AUDIT-MIG-001",
+      "route": "/api/relational/runtime/growth-engine-v2/execute",
+      "method": "POST",
+      "exact_command": "Run Growth Engine V2.",
+      "required_fields": ["command", "relation_id", "confirm_execute"],
+      "operator_acknowledgement_required": true,
+      "independently_authenticated_owner_proven": false,
+      "local_date_timezone": "America/Chicago",
+      "delegates_to": "RelationalRuntimeController.cold_start",
+      "native_receipts_and_consistency_required": true,
+      "private_source_parity_verified": false,
+      "readback": "/api/relational/runtime/runs/{run_id}"
+    },
     "storage": "Master-owned SQLite relational-calibration database",
     "client": "apps/master-system/web/assets/relational.js",
     "control_architecture": "MSC-RC7-GENERIC-1.0 + V2.2 cold-start/writeback",

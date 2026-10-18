@@ -113,6 +113,7 @@ from services.system.msc_regression_fixture_registry import (
 from services.system.msc_focused_regression_runner import preview_focused_regression
 from services.system.msc_cross_regression_runner import preview_cross_regression
 from services.system.msc_pending_live_validation import PendingLiveValidationStore
+from services.system.msc_growth_engine_v2_command import execute_growth_engine_v2_command
 from services.system.msc_migration_freeze_defect_register import MigrationFreezeDefectRegister
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
 from services.financial.msc_financial_store import FinancialStore
@@ -9523,6 +9524,21 @@ class H(cognitive.H):
                     note=body.get("note") or "",
                 )
                 return self.json(200, {"ok": True, "candidate": item})
+
+            if route == "/api/relational/runtime/growth-engine-v2/execute":
+                # CAP-001 exact command; existing relational mutation role guard.
+                if set(body) != {"command", "relation_id", "confirm_execute"}:
+                    raise ValueError("command, relation_id and confirm_execute required; no overrides")
+                try:
+                    item = execute_growth_engine_v2_command(
+                        command=body["command"],
+                        relation_id=body["relation_id"],
+                        operator_acknowledged=body["confirm_execute"],
+                        runtime=RELATIONAL_RUNTIME,
+                    )
+                except PermissionError:
+                    return self.json(403, {"ok": False, "error": "growth_engine_v2_confirmation_required"})
+                return self.json(201 if item["ok"] else 409, item)
 
             if route == "/api/relational/runtime/run":
                 item = RELATIONAL_RUNTIME.cold_start(

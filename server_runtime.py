@@ -14223,6 +14223,14 @@ class H(cognitive.H):
                 if relation_id:
                     RELATIONAL_STORE.get_relation(relation_id)
                     scoped_state = RELATIONAL_STORE.state(relation_id, limit=200)
+                    # CAP-234: read-only native prediction inventory for a
+                    # separately redacted report; no preregistration or scoring.
+                    scoped_state = {
+                        **scoped_state,
+                        "prediction_register_entries": RELATIONAL_CAP191_PREDICTIONS.list_entries(
+                            relation_id, limit=200
+                        ),
+                    }
                 else:
                     scoped_state = None
                 result = build_canonical_dashboard(

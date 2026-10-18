@@ -268,3 +268,15 @@ Calendar locks, correct historical/live cutoffs and sourcing, measured state del
 Separate CAP-224 trajectory frontend mismatch (`sections[13]` instead of `sections[14]`) remains open and is not silently repaired by CAP-233.
 
 **Next authoritative implementation cursor: 243 — LT-AUDIT-MIG-234 — Prediction Register report.** Exactly one transaction per Continue.
+
+## Transaction 243 follow-up — Prediction Register report
+
+The current PR #33 branch had already committed transaction 239 CAP-230 (Live Wall Tracker) and 240–242 before this Continue, so no redundant 239 commit was attempted. The authoritative next open ledger cursor was **243 — LT-AUDIT-MIG-234 / CAP-234**. Transaction 243 adds the read-only `REP-021` Prediction Register Report as a separate canonical-dashboard report without changing the 28-section source contract. It extends the relation-scoped canonical GET with a bounded (maximum 200 entries), native CAP-191 `RELATIONAL_CAP191_PREDICTIONS.list_entries` lookup. The native prediction entry inventory and native store's forecast-context inventory are kept in **separate** lanes; source counts never certify scores, successful outcomes, experiment totals, or full evidence coverage.
+
+The report provides redacted source availability and seven explicit, unverified report obligations (claim, frozen cutoff, falsifier, outcome, score/error, resolution status, append-only lineage), guarded single-relation validation, fail-closed UI, route contract v1.200.0 and 16 new focused regression test methods. No private predictions, IDs, observed evidence or outcome scores are surfaced in the dashboard. Independent receipt: `docs/migrations/source-audit/PR33-TXN-243-CAP-234-RECEIPT.md`.
+
+All source-project parity, per-entry native authenticity, naturalistic outcome adjudication, frozen cutoffs, scoring, provenance, ledger integrity, complete registry enumeration, persistence/readback and full executable PR33 acceptance remain **UNVERIFIED**. Historical owner-triggered verification run #14 remains **FAILED**. Focused tests have not been executed as GitHub Actions, and **no GitHub Actions were started**. This is a source-availability reporting implementation receipt, not an executable validation PASS.
+
+Separate preexisting CAP-224 trajectory frontend section index regression remains recorded and unresolved, outside this transaction.
+
+**Next authoritative implementation cursor: 244 — LT-AUDIT-MIG-235 — Calibration Audit report.** One transaction per Continue.

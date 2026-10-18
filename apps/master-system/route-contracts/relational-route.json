@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.199.0",
+  "schema_version": "1.200.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -18728,6 +18728,67 @@
         "POST /api/relational/simulator/hydraulic/uncertainty-envelope"
       ],
       "native_error": "MSC-HYDRAULIC-UNCERTAINTY-ENVELOPE-001"
+    },
+    "prediction_register_report_cap234": {
+      "schema": "MSC-RELATIONAL-PREDICTION-REGISTER-REPORT-1.0",
+      "source_capability": "CAP-234",
+      "audit_unit": "LT-AUDIT-MIG-234",
+      "report_id": "REP-021",
+      "source_contract": "Learning Thor / REP-021 Prediction Register",
+      "source_discovery_state": "KNOWN_WITH_PARTIAL_RUNTIME",
+      "owner": "Dashboard / Prediction Register Report",
+      "work_type": "UI",
+      "migration_destination": "MSC Dashboard / Reports",
+      "native_projection": "services/relational/msc_prediction_register_report.py",
+      "read_only_source_endpoint": "GET /api/relational/dashboard/canonical",
+      "underlying_native_register": "CAP-191 / services/relational/msc_prediction_register.py",
+      "underlying_native_list_api": "PredictionRegisterEngine.list_entries(relation_id, limit=200)",
+      "source_fields": [
+        "prediction_register_entries",
+        "forecasts"
+      ],
+      "source_lanes": [
+        "NATIVE_PREREGISTRATION_INVENTORY",
+        "FORECAST_CONTEXT_NOT_PREDICTION_OUTCOMES"
+      ],
+      "required_report_obligations": [
+        "preregistered_claim",
+        "frozen_evidence_cutoff",
+        "explicit_falsifier",
+        "naturalistic_outcome",
+        "score_and_error",
+        "resolution_status",
+        "append_only_lineage"
+      ],
+      "status_states": [
+        "PARTIAL",
+        "UNKNOWN",
+        "NO_OP",
+        "NOT_APPLICABLE"
+      ],
+      "canonical_section_count_unchanged": 28,
+      "single_verified_relation_required": true,
+      "unbound_catalog_does_not_read_native_register": true,
+      "rejects_cross_relation_and_unscoped_source_rows": true,
+      "native_list_is_bounded": true,
+      "native_list_max_returned": 200,
+      "record_count_meaning": "BOUNDED_INVENTORY_ROWS_NOT_TOTAL_COUNTS_OR_VERIFIED_SCORES",
+      "source_payloads_rendered": false,
+      "forecast_context_is_outcome_evidence": false,
+      "snapshot_inventory_complete": false,
+      "preregistered_claims_verified": false,
+      "frozen_cutoffs_verified": false,
+      "falsifiers_verified": false,
+      "naturalistic_outcomes_verified": false,
+      "score_error_verified": false,
+      "resolution_status_verified": false,
+      "append_only_lineage_verified": false,
+      "source_project_parity_verified": false,
+      "domain_parity_verified": false,
+      "full_run_passed": false,
+      "mutates_predictions_scoring_outcomes_evidence_or_gates": false,
+      "ui": "apps/master-system/web/routes/master/relational/index.html",
+      "test": "tests/test_prediction_register_report.py"
     },
     "historical_live_comparison_report_cap233": {
       "schema": "MSC-RELATIONAL-HISTORICAL-LIVE-COMPARISON-REPORT-1.0",

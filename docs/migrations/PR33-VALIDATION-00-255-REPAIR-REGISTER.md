@@ -461,3 +461,12 @@ Neither pathway auto-approves domain ingest candidates, creates semantic evidenc
 Implemented a relation/request-idempotent, explicitly confirmed bounded exact-text proposal staging adapter under migration freeze, not live code/model auto-promotion. Pending post-freeze owner review is mandatory. 15 isolated test methods written but not executed; no GitHub Actions run. Receipt `docs/migrations/source-audit/PR33-TXN-263-CAP-011-RECEIPT.md`. Source-project full behavior and full 00–255 acceptance remain unverified.
 
 **Next: 264 — LT-AUDIT-MIG-012 — Repair command.**
+
+
+## Transaction 264 — Repair command (CAP-012)
+
+Sequential PR33 implementation receipts cover **00–264**. Exact repair log command now records a bounded, relation/request-idempotent native fault claim and source-reference SHA-256, CAP-238 local owner/triage plan, and CAP-240 focused / CAP-241 cross-regression **preview only** with explicit not-run status. It never executes tests, GitHub Actions, source patches, model recalibration, evidence/consent/live/formal writes, or native freeze clearance; declared reproduction and fixture pins are not accepted repair verification. Native SQLite readback checks declared source bytes against persisted SHA-256, with redacted API receipt. Defect remains PENDING_OWNER_REPAIR_TRIAGE.
+
+New \`services/system/msc_repair_command.py\`, 19 isolated fixture methods (written, unexecuted), guarded POST, route contract v1.211.0, \`docs/migrations/source-audit/PR33-TXN-264-CAP-012-RECEIPT.md\`. **No GitHub Actions manually triggered.** Independently source-verified defect reproduction, authorized minimal patch, focused/cross regression run, CAP-242 live validation, CAP-243 freeze register owner review and accepted source-project parity remain open; prior owner-triggered batch 00–255 and unrelated CAP-224 frontend defect still pending.
+
+**Next transaction: 265 — LT-AUDIT-MIG-013 — Recalibrate command.** Exactly one transaction per Continue.

@@ -124,6 +124,7 @@ from services.system.msc_historical_live_comparison_command import execute_histo
 from services.system.msc_current_status_shorthand import execute_current_status_shorthand
 from services.system.msc_packet_auto_ingest_shorthand import PacketAutoIngestShorthand
 from services.system.msc_save_update_integrate_command import execute_save_update_integrate
+from services.system.msc_repair_command import execute_repair_command
 from services.system.msc_migration_freeze_defect_register import MigrationFreezeDefectRegister
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
 from services.financial.msc_financial_store import FinancialStore
@@ -11046,6 +11047,28 @@ class H(cognitive.H):
                 except PermissionError:
                     return self.json(403, {"ok": False, "error": "live_wall_recalculation_confirmation_required"})
                 return self.json(200 if item["status"] == "NATIVE_RUNTIME_PASS_WALL_UNVERIFIED" else 409, item)
+
+            if route == "/api/relational/runtime/repair-command":
+                # CAP-012: immutable repair case and pre-execution planning only.
+                # CAP-240/241 test execution remains CLI-only and operator-gated.
+                if set(body) != {"command","relation_id","request_id","subsystem","fault_kind","reproduction","defect_description","source_ref","confirm_log"}:
+                    raise ValueError("CAP-012 requires exact repair log and source-claim fields")
+                try:
+                    item = execute_repair_command(
+                        command=body["command"],
+                        relation_id=body["relation_id"],
+                        request_id=body["request_id"],
+                        subsystem=body["subsystem"],
+                        fault_kind=body["fault_kind"],
+                        reproduction=body["reproduction"],
+                        defect_description=body["defect_description"],
+                        source_ref=body["source_ref"],
+                        confirm_log=body["confirm_log"],
+                        store=RELATIONAL_STORE,
+                    )
+                except PermissionError:
+                    return self.json(403,{"ok":False,"error":"CAP-012 repair log confirmation required"})
+                return self.json(201,item)
 
             if route == "/api/relational/runtime/save-update-integrate":
                 if set(body) != {"command","relation_id","request_id","change_area","proposed_change","confirm_stage"}:

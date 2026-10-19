@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.210.0",
+  "schema_version": "1.211.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -7,6 +7,29 @@
   "scope": "bitemporal_relational_evidence_rc7_v22_muac_r6",
   "parent_route": "/master/dashboard",
   "runtime": {
+    "repair_command": {
+      "schema": "MSC-REPAIR-COMMAND-1.0",
+      "source_capability": "CAP-012",
+      "audit_unit": "LT-AUDIT-MIG-012",
+      "method": "POST",
+      "route": "/api/relational/runtime/repair-command",
+      "exact_request_fields": ["command","relation_id","request_id","subsystem","fault_kind","reproduction","defect_description","source_ref","confirm_log"],
+      "accepted_commands": ["repair","create a repair log","create repair log"],
+      "literal_boolean_confirmation_required": true,
+      "existing_relational_role_guard": true,
+      "native_repair_record": "relation/request-idempotent SHA-256 verified, append-only defect claim",
+      "routed_by": "CAP-238 local-fault classifier",
+      "previewed_by": ["CAP-240 focused regression planning","CAP-241 cross-regression planning"],
+      "test_process_executed": false,
+      "github_action_started": false,
+      "source_fault_independently_verified": false,
+      "patch_or_fix_executed": false,
+      "migration_freeze_cleared": false,
+      "consent_evidence_calibration_or_wall_mutated": false,
+      "source_project_parity_verified": false,
+      "owner_acceptance_verified": false
+    },
+
     "save_update_integrate_command": {
       "schema": "MSC-SAVE-UPDATE-INTEGRATE-COMMAND-1.0",
       "source_capability": "CAP-011",

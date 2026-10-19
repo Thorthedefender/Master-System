@@ -477,3 +477,10 @@ New \`services/system/msc_repair_command.py\`, 19 isolated fixture methods (writ
 Implemented a bounded source-lineage and existing candidate/replay receipt archaeology review under AUTH-034 migration freeze. The exact `recalibrate` call saves a relation/request-idempotent, SHA-256 readback-verified native review request only, not a new candidate/replay/promotion. Preexisting replay receipt integrity is not independent historical replay parity or accepted recalibration. Native calibration, live/formal walls, consent/gates, evidence, source, and freeze remain unchanged. 12 isolated tests prepared, not run; no GitHub Actions. Receipt `docs/migrations/source-audit/PR33-TXN-265-CAP-013-RECEIPT.md`. Original 00–255 validation and CAP-224 repair are separate open gates.
 
 **Next: 266 — LT-AUDIT-MIG-014 — Timeline-only mode.**
+
+
+## Transaction 266 — Timeline-only mode (CAP-014)
+
+Implemented guarded source event chronology inspection (bounded, bitemporal, redacted; no full-horizon completeness claim) and explicit append-only owner annotation tied to a native event (SHA-256 readback, no new evidence credit). No engine/wall/calibration/consent/EOD/cursor writes. Added service, 15 isolated tests **written, not executed**, strict route, contract v1.213.0 and receipt `docs/migrations/source-audit/PR33-TXN-266-CAP-014-RECEIPT.md`. Source C04/C06 private timeline parity, live validation, 00–255 batch acceptance and CAP-224 fix remain pending. No GitHub Actions launched.
+
+**Next transaction: 267 — LT-AUDIT-MIG-015 — Wall mode.**

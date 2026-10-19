@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.212.0",
+  "schema_version": "1.213.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -7,6 +7,29 @@
   "scope": "bitemporal_relational_evidence_rc7_v22_muac_r6",
   "parent_route": "/master/dashboard",
   "runtime": {
+    "timeline_only_command": {
+      "schema": "MSC-TIMELINE-ONLY-COMMAND-1.0",
+      "source_capability": "CAP-014",
+      "audit_unit": "LT-AUDIT-MIG-014",
+      "method": "POST",
+      "route": "/api/relational/timeline/only",
+      "existing_relational_role_guard": true,
+      "inspect_exact_fields": ["command","relation_id","mode","limit","knowledge_cutoff"],
+      "annotate_exact_fields": ["command","relation_id","mode","request_id","event_id","annotation","confirm_annotation"],
+      "inspect_limit_max": 100,
+      "knowledge_cutoff_requires_actual_ingest_and_availability": true,
+      "annotation_native_event_reference_only": true,
+      "annotation_literal_boolean_confirmation_required": true,
+      "annotation_durable_hash_readback_and_idempotency": true,
+      "new_evidence_or_timeline_cursor_created": false,
+      "live_historical_or_formal_wall_mutated": false,
+      "eod_calibration_consent_or_gate_mutated": false,
+      "private_packet_auto_decoding_executed": false,
+      "github_actions_started": false,
+      "source_project_full_chronology_parity_verified": false,
+      "owner_acceptance_verified": false
+    },
+
     "recalibrate_command": {
       "schema": "MSC-RECALIBRATE-COMMAND-1.0",
       "source_capability": "CAP-013",

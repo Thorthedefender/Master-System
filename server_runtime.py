@@ -126,6 +126,7 @@ from services.system.msc_packet_auto_ingest_shorthand import PacketAutoIngestSho
 from services.system.msc_save_update_integrate_command import execute_save_update_integrate
 from services.system.msc_repair_command import execute_repair_command
 from services.system.msc_recalibrate_command import execute_recalibrate_command
+from services.system.msc_timeline_only_command import execute_timeline_only_command
 from services.system.msc_migration_freeze_defect_register import MigrationFreezeDefectRegister
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
 from services.financial.msc_financial_store import FinancialStore
@@ -11048,6 +11049,32 @@ class H(cognitive.H):
                 except PermissionError:
                     return self.json(403, {"ok": False, "error": "live_wall_recalculation_confirmation_required"})
                 return self.json(200 if item["status"] == "NATIVE_RUNTIME_PASS_WALL_UNVERIFIED" else 409, item)
+
+            if route == "/api/relational/timeline/only":
+                # CAP-014: bounded event chronology or append-only annotation,
+                # never source/evidence edits, runtime replay or wall mutation.
+                inspect_fields = {"command","relation_id","mode","limit","knowledge_cutoff"}
+                annotation_fields = {"command","relation_id","mode","request_id",
+                                     "event_id","annotation","confirm_annotation"}
+                if set(body) not in (inspect_fields,annotation_fields):
+                    raise ValueError("CAP-014 requires exact inspect or annotate envelope")
+                if (set(body) == inspect_fields and body["mode"] != "inspect") or (
+                    set(body) == annotation_fields and body["mode"] != "annotate"
+                ):
+                    raise ValueError("CAP-014 mode/envelope mismatch")
+                try:
+                    item = execute_timeline_only_command(
+                        command=body["command"],relation_id=body["relation_id"],
+                        mode=body["mode"],store=RELATIONAL_STORE,
+                        limit=body.get("limit"),
+                        knowledge_cutoff=body.get("knowledge_cutoff"),
+                        event_id=body.get("event_id"),request_id=body.get("request_id"),
+                        annotation=body.get("annotation"),
+                        confirm_annotation=body.get("confirm_annotation"),
+                    )
+                except PermissionError:
+                    return self.json(403,{"ok":False,"error":"CAP-014 annotation confirmation required"})
+                return self.json(201 if item["mode"] == "annotate" else 200,item)
 
             if route == "/api/relational/runtime/recalibrate-command":
                 # CAP-013: source archaeology + bounded owner-review request;

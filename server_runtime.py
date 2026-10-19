@@ -129,6 +129,7 @@ from services.system.msc_recalibrate_command import execute_recalibrate_command
 from services.system.msc_timeline_only_command import execute_timeline_only_command
 from services.system.msc_wall_mode_command import execute_wall_mode_command
 from services.system.msc_bias_challenge_command import execute_bias_challenge_command
+from services.system.msc_source_trace_command import execute_source_trace_command
 from services.system.msc_migration_freeze_defect_register import MigrationFreezeDefectRegister
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
 from services.financial.msc_financial_store import FinancialStore
@@ -11051,6 +11052,21 @@ class H(cognitive.H):
                 except PermissionError:
                     return self.json(403, {"ok": False, "error": "live_wall_recalculation_confirmation_required"})
                 return self.json(200 if item["status"] == "NATIVE_RUNTIME_PASS_WALL_UNVERIFIED" else 409, item)
+
+            if route == "/api/relational/evidence/source-trace":
+                # CAP-017: exact source or decision reference, existing native
+                # correction lineage; no automatic correction or source write.
+                if set(body) != {"command","relation_id","claim",
+                                 "target_kind","target_id","knowledge_cutoff"}:
+                    raise ValueError("CAP-017 requires exact source trace envelope")
+                item = execute_source_trace_command(
+                    command=body["command"],relation_id=body["relation_id"],
+                    claim=body["claim"],target_kind=body["target_kind"],
+                    target_id=body["target_id"],
+                    knowledge_cutoff=body["knowledge_cutoff"],
+                    store=RELATIONAL_STORE,
+                )
+                return self.json(200,item)
 
             if route == "/api/relational/analysis/bias-challenge":
                 # CAP-016: no automatic semantic belief, rebuttal, decision,

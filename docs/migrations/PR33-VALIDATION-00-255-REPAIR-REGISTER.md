@@ -498,3 +498,10 @@ Added explicit read-only native wall source lanes `current|formal|historical` be
 Guarded read-only fact-versus-interpretation review of a bounded user claim and native same-relation caller-designated support/challenge event IDs. Both bitemporal cutoff axes enforced; duplicate source lineage and withheld events surfaced; no claim/event semantics auto-verdict or inferred negative-control absence. No evidence/decision, wall, EOD, calibration, gate, consent or replay writes. 16 isolated SQLite tests **written, not executed**, contract v1.215.0, receipt `docs/migrations/source-audit/PR33-TXN-268-CAP-016-RECEIPT.md`. Source-project comparison/owner acceptance, preexisting 00–255 validation and unrelated CAP-224 repair remain pending. No GitHub Actions.
 
 **Next: 269 — LT-AUDIT-MIG-017 — Source-trace command.**
+
+
+## Transaction 269 — Source-trace command (CAP-017)
+
+Guarded read-only exact native event/decision provenance trace with bounded text hash/length readback, event/knowledge cutoff checks, native user/text correction-lineage references, no raw text export or external source-authentication claim. Does not auto-correct unsupported interpretations; owners must use separate native correction path after independent recheck. 19 isolated SQLite fixtures written but **not executed**, contract v1.216.0, receipt `docs/migrations/source-audit/PR33-TXN-269-CAP-017-RECEIPT.md`. No GitHub Actions; 00–255 validation, private-source parity and unrelated CAP-224 remain pending.
+
+**Next: 270 — LT-AUDIT-MIG-018 — Contextual continuation.**

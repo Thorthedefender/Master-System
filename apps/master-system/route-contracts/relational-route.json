@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.215.0",
+  "schema_version": "1.216.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -7,6 +7,29 @@
   "scope": "bitemporal_relational_evidence_rc7_v22_muac_r6",
   "parent_route": "/master/dashboard",
   "runtime": {
+    "source_trace_command": {
+      "schema": "MSC-SOURCE-TRACE-COMMAND-1.0",
+      "source_capability": "CAP-017",
+      "audit_unit": "LT-AUDIT-MIG-017",
+      "method": "POST",
+      "route": "/api/relational/evidence/source-trace",
+      "exact_request_fields": ["command","relation_id","claim","target_kind","target_id","knowledge_cutoff"],
+      "accepted_target_kinds": ["event","decision"],
+      "existing_relational_owner_role_guard": true,
+      "native_source_event_revision_and_tier_provenance": true,
+      "source_raw_text_hash_recomputed_bounded": true,
+      "knowledge_cutoff_checks_availability_and_ingest": true,
+      "native_correction_lineage_read_only_bounded": true,
+      "external_source_authenticity_verified": false,
+      "claim_semantics_independently_proved": false,
+      "automatic_user_correction_or_source_writeback": false,
+      "new_evidence_or_decision_created": false,
+      "wall_eod_calibration_consent_changed": false,
+      "github_actions_started": false,
+      "source_project_parity_verified": false,
+      "owner_acceptance_verified": false
+    },
+
     "bias_challenge_command": {
       "schema": "MSC-BIAS-CHALLENGE-COMMAND-1.0",
       "source_capability": "CAP-016",

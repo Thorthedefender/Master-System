@@ -470,3 +470,10 @@ Sequential PR33 implementation receipts cover **00–264**. Exact repair log com
 New \`services/system/msc_repair_command.py\`, 19 isolated fixture methods (written, unexecuted), guarded POST, route contract v1.211.0, \`docs/migrations/source-audit/PR33-TXN-264-CAP-012-RECEIPT.md\`. **No GitHub Actions manually triggered.** Independently source-verified defect reproduction, authorized minimal patch, focused/cross regression run, CAP-242 live validation, CAP-243 freeze register owner review and accepted source-project parity remain open; prior owner-triggered batch 00–255 and unrelated CAP-224 frontend defect still pending.
 
 **Next transaction: 265 — LT-AUDIT-MIG-013 — Recalibrate command.** Exactly one transaction per Continue.
+
+
+## Transaction 265 — Recalibrate command (CAP-013)
+
+Implemented a bounded source-lineage and existing candidate/replay receipt archaeology review under AUTH-034 migration freeze. The exact `recalibrate` call saves a relation/request-idempotent, SHA-256 readback-verified native review request only, not a new candidate/replay/promotion. Preexisting replay receipt integrity is not independent historical replay parity or accepted recalibration. Native calibration, live/formal walls, consent/gates, evidence, source, and freeze remain unchanged. 12 isolated tests prepared, not run; no GitHub Actions. Receipt `docs/migrations/source-audit/PR33-TXN-265-CAP-013-RECEIPT.md`. Original 00–255 validation and CAP-224 repair are separate open gates.
+
+**Next: 266 — LT-AUDIT-MIG-014 — Timeline-only mode.**

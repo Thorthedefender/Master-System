@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.211.0",
+  "schema_version": "1.212.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -7,6 +7,28 @@
   "scope": "bitemporal_relational_evidence_rc7_v22_muac_r6",
   "parent_route": "/master/dashboard",
   "runtime": {
+    "recalibrate_command": {
+      "schema": "MSC-RECALIBRATE-COMMAND-1.0",
+      "source_capability": "CAP-013",
+      "audit_unit": "LT-AUDIT-MIG-013",
+      "route": "/api/relational/runtime/recalibrate-command",
+      "method": "POST",
+      "exact_request_fields": ["command","relation_id","request_id","source_lineage_id","candidate_evaluation_id","validation_id","confirm_review"],
+      "existing_relational_role_guard": true,
+      "explicit_review_only_confirmation_required": true,
+      "immutable_source_lineage": "CAP-197 native lineage guard",
+      "candidate_verifier": "CAP-197 native persisted candidate integrity",
+      "replay_verifier": "CAP-198 native persisted historical replay receipt integrity",
+      "current_head_inspector": "CAP-199 read only",
+      "review_request_idempotent_hash_readback": true,
+      "new_replay_or_promotion_executed": false,
+      "calibration_head_or_live_formal_mutated": false,
+      "github_actions_started": false,
+      "migration_freeze_cleared": false,
+      "independent_source_parity_verified": false,
+      "owner_accepted": false
+    },
+
     "repair_command": {
       "schema": "MSC-REPAIR-COMMAND-1.0",
       "source_capability": "CAP-012",

@@ -125,6 +125,7 @@ from services.system.msc_current_status_shorthand import execute_current_status_
 from services.system.msc_packet_auto_ingest_shorthand import PacketAutoIngestShorthand
 from services.system.msc_save_update_integrate_command import execute_save_update_integrate
 from services.system.msc_repair_command import execute_repair_command
+from services.system.msc_recalibrate_command import execute_recalibrate_command
 from services.system.msc_migration_freeze_defect_register import MigrationFreezeDefectRegister
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
 from services.financial.msc_financial_store import FinancialStore
@@ -11047,6 +11048,30 @@ class H(cognitive.H):
                 except PermissionError:
                     return self.json(403, {"ok": False, "error": "live_wall_recalculation_confirmation_required"})
                 return self.json(200 if item["status"] == "NATIVE_RUNTIME_PASS_WALL_UNVERIFIED" else 409, item)
+
+            if route == "/api/relational/runtime/recalibrate-command":
+                # CAP-013: source archaeology + bounded owner-review request;
+                # no candidate stage, historical replay, or calibration promotion.
+                if set(body) != {"command","relation_id","request_id","source_lineage_id",
+                                 "candidate_evaluation_id","validation_id","confirm_review"}:
+                    raise ValueError("CAP-013 exact recalibration review fields required")
+                try:
+                    item = execute_recalibrate_command(
+                        command=body["command"],
+                        relation_id=body["relation_id"],
+                        request_id=body["request_id"],
+                        source_lineage_id=body["source_lineage_id"],
+                        candidate_evaluation_id=body["candidate_evaluation_id"],
+                        validation_id=body["validation_id"],
+                        confirm_review=body["confirm_review"],
+                        store=RELATIONAL_STORE,
+                        candidate_staging=RELATIONAL_CALIBRATION_CANDIDATE_STAGING,
+                        replay_validation=RELATIONAL_CALIBRATION_HISTORICAL_REPLAY,
+                        append_only_promotion=RELATIONAL_CALIBRATION_APPEND_ONLY_PROMOTION,
+                    )
+                except PermissionError:
+                    return self.json(403,{"ok":False,"error":"CAP-013 explicit review confirmation required"})
+                return self.json(201,item)
 
             if route == "/api/relational/runtime/repair-command":
                 # CAP-012: immutable repair case and pre-execution planning only.

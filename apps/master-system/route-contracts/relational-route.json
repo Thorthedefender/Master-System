@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.213.0",
+  "schema_version": "1.214.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -7,6 +7,28 @@
   "scope": "bitemporal_relational_evidence_rc7_v22_muac_r6",
   "parent_route": "/master/dashboard",
   "runtime": {
+    "wall_mode_command": {
+      "schema": "MSC-WALL-MODE-COMMAND-1.0",
+      "source_capability": "CAP-015",
+      "audit_unit": "LT-AUDIT-MIG-015",
+      "method": "POST",
+      "route": "/api/relational/wall/mode",
+      "exact_request_fields": ["command","relation_id","lane"],
+      "accepted_command": "wall",
+      "explicit_lanes": ["current","formal","historical"],
+      "existing_relational_role_guard": true,
+      "current_and_formal_native_source": "CAP-009 read-only current/formal head",
+      "historical_native_source": "CAP-006 CAP-232 read-only bounded source inventory",
+      "wall_values_and_topology_verified": false,
+      "source_project_parity_verified": false,
+      "historical_cutoff_or_reconstruction_verified": false,
+      "live_or_formal_wall_mutated": false,
+      "native_replay_or_growth_run_started": false,
+      "evidence_consent_or_calibration_mutated": false,
+      "github_actions_started": false,
+      "owner_acceptance_verified": false
+    },
+
     "timeline_only_command": {
       "schema": "MSC-TIMELINE-ONLY-COMMAND-1.0",
       "source_capability": "CAP-014",

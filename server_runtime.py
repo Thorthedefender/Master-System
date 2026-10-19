@@ -127,6 +127,7 @@ from services.system.msc_save_update_integrate_command import execute_save_updat
 from services.system.msc_repair_command import execute_repair_command
 from services.system.msc_recalibrate_command import execute_recalibrate_command
 from services.system.msc_timeline_only_command import execute_timeline_only_command
+from services.system.msc_wall_mode_command import execute_wall_mode_command
 from services.system.msc_migration_freeze_defect_register import MigrationFreezeDefectRegister
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
 from services.financial.msc_financial_store import FinancialStore
@@ -11049,6 +11050,21 @@ class H(cognitive.H):
                 except PermissionError:
                     return self.json(403, {"ok": False, "error": "live_wall_recalculation_confirmation_required"})
                 return self.json(200 if item["status"] == "NATIVE_RUNTIME_PASS_WALL_UNVERIFIED" else 409, item)
+
+            if route == "/api/relational/wall/mode":
+                # CAP-015 only: explicit current/formal/historical wall source
+                # references; no numeric synthesis, runtime or replay writes.
+                if set(body) != {"command","relation_id","lane"}:
+                    raise ValueError("CAP-015 requires exact wall/explicit lane request")
+                item = execute_wall_mode_command(
+                    command=body["command"],
+                    relation_id=body["relation_id"],
+                    lane=body["lane"],
+                    relational_store=RELATIONAL_STORE,
+                    runtime=RELATIONAL_RUNTIME,
+                    meter=RELATIONAL_CONVERSATION_METER,
+                )
+                return self.json(200,item)
 
             if route == "/api/relational/timeline/only":
                 # CAP-014: bounded event chronology or append-only annotation,

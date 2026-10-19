@@ -484,3 +484,10 @@ Implemented a bounded source-lineage and existing candidate/replay receipt archa
 Implemented guarded source event chronology inspection (bounded, bitemporal, redacted; no full-horizon completeness claim) and explicit append-only owner annotation tied to a native event (SHA-256 readback, no new evidence credit). No engine/wall/calibration/consent/EOD/cursor writes. Added service, 15 isolated tests **written, not executed**, strict route, contract v1.213.0 and receipt `docs/migrations/source-audit/PR33-TXN-266-CAP-014-RECEIPT.md`. Source C04/C06 private timeline parity, live validation, 00–255 batch acceptance and CAP-224 fix remain pending. No GitHub Actions launched.
 
 **Next transaction: 267 — LT-AUDIT-MIG-015 — Wall mode.**
+
+
+## Transaction 267 — Wall mode (CAP-015)
+
+Added explicit read-only native wall source lanes `current|formal|historical` behind relational guard, reusing CAP-009 current/formal status and CAP-006/CAP-232 historical inventories. Returns only bounded provenance/receipt pointers; no ungrounded numeric wall, historical topology or source parity claims. No evidence, wall, EOD, calibration, consent or replay writes; 17 isolated fixtures **written, not run**, contract v1.214.0 and receipt `docs/migrations/source-audit/PR33-TXN-267-CAP-015-RECEIPT.md`. No GitHub Actions. Original 00–255 validation and CAP-224 frontend issue remain open.
+
+**Next: 268 — LT-AUDIT-MIG-016 — Bias-challenge command.**

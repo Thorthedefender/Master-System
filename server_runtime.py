@@ -121,6 +121,7 @@ from services.system.msc_contextual_simulator_rerun import ContextualRerunBindin
 from services.system.msc_available_historical_wall_command import execute_available_historical_wall_command
 from services.system.msc_live_wall_recalculation_command import LiveWallRecalculationCommand
 from services.system.msc_historical_live_comparison_command import execute_historical_live_comparison_command
+from services.system.msc_current_status_shorthand import execute_current_status_shorthand
 from services.system.msc_migration_freeze_defect_register import MigrationFreezeDefectRegister
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
 from services.financial.msc_financial_store import FinancialStore
@@ -11042,6 +11043,20 @@ class H(cognitive.H):
                 except PermissionError:
                     return self.json(403, {"ok": False, "error": "live_wall_recalculation_confirmation_required"})
                 return self.json(200 if item["status"] == "NATIVE_RUNTIME_PASS_WALL_UNVERIFIED" else 409, item)
+
+            if route == "/api/relational/status/shorthand":
+                # CAP-009 read-only status across native heads, formal freeze,
+                # today meter and bounded branch registry; no engine execution.
+                if set(body) != {"command", "relation_id"}:
+                    raise ValueError("CAP-009 status requires exactly command and relation_id")
+                item = execute_current_status_shorthand(
+                    command=body["command"],
+                    relation_id=body["relation_id"],
+                    relational_store=RELATIONAL_STORE,
+                    runtime=RELATIONAL_RUNTIME,
+                    meter=RELATIONAL_CONVERSATION_METER,
+                )
+                return self.json(200, item)
 
             if route == "/api/relational/historian/historical-live/compare":
                 # CAP-008: only prior independently verified native Historian

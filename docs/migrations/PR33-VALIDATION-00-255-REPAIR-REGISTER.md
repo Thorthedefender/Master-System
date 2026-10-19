@@ -436,3 +436,12 @@ Implemented sequential **260 / LT-AUDIT-MIG-008** by exposing **existing indepen
 Added \`services/system/msc_historical_live_comparison_command.py\`, 19 mocked/nonexecuting test methods \`tests/test_historical_live_comparison_command.py\`, relation role guarded POST, relational contract v1.207.0 and \`docs/migrations/source-audit/PR33-TXN-260-CAP-008-RECEIPT.md\`. No GitHub Actions launched. Native receipt integrity does not constitute full source provenance, source-era behavioral parity or authenticated owner acceptance. Previous validation batch 00–255 remains pending after failures and CAP-224 Trajectory JS issue is tracked separately.
 
 **Next authoritative cursor: 261 — LT-AUDIT-MIG-009 — Current-status shorthand.** One transaction per Continue.
+
+
+## Transaction 261 follow-up — Current-status shorthand (CAP-009)
+
+Sequential implementation receipts now include **00–261**, not a validated release. CAP-009 composes the native same-relation current runtime head/readback, last frozen formal EOD reference, current-day live snapshot (candidate only), previously persisted and independently verified current-day CAP-179 Conversation Meter, registered OPEN cross-day branches (bounded to 200), and explicit unknowns. The output always distinguishes formal, live candidate, receipt-internal verification and unknowns; no numeric wall or consent/hidden-state certainty is manufactured by a dashboard/source inventory. It is entirely read-only and does not start Growth Engine, EOD, meter evaluation, replay, calibration or branch resolution.
+
+Files: \`services/system/msc_current_status_shorthand.py\`, 17 mocked/isolated SQLite **nonexecuting** regression test methods, guarded POST \`/api/relational/status/shorthand\`, relational contract v1.208.0 and \`docs/migrations/source-audit/PR33-TXN-261-CAP-009-RECEIPT.md\`. No GitHub Actions manually run. On-host native output, complete present-day head/horizon proof, representative Learning Thor semantic parity, independently authenticated owner acceptance, full postrepair 00–255 verification and separate CAP-224 Trajectory issue remain outstanding.
+
+**Next authoritative cursor: transaction 262 — LT-AUDIT-MIG-010 — Packet auto-ingest shorthand.** One transaction per Continue.

@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.207.0",
+  "schema_version": "1.208.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -7,6 +7,34 @@
   "scope": "bitemporal_relational_evidence_rc7_v22_muac_r6",
   "parent_route": "/master/dashboard",
   "runtime": {
+    "current_status_shorthand": {
+      "schema": "MSC-CURRENT-STATUS-SHORTHAND-1.0",
+      "source_capability": "CAP-009",
+      "audit_unit": "LT-AUDIT-MIG-009",
+      "route": "/api/relational/status/shorthand",
+      "method": "POST",
+      "exact_request_fields": ["command", "relation_id"],
+      "accepted_commands": ["status", "where are we at?", "show me where we're at", "show current status"],
+      "existing_relational_role_guard": true,
+      "current_day_zone": "America/Chicago",
+      "read_only": true,
+      "data_sources": [
+        "native persisted runtime head with optional internal consistency readback",
+        "matching frozen formal EOD close reference",
+        "current-day live snapshot reference without wall parity claim",
+        "verified today-only CAP-179 Conversation Meter receipt",
+        "bounded registered OPEN cross-day branches",
+        "explicit remaining unknowns"
+      ],
+      "branch_read_limit": 200,
+      "runs_analytics_or_writeback": false,
+      "updates_meter_or_resolves_branches": false,
+      "live_wall_numeric_parity_verified": false,
+      "source_project_parity_verified": false,
+      "owner_acceptance_verified": false,
+      "output_source_tier": "TIER3 / MODEL-DERIVED"
+    },
+
     "historical_live_comparison_command": {
       "schema": "MSC-HISTORICAL-LIVE-COMPARISON-COMMAND-1.0",
       "source_capability": "CAP-008",

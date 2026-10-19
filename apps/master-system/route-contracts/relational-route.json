@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.206.0",
+  "schema_version": "1.207.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -7,6 +7,35 @@
   "scope": "bitemporal_relational_evidence_rc7_v22_muac_r6",
   "parent_route": "/master/dashboard",
   "runtime": {
+    "historical_live_comparison_command": {
+      "schema": "MSC-HISTORICAL-LIVE-COMPARISON-COMMAND-1.0",
+      "source_capability": "CAP-008",
+      "audit_unit": "LT-AUDIT-MIG-008",
+      "route": "/api/relational/historian/historical-live/compare",
+      "method": "POST",
+      "accepted_commands": ["compare historical vs live", "look at the comparison"],
+      "allowed_request_field_sets": [
+        ["command", "relation_id"],
+        ["command", "relation_id", "historical_date", "live_date"]
+      ],
+      "existing_relational_role_guard": true,
+      "source_report": "CAP-233 REP-020 read-only bounded source availability",
+      "native_comparison_sources": [
+        "preexisting verified calendar alignment",
+        "preexisting verified same-key gap",
+        "preexisting verified two-gap velocity",
+        "preexisting verified descriptive morphology"
+      ],
+      "native_verification_is_private_source_parity": false,
+      "native_verification_is_full_source_coverage": false,
+      "calendar_lock_month_day_required": true,
+      "implicit_phase_shift_allowed": false,
+      "creates_historian_comparison_receipts": false,
+      "mutates_live_formal_historical_source_consent_or_calibration": false,
+      "output_source_tier": "TIER3 / MODEL-DERIVED",
+      "independent_owner_acceptance_verified": false
+    },
+
     "live_wall_recalculation_command": {
       "schema": "MSC-LIVE-WALL-RECALCULATION-COMMAND-1.0",
       "source_capability": "CAP-007",

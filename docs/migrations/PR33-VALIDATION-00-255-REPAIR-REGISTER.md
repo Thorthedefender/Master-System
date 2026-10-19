@@ -427,3 +427,12 @@ Sequential implementation receipts now cover **00–259**, not validated accepta
 New CAP-007 service, 16 mocked/nonexecuting fixture methods, HTTP role-gated exact POST, route contract v1.206.0 and transaction receipt \`docs/migrations/source-audit/PR33-TXN-259-CAP-007-RECEIPT.md\` are committed. **No GitHub Actions were started**. Current native live-wall numerical parity, broad runtime side effects, host execution, verified packet chronology/decoder, owner approval and full 00–255 postrepair acceptance remain UNVERIFIED; earlier validation #14 and separate CAP-224 trajectory UI defect remain open.
 
 **Next authoritative cursor: transaction 260 — LT-AUDIT-MIG-008 — Historical-vs-live comparison command.** One transaction per Continue.
+
+
+## Transaction 260 follow-up — Historical-vs-live comparison command (CAP-008)
+
+Implemented sequential **260 / LT-AUDIT-MIG-008** by exposing **existing independently verified native Historian component receipts** through a strict, read-only relation-scoped comparison command. CAP-233 source-audit alone does not prove a wall/era alignment; verified previously persisted calendar alignments are required. Gap, gap velocity and descriptive morphology results are separately verified before reuse, and missing/unverified components remain UNKNOWN (never fabricated as zero or no activity). Paired explicit source dates enforce exact calendar month/day lock, and no phase-shift, hindsight fitting, replay, historian writer, source promotion, or live/formal/consent/calibration mutation occurs.
+
+Added \`services/system/msc_historical_live_comparison_command.py\`, 19 mocked/nonexecuting test methods \`tests/test_historical_live_comparison_command.py\`, relation role guarded POST, relational contract v1.207.0 and \`docs/migrations/source-audit/PR33-TXN-260-CAP-008-RECEIPT.md\`. No GitHub Actions launched. Native receipt integrity does not constitute full source provenance, source-era behavioral parity or authenticated owner acceptance. Previous validation batch 00–255 remains pending after failures and CAP-224 Trajectory JS issue is tracked separately.
+
+**Next authoritative cursor: 261 — LT-AUDIT-MIG-009 — Current-status shorthand.** One transaction per Continue.

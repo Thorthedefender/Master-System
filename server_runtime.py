@@ -120,6 +120,7 @@ from services.system.msc_naughty_test_command import execute_naughty_test_comman
 from services.system.msc_contextual_simulator_rerun import ContextualRerunBindings, execute_contextual_rerun
 from services.system.msc_available_historical_wall_command import execute_available_historical_wall_command
 from services.system.msc_live_wall_recalculation_command import LiveWallRecalculationCommand
+from services.system.msc_historical_live_comparison_command import execute_historical_live_comparison_command
 from services.system.msc_migration_freeze_defect_register import MigrationFreezeDefectRegister
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
 from services.financial.msc_financial_store import FinancialStore
@@ -11041,6 +11042,24 @@ class H(cognitive.H):
                 except PermissionError:
                     return self.json(403, {"ok": False, "error": "live_wall_recalculation_confirmation_required"})
                 return self.json(200 if item["status"] == "NATIVE_RUNTIME_PASS_WALL_UNVERIFIED" else 409, item)
+
+            if route == "/api/relational/historian/historical-live/compare":
+                # CAP-008: only prior independently verified native Historian
+                # receipts, never new align/gap/replay/calibration writes.
+                if set(body) not in (
+                    {"command", "relation_id"},
+                    {"command", "relation_id", "historical_date", "live_date"},
+                ):
+                    raise ValueError("CAP-008 requires strict relation and optional matched calendar dates")
+                item = execute_historical_live_comparison_command(
+                    command=body["command"],
+                    relation_id=body["relation_id"],
+                    historical_date=body.get("historical_date"),
+                    live_date=body.get("live_date"),
+                    relational_store=RELATIONAL_STORE,
+                    historian=RELATIONAL_HISTORIAN,
+                )
+                return self.json(200, item)
 
             if route == "/api/relational/historian/available-wall/command":
                 # CAP-006: existing relational device role guard; source-only

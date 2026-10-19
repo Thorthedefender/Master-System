@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.209.0",
+  "schema_version": "1.210.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -7,6 +7,22 @@
   "scope": "bitemporal_relational_evidence_rc7_v22_muac_r6",
   "parent_route": "/master/dashboard",
   "runtime": {
+    "save_update_integrate_command": {
+      "schema": "MSC-SAVE-UPDATE-INTEGRATE-COMMAND-1.0",
+      "source_capability": "CAP-011",
+      "audit_unit": "LT-AUDIT-MIG-011",
+      "method": "POST",
+      "route": "/api/relational/runtime/save-update-integrate",
+      "required_fields": ["command","relation_id","request_id","change_area","proposed_change","confirm_stage"],
+      "migration_freeze": "STAGING_ONLY",
+      "approved_changes_deployed": false,
+      "owner_post_freeze_review_required": true,
+      "idempotent_relation_request": true,
+      "exact_source_verbatim_preserved": true,
+      "changes_source_evidence_wall_formal_calibration_or_consent": false,
+      "source_project_parity_verified": false
+    },
+
     "packet_auto_ingest_shorthand": {
       "schema": "MSC-PACKET-AUTO-INGEST-SHORTHAND-1.0",
       "source_capability": "CAP-010",

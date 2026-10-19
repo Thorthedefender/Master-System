@@ -454,3 +454,10 @@ Sequential PR33 implementation receipts now cover **00–262**, not validated re
 Neither pathway auto-approves domain ingest candidates, creates semantic evidence events, invokes packet decoder, action/temporal/censoring/consent/calibration/live wall engines, or advances a processed cursor. Full screenshot source-to-decoder-to-event parity, complete source horizon, owner review, native executable tests, previous batch 00–255 validation and CAP-224 frontend repair remain UNVERIFIED. Added service, 19 mocked/SQLite nonexecuting fixture methods, guarded POST, contract v1.209.0 and receipt docs/migrations/source-audit/PR33-TXN-262-CAP-010-RECEIPT.md. No GitHub Actions manually launched.
 
 **Next authoritative cursor: transaction 263 — LT-AUDIT-MIG-011 — Save/update/integrate command.** One transaction per Continue.
+
+
+## Transaction 263 — Save/Update/Integrate (CAP-011)
+
+Implemented a relation/request-idempotent, explicitly confirmed bounded exact-text proposal staging adapter under migration freeze, not live code/model auto-promotion. Pending post-freeze owner review is mandatory. 15 isolated test methods written but not executed; no GitHub Actions run. Receipt `docs/migrations/source-audit/PR33-TXN-263-CAP-011-RECEIPT.md`. Source-project full behavior and full 00–255 acceptance remain unverified.
+
+**Next: 264 — LT-AUDIT-MIG-012 — Repair command.**

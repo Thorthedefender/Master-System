@@ -123,6 +123,7 @@ from services.system.msc_live_wall_recalculation_command import LiveWallRecalcul
 from services.system.msc_historical_live_comparison_command import execute_historical_live_comparison_command
 from services.system.msc_current_status_shorthand import execute_current_status_shorthand
 from services.system.msc_packet_auto_ingest_shorthand import PacketAutoIngestShorthand
+from services.system.msc_save_update_integrate_command import execute_save_update_integrate
 from services.system.msc_migration_freeze_defect_register import MigrationFreezeDefectRegister
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
 from services.financial.msc_financial_store import FinancialStore
@@ -11045,6 +11046,20 @@ class H(cognitive.H):
                 except PermissionError:
                     return self.json(403, {"ok": False, "error": "live_wall_recalculation_confirmation_required"})
                 return self.json(200 if item["status"] == "NATIVE_RUNTIME_PASS_WALL_UNVERIFIED" else 409, item)
+
+            if route == "/api/relational/runtime/save-update-integrate":
+                if set(body) != {"command","relation_id","request_id","change_area","proposed_change","confirm_stage"}:
+                    raise ValueError("CAP-011 exact staging fields required")
+                try:
+                    item = execute_save_update_integrate(
+                        command=body["command"],relation_id=body["relation_id"],
+                        request_id=body["request_id"],change_area=body["change_area"],
+                        proposed_change=body["proposed_change"],
+                        confirm_stage=body["confirm_stage"],store=RELATIONAL_STORE,
+                    )
+                except PermissionError:
+                    return self.json(403,{"ok":False,"error":"CAP-011 confirmation required"})
+                return self.json(201,item)
 
             if route == "/api/relational/ingest/packet/shorthand":
                 # CAP-010: native exact-source intake only. Existing owner

@@ -445,3 +445,12 @@ Sequential implementation receipts now include **00–261**, not a validated rel
 Files: \`services/system/msc_current_status_shorthand.py\`, 17 mocked/isolated SQLite **nonexecuting** regression test methods, guarded POST \`/api/relational/status/shorthand\`, relational contract v1.208.0 and \`docs/migrations/source-audit/PR33-TXN-261-CAP-009-RECEIPT.md\`. No GitHub Actions manually run. On-host native output, complete present-day head/horizon proof, representative Learning Thor semantic parity, independently authenticated owner acceptance, full postrepair 00–255 verification and separate CAP-224 Trajectory issue remain outstanding.
 
 **Next authoritative cursor: transaction 262 — LT-AUDIT-MIG-010 — Packet auto-ingest shorthand.** One transaction per Continue.
+
+
+## Transaction 262 follow-up — Packet auto-ingest shorthand (CAP-010)
+
+Sequential PR33 implementation receipts now cover **00–262**, not validated release acceptance. The bounded CAP-010 adapter writes immutable verbatim exact UTF-8 text into a native relation/request-scoped intake registry with SHA-256, or references an existing fully captured and core-projected upstream relational artifact ONLY when its job ID, hash and pending relational owner-review candidate match. Intake is idempotent, duplicate source bytes do not earn new event credit, and input relation scope is not proven actor/channel attribution.
+
+Neither pathway auto-approves domain ingest candidates, creates semantic evidence events, invokes packet decoder, action/temporal/censoring/consent/calibration/live wall engines, or advances a processed cursor. Full screenshot source-to-decoder-to-event parity, complete source horizon, owner review, native executable tests, previous batch 00–255 validation and CAP-224 frontend repair remain UNVERIFIED. Added service, 19 mocked/SQLite nonexecuting fixture methods, guarded POST, contract v1.209.0 and receipt docs/migrations/source-audit/PR33-TXN-262-CAP-010-RECEIPT.md. No GitHub Actions manually launched.
+
+**Next authoritative cursor: transaction 263 — LT-AUDIT-MIG-011 — Save/update/integrate command.** One transaction per Continue.

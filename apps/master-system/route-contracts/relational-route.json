@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.208.0",
+  "schema_version": "1.209.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -7,6 +7,32 @@
   "scope": "bitemporal_relational_evidence_rc7_v22_muac_r6",
   "parent_route": "/master/dashboard",
   "runtime": {
+    "packet_auto_ingest_shorthand": {
+      "schema": "MSC-PACKET-AUTO-INGEST-SHORTHAND-1.0",
+      "source_capability": "CAP-010",
+      "audit_unit": "LT-AUDIT-MIG-010",
+      "method": "POST",
+      "route": "/api/relational/ingest/packet/shorthand",
+      "accepted_commands": ["ingest packet", "ingest this packet", "packet submitted"],
+      "exact_text_fields": ["command", "relation_id", "request_id", "source_kind", "raw_text", "confirm_capture"],
+      "captured_artifact_fields": ["command", "relation_id", "request_id", "source_kind", "artifact_id", "job_id", "confirm_capture"],
+      "requires_literal_confirmation": true,
+      "existing_relational_device_role_guard": true,
+      "max_exact_source_utf8_bytes": 65536,
+      "stores_verbatim_source_text_sha256": true,
+      "requires_prior_native_core_ingest_projections_for_artifacts": true,
+      "requires_matching_pending_relational_review_candidate": true,
+      "candidate_automatically_approved": false,
+      "input_relation_is_verified_person_attribution": false,
+      "new_source_credit_on_duplicate": false,
+      "native_source_decoder_automatically_executed": false,
+      "authoritative_event_written": false,
+      "live_wall_or_eod_mutated": false,
+      "packet_cursor_advanced": false,
+      "source_project_parity_verified": false,
+      "owner_acceptance_verified": false
+    },
+
     "current_status_shorthand": {
       "schema": "MSC-CURRENT-STATUS-SHORTHAND-1.0",
       "source_capability": "CAP-009",

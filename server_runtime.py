@@ -122,6 +122,7 @@ from services.system.msc_available_historical_wall_command import execute_availa
 from services.system.msc_live_wall_recalculation_command import LiveWallRecalculationCommand
 from services.system.msc_historical_live_comparison_command import execute_historical_live_comparison_command
 from services.system.msc_current_status_shorthand import execute_current_status_shorthand
+from services.system.msc_packet_auto_ingest_shorthand import PacketAutoIngestShorthand
 from services.system.msc_migration_freeze_defect_register import MigrationFreezeDefectRegister
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
 from services.financial.msc_financial_store import FinancialStore
@@ -696,6 +697,7 @@ RELATIONAL_CAP208_NT_ZERO_MUTATION_RECEIPT = (
     RELATIONAL_CALIBRATION.zero_mutation_receipt
 )
 RELATIONAL_CAP005_RERUN_CONTEXT = ContextualRerunBindings(RELATIONAL_STORE)
+RELATIONAL_CAP010_PACKET_INTAKE = PacketAutoIngestShorthand(RELATIONAL_STORE, INGEST_PROJECTION_STORE)
 RELATIONAL_CAP209_HYDRAULIC_PRESSURE = (
     RELATIONAL_CALIBRATION.hydraulic_pressure
 )
@@ -11043,6 +11045,28 @@ class H(cognitive.H):
                 except PermissionError:
                     return self.json(403, {"ok": False, "error": "live_wall_recalculation_confirmation_required"})
                 return self.json(200 if item["status"] == "NATIVE_RUNTIME_PASS_WALL_UNVERIFIED" else 409, item)
+
+            if route == "/api/relational/ingest/packet/shorthand":
+                # CAP-010: native exact-source intake only. Existing owner
+                # role gate applies; no silent decoder or wall execution.
+                text_fields = {"command", "relation_id", "request_id", "source_kind", "raw_text", "confirm_capture"}
+                artifact_fields = {"command", "relation_id", "request_id", "source_kind", "artifact_id", "job_id", "confirm_capture"}
+                if set(body) not in (text_fields, artifact_fields):
+                    raise ValueError("CAP-010 packet intake requires exact text or artifact envelope")
+                try:
+                    item = RELATIONAL_CAP010_PACKET_INTAKE.execute(
+                        command=body["command"],
+                        relation_id=body["relation_id"],
+                        request_id=body["request_id"],
+                        source_kind=body["source_kind"],
+                        confirmed=body["confirm_capture"],
+                        raw_text=body.get("raw_text"),
+                        artifact_id=body.get("artifact_id"),
+                        job_id=body.get("job_id"),
+                    )
+                except PermissionError:
+                    return self.json(403, {"ok": False, "error": "packet_capture_confirmation_required"})
+                return self.json(200 if item["deduplicated"] else 201, item)
 
             if route == "/api/relational/status/shorthand":
                 # CAP-009 read-only status across native heads, formal freeze,

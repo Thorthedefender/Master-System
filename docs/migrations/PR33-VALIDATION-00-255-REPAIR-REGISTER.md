@@ -418,3 +418,12 @@ Implementation receipts now cover sequential **00–258**, but verification acce
 Added CAP-006 service, 14 mocked/nonexecuting fixture methods, strictly scoped POST and relational contract v1.205.0; receipt \`docs/migrations/source-audit/PR33-TXN-258-CAP-006-RECEIPT.md\`. No GitHub Actions manually started and no complete native tests claimed. Prior owner-triggered verification remains FAILED, CAP-224 trajectory JS defect is separate, and historical numeric/calendrical reconstruction, native readback and owner acceptance still require future proof.
 
 **Next authoritative cursor: transaction 259 — LT-AUDIT-MIG-007 — Live wall recalculation command.** Exactly one transaction per Continue.
+
+
+## Transaction 259 follow-up — Live wall recalculation command (CAP-007)
+
+Sequential implementation receipts now cover **00–259**, not validated acceptance. CAP-007 provides explicitly confirmed relation/packet/request-scoped dispatch to the existing **full native relational runtime** for already ingested tier1 eligible current-day packets, while requiring source-clock/newest-event checks, previous-day frozen formal EOD receipt and an unprocessed horizon. A durable per-event/request reservation prevents automatic reruns after crashes. The prior close is checked again after native execution. Returned native run receipt, boot/writeback consistency and horizon must match, but even a PASS is explicitly \`NATIVE_RUNTIME_PASS_WALL_UNVERIFIED\`, **not** a source-proven numerical live-wall replay or C04 parity result. The CAP-230 Live Wall Tracker source report cannot be used to fabricate state.
+
+New CAP-007 service, 16 mocked/nonexecuting fixture methods, HTTP role-gated exact POST, route contract v1.206.0 and transaction receipt \`docs/migrations/source-audit/PR33-TXN-259-CAP-007-RECEIPT.md\` are committed. **No GitHub Actions were started**. Current native live-wall numerical parity, broad runtime side effects, host execution, verified packet chronology/decoder, owner approval and full 00–255 postrepair acceptance remain UNVERIFIED; earlier validation #14 and separate CAP-224 trajectory UI defect remain open.
+
+**Next authoritative cursor: transaction 260 — LT-AUDIT-MIG-008 — Historical-vs-live comparison command.** One transaction per Continue.

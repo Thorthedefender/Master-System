@@ -119,6 +119,7 @@ from services.system.msc_eod_close_alias import EODCloseNeedsContext, execute_eo
 from services.system.msc_naughty_test_command import execute_naughty_test_command
 from services.system.msc_contextual_simulator_rerun import ContextualRerunBindings, execute_contextual_rerun
 from services.system.msc_available_historical_wall_command import execute_available_historical_wall_command
+from services.system.msc_live_wall_recalculation_command import LiveWallRecalculationCommand
 from services.system.msc_migration_freeze_defect_register import MigrationFreezeDefectRegister
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
 from services.financial.msc_financial_store import FinancialStore
@@ -663,6 +664,7 @@ RELATIONAL_RUNTIME = RelationalRuntimeController(
     growth=RELATIONAL_GROWTH,
     overlay=RELATIONAL_OVERLAY,
 )
+RELATIONAL_CAP007_LIVE_WALL_COMMAND = LiveWallRecalculationCommand(RELATIONAL_STORE, RELATIONAL_RUNTIME)
 RELATIONAL_CALIBRATION = RelationalCalibrationRegistry(RELATIONAL_STORE)
 RELATIONAL_CAP200_NT_DEPENDENCIES = (
     RELATIONAL_CALIBRATION.dependency_resolver
@@ -11022,6 +11024,23 @@ class H(cognitive.H):
                     201,
                     {"ok": True, "mode_boundary": item},
                 )
+
+            if route == "/api/relational/wall/live/recalculate":
+                # CAP-007: only explicitly authorized direct current-day packet;
+                # native full runtime, never report-derived fabricated wall.
+                if set(body) != {"command", "relation_id", "event_id", "request_id", "confirm_execute"}:
+                    raise ValueError("CAP-007 requires exact packet, scope and confirmation fields")
+                try:
+                    item = RELATIONAL_CAP007_LIVE_WALL_COMMAND.execute(
+                        command=body["command"],
+                        relation_id=body["relation_id"],
+                        event_id=body["event_id"],
+                        request_id=body["request_id"],
+                        confirmed=body["confirm_execute"],
+                    )
+                except PermissionError:
+                    return self.json(403, {"ok": False, "error": "live_wall_recalculation_confirmation_required"})
+                return self.json(200 if item["status"] == "NATIVE_RUNTIME_PASS_WALL_UNVERIFIED" else 409, item)
 
             if route == "/api/relational/historian/available-wall/command":
                 # CAP-006: existing relational device role guard; source-only

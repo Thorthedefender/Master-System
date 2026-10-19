@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.205.0",
+  "schema_version": "1.206.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -7,6 +7,28 @@
   "scope": "bitemporal_relational_evidence_rc7_v22_muac_r6",
   "parent_route": "/master/dashboard",
   "runtime": {
+    "live_wall_recalculation_command": {
+      "schema": "MSC-LIVE-WALL-RECALCULATION-COMMAND-1.0",
+      "source_capability": "CAP-007",
+      "audit_unit": "LT-AUDIT-MIG-007",
+      "route": "/api/relational/wall/live/recalculate",
+      "method": "POST",
+      "required_request_fields": ["command", "relation_id", "event_id", "request_id", "confirm_execute"],
+      "accepted_commands": ["recalculate", "recalculate the live wall", "rerun live wall"],
+      "existing_relational_mutation_role_guard": true,
+      "explicit_confirmation_required": true,
+      "source_gate": "same-day latest direct eligible bitemporal native packet and unprocessed horizon",
+      "baseline_gate": "previous day formal frozen EOD and freeze hash",
+      "native_runtime": "RelationalRuntimeController.cold_start",
+      "native_mode": "cap007_live_wall_recalculation_command",
+      "repeated_request_executes_again": false,
+      "requires_native_run_boot_writeback_and_consistency": true,
+      "native_runtime_pass_is_wall_parity_pass": false,
+      "source_project_parity_verified": false,
+      "historical_or_formal_eod_writer_called": false,
+      "output_source_tier": "TIER3 / MODEL-DERIVED"
+    },
+
     "available_historical_wall_command": {
       "schema": "MSC-AVAILABLE-HISTORICAL-WALL-COMMAND-1.0",
       "source_capability": "CAP-006",

@@ -491,3 +491,10 @@ Implemented guarded source event chronology inspection (bounded, bitemporal, red
 Added explicit read-only native wall source lanes `current|formal|historical` behind relational guard, reusing CAP-009 current/formal status and CAP-006/CAP-232 historical inventories. Returns only bounded provenance/receipt pointers; no ungrounded numeric wall, historical topology or source parity claims. No evidence, wall, EOD, calibration, consent or replay writes; 17 isolated fixtures **written, not run**, contract v1.214.0 and receipt `docs/migrations/source-audit/PR33-TXN-267-CAP-015-RECEIPT.md`. No GitHub Actions. Original 00–255 validation and CAP-224 frontend issue remain open.
 
 **Next: 268 — LT-AUDIT-MIG-016 — Bias-challenge command.**
+
+
+## Transaction 268 — Bias-challenge command (CAP-016)
+
+Guarded read-only fact-versus-interpretation review of a bounded user claim and native same-relation caller-designated support/challenge event IDs. Both bitemporal cutoff axes enforced; duplicate source lineage and withheld events surfaced; no claim/event semantics auto-verdict or inferred negative-control absence. No evidence/decision, wall, EOD, calibration, gate, consent or replay writes. 16 isolated SQLite tests **written, not executed**, contract v1.215.0, receipt `docs/migrations/source-audit/PR33-TXN-268-CAP-016-RECEIPT.md`. Source-project comparison/owner acceptance, preexisting 00–255 validation and unrelated CAP-224 repair remain pending. No GitHub Actions.
+
+**Next: 269 — LT-AUDIT-MIG-017 — Source-trace command.**

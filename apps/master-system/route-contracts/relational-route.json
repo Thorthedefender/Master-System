@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.214.0",
+  "schema_version": "1.215.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -7,6 +7,27 @@
   "scope": "bitemporal_relational_evidence_rc7_v22_muac_r6",
   "parent_route": "/master/dashboard",
   "runtime": {
+    "bias_challenge_command": {
+      "schema": "MSC-BIAS-CHALLENGE-COMMAND-1.0",
+      "source_capability": "CAP-016",
+      "audit_unit": "LT-AUDIT-MIG-016",
+      "method": "POST",
+      "route": "/api/relational/analysis/bias-challenge",
+      "exact_request_fields": ["command","relation_id","claim","support_event_ids","challenge_event_ids","knowledge_cutoff"],
+      "max_support_event_ids": 12,
+      "max_challenge_event_ids": 12,
+      "existing_relational_owner_role_guard": true,
+      "knowledge_cutoff_checks_ingest_and_available_times": true,
+      "both_overinterpretation_and_permanent_null_challenged": true,
+      "caller_selected_event_semantics_independently_verified": false,
+      "native_negative_control_search_executed": false,
+      "new_evidence_or_decision_created": false,
+      "wall_eod_calibration_consent_mutated": false,
+      "github_actions_started": false,
+      "source_project_parity_verified": false,
+      "owner_acceptance_verified": false
+    },
+
     "wall_mode_command": {
       "schema": "MSC-WALL-MODE-COMMAND-1.0",
       "source_capability": "CAP-015",

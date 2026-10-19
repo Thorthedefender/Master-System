@@ -128,6 +128,7 @@ from services.system.msc_repair_command import execute_repair_command
 from services.system.msc_recalibrate_command import execute_recalibrate_command
 from services.system.msc_timeline_only_command import execute_timeline_only_command
 from services.system.msc_wall_mode_command import execute_wall_mode_command
+from services.system.msc_bias_challenge_command import execute_bias_challenge_command
 from services.system.msc_migration_freeze_defect_register import MigrationFreezeDefectRegister
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
 from services.financial.msc_financial_store import FinancialStore
@@ -11050,6 +11051,22 @@ class H(cognitive.H):
                 except PermissionError:
                     return self.json(403, {"ok": False, "error": "live_wall_recalculation_confirmation_required"})
                 return self.json(200 if item["status"] == "NATIVE_RUNTIME_PASS_WALL_UNVERIFIED" else 409, item)
+
+            if route == "/api/relational/analysis/bias-challenge":
+                # CAP-016: no automatic semantic belief, rebuttal, decision,
+                # Historian search or wall/evidence/consent mutation.
+                if set(body) != {"command","relation_id","claim",
+                                 "support_event_ids","challenge_event_ids",
+                                 "knowledge_cutoff"}:
+                    raise ValueError("CAP-016 requires exact bounded evidence review fields")
+                item = execute_bias_challenge_command(
+                    command=body["command"],relation_id=body["relation_id"],
+                    claim=body["claim"],support_event_ids=body["support_event_ids"],
+                    challenge_event_ids=body["challenge_event_ids"],
+                    knowledge_cutoff=body["knowledge_cutoff"],
+                    store=RELATIONAL_STORE,
+                )
+                return self.json(200,item)
 
             if route == "/api/relational/wall/mode":
                 # CAP-015 only: explicit current/formal/historical wall source

@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.216.0",
+  "schema_version": "1.217.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -7,6 +7,30 @@
   "scope": "bitemporal_relational_evidence_rc7_v22_muac_r6",
   "parent_route": "/master/dashboard",
   "runtime": {
+    "contextual_continuation_command": {
+      "schema": "MSC-CONTEXTUAL-CONTINUATION-1.0",
+      "source_capability": "CAP-018",
+      "audit_unit": "LT-AUDIT-MIG-018",
+      "method": "POST",
+      "route": "/api/relational/contextual-continuation",
+      "pin_exact_fields": ["command","mode","relation_id","scope_id","scope_role","request_id","source_event_id","prior_task","next_step","confirm_pin"],
+      "resolve_exact_fields": ["command","mode","relation_id","scope_id","scope_role","context_id"],
+      "existing_relational_owner_role_guard": true,
+      "pin_literal_confirmation_required": true,
+      "native_source_event_and_scope_bound": true,
+      "immutable_sha256_verified_checkpoint": true,
+      "explicit_context_id_required_to_resolve": true,
+      "source_anchor_rechecked_and_supersession_fail_closed": true,
+      "chat_platform_thread_identity_authenticated": false,
+      "full_private_project_chat_context_available": false,
+      "stored_owner_note_promoted_to_evidence_or_system_instruction": false,
+      "ambiguous_followup_automatically_executes_prior_task": false,
+      "evidence_wall_eod_calibration_or_consent_mutated": false,
+      "github_actions_started": false,
+      "source_project_parity_verified": false,
+      "owner_acceptance_verified": false
+    },
+
     "source_trace_command": {
       "schema": "MSC-SOURCE-TRACE-COMMAND-1.0",
       "source_capability": "CAP-017",

@@ -505,3 +505,10 @@ Guarded read-only fact-versus-interpretation review of a bounded user claim and 
 Guarded read-only exact native event/decision provenance trace with bounded text hash/length readback, event/knowledge cutoff checks, native user/text correction-lineage references, no raw text export or external source-authentication claim. Does not auto-correct unsupported interpretations; owners must use separate native correction path after independent recheck. 19 isolated SQLite fixtures written but **not executed**, contract v1.216.0, receipt `docs/migrations/source-audit/PR33-TXN-269-CAP-017-RECEIPT.md`. No GitHub Actions; 00–255 validation, private-source parity and unrelated CAP-224 remain pending.
 
 **Next: 270 — LT-AUDIT-MIG-018 — Contextual continuation.**
+
+
+## Transaction 270 — Contextual continuation (CAP-018)
+
+Added strictly guarded owner-declared scoped continuation checkpoint tied to same-relation native evidence event, append-only SHA-256 identity/readback, request idempotency and conflict rejection. Read-only short continuation requires explicit context ID/scope/role and refuses stale/superseded sources; neither platform chat identity nor full prior chat history is independently authenticated. No implicit dispatch or mutation of evidence/model/wall/EOD/consent. 20 isolated SQLite fixtures **written, not executed**, contract v1.217.0 and receipt `docs/migrations/source-audit/PR33-TXN-270-CAP-018-RECEIPT.md`. Prior 00–255 verification, private source parity and CAP-224 separate repair pending. No GitHub Actions.
+
+**Next: 271 — LT-AUDIT-MIG-244 — House diagnostic metaphor mapping.**

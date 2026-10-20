@@ -130,6 +130,7 @@ from services.system.msc_timeline_only_command import execute_timeline_only_comm
 from services.system.msc_wall_mode_command import execute_wall_mode_command
 from services.system.msc_bias_challenge_command import execute_bias_challenge_command
 from services.system.msc_source_trace_command import execute_source_trace_command
+from services.system.msc_contextual_continuation_command import execute_contextual_continuation_command
 from services.system.msc_migration_freeze_defect_register import MigrationFreezeDefectRegister
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
 from services.financial.msc_financial_store import FinancialStore
@@ -11052,6 +11053,38 @@ class H(cognitive.H):
                 except PermissionError:
                     return self.json(403, {"ok": False, "error": "live_wall_recalculation_confirmation_required"})
                 return self.json(200 if item["status"] == "NATIVE_RUNTIME_PASS_WALL_UNVERIFIED" else 409, item)
+
+            if route == "/api/relational/contextual-continuation":
+                # CAP-018 scoped, owner-declared checkpoint only; never
+                # infer an authenticated chat ID or execute an implicit task.
+                pin_fields = {"command","mode","relation_id","scope_id",
+                              "scope_role","request_id","source_event_id",
+                              "prior_task","next_step","confirm_pin"}
+                resolve_fields = {"command","mode","relation_id","scope_id",
+                                  "scope_role","context_id"}
+                if set(body) not in (pin_fields,resolve_fields):
+                    raise ValueError("CAP-018 exact pin/resolve envelope required")
+                if (set(body) == pin_fields and body["mode"] != "pin") or (
+                    set(body) == resolve_fields and body["mode"] != "resolve"
+                ):
+                    raise ValueError("CAP-018 mode/envelope mismatch")
+                try:
+                    item = execute_contextual_continuation_command(
+                        command=body["command"],mode=body["mode"],
+                        relation_id=body["relation_id"],
+                        scope_id=body["scope_id"],
+                        scope_role=body["scope_role"],
+                        store=RELATIONAL_STORE,
+                        request_id=body.get("request_id"),
+                        source_event_id=body.get("source_event_id"),
+                        prior_task=body.get("prior_task"),
+                        next_step=body.get("next_step"),
+                        confirm_pin=body.get("confirm_pin"),
+                        context_id=body.get("context_id"),
+                    )
+                except PermissionError:
+                    return self.json(403,{"ok":False,"error":"CAP-018 pin confirmation required"})
+                return self.json(201 if item["mode"] == "pin" else 200,item)
 
             if route == "/api/relational/evidence/source-trace":
                 # CAP-017: exact source or decision reference, existing native

@@ -63,6 +63,19 @@ class SkillSelectionStore:
                     created_at TEXT NOT NULL, updated_at TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS idx_skills_status ON skills(status,updated_at DESC);
+                CREATE TABLE IF NOT EXISTS historical_skills(
+                    historical_skill_id TEXT PRIMARY KEY,
+                    source_ref TEXT NOT NULL UNIQUE,
+                    name TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    steps_json TEXT NOT NULL,
+                    tags_json TEXT NOT NULL,
+                    confidence REAL NOT NULL,
+                    observed_at TEXT NOT NULL,
+                    imported_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_historical_skills_observed
+                    ON historical_skills(observed_at DESC);
                 CREATE TABLE IF NOT EXISTS skill_events(
                     event_id TEXT PRIMARY KEY, skill_id TEXT NOT NULL,
                     event_type TEXT NOT NULL, score REAL,
@@ -131,6 +144,92 @@ class SkillSelectionStore:
                          json.dumps({"memory_id": memory["memory_id"]}), now))
         self._pulse("procedural_memory", "skill_selection", confidence, "skill-register", {"skill_id": skill_id})
         return {"ok": True, "skill": self.get(skill_id)}
+
+    def record_historical_skill(
+        self,
+        *,
+        source_ref: str,
+        name: str,
+        description: str,
+        steps: list[str],
+        tags: list[str] | None = None,
+        confidence: float = 1.0,
+        observed_at: str,
+    ) -> dict[str, Any]:
+        """Preserve a source-described skill without activating it."""
+        source_ref = str(source_ref or "").strip()[:500]
+        name = str(name or "").strip()[:240]
+        description = str(description or "").strip()[:5000]
+        observed_at = str(observed_at or "").strip()[:100]
+        clean_steps = [
+            str(x).strip()[:1600] for x in (steps or []) if str(x).strip()
+        ][:32]
+        clean_tags = sorted({
+            str(x).strip().lower()[:80]
+            for x in (tags or [])
+            if str(x).strip()
+        })[:32]
+        if not source_ref or not name or not description or not clean_steps or not observed_at:
+            raise ValueError(
+                "source_ref, name, description, steps, and observed_at are required"
+            )
+        confidence = _clamp(confidence)
+        imported_at = _now()
+        with self._lock, self._connect() as con:
+            row = con.execute(
+                "SELECT * FROM historical_skills WHERE source_ref=?",
+                (source_ref,),
+            ).fetchone()
+            if row is None:
+                historical_skill_id = str(uuid.uuid4())
+                con.execute(
+                    """INSERT INTO historical_skills
+                       VALUES(?,?,?,?,?,?,?,?,?)""",
+                    (
+                        historical_skill_id,
+                        source_ref,
+                        name,
+                        description,
+                        json.dumps(clean_steps),
+                        json.dumps(clean_tags),
+                        confidence,
+                        observed_at,
+                        imported_at,
+                    ),
+                )
+                deduplicated = False
+                row = con.execute(
+                    "SELECT * FROM historical_skills WHERE source_ref=?",
+                    (source_ref,),
+                ).fetchone()
+            else:
+                deduplicated = True
+        item = dict(row)
+        item["steps"] = json.loads(item.pop("steps_json") or "[]")
+        item["tags"] = json.loads(item.pop("tags_json") or "[]")
+        return {
+            "ok": True,
+            "historical_skill": item,
+            "deduplicated": deduplicated,
+            "active_skill_created": False,
+            "procedural_memory_created": False,
+        }
+
+    def historical_skills(self, limit: int = 100) -> list[dict[str, Any]]:
+        limit = max(1, min(500, int(limit)))
+        with self._lock, self._connect() as con:
+            rows = con.execute(
+                """SELECT * FROM historical_skills
+                   ORDER BY observed_at DESC, imported_at DESC LIMIT ?""",
+                (limit,),
+            ).fetchall()
+        out = []
+        for row in rows:
+            item = dict(row)
+            item["steps"] = json.loads(item.pop("steps_json") or "[]")
+            item["tags"] = json.loads(item.pop("tags_json") or "[]")
+            out.append(item)
+        return out
 
     def get(self, skill_id: str) -> dict[str, Any] | None:
         with self._lock, self._connect() as con:
@@ -207,8 +306,11 @@ class SkillSelectionStore:
             rows = con.execute("SELECT * FROM skills ORDER BY updated_at DESC LIMIT ?", (limit,)).fetchall()
             outcomes = con.execute("SELECT COUNT(*) n FROM skill_events WHERE event_type='OUTCOME'").fetchone()["n"]
         skills = [self._record(x) for x in rows]
+        historical = self.historical_skills(limit=limit)
         return {"ok": True, "schema": SCHEMA,
-                "summary": {"skills": len(skills), "active": sum(1 for x in skills if x["status"] == "active"), "outcomes": int(outcomes)},
+                "summary": {"skills": len(skills), "active": sum(1 for x in skills if x["status"] == "active"), "outcomes": int(outcomes), "historical_skills": len(historical)},
                 "skills": skills,
-                "safety": {"skill_invocation": False, "external_execution": False,
+                "historical_skills": historical,
+                "safety": {"skill_invocation": False,
+                           "historical_skills_are_matchable": False, "external_execution": False,
                            "arbitrary_code": False, "self_approval": False}}

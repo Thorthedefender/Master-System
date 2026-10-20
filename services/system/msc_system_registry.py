@@ -226,6 +226,24 @@ class SystemRegistry:
             "safe_scalar_values": safe_values,
             "symbols": symbols,
             "dependencies": dependencies,
+            "native_adapter_id": content_analysis.get("native_adapter_id"),
+            "learning_thor_artifact_class": content_analysis.get(
+                "learning_thor_artifact_class"
+            ),
+            "suggested_activation_targets": sorted({
+                str(value or "").strip().lower()
+                for value in (
+                    content_analysis.get("suggested_activation_targets")
+                    or []
+                )
+                if str(value or "").strip()
+            }),
+            "activation_requires_owner_confirmation": bool(
+                content_analysis.get(
+                    "activation_requires_owner_confirmation",
+                    True,
+                )
+            ),
             "raw_source_embedded": False,
             "secrets_embedded": False,
         }
@@ -235,6 +253,7 @@ class SystemRegistry:
             "source_sha256": sha256,
             "relative_path": relative_path,
             "learning_observation_id": observation_id,
+            "native_adapter_id": content_analysis.get("native_adapter_id"),
             "owner_confirmation_required": True,
         }
 

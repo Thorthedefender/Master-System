@@ -1,0 +1,350 @@
+"""Evidence Engine source-tier authority.
+
+The normalized tier is an evidentiary property, not a presentation hint:
+Tier 1 = direct logs/screenshots/exact timestamps/UI telemetry.
+Tier 2 = direct user report/recollection/context/longitudinal priors.
+Tier 3 = derived inference/model/simulator/runtime output.
+
+Callers must preserve the declared source label separately and consume only the
+normalized decision. Unknown provenance remains unresolved rather than being
+silently upgraded.
+"""
+from __future__ import annotations
+
+import re
+from typing import Any
+
+
+SCHEMA = "MSC-EVIDENCE-SOURCE-TIER-1.0"
+CONTEXTUAL_TELEMETRY_SCHEMA = "MSC-EVIDENCE-CONTEXTUAL-TELEMETRY-1.0"
+NORMALIZED_TIERS = {"tier1", "tier2", "tier3"}
+_CONTEXTUAL_TELEMETRY_ALIASES = {
+    "music": "music",
+    "spotify": "music",
+    "playlist": "music",
+    "music_theme": "music",
+    "music_save": "music",
+    "presence": "presence",
+    "presence_only": "presence",
+    "online": "presence",
+    "online_status": "presence",
+    "last_seen": "presence",
+    "profile_status": "presence",
+    "social_hint": "social_hint",
+    "social_activity": "social_hint",
+    "group_activity": "social_hint",
+    "social_context": "social_hint",
+}
+
+_DIRECT_ARTIFACT_CLASSES = {
+    "RAW_SCREENSHOT",
+    "RAW_SCREENSHOT_CURRENT_RECOVERED",
+    "RAW_SCREENSHOT_HISTORICAL_RECOVERED",
+    "RAW_LOG",
+    "DIRECT_LOG",
+    "UI_TELEMETRY",
+}
+_TIER1_LABELS = {
+    "RAW_SOURCE",
+    "DIRECT_LOG",
+    "DIRECT_SCREENSHOT",
+    "EXACT_TIMESTAMP",
+    "UI_TELEMETRY",
+    "TIER1",
+    "TIER_1",
+    "TIER-1",
+}
+_TIER2_HINTS = {
+    "USER_REPORT",
+    "DIRECT_REPORT",
+    "SELF_REPORT",
+    "RECOLLECTION",
+    "CONTEXT",
+    "CONTEXTUAL_REPORT",
+    "LONGITUDINAL_PRIOR",
+    "LONGITUDINAL_REPORT",
+    "MANUAL_EVIDENCE",
+    "MANUAL_PRIOR",
+}
+_TIER3_HINTS = {
+    "DERIVED",
+    "MODEL",
+    "SIMULATOR",
+    "SIMULATION",
+    "CALIBRATION",
+    "FORECAST",
+    "PREDICTION",
+    "PROTOCOL",
+    "RUNTIME",
+    "PROJECT_ARTIFACT",
+    "CONTROL_ARTIFACT",
+    "DASHBOARD",
+}
+
+
+def _tokens(value: Any) -> set[str]:
+    text = str(value or "").strip().upper()
+    if not text:
+        return set()
+    normalized = re.sub(r"[^A-Z0-9]+", "_", text).strip("_")
+    parts = {part for part in normalized.split("_") if part}
+    return {text, normalized, *parts}
+
+
+def _contains_hint(tokens: set[str], hints: set[str]) -> bool:
+    haystack = "_".join(sorted(tokens))
+    return any(
+        hint in tokens
+        or hint in haystack
+        for hint in hints
+    )
+
+
+def assign_source_tier(
+    *,
+    declared_source_tier: Any = None,
+    artifact_class: Any = None,
+    raw_source: bool = False,
+    trusted_manifest: bool = False,
+    source_kind: Any = None,
+    content_origin: Any = None,
+) -> dict[str, Any]:
+    declared = str(declared_source_tier or "").strip()
+    artifact = str(artifact_class or "").strip().upper()
+    source = str(source_kind or "").strip()
+    origin = str(content_origin or "").strip()
+
+    signals = (
+        _tokens(declared)
+        | _tokens(artifact)
+        | _tokens(source)
+        | _tokens(origin)
+    )
+    explicit_tier = None
+    normalized_declared = re.sub(
+        r"[^a-z0-9]+",
+        "",
+        declared.lower(),
+    )
+    if normalized_declared == "tier1":
+        explicit_tier = "tier1"
+    elif normalized_declared == "tier2":
+        explicit_tier = "tier2"
+    elif normalized_declared == "tier3":
+        explicit_tier = "tier3"
+
+    direct_artifact = artifact in _DIRECT_ARTIFACT_CLASSES
+    direct_label = bool(
+        _TIER1_LABELS & signals
+        or _contains_hint(signals, {"RAW_SOURCE", "UI_TELEMETRY"})
+    )
+    direct_provenance = bool(
+        raw_source
+        and (
+            direct_artifact
+            or direct_label
+            or explicit_tier == "tier1"
+        )
+    )
+
+    tier2_semantics = _contains_hint(signals, _TIER2_HINTS)
+    tier3_semantics = _contains_hint(signals, _TIER3_HINTS)
+
+    if direct_provenance:
+        normalized = "tier1"
+        status = "assigned"
+        basis = "direct_observable_source"
+    elif tier3_semantics:
+        normalized = "tier3"
+        status = (
+            "capped"
+            if explicit_tier in {"tier1", "tier2"}
+            else "assigned"
+        )
+        basis = "derived_or_model_source"
+    elif explicit_tier == "tier3":
+        normalized = "tier3"
+        status = "assigned"
+        basis = "explicit_tier3"
+    elif tier2_semantics or explicit_tier == "tier2":
+        normalized = "tier2"
+        status = "assigned"
+        basis = "direct_report_or_context"
+    elif explicit_tier == "tier1":
+        # Tier 1 needs direct-source corroboration. A bare label is insufficient.
+        normalized = None
+        status = "unresolved"
+        basis = "tier1_claim_lacks_direct_source_provenance"
+    else:
+        normalized = None
+        status = "unresolved"
+        basis = "insufficient_source_tier_provenance"
+
+    strongest_supported = normalized
+    return {
+        "schema": SCHEMA,
+        "authority": "evidence_engine",
+        "status": status,
+        "normalized_tier": normalized,
+        "strongest_supported_tier": strongest_supported,
+        "declared_source_tier": declared or None,
+        "artifact_class": artifact or None,
+        "raw_source": bool(raw_source),
+        "trusted_manifest": bool(trusted_manifest),
+        "source_kind": source or None,
+        "content_origin": origin or None,
+        "assignment_basis": basis,
+        "basis": basis,
+        "tier1_direct_provenance_required": True,
+        "lower_tier_may_self_promote": False,
+        "derived_engines_may_override": False,
+        "presentation_may_redefine": False,
+    }
+
+
+def authoritative_source_tier(
+    assignment: Any,
+    *,
+    required: bool = False,
+) -> str | None:
+    if not isinstance(assignment, dict):
+        if required:
+            raise ValueError("authoritative source-tier assignment is required")
+        return None
+    if assignment.get("schema") != SCHEMA:
+        if required:
+            raise ValueError("unsupported source-tier assignment schema")
+        return None
+    tier = str(assignment.get("normalized_tier") or "").strip().lower()
+    if tier not in NORMALIZED_TIERS:
+        if required:
+            raise ValueError("source tier is unresolved")
+        return None
+    return tier
+
+def govern_contextual_telemetry(
+    *,
+    telemetry_kind: Any = None,
+    modality: Any = None,
+    channel_classification: Any = None,
+    source_kind: Any = None,
+    content_origin: Any = None,
+    source_tier_assignment: Any = None,
+    source_tier: Any = None,
+) -> dict[str, Any]:
+    """Keep weak contextual telemetry in an explicit low-weight evidence lane.
+
+    Source tier answers how directly the source was observed. This policy answers
+    how much semantic authority the observation may carry. A direct Tier-1
+    presence/music/social signal can therefore remain Tier-1 provenance while
+    still being context-only. Learning Thor defines the lane qualitatively as
+    low-weight; it does not provide a canonical numeric coefficient, so none is
+    invented here.
+    """
+    def normalized(value: Any) -> str:
+        return re.sub(
+            r"[^a-z0-9]+",
+            "_",
+            str(value or "").strip().casefold(),
+        ).strip("_")
+
+    def alias(value: Any) -> str | None:
+        key = normalized(value)
+        if not key:
+            return None
+        direct = _CONTEXTUAL_TELEMETRY_ALIASES.get(key)
+        if direct:
+            return direct
+        tokens = {part for part in key.split("_") if part}
+        for candidate, canonical in _CONTEXTUAL_TELEMETRY_ALIASES.items():
+            candidate_tokens = {
+                part for part in candidate.split("_") if part
+            }
+            if candidate_tokens and candidate_tokens.issubset(tokens):
+                return canonical
+        return None
+
+    classification = (
+        channel_classification
+        if isinstance(channel_classification, dict)
+        else {}
+    )
+    explicit = alias(telemetry_kind)
+    modality_kind = alias(modality)
+    channel_kind = (
+        "presence"
+        if normalized(classification.get("classification")) == "presence"
+        else None
+    )
+    source_kind_match = alias(source_kind)
+    origin_match = alias(content_origin)
+    kind = (
+        explicit
+        or modality_kind
+        or channel_kind
+        or source_kind_match
+        or origin_match
+    )
+
+    tier = authoritative_source_tier(source_tier_assignment)
+    if tier is None:
+        candidate_tier = normalized(source_tier)
+        tier = candidate_tier if candidate_tier in NORMALIZED_TIERS else None
+
+    if kind is None:
+        return {
+            "schema": CONTEXTUAL_TELEMETRY_SCHEMA,
+            "authority": "evidence_engine",
+            "status": "not_applicable",
+            "telemetry_kind": None,
+            "lane": None,
+            "weight_class": None,
+            "numeric_weight": None,
+            "numeric_weight_invented": False,
+            "source_tier": tier,
+            "source_tier_is_separate_from_semantic_weight": True,
+        }
+
+    basis = (
+        "explicit_telemetry_kind"
+        if explicit
+        else "modality"
+        if modality_kind
+        else "channel_classification"
+        if channel_kind
+        else "source_kind"
+        if source_kind_match
+        else "content_origin"
+    )
+    return {
+        "schema": CONTEXTUAL_TELEMETRY_SCHEMA,
+        "authority": "evidence_engine",
+        "status": "governed",
+        "telemetry_kind": kind,
+        "classification_basis": basis,
+        "lane": "low_weight_contextual",
+        "weight_class": "low",
+        "numeric_weight": None,
+        "numeric_weight_invented": False,
+        "numeric_weight_reason": (
+            "source project defines a qualitative low-weight lane only"
+        ),
+        "source_tier": tier,
+        "source_tier_is_separate_from_semantic_weight": True,
+        "direct_source_may_still_be_context_only": True,
+        "eligible_for_contextual_corroboration": True,
+        "may_independently_establish_behavioral_claim": False,
+        "proves_specific_message_seen": False,
+        "proves_reply": False,
+        "proves_intent": False,
+        "proves_consent": False,
+        "proves_selection": False,
+        "proves_enactment": False,
+        "moves_relational_state": False,
+        "moves_wall_state": False,
+        "moves_gate_state": False,
+        "moves_calibration_state": False,
+        "derived_engines_may_promote_lane": False,
+        "presentation_may_redefine": False,
+    }
+

@@ -95,6 +95,53 @@ class IngestStore:
                     CREATE INDEX IF NOT EXISTS idx_artifacts_disposition
                     ON artifacts(disposition, status, created_at);
 
+                    CREATE TABLE IF NOT EXISTS artifact_decisions (
+                        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                        decision_id TEXT NOT NULL UNIQUE,
+                        job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+                        artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+                        action TEXT NOT NULL,
+                        route TEXT,
+                        person_ref TEXT,
+                        actor TEXT NOT NULL,
+                        note TEXT NOT NULL DEFAULT '',
+                        created_at TEXT NOT NULL
+                    );
+
+                    CREATE INDEX IF NOT EXISTS idx_artifact_decisions_artifact
+                    ON artifact_decisions(artifact_id, seq DESC);
+
+                    CREATE INDEX IF NOT EXISTS idx_artifact_decisions_job
+                    ON artifact_decisions(job_id, seq DESC);
+
+                    CREATE TABLE IF NOT EXISTS evidence_anchors (
+                        anchor_id TEXT PRIMARY KEY,
+                        anchor_key TEXT NOT NULL UNIQUE,
+                        anchor_basis TEXT NOT NULL,
+                        canonical_artifact_id TEXT NOT NULL
+                            REFERENCES artifacts(id) ON DELETE CASCADE,
+                        canonical_content_sha256 TEXT NOT NULL,
+                        created_at TEXT NOT NULL
+                    );
+
+                    CREATE TABLE IF NOT EXISTS evidence_occurrences (
+                        artifact_id TEXT PRIMARY KEY
+                            REFERENCES artifacts(id) ON DELETE CASCADE,
+                        anchor_id TEXT NOT NULL
+                            REFERENCES evidence_anchors(anchor_id) ON DELETE CASCADE,
+                        occurrence_identity TEXT NOT NULL UNIQUE,
+                        content_sha256 TEXT NOT NULL,
+                        credit_status TEXT NOT NULL,
+                        credit_value REAL NOT NULL,
+                        duplicate_of_artifact_id TEXT,
+                        decision_basis TEXT NOT NULL,
+                        manifest_declared_credit TEXT,
+                        created_at TEXT NOT NULL
+                    );
+
+                    CREATE INDEX IF NOT EXISTS idx_evidence_occurrences_anchor
+                    ON evidence_occurrences(anchor_id, created_at, artifact_id);
+
                     CREATE TABLE IF NOT EXISTS artifact_people (
                         artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
                         person_ref TEXT NOT NULL,
@@ -1235,6 +1282,197 @@ class IngestStore:
                 (job_id, relative_path, sha256),
             ).fetchone()
         return self._row(row)
+
+    @staticmethod
+    def _duplicate_manifest_paths(
+        value: Any,
+        *,
+        project_relative_path: str,
+    ) -> list[str]:
+        values: list[str] = []
+        if isinstance(value, list):
+            values = [str(item or "") for item in value]
+        elif isinstance(value, str):
+            raw = value.strip()
+            if raw:
+                try:
+                    decoded = json.loads(raw)
+                except Exception:
+                    decoded = None
+                if isinstance(decoded, list):
+                    values = [str(item or "") for item in decoded]
+                else:
+                    normalized = (
+                        raw.replace("\r", "\n")
+                        .replace("|", "\n")
+                        .replace(";", "\n")
+                        .replace(",", "\n")
+                    )
+                    values = normalized.split("\n")
+        current = str(project_relative_path or "").replace("\\", "/").strip("/")
+        if current:
+            values.append(current)
+        clean = sorted({
+            str(item or "").replace("\\", "/").strip("/")
+            for item in values
+            if str(item or "").strip()
+        })
+        return clean
+
+    def assign_evidence_anchor(
+        self,
+        artifact_id: str,
+        *,
+        content_sha256: str,
+        occurrence_identity: str,
+        trusted_manifest: bool = False,
+        project_relative_path: str = "",
+        duplicate_group_size: int = 1,
+        duplicate_paths: Any = "",
+        manifest_declared_credit: str | None = None,
+    ) -> dict[str, Any]:
+        """Assign one evidence anchor while preserving every source occurrence.
+
+        Exact-byte duplicates share a content anchor. A trusted package may also
+        declare a duplicate group spanning byte-different representations such
+        as crops. The first occurrence claims the anchor; later occurrences get
+        zero incremental evidentiary credit without being deleted.
+        """
+        artifact_id = str(artifact_id or "").strip()
+        digest = str(content_sha256 or "").strip().lower()
+        occurrence_identity = str(occurrence_identity or "").strip()
+        if not artifact_id or not occurrence_identity:
+            raise ValueError("artifact_id and occurrence_identity are required")
+        if len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
+            raise ValueError("evidence governor requires a full sha256")
+        try:
+            group_size = max(1, int(duplicate_group_size or 1))
+        except (TypeError, ValueError):
+            group_size = 1
+
+        group_paths = self._duplicate_manifest_paths(
+            duplicate_paths,
+            project_relative_path=project_relative_path,
+        )
+        if bool(trusted_manifest) and group_size > 1 and len(group_paths) > 1:
+            group_seed = json.dumps(
+                group_paths,
+                sort_keys=True,
+                ensure_ascii=False,
+                separators=(",", ":"),
+            ).encode("utf-8")
+            group_digest = hashlib.sha256(group_seed).hexdigest()
+            anchor_key = "trusted-manifest-group:" + group_digest
+            anchor_basis = "trusted_manifest_duplicate_group"
+        else:
+            anchor_key = "content-sha256:" + digest
+            anchor_basis = "exact_content_sha256"
+
+        anchor_id = (
+            "evidence-anchor-"
+            + hashlib.sha256(anchor_key.encode("utf-8")).hexdigest()[:32]
+        )
+        now = utc_now()
+        with self.connect() as c:
+            artifact = c.execute(
+                "SELECT id FROM artifacts WHERE id=?",
+                (artifact_id,),
+            ).fetchone()
+            if artifact is None:
+                raise KeyError(artifact_id)
+
+            existing_occurrence = c.execute(
+                """SELECT o.*,a.anchor_key,a.anchor_basis,
+                          a.canonical_artifact_id,a.canonical_content_sha256
+                   FROM evidence_occurrences o
+                   JOIN evidence_anchors a ON a.anchor_id=o.anchor_id
+                   WHERE o.artifact_id=?""",
+                (artifact_id,),
+            ).fetchone()
+            if existing_occurrence is not None:
+                row = dict(existing_occurrence)
+                row["is_canonical_anchor"] = (
+                    row["canonical_artifact_id"] == artifact_id
+                )
+                row["incremental_evidence_credit"] = float(
+                    row["credit_value"]
+                )
+                row["duplicate_credit_decided"] = True
+                row["schema"] = "MSC-EVIDENCE-GOVERNOR-DUPLICATE-1.0"
+                return row
+
+            c.execute(
+                """INSERT OR IGNORE INTO evidence_anchors(
+                       anchor_id,anchor_key,anchor_basis,
+                       canonical_artifact_id,canonical_content_sha256,created_at
+                   ) VALUES(?,?,?,?,?,?)""",
+                (
+                    anchor_id,
+                    anchor_key,
+                    anchor_basis,
+                    artifact_id,
+                    digest,
+                    now,
+                ),
+            )
+            anchor = c.execute(
+                "SELECT * FROM evidence_anchors WHERE anchor_key=?",
+                (anchor_key,),
+            ).fetchone()
+            if anchor is None:
+                raise RuntimeError("evidence anchor claim failed")
+
+            canonical_artifact_id = str(anchor["canonical_artifact_id"])
+            is_canonical = canonical_artifact_id == artifact_id
+            credit_status = (
+                "canonical_anchor"
+                if is_canonical
+                else "zero_incremental_duplicate"
+            )
+            credit_value = 1.0 if is_canonical else 0.0
+            duplicate_of = None if is_canonical else canonical_artifact_id
+            decision_basis = (
+                str(anchor["anchor_basis"])
+                + (
+                    ":first_occurrence"
+                    if is_canonical
+                    else ":existing_anchor"
+                )
+            )
+            c.execute(
+                """INSERT INTO evidence_occurrences(
+                       artifact_id,anchor_id,occurrence_identity,
+                       content_sha256,credit_status,credit_value,
+                       duplicate_of_artifact_id,decision_basis,
+                       manifest_declared_credit,created_at
+                   ) VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    artifact_id,
+                    str(anchor["anchor_id"]),
+                    occurrence_identity,
+                    digest,
+                    credit_status,
+                    credit_value,
+                    duplicate_of,
+                    decision_basis,
+                    str(manifest_declared_credit or "").strip() or None,
+                    now,
+                ),
+            )
+            occurrence = c.execute(
+                """SELECT o.*,a.anchor_key,a.anchor_basis,
+                          a.canonical_artifact_id,a.canonical_content_sha256
+                   FROM evidence_occurrences o
+                   JOIN evidence_anchors a ON a.anchor_id=o.anchor_id
+                   WHERE o.artifact_id=?""",
+                (artifact_id,),
+            ).fetchone()
+        row = dict(occurrence)
+        row["is_canonical_anchor"] = is_canonical
+        row["incremental_evidence_credit"] = credit_value
+        row["duplicate_credit_decided"] = True
+        row["schema"] = "MSC-EVIDENCE-GOVERNOR-DUPLICATE-1.0"
+        return row
 
     def restage_artifact(self, artifact_id: str, staged_path: str, *, note: str = "retry restage") -> dict[str, Any]:
         now = utc_now()

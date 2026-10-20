@@ -1186,12 +1186,28 @@ class Handler(runtime.Handler):
             return
         artifact = REVIEW.get_artifact(artifact_id)
         promotion = _promotion_envelope(artifact_id)
-        handoff = (
-            _automatic_handoff_after_approval(promotion)
-            if artifact
+        workflow = runtime.STORE.workflow_for_artifact(artifact_id)
+        handoff = None
+        if (
+            artifact
             and str(artifact.get("status") or "").upper() == "APPROVED"
-            else None
-        )
+        ):
+            if (
+                promotion is None
+                and workflow
+                and str(workflow.get("work_state") or "")
+                not in {"active", "completed"}
+            ):
+                handoff = {
+                    "automatic": True,
+                    "attempted": False,
+                    "state": "WORKFLOW_STOPPED",
+                    "ok": False,
+                    "workflow_stage": workflow.get("stage"),
+                    "workflow_state": workflow.get("work_state"),
+                }
+            else:
+                handoff = _automatic_handoff_after_approval(promotion)
         self._send(
             HTTPStatus.OK,
             {
@@ -1200,7 +1216,7 @@ class Handler(runtime.Handler):
                 "artifact": artifact,
                 "promotion": promotion,
                 "handoff": handoff,
-                "workflow": runtime.STORE.workflow_for_artifact(artifact_id),
+                "workflow": workflow,
             },
         )
 

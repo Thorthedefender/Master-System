@@ -20,6 +20,9 @@ from typing import Any
 
 SCHEMA = "MSC-MIGRATION-SOURCE-DISCOVERY-1.0"
 IDENTITY_BUNDLE_SCHEMA = "MSC-IDENTITY-SEED-1.0"
+LT_SUMMARY = "04_PACKAGE_SUMMARY.json"
+LT_MANIFEST = "01_FILE_MANIFEST.jsonl"
+LT_PACKAGE_PREFIX = "MSC-LT-INGEST-"
 
 SUPPORTED_SUFFIXES = {
     ".json", ".jsonl", ".ndjson", ".sqlite", ".sqlite3", ".db", ".zip",
@@ -128,16 +131,67 @@ def _sqlite_shape(path: Path) -> dict[str, Any]:
         return {"status": "invalid_or_unreadable_sqlite", "detail": str(exc)[:300]}
 
 
-def _zip_shape(path: Path) -> dict[str, Any]:
+def _zip_shape(path: Path, parse_limit_bytes: int) -> dict[str, Any]:
+    """Inspect ZIP structure read-only and recognize trusted Learning Thor packages."""
     try:
         with zipfile.ZipFile(path, "r") as archive:
-            names = [info.filename for info in archive.infolist() if not info.is_dir()]
-            return {
+            infos = [info for info in archive.infolist() if not info.is_dir()]
+            names = [info.filename for info in infos]
+            shape: dict[str, Any] = {
                 "status": "parsed_directory_only",
                 "member_count": len(names),
                 "members": names[:120],
                 "contents_extracted": False,
             }
+
+            by_basename: dict[str, list[zipfile.ZipInfo]] = {}
+            for info in infos:
+                by_basename.setdefault(Path(info.filename).name, []).append(info)
+            summaries = sorted(
+                by_basename.get(LT_SUMMARY, []),
+                key=lambda info: (info.filename.count("/"), len(info.filename), info.filename),
+            )
+            manifests = sorted(
+                by_basename.get(LT_MANIFEST, []),
+                key=lambda info: (info.filename.count("/"), len(info.filename), info.filename),
+            )
+            if not summaries or not manifests:
+                return shape
+
+            summary_info = summaries[0]
+            manifest_info = manifests[0]
+            shape["learning_thor_control_files"] = True
+            shape["learning_thor_summary_member"] = summary_info.filename
+            shape["learning_thor_manifest_member"] = manifest_info.filename
+
+            if summary_info.file_size > parse_limit_bytes:
+                shape["learning_thor_status"] = "summary_size_limit"
+                return shape
+            try:
+                summary = json.loads(archive.read(summary_info).decode("utf-8-sig"))
+            except Exception as exc:
+                shape["learning_thor_status"] = "invalid_summary"
+                shape["learning_thor_detail"] = str(exc)[:300]
+                return shape
+            if not isinstance(summary, dict):
+                shape["learning_thor_status"] = "invalid_summary_shape"
+                return shape
+
+            version = str(summary.get("package_version") or "").strip()
+            if not version.startswith(LT_PACKAGE_PREFIX):
+                shape["learning_thor_status"] = "unsupported_package_version"
+                shape["package_version"] = version or None
+                return shape
+
+            shape["learning_thor_package"] = True
+            shape["learning_thor_status"] = "recognized"
+            shape["package_version"] = version
+            shape["raw_project_file_count"] = int(summary.get("raw_project_file_count") or 0)
+            shape["raw_screenshot_count"] = int(summary.get("raw_screenshot_count") or 0)
+            shape["historical_raw_screenshot_pixels_present"] = bool(
+                summary.get("historical_raw_screenshot_pixels_present")
+            )
+            return shape
     except Exception as exc:
         return {"status": "invalid_or_unreadable_zip", "detail": str(exc)[:300]}
 
@@ -215,7 +269,7 @@ class MigrationSourceDiscovery:
         if kind == "sqlite_database":
             return _sqlite_shape(path)
         if kind == "zip_archive":
-            return _zip_shape(path)
+            return _zip_shape(path, self.parse_limit_bytes)
         return _text_shape(path, self.parse_limit_bytes)
 
     def discover(self, max_files: int = 500) -> dict[str, Any]:
@@ -298,9 +352,13 @@ class MigrationSourceDiscovery:
                         "inspection": inspection,
                         "read_only": True,
                         "plan_capability": (
-                            "normalized_identity_bundle"
-                            if inspection.get("normalized_identity_bundle") is True
-                            else "discovery_only"
+                            "learning_thor_package"
+                            if inspection.get("learning_thor_package") is True
+                            else (
+                                "normalized_identity_bundle"
+                                if inspection.get("normalized_identity_bundle") is True
+                                else "discovery_only"
+                            )
                         ),
                     }
                     candidates.append(candidate)

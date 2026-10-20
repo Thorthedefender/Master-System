@@ -59,6 +59,7 @@ class RelationalPredictionRegister:
                     state_label TEXT NOT NULL,
                     registered_at TEXT NOT NULL,
                     closed_at TEXT,
+                    source_ref TEXT,
                     UNIQUE(relation_id,code)
                 );
                 CREATE INDEX IF NOT EXISTS idx_rel_prediction_state
@@ -81,6 +82,10 @@ class RelationalPredictionRegister:
                     ON relational_prediction_scores(prediction_id,created_at);
                 """
             )
+            # Upgrade existing prediction databases without resetting registered rows.
+            columns = {row["name"] for row in c.execute("PRAGMA table_info(relational_predictions)")}
+            if "source_ref" not in columns:
+                c.execute("ALTER TABLE relational_predictions ADD COLUMN source_ref TEXT")
 
     def register(
         self,
@@ -97,6 +102,7 @@ class RelationalPredictionRegister:
         confidence: float = 0.5,
         naturalistic_only: bool = True,
         model_epoch: str = "epoch-1",
+        source_ref: str | None = None,
         actor: str = "system",
     ) -> dict[str, Any]:
         if not naturalistic_only:
@@ -108,6 +114,42 @@ class RelationalPredictionRegister:
         code = str(code or "").strip()
         if not code:
             raise ValueError("prediction code is required")
+        normalized_hits = list(hit_conditions)
+        normalized_misses = list(miss_conditions)
+        normalized_source_ref = str(source_ref or "").strip()[:2000] or None
+        with self.store.connect() as c:
+            existing_row = c.execute(
+                """
+                SELECT * FROM relational_predictions
+                WHERE relation_id=? AND code=?
+                """,
+                (relation_id, code),
+            ).fetchone()
+        if existing_row is not None:
+            existing = self._prediction(existing_row)
+            expected = {
+                "title": str(title or "").strip()[:500],
+                "prediction_text": str(prediction_text or "").strip()[:12000],
+                "evidence_cutoff": str(evidence_cutoff or "").strip()[:120],
+                "observation_window": (
+                    str(observation_window or "").strip()[:1000] or None
+                ),
+                "hit_conditions": normalized_hits,
+                "miss_conditions": normalized_misses,
+                "naturalistic_only": True,
+                "source_ref": normalized_source_ref,
+            }
+            actual = {
+                key: existing.get(key)
+                for key in expected
+            }
+            if actual != expected:
+                raise ValueError(
+                    "prediction code already exists with different frozen definition"
+                )
+            existing["deduplicated"] = True
+            return existing
+
         forecast = self.store.create_forecast(
             relation_id=relation_id,
             evidence_cutoff=evidence_cutoff,
@@ -116,6 +158,7 @@ class RelationalPredictionRegister:
                 "title": title,
                 "prediction": prediction_text,
                 "observation_window": observation_window,
+                "source_ref": normalized_source_ref,
             },
             falsification={
                 "hit_conditions": hit_conditions,
@@ -130,9 +173,11 @@ class RelationalPredictionRegister:
         with self.store.connect() as c:
             c.execute(
                 """
-                INSERT INTO relational_predictions VALUES(
-                    ?,?,?,?,?,?,?,?,?,?,1,'OPEN','open','OPEN',?,NULL
-                )
+                INSERT INTO relational_predictions(
+                    prediction_id,relation_id,forecast_id,code,title,prediction_text,
+                    evidence_cutoff,observation_window,hit_conditions_json,miss_conditions_json,
+                    naturalistic_only,state,resolution_class,state_label,registered_at,closed_at,source_ref
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,1,'OPEN','open','OPEN',?,NULL,?)
                 """,
                 (
                     prediction_id,
@@ -146,6 +191,7 @@ class RelationalPredictionRegister:
                     _json(hit_conditions),
                     _json(miss_conditions),
                     now(),
+                    normalized_source_ref,
                 ),
             )
             self.store._audit(
@@ -159,13 +205,16 @@ class RelationalPredictionRegister:
                     "code": code,
                     "forecast_id": forecast["forecast_id"],
                     "naturalistic_only": True,
+                    "source_ref": normalized_source_ref,
                 },
             )
             row = c.execute(
                 "SELECT * FROM relational_predictions WHERE prediction_id=?",
                 (prediction_id,),
             ).fetchone()
-        return self._prediction(row)
+        item = self._prediction(row)
+        item["deduplicated"] = False
+        return item
 
     @staticmethod
     def _prediction(row) -> dict[str, Any]:

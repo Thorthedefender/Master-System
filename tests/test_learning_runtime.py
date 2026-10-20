@@ -2821,5 +2821,178 @@ class LearningRuntimeApiTests(unittest.TestCase):
         )
 
 
+    def test_conversation_recovery_supplement_keeps_label_through_projection(self):
+        recovery = {
+            "schema": "MSC-LT-CONVERSATION-RECOVERY-1.0",
+            "status": "conversation_derived_supplement",
+            "source_role": "supplement",
+            "canonical_source_label": (
+                "Growth_Repair_Conversation_Supplement_2026-09-27"
+            ),
+            "recovery_scope": "growth_repair",
+            "content_origin": "conversation_derived_recovery",
+            "source_kind": "conversation_recovery_supplement",
+            "conversation_derived": True,
+            "original_standalone_artifact_present": False,
+            "original_standalone_artifact_identity_established": False,
+            "supplement_bytes_are_not_original_artifact_bytes": True,
+            "source_identity_applies_to": "supplement_bytes_only",
+            "may_masquerade_as_original_artifact": False,
+            "may_claim_original_artifact_hash": False,
+            "may_claim_original_artifact_timestamp": False,
+            "may_create_direct_evidence_by_provenance_alone": False,
+            "semantic_promotion_requires_owner_review": True,
+            "derived_engines_may_relabel_as_original": False,
+        }
+        artifact_id = "art-conversation-recovery"
+        job = {
+            "id": "job-conversation-recovery",
+            "source_name": "MSC_Learning_Thor_Repaired_Ingest.zip",
+            "source_project": "Learning Thor",
+            "artifacts": [{
+                "id": artifact_id,
+                "job_id": "job-conversation-recovery",
+                "relative_path": (
+                    "MSC_Learning_Thor_Ingest/"
+                    "05_Growth_Fix_Repair_Conversation_Supplement.md"
+                ),
+                "sha256": "6" * 64,
+                "media_type": "text/markdown",
+                "domain": "archive",
+                "artifact_type": "conversation_derived_supplement",
+                "confidence": 0.99,
+                "status": "APPROVED",
+                "disposition": "AUTO_STAGE",
+                "proposed_route": (
+                    "project/learning-thor/conversation-recovery"
+                ),
+                "metadata": {
+                    "package": {
+                        "trusted_package_manifest": True,
+                        "package_version": "MSC-LT-INGEST-1.0",
+                        "artifact_class": (
+                            "CONVERSATION_DERIVED_SUPPLEMENT"
+                        ),
+                        "source_tier": (
+                            "CONVERSATION_DERIVED_SUPPLEMENT"
+                        ),
+                        "source_kind": (
+                            "conversation_recovery_supplement"
+                        ),
+                        "content_origin": (
+                            "conversation_derived_recovery"
+                        ),
+                        "raw_source": False,
+                        "evidence_credit": "none",
+                        "conversation_recovery": recovery,
+                        "project_scoped": True,
+                    },
+                    "source_tier_assignment": {
+                        "schema": "MSC-EVIDENCE-SOURCE-TIER-1.0",
+                        "authority": "evidence_engine",
+                        "status": "assigned",
+                        "normalized_tier": "tier3",
+                        "strongest_supported_tier": "tier3",
+                        "basis": "derived_or_model_source",
+                    },
+                    "content_analysis": {
+                        "schema": "MSC-INGEST-CONTENT-ANALYSIS-1.0",
+                        "status": "profiled",
+                        "format": "markdown",
+                        "parser": "text-profile",
+                        "structure": {},
+                        "symbols": {},
+                        "system_signals": ["engine", "decoder"],
+                        "system_definition_candidate": True,
+                        "document_candidate": {
+                            "text": (
+                                "Recovered conversation says the engine and "
+                                "decoder were repaired; this supplement is not "
+                                "the missing standalone artifact."
+                            ),
+                            "truncated": False,
+                            "secret_like_lines_redacted": 0,
+                            "authoritative": False,
+                        },
+                    },
+                },
+            }],
+        }
+
+        registered = server_runtime._learning_register_job(job)
+        self.assertEqual(registered, 1)
+
+        learning = server_runtime.LEARNING_STORE.state(limit=50)
+        source = next(
+            item for item in learning["sources"]
+            if item["source_ref"] == artifact_id
+        )
+        self.assertEqual(
+            source["metadata"]["conversation_recovery"]["schema"],
+            "MSC-LT-CONVERSATION-RECOVERY-1.0",
+        )
+        self.assertFalse(
+            source["metadata"]["original_standalone_artifact_claimed"]
+        )
+
+        observations = [
+            item for item in learning["observations"]
+            if item["source_id"] == source["source_id"]
+        ]
+        self.assertEqual(
+            {item["feature_type"] for item in observations},
+            {"artifact.content_structure", "artifact.document_text"},
+        )
+        self.assertNotIn(
+            "system.definition_candidate",
+            {item["feature_type"] for item in observations},
+        )
+        self.assertEqual(
+            learning["summary"]["training_candidates"],
+            0,
+        )
+        for observation in observations:
+            value = observation["value"]
+            self.assertEqual(
+                value["conversation_recovery"]["canonical_source_label"],
+                "Growth_Repair_Conversation_Supplement_2026-09-27",
+            )
+            self.assertFalse(
+                value["original_standalone_artifact_claimed"]
+            )
+        structure = next(
+            item for item in observations
+            if item["feature_type"] == "artifact.content_structure"
+        )
+        self.assertFalse(
+            structure["value"]["training_candidate_eligible"]
+        )
+        self.assertFalse(
+            structure["value"]["system_definition_candidate"]
+        )
+        self.assertTrue(
+            structure["value"][
+                "system_definition_suppressed_by_recovery_provenance"
+            ]
+        )
+
+        world = server_runtime.cognitive.integrated.WORLD_STORE.state()
+        world_artifact = next(
+            item for item in world["entities"]
+            if item["entity_id"] == "ingest-artifact:" + artifact_id
+        )
+        self.assertEqual(
+            world_artifact["state"]["conversation_recovery"][
+                "source_identity_applies_to"
+            ],
+            "supplement_bytes_only",
+        )
+        self.assertFalse(
+            world_artifact["state"][
+                "original_standalone_artifact_claimed"
+            ]
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

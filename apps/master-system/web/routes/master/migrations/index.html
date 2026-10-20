@@ -5,7 +5,7 @@
 <title>Master System — Migrations</title>
 <link rel="stylesheet" href="/assets/master.css">
 <style>
-.metrics{grid-template-columns:repeat(5,1fr)}.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}.plan-list,.audit-list,.target-list,.source-list{display:grid;gap:8px}.plan,.target,.audit,.source-item{border:1px solid var(--line);border-radius:13px;padding:12px;background:#0b1320}.plan.active{border-color:var(--accent)}.plan strong,.plan span,.plan small,.target strong,.target span,.target small,.audit strong,.audit span,.audit small,.source-item strong,.source-item span,.source-item small{display:block}.plan span,.plan small,.target span,.target small,.audit span,.audit small,.source-item span,.source-item small{color:var(--muted)}.plan small,.target small,.audit small{font-size:.76rem;margin-top:4px}.field{display:grid;gap:5px;margin-top:9px}.field textarea,.field input{background:#08101b;border:1px solid var(--line);color:var(--text);border-radius:9px;padding:9px}.field textarea{min-height:320px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}.good{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}@media(max-width:900px){.metrics{grid-template-columns:repeat(3,1fr)}.two{grid-template-columns:1fr}}@media(max-width:560px){.metrics{grid-template-columns:1fr}}
+.metrics{grid-template-columns:repeat(6,1fr)}.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}.plan-list,.audit-list,.target-list,.source-list{display:grid;gap:8px}.plan,.target,.audit,.source-item{border:1px solid var(--line);border-radius:13px;padding:12px;background:#0b1320}.plan.active{border-color:var(--accent)}.plan strong,.plan span,.plan small,.target strong,.target span,.target small,.audit strong,.audit span,.audit small,.source-item strong,.source-item span,.source-item small{display:block}.plan span,.plan small,.target span,.target small,.audit span,.audit small,.source-item span,.source-item small{color:var(--muted)}.plan small,.target small,.audit small{font-size:.76rem;margin-top:4px}.field{display:grid;gap:5px;margin-top:9px}.field textarea,.field input,.field select{background:#08101b;border:1px solid var(--line);color:var(--text);border-radius:9px;padding:9px}.field textarea{min-height:320px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}.good{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}@media(max-width:900px){.metrics{grid-template-columns:repeat(3,1fr)}.two{grid-template-columns:1fr}}@media(max-width:560px){.metrics{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -13,14 +13,14 @@
 <header class="top"><a class="brand" href="/master/dashboard">MASTER SYSTEM<small>Migrations · explicit plan, approval hash, apply, compensating rollback</small></a><div class="pill" id="mode">CONNECTING</div></header>
 <nav class="mainnav"></nav>
 
-<section class="hero"><span class="label">No silent imports</span><h1>Populate MSC deliberately,<br>with a rollback trail.</h1><p>This surface turns normalized legacy data into a reviewable migration plan. The bundle is hash-locked before approval, apply is an explicit owner action, and rollback preserves provenance by archiving imported identities and retiring imported assertions instead of deleting history.</p><div class="actions"><button class="btn primary" id="refresh">Refresh</button><a class="btn" href="/master/people">Human Identity</a><a class="btn" href="/master/audit">Audit</a></div></section>
+<section class="hero"><span class="label">No silent imports</span><h1>Populate MSC deliberately,<br>with a verified migration trail.</h1><p>This surface handles normalized identity migrations and trusted Learning Thor corpus migration. Every migration bundle is hash-locked before approval. Learning Thor execution revalidates the approved corpus inventory and streams the original source through MSC's normal Ingest pipeline instead of bypassing it.</p><div class="actions"><button class="btn primary" id="refresh">Refresh</button><a class="btn" href="/master/people">Human Identity</a><a class="btn" href="/master/audit">Audit</a></div></section>
 
-<section class="grid metrics"><div class="card"><div class="label">Plans</div><div class="value" id="m-plans">—</div></div><div class="card"><div class="label">Draft</div><div class="value" id="m-draft">—</div></div><div class="card"><div class="label">Approved</div><div class="value warn" id="m-approved">—</div></div><div class="card"><div class="label">Applied</div><div class="value good" id="m-applied">—</div></div><div class="card"><div class="label">Rolled back / failed</div><div class="value" id="m-rolled">—</div></div></section>
+<section class="grid metrics"><div class="card"><div class="label">Plans</div><div class="value" id="m-plans">—</div></div><div class="card"><div class="label">Draft</div><div class="value" id="m-draft">—</div></div><div class="card"><div class="label">Approved</div><div class="value warn" id="m-approved">—</div></div><div class="card"><div class="label">Running</div><div class="value warn" id="m-running">—</div></div><div class="card"><div class="label">Applied</div><div class="value good" id="m-applied">—</div></div><div class="card"><div class="label">Rolled back / failed</div><div class="value" id="m-rolled">—</div></div></section>
 
 <section class="section card"><div class="label">Legacy source discovery</div><h2>Inventory candidate data without importing it</h2><p style="color:var(--muted)">MSC scans only explicitly mounted migration-source roots. It records file metadata, JSON shape/schema, SQLite table/column names, and ZIP member names. It does not read SQLite row data, extract archives, follow symlinks, or auto-import anything.</p><div class="actions"><button class="btn primary" id="discover-sources">Discover sources</button></div><div class="notice section" id="source-summary">Source discovery has not run in this browser session.</div><div class="source-list section" id="sources"></div></section>
 
 <section class="section two">
-<div class="card"><div class="label">Translation preview</div><h2>Map a discovered source into MSC identity shape</h2><p style="color:var(--muted)">MSC will not guess unknown schemas. Choose a discovered source and provide the table/list and field mapping explicitly. Preview reads only the mapped rows and creates no migration plan or authoritative writes.</p><div class="field"><label>Source ID</label><input id="translation-source" class="mono" placeholder="Select a discovered source above"></div><div class="field"><label>Mapping JSON</label><textarea id="translation-mapping">{
+<div class="card"><div class="label">Migration preview</div><h2>Translate identities or verify a Learning Thor corpus</h2><p style="color:var(--muted)">MSC will not guess unknown identity schemas. Identity sources require explicit mapping. Recognized Learning Thor packages use their trusted package manifest to build a read-only migration inventory and phase plan. Preview creates no authoritative writes.</p><div class="field"><label>Source ID</label><input id="translation-source" class="mono" placeholder="Select a discovered source above"></div><div class="field"><label>Mapping / migration mode JSON</label><textarea id="translation-mapping">{
   "mode": "json_people_list",
   "people_key": "people",
   "person_id_field": "id",
@@ -28,11 +28,11 @@
   "default_relationship_role": "household_member",
   "assertion_fields": []
 }</textarea></div><div class="actions section"><button class="btn primary" id="preview-translation">Preview translation</button><button class="btn" id="use-preview" disabled>Load preview into draft editor</button></div></div>
-<div class="card"><div class="label">Normalized preview</div><h2 id="translation-title">No translation preview yet</h2><div class="notice" id="translation-summary">Preview output will show person/assertion counts and the exact normalized bundle hash.</div><div class="field"><label>MSC-IDENTITY-SEED-1.0 bundle</label><textarea id="translation-bundle" readonly></textarea></div></div>
+<div class="card"><div class="label">Verified preview</div><h2 id="translation-title">No migration preview yet</h2><div class="notice" id="translation-summary">Preview output will show the normalized identity counts or Learning Thor artifact/phase inventory plus the exact bundle hash.</div><div class="field"><label>Migration bundle</label><textarea id="translation-bundle" readonly></textarea></div></div>
 </section>
 
 <section class="section two">
-<div class="card"><div class="label">Create plan</div><h2>Normalized Human Identity seed bundle</h2><p style="color:var(--muted)">The first executable migration type is intentionally narrow: authoritative people plus provenance-bearing identity assertions. Existing person IDs are never silently merged.</p><div class="field"><label>Bundle JSON</label><textarea id="bundle">{
+<div class="card"><div class="label">Create plan</div><h2>Hash-lock a verified migration bundle</h2><p style="color:var(--muted)">Identity seed plans create provenance-bearing identities only after approval. Learning Thor plans preserve the trusted package inventory and, after approval, start the corpus through the normal Ingest pipeline. Existing person IDs are never silently merged.</p><div class="field"><label>Bundle JSON</label><textarea id="bundle">{
   "schema": "MSC-IDENTITY-SEED-1.0",
   "source": "manual-normalized-bundle",
   "people": [
@@ -48,17 +48,46 @@
 <div class="card"><div class="label">Plan inventory</div><h2>Owner-gated migration plans</h2><div class="plan-list" id="plans"></div></div>
 </section>
 
+<section class="section card">
+<div class="label">Learning Thor native adapters</div>
+<h2>Actual MSC bindings</h2>
+<p style="color:var(--muted)">These are native code adapters used by the Learning Thor migration. They are separate from optional external HTTP destination adapters.</p>
+<div class="notice" id="lt-adapter-summary">Adapter registry not loaded yet.</div>
+<div class="source-list section" id="lt-adapters"></div>
+</section>
+
 <section class="section card"><div class="label">Selected plan</div><h2 id="plan-title">Select a plan</h2><div id="plan-summary" class="notice">No plan selected.</div><div class="actions section" id="plan-actions"></div><div class="field"><label>Approval SHA-256</label><input id="approval-hash" class="mono" placeholder="Select a draft plan to populate its locked bundle hash"></div></section>
+
+<section class="section card" id="lt-project-bootstrap" hidden>
+<div class="label">Learning Thor project binding</div>
+<h2>Bind the ChatGPT project to MSC-native runtime</h2>
+<p style="color:var(--muted)">Learning Thor's accepted engine roles are mapped onto MSC's native relational, evidence, learning, memory, homeostasis, skills, calibration, historian, prediction, growth, and EOD systems. Source labels such as Thor / Els / Ellie / Elli remain migration hints until you explicitly choose canonical Human Identity people below.</p>
+<div class="notice" id="lt-project-summary">Select a Learning Thor plan.</div>
+<div class="notice section" id="lt-project-registry">Project Registry record has not been created yet.</div>
+<div class="section">
+  <div class="label">Legacy project-state review</div>
+  <div class="notice" id="lt-project-state-summary">No Learning Thor project-state candidates loaded.</div>
+  <div class="source-list section" id="lt-project-state-candidates"></div>
+</div>
+<div class="source-list section" id="lt-project-components"></div>
+<div class="two section">
+  <div class="field"><label>Canonical actor</label><select id="lt-actor-person"><option value="">Choose Human Identity person…</option></select></div>
+  <div class="field"><label>Canonical counterpart</label><select id="lt-counterpart-person"><option value="">Choose Human Identity person…</option></select></div>
+</div>
+<div class="notice section" id="lt-label-resolutions">Source-label resolution has not been checked.</div>
+<div class="notice section" id="lt-runtime-status">Native V2.2 runtime has not been bootstrapped for this migration.</div>
+<div class="actions section"><button class="btn primary" id="lt-bind-project" type="button">Bind Learning Thor project</button><button class="btn primary" id="lt-start-runtime" type="button">Start native V2.2 runtime</button><a class="btn" href="/master/people">Manage people</a><a class="btn" href="/master/relational">Relational runtime</a></div>
+</section>
 
 <section class="section two">
 <div class="card"><div class="label">Applied targets</div><h2>What the plan created</h2><div class="target-list" id="targets"></div></div>
 <div class="card"><div class="label">Migration audit</div><h2>Plan evidence trail</h2><div class="audit-list" id="audit"></div></div>
 </section>
 
-<section class="section card"><div class="label">Safety model</div><h2>Migration invariants</h2><div class="list"><div class="item"><strong>Approval hash</strong><span>The exact normalized bundle SHA-256 must be supplied before a draft becomes approved.</span></div><div class="item"><strong>Read-only discovery</strong><span>Legacy files are inventoried from a dedicated read-only mount; current runtime databases, test fixtures, and symlink escapes are excluded.</span></div><div class="item"><strong>No ID collision merge</strong><span>If an explicit person ID already exists, apply stops before creating new people.</span></div><div class="item"><strong>Compensating rollback</strong><span>Imported assertions are marked outdated and imported people are archived; history is not deleted.</span></div><div class="item"><strong>Owner-admin only</strong><span>Production migration routes are protected by the same owner-admin role gate used for Connector administration.</span></div></div></section>
+<section class="section card"><div class="label">Safety model</div><h2>Migration invariants</h2><div class="list"><div class="item"><strong>Approval hash</strong><span>The exact normalized bundle SHA-256 must be supplied before a draft becomes approved.</span></div><div class="item"><strong>Read-only discovery</strong><span>Migration sources are inventoried from a dedicated read-only mount; current runtime databases, test fixtures, and symlink escapes are excluded.</span></div><div class="item"><strong>Learning Thor uses Ingest</strong><span>The corpus is revalidated after approval, then streamed into the native Ingest API. Migration code does not open the Ingest database or silently write downstream stores.</span></div><div class="item"><strong>No ID collision merge</strong><span>If an explicit identity person ID already exists, identity apply stops before creating new people.</span></div><div class="item"><strong>Identity rollback only</strong><span>Compensating rollback archives identities and retires assertions. Learning Thor migration uses native ingest/reconciliation recovery rather than pretending an identity rollback can undo a corpus run.</span></div><div class="item"><strong>Owner-admin only</strong><span>Production migration routes are protected by the same owner-admin role gate used for Connector administration.</span></div></div></section>
 
 <section class="section"><div class="notice" id="status">Loading migration planner…</div></section>
-<footer>Draft → hash approval → explicit apply → compensating rollback</footer>
+<footer>Discover → verify/translate → draft → hash approval → native execution → reconcile</footer>
 </main>
 <script src="/assets/migrations.js"></script>
 </body></html>

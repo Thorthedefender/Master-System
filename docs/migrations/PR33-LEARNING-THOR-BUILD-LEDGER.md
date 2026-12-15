@@ -3607,7 +3607,8 @@ This section does **not** invalidate prior completed transactions. It rebases th
   - source: Telegram Decoder.md
   - destination/work: MSC Evidence / Ingest / Provenance / DECODER
   - parity fixture: Run a representative Learning Thor fixture for **Chat-folder membership decode** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
-- [ ] **328 — LT-FS02-CAP-268 — Pinned-chat UI decode**
+- [x] **328 — LT-FS02-CAP-268 — Pinned-chat UI decode**
+  - disposition: `IMPLEMENTED_ISOLATED_FOLDER_SCOPED_PIN_DECODER / NATIVE_ROUTING_AND_LOCKED_SOURCE_PARITY_PENDING`. Reused Telegram Decoder.md v1 (file ID/reported size match, locked v12 unavailable), lines 87–93, 169–173, 179–185 and 207–215: a visible pin icon beside chat/time is scoped to the currently viewed folder; broader owner-reported placement patterns remain user reports. Added offline decoder requiring explicit icon and chat/observer/source/folder binding, preserving unknown pin status and separate reported context without promotion. No inferred unpin, cross-folder pin, rank, message exposure or relational meaning. Exact pin provenance extends contextual governance and existing offline UI guard on inspected generic decoder, reviewed migration and native event/action/episode paths. No account access, collection, identity resolution or state mutation. Eight synthetic tests authored, not executed. Native routing/readback and exact locked-source/executable/behavioral parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-328-CAP-268-RECEIPT.md`. CAP-269 not started; no GitHub Actions.
   - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Evidence / Telegram Decoder
   - source: Telegram Decoder.md
   - destination/work: MSC Evidence / Ingest / Provenance / DECODER

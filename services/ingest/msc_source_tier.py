@@ -352,10 +352,43 @@ def chat_folder_provenance(*labels: Any, provenance: Any = None) -> bool:
     return False
 
 
+
+CHAT_PIN_ERROR = "MSC-CHAT-PIN-OFFLINE-268"
+CHAT_PIN_LABELS = frozenset({"pinned_chat", "telegram_pinned_chat", "chat_pin", "telegram_chat_pin"})
+
+
+def chat_pin_provenance(*labels: Any, provenance: Any = None) -> bool:
+    """Recognize explicit chat pin provenance, never free-text chat content."""
+    def matches(value):
+        return (isinstance(value, str) and
+                re.sub(r"[^a-z0-9]+", "_", value.strip().casefold()).strip("_")
+                in CHAT_PIN_LABELS)
+    if any(matches(label) for label in labels):
+        return True
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if (item.get("schema") == "MSC-TELEGRAM-PINNED-CHAT-1.0"
+                or any(item.get(k) is not None for k in CHAT_PIN_LABELS)):
+            return True
+        if any(matches(item.get(k)) for k in ("telemetry_kind", "modality",
+                "source_kind", "content_origin", "contextual_telemetry_kind")):
+            return True
+        stack.extend(item.get(k) for k in ("metadata", "coverage", "source_cursor",
+                                          "decoder", "contextual_telemetry_governance"))
+    return False
+
+
 def require_offline_ui_telemetry(*labels: Any, provenance: Any = None) -> None:
     require_offline_story_telemetry(*labels, provenance=provenance)
     if chat_folder_provenance(*labels, provenance=provenance):
         raise ValueError(CHAT_FOLDER_ERROR + ": organizational metadata; isolated decoder only")
+    if chat_pin_provenance(*labels, provenance=provenance):
+        raise ValueError(CHAT_PIN_ERROR + ": organizational metadata; isolated decoder only")
 
 
 STORY_AVAILABILITY_LABELS = frozenset({"story_availability", "telegram_story_availability"})
@@ -433,6 +466,8 @@ def govern_contextual_telemetry(
             return "story_availability"
         if key in CHAT_FOLDER_LABELS:
             return "chat_folder_membership"
+        if key in CHAT_PIN_LABELS:
+            return "pinned_chat"
         direct = _CONTEXTUAL_TELEMETRY_ALIASES.get(key)
         if direct:
             return direct
@@ -461,8 +496,10 @@ def govern_contextual_telemetry(
     origin_match = alias(content_origin)
     story_only = "story_availability" in (explicit, modality_kind, source_kind_match, origin_match)
     folder_only = "chat_folder_membership" in (explicit, modality_kind, source_kind_match, origin_match)
+    pin_only = "pinned_chat" in (explicit, modality_kind, source_kind_match, origin_match)
     kind = "story_availability" if story_only else (
         "chat_folder_membership" if folder_only else
+        "pinned_chat" if pin_only else
         explicit or modality_kind or channel_kind or source_kind_match or origin_match
     )
 
@@ -488,6 +525,7 @@ def govern_contextual_telemetry(
     basis = (
         "explicit_story_availability_provenance" if story_only else
         "explicit_chat_folder_provenance" if folder_only else
+        "explicit_chat_pin_provenance" if pin_only else
         "explicit_telemetry_kind"
         if explicit
         else "modality"

@@ -18,6 +18,9 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
 
 ## Execution receipts
 
+- [x] **Transaction 282 / GAP-008 — Historical superseded-version definition limitation**
+  - disposition: `FORMALLY_DISPOSITIONED / OPEN_HISTORICAL_DEFINITION_LIMITATION`. GAP-008 remains MEDIUM; no comparable authorized historical definitions supplied. Offline scoped lineage register preserves explicit family/version identities, cited supersession claims, missing endpoint references and separately declared absent/partial/complete-definition claims; unresolved historical behavior remains UNKNOWN even for supplied complete claims until independent verification. No inferred version ordering, synthetic definitions, current-head resolution, source/destination writes or automatic promotion. 16 isolated fixtures authored, not executed; historical source recovery and acceptance pending. Receipt `docs/migrations/source-audit/PR33-TXN-282-GAP-008-RECEIPT.md`. No GitHub Actions.
+
 - [x] **Transaction 281 / GAP-007 — Screenshot pixel-level review coverage limitation**
   - disposition: `FORMALLY_DISPOSITIONED / OPEN_SCREENSHOT_PIXEL_COVERAGE_LIMITATION`. GAP-007 remains HIGH; reuse validated Sweep-02 373-image metadata lock and native structured interaction decoder. Explicit representative/high-value or full-lock review plan, per-image hash/reviewer/capture claims, bounded field-level decoder regression against independently supplied expected observations; missing, failed and passing structured checks separate from pixel review claims. No raw screenshots supplied or inspected, no OCR, source hash verification, verified pixel coverage or historical parity claim. 16 isolated fixtures authored, not executed; private screenshot review and acceptance pending. Receipt `docs/migrations/source-audit/PR33-TXN-281-GAP-007-RECEIPT.md`. No GitHub Actions.
 

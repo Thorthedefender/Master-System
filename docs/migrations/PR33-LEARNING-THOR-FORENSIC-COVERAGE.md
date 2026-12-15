@@ -4403,7 +4403,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **489 — LT-FS03-CAP-429 — Condition-specific prohibition != inverse permission**
 - [x] **490 — LT-FS03-CAP-430 — ActionFrontier != ConsentFrontier**
 - [x] **491 — LT-FS03-CAP-431 — Default simulation context safety assumptions**
-- [ ] **492 — LT-FS03-CAP-432 — No prior-consent carry-forward**
+- [x] **492 — LT-FS03-CAP-432 — No prior-consent carry-forward**
 - [ ] **493 — LT-FS03-CAP-433 — No automatic sequential escalation**
 - [ ] **494 — LT-FS03-CAP-434 — Simulation draw frequency != real-world probability**
 - [ ] **495 — LT-FS03-CAP-435 — Full-run invalidation matrix**
@@ -5108,3 +5108,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 491 / LT-FS03-CAP-431 — Default simulation context safety assumptions**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_SANDBOX_CONTEXT_ASSUMPTIONS / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Reports a default isolated software test fixture profile as assumptions only, preserving unknown and adverse declared conditions without assuming actual environmental safety or authorizing execution. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-491-CAP-431-RECEIPT.md`. CAP-432 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 492 / LT-FS03-CAP-432 — No prior-consent carry-forward**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_FRESH_OPERATION_AUTHORIZATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Preserves prior and current operation authorization declarations separately for synthetic software tests; a previous declaration cannot fill a missing or denied current declaration. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-492-CAP-432-RECEIPT.md`. CAP-433 not started at this checkpoint; no Actions dispatched.

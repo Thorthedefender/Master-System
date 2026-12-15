@@ -1668,3 +1668,18 @@ def describe_engineering_technical_sandbox_context_assumptions(*, isolated: bool
     return {"default_fixture_assumptions": ("ISOLATED", "NO_LIVE_DEPENDENCIES", "STOPPABLE"),
             "declarations": declarations, "status": status, "actual_safety_verified": False,
             "assumptions_promoted": False, "test_executed": False, **_no_authority()}
+
+
+def describe_engineering_technical_fresh_operation_authorization(*, prior_authorization: bool | None = None, current_authorization: bool | None = None, current_scope_matches: bool | None = None) -> dict[str, Any]:
+    """Preserves prior and current operation authorization declarations separately for synthetic software tests; a previous declaration cannot fill a missing or denied current declaration."""
+    declarations = _flags({"prior_authorization": prior_authorization,
+                           "current_authorization": current_authorization,
+                           "current_scope_matches": current_scope_matches})
+    if current_authorization is False or current_scope_matches is False:
+        status = "CURRENT_OPERATION_BLOCKED"
+    elif current_authorization is not True or current_scope_matches is not True:
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "CURRENT_AUTHORIZATION_DECLARED_NOT_VERIFIED"
+    return {"declarations": declarations, "status": status, "prior_authorization_carried": False,
+            "current_authorization_inferred": False, "operation_executed": False, **_no_authority()}

@@ -1520,3 +1520,21 @@ def describe_engineering_technical_counterfactual_chain_label(*, sequential: boo
     return {"chain_label": chain_label, "declarations": declarations, "status": status,
             "chain_generated": False, "test_simulated": False, "history_recorded": False,
             **_no_authority()}
+
+
+def describe_engineering_technical_trigger_controller_separation(*, trigger_component: str | None = None, controller_component: str | None = None, scope_matches: bool | None = None) -> dict[str, Any]:
+    """Preserves separately declared synthetic software test trigger and controller component roles."""
+    allowed = ("TEST_HARNESS", "SCHEDULER", "FIXTURE", "MOCK_SERVICE")
+    if any(v is not None and (type(v) is not str or v not in allowed)
+           for v in (trigger_component, controller_component)):
+        raise ValueError("unknown synthetic component role")
+    declarations = _flags({"scope_matches": scope_matches})
+    if scope_matches is False:
+        status = "ROLE_SCOPE_BLOCKED"
+    elif scope_matches is not True or trigger_component is None or controller_component is None:
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "ROLES_DECLARED_NOT_VERIFIED"
+    return {"trigger_component": trigger_component, "controller_component": controller_component,
+            "declarations": declarations, "status": status, "trigger_inferred": False,
+            "controller_inferred": False, "telemetry_persisted": False, **_no_authority()}

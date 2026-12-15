@@ -4379,7 +4379,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **465 — LT-FS03-CAP-405 — Pending/unseen event stays pending**
 - [x] **466 — LT-FS03-CAP-406 — Action-to-state envelope classification**
 - [x] **467 — LT-FS03-CAP-407 — S_content != S_dyadic**
-- [ ] **468 — LT-FS03-CAP-408 — Context-fed spike-train classifier**
+- [x] **468 — LT-FS03-CAP-408 — Context-fed spike-train classifier**
 - [ ] **469 — LT-FS03-CAP-409 — EffectiveSustain trigger adjustment**
 - [ ] **470 — LT-FS03-CAP-410 — Target-attribution classes**
 - [ ] **471 — LT-FS03-CAP-411 — Explicitness weighting rule**
@@ -5036,3 +5036,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 467 / LT-FS03-CAP-407 — S_content != S_dyadic**
   - disposition: `IMPLEMENTED_GENERIC_TEST_DOCUMENTATION_EXECUTION_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Generic non-personal substitute that separates documentation of a synthetic test procedure from a declaration of actual equipment execution. Neither declaration establishes the other. Native sexual-content or dyadic assessment is not implemented, and no personal communications are analyzed. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-467-CAP-407-RECEIPT.md`. CAP-408 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 468 / LT-FS03-CAP-408 — Context-fed spike-train classifier**
+  - disposition: `IMPLEMENTED_GENERIC_EQUIPMENT_PULSE_DECLARATIONS / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Preserves explicit synthetic equipment pulse-test phase declarations in supplied order without computing a classifier, deriving cause, or interpreting persistence. External-input and independent-operation declarations remain separate; incomplete scopes stay unknown. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-468-CAP-408-RECEIPT.md`. CAP-409 not started at this checkpoint; no Actions dispatched.

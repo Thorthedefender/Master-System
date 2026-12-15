@@ -1224,3 +1224,25 @@ def describe_engineering_test_documentation_execution_separation(*,
         status = "SEPARATE_DECLARATIONS_NOT_VERIFIED"
     return {"declarations": declarations, "status": status,
             "execution_inferred": False, "documentation_inferred": False, **_no_authority()}
+
+
+def describe_engineering_equipment_pulse_declarations(*, phases: tuple[str, ...] | None = None,
+        external_pulse_reported: bool | None = None, independent_operation_reported: bool | None = None,
+        matching_test_scope: bool | None = None) -> dict[str, Any]:
+    """Retain synthetic equipment pulse-test declarations, without classifying behavior."""
+    if phases is not None and (type(phases) is not tuple or any(type(v) is not str or v not in (
+            "BASELINE", "PULSE", "EXTERNAL_INPUT", "HOLD", "DECAY") for v in phases)):
+        raise ValueError("unsupported equipment pulse-test phase")
+    declarations = _flags({"external_pulse_reported": external_pulse_reported,
+                           "independent_operation_reported": independent_operation_reported,
+                           "matching_test_scope": matching_test_scope})
+    if matching_test_scope is False:
+        status = "PULSE_SCOPE_BLOCKED"
+    elif (matching_test_scope is not True or not phases or external_pulse_reported is None
+            or independent_operation_reported is None):
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "PULSE_DECLARATIONS_NOT_VERIFIED"
+    return {"phases": phases, "declarations": declarations, "status": status,
+            "classifier_applied": False, "causality_inferred": False,
+            "phase_order_changed": False, **_no_authority()}

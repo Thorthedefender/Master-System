@@ -1188,3 +1188,22 @@ def describe_engineering_pending_test_packet_guard(*, packet_status: str | None 
         status = "PACKET_DECLARED_NOT_VERIFIED"
     return {"packet_status": packet_status, "declarations": declarations, "status": status,
             "packet_promoted": False, "receipt_inferred": False, **_no_authority()}
+
+
+def describe_engineering_declared_equipment_envelope(*, envelope_label: str | None = None,
+        test_gate_open: bool | None = None, matching_test_scope: bool | None = None) -> dict[str, Any]:
+    """Record a declared equipment test envelope label without deriving a classification."""
+    if envelope_label is not None and (type(envelope_label) is not str or envelope_label not in (
+            "BELOW_RANGE", "WITHIN_RANGE", "NEW_OUTPUT_REPORTED", "EDGE_TEST",
+            "OUTSIDE_EVIDENCE", "GATE_LIMITED")):
+        raise ValueError("unsupported equipment envelope label")
+    declarations = _flags({"test_gate_open": test_gate_open, "matching_test_scope": matching_test_scope})
+    if matching_test_scope is False or test_gate_open is False or envelope_label == "GATE_LIMITED":
+        status = "ENVELOPE_BLOCKED"
+    elif matching_test_scope is not True or test_gate_open is not True or envelope_label is None:
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "ENVELOPE_LABEL_NOT_VERIFIED"
+    return {"envelope_label": envelope_label, "declarations": declarations, "status": status,
+            "classification_inferred": False, "operating_limits_changed": False,
+            "safety_clearance_granted": False, **_no_authority()}

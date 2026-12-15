@@ -46,3 +46,25 @@ def review_external_pressure_safety(*, self_reported_pressure: bool | None = Non
         "numeric_load_computed": False,
         **_non_authority(),
     }
+
+
+def describe_internal_system_load(*, internal_load_reported: bool | None = None,
+                                  coherent_test_records_reported: bool | None = None) -> dict[str, Any]:
+    """Classify equipment/software test declarations, never human interactions."""
+    for value in (internal_load_reported, coherent_test_records_reported):
+        _optional_bool(value)
+    if internal_load_reported is None or coherent_test_records_reported is None:
+        status = "UNKNOWN_NO_DATA"
+    elif not coherent_test_records_reported:
+        status = "TEST_COHERENCE_NOT_ESTABLISHED"
+    elif internal_load_reported:
+        status = "DECLARED_INTERNAL_SYSTEM_LOAD"
+    else:
+        status = "NO_INTERNAL_LOAD_REPORTED"
+    return {
+        "internal_system_load_status": status,
+        "diagnostic_propagation_status": "UNKNOWN_NO_DATA",
+        "load_magnitude_computed": False,
+        "propagation_inferred": False,
+        **_non_authority(),
+    }

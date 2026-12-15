@@ -4409,7 +4409,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **495 — LT-FS03-CAP-435 — Full-run invalidation matrix**
 - [x] **496 — LT-FS03-CAP-436 — Real-packet replay mode**
 - [x] **497 — LT-FS03-CAP-437 — Pure counterfactual mode**
-- [ ] **498 — LT-FS03-CAP-438 — Sequential counterfactual mode**
+- [x] **498 — LT-FS03-CAP-438 — Sequential counterfactual mode**
 - [ ] **499 — LT-FS03-CAP-439 — Naughty Test recompile trigger rules**
 - [ ] **500 — LT-FS03-CAP-440 — Do-not-recompile-on-new-packet-alone rule**
 - [ ] **501 — LT-FS03-CAP-441 — Naughty Test automatic invocation contract**
@@ -5126,3 +5126,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 497 / LT-FS03-CAP-437 — Pure counterfactual mode**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_PURE_COUNTERFACTUAL_DECLARATIONS / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Checks an explicitly hypothetical synthetic software fixture with a frozen baseline, isolation and model-only labeling. Rejects historical or evidence promotion claims; no simulation is performed. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-497-CAP-437-RECEIPT.md`. CAP-438 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 498 / LT-FS03-CAP-438 — Sequential counterfactual mode**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_SEQUENTIAL_COUNTERFACTUAL_DECLARATIONS / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Checks explicitly requested sequential synthetic software test declarations for conditional-chain labeling, assumed transition documentation, isolation, gate compliance and no historical promotion. Does not generate or execute a chain. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-498-CAP-438-RECEIPT.md`. CAP-439 not started at this checkpoint; no Actions dispatched.

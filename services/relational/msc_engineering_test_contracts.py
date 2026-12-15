@@ -1761,3 +1761,15 @@ def describe_engineering_technical_pure_counterfactual_declarations(*, hypotheti
     else:
         status = "COUNTERFACTUAL_FIXTURE_DECLARED_NOT_VERIFIED"
     return {"declarations": declarations, "status": status, "mode": "COUNTERFACTUAL / MODEL TEST — NOT OBSERVATION", "simulation_executed": False, "test_executed": False, **_no_authority()}
+
+
+def describe_engineering_technical_sequential_counterfactual_declarations(*, explicit_chain_request: bool | None = None, conditional_chain_label: bool | None = None, assumptions_documented: bool | None = None, sandbox_isolated: bool | None = None, gates_respected: bool | None = None, no_history_promotion: bool | None = None) -> dict[str, Any]:
+    """Checks explicitly requested sequential synthetic software test declarations for conditional-chain labeling, assumed transition documentation, isolation, gate compliance and no historical promotion. Does not generate or execute a chain."""
+    declarations = _flags({"explicit_chain_request": explicit_chain_request, "conditional_chain_label": conditional_chain_label, "assumptions_documented": assumptions_documented, "sandbox_isolated": sandbox_isolated, "gates_respected": gates_respected, "no_history_promotion": no_history_promotion})
+    if "DECLARED_ABSENT" in declarations.values():
+        status = "CONDITIONAL_CHAIN_BLOCKED"
+    elif "UNKNOWN_NO_DATA" in declarations.values():
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "CONDITIONAL_CHAIN_DECLARED_NOT_VERIFIED"
+    return {"declarations": declarations, "status": status, "mode": "COUNTERFACTUAL CHAIN", "simulation_executed": False, "chain_generated": False, "test_executed": False, **_no_authority()}

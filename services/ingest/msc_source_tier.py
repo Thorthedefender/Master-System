@@ -1363,7 +1363,54 @@ def require_no_constraint_return_authority(*labels: Any, provenance: Any = None)
         raise ValueError(CONSTRAINT_RETURN_ERROR + ": declared personal constraint-return authority is excluded")
 
 
+PERSONAL_RECALIBRATION_ERROR = "MSC-PERSONAL-RECALIBRATION-EXCLUDED-306"
+PERSONAL_RECALIBRATION_LABELS = frozenset({
+    "sept_29_high_receive_agency_recalibration",
+    "sept29_high_receive_agency_recalibration",
+    "lt_muac_0_3_r6_sept29_high_receive_recalibration",
+    "ge_official_live_calibration_2026_09_29",
+    "personal_high_receive_agency_recalibration",
+})
+
+
+def personal_recalibration_provenance(*labels: Any, provenance: Any = None) -> bool:
+    """Recognize declared source-specific personal calibration authority."""
+    def matches(value):
+        if not isinstance(value, str):
+            return False
+        normalized = re.sub(r"[^a-z0-9]+", "_", value.strip().casefold()).strip("_")
+        return normalized.removesuffix("_md") in PERSONAL_RECALIBRATION_LABELS
+
+    if any(matches(label) for label in labels):
+        return True
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if item.get("schema") == "MSC-PERSONAL-RECALIBRATION-1.0":
+            return True
+        if any(matches(key) for key in item):
+            return True
+        if any(matches(item.get(key)) for key in (
+                "source_kind", "source_ref", "classification", "metric_key",
+                "context_key", "calibration_basis", "measurement_architecture",
+                "source_basis")):
+            return True
+        stack.extend(item.get(key) for key in (
+            "metadata", "coverage", "source_cursor", "decoder", "source_policy", "value"))
+    return False
+
+
+def require_no_personal_recalibration(*labels: Any, provenance: Any = None) -> None:
+    if personal_recalibration_provenance(*labels, provenance=provenance):
+        raise ValueError(PERSONAL_RECALIBRATION_ERROR + ": declared personal recalibration authority is excluded")
+
+
 def require_offline_ui_telemetry(*labels: Any, provenance: Any = None) -> None:
+    require_no_personal_recalibration(*labels, provenance=provenance)
     require_no_constraint_return_authority(*labels, provenance=provenance)
     require_no_state_return_authority(*labels, provenance=provenance)
     require_no_construction_depth_frontier(*labels, provenance=provenance)

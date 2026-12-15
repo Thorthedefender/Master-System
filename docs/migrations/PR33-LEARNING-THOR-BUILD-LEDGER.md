@@ -3838,7 +3838,8 @@ This section does **not** invalidate prior completed transactions. It rebases th
 
 #### Sweep 02 capability additions — 35 post-Audit source-evolution units
 
-- [ ] **366 — LT-FS02-CAP-306 — Sept. 29 high-receive/agency recalibration**
+- [x] **366 — LT-FS02-CAP-306 — Sept. 29 high-receive/agency recalibration**
+  - disposition: `IMPLEMENTED_DECLARED_PERSONAL_RECALIBRATION_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Both named Sept. 29 calibration documents recovered as Library v1 with matching inventory file IDs and reported sizes; the lock does not specify versions or byte hashes. Source sections 1–4 and 7–8 distinguish current recalibration from frozen historical heads and formal selection, enactment and consent. Added exact declared recalibration provenance exclusion to shared evidence guard, merged-channel decoder and calibration overlay setter before store access. No personal score installation, inferred agency, behavioral inference, private source copying or live/frozen state mutation. Synthetic regression tests authored, not executed. Decision: exclude declared person-specific recalibration authority rather than install the source's personal values; generic calibration and explicit boundary evidence remain unchanged. Unlabeled provenance, direct decision/registry writes, historical records and other downstream paths unaudited. Native source parity not implemented. Receipt `docs/migrations/source-audit/PR33-TXN-366-CAP-306-RECEIPT.md`. CAP-307 not started; no GitHub Actions.
   - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Calibration / Relationship State
   - source: GE_Official_Live_Calibration_2026-09-29.md; LT-MUAC-0.3_R6 Sept29 High-Receive Recalibration.md
   - destination/work: MSC Relational Calibration Registry/Overlay / CALIBRATION

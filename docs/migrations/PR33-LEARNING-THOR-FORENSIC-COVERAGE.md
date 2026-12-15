@@ -4363,7 +4363,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **449 — LT-FS03-CAP-389 — Semantic drift invariant**
 - [x] **450 — LT-FS03-CAP-390 — SEMANTIC_REBUCKET_REVIEW_CANDIDATE**
 - [x] **451 — LT-FS03-CAP-391 — ActionThreshold != ConsentThreshold**
-- [ ] **452 — LT-FS03-CAP-392 — Calibration promotion status vocabulary**
+- [x] **452 — LT-FS03-CAP-392 — Calibration promotion status vocabulary**
 - [ ] **453 — LT-FS03-CAP-393 — Full-run calibration minimum-confidence/provenance gate**
 - [ ] **454 — LT-FS03-CAP-394 — Deferred calibration cannot be treated active**
 - [ ] **455 — LT-FS03-CAP-395 — Later formal wall outranks provisional wall for full run**
@@ -4988,3 +4988,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 451 / LT-FS03-CAP-391 — ActionThreshold != ConsentThreshold**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_THRESHOLD_AUTHORITY_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Adds an explicit invariant that a technical threshold observation, whether present or absent, never grants permission or supplies consent. Any separately declared authorization or scope mismatch is retained without producing a grant. No evaluation of personal behavior or consent. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-451-CAP-391-RECEIPT.md`. CAP-392 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 452 / LT-FS03-CAP-392 — Calibration promotion status vocabulary**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_PROMOTION_STATUS_VOCABULARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Preserves the four explicit declared promotion outcome labels and unknown state without representing any declaration as an actual verified promotion. Rejected or missing provenance blocks or leaves the declaration unresolved. No persistence, approval or version mutation. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-452-CAP-392-RECEIPT.md`. CAP-393 not started at this checkpoint; no Actions dispatched.

@@ -896,3 +896,22 @@ def describe_engineering_threshold_authority_separation(*, threshold_met: bool |
     return {"declarations": declarations, "status": status,
             "threshold_establishes_authority": False, "threshold_establishes_consent": False,
             "consent_status": "NOT_EVALUATED", **_no_authority()}
+
+
+def describe_engineering_promotion_vocabulary(*, declared_outcome: str | None = None,
+        record_provenance_valid: bool | None = None) -> dict[str, Any]:
+    """Document a declared technical promotion outcome; never perform promotion."""
+    allowed = ("VALIDATED_AND_PROMOTED", "NOT_PROMOTED", "FAILED_VALIDATION", "REVIEW_REQUIRED")
+    if declared_outcome is not None and (type(declared_outcome) is not str
+                                         or declared_outcome not in allowed):
+        raise ValueError("unknown promotion outcome")
+    declarations = _flags({"record_provenance_valid": record_provenance_valid})
+    if record_provenance_valid is False:
+        status = "DECLARED_RECORD_BLOCKED"
+    elif declared_outcome is None or record_provenance_valid is not True:
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "OUTCOME_DECLARED_NOT_VERIFIED"
+    return {"declared_outcome": declared_outcome, "status": status, "declarations": declarations,
+            "promotion_performed": False, "promotion_verified": False,
+            "persisted": False, **_no_authority()}

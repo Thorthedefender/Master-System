@@ -4428,7 +4428,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **514 — LT-FS03-CAP-454 — Forecast confidence widening with horizon**
 - [x] **515 — LT-FS03-CAP-455 — EF31 anticipation start state**
 - [x] **516 — LT-FS03-CAP-456 — EF31 anticipation prior curve**
-- [ ] **517 — LT-FS03-CAP-457 — EF31 anticipation phases**
+- [x] **517 — LT-FS03-CAP-457 — EF31 anticipation phases**
 - [ ] **518 — LT-FS03-CAP-458 — Birthday salience context — August 17**
 - [ ] **519 — LT-FS03-CAP-459 — PhysicalOpportunity state**
 - [ ] **520 — LT-FS03-CAP-460 — Geography modifier during co-location**
@@ -5183,3 +5183,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 516 / LT-FS03-CAP-456 — EF31 anticipation prior curve**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_SCHEDULE_FRACTION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Computes a bounded calendar fraction for a synthetic equipment preparation schedule when explicitly enabled; keeps elapsed schedule time distinct from actual completion, observations or forecasts. Does not implement native personal-context prior curves. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-516-CAP-456-RECEIPT.md`. CAP-457 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 517 / LT-FS03-CAP-457 — EF31 anticipation phases**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_SCHEDULE_PHASES / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Separates synthetic equipment schedule phases using three explicitly supplied ordered milestones and calendar boundaries, without inferring actual work or human context. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-517-CAP-457-RECEIPT.md`. CAP-458 not started at this checkpoint; no Actions dispatched.

@@ -2210,3 +2210,23 @@ def describe_engineering_technical_equipment_schedule_fraction(*, inspection_day
         status = "CALENDAR_FRACTION_ONLY"
     return {"status": status, "calendar_fraction": fraction, "actual_completion": None,
             "observed_progress": None, "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_technical_equipment_schedule_phases(*, inspection_day: str | None = None, preparation_start: str | None = None, testing_start: str | None = None, maintenance_start: str | None = None) -> dict[str, Any]:
+    """Classify declared equipment schedule phases only."""
+    day, prep, test, maintenance = map(_engineering_calendar_day, (inspection_day, preparation_start, testing_start, maintenance_start))
+    milestones = [v for v in (prep, test, maintenance) if v is not None]
+    if any(a >= b for a, b in zip(milestones, milestones[1:])):
+        raise ValueError("schedule milestones must be strictly increasing")
+    if None in (day, prep, test, maintenance):
+        phase = "UNKNOWN_NO_DATA"
+    elif day < prep:
+        phase = "BEFORE_PREPARATION"
+    elif day < test:
+        phase = "SCHEDULED_PREPARATION"
+    elif day < maintenance:
+        phase = "SCHEDULED_TESTING"
+    else:
+        phase = "MAINTENANCE_DATE_REACHED"
+    return {"status": phase, "actual_work_inferred": False,
+            "forecast_generated": False, **_no_authority()}

@@ -1808,3 +1808,19 @@ def describe_engineering_technical_packet_refresh_version_separation(*, new_pack
         status = "UNKNOWN_NO_DATA"
     return {"declarations": declarations, "status": status, "compiled": False,
             "version_changed": False, "inputs_refreshed": False, **_no_authority()}
+
+
+def describe_engineering_technical_invocation_prerequisite_declarations(*, request_declared: bool | None = None, dependencies_resolved: bool | None = None, seed_declared: bool | None = None, sample_count_declared: bool | None = None, input_horizon_frozen: bool | None = None, calibration_declared: bool | None = None, sandbox_isolated: bool | None = None, mode_declared: bool | None = None, diagnostics_declared: bool | None = None, source_immutable: bool | None = None) -> dict[str, Any]:
+    """Checks explicit synthetic software test invocation declarations for request, dependency resolution, seed and sample-count configuration, input horizon, calibration, sandbox, mode, diagnostics and source immutability. No command is registered, invoked or executed."""
+    declarations = _flags({"request_declared": request_declared, "dependencies_resolved": dependencies_resolved, "seed_declared": seed_declared, "sample_count_declared": sample_count_declared, "input_horizon_frozen": input_horizon_frozen, "calibration_declared": calibration_declared, "sandbox_isolated": sandbox_isolated, "mode_declared": mode_declared, "diagnostics_declared": diagnostics_declared, "source_immutable": source_immutable})
+    if "DECLARED_ABSENT" in declarations.values():
+        status = "INVOCATION_DECLARATION_BLOCKED"
+    elif "UNKNOWN_NO_DATA" in declarations.values():
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "INVOCATION_PREREQUISITES_DECLARED_NOT_VERIFIED"
+    return {"declarations": declarations, "status": status,
+            "missing": tuple(k for k, v in declarations.items() if v == "UNKNOWN_NO_DATA"),
+            "failed": tuple(k for k, v in declarations.items() if v == "DECLARED_ABSENT"),
+            "command_registered": False, "command_invoked": False, "test_executed": False,
+            **_no_authority()}

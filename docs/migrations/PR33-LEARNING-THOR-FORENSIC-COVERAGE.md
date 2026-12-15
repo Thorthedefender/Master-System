@@ -4410,7 +4410,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **496 — LT-FS03-CAP-436 — Real-packet replay mode**
 - [x] **497 — LT-FS03-CAP-437 — Pure counterfactual mode**
 - [x] **498 — LT-FS03-CAP-438 — Sequential counterfactual mode**
-- [ ] **499 — LT-FS03-CAP-439 — Naughty Test recompile trigger rules**
+- [x] **499 — LT-FS03-CAP-439 — Naughty Test recompile trigger rules**
 - [ ] **500 — LT-FS03-CAP-440 — Do-not-recompile-on-new-packet-alone rule**
 - [ ] **501 — LT-FS03-CAP-441 — Naughty Test automatic invocation contract**
 - [ ] **502 — LT-FS03-CAP-442 — ObservedDaily vs EstimatedDaily dual ledger**
@@ -5129,3 +5129,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 498 / LT-FS03-CAP-438 — Sequential counterfactual mode**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_SEQUENTIAL_COUNTERFACTUAL_DECLARATIONS / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Checks explicitly requested sequential synthetic software test declarations for conditional-chain labeling, assumed transition documentation, isolation, gate compliance and no historical promotion. Does not generate or execute a chain. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-498-CAP-438-RECEIPT.md`. CAP-439 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 499 / LT-FS03-CAP-439 — Naughty Test recompile trigger rules**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_PROTOCOL_RECOMPILE_DECLARATIONS / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Classifies explicit synthetic software protocol changes separately from ordinary incoming data. Architecture, tracking, display, dependency, or explicit redesign declarations require version review; documentation-only changes require patch review. No compilation or version mutation occurs. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-499-CAP-439-RECEIPT.md`. CAP-440 not started at this checkpoint; no Actions dispatched.

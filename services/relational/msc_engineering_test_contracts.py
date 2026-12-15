@@ -1773,3 +1773,19 @@ def describe_engineering_technical_sequential_counterfactual_declarations(*, exp
     else:
         status = "CONDITIONAL_CHAIN_DECLARED_NOT_VERIFIED"
     return {"declarations": declarations, "status": status, "mode": "COUNTERFACTUAL CHAIN", "simulation_executed": False, "chain_generated": False, "test_executed": False, **_no_authority()}
+
+
+def describe_engineering_technical_protocol_recompile_declarations(*, tracking_changed: bool | None = None, display_changed: bool | None = None, axis_changed: bool | None = None, dependency_changed: bool | None = None, new_plane: bool | None = None, redesign_requested: bool | None = None, documentation_changed: bool | None = None, ordinary_data_changed: bool | None = None) -> dict[str, Any]:
+    """Classifies explicit synthetic software protocol changes separately from ordinary incoming data. Architecture, tracking, display, dependency, or explicit redesign declarations require version review; documentation-only changes require patch review. No compilation or version mutation occurs."""
+    declarations = _flags({"tracking_changed": tracking_changed, "display_changed": display_changed, "axis_changed": axis_changed, "dependency_changed": dependency_changed, "new_plane": new_plane, "redesign_requested": redesign_requested, "documentation_changed": documentation_changed, "ordinary_data_changed": ordinary_data_changed})
+    structural = (tracking_changed, display_changed, axis_changed, dependency_changed, new_plane, redesign_requested)
+    if any(v is True for v in structural):
+        status = "PROTOCOL_VERSION_REVIEW_REQUIRED"
+    elif any(v is None for v in structural) or documentation_changed is None:
+        status = "UNKNOWN_NO_DATA"
+    elif documentation_changed is True:
+        status = "DOCUMENTATION_PATCH_REVIEW_REQUIRED"
+    else:
+        status = "NO_PROTOCOL_RECOMPILE_DECLARED"
+    return {"declarations": declarations, "status": status, "compiled": False,
+            "version_changed": False, "test_executed": False, **_no_authority()}

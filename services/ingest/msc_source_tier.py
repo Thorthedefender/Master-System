@@ -1931,7 +1931,53 @@ def require_no_personal_c4_unofficial_bilateral_partner_role_frontier(*labels: A
         raise ValueError(PERSONAL_C4_UNOFFICIAL_BILATERAL_PARTNER_ROLE_FRONTIER_ERROR + ": declared personal C4 stage authority is excluded")
 
 
+PERSONAL_D_DURABLE_ENACTED_PARTNERSHIP_STAGE_ERROR = "MSC-PERSONAL-D-DURABLE-ENACTED-PARTNERSHIP-STAGE-EXCLUDED-319"
+PERSONAL_D_DURABLE_ENACTED_PARTNERSHIP_STAGE_LABELS = frozenset({
+    "d_durable_enacted_partnership_stage",
+    "d_durable_enacted_partnership",
+    "personal_d_durable_enacted_partnership_stage",
+    "personal_d_durable_enacted_partnership_stage_authority",
+})
+
+
+def personal_d_durable_enacted_partnership_stage_provenance(*labels: Any, provenance: Any = None) -> bool:
+    """Recognize declared personal D stage authority, not generic selection evidence."""
+    def matches(value):
+        return (isinstance(value, str) and
+                re.sub(r"[^a-z0-9]+", "_", value.strip().casefold()).strip("_")
+                in PERSONAL_D_DURABLE_ENACTED_PARTNERSHIP_STAGE_LABELS)
+
+    if any(matches(label) for label in labels):
+        return True
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if item.get("schema") == "MSC-PERSONAL-D-DURABLE-ENACTED-PARTNERSHIP-STAGE-1.0":
+            return True
+        if any(matches(key) for key in item):
+            return True
+        if any(matches(item.get(key)) for key in (
+                "source_kind", "source_ref", "classification", "metric_key",
+                "context_key", "frontier_kind", "frontier_basis", "calibration_basis",
+                "measurement_architecture", "source_basis", "stage_model", "stage_basis",
+                "selection_basis", "viability_basis", "enactment_basis")):
+            return True
+        stack.extend(item.get(key) for key in (
+            "metadata", "coverage", "source_cursor", "decoder", "source_policy", "value"))
+    return False
+
+
+def require_no_personal_d_durable_enacted_partnership_stage(*labels: Any, provenance: Any = None) -> None:
+    if personal_d_durable_enacted_partnership_stage_provenance(*labels, provenance=provenance):
+        raise ValueError(PERSONAL_D_DURABLE_ENACTED_PARTNERSHIP_STAGE_ERROR + ": declared personal D stage authority is excluded")
+
+
 def require_offline_ui_telemetry(*labels: Any, provenance: Any = None) -> None:
+    require_no_personal_d_durable_enacted_partnership_stage(*labels, provenance=provenance)
     require_no_personal_c4_unofficial_bilateral_partner_role_frontier(*labels, provenance=provenance)
     require_no_personal_c3_durable_behavioral_selection(*labels, provenance=provenance)
     require_no_personal_c2_emerging_behavioral_selection(*labels, provenance=provenance)

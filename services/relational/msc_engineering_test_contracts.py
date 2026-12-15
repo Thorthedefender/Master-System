@@ -2486,3 +2486,15 @@ def describe_engineering_hidden_state_policy_guard(*, policy_declared: bool | No
     status = "HIDDEN_STATE_POLICY_BLOCKED" if blocked else "UNKNOWN_NO_DATA" if None in (policy_declared, hidden_inference_prohibited, unobserved_as_fact) else "HIDDEN_STATE_POLICY_DECLARED_NOT_VERIFIED"
     return {"status": status, "declarations": declarations, "hidden_state_inferred": False,
             "simulation_executed": False, "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_retrieval_absence_guard(*, record_retrieved: bool | None = None, absence_claim_from_retrieval: bool | None = None) -> dict[str, Any]:
+    """Missing synthetic records do not establish that an event did not occur."""
+    declarations = _flags({"record_retrieved": record_retrieved, "absence_claim_from_retrieval": absence_claim_from_retrieval})
+    blocked = absence_claim_from_retrieval is True
+    status = ("RETRIEVAL_ABSENCE_CLAIM_BLOCKED" if blocked else
+              "PENDING_NO_SOURCE" if record_retrieved is False else
+              "UNKNOWN_NO_DATA" if None in (record_retrieved, absence_claim_from_retrieval) else
+              "RETRIEVAL_DECLARED_NOT_VERIFIED")
+    return {"status": status, "declarations": declarations, "event_occurrence": "UNKNOWN_NO_DATA",
+            "event_absence_inferred": False, "forecast_generated": False, **_no_authority()}

@@ -1398,3 +1398,25 @@ def describe_engineering_equipment_mode_execution_separation(*,
         status = "EXECUTION_DECLARATIONS_NOT_VERIFIED"
     return {"declarations": declarations, "status": status, "execution_inferred": False,
             "selection_inferred": False, "command_issued": False, **_no_authority()}
+
+
+def describe_engineering_technical_scenario_label(*, scenario_label: str | None = None,
+        matching_test_scope: bool | None = None) -> dict[str, Any]:
+    """Preserve a declared synthetic technical scenario label without classification."""
+    if scenario_label is not None and (type(scenario_label) is not str or scenario_label not in (
+            "DEMONSTRATION_REPORTED", "WITHIN_DECLARED_RANGE", "UNCONFIRMED",
+            "OUTSIDE_EVIDENCE", "GATE_BLOCKED", "AUTHORIZATION_UNRESOLVED",
+            "CONFIGURATION_UNRESOLVED")):
+        raise ValueError("unsupported technical scenario label")
+    declarations = _flags({"matching_test_scope": matching_test_scope})
+    if matching_test_scope is False or scenario_label == "GATE_BLOCKED":
+        status = "SCENARIO_BLOCKED"
+    elif matching_test_scope is not True or scenario_label is None:
+        status = "UNKNOWN_NO_DATA"
+    elif scenario_label in ("UNCONFIRMED", "AUTHORIZATION_UNRESOLVED", "CONFIGURATION_UNRESOLVED"):
+        status = "SCENARIO_UNRESOLVED"
+    else:
+        status = "SCENARIO_LABEL_NOT_VERIFIED"
+    return {"scenario_label": scenario_label, "declarations": declarations, "status": status,
+            "classification_computed": False, "probability": None,
+            "safety_clearance_granted": False, **_no_authority()}

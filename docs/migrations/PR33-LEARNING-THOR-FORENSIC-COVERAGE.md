@@ -4388,7 +4388,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **474 — LT-FS03-CAP-414 — Domain Selection != partner selection**
 - [x] **475 — LT-FS03-CAP-415 — Domain Selection != consent**
 - [x] **476 — LT-FS03-CAP-416 — Domain Selection != enactment**
-- [ ] **477 — LT-FS03-CAP-417 — Scenario classification vocabulary**
+- [x] **477 — LT-FS03-CAP-417 — Scenario classification vocabulary**
 - [ ] **478 — LT-FS03-CAP-418 — Branch outcome vocabulary**
 - [ ] **479 — LT-FS03-CAP-419 — UpperEvidenceBound != hidden desire**
 - [ ] **480 — LT-FS03-CAP-420 — NT_Level non-equivalence bundle**
@@ -5063,3 +5063,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 476 / LT-FS03-CAP-416 — Domain Selection != enactment**
   - disposition: `IMPLEMENTED_GENERIC_EQUIPMENT_MODE_EXECUTION_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Separates declared selection of a synthetic equipment test mode from reported execution of that mode. Neither establishes the other, and no equipment action, command or personal enactment assessment is produced. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-476-CAP-416-RECEIPT.md`. CAP-417 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 477 / LT-FS03-CAP-417 — Scenario classification vocabulary**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_SCENARIO_LABEL / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Validates only an explicitly supplied synthetic software or equipment test scenario label. Blocked and unresolved labels remain distinct; no classification is computed, no likelihood is estimated and no clearance is granted. Native personal scenario classification is not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-477-CAP-417-RECEIPT.md`. CAP-418 not started at this checkpoint; no Actions dispatched.

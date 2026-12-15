@@ -4326,7 +4326,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **412 — LT-FS03-CAP-352 — External Pressure Load (PL_external)**
 - [x] **413 — LT-FS03-CAP-353 — Internal Coherent System Pressure (P_internal)**
 - [x] **414 — LT-FS03-CAP-354 — External-vs-internal pressure split**
-- [ ] **415 — LT-FS03-CAP-355 — Fuel-flow decomposition**
+- [x] **415 — LT-FS03-CAP-355 — Fuel-flow decomposition**
 - [ ] **416 — LT-FS03-CAP-356 — Structural Inspection class**
 - [ ] **417 — LT-FS03-CAP-357 — Occupant / Operator Readiness Inspection class**
 - [ ] **418 — LT-FS03-CAP-358 — ImplementationReliability promoted modifier**
@@ -4877,3 +4877,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 414 / LT-FS03-CAP-354 — External-vs-internal pressure split**
   - disposition: `IMPLEMENTED_INDEPENDENT_PRESSURE_CATEGORY_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added read-only composite contract preserving first-person external pressure safety status separately from non-personal equipment/software load declarations. Internal diagnostic load cannot cancel a safety warning or establish clearance; missing inputs remain independently unresolved. No aggregate pressure score, interpersonal inference, behavioral optimization, gate mutation, evidence promotion or runtime integration. Six synthetic regression methods authored, not executed. Native interpersonal model not implemented; native parity remains pending. Receipt `docs/migrations/source-audit/PR33-TXN-414-CAP-354-RECEIPT.md`. CAP-355 not started; no Actions.
+
+- [x] **Transaction 415 / LT-FS03-CAP-355 — Fuel-flow decomposition**
+  - disposition: `IMPLEMENTED_GENERIC_TEST_EFFECT_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added read-only equipment/software test effect declarations with independent input, live flow, deposition, vapor, constraint and sensor-test fields; simultaneous effects are supported without synthesis or exclusivity. Missing fields remain unknown. No interpersonal event decomposition, evidence promotion, personal inference, state mutation or runtime integration. Five synthetic regression methods authored, not executed. Native parity remains pending. Receipt `docs/migrations/source-audit/PR33-TXN-415-CAP-355-RECEIPT.md`. CAP-356 not started; no Actions.

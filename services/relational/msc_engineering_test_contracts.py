@@ -2455,3 +2455,14 @@ def describe_engineering_equipment_branch_bounds(*, lower: int | None = None, ce
     blocked = inverted or confidence_declared is False or rationale_declared is False
     status = "BRANCH_BOUNDS_BLOCKED" if blocked else "UNKNOWN_NO_DATA" if not known or None in (confidence_declared, rationale_declared) else "BRANCH_BOUNDS_DECLARED_NOT_VERIFIED"
     return {"status": status, "bounds": bounds, "declarations": declarations, "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_equipment_counterfactual_isolation(*, source_type: str | None = None, observed_intake_requested: bool | None = None) -> dict[str, Any]:
+    """Review synthetic equipment source isolation; never grant evidence intake."""
+    if source_type is not None and (type(source_type) is not str or source_type not in ("OBSERVED", "DERIVED", "COUNTERFACTUAL")):
+        raise ValueError("unknown equipment source type")
+    _flags({"observed_intake_requested": observed_intake_requested})
+    blocked = source_type in ("DERIVED", "COUNTERFACTUAL") and observed_intake_requested is True
+    status = "SOURCE_ISOLATION_BLOCKED" if blocked else "UNKNOWN_NO_DATA" if source_type is None or observed_intake_requested is None else "SOURCE_ISOLATION_DECLARED_NOT_VERIFIED"
+    return {"status": status, "source_type": source_type, "observed_intake_requested": observed_intake_requested,
+            "observed_intake_granted": False, "source_promoted": False, "forecast_generated": False, **_no_authority()}

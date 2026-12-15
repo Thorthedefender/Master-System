@@ -4444,7 +4444,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **530 — LT-FS03-CAP-470 — Natural-mix directionality Monte Carlo**
 - [x] **531 — LT-FS03-CAP-471 — Level-achievement distribution**
 - [x] **532 — LT-FS03-CAP-472 — Central/Lower/Upper branch triad**
-- [ ] **533 — LT-FS03-CAP-473 — COUNTERFACTUAL source-type isolation**
+- [x] **533 — LT-FS03-CAP-473 — COUNTERFACTUAL source-type isolation**
 - [ ] **534 — LT-FS03-CAP-474 — Calibration history append/write mode**
 - [ ] **535 — LT-FS03-CAP-475 — HiddenPrivateStatePolicy**
 - [ ] **536 — LT-FS03-CAP-476 — Retrieval-state absence != interaction absence**
@@ -5231,3 +5231,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 532 / LT-FS03-CAP-472 — Central/Lower/Upper branch triad**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_BRANCH_BOUNDS / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Sweep-03 transaction register reviewed; original protocol source and locked hash/version not independently retrieved. Checks explicitly supplied nonnegative synthetic equipment lower, central and upper counts for order plus declared confidence and rationale. Does not calculate bounds or run scenarios. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-532-CAP-472-RECEIPT.md`. CAP-473 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 533 / LT-FS03-CAP-473 — COUNTERFACTUAL source-type isolation**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_COUNTERFACTUAL_ISOLATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Sweep-03 transaction register reviewed; original protocol source and locked hash/version not independently retrieved. Checks closed synthetic equipment source-type declarations and blocks any proposed counterfactual or derived record from observed-evidence intake. Even a declared observed type does not grant ingestion or evidence authority. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-533-CAP-473-RECEIPT.md`. CAP-474 not started at this checkpoint; no Actions dispatched.

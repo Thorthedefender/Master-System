@@ -691,8 +691,42 @@ def declaration_revision_fixture_provenance(*labels: Any, provenance: Any = None
     return False
 
 
+CONSTRAINT_ATTRIBUTION_ERROR = "MSC-CONSTRAINT-ATTRIBUTION-OFFLINE-279"
+CONSTRAINT_ATTRIBUTION_LABELS = frozenset({"constraint_attribution", "external_constraint_attribution"})
+
+
+def constraint_attribution_provenance(*labels: Any, provenance: Any = None) -> bool:
+    """Recognize declared anonymous constraint attribution category records, not message text."""
+    def matches(value):
+        return (isinstance(value, str) and
+                re.sub(r"[^a-z0-9]+", "_", value.strip().casefold()).strip("_")
+                in CONSTRAINT_ATTRIBUTION_LABELS)
+    if any(matches(label) for label in labels):
+        return True
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if (item.get("schema") == "MSC-CONSTRAINT-ATTRIBUTION-1.0"
+                or any(item.get(k) is not None for k in CONSTRAINT_ATTRIBUTION_LABELS)):
+            return True
+        if any(matches(item.get(k)) for k in ("telemetry_kind", "modality",
+                "source_kind", "content_origin", "contextual_telemetry_kind",
+                "context_key", "metric_key")):
+            return True
+        stack.extend(item.get(k) for k in ("metadata", "coverage", "source_cursor",
+                                          "decoder", "contextual_telemetry_governance",
+                                          "source_policy"))
+    return False
+
+
 def require_offline_ui_telemetry(*labels: Any, provenance: Any = None) -> None:
     require_offline_story_telemetry(*labels, provenance=provenance)
+    if constraint_attribution_provenance(*labels, provenance=provenance):
+        raise ValueError(CONSTRAINT_ATTRIBUTION_ERROR + ": anonymous offline attribution only")
     if declaration_revision_fixture_provenance(*labels, provenance=provenance):
         raise ValueError(DECLARATION_REVISION_FIXTURE_ERROR + ": synthetic offline declaration fixture only")
     if explicit_refusal_provenance(*labels, provenance=provenance):

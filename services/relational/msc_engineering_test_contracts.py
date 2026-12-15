@@ -934,3 +934,21 @@ def describe_engineering_run_prerequisite_guard(*, calibration_complete: bool | 
     return {"declarations": declarations, "status": status, "run_authorized": False,
             "run_validated": False, "confidence_computed": False,
             "provenance_verified": False, **_no_authority()}
+
+
+def describe_engineering_deferred_control_guard(*, declared_state: str | None = None) -> dict[str, Any]:
+    """Keep deferred technical configuration declarations non-operative."""
+    deferred = ("DEFERRED", "PENDING", "QUEUED", "CANDIDATE", "NOT_FOR_TODAY")
+    active = ("INTEGRATED", "CANONICAL", "MODEL_FIXED", "ACTIVE")
+    if declared_state is not None and (type(declared_state) is not str
+                                         or declared_state not in deferred + active):
+        raise ValueError("unknown technical control state")
+    if declared_state in deferred:
+        status = "DEFERRED_NON_OPERATIVE"
+    elif declared_state in active:
+        status = "ACTIVE_STATE_DECLARED_NOT_INSTALLED"
+    else:
+        status = "UNKNOWN_NO_DATA"
+    return {"declared_state": declared_state, "status": status,
+            "control_installed": False, "control_activated": False,
+            "promotion_performed": False, **_no_authority()}

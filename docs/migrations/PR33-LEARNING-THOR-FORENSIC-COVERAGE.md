@@ -4431,7 +4431,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **517 — LT-FS03-CAP-457 — EF31 anticipation phases**
 - [x] **518 — LT-FS03-CAP-458 — Birthday salience context — August 17**
 - [x] **519 — LT-FS03-CAP-459 — PhysicalOpportunity state**
-- [ ] **520 — LT-FS03-CAP-460 — Geography modifier during co-location**
+- [x] **520 — LT-FS03-CAP-460 — Geography modifier during co-location**
 - [ ] **521 — LT-FS03-CAP-461 — Arrival-day load**
 - [ ] **522 — LT-FS03-CAP-462 — EF31 high-load event overlay**
 - [ ] **523 — LT-FS03-CAP-463 — Post-high-load recovery analysis**
@@ -5192,3 +5192,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 519 / LT-FS03-CAP-459 — PhysicalOpportunity state**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_TEST_AVAILABILITY / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Keeps explicit synthetic equipment and test-bench availability distinct from test authorization and observed outcomes; unavailable equipment yields an unobserved test rather than an assumed failure. No personal co-location or physical-opportunity state implemented. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-519-CAP-459-RECEIPT.md`. CAP-460 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 520 / LT-FS03-CAP-460 — Geography modifier during co-location**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_SITE_CONSTRAINTS / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Separates temporary equipment availability at a test site from explicitly declared long-term installation feasibility, without inferring either from the other. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-520-CAP-460-RECEIPT.md`. CAP-461 not started at this checkpoint; no Actions dispatched.

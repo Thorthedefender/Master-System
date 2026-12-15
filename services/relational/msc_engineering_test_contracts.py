@@ -2253,3 +2253,12 @@ def describe_engineering_technical_equipment_test_availability(*, equipment_avai
     return {"status": status, "declarations": declarations, "test_result": None,
             "test_failure_inferred": False, "test_authorized": False,
             "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_technical_equipment_site_constraints(*, equipment_at_test_site: bool | None = None, long_term_installation_feasible: bool | None = None) -> dict[str, Any]:
+    """Keep a synthetic equipment test-site declaration separate from installation feasibility."""
+    declarations = _flags({"equipment_at_test_site": equipment_at_test_site,
+                           "long_term_installation_feasible": long_term_installation_feasible})
+    return {"status": "UNKNOWN_NO_DATA" if "UNKNOWN_NO_DATA" in declarations.values() else "SITE_CONSTRAINTS_DECLARED_NOT_VERIFIED",
+            "declarations": declarations, "installation_feasibility_inferred": False,
+            "test_authorized": False, "forecast_generated": False, **_no_authority()}

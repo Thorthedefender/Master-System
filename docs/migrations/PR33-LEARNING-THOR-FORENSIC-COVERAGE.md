@@ -4384,7 +4384,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **470 — LT-FS03-CAP-410 — Target-attribution classes**
 - [x] **471 — LT-FS03-CAP-411 — Explicitness weighting rule**
 - [x] **472 — LT-FS03-CAP-412 — Spike / set-point divergence**
-- [ ] **473 — LT-FS03-CAP-413 — Willingness vs domain Selection semantics**
+- [x] **473 — LT-FS03-CAP-413 — Willingness vs domain Selection semantics**
 - [ ] **474 — LT-FS03-CAP-414 — Domain Selection != partner selection**
 - [ ] **475 — LT-FS03-CAP-415 — Domain Selection != consent**
 - [ ] **476 — LT-FS03-CAP-416 — Domain Selection != enactment**
@@ -5051,3 +5051,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 472 / LT-FS03-CAP-412 — Spike / set-point divergence**
   - disposition: `IMPLEMENTED_GENERIC_EQUIPMENT_TRANSIENT_SETPOINT_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Preserves separate declared nonnegative synthetic equipment transient readings and configured setpoints in explicitly matching measurement units and scope. Divergent readings are not automatically contradictory and never change setpoints; no inference, safety clearance or control command. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-472-CAP-412-RECEIPT.md`. CAP-413 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 473 / LT-FS03-CAP-413 — Willingness vs domain Selection semantics**
+  - disposition: `IMPLEMENTED_GENERIC_EQUIPMENT_CAPABILITY_MODE_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Generic equipment-only substitute preserves declared support for a technical operating mode separately from a declared mode selection. Neither field infers the other or activates equipment. Native personal willingness or selection assessment is not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-473-CAP-413-RECEIPT.md`. CAP-414 not started at this checkpoint; no Actions dispatched.

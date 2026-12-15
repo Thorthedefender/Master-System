@@ -1327,3 +1327,21 @@ def describe_engineering_equipment_transient_setpoint_separation(*,
     return {"transient_reading": transient_reading, "configured_setpoint": configured_setpoint,
             "declarations": declarations, "status": status, "setpoint_changed": False,
             "safety_clearance_granted": False, **_no_authority()}
+
+
+def describe_engineering_equipment_capability_mode_separation(*,
+        mode_supported: bool | None = None, mode_selected: bool | None = None,
+        matching_test_scope: bool | None = None) -> dict[str, Any]:
+    """Keep equipment mode support and mode selection declarations separate."""
+    declarations = _flags({"mode_supported": mode_supported, "mode_selected": mode_selected,
+                           "matching_test_scope": matching_test_scope})
+    if matching_test_scope is False:
+        status = "MODE_SCOPE_BLOCKED"
+    elif matching_test_scope is not True or mode_supported is None or mode_selected is None:
+        status = "UNKNOWN_NO_DATA"
+    elif mode_supported is False and mode_selected is True:
+        status = "MODE_DECLARATIONS_INCONSISTENT"
+    else:
+        status = "MODE_DECLARATIONS_NOT_VERIFIED"
+    return {"declarations": declarations, "status": status, "mode_selection_inferred": False,
+            "mode_activated": False, **_no_authority()}

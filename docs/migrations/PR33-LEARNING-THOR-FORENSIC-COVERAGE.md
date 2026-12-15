@@ -18,6 +18,9 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
 
 ## Execution receipts
 
+- [x] **Transaction 284 / GAP-010 — Missing compiled Thor source inspection limitation**
+  - disposition: `FORMALLY_DISPOSITIONED / OPEN_COMPILED_SOURCE_RECOVERY_LIMITATION`. GAP-010 remains HIGH; named source referenced by audit, original bytes not located in available Project/Library retrieval or Sweep-02 lock. Offline bounded exact-byte hashing, optional declared SHA-256 comparison, strict Python encoding detection and static AST structure inventory for authorized caller-supplied copy; explicit missing, digest-conflict and parse-failure states. No execution, import, code reconstruction, source authenticity or executable/orchestration parity claim. 13 isolated synthetic fixtures authored, not executed; source recovery and independent code review pending. Receipt `docs/migrations/source-audit/PR33-TXN-284-GAP-010-RECEIPT.md`. No GitHub Actions.
+
 - [x] **Transaction 283 / GAP-009 — Missing R/S action-threshold calibration v0.3**
   - disposition: `FORMALLY_DISPOSITIONED / OPEN_RS_CAL_V03_SOURCE_LIMITATION`. GAP-009 remains MEDIUM; VER-014 reports recovered v0.1, v0.2, v0.4–v0.8 with v0.3 absent. Source-specific read-only gap descriptor and CAP-133 evaluator guard reject exact v0.3 identifiers even with claimed legacy promotion; no inferred thresholds, intermediate semantics, synthesized artifact, lineage mutation or runnable-profile promotion. No external v0.3 copy supplied. 4 regression fixtures authored, not executed; independent recovery and acceptance pending. Receipt `docs/migrations/source-audit/PR33-TXN-283-GAP-009-RECEIPT.md`. No GitHub Actions.
 

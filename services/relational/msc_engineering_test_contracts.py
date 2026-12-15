@@ -1139,3 +1139,28 @@ def describe_engineering_historical_test_context(*, historical_report_available:
         status = "COMPARISON_DECLARED_NOT_VERIFIED"
     return {"declarations": declarations, "status": status, "historical_promoted_to_current": False,
             "comparison_computed": False, **_no_authority()}
+
+
+def describe_engineering_test_source_horizon(*, archive_revision: int | None = None,
+        configuration_revision: int | None = None, packet_revision: int | None = None,
+        report_through_revision: int | None = None,
+        matching_revision_scope: bool | None = None) -> dict[str, Any]:
+    """Check declared comparable synthetic technical source revision horizons."""
+    declarations = _flags({"matching_revision_scope": matching_revision_scope})
+    horizons = {"archive_revision": archive_revision, "configuration_revision": configuration_revision,
+                "packet_revision": packet_revision, "report_through_revision": report_through_revision}
+    if any(v is not None and (type(v) is not int or v < 0) for v in horizons.values()):
+        raise ValueError("revisions must be nonnegative integers or unknown")
+    if matching_revision_scope is False:
+        status = "HORIZON_SCOPE_BLOCKED"
+    elif matching_revision_scope is not True or any(v is None for v in horizons.values()):
+        status = "UNKNOWN_NO_DATA"
+    elif (configuration_revision > archive_revision or packet_revision > archive_revision
+            or report_through_revision > packet_revision):
+        status = "HORIZON_INCONSISTENT"
+    elif packet_revision < archive_revision or report_through_revision < archive_revision:
+        status = "TECHNICAL_CONTEXT_PARTIAL"
+    else:
+        status = "HORIZON_DECLARED_NOT_VERIFIED"
+    return {"horizons": horizons, "declarations": declarations, "status": status,
+            "lock_installed": False, "source_archive_read": False, **_no_authority()}

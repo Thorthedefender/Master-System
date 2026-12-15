@@ -4375,7 +4375,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **461 — LT-FS03-CAP-401 — Same-day chronology is causal input**
 - [x] **462 — LT-FS03-CAP-402 — Intraday action dynamics**
 - [x] **463 — LT-FS03-CAP-403 — Historical action context overlay**
-- [ ] **464 — LT-FS03-CAP-404 — Current-day action source-horizon lock**
+- [x] **464 — LT-FS03-CAP-404 — Current-day action source-horizon lock**
 - [ ] **465 — LT-FS03-CAP-405 — Pending/unseen event stays pending**
 - [ ] **466 — LT-FS03-CAP-406 — Action-to-state envelope classification**
 - [ ] **467 — LT-FS03-CAP-407 — S_content != S_dyadic**
@@ -5024,3 +5024,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 463 / LT-FS03-CAP-403 — Historical action context overlay**
   - disposition: `IMPLEMENTED_GENERIC_HISTORICAL_TEST_CONTEXT / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Keeps explicitly declared historical equipment test documentation separate from current test documentation and an optional comparison declaration. Rejected scope blocks the overlay; no historical observation is copied into current records or interpreted. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-463-CAP-403-RECEIPT.md`. CAP-404 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 464 / LT-FS03-CAP-404 — Current-day action source-horizon lock**
+  - disposition: `IMPLEMENTED_GENERIC_TEST_SOURCE_HORIZON / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Compares explicitly supplied non-personal equipment test archive, configuration, packet and report revision counters within a matching declared revision scope. Missing values remain unknown; reports beyond available revisions are inconsistent and reports lagging the archive are partial. No live archive access, actual lock installation or state changes. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-464-CAP-404-RECEIPT.md`. CAP-405 not started at this checkpoint; no Actions dispatched.

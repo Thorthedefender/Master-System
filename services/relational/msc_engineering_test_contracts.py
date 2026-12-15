@@ -2498,3 +2498,15 @@ def describe_engineering_retrieval_absence_guard(*, record_retrieved: bool | Non
               "RETRIEVAL_DECLARED_NOT_VERIFIED")
     return {"status": status, "declarations": declarations, "event_occurrence": "UNKNOWN_NO_DATA",
             "event_absence_inferred": False, "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_literal_source_guard(*, literal_source_available: bool | None = None, interpretation_separate: bool | None = None, interpretation_substituted: bool | None = None) -> dict[str, Any]:
+    """Review provenance declarations without ingesting or interpreting text."""
+    declarations = _flags({"literal_source_available": literal_source_available, "interpretation_separate": interpretation_separate, "interpretation_substituted": interpretation_substituted})
+    blocked = interpretation_separate is False or interpretation_substituted is True
+    status = ("LITERAL_SOURCE_BLOCKED" if blocked else
+              "PENDING_NO_SOURCE" if literal_source_available is False else
+              "UNKNOWN_NO_DATA" if None in (literal_source_available, interpretation_separate, interpretation_substituted) else
+              "LITERAL_SOURCE_DECLARED_NOT_VERIFIED")
+    return {"status": status, "declarations": declarations, "interpretation_promoted": False,
+            "transcript_authenticated": False, "forecast_generated": False, **_no_authority()}

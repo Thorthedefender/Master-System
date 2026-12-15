@@ -4448,7 +4448,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **534 — LT-FS03-CAP-474 — Calibration history append/write mode**
 - [x] **535 — LT-FS03-CAP-475 — HiddenPrivateStatePolicy**
 - [x] **536 — LT-FS03-CAP-476 — Retrieval-state absence != interaction absence**
-- [ ] **537 — LT-FS03-CAP-477 — Literal-source-first / no-vibe-coating rule**
+- [x] **537 — LT-FS03-CAP-477 — Literal-source-first / no-vibe-coating rule**
 - [ ] **538 — LT-FS03-CAP-478 — Sparse Growth-Tracker logging != sparse day**
 - [ ] **539 — LT-FS03-CAP-479 — Unsampled morning telemetry remains unsampled**
 - [ ] **540 — LT-FS03-CAP-480 — Pseudo-household pattern self-catch / reality-check repair**
@@ -5243,3 +5243,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 536 / LT-FS03-CAP-476 — Retrieval-state absence != interaction absence**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_RETRIEVAL_ABSENCE_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Sweep-03 transaction register and indexed audit excerpts reviewed; original conversation and direct source evidence not independently retrieved. Separates generic synthetic record retrieval availability from event occurrence. Unavailable retrieval stays pending/no-source, and a proposed absence conclusion from missing retrieval is blocked. Does not infer occurrence or nonoccurrence. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-536-CAP-476-RECEIPT.md`. CAP-477 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 537 / LT-FS03-CAP-477 — Literal-source-first / no-vibe-coating rule**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_LITERAL_SOURCE_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Sweep-03 transaction register and indexed audit excerpts reviewed; original conversation and direct source evidence not independently retrieved. Reviews synthetic documentation declarations for literal-source availability and separation of interpretation. Blocks substitution or interpretation promotion; does not read, reproduce, analyze or authenticate private transcripts. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-537-CAP-477-RECEIPT.md`. CAP-478 not started at this checkpoint; no Actions dispatched.

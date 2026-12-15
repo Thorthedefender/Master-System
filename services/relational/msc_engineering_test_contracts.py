@@ -1120,3 +1120,22 @@ def describe_engineering_intraday_test_diagnostics(*, restart_count: int | None 
         status = "DIAGNOSTICS_DECLARED_NOT_VERIFIED"
     return {"counters": counters, "declarations": declarations, "status": status,
             "diagnostics_computed": False, "daily_configuration_changed": False, **_no_authority()}
+
+
+def describe_engineering_historical_test_context(*, historical_report_available: bool | None = None,
+        current_report_available: bool | None = None, comparison_declared: bool | None = None,
+        matching_test_scope: bool | None = None) -> dict[str, Any]:
+    """Separate historical and current non-personal technical report declarations."""
+    declarations = _flags({"historical_report_available": historical_report_available,
+                           "current_report_available": current_report_available,
+                           "comparison_declared": comparison_declared,
+                           "matching_test_scope": matching_test_scope})
+    if matching_test_scope is False or historical_report_available is False or current_report_available is False:
+        status = "OVERLAY_BLOCKED"
+    elif (matching_test_scope is not True or historical_report_available is not True
+            or current_report_available is not True or comparison_declared is not True):
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "COMPARISON_DECLARED_NOT_VERIFIED"
+    return {"declarations": declarations, "status": status, "historical_promoted_to_current": False,
+            "comparison_computed": False, **_no_authority()}

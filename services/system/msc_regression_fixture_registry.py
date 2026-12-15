@@ -27,7 +27,8 @@ FIXTURE_DEFINITIONS: tuple[tuple[str, str, str, str], ...] = (
     ("MSC-FIX-INGEST-001", "INGEST", "tests/ingest/test_ingest_workflow_lifecycle.py", "b8a2d2bc7d8ab0301692a752684be2f649db3748"),
     ("MSC-FIX-RELATIONAL-001", "RELATIONAL", "tests/test_relational_runtime.py", "31c5b9493dc6b9112c17d333d0011a42d12a8090"),
     ("MSC-FIX-IDENTITY-001", "IDENTITY", "tests/test_identity_store.py", "21ed52b51b65738b598db8da7fe2cf90d6ea83b8"),
-    ("MSC-FIX-LEARNING-001", "LEARNING", "tests/test_learning_runtime.py", "c254b0a24aa10ed8e1626501bceaccb322e93270"),
+    # Re-pinned after the GAP-014 and 319 recovery-provenance assertions were reviewed.
+    ("MSC-FIX-LEARNING-001", "LEARNING", "tests/test_learning_runtime.py", "cf8ddfa93e2a8e8e7ce0529f8a1c5d651a95d7b3"),
     ("MSC-FIX-PROVENANCE-001", "PROVENANCE", "tests/ingest/test_provenance_lineage_graph.py", "cda6bc9e0d13b79dbc173671d51eae70da2b6842"),
     ("MSC-FIX-RUNTIME-001", "RUNTIME", "tests/test_canonical_routes.py", "00eddda2cfbf841db730afb1ebe44f749b8507e9"),
     ("MSC-FIX-MIGRATION-001", "MIGRATION", "tests/test_migration_runtime.py", "3b13a1b99f5b49557c4b56feb3751a6be3fc15fa"),

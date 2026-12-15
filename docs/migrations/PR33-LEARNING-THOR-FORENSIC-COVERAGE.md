@@ -4364,7 +4364,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **450 — LT-FS03-CAP-390 — SEMANTIC_REBUCKET_REVIEW_CANDIDATE**
 - [x] **451 — LT-FS03-CAP-391 — ActionThreshold != ConsentThreshold**
 - [x] **452 — LT-FS03-CAP-392 — Calibration promotion status vocabulary**
-- [ ] **453 — LT-FS03-CAP-393 — Full-run calibration minimum-confidence/provenance gate**
+- [x] **453 — LT-FS03-CAP-393 — Full-run calibration minimum-confidence/provenance gate**
 - [ ] **454 — LT-FS03-CAP-394 — Deferred calibration cannot be treated active**
 - [ ] **455 — LT-FS03-CAP-395 — Later formal wall outranks provisional wall for full run**
 - [ ] **456 — LT-FS03-CAP-396 — CurrentDayActionRegister schema**
@@ -4991,3 +4991,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 452 / LT-FS03-CAP-392 — Calibration promotion status vocabulary**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_PROMOTION_STATUS_VOCABULARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Preserves the four explicit declared promotion outcome labels and unknown state without representing any declaration as an actual verified promotion. Rejected or missing provenance blocks or leaves the declaration unresolved. No persistence, approval or version mutation. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-452-CAP-392-RECEIPT.md`. CAP-393 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 453 / LT-FS03-CAP-393 — Full-run calibration minimum-confidence/provenance gate**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_RUN_PREREQUISITE_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Adds a fail-closed read-only declaration check for technical calibration completion, minimum confidence and provenance. An explicit failure blocks the declaration; any missing prerequisite leaves it unresolved. All positive declarations still do not validate or authorize a run. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-453-CAP-393-RECEIPT.md`. CAP-394 not started at this checkpoint; no Actions dispatched.

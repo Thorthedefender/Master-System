@@ -915,3 +915,22 @@ def describe_engineering_promotion_vocabulary(*, declared_outcome: str | None = 
     return {"declared_outcome": declared_outcome, "status": status, "declarations": declarations,
             "promotion_performed": False, "promotion_verified": False,
             "persisted": False, **_no_authority()}
+
+
+def describe_engineering_run_prerequisite_guard(*, calibration_complete: bool | None = None,
+        minimum_confidence_met: bool | None = None,
+        minimum_provenance_met: bool | None = None) -> dict[str, Any]:
+    """Check declarations for a non-personal technical test, not a real calibration."""
+    flags = {"calibration_complete": calibration_complete,
+             "minimum_confidence_met": minimum_confidence_met,
+             "minimum_provenance_met": minimum_provenance_met}
+    declarations = _flags(flags)
+    if any(v is False for v in flags.values()):
+        status = "RUN_PREREQUISITE_BLOCKED"
+    elif any(v is None for v in flags.values()):
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "PREREQUISITES_DECLARED_NOT_VERIFIED"
+    return {"declarations": declarations, "status": status, "run_authorized": False,
+            "run_validated": False, "confidence_computed": False,
+            "provenance_verified": False, **_no_authority()}

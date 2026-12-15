@@ -878,3 +878,21 @@ def describe_engineering_schema_review_candidate(*, current_version: str | None 
     return {"current_version": current_version, "conflict_record_id": conflict_record_id,
             "status": status, "declarations": declarations, "schema_rewritten": False,
             "review_approved": False, "new_version_created": False, **_no_authority()}
+
+
+def describe_engineering_threshold_authority_separation(*, threshold_met: bool | None = None,
+        explicit_authorization_declared: bool | None = None,
+        scope_match_declared: bool | None = None) -> dict[str, Any]:
+    """Separate non-personal test thresholds from independent authority declarations."""
+    declarations = _flags({"threshold_met": threshold_met,
+                           "explicit_authorization_declared": explicit_authorization_declared,
+                           "scope_match_declared": scope_match_declared})
+    if explicit_authorization_declared is False or scope_match_declared is False:
+        status = "AUTHORIZATION_BLOCKED_AS_DECLARED"
+    elif explicit_authorization_declared is not True or scope_match_declared is not True:
+        status = "AUTHORIZATION_UNRESOLVED"
+    else:
+        status = "AUTHORIZATION_DECLARED_NOT_GRANTED"
+    return {"declarations": declarations, "status": status,
+            "threshold_establishes_authority": False, "threshold_establishes_consent": False,
+            "consent_status": "NOT_EVALUATED", **_no_authority()}

@@ -926,7 +926,57 @@ def require_no_halo_icon_only_authority(*labels: Any, provenance: Any = None) ->
         raise ValueError(HALO_ICON_ONLY_ERROR + ": icon-only authority is excluded")
 
 
+ATTENTION_ALLOCATION_PRIOR_ERROR = "MSC-ATTENTION-ALLOCATION-PRIOR-EXCLUDED-295"
+ATTENTION_ALLOCATION_PRIOR_LABELS = frozenset({
+    "interaction_priority_prior", "attention_allocation_prior",
+    "interaction_priority_candidate_prior", "attention_allocation_candidate_prior",
+    "interaction_priority_attention_allocation_candidate_prior",
+    "interaction_priority_attention_allocation_prior",
+    "personal_attention_rank_prior",
+})
+
+
+def attention_allocation_prior_provenance(*labels: Any, provenance: Any = None) -> bool:
+    """Identify declared prior provenance, without reading personal activity."""
+    def matches(value):
+        if not isinstance(value, str):
+            return False
+        value = value.strip().casefold()
+        if value.startswith("dyadic_attention_priority."):
+            value = value.split(".", 1)[1]
+        return (re.sub(r"[^a-z0-9]+", "_", value).strip("_")
+                in ATTENTION_ALLOCATION_PRIOR_LABELS)
+
+    if any(matches(label) for label in labels):
+        return True
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if item.get("schema") == "MSC-ATTENTION-ALLOCATION-PRIOR-1.0":
+            return True
+        if any(matches(item.get(key)) for key in (
+                "source_kind", "content_origin", "classification", "context_key",
+                "candidate_key", "metric_key", "prior_kind", "prior_basis",
+                "confidence_basis", "calibration_basis")):
+            return True
+        stack.extend(item.get(key) for key in (
+            "metadata", "coverage", "source_cursor", "decoder", "source_policy", "value"))
+    return False
+
+
+def require_no_attention_allocation_prior(*labels: Any, provenance: Any = None) -> None:
+    """Declared personal attention-allocation priors cannot supply authority."""
+    if attention_allocation_prior_provenance(*labels, provenance=provenance):
+        raise ValueError(ATTENTION_ALLOCATION_PRIOR_ERROR +
+                         ": declared personal attention prior is excluded")
+
+
 def require_offline_ui_telemetry(*labels: Any, provenance: Any = None) -> None:
+    require_no_attention_allocation_prior(*labels, provenance=provenance)
     require_no_halo_icon_only_authority(*labels, provenance=provenance)
     require_no_multichat_sustain_weighting(*labels, provenance=provenance)
     require_no_attention_switch_candidate(*labels, provenance=provenance)

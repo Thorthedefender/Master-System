@@ -14,6 +14,8 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Iterable
 
+from services.ingest.msc_source_tier import require_no_attention_allocation_prior
+
 
 SCHEMA = "MSC-DYADIC-ATTENTION-PRIORITY-CANDIDATE-1.0"
 ERROR = "MSC-RC-DYADIC-ATTENTION-PRIORITY-001"
@@ -333,6 +335,7 @@ class DyadicAttentionPriorityCandidateEngine:
         del actor
         relation_id = self._clean(relation_id, 300)
         candidate_key = self._normalize_candidate_key(candidate_key)
+        require_no_attention_allocation_prior(candidate_key)
         if not relation_id:
             raise ValueError(ERROR + ": relation_id is required")
         selected_ids = self._normalize_context_ids(context_ids)
@@ -342,6 +345,8 @@ class DyadicAttentionPriorityCandidateEngine:
             candidate_key=candidate_key,
             context_ids=selected_ids,
         )
+        for item in manifest:
+            require_no_attention_allocation_prior(provenance=item)
         ids = [str(item["context_id"]) for item in manifest]
         evidence_count = len(manifest)
         competing_channel_max = max(

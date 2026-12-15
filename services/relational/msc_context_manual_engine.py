@@ -12,6 +12,8 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Iterable
 
+from services.ingest.msc_source_tier import require_no_attention_allocation_prior
+
 
 SCHEMA = "MSC-CONTEXT-MANUAL-ENGINE-1.0"
 ERROR = "MSC-RC-CONTEXT-MANUAL-001"
@@ -228,6 +230,7 @@ class ContextManualEngine:
         del actor  # evaluation is intentionally read-only over source/state
         relation_id = self._clean(relation_id, 300)
         context_key = self._clean(context_key, 200)
+        require_no_attention_allocation_prior(context_key)
         if not relation_id or not context_key:
             raise ValueError(
                 ERROR + ": relation_id and context_key are required"
@@ -238,6 +241,8 @@ class ContextManualEngine:
             context_key=context_key,
             context_ids=selected_ids,
         )
+        for item in manifest:
+            require_no_attention_allocation_prior(provenance=item)
         ids = [str(item["context_id"]) for item in manifest]
         prior_count = len(manifest)
         if prior_count:

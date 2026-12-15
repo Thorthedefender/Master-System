@@ -1,0 +1,7 @@
+# Transaction 355 — LT-FS02-CAP-295
+
+Baseline 863c64b844fa0d5003f2f6dad399f32153596127; Context / Manual.
+
+`IMPLEMENTED_DECLARED_ATTENTION_ALLOCATION_PRIOR_EXCLUSION / LOCKED_SOURCE_AND_EXECUTABLE_VERIFICATION_PENDING`. Telegram Decoder.md recovered v1 (matching file ID/reported size; locked v12 unavailable) describes a reported candidate prior and explicitly denies global rank, consent, exclusivity or selection authority. Inspected existing CAP-157 Context/Manual and CAP-161 candidate engines. Added declared prior exclusion to shared evidence guard, merged-channel decoder and both native evaluate entry points, including declared provenance in loaded manifests before receipt persistence. No activity acquisition, person ranking, confidence boost, inferred consent or state mutation. Six synthetic regression methods authored, not executed. Decision: exclude explicitly declared personal attention-allocation priors rather than implement inference or ranking. Existing generic CAP-157/161 paths and stored receipt verification unchanged; unlabeled records, direct context-store writes, existing persisted material and other downstream paths not audited here. Locked-source and executable verification pending. Receipt `docs/migrations/source-audit/PR33-TXN-355-CAP-295-RECEIPT.md`. CAP-296 not started; no GitHub Actions.
+
+Source lock: file_00000000b64481f5b6ee3146da072700, 35119 reported bytes; recovered v1, locked v12. Source heading: interaction-priority / attention-allocation prior. No personal source examples copied. CAP-294 exclusion remains unchanged.

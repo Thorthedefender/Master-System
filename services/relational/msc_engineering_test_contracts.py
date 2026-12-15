@@ -1824,3 +1824,35 @@ def describe_engineering_technical_invocation_prerequisite_declarations(*, reque
             "failed": tuple(k for k, v in declarations.items() if v == "DECLARED_ABSENT"),
             "command_registered": False, "command_invoked": False, "test_executed": False,
             **_no_authority()}
+
+
+def describe_engineering_technical_daily_series_separation(*, observed_status: str | None = None, estimated_status: str | None = None, observed_provenance: bool | None = None, estimated_provenance: bool | None = None, estimated_confidence: bool | None = None, estimate_promoted: bool | None = None) -> dict[str, Any]:
+    """Separates explicitly declared synthetic instrument observations and estimates into independent daily-series status labels, requiring declared provenance and confidence for populated estimates. Rejects promotion of an estimate to observed evidence. No rows are stored or values estimated."""
+    observed = ("DIRECT_OBSERVED", "DERIVED_FROM_DIRECT", "NO_NEW_PACKET", "UNRESOLVED")
+    estimated = ("DIRECT_OBSERVED", "DERIVED_FROM_DIRECT", "FILTERED_CARRY", "MODEL_ESTIMATED", "BOUNDARY_PINNED", "UNRESOLVED")
+    if observed_status is not None and (type(observed_status) is not str or observed_status not in observed):
+        raise ValueError("unknown observed-series status")
+    if estimated_status is not None and (type(estimated_status) is not str or estimated_status not in estimated):
+        raise ValueError("unknown estimated-series status")
+    declarations = _flags({"observed_provenance": observed_provenance,
+                           "estimated_provenance": estimated_provenance,
+                           "estimated_confidence": estimated_confidence,
+                           "estimate_promoted": estimate_promoted})
+    required = []
+    if observed_status in ("DIRECT_OBSERVED", "DERIVED_FROM_DIRECT"):
+        required.append(observed_provenance)
+    if estimated_status is not None and estimated_status != "UNRESOLVED":
+        required.extend((estimated_provenance, estimated_confidence))
+    # An estimated row cannot fill a missing observed row.
+    if estimate_promoted is True or any(v is False for v in required):
+        status = "DAILY_SERIES_DECLARATION_BLOCKED"
+    elif (observed_status is None or estimated_status is None or
+          "UNRESOLVED" in (observed_status, estimated_status) or
+          estimate_promoted is not False or any(v is None for v in required)):
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "SEPARATE_DAILY_SERIES_DECLARED_NOT_VERIFIED"
+    return {"observed_status": observed_status, "estimated_status": estimated_status,
+            "declarations": declarations, "status": status,
+            "estimate_promoted": False, "estimate_generated": False, "rows_written": False,
+            **_no_authority()}

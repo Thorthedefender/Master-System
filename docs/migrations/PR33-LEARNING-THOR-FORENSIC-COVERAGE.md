@@ -4376,7 +4376,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **462 — LT-FS03-CAP-402 — Intraday action dynamics**
 - [x] **463 — LT-FS03-CAP-403 — Historical action context overlay**
 - [x] **464 — LT-FS03-CAP-404 — Current-day action source-horizon lock**
-- [ ] **465 — LT-FS03-CAP-405 — Pending/unseen event stays pending**
+- [x] **465 — LT-FS03-CAP-405 — Pending/unseen event stays pending**
 - [ ] **466 — LT-FS03-CAP-406 — Action-to-state envelope classification**
 - [ ] **467 — LT-FS03-CAP-407 — S_content != S_dyadic**
 - [ ] **468 — LT-FS03-CAP-408 — Context-fed spike-train classifier**
@@ -5027,3 +5027,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 464 / LT-FS03-CAP-404 — Current-day action source-horizon lock**
   - disposition: `IMPLEMENTED_GENERIC_TEST_SOURCE_HORIZON / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Compares explicitly supplied non-personal equipment test archive, configuration, packet and report revision counters within a matching declared revision scope. Missing values remain unknown; reports beyond available revisions are inconsistent and reports lagging the archive are partial. No live archive access, actual lock installation or state changes. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-464-CAP-404-RECEIPT.md`. CAP-405 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 465 / LT-FS03-CAP-405 — Pending/unseen event stays pending**
+  - disposition: `IMPLEMENTED_GENERIC_PENDING_TEST_PACKET_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Preserves a declared synthetic equipment test packet status when receipt has not been confirmed. A pending packet is not promoted to an observation even when receipt is declared; contradictory receipt declarations remain visible. No communications ingestion, receipt inference or evidence promotion. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-465-CAP-405-RECEIPT.md`. CAP-406 not started at this checkpoint; no Actions dispatched.

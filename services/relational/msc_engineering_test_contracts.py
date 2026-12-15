@@ -1164,3 +1164,27 @@ def describe_engineering_test_source_horizon(*, archive_revision: int | None = N
         status = "HORIZON_DECLARED_NOT_VERIFIED"
     return {"horizons": horizons, "declarations": declarations, "status": status,
             "lock_installed": False, "source_archive_read": False, **_no_authority()}
+
+
+def describe_engineering_pending_test_packet_guard(*, packet_status: str | None = None,
+        receipt_confirmed: bool | None = None, matching_test_scope: bool | None = None) -> dict[str, Any]:
+    """Preserve unverified equipment test packet declarations without promotion."""
+    if packet_status is not None and (type(packet_status) is not str or packet_status not in (
+            "PENDING", "UNRESOLVED", "OBSERVED", "DERIVED")):
+        raise ValueError("unsupported test packet status")
+    declarations = _flags({"receipt_confirmed": receipt_confirmed,
+                           "matching_test_scope": matching_test_scope})
+    if matching_test_scope is False:
+        status = "PACKET_SCOPE_BLOCKED"
+    elif matching_test_scope is not True or packet_status is None:
+        status = "UNKNOWN_NO_DATA"
+    elif packet_status == "PENDING":
+        status = "PENDING_NOT_PROMOTED"
+    elif packet_status == "UNRESOLVED":
+        status = "UNRESOLVED"
+    elif packet_status == "OBSERVED" and receipt_confirmed is not True:
+        status = "OBSERVATION_UNCONFIRMED"
+    else:
+        status = "PACKET_DECLARED_NOT_VERIFIED"
+    return {"packet_status": packet_status, "declarations": declarations, "status": status,
+            "packet_promoted": False, "receipt_inferred": False, **_no_authority()}

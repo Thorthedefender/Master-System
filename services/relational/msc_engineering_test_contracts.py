@@ -1021,3 +1021,25 @@ def describe_engineering_daily_measurement_summary(*, declared_maximum: int | No
     return {"declared_maximum": declared_maximum, "configured_limit": configured_limit,
             "status": status, "declarations": declarations, "maximum_computed": False,
             "configured_limit_changed": False, **_no_authority()}
+
+
+def describe_engineering_process_dependency_declarations(*, process_active: bool | None = None,
+        external_input_present: bool | None = None, independent_operation: bool | None = None,
+        matching_test_scope: bool | None = None, unresolved_test_id: str | None = None) -> dict[str, Any]:
+    """Document independent software/equipment process declarations without inference."""
+    if unresolved_test_id is not None and (type(unresolved_test_id) is not str or not unresolved_test_id.strip()):
+        raise ValueError("test identifier must be nonblank or unknown")
+    declarations = _flags({"process_active": process_active,
+                           "external_input_present": external_input_present,
+                           "independent_operation": independent_operation,
+                           "matching_test_scope": matching_test_scope})
+    if matching_test_scope is False:
+        status = "PROCESS_SCOPE_BLOCKED"
+    elif matching_test_scope is not True or any(v is None for v in (
+            process_active, external_input_present, independent_operation)):
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "PROCESS_DECLARATIONS_NOT_VERIFIED"
+    return {"declarations": declarations, "unresolved_test_id": unresolved_test_id,
+            "status": status, "causality_inferred": False, "next_step_recommended": False,
+            "process_state_changed": False, **_no_authority()}

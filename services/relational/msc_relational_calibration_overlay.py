@@ -20,7 +20,8 @@ from services.ingest.msc_source_tier import (require_no_halo_icon_only_authority
     require_no_personal_rc_escalation,
     require_no_personal_high_r_reciprocity,
     require_no_personal_expressive_high_r_initiation,
-    require_no_personal_c_to_d_stage)
+    require_no_personal_c_to_d_stage,
+    require_no_personal_c1_partner_viability)
 
 from services.relational.msc_relational_calibration_store import (
     RelationalCalibrationStore,
@@ -199,6 +200,7 @@ class RelationalCalibrationOverlay:
         scale_max: float | None = None,
         actor: str = "calibration",
     ) -> dict[str, Any]:
+        require_no_personal_c1_partner_viability(source_kind, measurement_architecture, source_ref, node_key, coordinate_key)
         require_no_personal_c_to_d_stage(source_kind, measurement_architecture, source_ref, node_key, coordinate_key)
         require_no_personal_expressive_high_r_initiation(source_kind, measurement_architecture, source_ref, node_key, coordinate_key)
         require_no_personal_high_r_reciprocity(source_kind, measurement_architecture, source_ref, node_key, coordinate_key)

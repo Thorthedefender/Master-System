@@ -1752,7 +1752,52 @@ def require_no_personal_c_to_d_stage(*labels: Any, provenance: Any = None) -> No
         raise ValueError(PERSONAL_C_TO_D_STAGE_ERROR + ": declared personal stage-model authority is excluded")
 
 
+PERSONAL_C1_PARTNER_VIABILITY_ERROR = "MSC-PERSONAL-C1-PARTNER-VIABILITY-EXCLUDED-315"
+PERSONAL_C1_PARTNER_VIABILITY_LABELS = frozenset({
+    "c1_active_partner_viability_evaluation", "c1_partner_viability_evaluation",
+    "partner_viability_evaluation", "partnerviabilityevaluation",
+    "personal_c1_partner_viability", "personal_c1_partner_viability_authority",
+})
+
+
+def personal_c1_partner_viability_provenance(*labels: Any, provenance: Any = None) -> bool:
+    """Recognize declared personal viability authority, not a bare C1 identifier."""
+    def matches(value):
+        return (isinstance(value, str) and
+                re.sub(r"[^a-z0-9]+", "_", value.strip().casefold()).strip("_")
+                in PERSONAL_C1_PARTNER_VIABILITY_LABELS)
+
+    if any(matches(label) for label in labels):
+        return True
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if item.get("schema") == "MSC-PERSONAL-C1-PARTNER-VIABILITY-1.0":
+            return True
+        if any(matches(key) for key in item):
+            return True
+        if any(matches(item.get(key)) for key in (
+                "source_kind", "source_ref", "classification", "metric_key",
+                "context_key", "frontier_kind", "frontier_basis", "calibration_basis",
+                "measurement_architecture", "source_basis", "stage_model", "stage_basis",
+                "selection_basis", "viability_basis")):
+            return True
+        stack.extend(item.get(key) for key in (
+            "metadata", "coverage", "source_cursor", "decoder", "source_policy", "value"))
+    return False
+
+
+def require_no_personal_c1_partner_viability(*labels: Any, provenance: Any = None) -> None:
+    if personal_c1_partner_viability_provenance(*labels, provenance=provenance):
+        raise ValueError(PERSONAL_C1_PARTNER_VIABILITY_ERROR + ": declared personal partner-viability authority is excluded")
+
+
 def require_offline_ui_telemetry(*labels: Any, provenance: Any = None) -> None:
+    require_no_personal_c1_partner_viability(*labels, provenance=provenance)
     require_no_personal_c_to_d_stage(*labels, provenance=provenance)
     require_no_personal_expressive_high_r_initiation(*labels, provenance=provenance)
     require_no_personal_high_r_reciprocity(*labels, provenance=provenance)

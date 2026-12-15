@@ -7,6 +7,20 @@
   "scope": "bitemporal_relational_evidence_rc7_v22_muac_r6",
   "parent_route": "/master/dashboard",
   "runtime": {
+    "telegram_story_account_navigation_cap266": {
+      "schema": "MSC-TELEGRAM-STORY-ACCOUNT-NAVIGATION-1.0",
+      "source_capability": "LT-FS02-CAP-266",
+      "input_signal": "account_story_navigation",
+      "parent_context": "story_availability",
+      "explicit_account_observer_source_binding": true,
+      "post_count_and_specific_story_independently_optional": true,
+      "count_is_capture_scoped": true,
+      "missing_count_is_unknown": true,
+      "proves_view_or_reaction": false,
+      "live_runtime_eligible": false,
+      "source_tier_promotion": false,
+      "source_parity_verified": false
+    },
     "telegram_story_availability_not_view_cap263": {
       "source_capability": "LT-FS02-CAP-263",
       "availability_proves_view": false,
@@ -22,7 +36,8 @@
       "input": "explicit structured Telegram UI availability observation",
       "recognized_signals": [
         "green_avatar_ring",
-        "expanded_story_strip_account"
+        "expanded_story_strip_account",
+        "account_story_navigation"
       ],
       "account_and_capture_scoped": true,
       "missing_signal_is_unknown": true,

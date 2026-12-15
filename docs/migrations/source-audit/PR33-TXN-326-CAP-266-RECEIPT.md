@@ -1,0 +1,9 @@
+# Transaction 326 — LT-FS02-CAP-266
+
+Baseline 9d8b9fde1be8b75ae7af58b19acbeaeac32bf0fe; Evidence / Telegram Decoder.
+
+## Source and disposition
+
+`IMPLEMENTED_ACCOUNT_NAVIGATION_CONTEXT / LOCKED_SOURCE_AND_EXECUTABLE_PARITY_PENDING`. Recovered Telegram Decoder.md v1 (file ID/reported size match, locked v12 unavailable), lines 119–135 and 164–173: expanded strip separates accounts; account navigation may show currently available post count and specific Story. Extended existing CAP-262 availability decoder with explicit account_story_navigation signal and nested CAP-266 record. Requires account/observer/source binding, independently preserves count and specific Story only when supplied, keeps missing values unknown, and labels count as capture-scoped rather than lifetime or viewed total. Existing ring/strip semantics retained. Uses existing CAP-263 reviewed context-only pathway, no new event or action authority, no viewing/reaction inference or source-tier/state promotion. No external collection or identity matching. Seven synthetic tests authored, not executed; both route contracts JSON parsed. Native reviewed persistence/readback and exact locked-source/behavioral parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-326-CAP-266-RECEIPT.md`. CAP-267 not started; no GitHub Actions.
+
+Source lock: file_00000000b64481f5b6ee3146da072700, 35119 reported bytes; recovered v1, locked v12. `account_story_navigation` is a normalized structured signal, not a claim about exact Telegram UI labels. Counts are explicit positive integers bounded by the existing CAP-262 input contract; no count is inferred from a Story reference, ring, or strip. No positional index or navigation automation is implemented because the recovered source does not specify those semantics. No prior records rewritten. No real viewer or account records committed.

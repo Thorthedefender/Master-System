@@ -1030,7 +1030,8 @@ def decode_story_availability(observation: dict[str, Any]) -> dict[str, Any]:
         return value.strip()
 
     signal = optional_text("ui_signal")
-    if signal not in (None, "green_avatar_ring", "expanded_story_strip_account"):
+    if signal not in (None, "green_avatar_ring", "expanded_story_strip_account",
+                      "account_story_navigation"):
         raise ValueError("unrecognized Story availability signal")
     account = optional_text("account_ref")
     observer = optional_text("observer_account_ref")
@@ -1057,10 +1058,38 @@ def decode_story_availability(observation: dict[str, Any]) -> dict[str, Any]:
     else:
         state = "AVAILABLE_AT_SOURCE_CAPTURE"
     bound = state == "AVAILABLE_AT_SOURCE_CAPTURE"
+    # CAP-266: the count is the explicitly visible account-level total in
+    # this capture, not a count of viewers, reactions, or posts opened.
+    # A ring or expanded strip alone does not prove navigation occurred.
+    navigation = None
+    if signal == "account_story_navigation":
+        navigation = {
+            "schema": "MSC-TELEGRAM-STORY-ACCOUNT-NAVIGATION-1.0",
+            "source_capability": "CAP-266",
+            "state": "BOUND_ACCOUNT_NAVIGATION" if bound else "UNBOUND_NAVIGATION_SIGNAL",
+            "account_ref": account if bound else None,
+            "observer_account_ref": observer if bound else None,
+            "source_ref": source if bound else None,
+            "observed_at": observed if bound else None,
+            "era": era,
+            "post_count": count if bound else None,
+            "specific_story_ref": story if bound else None,
+            "post_count_basis": "explicit_account_navigation" if bound and count is not None else "unknown",
+            "specific_story_basis": "explicit_source_reference" if bound and story else "unknown",
+            "count_is_capture_scoped": True,
+            "count_is_lifetime_total": False,
+            "count_inferred_from_story_reference": False,
+            "viewing_established": False,
+            "reaction_established": False,
+            "source_tier_promoted": False,
+            "context_only": True,
+            "live_runtime_eligible": False,
+        }
     return {
         "schema": TELEGRAM_STORY_AVAILABILITY_SCHEMA,
         "platform": "telegram",
         "source_capability": "CAP-262",
+        **({"account_navigation": navigation} if navigation is not None else {}),
         "state": state,
         "ui_signal": signal,
         "account_ref": account,

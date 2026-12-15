@@ -123,5 +123,72 @@ class TelegramStoryAvailabilityTests(unittest.TestCase):
                              "not_applicable")
 
 
+    def test_account_navigation_explicit_count_and_story(self):
+        r = decode_story_availability(self.sample(ui_signal="account_story_navigation",
+            post_count=4, specific_story_ref="fixture-story"))
+        n = r["account_navigation"]
+        self.assertEqual(n["source_capability"], "CAP-266")
+        self.assertEqual(n["state"], "BOUND_ACCOUNT_NAVIGATION")
+        self.assertEqual(n["account_ref"], "account-a")
+        self.assertEqual(n["observer_account_ref"], "account-b")
+        self.assertEqual(n["source_ref"], "fixture-1")
+        self.assertEqual(n["post_count"], 4)
+        self.assertEqual(n["specific_story_ref"], "fixture-story")
+        self.assertEqual(n["post_count_basis"], "explicit_account_navigation")
+
+    def test_navigation_count_and_specific_story_independent(self):
+        for fields in ({"post_count": 5}, {"specific_story_ref": "fixture-story"}, {}):
+            with self.subTest(fields=fields):
+                n = decode_story_availability(self.sample(
+                    ui_signal="account_story_navigation", **fields))["account_navigation"]
+                self.assertEqual(n["post_count"], fields.get("post_count"))
+                self.assertEqual(n["specific_story_ref"], fields.get("specific_story_ref"))
+                self.assertFalse(n["count_inferred_from_story_reference"])
+
+    def test_navigation_requires_bound_account_observer_capture(self):
+        for field in ("account_ref", "observer_account_ref", "source_ref"):
+            with self.subTest(field=field):
+                r = decode_story_availability(self.sample(ui_signal="account_story_navigation",
+                    post_count=4, specific_story_ref="fixture-story", **{field: None}))
+                n = r["account_navigation"]
+                self.assertEqual(n["state"], "UNBOUND_NAVIGATION_SIGNAL")
+                self.assertIsNone(n["post_count"])
+                self.assertIsNone(n["specific_story_ref"])
+                self.assertIsNone(n["account_ref"])
+
+    def test_ring_and_strip_do_not_manufacture_navigation(self):
+        for signal in ("green_avatar_ring", "expanded_story_strip_account", None):
+            r = decode_story_availability(self.sample(ui_signal=signal))
+            self.assertNotIn("account_navigation", r)
+
+    def test_navigation_remains_nonlive_and_not_viewing(self):
+        for era in ("historical", "current", "unknown"):
+            r = decode_story_availability(self.sample(ui_signal="account_story_navigation",
+                post_count=2, era=era))
+            n = r["account_navigation"]
+            self.assertEqual(n["era"], era)
+            for key in ("count_is_lifetime_total", "viewing_established", "reaction_established",
+                        "source_tier_promoted", "live_runtime_eligible"):
+                self.assertFalse(n[key])
+            self.assertTrue(n["count_is_capture_scoped"])
+            self.assertIsNone(r["story_viewed"])
+            self.assertIsNone(r["story_reacted"])
+            self.assertFalse(r["moves_relational_state"])
+
+    def test_navigation_packet_preserves_context_and_rejects_view_claim(self):
+        data = {"story_availability": self.sample(ui_signal="account_story_navigation", post_count=3)}
+        self.assertEqual(decode_packet(data)["story_availability"]["account_navigation"],
+                         decode_interaction_observation(data)["story_availability"]["account_navigation"])
+        for fn in (decode_packet, decode_interaction_observation):
+            with self.assertRaisesRegex(ValueError, "separate availability"):
+                fn({**data, "story_viewed": True})
+
+    def test_navigation_rejects_invalid_count_and_extra_viewer_fields(self):
+        for fields in ({"post_count": 0}, {"post_count": True}, {"post_count": "3"},
+                       {"viewer_records": []}, {"total_view_count": 3}, {"reaction_records": []}):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                decode_story_availability(self.sample(ui_signal="account_story_navigation", **fields))
+
+
 if __name__ == "__main__":
     unittest.main()

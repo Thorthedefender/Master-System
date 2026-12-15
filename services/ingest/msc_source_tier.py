@@ -433,8 +433,44 @@ def require_nonrelational_chat_ui(*labels: Any, provenance: Any = None) -> None:
                          ": organizational/account UI metadata cannot create relational evidence")
 
 
+
+ONLINE_SNAPSHOT_ERROR = "MSC-ONLINE-SNAPSHOT-OFFLINE-271"
+ONLINE_SNAPSHOT_LABELS = frozenset({"telegram_online_snapshot", "presence_online_now",
+                                   "telegram_presence_online_now"})
+
+
+def online_snapshot_provenance(*labels: Any, provenance: Any = None) -> bool:
+    """Recognize declared anonymous snapshot records, not message text."""
+    def matches(value):
+        return (isinstance(value, str) and
+                re.sub(r"[^a-z0-9]+", "_", value.strip().casefold()).strip("_")
+                in ONLINE_SNAPSHOT_LABELS)
+    if any(matches(label) for label in labels):
+        return True
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if (item.get("schema") == "MSC-TELEGRAM-ONLINE-SNAPSHOT-1.0"
+                or any(item.get(k) is not None for k in ONLINE_SNAPSHOT_LABELS)):
+            return True
+        if any(matches(item.get(k)) for k in ("telemetry_kind", "modality",
+                "source_kind", "content_origin", "contextual_telemetry_kind",
+                "context_key", "metric_key")):
+            return True
+        stack.extend(item.get(k) for k in ("metadata", "coverage", "source_cursor",
+                                          "decoder", "contextual_telemetry_governance",
+                                          "source_policy"))
+    return False
+
+
 def require_offline_ui_telemetry(*labels: Any, provenance: Any = None) -> None:
     require_offline_story_telemetry(*labels, provenance=provenance)
+    if online_snapshot_provenance(*labels, provenance=provenance):
+        raise ValueError(ONLINE_SNAPSHOT_ERROR + ": anonymous offline snapshot only")
     if chat_folder_provenance(*labels, provenance=provenance):
         raise ValueError(CHAT_FOLDER_ERROR + ": organizational metadata; isolated decoder only")
     if chat_pin_provenance(*labels, provenance=provenance):

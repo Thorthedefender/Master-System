@@ -595,8 +595,42 @@ def explicit_declarations_provenance(*labels: Any, provenance: Any = None) -> bo
     return False
 
 
+EXPLICIT_DEFERMENT_ERROR = "MSC-EXPLICIT-DEFERMENT-OFFLINE-276"
+EXPLICIT_DEFERMENT_LABELS = frozenset({"explicit_deferment", "explicit_deferment_declaration"})
+
+
+def explicit_deferment_provenance(*labels: Any, provenance: Any = None) -> bool:
+    """Recognize declared anonymous deferment category records, not message text."""
+    def matches(value):
+        return (isinstance(value, str) and
+                re.sub(r"[^a-z0-9]+", "_", value.strip().casefold()).strip("_")
+                in EXPLICIT_DEFERMENT_LABELS)
+    if any(matches(label) for label in labels):
+        return True
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if (item.get("schema") == "MSC-EXPLICIT-DEFERMENT-1.0"
+                or any(item.get(k) is not None for k in EXPLICIT_DEFERMENT_LABELS)):
+            return True
+        if any(matches(item.get(k)) for k in ("telemetry_kind", "modality",
+                "source_kind", "content_origin", "contextual_telemetry_kind",
+                "context_key", "metric_key")):
+            return True
+        stack.extend(item.get(k) for k in ("metadata", "coverage", "source_cursor",
+                                          "decoder", "contextual_telemetry_governance",
+                                          "source_policy"))
+    return False
+
+
 def require_offline_ui_telemetry(*labels: Any, provenance: Any = None) -> None:
     require_offline_story_telemetry(*labels, provenance=provenance)
+    if explicit_deferment_provenance(*labels, provenance=provenance):
+        raise ValueError(EXPLICIT_DEFERMENT_ERROR + ": anonymous offline deferment only")
     if explicit_declarations_provenance(*labels, provenance=provenance):
         raise ValueError(EXPLICIT_DECLARATIONS_ERROR + ": anonymous offline declaration only")
     if status_localization_fixture_provenance(*labels, provenance=provenance):

@@ -25,6 +25,7 @@ from services.relational.msc_relational_simulator import (
     V31_PROTOCOL_ERROR, require_no_v31_protocol,
     V31_BUILD_ERROR, require_no_v31_build,
     V31_REPLAY_INTEGRATION_ERROR, require_no_v31_replay_integration,
+    V31_EVENT_REGISTRY_ERROR, require_no_v31_event_registry,
 )
 
 
@@ -320,6 +321,10 @@ class NaughtyTestDependencyResolver:
             require_no_v31_replay_integration(provenance=profile)
         except ValueError:
             incompatible.append(V31_REPLAY_INTEGRATION_ERROR)
+        try:
+            require_no_v31_event_registry(provenance=profile)
+        except ValueError:
+            incompatible.append(V31_EVENT_REGISTRY_ERROR)
 
         for key in (
             "s_lattice",

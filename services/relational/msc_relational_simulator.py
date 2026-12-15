@@ -421,6 +421,60 @@ def describe_v31_timeline_replay_boundary() -> dict[str, Any]:
     }
 
 
+V31_EVENT_REGISTRY_ERROR = "MSC-V31-TIMELINE-REGISTRY-AUTHORITY-EXCLUDED-333"
+_V31_EVENT_REGISTRY_LABELS = frozenset({
+    "learning_thor_naughty_test_timeline_event_registry_v1.0.csv",
+    "learning_thor_naughty_test_timeline_event_registry_v1.0",
+    "file_00000000f3d881f5aa645355f34292c9",
+})
+
+
+def require_no_v31_event_registry(*labels: Any, provenance: Any = None) -> None:
+    """Do not use a declared private section index as replay or run authority."""
+    def matches(value):
+        if not isinstance(value, str):
+            return False
+        value = value.strip().casefold().replace(chr(92), "/")
+        return value.split("#", 1)[0].split("?", 1)[0].rsplit("/", 1)[-1] in _V31_EVENT_REGISTRY_LABELS
+
+    if any(matches(label) for label in labels):
+        raise ValueError(V31_EVENT_REGISTRY_ERROR)
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, (dict, list, tuple)) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if isinstance(item, (list, tuple)):
+            stack.extend(item)
+            continue
+        if any(matches(item.get(key)) for key in (
+                "registry", "registry_ref", "event_registry", "event_registry_ref",
+                "source_ref", "source_path", "relative_path", "source_name",
+                "source_file", "source_file_id", "file_id")):
+            raise ValueError(V31_EVENT_REGISTRY_ERROR)
+        stack.extend(item.get(key) for key in (
+            "payload", "metadata", "provenance", "source_policy", "dependencies",
+            "source_manifest", "registry", "event_registry", "timeline_replay", "sources"))
+
+
+def describe_v31_event_registry_boundary() -> dict[str, Any]:
+    """A section-index contract is not verified event-level evidence."""
+    return {
+        "artifact_kind": "timeline_section_index",
+        "source_row_verification_required": True,
+        "section_marker_is_verified_event": False,
+        "mention_is_evidence_of_occurrence": False,
+        "metadata_is_event_packet": False,
+        "historical_live_isolation_required": True,
+        "native_registry_imported": False,
+        "native_replay_verified": False,
+        "runnable": False,
+        "source_evidence": False,
+    }
+
+
 def evidence_seed(evidence_fingerprint: str, *, namespace: str = "MSC-V2.2") -> int:
     raw = f"{namespace}\n{str(evidence_fingerprint or '').strip()}".encode("utf-8")
     digest = hashlib.sha256(raw).digest()
@@ -662,6 +716,7 @@ def run_full_simulation(
     require_no_legacy_v3_build(simulator_build, provenance=directionality_evidence)
     require_no_v31_build(simulator_build, provenance=directionality_evidence)
     require_no_v31_replay_integration(provenance=directionality_evidence)
+    require_no_v31_event_registry(provenance=directionality_evidence)
     if simulation_count <= 0:
         raise ValueError("simulation_count must be positive")
     if not test_mode and simulation_count != SIMULATION_COUNT_REQUIRED:

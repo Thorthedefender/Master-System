@@ -670,3 +670,25 @@ def describe_engineering_run_local_output(*, run_id: str | None = None,
     return {"run_id": run_id, "scope": "RUN_LOCAL" if run_id is not None else "UNKNOWN_NO_DATA",
             "declarations": declarations, "status": status, "persisted": False,
             "promoted": False, **_no_authority()}
+
+
+def describe_engineering_historical_test_levels(*, historical_level: int | None = None,
+        current_level: int | None = None, historical_record_valid: bool | None = None,
+        current_retest_valid: bool | None = None) -> dict[str, Any]:
+    """Keep non-personal historical test results apart from current retest results."""
+    for value in (historical_level, current_level):
+        if value is not None and (type(value) is not int or value < 0):
+            raise ValueError("test levels must be nonnegative integers or unknown")
+    declarations = _flags({"historical_record_valid": historical_record_valid,
+                           "current_retest_valid": current_retest_valid})
+    def describe(value: int | None, valid: bool | None) -> str:
+        if valid is False:
+            return "DECLARED_RECORD_BLOCKED"
+        if valid is not True or value is None:
+            return "UNKNOWN_NO_DATA"
+        return "TEST_LEVEL_DECLARED_NOT_VERIFIED"
+    return {"historical_level": historical_level, "current_level": current_level,
+            "historical_status": describe(historical_level, historical_record_valid),
+            "current_status": describe(current_level, current_retest_valid),
+            "declarations": declarations, "current_qualification_inferred": False,
+            "level_extrapolated": False, **_no_authority()}

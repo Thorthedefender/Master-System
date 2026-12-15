@@ -4386,7 +4386,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **472 — LT-FS03-CAP-412 — Spike / set-point divergence**
 - [x] **473 — LT-FS03-CAP-413 — Willingness vs domain Selection semantics**
 - [x] **474 — LT-FS03-CAP-414 — Domain Selection != partner selection**
-- [ ] **475 — LT-FS03-CAP-415 — Domain Selection != consent**
+- [x] **475 — LT-FS03-CAP-415 — Domain Selection != consent**
 - [ ] **476 — LT-FS03-CAP-416 — Domain Selection != enactment**
 - [ ] **477 — LT-FS03-CAP-417 — Scenario classification vocabulary**
 - [ ] **478 — LT-FS03-CAP-418 — Branch outcome vocabulary**
@@ -5057,3 +5057,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 474 / LT-FS03-CAP-414 — Domain Selection != partner selection**
   - disposition: `IMPLEMENTED_GENERIC_EQUIPMENT_MODE_INSTALLATION_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Generic equipment-only substitute retains a declared temporary test mode separately from a declared permanent configuration installation. Neither establishes the other, grants permission or changes settings. Native interpersonal selection assessment is not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-474-CAP-414-RECEIPT.md`. CAP-415 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 475 / LT-FS03-CAP-415 — Domain Selection != consent**
+  - disposition: `IMPLEMENTED_GENERIC_EQUIPMENT_MODE_AUTHORIZATION_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Separates a declared equipment test mode selection from independently declared test authorization; selection does not grant authorization. An explicitly denied authorization blocks the report, and absent authorization stays unresolved. No human consent assessment or permission issuance. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-475-CAP-415-RECEIPT.md`. CAP-416 not started at this checkpoint; no Actions dispatched.

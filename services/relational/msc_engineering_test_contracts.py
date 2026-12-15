@@ -1364,3 +1364,20 @@ def describe_engineering_equipment_mode_installation_separation(*,
         status = "INSTALLATION_DECLARATIONS_NOT_VERIFIED"
     return {"declarations": declarations, "status": status, "installation_inferred": False,
             "configuration_changed": False, **_no_authority()}
+
+
+def describe_engineering_equipment_mode_authorization_separation(*,
+        mode_selected: bool | None = None, test_authorization_reported: bool | None = None,
+        matching_test_scope: bool | None = None) -> dict[str, Any]:
+    """Keep synthetic equipment test mode and authorization declarations separate."""
+    declarations = _flags({"mode_selected": mode_selected,
+                           "test_authorization_reported": test_authorization_reported,
+                           "matching_test_scope": matching_test_scope})
+    if matching_test_scope is False or test_authorization_reported is False:
+        status = "AUTHORIZATION_SCOPE_BLOCKED"
+    elif matching_test_scope is not True or mode_selected is None or test_authorization_reported is None:
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "AUTHORIZATION_DECLARATIONS_NOT_VERIFIED"
+    return {"declarations": declarations, "status": status, "authorization_inferred": False,
+            "authorization_issued": False, **_no_authority()}

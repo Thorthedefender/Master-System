@@ -23,7 +23,8 @@ from services.ingest.msc_source_tier import (require_no_halo_icon_only_authority
     require_no_personal_c_to_d_stage,
     require_no_personal_c1_partner_viability,
     require_no_personal_c2_emerging_behavioral_selection,
-    require_no_personal_c3_durable_behavioral_selection)
+    require_no_personal_c3_durable_behavioral_selection,
+    require_no_personal_c4_unofficial_bilateral_partner_role_frontier)
 
 from services.relational.msc_relational_calibration_store import (
     RelationalCalibrationStore,
@@ -202,6 +203,7 @@ class RelationalCalibrationOverlay:
         scale_max: float | None = None,
         actor: str = "calibration",
     ) -> dict[str, Any]:
+        require_no_personal_c4_unofficial_bilateral_partner_role_frontier(source_kind, measurement_architecture, source_ref, node_key, coordinate_key)
         require_no_personal_c3_durable_behavioral_selection(source_kind, measurement_architecture, source_ref, node_key, coordinate_key)
         require_no_personal_c2_emerging_behavioral_selection(source_kind, measurement_architecture, source_ref, node_key, coordinate_key)
         require_no_personal_c1_partner_viability(source_kind, measurement_architecture, source_ref, node_key, coordinate_key)

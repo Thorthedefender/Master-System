@@ -1885,7 +1885,54 @@ def require_no_personal_c3_durable_behavioral_selection(*labels: Any, provenance
         raise ValueError(PERSONAL_C3_DURABLE_BEHAVIORAL_SELECTION_ERROR + ": declared personal C3 stage authority is excluded")
 
 
+PERSONAL_C4_UNOFFICIAL_BILATERAL_PARTNER_ROLE_FRONTIER_ERROR = "MSC-PERSONAL-C4-UNOFFICIAL-BILATERAL-PARTNER-ROLE-FRONTIER-EXCLUDED-318"
+PERSONAL_C4_UNOFFICIAL_BILATERAL_PARTNER_ROLE_FRONTIER_LABELS = frozenset({
+    "c4_unofficial_bilateral_partner_role_frontier",
+    "c4_unofficial_bilateral_partner_role_enactment",
+    "c4_unofficial_partner_role_frontier",
+    "c4unofficialbilateralpartnerrolefrontier",
+    "personal_c4_unofficial_bilateral_partner_role_frontier", "personal_c4_unofficial_bilateral_partner_role_frontier_authority",
+})
+
+
+def personal_c4_unofficial_bilateral_partner_role_frontier_provenance(*labels: Any, provenance: Any = None) -> bool:
+    """Recognize declared personal C4 stage authority, not generic selection evidence."""
+    def matches(value):
+        return (isinstance(value, str) and
+                re.sub(r"[^a-z0-9]+", "_", value.strip().casefold()).strip("_")
+                in PERSONAL_C4_UNOFFICIAL_BILATERAL_PARTNER_ROLE_FRONTIER_LABELS)
+
+    if any(matches(label) for label in labels):
+        return True
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if item.get("schema") == "MSC-PERSONAL-C4-UNOFFICIAL-BILATERAL-PARTNER-ROLE-FRONTIER-1.0":
+            return True
+        if any(matches(key) for key in item):
+            return True
+        if any(matches(item.get(key)) for key in (
+                "source_kind", "source_ref", "classification", "metric_key",
+                "context_key", "frontier_kind", "frontier_basis", "calibration_basis",
+                "measurement_architecture", "source_basis", "stage_model", "stage_basis",
+                "selection_basis", "viability_basis", "partner_role_basis")):
+            return True
+        stack.extend(item.get(key) for key in (
+            "metadata", "coverage", "source_cursor", "decoder", "source_policy", "value"))
+    return False
+
+
+def require_no_personal_c4_unofficial_bilateral_partner_role_frontier(*labels: Any, provenance: Any = None) -> None:
+    if personal_c4_unofficial_bilateral_partner_role_frontier_provenance(*labels, provenance=provenance):
+        raise ValueError(PERSONAL_C4_UNOFFICIAL_BILATERAL_PARTNER_ROLE_FRONTIER_ERROR + ": declared personal C4 stage authority is excluded")
+
+
 def require_offline_ui_telemetry(*labels: Any, provenance: Any = None) -> None:
+    require_no_personal_c4_unofficial_bilateral_partner_role_frontier(*labels, provenance=provenance)
     require_no_personal_c3_durable_behavioral_selection(*labels, provenance=provenance)
     require_no_personal_c2_emerging_behavioral_selection(*labels, provenance=provenance)
     require_no_personal_c1_partner_viability(*labels, provenance=provenance)

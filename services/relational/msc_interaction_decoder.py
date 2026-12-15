@@ -39,6 +39,7 @@ from services.ingest.msc_source_tier import (
     require_no_personal_c1_partner_viability,
     require_no_personal_c2_emerging_behavioral_selection,
     require_no_personal_c3_durable_behavioral_selection,
+    require_no_personal_c4_unofficial_bilateral_partner_role_frontier,
 )
 
 SCHEMA = "MSC-INTERACTION-DECODER-1.0"
@@ -1609,6 +1610,7 @@ def merge_channel_events(events: Iterable[dict[str, Any]]) -> list[dict[str, Any
 
     rows.sort(key=key)
     for item in rows:
+        require_no_personal_c4_unofficial_bilateral_partner_role_frontier(provenance=item)
         require_no_personal_c3_durable_behavioral_selection(provenance=item)
         require_no_personal_c2_emerging_behavioral_selection(provenance=item)
         require_no_personal_c1_partner_viability(provenance=item)

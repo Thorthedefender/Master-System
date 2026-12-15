@@ -165,3 +165,24 @@ def describe_network_concepts(*, backbone_healthy: bool | None = None,
         "deployment_verified": False,
         **_no_authority(),
     }
+
+
+def describe_packet_delivery(*, delivery_declared: bool | None = None,
+                             endpoint_response_declared: bool | None = None,
+                             authorization_declared: bool | None = None,
+                             enactment_declared: bool | None = None) -> dict[str, Any]:
+    """Preserve independent declarations about a non-personal network packet."""
+    declarations = _flags({
+        "delivery": delivery_declared,
+        "endpoint_response": endpoint_response_declared,
+        "authorization": authorization_declared,
+        "enactment": enactment_declared,
+    })
+    return {
+        "declarations": declarations,
+        "delivery_implies_authorization": False,
+        "authorization_implies_enactment": False,
+        "authorization_verified": False,
+        "enactment_verified": False,
+        **_no_authority(),
+    }

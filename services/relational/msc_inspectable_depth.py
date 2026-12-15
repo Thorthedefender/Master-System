@@ -20,6 +20,8 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
+from services.ingest.msc_source_tier import require_no_observable_depth_frontier
+
 
 SCHEMA = "MSC-INSPECTABLE-DEPTH-1.0"
 ERROR = "MSC-RC-INSPECTABLE-DEPTH-001"
@@ -359,6 +361,10 @@ class InspectableDepthEngine:
             raise ValueError(
                 ERROR + ": horizon_kind must be current or historical"
             )
+        require_no_observable_depth_frontier(domain_key)
+        if isinstance(domain_events, list):
+            for raw in domain_events:
+                require_no_observable_depth_frontier(provenance=raw)
         self.store.get_relation(relation_id)
         events = self._normalize_events(domain_events)
         projected = self._project(

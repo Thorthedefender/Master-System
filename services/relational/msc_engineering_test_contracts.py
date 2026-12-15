@@ -2262,3 +2262,12 @@ def describe_engineering_technical_equipment_site_constraints(*, equipment_at_te
     return {"status": "UNKNOWN_NO_DATA" if "UNKNOWN_NO_DATA" in declarations.values() else "SITE_CONSTRAINTS_DECLARED_NOT_VERIFIED",
             "declarations": declarations, "installation_feasibility_inferred": False,
             "test_authorized": False, "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_technical_equipment_delivery_load(*, transport_load: bool | None = None, installation_load: bool | None = None, commissioning_load: bool | None = None) -> dict[str, Any]:
+    """Record declared synthetic equipment delivery burdens without scoring readiness."""
+    declarations = _flags({"transport_load": transport_load, "installation_load": installation_load,
+                           "commissioning_load": commissioning_load})
+    return {"status": "UNKNOWN_NO_DATA" if "UNKNOWN_NO_DATA" in declarations.values() else "DELIVERY_LOAD_DECLARED_NOT_VERIFIED",
+            "declarations": declarations, "operating_reliability": None, "ready_for_operation": None,
+            "forecast_generated": False, **_no_authority()}

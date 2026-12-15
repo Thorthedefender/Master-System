@@ -57,3 +57,31 @@ def review_conditional_cap(*, declared_state: str | None = None,
     else:
         status = "INDEPENDENT_AUTHORITY_REQUIRED"
     return _restriction_result("CONDITIONAL_CAP", status)
+
+
+
+def review_filter_membrane(*, requested_scope: str | None = None,
+                           declared_in_scope: tuple[str, ...] = (),
+                           declared_blocked_scopes: tuple[str, ...] = ()) -> dict[str, Any]:
+    """Keep explicit scope restrictions separate; never authorize or transfer scope.
+
+    Scope labels are opaque declarations, not personal signals or evidence.
+    Only an independent current authority may grant permission.
+    """
+    def valid_scope(value: Any) -> bool:
+        return type(value) is str and bool(value) and value == value.strip()
+
+    if requested_scope is not None and not valid_scope(requested_scope):
+        raise ValueError("invalid requested scope")
+    for scopes in (declared_in_scope, declared_blocked_scopes):
+        if type(scopes) is not tuple or not all(valid_scope(scope) for scope in scopes):
+            raise ValueError("scope declarations must be tuples of nonempty labels")
+    if requested_scope is None:
+        status = "UNKNOWN_NO_DATA_RESTRICTED"
+    elif requested_scope in declared_blocked_scopes:
+        status = "DECLARED_SCOPE_BLOCKED"
+    elif requested_scope in declared_in_scope:
+        status = "DECLARED_SCOPE_MATCH_AUTHORITY_REQUIRED"
+    else:
+        status = "UNDECLARED_SCOPE_RESTRICTED"
+    return _restriction_result("FILTER_MEMBRANE", status)

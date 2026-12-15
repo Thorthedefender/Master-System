@@ -297,6 +297,13 @@ class WeeklyGrowthObjectiveTests(unittest.TestCase):
         )
         self.assertEqual(item["status"], "CONTRADICTION_PRESERVED")
         self.assertEqual(item["objective_id"], first["objective_id"])
+        self.assertIsNone(item["live_active"])
+        self.assertFalse(item["carried_forward"])
+        self.assertTrue(item["verification"]["ok"])
+        self.assertTrue(self.engine.verify_evaluation(first["evaluation_id"])["ok"])
+        self.assertEqual(item["weekly_objective"]["plan"], first["weekly_objective"]["plan"])
+        self.assertNotEqual(item["weekly_plan"]["primary_objective"],
+                            item["weekly_objective"]["plan"]["primary_objective"])
 
     def test_same_week_prior_result_objective_mismatch_is_contradiction(self):
         self.evaluate()

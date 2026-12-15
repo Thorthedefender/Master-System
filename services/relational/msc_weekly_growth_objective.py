@@ -916,10 +916,20 @@ class WeeklyGrowthObjectiveEngine:
             else:
                 if stored["objective_id"] != item["objective_id"]:
                     errors.append("stored_objective_id_mismatch")
+                # A contradiction receipt deliberately records the proposed
+                # conflicting plan without changing the installed objective.
+                # Verify its scope, identity and both hashes as usual; only
+                # this non-active, non-carried contradiction can differ.
+                preserved_conflict = (
+                    item["status"] == "CONTRADICTION_PRESERVED"
+                    and item["result_state"] == "CONTRADICTORY_WEEKLY_GROWTH_OBJECTIVE"
+                    and item["live_active"] is None
+                    and not item["carried_forward"]
+                )
                 if not self._plan_matches_stored(
                     item["weekly_plan"],
                     stored,
-                ):
+                ) and not preserved_conflict:
                     errors.append("stored_objective_plan_mismatch")
                 if stored["source_manifest_sha256"] != _sha(
                     self._objective_core(stored["plan"])

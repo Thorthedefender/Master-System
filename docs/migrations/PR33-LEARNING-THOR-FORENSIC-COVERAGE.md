@@ -4417,7 +4417,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **503 — LT-FS03-CAP-443 — No future leakage in live forecasting ledger**
 - [x] **504 — LT-FS03-CAP-444 — Required daily numerical fields**
 - [x] **505 — LT-FS03-CAP-445 — Missing-day filter**
-- [ ] **506 — LT-FS03-CAP-446 — Daily completeness assertions**
+- [x] **506 — LT-FS03-CAP-446 — Daily completeness assertions**
 - [ ] **507 — LT-FS03-CAP-447 — Daily Delta / Velocity / Acceleration engine**
 - [ ] **508 — LT-FS03-CAP-448 — Floor and live-state derivatives stay separate**
 - [ ] **509 — LT-FS03-CAP-449 — EF31 target-window projection**
@@ -5150,3 +5150,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 505 / LT-FS03-CAP-445 — Missing-day filter**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_MISSING_DAY_FILTER / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Classifies missing synthetic instrument packets separately from observed zero values; preserves missing-day rows and requires explicitly declared causal filter provenance before describing a carried estimate. Does not generate estimates. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-505-CAP-445-RECEIPT.md`. CAP-446 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 506 / LT-FS03-CAP-446 — Daily completeness assertions**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_DAILY_CONTINUITY_ASSERTIONS / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Validates a declared synthetic instrument daily calendar sequence for exact inclusive endpoints, order, duplicate and missing days, plus explicit numeric completeness, provenance and cutoff checks. No ledger or forecast is produced. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-506-CAP-446-RECEIPT.md`. CAP-447 not started at this checkpoint; no Actions dispatched.

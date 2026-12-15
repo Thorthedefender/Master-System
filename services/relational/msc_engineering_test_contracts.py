@@ -1940,3 +1940,47 @@ def describe_engineering_technical_missing_day_filter(*, packet_present: bool | 
         status = "UNKNOWN_NO_DATA"
     return {"status": status, "declarations": declarations, "row_required": True,
             "zero_imputed": False, "estimate_generated": False, "rows_written": False, **_no_authority()}
+
+
+def describe_engineering_technical_daily_continuity_assertions(*, start_day: str | None = None, end_day: str | None = None, row_days: tuple[str, ...] | None = None, numeric_complete: bool | None = None, provenance_complete: bool | None = None, cutoff_valid: bool | None = None) -> dict[str, Any]:
+    """Validates a declared synthetic instrument daily calendar sequence for exact inclusive endpoints, order, duplicate and missing days, plus explicit numeric completeness, provenance and cutoff checks. No ledger or forecast is produced."""
+    from datetime import date
+    def parse(v: str) -> date:
+        if type(v) is not str:
+            raise ValueError("day must be ISO YYYY-MM-DD")
+        d = date.fromisoformat(v)
+        if d.isoformat() != v:
+            raise ValueError("day must be ISO YYYY-MM-DD")
+        return d
+    start = parse(start_day) if start_day is not None else None
+    end = parse(end_day) if end_day is not None else None
+    if row_days is not None and type(row_days) is not tuple:
+        raise ValueError("row days must be a tuple")
+    rows = tuple(parse(v) for v in row_days) if row_days is not None else None
+    declarations = _flags({"numeric_complete": numeric_complete, "provenance_complete": provenance_complete,
+                           "cutoff_valid": cutoff_valid})
+    expected = (end - start).days + 1 if start is not None and end is not None else None
+    issues = []
+    if expected is not None and expected <= 0:
+        issues.append("REVERSED_RANGE")
+    if rows is not None:
+        if len(set(rows)) != len(rows):
+            issues.append("DUPLICATE_DAYS")
+        if any((b-a).days != 1 for a,b in zip(rows, rows[1:])):
+            issues.append("NONCONTIGUOUS_OR_UNORDERED")
+        if expected is not None and len(rows) != expected:
+            issues.append("ROW_COUNT_MISMATCH")
+        if start is not None and (not rows or rows[0] != start):
+            issues.append("START_MISMATCH")
+        if end is not None and (not rows or rows[-1] != end):
+            issues.append("END_MISMATCH")
+    issues.extend(k for k,v in declarations.items() if v == "DECLARED_ABSENT")
+    if issues:
+        status = "DAILY_LEDGER_ERROR"
+    elif expected is None or rows is None or "UNKNOWN_NO_DATA" in declarations.values():
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "DAILY_CONTINUITY_DECLARED_NOT_VERIFIED"
+    return {"status": status, "expected_rows": expected, "actual_rows": None if rows is None else len(rows),
+            "issues": tuple(issues), "declarations": declarations, "forecast_generated": False,
+            "rows_written": False, **_no_authority()}

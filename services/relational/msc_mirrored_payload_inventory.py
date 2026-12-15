@@ -6,6 +6,29 @@ No text/media matching, event-window inference, source collection or writes.
 import re
 
 SCHEMA = "MSC-MIRRORED-PAYLOAD-INVENTORY-1.0"
+AUDIENCE_SCOPES = frozenset({"public", "restricted", "unknown"})
+
+
+def _audience_routing(placements):
+    """Describe declared routing, never audience membership or private intent."""
+    scopes = {item["declared_audience_scope"] for item in placements}
+    if {"public", "restricted"} <= scopes:
+        status = "public_and_restricted_placements_declared"
+    elif "restricted" in scopes:
+        status = "restricted_placement_declared_other_coverage_unresolved"
+    elif "public" in scopes:
+        status = "public_placement_declared_other_coverage_unresolved"
+    else:
+        status = "audience_scope_unresolved"
+    return {
+        "status": status,
+        "scope": "supplied_placements_only",
+        "exclusive_distribution_established": False,
+        "special_disclosure_established": False,
+        "recipient_exposure_established": False,
+        "intent_inferred": False,
+        "relational_credit_authorized": False,
+    }
 
 
 def inventory_mirrored_payloads(records):
@@ -32,6 +55,11 @@ def inventory_mirrored_payloads(records):
         event_ref = row.get("declared_event_ref")
         digest = row.get("payload_sha256")
         placement = {key: row[key] for key in required}
+        scope = row.get("declared_audience_scope")
+        placement["declared_audience_scope"] = (
+            scope if isinstance(scope, str) and scope in AUDIENCE_SCOPES
+            else "unknown"
+        )
         if (not isinstance(event_ref, str) or not event_ref.strip()
                 or not isinstance(digest, str)
                 or re.fullmatch(r"[0-9a-f]{64}", digest) is None):
@@ -42,7 +70,8 @@ def inventory_mirrored_payloads(records):
         {"declared_event_ref": event_ref, "payload_sha256": digest,
          "placements": sorted(groups[(event_ref, digest)],
                               key=lambda item: item["placement_id"]),
-         "content_unit_count": 1}
+         "content_unit_count": 1,
+         "audience_routing": _audience_routing(groups[(event_ref, digest)])}
         for event_ref, digest in sorted(groups)
     ]
     return {

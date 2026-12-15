@@ -184,6 +184,48 @@ def summarize_historical_run_manifest(manifest: dict[str, Any]) -> dict[str, Any
     }
 
 
+LEGACY_V3_SUPERSESSION_ERROR = "MSC-LEGACY-V3-SUPERSESSION-NOT-RUNTIME-328"
+_LEGACY_V3_SUPERSESSION_SOURCE = "learning_thor_naughty_test_v3.0_supersession_receipt_2026-09-29"
+
+
+def require_no_legacy_v3_supersession(*labels: Any, provenance: Any = None) -> None:
+    """A historical versioning receipt cannot authorize current execution."""
+    def matches(value):
+        if not isinstance(value, str):
+            return False
+        value = value.strip().casefold().replace(chr(92), "/")
+        basename = value.split("#", 1)[0].split("?", 1)[0].rsplit("/", 1)[-1]
+        return basename in {_LEGACY_V3_SUPERSESSION_SOURCE, _LEGACY_V3_SUPERSESSION_SOURCE + ".md"}
+
+    if any(matches(label) for label in labels):
+        raise ValueError(LEGACY_V3_SUPERSESSION_ERROR + ": historical supersession is not runtime authority")
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if any(matches(item.get(key)) for key in (
+                "source_ref", "source_path", "relative_path", "source_name", "receipt_ref")):
+            raise ValueError(LEGACY_V3_SUPERSESSION_ERROR + ": historical supersession is not runtime authority")
+        stack.extend(item.get(key) for key in ("payload", "metadata", "provenance", "source_policy"))
+
+
+def summarize_legacy_v3_supersession() -> dict[str, Any]:
+    """Historical version lineage only; never a selection of active engines."""
+    return {
+        "schema": "MSC-HISTORICAL-SIMULATOR-SUPERSESSION-1.0",
+        "historical_successor_protocol": "LT-NT-3.0",
+        "historical_successor_build": "V3.0-COMPLETE",
+        "source_declares_run_executed": False,
+        "current_runtime_selected": False,
+        "native_execution_verified": False,
+        "runnable": False,
+        "source_evidence": False,
+    }
+
+
 def evidence_seed(evidence_fingerprint: str, *, namespace: str = "MSC-V2.2") -> int:
     raw = f"{namespace}\n{str(evidence_fingerprint or '').strip()}".encode("utf-8")
     digest = hashlib.sha256(raw).digest()

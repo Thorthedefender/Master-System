@@ -3970,7 +3970,8 @@ This section does **not** invalidate prior completed transactions. It rebases th
   - source: Learning_Thor_Naughty_Test_V3.0_Run_Manifest_2026-09-29.json
   - destination/work: MSC Relational Simulator / migration adapter / RUNTIME
   - parity fixture: Run a representative Learning Thor fixture for **V3.0 run manifest** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
-- [ ] **388 — LT-FS02-CAP-328 — V3.0 supersession receipt**
+- [x] **388 — LT-FS02-CAP-328 — V3.0 supersession receipt**
+  - disposition: `IMPLEMENTED_HISTORICAL_SUPERSESSION_AUTHORITY_BOUNDARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Recovered supersession receipt Library v1 matching source inventory ID and reported size; no locked version/hash. Source identifies historical V3.0 replacement architecture, superseded assumptions and explicitly states no run executed during that update. Added a non-executable historical version-lineage summary and declared receipt rejection in resolver compatibility check. Four synthetic regression methods authored, not executed. Decision: retain version lineage only, without selecting a current engine, reproducing private models or disabling unrelated generic runtime. Existing historical storage/UI and full version graph remain unimplemented; unlabeled sources and other paths unaudited. No live mutation or GitHub Actions. Receipt `docs/migrations/source-audit/PR33-TXN-388-CAP-328-RECEIPT.md`. CAP-329 not started.
   - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Simulator / Versioning
   - source: Learning_Thor_Naughty_Test_V3.0_Supersession_Receipt_2026-09-29.md
   - destination/work: MSC Relational Simulator / migration adapter / HISTORIAN

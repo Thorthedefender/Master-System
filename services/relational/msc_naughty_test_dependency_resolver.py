@@ -20,6 +20,7 @@ from services.relational.msc_relational_simulator import (
     LEGACY_V3_BUILD_ERROR, require_no_legacy_v3_build,
     LEGACY_V3_RUN_CALIBRATION_ERROR, require_no_legacy_v3_run_calibration,
     LEGACY_V3_MANIFEST_ERROR, require_no_legacy_v3_manifest,
+    LEGACY_V3_SUPERSESSION_ERROR, require_no_legacy_v3_supersession,
 )
 
 
@@ -295,6 +296,10 @@ class NaughtyTestDependencyResolver:
             require_no_legacy_v3_manifest(provenance=profile)
         except ValueError:
             incompatible.append(LEGACY_V3_MANIFEST_ERROR)
+        try:
+            require_no_legacy_v3_supersession(provenance=profile)
+        except ValueError:
+            incompatible.append(LEGACY_V3_SUPERSESSION_ERROR)
 
         for key in (
             "s_lattice",

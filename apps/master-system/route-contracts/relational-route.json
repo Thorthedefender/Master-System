@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.217.0",
+  "schema_version": "1.218.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -7,6 +7,25 @@
   "scope": "bitemporal_relational_evidence_rc7_v22_muac_r6",
   "parent_route": "/master/dashboard",
   "runtime": {
+    "house_diagnostic_metaphor": {
+      "schema": "MSC-HOUSE-DIAGNOSTIC-METAPHOR-1.0",
+      "source_capability": "CAP-244",
+      "audit_unit": "LT-AUDIT-MIG-244",
+      "method": "POST",
+      "route": "/api/relational/analysis/house-diagnostic",
+      "exact_request_fields": ["relation_id","request_id","reliability_evaluation_id","confirm_record"],
+      "existing_relational_owner_role_guard": true,
+      "literal_receipt_confirmation_required": true,
+      "native_wall_gate_inventory_limit": 100,
+      "explicit_native_reliability_receipt_verified_before_projection": true,
+      "structural_inspection_separate_from_operator_readiness": true,
+      "house_inspection_is_partner_selection": false,
+      "metaphor_is_evidence": false,
+      "append_only_derived_receipt": true,
+      "source_project_parity_verified": false,
+      "owner_acceptance_verified": false
+    },
+
     "contextual_continuation_command": {
       "schema": "MSC-CONTEXTUAL-CONTINUATION-1.0",
       "source_capability": "CAP-018",

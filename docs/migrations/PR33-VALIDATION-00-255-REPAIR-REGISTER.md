@@ -512,3 +512,10 @@ Guarded read-only exact native event/decision provenance trace with bounded text
 Added strictly guarded owner-declared scoped continuation checkpoint tied to same-relation native evidence event, append-only SHA-256 identity/readback, request idempotency and conflict rejection. Read-only short continuation requires explicit context ID/scope/role and refuses stale/superseded sources; neither platform chat identity nor full prior chat history is independently authenticated. No implicit dispatch or mutation of evidence/model/wall/EOD/consent. 20 isolated SQLite fixtures **written, not executed**, contract v1.217.0 and receipt `docs/migrations/source-audit/PR33-TXN-270-CAP-018-RECEIPT.md`. Prior 00–255 verification, private source parity and CAP-224 separate repair pending. No GitHub Actions.
 
 **Next: 271 — LT-AUDIT-MIG-244 — House diagnostic metaphor mapping.**
+
+
+## Transaction 271 — House diagnostic metaphor mapping (CAP-244)
+
+Bounded native-source house diagnostic adapter maps CAP-221 wall and CAP-222 gates, optionally verified CAP-140 context receipt; structure and operator reliability separated, wiring/routing UNKNOWN, no readiness/selection/enactment/consent inference or evidence promotion. Confirmed hashed append-only derived receipt, exact request idempotency. Adapter labels not recovered verbatim source equivalences. 15 isolated tests written not run, guarded route, contract v1.218.0, receipt `docs/migrations/source-audit/PR33-TXN-271-CAP-244-RECEIPT.md`. Private-source semantic parity and owner acceptance pending. No GitHub Actions.
+
+**Next: 272 — LT-AUDIT-MIG-245 — Fuel-tank/sediment/vapor mapping.**

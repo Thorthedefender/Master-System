@@ -275,6 +275,36 @@ class DyadicAttentionPriorityCandidateEngineTests(unittest.TestCase):
             self.engine.verify_evaluation(second["evaluation_id"])["ok"]
         )
 
+    def test_gap016_repeated_validated_candidate_use_does_not_promote(self):
+        from services.migrations.msc_learning_thor_source_inventory import (
+            load_source_inventory_lock,
+        )
+
+        lock = load_source_inventory_lock()
+        sizes = {item["path"]: int(item["size_bytes"]) for item in lock["records"]}
+        self.assertEqual(sizes["/Learning Thor/Daily Growth Tracker 2026-09-13.md"], 20685)
+        receipts = []
+        for index in range(3):
+            self.evidence("gap016-" + str(index), channels=index + 2)
+            before = self.store.state(self.relation_id)
+            result = self.engine.evaluate(
+                relation_id=self.relation_id,
+                candidate_key="interaction_priority_allocation",
+            )
+            after = self.store.state(self.relation_id)
+            self.assertEqual(result["evidence_count"], index + 1)
+            self.assertEqual(result["status"], "EXPERIMENTAL_CANDIDATE_UNPROMOTED")
+            self.assertTrue(result["metadata"]["candidate_remains_tier2_context"])
+            self.assertTrue(result["metadata"]["direct_timing_exposure_corroboration_required_for_promotion"])
+            self.assertFalse(result["metadata"]["promotion_out_of_candidate_defined_here"])
+            self.assertFalse(result["metadata"]["candidate_is_current_hidden_state_fact"])
+            for key in ("formal_states", "process_states", "active_gates"):
+                self.assertEqual(before[key], after[key])
+            receipts.append(result["evaluation_id"])
+        self.assertEqual(len(set(receipts)), 3)
+        for receipt in receipts:
+            self.assertTrue(self.engine.verify_evaluation(receipt)["ok"])
+
     def test_native_error_identity_is_stable(self):
         with self.assertRaisesRegex(ValueError, ERROR):
             self.engine.evaluate(

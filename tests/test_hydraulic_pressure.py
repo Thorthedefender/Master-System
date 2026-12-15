@@ -374,6 +374,50 @@ class HydraulicPressureEngineTests(unittest.TestCase):
             item["metadata"]["automatic_parent_simulation_materialization"]
         )
 
+    def test_gap016_repeated_sandbox_replay_does_not_promote(self):
+        from services.migrations.msc_learning_thor_source_inventory import (
+            load_source_inventory_lock,
+        )
+
+        sizes = {
+            row["path"]: int(row["size_bytes"])
+            for row in load_source_inventory_lock()["records"]
+        }
+        self.assertEqual(
+            sizes["/Learning Thor/Sandbox/Learning_Thor_Hydraulic_1000_Sandbox_Replay_2026-09-20.md"],
+            4502,
+        )
+        receipts = []
+        for index in range(3):
+            before = self.store.state(self.relation_id)
+            item = self.execute(request_id="gap016-" + str(index))
+            after = self.store.state(self.relation_id)
+            self.assertEqual(item["source_status"], "HISTORICAL / EXPERIMENTAL / READ-ONLY")
+            self.assertEqual(item["output_source_tier"], "TIER3 / MODEL-DERIVED")
+            self.assertTrue(item["historical_replay_only"])
+            self.assertFalse(item["profile_promoted"])
+            self.assertFalse(item["authority"]["pressure_promotes_profile"])
+            self.assertFalse(item["live_pressure_recomputed"])
+            for key in ("formal_states", "process_states", "active_gates"):
+                self.assertEqual(before[key], after[key])
+            receipts.append(item["receipt_id"])
+        self.assertEqual(len(set(receipts)), 3)
+        for receipt in receipts:
+            self.assertTrue(self.engine.verify_receipt(receipt)["ok"])
+
+    def test_gap016_canonical_status_relabel_is_not_valid_promotion(self):
+        item = self.execute()
+        payload = copy.deepcopy(item["pressure_payload"])
+        payload["source_status"] = "CANONICAL"
+        with self.store.connect() as con:
+            con.execute(
+                "UPDATE hydraulic_pressure_receipts SET pressure_payload_json=? WHERE receipt_id=?",
+                (json.dumps(payload, sort_keys=True), item["receipt_id"]),
+            )
+        verification = self.engine.verify_receipt(item["receipt_id"])
+        self.assertFalse(verification["ok"])
+        self.assertIn("source_status_mismatch", verification["errors"])
+
     def test_relation_is_required(self):
         with self.assertRaisesRegex(ValueError, "relation_id is required"):
             self.execute(relation_id="")

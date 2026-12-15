@@ -676,6 +676,54 @@ def describe_v31_run_count_boundary() -> dict[str, Any]:
     }
 
 
+V31_READINESS_ERROR = "MSC-V31-DECLARED-READINESS-NOT-EXECUTION-339"
+
+
+def require_no_unverified_v31_readiness(*, provenance: Any = None) -> None:
+    """Prevent source-declared readiness from authorizing legacy execution."""
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, (dict, list, tuple)) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if isinstance(item, (list, tuple)):
+            stack.extend(item)
+            continue
+        if any(key in item for key in (
+            "v31_ready", "v31_readiness", "v31_run_status",
+            "v31_execution_status", "v31_readiness_receipt"
+        )):
+            raise ValueError(V31_READINESS_ERROR)
+        if any(
+            isinstance(item.get(key), str) and item[key].strip().casefold() in {
+                "ready / not yet run",
+                "ready / dual-timeline integrated / not yet run",
+                "ready_for_replay_then_run",
+            }
+            for key in ("status", "build_status", "run_status", "execution_status")
+        ):
+            raise ValueError(V31_READINESS_ERROR)
+        stack.extend(item.get(key) for key in (
+            "payload", "metadata", "provenance", "source_policy", "dependencies",
+            "source_manifest", "sources", "execution"))
+
+
+def describe_v31_readiness_boundary() -> dict[str, Any]:
+    """A historical source declaration is not a current runtime state."""
+    return {
+        "source_declared_status": "READY / NOT YET RUN",
+        "source_declared_ready_for_replay": True,
+        "native_replay_verified": False,
+        "native_execution_verified": False,
+        "native_release_verified": False,
+        "native_completed_draws": None,
+        "runnable": False,
+        "source_evidence": False,
+    }
+
+
 def evidence_seed(evidence_fingerprint: str, *, namespace: str = "MSC-V2.2") -> int:
     raw = f"{namespace}\n{str(evidence_fingerprint or '').strip()}".encode("utf-8")
     digest = hashlib.sha256(raw).digest()
@@ -923,6 +971,7 @@ def run_full_simulation(
     require_no_unverified_v31_historical_transfer(provenance=directionality_evidence)
     require_no_uncensored_source_gap(provenance=directionality_evidence)
     require_no_unverified_v31_run_count(provenance=directionality_evidence)
+    require_no_unverified_v31_readiness(provenance=directionality_evidence)
     if simulation_count <= 0:
         raise ValueError("simulation_count must be positive")
     if not test_mode and simulation_count != SIMULATION_COUNT_REQUIRED:

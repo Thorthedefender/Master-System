@@ -723,8 +723,42 @@ def constraint_attribution_provenance(*labels: Any, provenance: Any = None) -> b
     return False
 
 
+PERSONAL_MORPHOLOGY_PRIOR_ERROR = "MSC-PERSONAL-MORPHOLOGY-PRIOR-EXCLUDED-280"
+PERSONAL_MORPHOLOGY_PRIOR_LABELS = frozenset({"personal_message_morphology_prior", "message_morphology_intensity_prior"})
+
+
+def personal_morphology_prior_provenance(*labels: Any, provenance: Any = None) -> bool:
+    """Recognize declared explicitly declared personal morphology prior records, not message text."""
+    def matches(value):
+        return (isinstance(value, str) and
+                re.sub(r"[^a-z0-9]+", "_", value.strip().casefold()).strip("_")
+                in PERSONAL_MORPHOLOGY_PRIOR_LABELS)
+    if any(matches(label) for label in labels):
+        return True
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if (item.get("schema") == "MSC-PERSONAL-MORPHOLOGY-PRIOR-1.0"
+                or any(item.get(k) is not None for k in PERSONAL_MORPHOLOGY_PRIOR_LABELS)):
+            return True
+        if any(matches(item.get(k)) for k in ("telemetry_kind", "modality",
+                "source_kind", "content_origin", "contextual_telemetry_kind",
+                "context_key", "metric_key")):
+            return True
+        stack.extend(item.get(k) for k in ("metadata", "coverage", "source_cursor",
+                                          "decoder", "contextual_telemetry_governance",
+                                          "source_policy"))
+    return False
+
+
 def require_offline_ui_telemetry(*labels: Any, provenance: Any = None) -> None:
     require_offline_story_telemetry(*labels, provenance=provenance)
+    if personal_morphology_prior_provenance(*labels, provenance=provenance):
+        raise ValueError(PERSONAL_MORPHOLOGY_PRIOR_ERROR + ": person-specific intensity prior excluded")
     if constraint_attribution_provenance(*labels, provenance=provenance):
         raise ValueError(CONSTRAINT_ATTRIBUTION_ERROR + ": anonymous offline attribution only")
     if declaration_revision_fixture_provenance(*labels, provenance=provenance):

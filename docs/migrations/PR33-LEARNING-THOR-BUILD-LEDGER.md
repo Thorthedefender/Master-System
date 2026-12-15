@@ -3679,7 +3679,8 @@ This section does **not** invalidate prior completed transactions. It rebases th
   - source: Telegram Decoder.md
   - destination/work: MSC Learning Thor Project Runtime / native owner / SAFETY
   - parity fixture: Run a representative Learning Thor fixture for **External-constraint attribution split** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
-- [ ] **340 — LT-FS02-CAP-280 — Els message-morphology intensity prior**
+- [x] **340 — LT-FS02-CAP-280 — Els message-morphology intensity prior**
+  - disposition: `EXCLUDED_PERSON_SPECIFIC_MORPHOLOGY_INTENSITY_PRIOR / EXPLICIT_PROVENANCE_GUARD_ADDED / LOCKED_SOURCE_AND_EXECUTABLE_VERIFICATION_PENDING`. Telegram Decoder.md v1 (matching file ID/reported size; locked v12 unavailable), lines 284–319 describes a person-specific observer-reported communication-pattern prior, not validated measurements of internal emotion. No personal calibration, message-length/burst/timing feature extraction, latent intensity inference, monitoring, source-tier promotion or relational/state effects implemented. Added explicit structured provenance rejection to existing offline guard on inspected generic decoder, reviewed migration and event/action/episode paths; ordinary message text and unrelated descriptive morphology are not matched. Five synthetic guard tests authored, not executed. This is an explicit exclusion, not behavioral or native parity; prior legacy data/read-side pathways not comprehensively audited. Receipt `docs/migrations/source-audit/PR33-TXN-340-CAP-280-RECEIPT.md`. CAP-281 not started; no GitHub Actions.
   - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Context / Manual
   - source: Telegram Decoder.md
   - destination/work: MSC Learning Thor Project Runtime / native owner / CALIBRATION

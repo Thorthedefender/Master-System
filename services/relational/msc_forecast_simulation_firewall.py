@@ -47,6 +47,29 @@ AUTHORITY_ALIASES = {
 }
 
 
+LEGACY_V3_OUTPUT_ERROR = "MSC-LEGACY-V3-OUTPUT-REGISTRY-EXCLUDED-325"
+_LEGACY_V3_OUTPUT_LABELS = frozenset({
+    "learning_thor_naughty_test_v3.0_full_output_registry_2026-09-29.md",
+    "learning_thor_naughty_test_v3.0_full_output_registry_2026-09-29",
+    "lt-nt-v3.0-2026-09-29-eod-1m",
+})
+
+
+def require_no_legacy_v3_output_registry(*labels: Any) -> None:
+    """Keep explicitly identified legacy private run outputs off active surfaces.
+
+    A historical report is not a native run receipt or an observed event.
+    This checks declared identifiers, not the content of arbitrary reports.
+    """
+    for label in labels:
+        if not isinstance(label, str):
+            continue
+        value = label.strip().casefold().replace(chr(92), "/")
+        basename = value.split("#", 1)[0].split("?", 1)[0].rsplit("/", 1)[-1]
+        if basename in _LEGACY_V3_OUTPUT_LABELS:
+            raise ValueError(LEGACY_V3_OUTPUT_ERROR + ": legacy output registry is not a native report")
+
+
 def _json(value: Any) -> str:
     return json.dumps(
         value,
@@ -298,6 +321,7 @@ class ForecastSimulationFirewallEngine:
         note: str = "",
         actor: str = "system",
     ) -> dict[str, Any]:
+        require_no_legacy_v3_output_registry(object_ref, object_schema)
         relation_id = self._clean(relation_id, 300)
         request_id = self._clean(request_id, 300)
         if not relation_id:

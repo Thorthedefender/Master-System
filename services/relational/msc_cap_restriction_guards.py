@@ -85,3 +85,25 @@ def review_filter_membrane(*, requested_scope: str | None = None,
     else:
         status = "UNDECLARED_SCOPE_RESTRICTED"
     return _restriction_result("FILTER_MEMBRANE", status)
+
+
+
+def deny_hard_gate_override(*, declared_state: str | None = None,
+                            purported_basis: str | None = None) -> dict[str, Any]:
+    """Reject model-based hard gate overrides without evaluating any person.
+
+    The basis is a categorical label only; no pressure values, probabilities,
+    traffic observations or relationship state are collected or scored.
+    This guard never authorizes a gate change or verifies consent.
+    """
+    if purported_basis is not None and (type(purported_basis) is not str or
+            purported_basis not in ("model_pressure", "traffic", "probability", "coherent_state")):
+        raise ValueError("invalid override basis declaration")
+    result = review_hard_gate(declared_state=declared_state)
+    result.update({
+        "override_allowed": False,
+        "override_status": "DENIED_MODEL_BASED_OVERRIDE" if purported_basis is not None
+                           else "NO_OVERRIDE_AUTHORITY",
+        "pressure_overrides_gate": False,
+    })
+    return result

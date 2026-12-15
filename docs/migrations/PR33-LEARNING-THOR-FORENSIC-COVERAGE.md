@@ -4322,7 +4322,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **408 — LT-FS03-CAP-348 — FILTER / MEMBRANE cap type**
 - [x] **409 — LT-FS03-CAP-349 — OBSERVATION CAP type**
 - [x] **410 — LT-FS03-CAP-350 — CAP_TRANSITION / PERMEABILITY_BREAKTHROUGH**
-- [ ] **411 — LT-FS03-CAP-351 — Pressure never overrides a hard gate**
+- [x] **411 — LT-FS03-CAP-351 — Pressure never overrides a hard gate**
 - [ ] **412 — LT-FS03-CAP-352 — External Pressure Load (PL_external)**
 - [ ] **413 — LT-FS03-CAP-353 — Internal Coherent System Pressure (P_internal)**
 - [ ] **414 — LT-FS03-CAP-354 — External-vs-internal pressure split**
@@ -4865,3 +4865,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 410 / LT-FS03-CAP-350 — CAP_TRANSITION / PERMEABILITY_BREAKTHROUGH**
   - disposition: `IMPLEMENTED_GENERIC_MEASUREMENT_CHANGE_NONAUTHORIZATION_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added read-only equipment/software measurement-change diagnostic: comparable independently reviewed test declarations may describe a declared improvement or no improvement; missing and incomparable declarations remain unresolved. No automatic gate transition, interpersonal permeability prediction, personal safety/reliability scoring, pressure optimization, evidence promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native interpersonal permeability model not implemented; native parity remains pending. Receipt `docs/migrations/source-audit/PR33-TXN-410-CAP-350-RECEIPT.md`. CAP-351 not started; no Actions.
+
+- [x] **Transaction 411 / LT-FS03-CAP-351 — Pressure never overrides a hard gate**
+  - disposition: `IMPLEMENTED_HARD_GATE_OVERRIDE_DENIAL_CONTRACT / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added explicit read-only override-denial guard for all hard gate declarations and an enumerated set of purported model-based override bases. No model pressure, traffic, probability or coherent state can reopen a gate, establish consent or convey permission; missing state remains restrictive. No numerical pressure modeling, personal inference, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native registry integration and parity remain pending. Receipt `docs/migrations/source-audit/PR33-TXN-411-CAP-351-RECEIPT.md`. CAP-352 not started; no Actions.

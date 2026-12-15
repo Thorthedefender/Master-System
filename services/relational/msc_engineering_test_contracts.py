@@ -2386,3 +2386,18 @@ def describe_engineering_technical_equipment_daily_series_review(*, start_day: s
     return {"status": status, "issues": tuple(issues), "missing_series": tuple(missing),
             "rows_synthesized": False, "estimates_promoted": False,
             "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_technical_equipment_sampling_review(*, tolerance_order_checked: bool | None = None, seed_recorded: bool | None = None, safety_limits_fixed: bool | None = None, uncertainty_only: bool | None = None) -> dict[str, Any]:
+    """Review synthetic instrument sampling declarations without executing a sampler."""
+    declarations = _flags({"tolerance_order": tolerance_order_checked, "seed": seed_recorded,
+                           "safety_limits_fixed": safety_limits_fixed, "uncertainty_only": uncertainty_only})
+    if "DECLARED_ABSENT" in declarations.values():
+        status = "SAMPLING_REVIEW_BLOCKED"
+    elif "UNKNOWN_NO_DATA" in declarations.values():
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "SAMPLING_CONFIGURATION_DECLARED_NOT_VERIFIED"
+    return {"status": status, "declarations": declarations, "draws_executed": 0,
+            "sampling_executed": False, "safety_limits_modified": False,
+            "forecast_generated": False, **_no_authority()}

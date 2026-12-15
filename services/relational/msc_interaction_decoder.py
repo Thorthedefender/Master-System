@@ -26,6 +26,7 @@ from services.ingest.msc_source_tier import (
     require_no_enacted_depth_frontier, require_no_floor_depth_frontier,
     require_no_construction_depth_frontier,
     require_no_state_return_authority,
+    require_no_constraint_return_authority,
 )
 
 SCHEMA = "MSC-INTERACTION-DECODER-1.0"
@@ -1596,6 +1597,7 @@ def merge_channel_events(events: Iterable[dict[str, Any]]) -> list[dict[str, Any
 
     rows.sort(key=key)
     for item in rows:
+        require_no_constraint_return_authority(provenance=item)
         require_no_state_return_authority(provenance=item)
         require_no_construction_depth_frontier(provenance=item)
         require_no_floor_depth_frontier(provenance=item)

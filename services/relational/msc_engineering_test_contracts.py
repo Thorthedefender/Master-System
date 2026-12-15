@@ -2354,3 +2354,35 @@ def describe_engineering_technical_equipment_dependency_identity_review(*, used_
     return {"status": status, "mismatches": mismatches, "missing": missing,
             "live_dependencies_verified": False, "render_authorized": False,
             "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_technical_equipment_daily_series_review(*, start_day: str | None = None, end_day: str | None = None, observed_days: tuple[str, ...] | None = None, estimated_days: tuple[str, ...] | None = None) -> dict[str, Any]:
+    """Review synthetic equipment calendar coverage without synthesizing rows."""
+    start, end = map(_engineering_calendar_day, (start_day, end_day))
+    if start is not None and end is not None and start > end:
+        raise ValueError("calendar range reversed")
+    issues = []
+    missing = []
+    for name, rows in (("observed", observed_days), ("estimated", estimated_days)):
+        if rows is None:
+            missing.append(name)
+            continue
+        if type(rows) is not tuple or any(type(v) is not str for v in rows):
+            raise ValueError("calendar rows must be a tuple of ISO dates")
+        days = tuple(map(_engineering_calendar_day, rows))
+        if len(set(days)) != len(days):
+            issues.append(name + "_DUPLICATE")
+        if any(a >= b for a, b in zip(days, days[1:])):
+            issues.append(name + "_ORDER")
+        if start is not None and end is not None:
+            expected = (end - start).days + 1
+            if len(days) != expected or (days and (days[0] != start or days[-1] != end)):
+                issues.append(name + "_COVERAGE")
+            if any((b - a).days != 1 for a, b in zip(days, days[1:])):
+                issues.append(name + "_DISCONTINUITY")
+    status = ("DAILY_SERIES_REVIEW_BLOCKED" if issues else
+              "UNKNOWN_NO_DATA" if missing or start is None or end is None else
+              "CALENDAR_COVERAGE_MATCH_NOT_VERIFIED")
+    return {"status": status, "issues": tuple(issues), "missing_series": tuple(missing),
+            "rows_synthesized": False, "estimates_promoted": False,
+            "forecast_generated": False, **_no_authority()}

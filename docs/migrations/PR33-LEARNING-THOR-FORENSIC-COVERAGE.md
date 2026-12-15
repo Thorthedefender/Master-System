@@ -4438,7 +4438,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **524 — LT-FS03-CAP-464 — Forecast anti-overreach rules**
 - [x] **525 — LT-FS03-CAP-465 — Forecast calibration log**
 - [x] **526 — LT-FS03-CAP-466 — Forecast anti-staleness assertions**
-- [ ] **527 — LT-FS03-CAP-467 — Daily Master-Wall Continuity Ledger**
+- [x] **527 — LT-FS03-CAP-467 — Daily Master-Wall Continuity Ledger**
 - [ ] **528 — LT-FS03-CAP-468 — S-lattice sampler**
 - [ ] **529 — LT-FS03-CAP-469 — Fixed-vs-sampled quantity declaration**
 - [ ] **530 — LT-FS03-CAP-470 — Natural-mix directionality Monte Carlo**
@@ -5213,3 +5213,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 526 / LT-FS03-CAP-466 — Forecast anti-staleness assertions**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_DEPENDENCY_IDENTITY_REVIEW / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Compares explicitly supplied synthetic equipment dependency identifiers and cutoff dates; mismatch blocks review and missing inputs stay unknown. No live dependency resolution, rendering or forecast authorization. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-526-CAP-466-RECEIPT.md`. CAP-467 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 527 / LT-FS03-CAP-467 — Daily Master-Wall Continuity Ledger**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_DAILY_SERIES_REVIEW / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Checks explicit synthetic equipment observation-calendar and estimate-calendar rows independently for complete daily coverage, order and duplicate dates; does not fill missing measurements or promote estimates. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-527-CAP-467-RECEIPT.md`. CAP-468 not started at this checkpoint; no Actions dispatched.

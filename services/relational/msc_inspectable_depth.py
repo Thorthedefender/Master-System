@@ -23,7 +23,7 @@ from typing import Any
 from services.ingest.msc_source_tier import (
     require_no_observable_depth_frontier, require_no_flow_depth_frontier,
     require_no_selectable_depth_frontier, require_no_selected_depth_frontier,
-    require_no_enacted_depth_frontier,
+    require_no_enacted_depth_frontier, require_no_floor_depth_frontier,
 )
 
 
@@ -365,6 +365,7 @@ class InspectableDepthEngine:
             raise ValueError(
                 ERROR + ": horizon_kind must be current or historical"
             )
+        require_no_floor_depth_frontier(domain_key)
         require_no_enacted_depth_frontier(domain_key)
         require_no_selected_depth_frontier(domain_key)
         require_no_selectable_depth_frontier(domain_key)
@@ -372,6 +373,7 @@ class InspectableDepthEngine:
         require_no_observable_depth_frontier(domain_key)
         if isinstance(domain_events, list):
             for raw in domain_events:
+                require_no_floor_depth_frontier(provenance=raw)
                 require_no_enacted_depth_frontier(provenance=raw)
                 require_no_selected_depth_frontier(provenance=raw)
                 require_no_selectable_depth_frontier(provenance=raw)

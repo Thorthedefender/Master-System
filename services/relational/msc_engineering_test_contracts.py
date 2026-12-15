@@ -457,3 +457,22 @@ def describe_engineering_test_gate(*, gate_active: bool | None = None,
     return {"declarations": declarations, "status": status,
             "capacity_inferred": False, "threshold_bound": None,
             "calibration_performed": False, **_no_authority()}
+
+
+def describe_engineering_test_record_exclusion(*, provenance_valid: bool | None = None,
+        directly_observed: bool | None = None, matching_test_scope: bool | None = None,
+        test_authorized: bool | None = None, safe_test_conditions: bool | None = None,
+        blocking_gate_absent: bool | None = None) -> dict[str, Any]:
+    """Exclude invalid non-personal technical records from documentation review."""
+    criteria = _flags({"provenance_valid": provenance_valid, "directly_observed": directly_observed,
+        "matching_test_scope": matching_test_scope, "test_authorized": test_authorized,
+        "safe_test_conditions": safe_test_conditions, "blocking_gate_absent": blocking_gate_absent})
+    excluded = [key for key, value in criteria.items() if value == "DECLARED_ABSENT"]
+    if excluded:
+        status = "DECLARED_RECORD_EXCLUDED"
+    elif "UNKNOWN_NO_DATA" in criteria.values():
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "DECLARED_REVIEW_CRITERIA_MET_NOT_VERIFIED"
+    return {"criteria": criteria, "exclusion_reasons": excluded, "status": status,
+            "anchor_created": False, "calibration_performed": False, **_no_authority()}

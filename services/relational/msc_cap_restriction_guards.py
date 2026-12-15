@@ -33,3 +33,27 @@ def review_hard_gate(*, declared_state: str | None = None) -> dict[str, Any]:
     else:
         status = "INDEPENDENT_AUTHORITY_REQUIRED"
     return _restriction_result("HARD_GATE", status)
+
+
+
+def review_conditional_cap(*, declared_state: str | None = None,
+                           prerequisites_satisfied: bool | None = None) -> dict[str, Any]:
+    """Preserve restrictions; a caller's prerequisite declaration is not permission.
+
+    No personal conditions are evaluated. Current authorization must come
+    from an independent authority, never this diagnostic.
+    """
+    if declared_state is not None and (type(declared_state) is not str or
+            declared_state not in ("closed", "open", "conditional")):
+        raise ValueError("invalid gate state declaration")
+    if prerequisites_satisfied is not None and type(prerequisites_satisfied) is not bool:
+        raise ValueError("prerequisite declaration must be boolean or unknown")
+    if declared_state == "closed":
+        status = "DECLARED_CONDITIONAL_CAP_CLOSED"
+    elif prerequisites_satisfied is False:
+        status = "DECLARED_PREREQUISITES_UNMET_RESTRICTED"
+    elif declared_state is None or prerequisites_satisfied is None:
+        status = "UNKNOWN_NO_DATA_RESTRICTED"
+    else:
+        status = "INDEPENDENT_AUTHORITY_REQUIRED"
+    return _restriction_result("CONDITIONAL_CAP", status)

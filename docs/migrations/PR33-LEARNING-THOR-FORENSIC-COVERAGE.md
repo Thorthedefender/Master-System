@@ -4391,7 +4391,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **477 — LT-FS03-CAP-417 — Scenario classification vocabulary**
 - [x] **478 — LT-FS03-CAP-418 — Branch outcome vocabulary**
 - [x] **479 — LT-FS03-CAP-419 — UpperEvidenceBound != hidden desire**
-- [ ] **480 — LT-FS03-CAP-420 — NT_Level non-equivalence bundle**
+- [x] **480 — LT-FS03-CAP-420 — NT_Level non-equivalence bundle**
 - [ ] **481 — LT-FS03-CAP-421 — Independent-counterfactual baseline rule**
 - [ ] **482 — LT-FS03-CAP-422 — Sequential counterfactual must be labeled COUNTERFACTUAL CHAIN**
 - [ ] **483 — LT-FS03-CAP-423 — Initiator != Driver/Leader**
@@ -5072,3 +5072,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 479 / LT-FS03-CAP-419 — UpperEvidenceBound != hidden desire**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_EVIDENCE_BOUND_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Separates an explicitly declared synthetic equipment test upper measurement bound from an independently declared configured target in comparable units. Neither is inferred from the other, and the bound does not become a target, permission, prediction or private-state estimate. No native personal assessment. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-479-CAP-419-RECEIPT.md`. CAP-420 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 480 / LT-FS03-CAP-420 — NT_Level non-equivalence bundle**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_TEST_CLASS_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Separates an explicitly declared synthetic software test class from severity and execution authorization without inferring progression, executing tests or granting permission. Native personal classification is not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-480-CAP-420-RECEIPT.md`. CAP-421 not started at this checkpoint; no Actions dispatched.

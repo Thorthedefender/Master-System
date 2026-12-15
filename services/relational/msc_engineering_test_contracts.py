@@ -1463,3 +1463,23 @@ def describe_engineering_technical_evidence_bound_separation(*,
     return {"declared_upper_bound": declared_upper_bound, "configured_target": configured_target,
             "declarations": declarations, "status": status, "target_inferred": False,
             "bound_computed": False, "target_changed": False, **_no_authority()}
+
+
+def describe_engineering_technical_test_class_separation(*, test_class: str | None = None,
+        severity: int | None = None, execution_authorized: bool | None = None,
+        scope_matches: bool | None = None) -> dict[str, Any]:
+    """Keep a synthetic software test class separate from severity and authorization."""
+    if test_class is not None and (type(test_class) is not str or test_class not in ("UNIT", "INTEGRATION", "SYSTEM", "STRESS")):
+        raise ValueError("unknown technical test class")
+    if severity is not None and (type(severity) is not int or severity < 0):
+        raise ValueError("severity must be a nonnegative integer or unknown")
+    declarations = _flags({"execution_authorized": execution_authorized, "scope_matches": scope_matches})
+    if scope_matches is False:
+        status = "TEST_SCOPE_BLOCKED"
+    elif scope_matches is not True or test_class is None:
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "TEST_CLASS_DECLARED_NOT_VERIFIED"
+    return {"test_class": test_class, "severity": severity, "declarations": declarations,
+            "status": status, "severity_inferred": False, "progression_inferred": False,
+            "test_executed": False, **_no_authority()}

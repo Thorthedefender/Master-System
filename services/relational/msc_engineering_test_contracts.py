@@ -712,3 +712,20 @@ def describe_engineering_historical_record_provenance(*, record_id: str | None =
     return {"record_id": record_id, "provenance_class": provenance_class or "UNKNOWN",
             "status": status, "declarations": declarations, "source_promoted": False,
             "precision_inferred": False, **_no_authority()}
+
+
+def describe_engineering_historical_record_authority(*, historical_observation: bool | None = None,
+        current_authorization: bool | None = None, matching_scope: bool | None = None) -> dict[str, Any]:
+    """Keep an equipment/software test observation independent of current authorization."""
+    declarations = _flags({"historical_observation": historical_observation,
+                           "current_authorization": current_authorization,
+                           "matching_scope": matching_scope})
+    if current_authorization is False or matching_scope is False:
+        status = "CURRENT_USE_BLOCKED"
+    elif current_authorization is not True or matching_scope is not True:
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "CURRENT_AUTHORIZATION_DECLARED_NOT_GRANTED"
+    return {"declarations": declarations, "status": status,
+            "historical_observation_grants_authority": False,
+            "current_use_authorized": False, **_no_authority()}

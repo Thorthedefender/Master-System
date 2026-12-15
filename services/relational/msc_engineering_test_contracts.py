@@ -1002,3 +1002,22 @@ def describe_engineering_daily_record_schema(*, run_day: str | None = None,
     return {"run_day": run_day, "record_day": record_day, "record_id": record_id,
             "component": component, "record_status": record_status, "status": status,
             "record_ingested": False, "observation_verified": False, **_no_authority()}
+
+
+def describe_engineering_daily_measurement_summary(*, declared_maximum: int | None = None,
+        configured_limit: int | None = None, day_match: bool | None = None,
+        observed_record: bool | None = None) -> dict[str, Any]:
+    """Preserve a declared equipment measurement without computing or installing it."""
+    for value in (declared_maximum, configured_limit):
+        if value is not None and (type(value) is not int or value < 0):
+            raise ValueError("measurements must be nonnegative integers or unknown")
+    declarations = _flags({"day_match": day_match, "observed_record": observed_record})
+    if day_match is False or observed_record is False:
+        status = "MEASUREMENT_SUMMARY_BLOCKED"
+    elif day_match is not True or observed_record is not True or declared_maximum is None:
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "MEASUREMENT_MAXIMUM_DECLARED_NOT_VERIFIED"
+    return {"declared_maximum": declared_maximum, "configured_limit": configured_limit,
+            "status": status, "declarations": declarations, "maximum_computed": False,
+            "configured_limit_changed": False, **_no_authority()}

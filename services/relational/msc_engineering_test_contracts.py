@@ -436,3 +436,24 @@ def describe_engineering_non_occurrence_documentation(*,
     return {"criteria": criteria, "status": status, "anchor_created": False,
             "threshold_bound": None, "calibration_performed": False,
             "absence_inferred_from_silence": False, **_no_authority()}
+
+
+def describe_engineering_test_gate(*, gate_active: bool | None = None,
+                                  gate_prevented_test: bool | None = None,
+                                  occurrence_observed: bool | None = None) -> dict[str, Any]:
+    """Describe a non-personal equipment/software test gate without calibration."""
+    declarations = _flags({"gate_active": gate_active,
+                           "gate_prevented_test": gate_prevented_test,
+                           "occurrence_observed": occurrence_observed})
+    if (gate_prevented_test is True and
+            (gate_active is False or occurrence_observed is True)):
+        status = "CONTRADICTORY_DECLARATIONS"
+    elif gate_active is True and gate_prevented_test is True:
+        status = "DECLARED_GATE_CENSORED"
+    elif gate_active is False and gate_prevented_test is False:
+        status = "NO_GATE_DECLARED_NOT_VALIDATED"
+    else:
+        status = "UNKNOWN_NO_DATA"
+    return {"declarations": declarations, "status": status,
+            "capacity_inferred": False, "threshold_bound": None,
+            "calibration_performed": False, **_no_authority()}

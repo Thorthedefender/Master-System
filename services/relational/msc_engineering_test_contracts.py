@@ -2143,3 +2143,21 @@ def describe_engineering_technical_instrument_range_guard(*, reading: float | No
         status = "READING_OUTSIDE_DECLARED_LIMITS"
     return {"status": status, "reading": reading, "lower_limit": lower_limit, "upper_limit": upper_limit,
             "reading_clipped": False, "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_technical_uncertainty_review(*, horizon_widening_reviewed: bool | None = None, regime_uncertainty_reviewed: bool | None = None, disagreement_reviewed: bool | None = None, coverage_reviewed: bool | None = None, excessive_disagreement: bool | None = None) -> dict[str, Any]:
+    """Report explicit equipment test review declarations, without estimating uncertainty."""
+    declarations = _flags({"horizon_widening_reviewed": horizon_widening_reviewed,
+                           "regime_uncertainty_reviewed": regime_uncertainty_reviewed,
+                           "disagreement_reviewed": disagreement_reviewed, "coverage_reviewed": coverage_reviewed})
+    disagreement = _flags({"excessive_disagreement": excessive_disagreement})["excessive_disagreement"]
+    if excessive_disagreement is True:
+        status = "SINGLE_ESTIMATE_BLOCKED"
+    elif "DECLARED_ABSENT" in declarations.values():
+        status = "UNCERTAINTY_REVIEW_INCOMPLETE"
+    elif excessive_disagreement is None or "UNKNOWN_NO_DATA" in declarations.values():
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "UNCERTAINTY_REVIEW_DECLARED_NOT_VERIFIED"
+    return {"status": status, "declarations": declarations, "excessive_disagreement": disagreement,
+            "confidence_score": None, "central_estimate": None, "forecast_generated": False, **_no_authority()}

@@ -4452,7 +4452,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **538 — LT-FS03-CAP-478 — Sparse Growth-Tracker logging != sparse day**
 - [x] **539 — LT-FS03-CAP-479 — Unsampled morning telemetry remains unsampled**
 - [x] **540 — LT-FS03-CAP-480 — Pseudo-household pattern self-catch / reality-check repair**
-- [ ] **541 — LT-FS03-CAP-481 — Localized present-configuration correction**
+- [x] **541 — LT-FS03-CAP-481 — Localized present-configuration correction**
 - [ ] **542 — LT-FS03-CAP-482 — CH negative-install hold after localized correction**
 - [ ] **543 — LT-FS03-CAP-483 — Silence after repair/self-correction remains unresolved**
 
@@ -5255,3 +5255,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 540 / LT-FS03-CAP-480 — Pseudo-household pattern self-catch / reality-check repair**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_STALE_CONFIGURATION_REPAIR_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Sweep-03 transaction register and indexed audit excerpts reviewed; original conversation and direct source evidence not independently retrieved. Reviews synthetic equipment configuration self-correction declarations. A detected stale premise must be checked against current configuration and explicitly interrupted; a repair declaration does not prove elimination of recurrence risk. No personal behavior assessment or growth logging. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-540-CAP-480-RECEIPT.md`. CAP-481 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 541 / LT-FS03-CAP-481 — Localized present-configuration correction**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_LOCALIZED_CONFIGURATION_SCOPE_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Sweep-03 transaction register and indexed audit excerpts reviewed; original conversation and direct source evidence not independently retrieved. Separates a declared current equipment configuration correction from a proposed global conclusion. Blocks global extrapolation without independent broader evidence and never grants operational permission or dismisses a local restriction. No personal boundary interpretation. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-541-CAP-481-RECEIPT.md`. CAP-482 not started at this checkpoint; no Actions dispatched.

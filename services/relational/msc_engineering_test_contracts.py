@@ -2549,3 +2549,16 @@ def describe_engineering_stale_configuration_repair_guard(*, stale_premise_detec
               "CONFIGURATION_REPAIR_DECLARED_NOT_VERIFIED")
     return {"status": status, "declarations": declarations, "recurrence_eliminated": False,
             "repair_executed": False, "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_localized_configuration_scope_guard(*, local_correction_declared: bool | None = None, global_conclusion_requested: bool | None = None, broader_evidence_declared: bool | None = None) -> dict[str, Any]:
+    """Review scope of synthetic configuration corrections, without expansion."""
+    declarations = _flags({"local_correction_declared": local_correction_declared, "global_conclusion_requested": global_conclusion_requested, "broader_evidence_declared": broader_evidence_declared})
+    blocked = global_conclusion_requested is True and broader_evidence_declared is not True
+    status = ("GLOBAL_SCOPE_BLOCKED" if blocked else
+              "UNKNOWN_NO_DATA" if None in (local_correction_declared, global_conclusion_requested, broader_evidence_declared) else
+              "BROADER_SCOPE_REVIEW_REQUIRED" if global_conclusion_requested else
+              "LOCAL_CORRECTION_DECLARED_NOT_VERIFIED" if local_correction_declared else
+              "NO_LOCAL_CORRECTION_DECLARED")
+    return {"status": status, "declarations": declarations, "global_conclusion_installed": False,
+            "local_restriction_overridden": False, "forecast_generated": False, **_no_authority()}

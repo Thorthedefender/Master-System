@@ -1218,7 +1218,12 @@ def decode_domain_response(
     target_class: str | None,
     gate_effect: str | None = None,
 ) -> dict[str, Any]:
-    """Keep response, valence, explicitness, directedness and consent separate."""
+    """Keep response, valence, explicitness, directedness and consent separate.
+
+    CAP-281: intensity is not polarity. These are independent supplied axes;
+    a missing value remains unknown, regardless of the other axis. Neither
+    intensity nor valence establishes consent, selection or enactment.
+    """
     if semantic_valence is not None and not -1 <= float(semantic_valence) <= 1:
         raise ValueError("semantic_valence must be -1..1")
     for name, value in (

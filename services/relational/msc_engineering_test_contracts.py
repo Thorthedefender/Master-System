@@ -794,3 +794,25 @@ def describe_engineering_adjacent_category_guard(*, reference_category: str | No
     return {"reference_category": reference_category, "target_category": target_category,
             "declarations": declarations, "status": status, "threshold_transferred": False,
             "category_inferred": False, "next_action_recommended": False, **_no_authority()}
+
+
+def describe_engineering_version_review(*, baseline_version: str | None = None,
+        candidate_version: str | None = None, new_evidence_valid: bool | None = None,
+        back_check_passed: bool | None = None) -> dict[str, Any]:
+    """Document a technical version review without updating history."""
+    for value in (baseline_version, candidate_version):
+        if value is not None and (type(value) is not str or not value.strip()):
+            raise ValueError("version must be nonblank or unknown")
+    declarations = _flags({"new_evidence_valid": new_evidence_valid,
+                           "back_check_passed": back_check_passed})
+    if (new_evidence_valid is False or back_check_passed is False
+            or (baseline_version is not None and baseline_version == candidate_version)):
+        status = "VERSION_REVIEW_BLOCKED"
+    elif (baseline_version is None or candidate_version is None or new_evidence_valid is not True
+          or back_check_passed is not True):
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "VERSION_REVIEW_DECLARED_NOT_PROMOTED"
+    return {"baseline_version": baseline_version, "candidate_version": candidate_version,
+            "status": status, "declarations": declarations, "prior_output_rewritten": False,
+            "version_persisted": False, "promoted": False, **_no_authority()}

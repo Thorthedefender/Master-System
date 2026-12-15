@@ -2095,3 +2095,14 @@ def describe_engineering_technical_ensemble_declarations(*, m0: bool | None = No
     return {"status": status, "declarations": declarations, "available_candidates": available,
             "unknown_candidates": unknown, "model_fitted": False, "model_selected": False,
             "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_technical_backtest_provenance(*, chronological_split: bool | None = None, repeated_origins: bool | None = None, out_of_sample_scoring: bool | None = None, independent_review: bool | None = None) -> dict[str, Any]:
+    """Check declarations about a non-personal equipment backtest, not its results."""
+    declarations = _flags({"chronological_split": chronological_split, "repeated_origins": repeated_origins,
+                           "out_of_sample_scoring": out_of_sample_scoring, "independent_review": independent_review})
+    blocked = tuple(k for k, v in declarations.items() if v == "DECLARED_ABSENT")
+    unknown = tuple(k for k, v in declarations.items() if v == "UNKNOWN_NO_DATA")
+    status = "BACKTEST_DECLARATION_BLOCKED" if blocked else "UNKNOWN_NO_DATA" if unknown else "BACKTEST_DECLARED_NOT_VERIFIED"
+    return {"status": status, "declarations": declarations, "blocked": blocked, "unknown": unknown,
+            "model_selected": False, "weights_computed": False, "forecast_generated": False, **_no_authority()}

@@ -13,7 +13,7 @@ class MorningOperatingBriefTests(unittest.TestCase):
         state = {
             "ok": True,
             "relations": [{"relation_id": "one"}],
-            "events": [{"event_id": "e1", "source_tier": "TIER1"}],
+            "events": [{"event_id": "e1", "relation_id": "one", "source_tier": "TIER1"}],
             "active_gates": [{"gate_key": "consent", "state": "closed"}],
         }
         state.update(changes)

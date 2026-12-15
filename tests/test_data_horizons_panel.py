@@ -109,7 +109,7 @@ class DataHorizonsPanelTests(unittest.TestCase):
     def test_canonical_section_five_embeds_redacted_data_horizons(self):
         doc = build_canonical_dashboard(
             relation_id="relation-1",
-            relational_state=self.state(events=[{"event_id": "test"}]),
+            relational_state=self.state(events=[{"event_id": "test", "relation_id": "relation-1"}]),
         )
         section = doc["sections"][4]
         self.assertEqual(section["section_id"], "DATA_HORIZONS")

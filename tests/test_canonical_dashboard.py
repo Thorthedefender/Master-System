@@ -16,7 +16,7 @@ class CanonicalDashboardTests(unittest.TestCase):
         state = {
             "ok": True,
             "relations": [{"relation_id": "relation-1"}],
-            "events": [{"event_id": "observed-1"}],
+            "events": [{"event_id": "observed-1", "relation_id": "relation-1"}],
             "active_gates": [{"gate_key": "source-confirmed-boundary"}],
             "snapshots": [],
         }
@@ -85,6 +85,13 @@ class CanonicalDashboardTests(unittest.TestCase):
         self.assertTrue(fields["action_calibration_head"]["source_present"])
         self.assertIsNone(fields["action_calibration_head"]["value"])
         self.assertEqual(fields["action_calibration_head"]["status"], "PARTIAL")
+
+    def test_provenance_events_require_explicit_matching_relation(self):
+        for row in ({"event_id": "unbound"}, {"event_id": "cross", "relation_id": "other"}):
+            with self.subTest(row=row), self.assertRaises(ValueError):
+                build_canonical_dashboard(
+                    relation_id="relation-1", relational_state=self.sample(events=[row])
+                )
 
     def test_no_relational_state_without_explicit_relation_scope(self):
         with self.assertRaisesRegex(ValueError, "verified matching relation-scoped state"):

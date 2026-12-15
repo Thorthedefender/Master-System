@@ -4315,7 +4315,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **401 — LT-FS03-CAP-341 — NoCalibratedMeasurement != NoTraffic**
 - [x] **402 — LT-FS03-CAP-342 — SensorDeploymentLag**
 - [x] **403 — LT-FS03-CAP-343 — SensorWetting**
-- [ ] **404 — LT-FS03-CAP-344 — SensorWetting progression state machine**
+- [x] **404 — LT-FS03-CAP-344 — SensorWetting progression state machine**
 - [ ] **405 — LT-FS03-CAP-345 — SensorWetting != Occupancy**
 - [ ] **406 — LT-FS03-CAP-346 — HARD GATE cap type**
 - [ ] **407 — LT-FS03-CAP-347 — CONDITIONAL CAP type**
@@ -4844,3 +4844,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 403 / LT-FS03-CAP-343 — SensorWetting**
   - disposition: `IMPLEMENTED_GENERIC_INSTRUMENTATION_DECLARATION_CONTRACT / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added read-only equipment/software sensor test declaration classifier; prior trace-only, repeated material test signal and explicit adequacy must all be declared true for a diagnostic candidate. Missing inputs remain unknown; negative inputs block the candidate. No counts, thresholds, actual occupancy, personal inference, event ingestion, source promotion or runtime integration. Five synthetic regression methods authored, not executed. Native parity remains pending. Receipt `docs/migrations/source-audit/PR33-TXN-403-CAP-343-RECEIPT.md`. CAP-344 not started; no Actions.
+
+- [x] **Transaction 404 / LT-FS03-CAP-344 — SensorWetting progression state machine**
+  - disposition: `IMPLEMENTED_GENERIC_TEST_STAGE_TRANSITION_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added pure equipment/software test stage guard with explicit requested adjacent transition and stage-specific review declaration; missing evidence preserves current stage, skips/reversals blocked, selection/enactment outside diagnostic authority. No automatic progression, occupancy inference, personal inference, source promotion, state persistence or runtime integration. Six synthetic regression methods authored, not executed. Native six-stage parity remains pending; generic diagnostic stops at CALIBRATABLE. Receipt `docs/migrations/source-audit/PR33-TXN-404-CAP-344-RECEIPT.md`. CAP-345 not started; no Actions.

@@ -102,3 +102,48 @@ def describe_sensor_test_coverage(*, prior_trace_only: bool | None = None,
         "source_evidence": False,
         "state_mutation": False,
     }
+
+
+
+_TEST_STAGES = ("TRACE", "VAPOR_DENSE", "SENSOR_WETTED", "CALIBRATABLE")
+
+
+def review_sensor_test_stage(*, current_stage: str | None = None,
+                             requested_stage: str | None = None,
+                             stage_review_accepted: bool | None = None) -> dict[str, Any]:
+    """Review an explicit equipment/software test-stage request without applying it.
+
+    This diagnostic is not an interpersonal model or authorization mechanism.
+    Selection and enactment are outside its authority.
+    """
+    if stage_review_accepted is not None and type(stage_review_accepted) is not bool:
+        raise ValueError("stage review declaration must be boolean or unknown")
+    for stage in (current_stage, requested_stage):
+        if stage is not None and (type(stage) is not str or
+                stage not in (*_TEST_STAGES, "SELECTED", "ENACTED")):
+            raise ValueError("unrecognized test stage")
+    candidate = None
+    if current_stage in ("SELECTED", "ENACTED") or requested_stage in ("SELECTED", "ENACTED"):
+        status = "OUTSIDE_DIAGNOSTIC_AUTHORITY"
+    elif current_stage is None or requested_stage is None:
+        status = "UNKNOWN_NO_DATA"
+    elif current_stage == requested_stage:
+        status = "NO_CHANGE_REQUESTED"
+    elif _TEST_STAGES.index(requested_stage) != _TEST_STAGES.index(current_stage) + 1:
+        status = "NONADJACENT_OR_REVERSE_BLOCKED"
+    elif stage_review_accepted is not True:
+        status = "REVIEW_NOT_ACCEPTED" if stage_review_accepted is False else "UNKNOWN_NO_DATA"
+    else:
+        status = "DECLARED_ADJACENT_CANDIDATE"
+        candidate = requested_stage
+    return {
+        "transition_status": status,
+        "current_stage": current_stage,
+        "candidate_stage": candidate,
+        "automatic_progression": False,
+        "authorization_inferred": False,
+        "deployment_inferred": False,
+        "independent_verification": False,
+        "source_evidence": False,
+        "state_mutation": False,
+    }

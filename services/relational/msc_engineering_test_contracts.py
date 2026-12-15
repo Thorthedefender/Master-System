@@ -1207,3 +1207,20 @@ def describe_engineering_declared_equipment_envelope(*, envelope_label: str | No
     return {"envelope_label": envelope_label, "declarations": declarations, "status": status,
             "classification_inferred": False, "operating_limits_changed": False,
             "safety_clearance_granted": False, **_no_authority()}
+
+
+def describe_engineering_test_documentation_execution_separation(*,
+        procedure_documented: bool | None = None, equipment_execution_reported: bool | None = None,
+        matching_test_scope: bool | None = None) -> dict[str, Any]:
+    """Keep a non-personal test document and reported equipment execution separate."""
+    declarations = _flags({"procedure_documented": procedure_documented,
+                           "equipment_execution_reported": equipment_execution_reported,
+                           "matching_test_scope": matching_test_scope})
+    if matching_test_scope is False:
+        status = "DOCUMENTATION_SCOPE_BLOCKED"
+    elif matching_test_scope is not True or procedure_documented is None or equipment_execution_reported is None:
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "SEPARATE_DECLARATIONS_NOT_VERIFIED"
+    return {"declarations": declarations, "status": status,
+            "execution_inferred": False, "documentation_inferred": False, **_no_authority()}

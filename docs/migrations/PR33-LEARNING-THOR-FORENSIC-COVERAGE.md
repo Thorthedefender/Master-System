@@ -4378,7 +4378,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **464 — LT-FS03-CAP-404 — Current-day action source-horizon lock**
 - [x] **465 — LT-FS03-CAP-405 — Pending/unseen event stays pending**
 - [x] **466 — LT-FS03-CAP-406 — Action-to-state envelope classification**
-- [ ] **467 — LT-FS03-CAP-407 — S_content != S_dyadic**
+- [x] **467 — LT-FS03-CAP-407 — S_content != S_dyadic**
 - [ ] **468 — LT-FS03-CAP-408 — Context-fed spike-train classifier**
 - [ ] **469 — LT-FS03-CAP-409 — EffectiveSustain trigger adjustment**
 - [ ] **470 — LT-FS03-CAP-410 — Target-attribution classes**
@@ -5033,3 +5033,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 466 / LT-FS03-CAP-406 — Action-to-state envelope classification**
   - disposition: `IMPLEMENTED_GENERIC_DECLARED_EQUIPMENT_ENVELOPE / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Preserves a declared non-personal equipment operating-envelope label without inferring or installing operating limits. An explicitly denied test gate or mismatched scope blocks the report; unknown gate or missing label remains unknown. No actual safety clearance or classification from observations. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-466-CAP-406-RECEIPT.md`. CAP-407 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 467 / LT-FS03-CAP-407 — S_content != S_dyadic**
+  - disposition: `IMPLEMENTED_GENERIC_TEST_DOCUMENTATION_EXECUTION_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Generic non-personal substitute that separates documentation of a synthetic test procedure from a declaration of actual equipment execution. Neither declaration establishes the other. Native sexual-content or dyadic assessment is not implemented, and no personal communications are analyzed. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-467-CAP-407-RECEIPT.md`. CAP-408 not started at this checkpoint; no Actions dispatched.

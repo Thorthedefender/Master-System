@@ -133,6 +133,7 @@ from services.system.msc_source_trace_command import execute_source_trace_comman
 from services.system.msc_contextual_continuation_command import execute_contextual_continuation_command
 from services.relational.msc_house_diagnostic_metaphor import record_house_diagnostic
 from services.relational.msc_fuel_tank_metaphor import record_fuel_tank_metaphor
+from services.relational.msc_data_center_metaphor import record_data_center_metaphor
 from services.system.msc_migration_freeze_defect_register import MigrationFreezeDefectRegister
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
 from services.financial.msc_financial_store import FinancialStore
@@ -11055,6 +11056,16 @@ class H(cognitive.H):
                 except PermissionError:
                     return self.json(403, {"ok": False, "error": "live_wall_recalculation_confirmation_required"})
                 return self.json(200 if item["status"] == "NATIVE_RUNTIME_PASS_WALL_UNVERIFIED" else 409, item)
+
+            if route == "/api/relational/analysis/data-center-metaphor":
+                fields = {"relation_id", "request_id", "run_id", "confirm_record"}
+                if set(body) != fields:
+                    raise ValueError("CAP-246 exact data-center metaphor envelope required")
+                try:
+                    item = record_data_center_metaphor(**body, store=RELATIONAL_STORE)
+                except PermissionError:
+                    return self.json(403, {"ok": False, "error": "CAP-246 confirmation required"})
+                return self.json(200 if item["deduplicated"] else 201, item)
 
             if route == "/api/relational/analysis/fuel-tank-metaphor":
                 fields = {"relation_id", "request_id", "node_key", "coordinate_key",

@@ -18,6 +18,9 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
 
 ## Execution receipts
 
+- [x] **Transaction 273 / LT-AUDIT-MIG-246 / CAP-246 — Data-center architecture mapping**
+  - disposition: `BOUNDED_NATIVE_RUN_TOPOLOGY_DCM_MAPPING / DERIVED_RECEIPT / ACCEPTANCE_PENDING`. Source-defined nine DCM network semantics remain independent of DC (Durable Dyadic Choice). Explicit same-relation native runtime run metadata, bounded stage/feature/receipt topology and recorded technical fault statuses; no raw payload exposure, packet/activation/health/authorization/enactment inference, historical-to-current promotion or runtime/evidence/consent writes. Confirmed append-only hashed derived receipt, exact request idempotency; 15 isolated tests authored, not executed. Guarded POST, contract v1.220.0, receipt `docs/migrations/source-audit/PR33-TXN-273-CAP-246-RECEIPT.md`. Full source parity and acceptance pending. No GitHub Actions.
+
 - [x] **Transaction 272 / LT-AUDIT-MIG-245 / CAP-245 — Fuel-tank/sediment/vapor mapping**
   - disposition: `BOUNDED_NATIVE_AS_OF_TANK_METAPHOR / DERIVED_RECEIPT / ACCEPTANCE_PENDING`. Source-defined sediment/floor, live liquid and vapor labels remain distinct; named native same-relation snapshot and separately verified CAP-114 vapor receipt, no historical/current merge or inferred selection/consent. Missing values and topology/gates/modifiers/settlement-density remain UNKNOWN. Confirmed append-only hashed receipt, exact request idempotency; 15 isolated tests authored, not executed. Guarded POST, contract v1.219.0, receipt `docs/migrations/source-audit/PR33-TXN-272-CAP-245-RECEIPT.md`. Full source parity/acceptance and prior verification pending. No GitHub Actions.
 

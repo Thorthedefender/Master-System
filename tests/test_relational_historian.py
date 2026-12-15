@@ -4710,6 +4710,81 @@ class RelationalHistorianTests(unittest.TestCase):
                 relation_id=self.relation_id,
             )
 
+    def test_gap013_lock_distinguishes_missing_narrative_from_runtime(self):
+        from services.migrations.msc_learning_thor_source_inventory import (
+            load_source_inventory_lock,
+        )
+
+        lock = load_source_inventory_lock()
+        paths = {item["path"] for item in lock["records"]}
+        expected = {
+            "2026-09-24": {
+                "Growth Engine Runtime/Daily/GE_Current_Day_Event_Register_2026-09-24.jsonl",
+                "Growth Engine Runtime/Daily/GE_Daily_State_2026-09-24.json",
+                "Growth Engine Runtime/State/GE_Next_Day_Boot_Checkpoint_2026-09-24.json",
+            },
+            "2026-09-25": {
+                "Growth Engine Runtime/State/GE_Next_Day_Boot_Checkpoint_2026-09-25.json",
+            },
+        }
+        for day, runtime_paths in expected.items():
+            with self.subTest(day=day):
+                self.assertNotIn(
+                    "/Learning Thor/Daily Growth Tracker " + day + ".md", paths
+                )
+                guard = self.historian.assess_growth_tracker_source_guard(
+                    relation_id=self.relation_id, local_date=day
+                )
+                self.assertEqual(guard["narrative_source_count"], 0)
+                self.assertEqual(guard["runtime_source_count"], len(runtime_paths))
+                actual = {
+                    item["relative_path"]
+                    for item in guard["source_projection"]["growth_runtime"]["artifacts"]
+                }
+                self.assertEqual(actual, runtime_paths)
+                self.assertTrue(all("/Learning Thor/" + p in paths for p in actual))
+                self.assertEqual(guard["status"], "MISSING_NARRATIVE_RUNTIME_AVAILABLE")
+                self.assertTrue(guard["verification"]["ok"])
+
+    def test_gap013_conversation_supplement_does_not_recover_original_narrative(self):
+        for day in ("2026-09-24", "2026-09-25"):
+            with self.subTest(day=day):
+                original = self.historian.assess_growth_tracker_source_guard(
+                    relation_id=self.relation_id, local_date=day
+                )
+                event = self.store.record_event(
+                    relation_id=self.relation_id,
+                    source_kind="ingest_artifact",
+                    source_ref="Synthetic Growth Repair Supplement.md",
+                    source_revision_id="synthetic-v1",
+                    evidence_unit_id="gap013-supplement-" + day,
+                    event_time=day + "T12:00:00-05:00",
+                    available_to_engine_at="2026-09-30T12:00:00-05:00",
+                    source_tier="tier2",
+                    modality="message",
+                    summary="Synthetic conversation-derived supplement fixture.",
+                    metadata={
+                        "package": {
+                            "source_class": "CONVERSATION_DERIVED_SUPPLEMENT",
+                            "project_relative_path": "Synthetic Growth Repair Supplement.md",
+                        }
+                    },
+                )
+                current = self.historian.assess_growth_tracker_source_guard(
+                    relation_id=self.relation_id, local_date=day
+                )
+                self.assertEqual(current["status"], "MISSING_NARRATIVE_RUNTIME_AVAILABLE")
+                self.assertEqual(current["narrative_source_count"], 0)
+                self.assertNotIn(event["event_id"], current["indexed_event_ids"])
+                self.assertEqual(
+                    current["source_projection"]["growth_tracker_narrative"]["indexed_recovery_events"],
+                    [],
+                )
+                self.assertTrue(self.historian.verify_growth_tracker_source_guard(
+                    original["assessment_id"]
+                )["ok"])
+                self.assertTrue(current["verification"]["ok"])
+
     def test_growth_tracker_source_guard_preserves_sept24_gap_and_runtime(self):
         before = self.store.state(self.relation_id)["summary"]
         guard = self.historian.assess_growth_tracker_source_guard(

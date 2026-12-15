@@ -30,8 +30,8 @@ class InteractionDecoderTests(unittest.TestCase):
         self.assertEqual(unseen["ui_signal"], "✓")
         self.assertFalse(unseen["seen"])
         self.assertFalse(unseen["seen_at_capture"])
-        self.assertTrue(unseen["no_response_inference_allowed"])
-        self.assertTrue(
+        self.assertFalse(unseen["no_response_inference_allowed"])
+        self.assertFalse(
             unseen["no_response_inference_allowed_at_capture"]
         )
         self.assertFalse(unseen["sent_or_delivered_proves_seen"])
@@ -72,7 +72,7 @@ class InteractionDecoderTests(unittest.TestCase):
             reply_bounded["seen_precision"],
             "bounded_by_reply",
         )
-        self.assertTrue(
+        self.assertFalse(
             reply_bounded["no_response_inference_allowed_at_capture"]
         )
         self.assertFalse(
@@ -91,7 +91,7 @@ class InteractionDecoderTests(unittest.TestCase):
             "unresolved_at_capture",
         )
         self.assertFalse(unknown["capture_read_state_known"])
-        self.assertTrue(
+        self.assertFalse(
             unknown["no_response_inference_allowed_at_capture"]
         )
 

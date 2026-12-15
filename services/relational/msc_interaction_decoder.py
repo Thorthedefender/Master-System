@@ -972,10 +972,14 @@ def decode_delivery_state(
         "seen_precision": seen_precision,
         "eventual_seen_established": eventual_seen,
         "eventual_seen_basis": eventual_seen_basis,
-        "no_response_inference_allowed": not eventual_seen,
-        "no_response_inference_allowed_at_capture": (
-            seen_at_capture is not True
-        ),
+        # CAP-288: delivery state alone never authorizes a nonresponse
+        # inference. The legacy keys previously had inverted semantics.
+        "no_response_inference_allowed": False,
+        "no_response_inference_allowed_at_capture": False,
+        "unseen_at_capture": seen_at_capture is False,
+        "capture_exposure_unresolved": seen_at_capture is None,
+        "unseen_elapsed_is_response_latency": False,
+        "delivery_establishes_nonresponse": False,
         "sent_or_delivered_proves_seen": False,
         "seen_proves_replied": False,
         "delivery_ui_moves_relational_state": False,
@@ -1238,6 +1242,8 @@ def decode_response_timing(
                                     if send_to_reply is not None else None),
         "preferred_latency_display_only": True,
         "send_to_reply_substitutes_for_post_view": False,
+        "unseen_elapsed_is_response_latency": False,
+        "unresolved_view_excludes_post_view_interval": seen is None,
         "latency_establishes_relational_state": False,
         "intent_inferred": False,
         "consent_inferred": False,

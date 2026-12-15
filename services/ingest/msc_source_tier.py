@@ -1409,7 +1409,52 @@ def require_no_personal_recalibration(*labels: Any, provenance: Any = None) -> N
         raise ValueError(PERSONAL_RECALIBRATION_ERROR + ": declared personal recalibration authority is excluded")
 
 
+PERSONAL_RECEIVE_FRONTIER_ERROR = "MSC-PERSONAL-RECEIVE-FRONTIER-EXCLUDED-307"
+PERSONAL_RECEIVE_FRONTIER_LABELS = frozenset({
+    "r_receivefrontier_els", "r_receive_frontier_els",
+    "r_receivefrontier_els_r7_confirmed",
+    "r_receive_frontier_els_r7_confirmed",
+    "personal_receive_frontier", "personal_receive_frontier_authority",
+})
+
+
+def personal_receive_frontier_provenance(*labels: Any, provenance: Any = None) -> bool:
+    """Recognize explicit person-specific frontier authority, not generic receive data."""
+    def matches(value):
+        return (isinstance(value, str) and
+                re.sub(r"[^a-z0-9]+", "_", value.strip().casefold()).strip("_")
+                in PERSONAL_RECEIVE_FRONTIER_LABELS)
+
+    if any(matches(label) for label in labels):
+        return True
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if item.get("schema") == "MSC-PERSONAL-RECEIVE-FRONTIER-1.0":
+            return True
+        if any(matches(key) for key in item):
+            return True
+        if any(matches(item.get(key)) for key in (
+                "source_kind", "source_ref", "classification", "metric_key",
+                "context_key", "frontier_kind", "frontier_basis", "calibration_basis",
+                "measurement_architecture", "source_basis")):
+            return True
+        stack.extend(item.get(key) for key in (
+            "metadata", "coverage", "source_cursor", "decoder", "source_policy", "value"))
+    return False
+
+
+def require_no_personal_receive_frontier(*labels: Any, provenance: Any = None) -> None:
+    if personal_receive_frontier_provenance(*labels, provenance=provenance):
+        raise ValueError(PERSONAL_RECEIVE_FRONTIER_ERROR + ": declared personal receive-frontier authority is excluded")
+
+
 def require_offline_ui_telemetry(*labels: Any, provenance: Any = None) -> None:
+    require_no_personal_receive_frontier(*labels, provenance=provenance)
     require_no_personal_recalibration(*labels, provenance=provenance)
     require_no_constraint_return_authority(*labels, provenance=provenance)
     require_no_state_return_authority(*labels, provenance=provenance)

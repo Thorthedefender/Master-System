@@ -652,3 +652,21 @@ def describe_engineering_estimate_provenance(*, estimate: int | None = None,
             "provenance_id": provenance_id, "declarations": declarations, "status": status,
             "confidence_computed": False, "probability_inferred": False,
             "calibration_performed": False, "persisted": False, **_no_authority()}
+
+
+def describe_engineering_run_local_output(*, run_id: str | None = None,
+        persistence_requested: bool | None = None, review_completed: bool | None = None) -> dict[str, Any]:
+    """Describe a technical run's output scope; never write or promote it."""
+    if run_id is not None and (type(run_id) is not str or not run_id.strip()):
+        raise ValueError("run identifier must be nonblank or unknown")
+    declarations = _flags({"persistence_requested": persistence_requested,
+                           "review_completed": review_completed})
+    if run_id is None:
+        status = "UNKNOWN_NO_DATA"
+    elif persistence_requested is True:
+        status = "SEPARATE_PERSISTENCE_REVIEW_REQUIRED" if review_completed is not True else "REVIEW_DECLARED_NOT_PROMOTED"
+    else:
+        status = "RUN_LOCAL_ONLY"
+    return {"run_id": run_id, "scope": "RUN_LOCAL" if run_id is not None else "UNKNOWN_NO_DATA",
+            "declarations": declarations, "status": status, "persisted": False,
+            "promoted": False, **_no_authority()}

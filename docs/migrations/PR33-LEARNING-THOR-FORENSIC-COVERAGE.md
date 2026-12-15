@@ -4351,7 +4351,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **437 — LT-FS03-CAP-377 — First-occurrence / requalification anchors**
 - [x] **438 — LT-FS03-CAP-378 — Current-day action reclassification pass**
 - [x] **439 — LT-FS03-CAP-379 — Action-threshold calibration confidence**
-- [ ] **440 — LT-FS03-CAP-380 — Run-local calibration output default**
+- [x] **440 — LT-FS03-CAP-380 — Run-local calibration output default**
 - [ ] **441 — LT-FS03-CAP-381 — Historical achieved-frontier recovery**
 - [ ] **442 — LT-FS03-CAP-382 — Historical-anchor provenance classes**
 - [ ] **443 — LT-FS03-CAP-383 — Consent-validity separation for historical anchors**
@@ -4952,3 +4952,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 439 / LT-FS03-CAP-379 — Action-threshold calibration confidence**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_ESTIMATE_PROVENANCE_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 source excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added read-only non-personal technical estimate documentation preserving declared estimate, separately declared confidence label and provenance identifier. Explicit blocked provenance takes precedence; absent fields remain unresolved. No confidence calculation, probability inference, persistence, or threshold fitting occurs. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-439-CAP-379-RECEIPT.md`. CAP-380 not started; no Actions.
+
+- [x] **Transaction 440 / LT-FS03-CAP-380 — Run-local calibration output default**
+  - disposition: `IMPLEMENTED_GENERIC_RUN_LOCAL_OUTPUT_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added a read-only technical output scope declaration. A run identifier is required for run-local output; persistence requests remain separate and require independent review. No output is promoted or written. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-440-CAP-380-RECEIPT.md`. CAP-381 not started at this checkpoint; no Actions dispatched.

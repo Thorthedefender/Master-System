@@ -2118,3 +2118,28 @@ def describe_engineering_technical_extrapolation_guard(*, constant_acceleration_
               "CONTROLS_DECLARED_NOT_VERIFIED")
     return {"status": status, "declarations": declarations, "trajectory_computed": False,
             "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_technical_instrument_range_guard(*, reading: float | None = None, lower_limit: float | None = None, upper_limit: float | None = None) -> dict[str, Any]:
+    """Validate an explicitly supplied synthetic instrument reading, not a prediction."""
+    import math
+    for value in (reading, lower_limit, upper_limit):
+        if value is not None:
+            if type(value) not in (int, float):
+                raise ValueError("instrument values must be finite numbers")
+            try:
+                finite = math.isfinite(value)
+            except OverflowError:
+                finite = False
+            if not finite:
+                raise ValueError("instrument values must be finite numbers")
+    if lower_limit is not None and upper_limit is not None and lower_limit > upper_limit:
+        raise ValueError("inverted instrument limits")
+    if None in (reading, lower_limit, upper_limit):
+        status = "UNKNOWN_NO_DATA"
+    elif lower_limit <= reading <= upper_limit:
+        status = "READING_WITHIN_DECLARED_LIMITS_NOT_VERIFIED"
+    else:
+        status = "READING_OUTSIDE_DECLARED_LIMITS"
+    return {"status": status, "reading": reading, "lower_limit": lower_limit, "upper_limit": upper_limit,
+            "reading_clipped": False, "forecast_generated": False, **_no_authority()}

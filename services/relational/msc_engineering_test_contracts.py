@@ -355,3 +355,28 @@ def describe_engineering_review_pipeline(*, decode: bool | None = None,
         status = "ALL_STAGES_DECLARED_NOT_EXECUTED"
     return {"stages": stages, "unsupported_later_stages": unsupported, "status": status,
             "pipeline_executed": False, "evidence_promoted": False, **_no_authority()}
+
+
+def describe_engineering_pre_event_provenance(*, snapshot_tick: int | None = None,
+                                              event_tick: int | None = None,
+                                              causal_independence: bool | None = None,
+                                              matching_clock_basis: bool | None = None) -> dict[str, Any]:
+    """Guard causal chronology for historical equipment/software test records."""
+    for tick in (snapshot_tick, event_tick):
+        if tick is not None and (type(tick) is not int or tick < 0):
+            raise ValueError("ticks must be nonnegative integers or unknown")
+    declarations = _flags({"causal_independence": causal_independence,
+                           "matching_clock_basis": matching_clock_basis})
+    if causal_independence is False or matching_clock_basis is False:
+        status = "DECLARED_PROVENANCE_BLOCKED"
+    elif matching_clock_basis is not True or snapshot_tick is None or event_tick is None:
+        status = "UNKNOWN_NO_DATA"
+    elif snapshot_tick >= event_tick:
+        status = "NOT_STRICTLY_PRE_EVENT"
+    elif causal_independence is not True:
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "DECLARED_PRE_EVENT_CHRONOLOGY_NOT_VERIFIED"
+    return {"snapshot_tick": snapshot_tick, "event_tick": event_tick,
+            "declarations": declarations, "status": status,
+            "anchor_created": False, "calibration_performed": False, **_no_authority()}

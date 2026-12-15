@@ -4338,7 +4338,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **424 — LT-FS03-CAP-364 — NoSinglePacketEqualsLove**
 - [x] **425 — LT-FS03-CAP-365 — Aggregate promotion evidence criteria**
 - [x] **426 — LT-FS03-CAP-366 — Packet-to-aggregate promotion pipeline**
-- [ ] **427 — LT-FS03-CAP-367 — Pre-action state anti-circularity**
+- [x] **427 — LT-FS03-CAP-367 — Pre-action state anti-circularity**
 - [ ] **428 — LT-FS03-CAP-368 — Occurrence-anchor calibration**
 - [ ] **429 — LT-FS03-CAP-369 — Strict clean-opportunity non-occurrence anchor**
 - [ ] **430 — LT-FS03-CAP-370 — Gate-censored calibration event**
@@ -4913,3 +4913,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 426 / LT-FS03-CAP-366 — Packet-to-aggregate promotion pipeline**
   - disposition: `IMPLEMENTED_GENERIC_ORDERED_DOCUMENTATION_PIPELINE / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 source excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added a read-only ordered technical documentation pipeline for decode, routing, current observation, baseline, aggregate check, and review. Stage declarations remain distinct; a later declared completion after an unmet or unknown predecessor is flagged as unsubstantiated, and no stages are executed or evidence promoted. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-426-CAP-366-RECEIPT.md`. CAP-367 not started; no Actions.
+
+- [x] **Transaction 427 / LT-FS03-CAP-367 — Pre-action state anti-circularity**
+  - disposition: `IMPLEMENTED_GENERIC_PRE_EVENT_PROVENANCE_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 source excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added a read-only historical technical test chronology guard requiring a strictly earlier recorded snapshot, declared causal independence and matching clock basis before chronology can be described as eligible for manual documentation review. Same-time or later snapshots are rejected, and missing or mismatched provenance fails closed. No threshold anchor or calibration is computed. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-427-CAP-367-RECEIPT.md`. CAP-368 not started; no Actions.

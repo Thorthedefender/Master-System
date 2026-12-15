@@ -4349,7 +4349,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **435 — LT-FS03-CAP-375 — Action-ladder monotonicity**
 - [x] **436 — LT-FS03-CAP-376 — Threshold hysteresis / ratchet behavior**
 - [x] **437 — LT-FS03-CAP-377 — First-occurrence / requalification anchors**
-- [ ] **438 — LT-FS03-CAP-378 — Current-day action reclassification pass**
+- [x] **438 — LT-FS03-CAP-378 — Current-day action reclassification pass**
 - [ ] **439 — LT-FS03-CAP-379 — Action-threshold calibration confidence**
 - [ ] **440 — LT-FS03-CAP-380 — Run-local calibration output default**
 - [ ] **441 — LT-FS03-CAP-381 — Historical achieved-frontier recovery**
@@ -4946,3 +4946,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 437 / LT-FS03-CAP-377 — First-occurrence / requalification anchors**
   - disposition: `IMPLEMENTED_GENERIC_HISTORICAL_AND_CURRENT_TEST_DISTINCTION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 source excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added independent technical-test declarations for historical first recorded occurrence and present retest qualification. Historical observations do not establish present qualification; missing or denied retest stays distinct. No anchor, personal frontier, or qualification authority is produced. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-437-CAP-377-RECEIPT.md`. CAP-378 not started; no Actions.
+
+- [x] **Transaction 438 / LT-FS03-CAP-378 — Current-day action reclassification pass**
+  - disposition: `IMPLEMENTED_GENERIC_CURRENT_DAY_TECHNICAL_REVIEW_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 source excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added a read-only current-day technical-test category review with explicit day match, run schema validation and mapping support. Original category and proposed category remain independent. Missing labels or prerequisites remain unresolved; false prerequisites block review. No category applied, source rewritten, or personal action reclassification performed. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-438-CAP-378-RECEIPT.md`. CAP-379 not started; no Actions.

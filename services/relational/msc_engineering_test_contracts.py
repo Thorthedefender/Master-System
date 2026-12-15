@@ -609,3 +609,23 @@ def describe_engineering_test_milestones(*, first_recorded_occurrence: bool | No
             "current_status": review(current_retest_passed, current_provenance_valid),
             "anchor_created": False, "qualification_verified": False,
             "calibration_performed": False, **_no_authority()}
+
+
+def describe_engineering_daily_category_review(*, original_category: str | None = None,
+        proposed_category: str | None = None, same_day: bool | None = None,
+        run_schema_validated: bool | None = None, mapping_supported: bool | None = None) -> dict[str, Any]:
+    """Review declared current-day non-personal technical record categories."""
+    for label in (original_category, proposed_category):
+        if label is not None and (type(label) is not str or not label.strip()):
+            raise ValueError("categories must be nonblank strings or unknown")
+    declarations = _flags({"same_day": same_day, "run_schema_validated": run_schema_validated,
+                           "mapping_supported": mapping_supported})
+    if "DECLARED_ABSENT" in declarations.values():
+        status = "DECLARED_REVIEW_BLOCKED"
+    elif "UNKNOWN_NO_DATA" in declarations.values() or original_category is None or proposed_category is None:
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "DECLARED_DAILY_REVIEW_CRITERIA_MET_NOT_VERIFIED"
+    return {"original_category": original_category, "proposed_category": proposed_category,
+            "declarations": declarations, "status": status, "category_applied": False,
+            "source_rewritten": False, "calibration_performed": False, **_no_authority()}

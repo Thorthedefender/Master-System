@@ -215,3 +215,33 @@ def describe_temporal_feasibility(*, topology_possible: bool | None = None,
         "forecast_computed": False,
         **_no_authority(),
     }
+
+
+# Conceptual engineering labels only; no numerical or personal state conversion.
+_ENGINEERING_CROSSWALK = {
+    "durable_baseline": ("installed floor", "settled sediment", "foundation", "persistent infrastructure"),
+    "current_state": ("current floor condition", "live liquid level", "current room use", "active service state"),
+    "weak_signal": ("candidate material density", "vapor", "distant inspection signal", "telemetry/logs"),
+    "uncalibrated_traffic": ("settlement pressure", "dense vapor", "repeated inspection returns", "diagnostic traffic"),
+    "measurable_band": ("floor candidate", "sensor wetting", "inspectable system", "calibratable service telemetry"),
+    "modifier": ("resistance to shift", "leak/resistance", "defect/load constraint", "latency/capacity/risk"),
+    "gate": ("promotion constraint", "valve/cap", "locked room/condition", "access control"),
+    "selection": ("selected installation", "valve opened", "room chosen for use", "service authorized"),
+    "enactment": ("installed outcome", "outlet flow", "room in use", "deployed service"),
+}
+
+
+def describe_engineering_crosswalk(concept: str | None = None) -> dict[str, Any]:
+    """Return conceptual vocabulary, not inferred state or actual equivalence."""
+    if concept is not None and not isinstance(concept, str):
+        raise ValueError("concept must be a string or unknown")
+    row = _ENGINEERING_CROSSWALK.get(concept)
+    return {
+        "concept": concept,
+        "status": "CONCEPTUAL_LABELS_ONLY" if row is not None else "UNKNOWN_NO_DATA",
+        "labels": dict(zip(("floor", "tank", "house", "data_center"), row)) if row is not None else {},
+        "state_equivalence_verified": False,
+        "state_conversion_performed": False,
+        "personal_mapping_performed": False,
+        **_no_authority(),
+    }

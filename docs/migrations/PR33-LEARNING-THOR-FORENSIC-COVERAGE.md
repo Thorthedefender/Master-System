@@ -4333,7 +4333,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **419 — LT-FS03-CAP-359 — Data-Center Model network-concept separation**
 - [x] **420 — LT-FS03-CAP-360 — SuccessfulPacketDelivery != Authorization**
 - [x] **421 — LT-FS03-CAP-361 — TemporalFeasibility modifier**
-- [ ] **422 — LT-FS03-CAP-362 — Cross-model equivalence mapping**
+- [x] **422 — LT-FS03-CAP-362 — Cross-model equivalence mapping**
 - [ ] **423 — LT-FS03-CAP-363 — AggregateCoherenceCheck**
 - [ ] **424 — LT-FS03-CAP-364 — NoSinglePacketEqualsLove**
 - [ ] **425 — LT-FS03-CAP-365 — Aggregate promotion evidence criteria**
@@ -4898,3 +4898,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 421 / LT-FS03-CAP-361 — TemporalFeasibility modifier**
   - disposition: `IMPLEMENTED_GENERIC_TIME_HORIZON_DISTINCTION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 architecture addendum and Sweep-03 register reviewed; original locked hash/version unverified. Added a read-only software/equipment planning contract separating explicit structural route possibility, current time horizon fit, and present availability. A declared timing constraint does not establish route impossibility, current availability, permission, or a forecast. Missing declarations remain unknown. No personal inference, consent inference, evidence promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native interpersonal semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-421-CAP-361-RECEIPT.md`. CAP-362 not started; no Actions.
+
+- [x] **Transaction 422 / LT-FS03-CAP-362 — Cross-model equivalence mapping**
+  - disposition: `IMPLEMENTED_GENERIC_ENGINEERING_VOCABULARY_CROSSWALK / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 source addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added a static engineering vocabulary crosswalk across floor, tank, house and data-center terms for nine concept classes. Labels are conceptual analogies only, not equivalent measurements, state conversions, authority, or personal mappings. Unknown concepts remain unknown; returned dictionaries are independent copies. No personal inference, consent inference, evidence promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native interpersonal semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-422-CAP-362-RECEIPT.md`. CAP-363 not started; no Actions.

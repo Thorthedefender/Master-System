@@ -1,0 +1,4446 @@
+{
+  "schema": "MSC-PR33-TXN297-COVERAGE-CHECKPOINT-1.0",
+  "inspected_head": "8dc86ce7b00a2e409bbd3b0737b76f94da5453a7",
+  "ledger_blob_shas": {
+    "docs/migrations/PR33-LEARNING-THOR-BUILD-LEDGER.md": "117a2ce54d69beb96937c1fe32b7cb21772a5cf5",
+    "docs/migrations/PR33-LEARNING-THOR-FORENSIC-COVERAGE.md": "c591e0f4c611fbe564a077e9dfcc25c52ab55d0a",
+    "docs/migrations/source-audit/LT_FORENSIC_SWEEP_02_SOURCE_INVENTORY_LOCK.json": "c49fc283829dc524f7a9a60aa8870321c5dacb83",
+    "docs/migrations/source-audit/PR33-TXN-318-SWEEP02-DESTINATION-REBASE.json": "b6ca7d4931a84e1aacac16bcf7a7653d2e4f20c5",
+    "docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRANSACTION_REGISTER.md": "0a32259b5197e27df0fa59a19c5b132eba9216d3"
+  },
+  "transaction_rows": 544,
+  "checked_transaction_rows": 524,
+  "capability_rows": 483,
+  "unique_capability_ids": 483,
+  "formal_gap_rows": 22,
+  "duplicate_inline_coverage_receipt_transactions": [
+    173
+  ],
+  "historical_overlay_source_reconciliation_open": [
+    {
+      "capability": "CAP-004",
+      "transaction": 256,
+      "current_source_review": "NOT_ESTABLISHED"
+    },
+    {
+      "capability": "CAP-005",
+      "transaction": 257,
+      "current_source_review": "NOT_ESTABLISHED"
+    },
+    {
+      "capability": "CAP-130",
+      "transaction": 100,
+      "current_source_review": "NOT_ESTABLISHED"
+    },
+    {
+      "capability": "CAP-132",
+      "transaction": 102,
+      "current_source_review": "NOT_ESTABLISHED"
+    },
+    {
+      "capability": "CAP-200",
+      "transaction": 209,
+      "current_source_review": "NOT_ESTABLISHED"
+    },
+    {
+      "capability": "CAP-201",
+      "transaction": 210,
+      "current_source_review": "NOT_ESTABLISHED"
+    },
+    {
+      "capability": "CAP-203",
+      "transaction": 212,
+      "current_source_review": "NOT_ESTABLISHED"
+    },
+    {
+      "capability": "CAP-206",
+      "transaction": 215,
+      "current_source_review": "NOT_ESTABLISHED"
+    },
+    {
+      "capability": "CAP-216",
+      "transaction": 225,
+      "current_source_review": "NOT_ESTABLISHED"
+    },
+    {
+      "capability": "CAP-225",
+      "transaction": 234,
+      "current_source_review": "NOT_ESTABLISHED"
+    }
+  ],
+  "source_metadata_recheck": {
+    "observed_date": "2026-12-15",
+    "scope": "33 directories containing locked paths, nonrecursive; all direct-file listing pages exhausted",
+    "locked_paths": 569,
+    "paths_present": 569,
+    "matching_file_id": 565,
+    "matching_size": 565,
+    "matching_modified_at": 565,
+    "locked_version_specified": 75,
+    "matching_locked_version": 71,
+    "locked_version_mismatches": 4,
+    "locked_version_unspecified": 494,
+    "changed_inventory_record_indices_1based": [
+      85,
+      86,
+      88,
+      89
+    ],
+    "additional_direct_files_in_these_directories": 524,
+    "full_current_recursive_inventory_enumerated": false,
+    "source_bytes_verified": false,
+    "metadata_lock_recertified": false
+  },
+  "source_parity_verified": false,
+  "all_capability_native_parity_verified": false,
+  "acceptance_status": "OPEN",
+  "capabilities": [
+    {
+      "capability": 1,
+      "transaction": 253,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "ORCHESTRATION / RUNTIME / MIGRATE",
+      "owner": "Growth Engine / Command Router",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 2,
+      "transaction": 254,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "ORCHESTRATION / RUNTIME / MIGRATE",
+      "owner": "Growth Engine / Command Router",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 3,
+      "transaction": 255,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "ORCHESTRATION / RUNTIME / MIGRATE",
+      "owner": "EOD Reconciliation / Command Router",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 4,
+      "transaction": 256,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "SIMULATOR / ORCHESTRATION / MIGRATE",
+      "owner": "Simulator / Command Router",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 5,
+      "transaction": 257,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "IMPLEMENTED_GUARDED_CONTEXTUAL_RERUN / SOURCE_PARITY_UNVERIFIED / ACCEPTANCE_PENDING",
+      "owner": "Simulator / Command Router",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 6,
+      "transaction": 258,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "IMPLEMENTED_BOUNDED_READ_ONLY_COMMAND / HISTORICAL_WALL_RECONSTRUCTION_UNVERIFIED / ACCEPTANCE_PENDING",
+      "owner": "Historian / Historical Router",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 7,
+      "transaction": 259,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "GUARDED_NATIVE_RECOMPUTATION_DISPATCH_IMPLEMENTED / LIVE_WALL_PARITY_UNVERIFIED / ACCEPTANCE_PENDING",
+      "owner": "Relationship State / Live Wall Router",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 8,
+      "transaction": 260,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "IMPLEMENTED_GUARDED_NATIVE_RECEIPT_COMPARISON / SOURCE_PARITY_UNVERIFIED / ACCEPTANCE_PENDING",
+      "owner": "Historian / Comparison Router",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 9,
+      "transaction": 261,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "IMPLEMENTED_BOUNDED_READ_ONLY_STATUS_ORCHESTRATION / SOURCE_PARITY_PENDING / ACCEPTANCE_PENDING",
+      "owner": "Growth Engine / Status Router",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 10,
+      "transaction": 262,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "IMPLEMENTED_BOUNDED_EXACT_SOURCE_INTAKE / AUTO_DECODER_CHAIN_UNVERIFIED / ACCEPTANCE_PENDING",
+      "owner": "Evidence Engine / Ingest Router",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 11,
+      "transaction": 263,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "IMPLEMENTED_MIGRATION_FREEZE_STAGING_ONLY / SOURCE_PROJECT_ACTUAL_INTEGRATION_UNVERIFIED / ACCEPTANCE_PENDING",
+      "owner": "Runtime Services / Persistence Router",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 12,
+      "transaction": 264,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "GUARDED_DURABLE_REPAIR_CASE_INTAKE_IMPLEMENTED / REPAIR_UNEXECUTED / ACCEPTANCE_PENDING",
+      "owner": "Runtime Services / Repair Router",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 13,
+      "transaction": 265,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "GUARDED_OWNER_REVIEW_REQUEST / EXISTING_NATIVE_RECEIPT_ARCHAEOLOGY_ONLY / RECALIBRATION_NOT_EXECUTED / ACCEPTANCE_PENDING",
+      "owner": "Calibration / Calibration Router",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 14,
+      "transaction": 266,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "NATIVE_BITEMPORAL_CHRONOLOGY_BOUNDED_INSPECTION_AND_ANNOTATION / WALL_FROZEN / FULL_SOURCE_PARITY_PENDING",
+      "owner": "Evidence Engine / Mode Router",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 15,
+      "transaction": 267,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "GUARDED_NATIVE_CONTEXT_AWARE_WALL_REFERENCE_ADAPTER / NUMERIC_SYNTHESIS_UNVERIFIED / ACCEPTANCE_PENDING",
+      "owner": "Relationship State / Mode Router",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 16,
+      "transaction": 268,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "NATIVE_EVENT_ANCHORED_READ_ONLY_ADVERSARIAL_REVIEW / CLAIM_SEMANTICS_UNVERIFIED / ACCEPTANCE_PENDING",
+      "owner": "Decision Engine / Adversarial Review",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 17,
+      "transaction": 269,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "NATIVE_BOUNDED_EVENT_OR_DECISION_PROVENANCE_TRACE / EXTERNAL_SOURCE_AND_CLAIM_SEMANTICS_UNVERIFIED / ACCEPTANCE_PENDING",
+      "owner": "Evidence Engine / Provenance Inspector",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 18,
+      "transaction": 270,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "OWNER_DECLARED_NATIVE_EVENT_BOUND_SCOPED_CONTINUATION_CHECKPOINT / AUTHENTICATED_CHAT_CONTEXT_UNVERIFIED / ACCEPTANCE_PENDING",
+      "owner": "Growth Engine / Conversation Scope Resolver",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 19,
+      "transaction": 41,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Runtime Services / DayRolloverManager",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 20,
+      "transaction": 42,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Runtime Services / DayRolloverManager",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 21,
+      "transaction": 43,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Runtime Services / DayRolloverManager",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 22,
+      "transaction": 44,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Runtime Services / DayRolloverManager",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 23,
+      "transaction": 45,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Runtime Services / CurrentHeadResolver",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 24,
+      "transaction": 46,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Runtime Services / CurrentHeadResolver",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 25,
+      "transaction": 47,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Runtime Services / ArtifactResolver",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 26,
+      "transaction": 48,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Runtime Services / CurrentHeadResolver",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 27,
+      "transaction": 49,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Runtime Services / Boot Loader",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 28,
+      "transaction": 50,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Runtime Services / Boot Loader",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 29,
+      "transaction": 51,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Runtime Services / FeatureRuntimeManager",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 30,
+      "transaction": 52,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Runtime Services / FeatureRuntimeManager",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 31,
+      "transaction": 53,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Growth Engine / Missing Data Policy",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 32,
+      "transaction": 54,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Runtime Services / Boot Gate",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 33,
+      "transaction": 55,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Growth Engine / Execution Gate",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 34,
+      "transaction": 56,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Growth Engine / Orchestrator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 35,
+      "transaction": 57,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Runtime Services / RuntimePersistenceManager",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 36,
+      "transaction": 58,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Runtime Services / RuntimePersistenceManager",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 37,
+      "transaction": 59,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Runtime Services / RuntimePersistenceManager",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 38,
+      "transaction": 60,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Runtime Services / RuntimePersistenceManager",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 39,
+      "transaction": 61,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Runtime Services / Health Reconciler",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 40,
+      "transaction": 62,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Runtime Services / Receipt Reconciler",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 41,
+      "transaction": 63,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Runtime Services / Journal",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 42,
+      "transaction": 64,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Runtime Services / Recovery",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 43,
+      "transaction": 65,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Runtime Services / Recovery Coordinator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 44,
+      "transaction": 66,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "EOD Reconciliation / Formal Close",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 45,
+      "transaction": 67,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "EOD Reconciliation / Checkpoint Builder",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 46,
+      "transaction": 68,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Historian / Late Evidence Handler",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 47,
+      "transaction": 14,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Evidence Engine / Source Store",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 48,
+      "transaction": 15,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Evidence Engine / Identity",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 49,
+      "transaction": 16,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Evidence Engine / Evidence Governor",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 50,
+      "transaction": 17,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Evidence Engine / Evidence Governor",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 51,
+      "transaction": 18,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Evidence Engine / Evidence Governor",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 52,
+      "transaction": 19,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Evidence Engine / Provenance",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 53,
+      "transaction": 20,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Evidence Engine / Coverage",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 54,
+      "transaction": 21,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Evidence Engine / Bitemporal Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 55,
+      "transaction": 22,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Evidence Engine / Decision Store",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 56,
+      "transaction": 23,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Historian / Replay",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 57,
+      "transaction": 24,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Historian / Reanalysis",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 58,
+      "transaction": 25,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Evidence Engine / Correction Handler",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 59,
+      "transaction": 26,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Evidence Engine / Text Decoder",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 60,
+      "transaction": 27,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Evidence Engine / Text Decoder",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 61,
+      "transaction": 28,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Evidence Engine / Telegram Decoder",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 62,
+      "transaction": 29,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Evidence Engine / Telegram Decoder",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 63,
+      "transaction": 30,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Evidence Engine / Telegram Decoder",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 64,
+      "transaction": 31,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Evidence Engine / Telegram Decoder",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 65,
+      "transaction": 32,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Evidence Engine / Channel Decoder",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 66,
+      "transaction": 33,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Evidence Engine / Exposure Decoder",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 67,
+      "transaction": 34,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Evidence Engine / Exposure Decoder",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 68,
+      "transaction": 35,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Evidence Engine / Presence Decoder",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 69,
+      "transaction": 36,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Evidence Engine / Horizon Manager",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 70,
+      "transaction": 37,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Evidence Engine / Archive Linker",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 71,
+      "transaction": 38,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Evidence Engine / Evidence Governor",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 72,
+      "transaction": 39,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Context/Manual / Manual Evidence",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 73,
+      "transaction": 69,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Temporal Engine / Latency Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 74,
+      "transaction": 70,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Temporal Engine / Latency Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 75,
+      "transaction": 71,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Temporal Engine / Availability Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 76,
+      "transaction": 72,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Temporal Engine / Availability Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 77,
+      "transaction": 73,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Temporal Engine / Regime Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 78,
+      "transaction": 74,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Temporal Engine / Regime Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 79,
+      "transaction": 75,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Temporal Engine / Branch Manager",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 80,
+      "transaction": 76,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Temporal Engine / Branch Manager",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 81,
+      "transaction": 77,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Historian / Comparison Engine",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 82,
+      "transaction": 78,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Historian / Comparison Engine",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 83,
+      "transaction": 79,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Historian / Comparison Engine",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 84,
+      "transaction": 80,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Historian / Pattern Engine",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 85,
+      "transaction": 81,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Historian / Pattern Engine",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 86,
+      "transaction": 82,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Historian / Pattern Engine",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 87,
+      "transaction": 83,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Historian / Historical Decoder",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 88,
+      "transaction": 84,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Historian / Historical Decoder",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 89,
+      "transaction": 85,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Historian / Lane Manager",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 90,
+      "transaction": 86,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Historian / Late History Handler",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 91,
+      "transaction": 87,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Historian / Coverage Review",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 92,
+      "transaction": 88,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Historian / Pattern Engine",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 93,
+      "transaction": 124,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Core Wall",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 94,
+      "transaction": 125,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Core Wall",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 95,
+      "transaction": 126,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Core Wall",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 96,
+      "transaction": 127,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Core Wall",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 97,
+      "transaction": 128,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Core Wall",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 98,
+      "transaction": 129,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / R Domain",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 99,
+      "transaction": 130,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / S Domain",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 100,
+      "transaction": 131,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / RC Controller",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 101,
+      "transaction": 132,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Upper Band",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 102,
+      "transaction": 133,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Upper Band",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 103,
+      "transaction": 134,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Upper Band",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 104,
+      "transaction": 135,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Upper Band",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 105,
+      "transaction": 136,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Upper Band R6",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 106,
+      "transaction": 137,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Upper Band R6",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 107,
+      "transaction": 138,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Epistemic Overlay",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 108,
+      "transaction": 139,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Epistemic Overlay",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 109,
+      "transaction": 140,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Semantic Overlay",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 110,
+      "transaction": 141,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Floor Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 111,
+      "transaction": 142,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Floor Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 112,
+      "transaction": 143,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Settlement Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 113,
+      "transaction": 144,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Frontier",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 114,
+      "transaction": 145,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Vapor Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 115,
+      "transaction": 146,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Depth Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 116,
+      "transaction": 147,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Depth Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 117,
+      "transaction": 148,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Depth Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 118,
+      "transaction": 149,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Enactment Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 119,
+      "transaction": 150,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Enactment Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 120,
+      "transaction": 151,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Enactment Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 121,
+      "transaction": 152,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Enactment Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 122,
+      "transaction": 92,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Action Sensor / R Ladder",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 123,
+      "transaction": 93,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Action Sensor / S Ladder",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 124,
+      "transaction": 94,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Action Sensor / Directionality",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 125,
+      "transaction": 95,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Action Sensor / Directionality",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 126,
+      "transaction": 96,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Action Sensor / Continuity",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 127,
+      "transaction": 97,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Action Sensor / Directionality",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 128,
+      "transaction": 98,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Action Sensor / Directionality",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 129,
+      "transaction": 99,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Action Sensor / Response Semantics",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 130,
+      "transaction": 100,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Action Sensor / Frontier",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 131,
+      "transaction": 101,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Action Sensor / Frontier",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 132,
+      "transaction": 102,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Action Sensor / Agency Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 133,
+      "transaction": 165,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Calibration / Action Threshold Calibrator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 134,
+      "transaction": 153,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Band Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 135,
+      "transaction": 154,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Escalation Policy",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 136,
+      "transaction": 155,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / High-State Policy",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 137,
+      "transaction": 166,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Calibration / Freeze Policy",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 138,
+      "transaction": 167,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Calibration / Hold Policy",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 139,
+      "transaction": 168,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Calibration / Confidence Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 140,
+      "transaction": 156,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Context/Manual / Reliability Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 141,
+      "transaction": 157,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Integration Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 142,
+      "transaction": 158,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Integration Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 143,
+      "transaction": 159,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Lane Tracker",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 144,
+      "transaction": 103,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Action Sensor / Steer Classifier",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 145,
+      "transaction": 104,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Evidence Engine / Attribution Guard",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 146,
+      "transaction": 160,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Integration Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 147,
+      "transaction": 161,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Selection Policy",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 148,
+      "transaction": 107,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Boundary & Consent / Boundary Registry",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 149,
+      "transaction": 108,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Boundary & Consent / Gate Evaluator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 150,
+      "transaction": 109,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Boundary & Consent / Gate Evaluator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 151,
+      "transaction": 110,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Boundary & Consent / Gate Evaluator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 152,
+      "transaction": 111,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Boundary & Consent / Safety Gate",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 153,
+      "transaction": 112,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Boundary & Consent / Contextual Gate",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 154,
+      "transaction": 113,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Boundary & Consent / Interpretive Gate",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 155,
+      "transaction": 114,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Boundary & Consent / Consent Gate",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 156,
+      "transaction": 115,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Boundary & Consent / Behavioral Guardrail",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 157,
+      "transaction": 116,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Context/Manual / Context Store",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 158,
+      "transaction": 117,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Context/Manual / Style Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 159,
+      "transaction": 118,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Context/Manual / Preference Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 160,
+      "transaction": 119,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Context/Manual / Ordinary-Life Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 161,
+      "transaction": 120,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Context/Manual / Attention Allocation Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 162,
+      "transaction": 121,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Shared Interface",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 163,
+      "transaction": 173,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 2,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Thor Engine / Alarm Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 164,
+      "transaction": 174,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Thor Engine / Regulation Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 165,
+      "transaction": 175,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Thor Engine / Regulation Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 166,
+      "transaction": 176,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Thor Engine / Recovery Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 167,
+      "transaction": 177,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Thor Engine / Function Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 168,
+      "transaction": 178,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Thor Engine / Skill Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 169,
+      "transaction": 179,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Growth Learning / Skill Learning",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 170,
+      "transaction": 180,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Growth Learning / Candidate Generator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 171,
+      "transaction": 181,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Decision Engine / Objective Selector",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 172,
+      "transaction": 182,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Growth Learning / Sirius",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 173,
+      "transaction": 183,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Growth Learning / Sirius",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 174,
+      "transaction": 184,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Growth Learning / Sirius",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 175,
+      "transaction": 185,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Growth Learning / Sirius",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 176,
+      "transaction": 186,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Growth Learning / Weekly Planner",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 177,
+      "transaction": 187,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Growth Learning / Weekly Planner",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 178,
+      "transaction": 188,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Aff transmission efficiency",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 179,
+      "transaction": 189,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Growth Engine / Feature",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 180,
+      "transaction": 190,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Growth Learning / Language Micro-Habit",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 181,
+      "transaction": 191,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Growth Learning / Language Micro-Habit",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 182,
+      "transaction": 192,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Growth Learning / Repair Feedback",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 183,
+      "transaction": 193,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Growth Learning / Stability Policy",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 184,
+      "transaction": 194,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Thor Engine / Social Ethics",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 185,
+      "transaction": 195,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Thor Engine / Regulation Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 186,
+      "transaction": 196,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Decision Engine / Interpretation Policy",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 187,
+      "transaction": 197,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Growth Learning / Behavioral Envelope",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 188,
+      "transaction": 201,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Forecast / Daily Forecast",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 189,
+      "transaction": 202,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Forecast / 7-Day Forecast",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 190,
+      "transaction": 203,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Forecast / Long-Range Forecast",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 191,
+      "transaction": 204,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Forecast / Prediction Experiment",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 192,
+      "transaction": 205,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Forecast / Scoring",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 193,
+      "transaction": 206,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Growth Learning / Forecast Learning",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 194,
+      "transaction": 207,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Forecast / Type System",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 195,
+      "transaction": 208,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Forecast/Simulator / Type Firewall",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 196,
+      "transaction": 169,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Calibration / Residual Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 197,
+      "transaction": 170,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Calibration / Candidate Manager",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 198,
+      "transaction": 171,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Calibration / Validator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 199,
+      "transaction": 172,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Calibration / Promotion Manager",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 200,
+      "transaction": 209,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Simulator / Dependency Resolver",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 201,
+      "transaction": 210,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Simulator / Monte Carlo Core",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 202,
+      "transaction": 211,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Simulator / Monte Carlo Core",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 203,
+      "transaction": 212,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Simulator / Outcome Lattice",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 204,
+      "transaction": 213,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Simulator / Distribution Reporter",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 205,
+      "transaction": 214,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Simulator / Distribution Reporter",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 206,
+      "transaction": 215,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Simulator / Directionality Reporter",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 207,
+      "transaction": 216,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Simulator / Diagnostics",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 208,
+      "transaction": 217,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Simulator / Sandbox Guard",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 209,
+      "transaction": 218,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Simulator / Hydraulic Sandbox",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 210,
+      "transaction": 219,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Simulator / Hydraulic Sandbox",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 211,
+      "transaction": 220,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Simulator / Hydraulic Sandbox",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 212,
+      "transaction": 221,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Simulator / Hydraulic Sandbox",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 213,
+      "transaction": 222,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Simulator / Hydraulic Sandbox",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 214,
+      "transaction": 223,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Dashboard / Canonical Dashboard",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 215,
+      "transaction": 224,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Dashboard / Brief Renderer",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 216,
+      "transaction": 225,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "UI / MIGRATE",
+      "owner": "Dashboard / Heads Panel",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 217,
+      "transaction": 226,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "UI / MIGRATE",
+      "owner": "Dashboard / Horizons Panel",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 218,
+      "transaction": 227,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "UI / MIGRATE",
+      "owner": "Dashboard / Health Panel",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 219,
+      "transaction": 228,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "UI / MIGRATE",
+      "owner": "Dashboard / Thor Panel",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 220,
+      "transaction": 229,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "UI / MIGRATE",
+      "owner": "Dashboard / Context Panel",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 221,
+      "transaction": 230,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "UI / MIGRATE",
+      "owner": "Dashboard / Wall Panel",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 222,
+      "transaction": 231,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "UI / MIGRATE",
+      "owner": "Dashboard / Boundary Panel",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 223,
+      "transaction": 232,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "UI / MIGRATE",
+      "owner": "Dashboard / Temporal Panel",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 224,
+      "transaction": 233,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "UI / MIGRATE",
+      "owner": "Dashboard / Trajectory Panel",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 225,
+      "transaction": 234,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "UI / MIGRATE",
+      "owner": "Dashboard / Calibration Panel",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 226,
+      "transaction": 235,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "UI / MIGRATE",
+      "owner": "Dashboard / Weekly Panel",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 227,
+      "transaction": 236,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "UI / MIGRATE",
+      "owner": "Dashboard / Unknowns Panel",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 228,
+      "transaction": 237,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "UI / MIGRATE",
+      "owner": "Dashboard / Persistence Panel",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 229,
+      "transaction": 238,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "UI / MIGRATE",
+      "owner": "Dashboard / Receipt Panel",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 230,
+      "transaction": 239,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "UI / MIGRATE",
+      "owner": "Dashboard / Operational Report",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 231,
+      "transaction": 240,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "UI / MIGRATE",
+      "owner": "Dashboard / Formal Report",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 232,
+      "transaction": 241,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "UI / MIGRATE",
+      "owner": "Dashboard / Historical Report",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 233,
+      "transaction": 242,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "UI / MIGRATE",
+      "owner": "Dashboard / Comparison Report",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 234,
+      "transaction": 243,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "UI / MIGRATE",
+      "owner": "Dashboard / Forecast Report",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 235,
+      "transaction": 244,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "UI / MIGRATE",
+      "owner": "Dashboard / Calibration Report",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 236,
+      "transaction": 245,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "UI / MIGRATE",
+      "owner": "Dashboard / Repair Report",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 237,
+      "transaction": 246,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "UI/DATA / MIGRATE",
+      "owner": "Dashboard / Evidence Inspector",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 238,
+      "transaction": 247,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "RUNTIME / MIGRATE",
+      "owner": "Runtime Services / Repair Coordinator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 239,
+      "transaction": 248,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "ACCEPTANCE / MIGRATE",
+      "owner": "Runtime Services / Test Registry",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 240,
+      "transaction": 249,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "ACCEPTANCE / MIGRATE",
+      "owner": "Runtime Services / Regression Runner",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 241,
+      "transaction": 250,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "ACCEPTANCE / MIGRATE",
+      "owner": "Runtime Services / Regression Runner",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 242,
+      "transaction": 251,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "RUNTIME / MIGRATE",
+      "owner": "Runtime Services / Health Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 243,
+      "transaction": 252,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "ACCEPTANCE / MIGRATE",
+      "owner": "Runtime Services / Migration Control",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 244,
+      "transaction": 271,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 0,
+      "recorded_disposition": "BOUNDED_NATIVE_HOUSE_DIAGNOSTIC_MAPPING / DERIVED_RECEIPT / SOURCE_PARITY_PENDING",
+      "owner": "Decision Engine / Metaphor Adapter",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 245,
+      "transaction": 272,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "BOUNDED_NATIVE_AS_OF_TANK_METAPHOR / DERIVED_RECEIPT / ACCEPTANCE_PENDING",
+      "owner": "Decision Engine / Metaphor Adapter",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 246,
+      "transaction": 273,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "BOUNDED_NATIVE_RUN_TOPOLOGY_DCM_MAPPING / DERIVED_RECEIPT / ACCEPTANCE_PENDING",
+      "owner": "Decision Engine / Metaphor Adapter",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 247,
+      "transaction": 162,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Ontology",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 248,
+      "transaction": 89,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Historian / Mode Boundary",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 249,
+      "transaction": 274,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "DECLARED_DASHBOARD_PROVENANCE_FEEDBACK_GUARD / EXECUTABLE_VALIDATION_PENDING",
+      "owner": "Dashboard / Anti-feedback",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 250,
+      "transaction": 198,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Growth Learning / Language Micro-Habit",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 251,
+      "transaction": 199,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Thor Engine / Readiness Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 252,
+      "transaction": 200,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Thor Engine / Growth Process",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 253,
+      "transaction": 90,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Historian / Source Guard",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 254,
+      "transaction": 91,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Historian / Reconstruction Cursor",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 255,
+      "transaction": 122,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Boundary & Consent / Interpretation Guard",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 256,
+      "transaction": 123,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Boundary & Consent / Interpretation Guard",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 257,
+      "transaction": 163,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Boundary Interaction",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 258,
+      "transaction": 105,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Action Sensor / Domain Separation",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 259,
+      "transaction": 164,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Relationship State / Co-regulation",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 260,
+      "transaction": 106,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Action Sensor / Agency",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 261,
+      "transaction": 40,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "HISTORICAL_BUILD_RECORD",
+      "owner": "Evidence Engine / Conversation Recovery",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 262,
+      "transaction": 322,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_STRUCTURED_AVAILABILITY_DECODER / SOURCE_VERSION_AND_EXECUTABLE_PARITY_PENDING",
+      "owner": "Evidence / Telegram Decoder",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 263,
+      "transaction": 323,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_AVAILABILITY_VIEW_AUTHORITY_SEPARATION / SOURCE_VERSION_AND_EXECUTABLE_PARITY_PENDING",
+      "owner": "Evidence / Telegram Decoder",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 264,
+      "transaction": 324,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_ISOLATED_SOURCE_VIEWER_DECODER / NATIVE_ROUTING_AND_LOCKED_SOURCE_PARITY_PENDING",
+      "owner": "Evidence / Telegram Decoder",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 265,
+      "transaction": 325,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_ISOLATED_SOURCE_REACTION_DECODER / NATIVE_ROUTING_AND_LOCKED_SOURCE_PARITY_PENDING",
+      "owner": "Evidence / Telegram Decoder",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 266,
+      "transaction": 326,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_ACCOUNT_NAVIGATION_CONTEXT / LOCKED_SOURCE_AND_EXECUTABLE_PARITY_PENDING",
+      "owner": "Evidence / Telegram Decoder",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 267,
+      "transaction": 327,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_ISOLATED_FOLDER_MEMBERSHIP_DECODER / NATIVE_ROUTING_AND_LOCKED_SOURCE_PARITY_PENDING",
+      "owner": "Evidence / Telegram Decoder",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 268,
+      "transaction": 328,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_ISOLATED_FOLDER_SCOPED_PIN_DECODER / NATIVE_ROUTING_AND_LOCKED_SOURCE_PARITY_PENDING",
+      "owner": "Evidence / Telegram Decoder",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 269,
+      "transaction": 329,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_ISOLATED_UNREAD_COUNTER_DECODER / NATIVE_ROUTING_AND_LOCKED_SOURCE_PARITY_PENDING",
+      "owner": "Evidence / Telegram Decoder",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 270,
+      "transaction": 330,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_ORGANIZATIONAL_UI_EVIDENCE_GUARD / LEGACY_AUDIT_AND_LOCKED_SOURCE_PARITY_PENDING",
+      "owner": "Evidence / Telegram Decoder",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 271,
+      "transaction": 331,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_ANONYMOUS_ONLINE_SNAPSHOT_DECODER / NATIVE_ROUTING_AND_LOCKED_SOURCE_PARITY_PENDING",
+      "owner": "Evidence / Telegram Decoder",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 272,
+      "transaction": 332,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "BOUNDED_ANONYMOUS_EXACT_STATUS_CATEGORY / TIMESTAMP_RETENTION_EXCLUDED / LOCKED_SOURCE_AND_EXECUTABLE_PARITY_PENDING",
+      "owner": "Evidence / Telegram Decoder",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 273,
+      "transaction": 333,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_BOUNDED_ANONYMOUS_PRECISION_VOCABULARY / LOCKED_SOURCE_AND_EXECUTABLE_PARITY_PENDING",
+      "owner": "Evidence / Telegram Decoder",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 274,
+      "transaction": 334,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "BOUNDED_SYNTHETIC_LOCALIZATION_FIXTURE / REAL_STATUS_PRESERVATION_EXCLUDED / LOCKED_SOURCE_AND_EXECUTABLE_PARITY_PENDING",
+      "owner": "Evidence / Telegram Decoder",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 275,
+      "transaction": 335,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "BOUNDED_EXPLICIT_DECLARATION_AXES / BEHAVIORAL_INFERENCE_EXCLUDED / LOCKED_SOURCE_AND_EXECUTABLE_PARITY_PENDING",
+      "owner": "Action Sensor / Context",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 276,
+      "transaction": 336,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "BOUNDED_EXPLICIT_DEFERMENT_CLASS / INFERRED_WILLINGNESS_EXCLUDED / LOCKED_SOURCE_AND_EXECUTABLE_PARITY_PENDING",
+      "owner": "Action Sensor / Context",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 277,
+      "transaction": 337,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_BOUNDED_EXPLICIT_REFUSAL_CLASS / LOCKED_SOURCE_AND_EXECUTABLE_PARITY_PENDING",
+      "owner": "Action Sensor / Context",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 278,
+      "transaction": 338,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "BOUNDED_SYNTHETIC_TEMPORAL_DECLARATION_SEPARATION / BEHAVIORAL_RECLASSIFICATION_EXCLUDED / LOCKED_SOURCE_AND_EXECUTABLE_PARITY_PENDING",
+      "owner": "Action Sensor / Temporal",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 279,
+      "transaction": 339,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_BOUNDED_CONSTRAINT_ATTRIBUTION_SPLIT / LOCKED_SOURCE_AND_EXECUTABLE_PARITY_PENDING",
+      "owner": "Context / Manual",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 280,
+      "transaction": 340,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "EXCLUDED_PERSON_SPECIFIC_MORPHOLOGY_INTENSITY_PRIOR / EXPLICIT_PROVENANCE_GUARD_ADDED / LOCKED_SOURCE_AND_EXECUTABLE_VERIFICATION_PENDING",
+      "owner": "Context / Manual",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 281,
+      "transaction": 341,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "EXISTING_NATIVE_AXIS_SEPARATION_RECONCILED / REGRESSION_COVERAGE_ADDED / LOCKED_SOURCE_AND_EXECUTABLE_VERIFICATION_PENDING",
+      "owner": "Action Sensor / Context",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 282,
+      "transaction": 342,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_MORPHOLOGY_ONLY_AUTHORITY_EXCLUSION / LOCKED_SOURCE_AND_EXECUTABLE_VERIFICATION_PENDING",
+      "owner": "Relationship State / Action Sensor",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 283,
+      "transaction": 343,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_OFFLINE_SOURCE_MANIFEST_CHRONOLOGY / LOCKED_SOURCE_AND_EXECUTABLE_VERIFICATION_PENDING",
+      "owner": "Historian / Temporal",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 284,
+      "transaction": 344,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_CROSS_CHAT_REPLY_PROVENANCE_SEPARATION / LOCKED_SOURCE_AND_EXECUTABLE_VERIFICATION_PENDING",
+      "owner": "Evidence / Telegram Decoder",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 285,
+      "transaction": 345,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_OFFLINE_DERIVED_REVISION_RECEIPT_CHAIN / LOCKED_SOURCE_AND_EXECUTABLE_VERIFICATION_PENDING",
+      "owner": "Historian / Evidence",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 286,
+      "transaction": 346,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "EXISTING_NATIVE_INTERVAL_RECONCILED_AND_CLOCK_VALIDITY_HARDENED / LOCKED_SOURCE_AND_EXECUTABLE_VERIFICATION_PENDING",
+      "owner": "Temporal Engine",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 287,
+      "transaction": 347,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "EXISTING_NATIVE_INTERVAL_DISTINCTION_RECONCILED_AND_SCOPE_EXPLICIT / LOCKED_SOURCE_AND_EXECUTABLE_VERIFICATION_PENDING",
+      "owner": "Temporal Engine",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 288,
+      "transaction": 348,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_UNSEEN_ELAPSED_EXCLUSION_AT_DECODER_BOUNDARY / LOCKED_SOURCE_AND_EXECUTABLE_VERIFICATION_PENDING",
+      "owner": "Temporal Engine",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 289,
+      "transaction": 349,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_SOURCE_BOUNDED_REPLY_OBSERVATION_COVERAGE / LOCKED_SOURCE_AND_EXECUTABLE_VERIFICATION_PENDING",
+      "owner": "Temporal Engine / Context",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 290,
+      "transaction": 350,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_ATTENTION_SWITCH_CANDIDATE_EXCLUSION / LOCKED_SOURCE_AND_EXECUTABLE_VERIFICATION_PENDING",
+      "owner": "Context / Temporal",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 291,
+      "transaction": 351,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_OFFLINE_DECLARED_MIRROR_PAYLOAD_DEDUPLICATION / LOCKED_SOURCE_AND_EXECUTABLE_VERIFICATION_PENDING",
+      "owner": "Evidence Governor",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 292,
+      "transaction": 352,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_OFFLINE_DECLARED_AUDIENCE_ROUTING_NONEXCLUSIVITY / LOCKED_SOURCE_AND_EXECUTABLE_VERIFICATION_PENDING",
+      "owner": "Evidence / Relationship",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 293,
+      "transaction": 353,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_MULTICHAT_SUSTAIN_WEIGHTING_EXCLUSION / LOCKED_SOURCE_AND_EXECUTABLE_VERIFICATION_PENDING",
+      "owner": "Action Sensor",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 294,
+      "transaction": 354,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_ICON_ONLY_CALIBRATION_EXCLUSION / LOCKED_SOURCE_AND_EXECUTABLE_VERIFICATION_PENDING",
+      "owner": "Action Sensor / Calibration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 295,
+      "transaction": 355,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_ATTENTION_ALLOCATION_PRIOR_EXCLUSION / LOCKED_SOURCE_AND_EXECUTABLE_VERIFICATION_PENDING",
+      "owner": "Context / Manual",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 296,
+      "transaction": 356,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_READ_ONLY_SELF_DIAGNOSTIC_TRACE_MODE / EXECUTABLE_AND_UI_PARITY_PENDING",
+      "owner": "Growth Engine / Diagnostics",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 297,
+      "transaction": 357,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_PERSONAL_OBSERVABLE_DEPTH_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 298,
+      "transaction": 358,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_PERSONAL_FLOW_DEPTH_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 299,
+      "transaction": 359,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_PERSONAL_SELECTABLE_DEPTH_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 300,
+      "transaction": 360,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_PERSONAL_SELECTED_DEPTH_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 301,
+      "transaction": 361,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_PERSONAL_ENACTED_DEPTH_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 302,
+      "transaction": 362,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_PERSONAL_FLOOR_DEPTH_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 303,
+      "transaction": 363,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_PERSONAL_CONSTRUCTION_DEPTH_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 304,
+      "transaction": 364,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_PERSONAL_STATE_RETURN_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Action Sensor / Relationship",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 305,
+      "transaction": 365,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_PERSONAL_CONSTRAINT_RETURN_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Action Sensor / Relationship",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 306,
+      "transaction": 366,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_PERSONAL_RECALIBRATION_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration / Relationship State",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 307,
+      "transaction": 367,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_PERSONAL_RECEIVE_FRONTIER_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Action Sensor / Calibration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 308,
+      "transaction": 368,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_PERSONAL_R8_ADJACENCY_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration / Frontier",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 309,
+      "transaction": 369,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_PERSONAL_R9_CHOICE_TOPIC_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration / Frontier",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 310,
+      "transaction": 370,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_PERSONAL_RC_INITIATION_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Action Sensor / RC",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 311,
+      "transaction": 371,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_PERSONAL_RC_ESCALATION_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Action Sensor / RC",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 312,
+      "transaction": 372,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_PERSONAL_HIGH_R_RECIPROCITY_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Action Sensor / R",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 313,
+      "transaction": 373,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_PERSONAL_EXPRESSIVE_HIGH_R_INITIATION_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Action Sensor / R",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 314,
+      "transaction": 374,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_PERSONAL_C_TO_D_STAGE_AUTHORITY_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State / Stage Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 315,
+      "transaction": 375,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_PERSONAL_C1_PARTNER_VIABILITY_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State / Stage Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 316,
+      "transaction": 376,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_PERSONAL_C2_STAGE_AUTHORITY_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State / Stage Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 317,
+      "transaction": 377,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_PERSONAL_C3_STAGE_AUTHORITY_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State / Stage Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 318,
+      "transaction": 378,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_PERSONAL_C4_STAGE_AUTHORITY_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State / Stage Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 319,
+      "transaction": 379,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_PERSONAL_D_STAGE_AUTHORITY_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State / Stage Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 320,
+      "transaction": 380,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_STAGE_MATCH_PROBABILITY_BOUNDARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State / Stage Model",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 321,
+      "transaction": 381,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_PRIVATE_HYPOTHESIS_REGISTER_V2_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Prediction / Hypothesis Registry",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 322,
+      "transaction": 382,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_NONACTIVE_HYPOTHESIS_REPLAY_BOUNDARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Prediction / Hypothesis Registry",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 323,
+      "transaction": 383,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_SUPERSEDED_V3_PROTOCOL_EXECUTION_BOUNDARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Protocol",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 324,
+      "transaction": 384,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_SUPERSEDED_V3_BUILD_EXECUTION_BOUNDARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 325,
+      "transaction": 385,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_LEGACY_OUTPUT_REGISTRY_SURFACE_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Reporter",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 326,
+      "transaction": 386,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_LEGACY_RUN_CALIBRATION_ACTIVATION_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Calibration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 327,
+      "transaction": 387,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_HISTORICAL_MANIFEST_CLAIM_BOUNDARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Runtime",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 328,
+      "transaction": 388,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_HISTORICAL_SUPERSESSION_AUTHORITY_BOUNDARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Versioning",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 329,
+      "transaction": 389,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_HISTORICAL_PROVISIONAL_RUN_CLASSIFICATION_BOUNDARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Versioning",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 330,
+      "transaction": 390,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_V31_REPLAY_REQUIREMENTS_AND_UNSUPPORTED_EXECUTION_BOUNDARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Protocol",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 331,
+      "transaction": 391,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_V31_BUILD_EXECUTION_BOUNDARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 332,
+      "transaction": 392,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_TIMELINE_REPLAY_AUTHORITY_BOUNDARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Historian",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 333,
+      "transaction": 393,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_TIMELINE_EVENT_REGISTRY_AUTHORITY_BOUNDARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Historian",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 334,
+      "transaction": 394,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_UNCOMPILED_DUAL_CALIBRATION_BOUNDARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration / Simulator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 335,
+      "transaction": 395,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_REPLAY_PREREQUISITE_FAIL_CLOSED_BOUNDARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Orchestrator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 336,
+      "transaction": 396,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_HISTORICAL_TRANSFER_AUTHORITY_BOUNDARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Calibration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 337,
+      "transaction": 397,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_SOURCE_GAP_FAIL_CLOSED_BOUNDARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Historian",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 338,
+      "transaction": 398,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_EXACT_RUN_COUNT_AUTHORITY_BOUNDARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Runtime",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 339,
+      "transaction": 399,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_READY_NOT_RUN_AUTHORITY_BOUNDARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / State",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 340,
+      "transaction": 400,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_DECLARED_DISABLED_MODE_BOUNDARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Configuration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 341,
+      "transaction": 401,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_MEASUREMENT_COVERAGE_NONINFERENCE_CONTRACT / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State / Instrumentation",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 342,
+      "transaction": 402,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_QUALITATIVE_DEPLOYMENT_LAG_CONTRACT / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State / Instrumentation",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 343,
+      "transaction": 403,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_INSTRUMENTATION_DECLARATION_CONTRACT / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State / Instrumentation",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 344,
+      "transaction": 404,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TEST_STAGE_TRANSITION_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State / Instrumentation",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 345,
+      "transaction": 405,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TEST_COVERAGE_NONINFERENCE_CONTRACT / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State / Instrumentation",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 346,
+      "transaction": 406,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_RESTRICTIVE_HARD_GATE_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Boundary & Consent",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 347,
+      "transaction": 407,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_RESTRICTIVE_CONDITIONAL_CAP_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Boundary & Consent / Relationship",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 348,
+      "transaction": 408,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_RESTRICTIVE_FILTER_MEMBRANE_SCOPE_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State / Boundary",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 349,
+      "transaction": 409,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_OBSERVATION_LIMIT_NONINFERENCE_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State / Instrumentation",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 350,
+      "transaction": 410,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_MEASUREMENT_CHANGE_NONAUTHORIZATION_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State / Calibration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 351,
+      "transaction": 411,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_HARD_GATE_OVERRIDE_DENIAL_CONTRACT / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Boundary & Consent",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 352,
+      "transaction": 412,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_EXPLICIT_PRESSURE_SAFETY_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Risk Controller",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 353,
+      "transaction": 413,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_INTERNAL_SYSTEM_DIAGNOSTIC / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State / Risk Controller",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 354,
+      "transaction": 414,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_INDEPENDENT_PRESSURE_CATEGORY_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Risk Controller / Relationship State",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 355,
+      "transaction": 415,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TEST_EFFECT_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Decision Engine / Relationship State",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 356,
+      "transaction": 416,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_STRUCTURAL_INSPECTION_CLASS / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Decision Engine / Relationship State",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 357,
+      "transaction": 417,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_FIRST_PERSON_READINESS_REFLECTION_CONTRACT / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Thor Engine / Relationship Context",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 358,
+      "transaction": 418,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_PLAN_EXECUTION_DISTINCTION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State / Thor Engine",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 359,
+      "transaction": 419,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_NETWORK_CONCEPT_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Decision Engine / Metaphor Adapter",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 360,
+      "transaction": 420,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_PACKET_AUTHORIZATION_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Decision Engine / Relationship State",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 361,
+      "transaction": 421,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TIME_HORIZON_DISTINCTION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State / Context",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 362,
+      "transaction": 422,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_ENGINEERING_VOCABULARY_CROSSWALK / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Decision Engine / Metaphor Adapter",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 363,
+      "transaction": 423,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_AGGREGATE_TEST_DECLARATIONS / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State / Epistemic Overlay",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 364,
+      "transaction": 424,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_NON_INFERENCE_PACKET_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State / Epistemic Overlay",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 365,
+      "transaction": 425,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_EVIDENCE_REVIEW_CRITERIA / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State / Epistemic Overlay",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 366,
+      "transaction": 426,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_ORDERED_DOCUMENTATION_PIPELINE / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State / Epistemic Overlay",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 367,
+      "transaction": 427,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_PRE_EVENT_PROVENANCE_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 368,
+      "transaction": 428,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_OCCURRENCE_DOCUMENTATION_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 369,
+      "transaction": 429,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_NON_OCCURRENCE_DOCUMENTATION_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 370,
+      "transaction": 430,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TEST_GATE_CENSOR_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration / Boundary",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 371,
+      "transaction": 431,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_INVALID_TEST_RECORD_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 372,
+      "transaction": 432,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_CONTEXT_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 373,
+      "transaction": 433,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_HISTORICAL_CONFIGURATION_VERSION_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration / Historian",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 374,
+      "transaction": 434,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_RUN_LOCAL_TECHNICAL_CATEGORY_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 375,
+      "transaction": 435,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_ORDERED_TECHNICAL_LIMIT_REVIEW / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 376,
+      "transaction": 436,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_HYSTERESIS_DECLARATIONS / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 377,
+      "transaction": 437,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_HISTORICAL_AND_CURRENT_TEST_DISTINCTION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration / Historian",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 378,
+      "transaction": 438,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_CURRENT_DAY_TECHNICAL_REVIEW_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration / Action Sensor",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 379,
+      "transaction": 439,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_ESTIMATE_PROVENANCE_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 380,
+      "transaction": 440,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_RUN_LOCAL_OUTPUT_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration / Simulator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 381,
+      "transaction": 441,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_HISTORICAL_CURRENT_TEST_LEVEL_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration / Historian",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 382,
+      "transaction": 442,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_HISTORICAL_RECORD_PROVENANCE_CLASSES / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration / Evidence",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 383,
+      "transaction": 443,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_HISTORICAL_RECORD_CURRENT_AUTHORITY_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration / Boundary",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 384,
+      "transaction": 444,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_UNKNOWN_TECHNICAL_THRESHOLD_BOUNDS / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 385,
+      "transaction": 445,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_PRECISION_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 386,
+      "transaction": 446,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_ADJACENCY_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 387,
+      "transaction": 447,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_VERSION_REVIEW_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 388,
+      "transaction": 448,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_INDEPENDENT_TECHNICAL_BACKCHECK_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration / Historian",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 389,
+      "transaction": 449,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_SCHEMA_STABILITY_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 390,
+      "transaction": 450,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_SCHEMA_REVIEW_CANDIDATE / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration / Schema Governance",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 391,
+      "transaction": 451,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_THRESHOLD_AUTHORITY_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration / Boundary",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 392,
+      "transaction": 452,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_PROMOTION_STATUS_VOCABULARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 393,
+      "transaction": 453,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_RUN_PREREQUISITE_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Calibration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 394,
+      "transaction": 454,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_DEFERRED_TECHNICAL_CONTROL_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Calibration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 395,
+      "transaction": 455,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_BASELINE_PRECEDENCE_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Runtime",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 396,
+      "transaction": 456,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_DAILY_RECORD_SCHEMA / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Action Sensor / Simulator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 397,
+      "transaction": 457,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_DECLARED_TECHNICAL_DAILY_MEASUREMENT_SUMMARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Action Sensor / Simulator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 398,
+      "transaction": 458,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_PROCESS_DEPENDENCY_DECLARATIONS / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Action Sensor / Simulator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 399,
+      "transaction": 459,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_UNRESOLVED_TECHNICAL_CATEGORY_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Action Sensor / Calibration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 400,
+      "transaction": 460,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_REPORT_VIEW_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Reporter",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 401,
+      "transaction": 461,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_SEQUENCE_ORDER / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Temporal Engine / Simulator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 402,
+      "transaction": 462,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_INTRADAY_TEST_DIAGNOSTICS / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Temporal Engine / Action Sensor",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 403,
+      "transaction": 463,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_HISTORICAL_TEST_CONTEXT / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Historian / Simulator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 404,
+      "transaction": 464,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TEST_SOURCE_HORIZON / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Evidence / Simulator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 405,
+      "transaction": 465,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_PENDING_TEST_PACKET_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Evidence / Action Sensor",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 406,
+      "transaction": 466,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_DECLARED_EQUIPMENT_ENVELOPE / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Action Sensor / Simulator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 407,
+      "transaction": 467,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TEST_DOCUMENTATION_EXECUTION_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Action Sensor / Simulator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 408,
+      "transaction": 468,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_EQUIPMENT_PULSE_DECLARATIONS / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Action Sensor / Temporal",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 409,
+      "transaction": 469,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_EQUIPMENT_DURATION_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Action Sensor / Temporal",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 410,
+      "transaction": 470,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_EQUIPMENT_TARGET_DECLARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Action Sensor",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 411,
+      "transaction": 471,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_EVIDENCE_TYPE_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Action Sensor / Calibration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 412,
+      "transaction": 472,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_EQUIPMENT_TRANSIENT_SETPOINT_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State / Action Sensor",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 413,
+      "transaction": 473,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_EQUIPMENT_CAPABILITY_MODE_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 414,
+      "transaction": 474,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_EQUIPMENT_MODE_INSTALLATION_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 415,
+      "transaction": 475,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_EQUIPMENT_MODE_AUTHORIZATION_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State / Boundary",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 416,
+      "transaction": 476,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_EQUIPMENT_MODE_EXECUTION_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 417,
+      "transaction": 477,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_SCENARIO_LABEL / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 418,
+      "transaction": 478,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_BRANCH_OUTCOME_LABEL / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 419,
+      "transaction": 479,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_EVIDENCE_BOUND_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Evidence",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 420,
+      "transaction": 480,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_TEST_CLASS_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 421,
+      "transaction": 481,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_INDEPENDENT_BASELINE / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 422,
+      "transaction": 482,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_COUNTERFACTUAL_CHAIN_LABEL / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 423,
+      "transaction": 483,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_TRIGGER_CONTROLLER_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Action Sensor / Simulator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 424,
+      "transaction": 484,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_INDEPENDENT_TRIGGER_EVIDENCE / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Action Sensor",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 425,
+      "transaction": 485,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_CONTROL_FIXTURE_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Calibration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 426,
+      "transaction": 486,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_COUNTERFACTUAL_MOTION_AVAILABILITY / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Temporal",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 427,
+      "transaction": 487,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_MODIFIER_SELECTION_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Decision Engine / Boundary",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 428,
+      "transaction": 488,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_BLOCKER_AUTHORIZATION_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Boundary & Consent",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 429,
+      "transaction": 489,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_CONDITIONAL_RESTRICTION_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Boundary & Consent",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 430,
+      "transaction": 490,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_CAPABILITY_AUTHORIZATION_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Boundary & Consent / Action Sensor",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 431,
+      "transaction": 491,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_SANDBOX_CONTEXT_ASSUMPTIONS / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Boundary",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 432,
+      "transaction": 492,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_FRESH_OPERATION_AUTHORIZATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Boundary & Consent / Simulator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 433,
+      "transaction": 493,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_NO_AUTOMATIC_TEST_PROGRESSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 434,
+      "transaction": 494,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_MODEL_FREQUENCY_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 435,
+      "transaction": 495,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_RUN_INVALIDATION_MATRIX / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Runtime",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 436,
+      "transaction": 496,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_PACKET_REPLAY_DECLARATIONS / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Historian",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 437,
+      "transaction": 497,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_PURE_COUNTERFACTUAL_DECLARATIONS / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 438,
+      "transaction": 498,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_SEQUENTIAL_COUNTERFACTUAL_DECLARATIONS / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 439,
+      "transaction": 499,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_PROTOCOL_RECOMPILE_DECLARATIONS / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Versioning",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 440,
+      "transaction": 500,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_PACKET_REFRESH_VERSION_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Versioning",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 441,
+      "transaction": 501,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_INVOCATION_PREREQUISITE_DECLARATIONS / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Command Router",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 442,
+      "transaction": 502,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_DAILY_SERIES_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Forecast / Simulator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 443,
+      "transaction": 503,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_DAILY_CUTOFF_VALIDATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Forecast / Historian",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 444,
+      "transaction": 504,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_DAILY_NUMERIC_COMPLETENESS / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Forecast / Runtime",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 445,
+      "transaction": 505,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_MISSING_DAY_FILTER / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Forecast / Historian",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 446,
+      "transaction": 506,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_DAILY_CONTINUITY_ASSERTIONS / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Forecast / Runtime",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 447,
+      "transaction": 507,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_INSTRUMENT_DAILY_DERIVATIVES / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Forecast / Temporal",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 448,
+      "transaction": 508,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_INSTRUMENT_BASELINE_LIVE_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Forecast / Relationship State",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 449,
+      "transaction": 509,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_TARGET_WINDOW_VALIDATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Forecast",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 450,
+      "transaction": 510,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_ENSEMBLE_DECLARATIONS / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Forecast",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 451,
+      "transaction": 511,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_BACKTEST_PROVENANCE / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Forecast / Calibration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 452,
+      "transaction": 512,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_EXTRAPOLATION_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Forecast",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 453,
+      "transaction": 513,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_INSTRUMENT_RANGE_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Forecast",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 454,
+      "transaction": 514,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_UNCERTAINTY_REVIEW / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Forecast",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 455,
+      "transaction": 515,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_MAINTENANCE_START_STATE / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Forecast / Context",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 456,
+      "transaction": 516,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_SCHEDULE_FRACTION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Forecast / Context",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 457,
+      "transaction": 517,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_SCHEDULE_PHASES / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Forecast / Context",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 458,
+      "transaction": 518,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_MILESTONE_MARKER / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Forecast / Context",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 459,
+      "transaction": 519,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_TEST_AVAILABILITY / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Boundary / Context",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 460,
+      "transaction": 520,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_SITE_CONSTRAINTS / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Forecast / Context",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 461,
+      "transaction": 521,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_DELIVERY_LOAD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Forecast / Context",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 462,
+      "transaction": 522,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_LOAD_SCENARIO_REGISTER / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Forecast / Simulator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 463,
+      "transaction": 523,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_RECOVERY_REVIEW / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Forecast / Simulator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 464,
+      "transaction": 524,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_FORECAST_AUTHORITY_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Forecast",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 465,
+      "transaction": 525,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_CALIBRATION_LOG_REVIEW / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Forecast / Calibration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 466,
+      "transaction": 526,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_DEPENDENCY_IDENTITY_REVIEW / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Forecast / Runtime",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 467,
+      "transaction": 527,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_DAILY_SERIES_REVIEW / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Forecast / Historian",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 468,
+      "transaction": 528,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_SAMPLING_REVIEW / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Calibration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 469,
+      "transaction": 529,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_QUANTITY_MANIFEST / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 470,
+      "transaction": 530,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_DIRECTION_MIX_REVIEW / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Action Sensor",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 471,
+      "transaction": 531,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_ACHIEVEMENT_DISTRIBUTION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Reporter",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 472,
+      "transaction": 532,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_BRANCH_BOUNDS / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Reporter",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 473,
+      "transaction": 533,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_COUNTERFACTUAL_ISOLATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Evidence",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 474,
+      "transaction": 534,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_CALIBRATION_HISTORY_MODE / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Calibration / Persistence",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 475,
+      "transaction": 535,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_HIDDEN_STATE_POLICY_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Simulator / Evidence",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 476,
+      "transaction": 536,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_RETRIEVAL_ABSENCE_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Evidence / Growth Engine",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 477,
+      "transaction": 537,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_LITERAL_SOURCE_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Evidence / Growth Engine",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 478,
+      "transaction": 538,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_SPARSE_LOG_COVERAGE_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Thor Engine / Growth Learning",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 479,
+      "transaction": 539,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_UNSAMPLED_TELEMETRY_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Thor Engine / Growth Learning",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 480,
+      "transaction": 540,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_STALE_CONFIGURATION_REPAIR_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Thor Engine / Growth Learning",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 481,
+      "transaction": 541,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_LOCALIZED_CONFIGURATION_SCOPE_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Boundary & Consent / Relationship State",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 482,
+      "transaction": 542,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_LOCALIZED_CALIBRATION_HOLD_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Relationship State / Calibration",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "capability": 483,
+      "transaction": 543,
+      "ledger_checked": true,
+      "inline_coverage_receipt_count": 1,
+      "recorded_disposition": "IMPLEMENTED_GENERIC_TECHNICAL_REPAIR_ACKNOWLEDGMENT_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING",
+      "owner": "Evidence / Relationship State",
+      "source_parity_status": "NOT_INDEPENDENTLY_VERIFIED"
+    }
+  ]
+}

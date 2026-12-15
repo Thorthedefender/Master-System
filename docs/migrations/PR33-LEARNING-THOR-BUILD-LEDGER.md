@@ -57,6 +57,13 @@ The remaining job is to turn the Learning Thor source architecture into **execut
 - Durable verification receipt: `docs/migrations/source-audit/PR33-VALIDATION-RUN-20-00-543-RECEIPT.md`.
 - **Next transaction: 297**, source/artifact/capability coverage closure, followed by 298–316 in order. Do not mark them checked from this CI result. Current source bytes, source-specific parity and live deployment acceptance remain required where applicable.
 
+## Acceptance work checkpoint — 297–316
+
+- Repository audit: all 483 capability IDs map uniquely to checked build rows; 22 forensic gap rows retained. Static coverage does not establish native parity.
+- Live Library metadata check: all 569 frozen paths located, four locked identities differ (inventory records 85, 86, 88, 89); 494 records have no locked version. No source bytes verified. Additional direct files found in the locked directories; full current corpus not enumerated.
+- Original 120 PAT IDs and criticalities indexed; source parity execution remains open. See `docs/migrations/source-audit/PR33-TXN-297-COVERAGE-AUDIT.json`, `docs/migrations/source-audit/PR33-PAT-ACCEPTANCE-INDEX.json`, `docs/migrations/source-audit/PR33-ACCEPTANCE-297-316-WORK-REGISTER.md`.
+- Continue acceptance work without marking 297–316 checked from synthetic CI or metadata alone.
+
 ## Build transactions
 
 ### Wave 0 — stabilize the current branch

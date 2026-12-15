@@ -4314,7 +4314,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 
 - [x] **401 — LT-FS03-CAP-341 — NoCalibratedMeasurement != NoTraffic**
 - [x] **402 — LT-FS03-CAP-342 — SensorDeploymentLag**
-- [ ] **403 — LT-FS03-CAP-343 — SensorWetting**
+- [x] **403 — LT-FS03-CAP-343 — SensorWetting**
 - [ ] **404 — LT-FS03-CAP-344 — SensorWetting progression state machine**
 - [ ] **405 — LT-FS03-CAP-345 — SensorWetting != Occupancy**
 - [ ] **406 — LT-FS03-CAP-346 — HARD GATE cap type**
@@ -4841,3 +4841,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 402 / LT-FS03-CAP-342 — SensorDeploymentLag**
   - disposition: `IMPLEMENTED_GENERIC_QUALITATIVE_DEPLOYMENT_LAG_CONTRACT / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added read-only qualitative comparison of explicit equipment/software coverage depths only when same horizon and comparable scale are declared; missing or incomparable inputs fail to unknown/unverified, reversed order remains unresolved. No numerical lag calculation, actual reach inference, later-to-earlier backfill, or evidence promotion. Six synthetic regression methods authored, not executed. Decision: generic non-personal instrumentation metadata only; no interpersonal observation-depth inference, monitoring, scoring, or runtime integration. Caller declarations are not independently verified. Native parity remains pending. Receipt `docs/migrations/source-audit/PR33-TXN-402-CAP-342-RECEIPT.md`. CAP-343 not started; no Actions.
+
+- [x] **Transaction 403 / LT-FS03-CAP-343 — SensorWetting**
+  - disposition: `IMPLEMENTED_GENERIC_INSTRUMENTATION_DECLARATION_CONTRACT / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added read-only equipment/software sensor test declaration classifier; prior trace-only, repeated material test signal and explicit adequacy must all be declared true for a diagnostic candidate. Missing inputs remain unknown; negative inputs block the candidate. No counts, thresholds, actual occupancy, personal inference, event ingestion, source promotion or runtime integration. Five synthetic regression methods authored, not executed. Native parity remains pending. Receipt `docs/migrations/source-audit/PR33-TXN-403-CAP-343-RECEIPT.md`. CAP-344 not started; no Actions.

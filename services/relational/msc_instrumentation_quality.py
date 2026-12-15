@@ -72,3 +72,33 @@ def describe_sensor_deployment_lag(*, reference_depth: int | None = None,
         "source_evidence": False,
         "state_mutation": False,
     }
+
+
+
+def describe_sensor_test_coverage(*, prior_trace_only: bool | None = None,
+                                  repeated_material_test_signal: bool | None = None,
+                                  adequate_test_coverage: bool | None = None) -> dict[str, Any]:
+    """Classify explicit non-personal equipment/software test declarations.
+
+    A candidate is not a calibrated measurement, installed occupancy,
+    authorization or deployment. No event collection or threshold fitting.
+    """
+    declarations = (prior_trace_only, repeated_material_test_signal, adequate_test_coverage)
+    if any(value is not None and type(value) is not bool for value in declarations):
+        raise ValueError("test declarations must be boolean or unknown")
+    if any(value is False for value in declarations):
+        status = "CANDIDATE_BLOCKED"
+    elif any(value is None for value in declarations):
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "DECLARED_SENSOR_TEST_CANDIDATE"
+    return {
+        "sensor_test_status": status,
+        "calibration_inferred": False,
+        "occupancy_inferred": False,
+        "authorization_inferred": False,
+        "deployment_inferred": False,
+        "independent_verification": False,
+        "source_evidence": False,
+        "state_mutation": False,
+    }

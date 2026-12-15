@@ -1176,25 +1176,39 @@ def decode_response_timing(
     seen_at: str | None,
     reply_at: str | None,
 ) -> dict[str, Any]:
-    sent = _dt(sent_at)
-    seen = _dt(seen_at)
-    reply = _dt(reply_at)
+    """Calculate descriptive intervals only from comparable exact timestamps.
+
+    CAP-286: unresolved clocks and contradictory chronology cannot produce a
+    valid post-view interval. No person-specific prior or state inference.
+    """
+    def aware(value):
+        parsed = _dt(value)
+        return parsed if parsed is not None and parsed.utcoffset() is not None else None
+
+    sent, seen, reply = (aware(value) for value in (sent_at, seen_at, reply_at))
+    conflict = bool(
+        (sent is not None and seen is not None and seen < sent)
+        or (sent is not None and reply is not None and reply < sent)
+        or (seen is not None and reply is not None and reply < seen)
+    )
     send_to_reply = None
     post_view = None
-    if sent and reply:
-        send_to_reply = (reply - sent).total_seconds()
-    if seen and reply:
-        post_view = (reply - seen).total_seconds()
+    if not conflict:
+        if sent is not None and reply is not None:
+            send_to_reply = (reply - sent).total_seconds()
+        if seen is not None and reply is not None:
+            post_view = (reply - seen).total_seconds()
 
-    if reply is None:
-        classification = "no_reply_observed"
+    if conflict:
+        classification = "chronology_conflict"
+    elif reply is None:
+        classification = ("no_reply_observed" if reply_at is None
+                          else "reply_time_unresolved")
     elif seen is None:
         classification = "reply_observed_seen_time_unresolved"
-    elif post_view is not None and post_view < 0:
-        classification = "chronology_conflict"
-    elif post_view is not None and post_view <= 60:
+    elif post_view <= 60:
         classification = "immediate_post_view"
-    elif post_view is not None and post_view <= 300:
+    elif post_view <= 300:
         classification = "short_post_view_delay"
     else:
         classification = "deferred_post_view_response"
@@ -1206,8 +1220,15 @@ def decode_response_timing(
         "send_to_reply_seconds": send_to_reply,
         "post_view_latency_seconds": post_view,
         "classification": classification,
-        "preferred_latency": "post_view" if post_view is not None else "send_to_reply",
+        "preferred_latency": ("post_view" if post_view is not None
+                              else "send_to_reply" if send_to_reply is not None
+                              else None),
+        "post_view_latency_status": ("chronology_conflict" if conflict
+                                     else "exact_interval" if post_view is not None
+                                     else "unresolved"),
         "intent_inferred": False,
+        "consent_inferred": False,
+        "relational_state_mutated": False,
     }
 
 
@@ -1623,9 +1644,14 @@ def decode_packet(packet: dict[str, Any]) -> dict[str, Any]:
         observed_at=packet.get("presence_observed_at"),
         source_confidence=packet.get("presence_source_confidence"),
     )
+    # The earliest receipt of several viewers is not a uniquely linked view.
+    # Preserve receipts separately; do not manufacture a response interval.
     timing = decode_response_timing(
         sent_at=packet.get("sent_at"),
-        seen_at=read_receipts.get("earliest_seen_at"),
+        seen_at=(read_receipts.get("earliest_seen_at")
+                 if read_receipts.get("receipt_count") == 1
+                 and read_receipts.get("earliest_seen_precision") == "exact"
+                 else None),
         reply_at=packet.get("reply_at"),
     )
     return {

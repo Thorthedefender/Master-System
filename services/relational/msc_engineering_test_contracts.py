@@ -2271,3 +2271,19 @@ def describe_engineering_technical_equipment_delivery_load(*, transport_load: bo
     return {"status": "UNKNOWN_NO_DATA" if "UNKNOWN_NO_DATA" in declarations.values() else "DELIVERY_LOAD_DECLARED_NOT_VERIFIED",
             "declarations": declarations, "operating_reliability": None, "ready_for_operation": None,
             "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_technical_equipment_load_scenario_register(*, baseline_declared: bool | None = None, low_load_declared: bool | None = None, nominal_load_declared: bool | None = None, high_load_declared: bool | None = None, safety_review_declared: bool | None = None) -> dict[str, Any]:
+    """Track synthetic equipment test scenario declarations, not simulation results."""
+    declarations = _flags({"baseline": baseline_declared, "low": low_load_declared,
+                           "nominal": nominal_load_declared, "high": high_load_declared,
+                           "safety_review": safety_review_declared})
+    if "DECLARED_ABSENT" in declarations.values():
+        status = "SCENARIO_REGISTER_INCOMPLETE"
+    elif "UNKNOWN_NO_DATA" in declarations.values():
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "SCENARIO_REGISTER_DECLARED_NOT_VERIFIED"
+    return {"status": status, "declarations": declarations, "scenario_results": None,
+            "baseline_modified": False, "safety_clearance_granted": False,
+            "forecast_generated": False, **_no_authority()}

@@ -1984,3 +1984,43 @@ def describe_engineering_technical_daily_continuity_assertions(*, start_day: str
     return {"status": status, "expected_rows": expected, "actual_rows": None if rows is None else len(rows),
             "issues": tuple(issues), "declarations": declarations, "forecast_generated": False,
             "rows_written": False, **_no_authority()}
+
+
+def describe_engineering_technical_instrument_daily_derivatives(*, samples: tuple[tuple[str, float | int | None], ...] | None = None) -> dict[str, Any]:
+    """Computes reference delta, one-day delta, velocity and acceleration for explicitly supplied synthetic instrument samples only, requiring consecutive eligible dates and finite numeric inputs. Missing or discontinuous samples never become zero motion; rolling and native personal forecasting semantics remain outside scope."""
+    from datetime import date
+    from math import isfinite
+    if samples is None:
+        return {"status": "UNKNOWN_NO_DATA", "rows": (), "forecast_generated": False, **_no_authority()}
+    if type(samples) is not tuple:
+        raise ValueError("samples must be a tuple")
+    rows = []
+    prior_day = None
+    prior_value = None
+    prior_velocity = None
+    baseline = None
+    for sample in samples:
+        if type(sample) is not tuple or len(sample) != 2:
+            raise ValueError("sample must contain date and value")
+        day, value = sample
+        if type(day) is not str:
+            raise ValueError("date must be ISO YYYY-MM-DD")
+        parsed = date.fromisoformat(day)
+        if parsed.isoformat() != day or (prior_day is not None and parsed <= prior_day):
+            raise ValueError("dates must be canonical and strictly increasing")
+        if value is not None and (type(value) not in (int, float) or not isfinite(value)):
+            raise ValueError("value must be finite numeric or missing")
+        if not rows:
+            baseline = value
+        ref_delta = value - baseline if value is not None and baseline is not None else None
+        contiguous = prior_day is not None and (parsed - prior_day).days == 1
+        delta = value - prior_value if contiguous and value is not None and prior_value is not None else None
+        velocity = delta
+        acceleration = velocity - prior_velocity if velocity is not None and prior_velocity is not None else None
+        if any(v is not None and not isfinite(v) for v in (ref_delta, delta, acceleration)):
+            raise ValueError("nonfinite derivative")
+        rows.append({"day": day, "reference_delta": ref_delta, "daily_delta": delta,
+                     "velocity": velocity, "acceleration": acceleration})
+        prior_day, prior_value, prior_velocity = parsed, value, velocity
+    return {"status": "INSTRUMENT_DERIVATIVES_COMPUTED" if rows else "UNKNOWN_NO_DATA",
+            "rows": tuple(rows), "forecast_generated": False, **_no_authority()}

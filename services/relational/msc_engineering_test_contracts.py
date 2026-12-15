@@ -2441,3 +2441,17 @@ def describe_engineering_equipment_achievement_distribution(*, passed: int | Non
     status = "DISTRIBUTION_BLOCKED" if blocked else "UNKNOWN_NO_DATA" if not known or evidence_bound_declared is None else "DISTRIBUTION_DECLARED_NOT_VERIFIED"
     distribution = {key: counts[key] / total for key in ("passed", "partial", "failed")} if status == "DISTRIBUTION_DECLARED_NOT_VERIFIED" else None
     return {"status": status, "counts": counts, "distribution": distribution, "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_equipment_branch_bounds(*, lower: int | None = None, central: int | None = None, upper: int | None = None, confidence_declared: bool | None = None, rationale_declared: bool | None = None) -> dict[str, Any]:
+    """Review explicit synthetic equipment test count bounds without forecasting."""
+    bounds = {"lower": lower, "central": central, "upper": upper}
+    for value in bounds.values():
+        if value is not None and (type(value) is not int or value < 0):
+            raise ValueError("equipment bounds must be nonnegative integers or unknown")
+    declarations = _flags({"confidence_declared": confidence_declared, "rationale_declared": rationale_declared})
+    known = all(value is not None for value in bounds.values())
+    inverted = any(a is not None and b is not None and a > b for a, b in ((lower, central), (central, upper), (lower, upper)))
+    blocked = inverted or confidence_declared is False or rationale_declared is False
+    status = "BRANCH_BOUNDS_BLOCKED" if blocked else "UNKNOWN_NO_DATA" if not known or None in (confidence_declared, rationale_declared) else "BRANCH_BOUNDS_DECLARED_NOT_VERIFIED"
+    return {"status": status, "bounds": bounds, "declarations": declarations, "forecast_generated": False, **_no_authority()}

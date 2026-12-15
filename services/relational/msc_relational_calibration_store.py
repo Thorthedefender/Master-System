@@ -28,7 +28,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from services.storage.msc_sqlite import durable_connect
 from services.ingest.msc_dashboard_evidence_guard import require_non_dashboard_evidence
 from services.ingest.msc_source_tier import (STORY_AVAILABILITY_ERROR, story_availability_provenance,
-    require_offline_ui_telemetry)
+    require_offline_ui_telemetry, require_nonrelational_chat_ui)
 from services.storage.msc_ingest_candidates import (
     ensure_ingest_candidate_schema,
     ingest_candidate_counts,
@@ -2659,6 +2659,7 @@ class RelationalCalibrationStore:
     ) -> dict[str, Any]:
         """Persist exact decoded source text without trimming or normalization."""
         require_non_dashboard_evidence(content_origin=content_origin)
+        require_nonrelational_chat_ui(content_origin)
         relation_id = _clean(relation_id, 300)
         event_id = _clean(event_id, 300)
         content_origin = _clean(content_origin, 300)
@@ -2704,7 +2705,7 @@ class RelationalCalibrationStore:
             event = c.execute(
                 """
                 SELECT relation_id,source_kind,source_ref,source_revision_id,
-                       evidence_unit_id,metadata_json,source_cursor_json
+                       evidence_unit_id,metadata_json,source_cursor_json,modality,coverage_json
                 FROM evidence_events
                 WHERE event_id=?
                 """,
@@ -2716,6 +2717,10 @@ class RelationalCalibrationStore:
                 raise ValueError(
                     "text evidence event belongs to another relation"
                 )
+            require_nonrelational_chat_ui(event["source_kind"], event["modality"], provenance={
+                "metadata": _decode(event["metadata_json"], {}),
+                "coverage": _decode(event["coverage_json"], {}),
+                "source_cursor": _decode(event["source_cursor_json"], {})})
             require_non_dashboard_evidence(
                 source_kind=event["source_kind"], source_ref=event["source_ref"],
                 provenance={"metadata": _decode(event["metadata_json"], {}),
@@ -22936,6 +22941,7 @@ class RelationalCalibrationStore:
         tier = _clean(source_tier, 20).lower()
         if tier not in SOURCE_TIERS:
             raise ValueError("unsupported source_tier")
+        require_nonrelational_chat_ui(source_kind, context_key, provenance=value)
         context_id = "rel-context-" + uuid.uuid4().hex
         ts = now()
         with self.connect() as c:
@@ -22980,6 +22986,7 @@ class RelationalCalibrationStore:
         tier = _clean(source_tier, 20).lower()
         if tier not in SOURCE_TIERS:
             raise ValueError("unsupported source_tier")
+        require_nonrelational_chat_ui(source_kind, metric_key, provenance=value)
         telemetry_id = "rel-telemetry-" + uuid.uuid4().hex
         with self.connect() as c:
             c.execute(

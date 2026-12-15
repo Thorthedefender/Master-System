@@ -7,6 +7,7 @@ from typing import Any
 from services.ingest.msc_source_tier import (
     assign_source_tier, authoritative_source_tier, govern_contextual_telemetry,
     story_availability_provenance, require_offline_ui_telemetry,
+    require_nonrelational_chat_ui,
 )
 from services.ingest.msc_dashboard_evidence_guard import dashboard_provenance
 from services.relational.msc_interaction_decoder import (
@@ -484,6 +485,9 @@ def materialize_learning_thor_interaction_candidate(
         if isinstance(interaction.get("source_policy"), dict)
         else {}
     )
+    require_nonrelational_chat_ui(interaction.get("source_kind"), payload.get("replay_role"),
+                                 provenance=payload)
+    require_nonrelational_chat_ui(provenance=interaction)
     runtime_eligible = bool(policy.get("runtime_eligible"))
     raw_source = bool(policy.get("raw_source"))
     event_origin = str(
@@ -543,6 +547,8 @@ def materialize_learning_thor_interaction_candidate(
     )
     # Availability-only source rows never enter message adjacency, correction,
     # episode-credit or action creation. Validate mixed claims before writes.
+    for definition in episode_definitions:
+        require_nonrelational_chat_ui(provenance=definition)
     for source in observations[:500]:
         require_offline_ui_telemetry(provenance=source)
         if isinstance(source, dict) and story_availability_provenance(provenance=source):

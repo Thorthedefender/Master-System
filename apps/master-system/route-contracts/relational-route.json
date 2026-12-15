@@ -7,6 +7,31 @@
   "scope": "bitemporal_relational_evidence_rc7_v22_muac_r6",
   "parent_route": "/master/dashboard",
   "runtime": {
+    "telegram_chat_ui_nonrelational_guard_cap270": {
+      "source_capability": "LT-FS02-CAP-270",
+      "organizational_metadata": [
+        "chat_folder_membership",
+        "pinned_chat",
+        "unread_counter"
+      ],
+      "eligible_for_relational_evidence": false,
+      "eligible_for_relational_corroboration": false,
+      "eligible_for_action_or_episode_credit": false,
+      "live_runtime_eligible": false,
+      "guarded_paths": [
+        "generic_decoder",
+        "reviewed_migration",
+        "record_event",
+        "record_evidence_episode",
+        "record_action_observation",
+        "record_text_evidence",
+        "add_context",
+        "record_actor_telemetry"
+      ],
+      "declared_structured_provenance_only": true,
+      "legacy_data_rewritten": false,
+      "source_parity_verified": false
+    },
     "telegram_story_account_navigation_cap266": {
       "schema": "MSC-TELEGRAM-STORY-ACCOUNT-NAVIGATION-1.0",
       "source_capability": "LT-FS02-CAP-266",

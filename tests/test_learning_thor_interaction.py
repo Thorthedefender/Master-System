@@ -173,6 +173,92 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
             },
         }
 
+
+    def test_organizational_metadata_not_relational_corroboration(self):
+        from services.ingest.msc_source_tier import govern_contextual_telemetry
+        for kind in ("chat_folder_membership", "pinned_chat", "unread_counter"):
+            for tier in ("tier1", "tier2", "tier3"):
+                with self.subTest(kind=kind, tier=tier):
+                    result = govern_contextual_telemetry(telemetry_kind=kind, source_tier=tier)
+                    self.assertEqual(result["source_tier"], tier)
+                    self.assertTrue(result["organizational_or_account_ui_only"])
+                    for key in ("eligible_for_contextual_corroboration",
+                                "eligible_for_relational_evidence",
+                                "eligible_for_action_or_episode_credit",
+                                "eligible_for_relational_corroboration",
+                                "proves_other_person_attention", "live_runtime_eligible",
+                                "moves_relational_state"):
+                        self.assertFalse(result[key])
+
+    def test_organizational_source_rows_fail_before_writes(self):
+        for kind in ("chat_folder_membership", "pinned_chat", "unread_counter"):
+            candidate = self.candidate()
+            interaction = candidate["payload"]["interaction_candidate"]
+            interaction["observations"].append({"observation_key": "ui-1",
+                "event_time": "2026-09-14T07:04:00-05:00", "metadata": {kind: {}},
+                "text": "not message evidence"})
+            with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, "OFFLINE-26"):
+                materialize_learning_thor_interaction_candidate(
+                    candidate, migration_store=self.binding(), relational_store=self.store,
+                    actor="owner-admin")
+        with self.store.connect() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM evidence_events").fetchone()[0], 0)
+
+    def test_organizational_candidate_source_policy_fails_before_writes(self):
+        candidate = self.candidate()
+        candidate["payload"]["interaction_candidate"]["source_policy"]["content_origin"] = "telegram_pinned_chat"
+        with self.assertRaisesRegex(ValueError, "NONRELATIONAL-270"):
+            materialize_learning_thor_interaction_candidate(candidate, migration_store=self.binding(),
+                relational_store=self.store, actor="owner-admin")
+        with self.store.connect() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM evidence_events").fetchone()[0], 0)
+
+    def test_organizational_context_and_actor_telemetry_blocked(self):
+        common = {"relation_id": self.relation["relation_id"], "source_tier": "tier1",
+                  "confidence": 1.0, "source_ref": "fixture-source", "source_kind": "raw_screenshot"}
+        for kind in ("chat_folder_membership", "pinned_chat", "unread_counter"):
+            with self.subTest(kind=kind):
+                with self.assertRaisesRegex(ValueError, "NONRELATIONAL-270"):
+                    self.store.add_context(**common, context_key=kind, value=1)
+                with self.assertRaisesRegex(ValueError, "NONRELATIONAL-270"):
+                    self.store.record_actor_telemetry(**common, person_id="person-thor",
+                        metric_key=kind, value=1, observed_at="2026-09-14T07:04:00-05:00")
+                with self.assertRaisesRegex(ValueError, "NONRELATIONAL-270"):
+                    self.store.add_context(**common, context_key="generic", value={"metadata": {kind: {}}})
+        with self.store.connect() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM context_records").fetchone()[0], 0)
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM actor_telemetry").fetchone()[0], 0)
+
+    def test_organizational_text_origin_and_legacy_event_blocked(self):
+        relation_id = self.relation["relation_id"]
+        for kind in ("chat_folder_membership", "pinned_chat", "unread_counter"):
+            row = self.store.record_event(relation_id=relation_id, source_kind="raw_screenshot",
+                source_ref="fixture-source", source_revision_id="v1", evidence_unit_id=kind,
+                event_time="2026-09-14T07:04:00-05:00",
+                available_to_engine_at="2026-09-14T07:04:00-05:00",
+                source_tier="tier1", modality="text", summary="fixture", runtime_eligible=False)
+            with self.assertRaisesRegex(ValueError, "NONRELATIONAL-270"):
+                self.store.record_text_evidence(relation_id=relation_id, event_id=row["event_id"],
+                    raw_text="fixture", content_origin=kind)
+            # Synthetic pre-guard legacy row, not a production rewrite.
+            with self.store.connect() as c:
+                c.execute("UPDATE evidence_events SET coverage_json=? WHERE event_id=?",
+                    (json.dumps({kind: {}}), row["event_id"]))
+            with self.assertRaisesRegex(ValueError, "NONRELATIONAL-270"):
+                self.store.record_text_evidence(relation_id=relation_id, event_id=row["event_id"],
+                    raw_text="fixture", content_origin="raw_message")
+            with self.assertRaisesRegex(ValueError, "OFFLINE-26"):
+                self.store.record_action_observation(relation_id=relation_id, event_id=row["event_id"],
+                    domain="interaction", observed_or_received="observed", confidence=1.0)
+        with self.store.connect() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM evidence_text_payloads").fetchone()[0], 0)
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM action_observations").fetchone()[0], 0)
+
+    def test_organizational_guard_does_not_scan_message_text(self):
+        from services.ingest.msc_source_tier import require_nonrelational_chat_ui
+        require_nonrelational_chat_ui(provenance={"text": "pinned chat and unread counter"})
+        require_nonrelational_chat_ui(provenance={"schema": "ordinary_message", "raw_text": "chat_folder_membership"})
+
     def test_story_availability_context_is_not_action_or_view(self):
         candidate = self.candidate()
         interaction = candidate["payload"]["interaction_candidate"]

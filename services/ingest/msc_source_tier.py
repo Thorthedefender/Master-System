@@ -345,10 +345,11 @@ def chat_folder_provenance(*labels: Any, provenance: Any = None) -> bool:
                 or any(item.get(k) is not None for k in CHAT_FOLDER_LABELS)):
             return True
         if any(matches(item.get(k)) for k in ("telemetry_kind", "modality",
-                "source_kind", "content_origin", "contextual_telemetry_kind")):
+                "source_kind", "content_origin", "contextual_telemetry_kind",
+                "context_key", "metric_key")):
             return True
         stack.extend(item.get(k) for k in ("metadata", "coverage", "source_cursor",
-                                          "decoder", "contextual_telemetry_governance"))
+                                          "decoder", "contextual_telemetry_governance", "source_policy"))
     return False
 
 
@@ -376,10 +377,11 @@ def chat_pin_provenance(*labels: Any, provenance: Any = None) -> bool:
                 or any(item.get(k) is not None for k in CHAT_PIN_LABELS)):
             return True
         if any(matches(item.get(k)) for k in ("telemetry_kind", "modality",
-                "source_kind", "content_origin", "contextual_telemetry_kind")):
+                "source_kind", "content_origin", "contextual_telemetry_kind",
+                "context_key", "metric_key")):
             return True
         stack.extend(item.get(k) for k in ("metadata", "coverage", "source_cursor",
-                                          "decoder", "contextual_telemetry_governance"))
+                                          "decoder", "contextual_telemetry_governance", "source_policy"))
     return False
 
 
@@ -408,11 +410,27 @@ def unread_counter_provenance(*labels: Any, provenance: Any = None) -> bool:
                 or any(item.get(k) is not None for k in UNREAD_COUNTER_LABELS)):
             return True
         if any(matches(item.get(k)) for k in ("telemetry_kind", "modality",
-                "source_kind", "content_origin", "contextual_telemetry_kind")):
+                "source_kind", "content_origin", "contextual_telemetry_kind",
+                "context_key", "metric_key")):
             return True
         stack.extend(item.get(k) for k in ("metadata", "coverage", "source_cursor",
-                                          "decoder", "contextual_telemetry_governance"))
+                                          "decoder", "contextual_telemetry_governance", "source_policy"))
     return False
+
+
+CHAT_UI_NONRELATIONAL_ERROR = "MSC-CHAT-UI-NONRELATIONAL-270"
+
+
+def chat_ui_organizational_provenance(*labels: Any, provenance: Any = None) -> bool:
+    """Folder, pin and unread metadata are not relational evidence."""
+    return any(check(*labels, provenance=provenance) for check in (
+        chat_folder_provenance, chat_pin_provenance, unread_counter_provenance))
+
+
+def require_nonrelational_chat_ui(*labels: Any, provenance: Any = None) -> None:
+    if chat_ui_organizational_provenance(*labels, provenance=provenance):
+        raise ValueError(CHAT_UI_NONRELATIONAL_ERROR +
+                         ": organizational/account UI metadata cannot create relational evidence")
 
 
 def require_offline_ui_telemetry(*labels: Any, provenance: Any = None) -> None:
@@ -591,7 +609,14 @@ def govern_contextual_telemetry(
         "source_tier": tier,
         "source_tier_is_separate_from_semantic_weight": True,
         "direct_source_may_still_be_context_only": True,
-        "eligible_for_contextual_corroboration": True,
+        "eligible_for_contextual_corroboration": not (folder_only or pin_only or unread_only),
+        **({"organizational_or_account_ui_only": True,
+            "eligible_for_relational_evidence": False,
+            "eligible_for_action_or_episode_credit": False,
+            "eligible_for_relational_corroboration": False,
+            "proves_other_person_attention": False,
+            "live_runtime_eligible": False}
+           if folder_only or pin_only or unread_only else {}),
         "may_independently_establish_behavioral_claim": False,
         "proves_specific_message_seen": False,
         **({"proves_story_viewed": False, "creates_story_view_receipt": False,

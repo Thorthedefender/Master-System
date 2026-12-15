@@ -1267,3 +1267,23 @@ def describe_engineering_equipment_duration_separation(*, raw_run_seconds: int |
     return {"raw_run_seconds": raw_run_seconds, "externally_driven_seconds": externally_driven_seconds,
             "declarations": declarations, "status": status, "adjusted_duration": None,
             "adjustment_computed": False, **_no_authority()}
+
+
+def describe_engineering_equipment_target_declaration(*, target_class: str | None = None,
+        matching_test_scope: bool | None = None) -> dict[str, Any]:
+    """Preserve non-personal test target declarations without deriving attribution."""
+    if target_class is not None and (type(target_class) is not str or target_class not in (
+            "PRIMARY_COMPONENT", "SECONDARY_COMPONENT", "EXTERNAL_FIXTURE",
+            "GENERAL_TEST", "AMBIGUOUS")):
+        raise ValueError("unsupported equipment target class")
+    declarations = _flags({"matching_test_scope": matching_test_scope})
+    if matching_test_scope is False:
+        status = "TARGET_SCOPE_BLOCKED"
+    elif matching_test_scope is not True or target_class is None:
+        status = "UNKNOWN_NO_DATA"
+    elif target_class == "AMBIGUOUS":
+        status = "TARGET_UNRESOLVED"
+    else:
+        status = "TARGET_DECLARED_NOT_VERIFIED"
+    return {"target_class": target_class, "declarations": declarations, "status": status,
+            "target_inferred": False, "target_assigned": False, **_no_authority()}

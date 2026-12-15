@@ -13,6 +13,10 @@ import datetime
 import re
 from typing import Any, Iterable
 
+from services.ingest.msc_source_tier import (
+    STORY_AVAILABILITY_ERROR, story_availability_provenance,
+)
+
 SCHEMA = "MSC-INTERACTION-DECODER-1.0"
 TEXT_CORRECTION_SCHEMA = "MSC-TEXT-CORRECTION-SEQUENCE-1.0"
 TELEGRAM_DELIVERY_SCHEMA = "MSC-TELEGRAM-DELIVERY-1.0"
@@ -980,6 +984,28 @@ def decode_presence(
     }
 
 
+def require_separate_story_availability(observation: dict[str, Any]) -> None:
+    """Require separate source rows for availability and message/view claims."""
+    if not story_availability_provenance(provenance=observation):
+        return
+    claim_keys = (
+        "checkmarks", "delivery_ui_signal", "seen_at", "seen_by", "seen_receipts",
+        "reply_at", "reply_to", "formal_reply_target", "formal_reply", "response_mode",
+        "explicit_reply_metadata", "response_occurred", "raw_text", "text",
+        "story_viewed", "viewed_at", "viewed_by", "story_view_receipt",
+        "story_reacted", "reaction", "reactions", "initiator", "sustain",
+        "reinitiation", "escalation", "directedness", "reciprocity_level",
+        "semantic_valence", "content_intensity", "dyadic_intensity", "gate_effect",
+    )
+    for key in claim_keys:
+        value = observation.get(key)
+        # False is still a claim for explicit response/view/action states.
+        if value is not None and value != "" and value != [] and value != {}:
+            if key in ("formal_reply", "explicit_reply_metadata") and value is False:
+                continue
+            raise ValueError(STORY_AVAILABILITY_ERROR + ": separate availability from " + key)
+
+
 def decode_story_availability(observation: dict[str, Any]) -> dict[str, Any]:
     """CAP-262: capture-scoped availability from explicit Telegram UI metadata.
 
@@ -1204,6 +1230,7 @@ def decode_interaction_observation(
     """
     if not isinstance(observation, dict):
         raise ValueError("observation must be an object")
+    require_separate_story_availability(observation)
     packet = decode_packet(
         {
             "checkmarks": observation.get("checkmarks"),
@@ -1422,6 +1449,7 @@ def decode_packet(packet: dict[str, Any]) -> dict[str, Any]:
     """Produce a deterministic decoder record from structured source metadata."""
     if not isinstance(packet, dict):
         raise ValueError("packet must be an object")
+    require_separate_story_availability(packet)
     channel_classification = decode_channel_classification(
         packet.get("channel"),
         channel_type=(

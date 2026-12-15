@@ -100,6 +100,23 @@ class TelegramStoryAvailabilityTests(unittest.TestCase):
         self.assertFalse(r["may_independently_establish_behavioral_claim"])
         self.assertFalse(r["moves_relational_state"])
 
+    def test_availability_does_not_accept_message_view_claims(self):
+        for key, value in (("seen_at", "2026-09-12T12:00:00-05:00"),
+                           ("checkmarks", 2), ("story_viewed", True),
+                           ("response_occurred", False), ("text", "message")):
+            with self.subTest(key=key):
+                packet = {"story_availability": self.sample(), key: value}
+                for decode in (decode_packet, decode_interaction_observation):
+                    with self.assertRaisesRegex(ValueError, "separate availability"):
+                        decode(packet)
+
+    def test_availability_policy_wins_over_generic_context_label(self):
+        r = govern_contextual_telemetry(telemetry_kind="presence",
+                                      source_kind="telegram_story_availability")
+        self.assertEqual(r["telemetry_kind"], "story_availability")
+        self.assertFalse(r["proves_story_viewed"])
+        self.assertIsNone(r["story_viewed"])
+
     def test_no_fuzzy_story_view_or_reaction_classification(self):
         for kind in ("story_view", "telegram_story_reaction", "story_availability_viewed"):
             self.assertEqual(govern_contextual_telemetry(telemetry_kind=kind)["status"],

@@ -1,5 +1,5 @@
 {
-  "schema_version": "3.2.0",
+  "schema_version": "3.3.0",
   "slice": "msc-ingest-intelligence-intake-v1",
   "route": "/master/ingest",
   "title": "Ingest Control Center",
@@ -11,6 +11,14 @@
   "classification": "MY_EYES_ONLY",
   "public_facing": false,
   "runtime": {
+    "telegram_story_availability_not_view_cap263": {
+      "source_capability": "LT-FS02-CAP-263",
+      "availability_proves_view": false,
+      "mixed_message_claims_require_separate_source_rows": true,
+      "availability_context_runtime_eligible": false,
+      "availability_action_or_episode_credit": false,
+      "viewer_telemetry_implemented": false
+    },
     "telegram_story_availability_context": {
       "schema": "MSC-EVIDENCE-CONTEXTUAL-TELEMETRY-1.0",
       "source_capability": "LT-FS02-CAP-262",

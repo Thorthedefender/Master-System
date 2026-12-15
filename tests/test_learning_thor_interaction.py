@@ -173,6 +173,77 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
             },
         }
 
+    def test_story_availability_context_is_not_action_or_view(self):
+        candidate = self.candidate()
+        interaction = candidate["payload"]["interaction_candidate"]
+        interaction["source_policy"].update({"runtime_eligible": True})
+        interaction["observations"] = [{
+            "observation_key": "availability-1",
+            "event_time": "2026-09-14T07:04:00-05:00",
+            "story_availability": {"ui_signal": "green_avatar_ring",
+                "account_ref": "account-a", "observer_account_ref": "account-b",
+                "source_ref": "artifact-action-register", "era": "current"},
+        }]
+        result = materialize_learning_thor_interaction_candidate(
+            candidate, migration_store=self.binding(), relational_store=self.store, actor="owner-admin")
+        self.assertTrue(result["materialized"])
+        self.assertEqual(result["story_availability_context_count"], 1)
+        self.assertEqual(result["action_observation_count"], 0)
+        self.assertEqual(result["episode_count"], 0)
+        self.assertEqual(result["text_payload_count"], 0)
+        self.assertEqual(result["runtime_eligible_events"], 0)
+        self.assertFalse(result["writes"]["live_runtime_evidence"])
+        with self.store.connect() as c:
+            row = c.execute("SELECT * FROM evidence_events WHERE relation_id=?",
+                            (self.relation["relation_id"],)).fetchone()
+        self.assertFalse(row["runtime_eligible"])
+        self.assertIsNone(row["episode_id"])
+        coverage = json.loads(row["coverage_json"])
+        self.assertIsNone(coverage["telegram_story_availability"]["story_viewed"])
+        self.assertFalse(coverage["contextual_telemetry_governance"]["proves_story_viewed"])
+        with self.assertRaisesRegex(ValueError, "availability cannot create action evidence"):
+            self.store.record_action_observation(
+                relation_id=self.relation["relation_id"], event_id=row["event_id"],
+                domain="interaction", observed_or_received="received", confidence=1.0)
+
+    def test_mixed_availability_message_claim_rejected_before_writes(self):
+        candidate = self.candidate()
+        interaction = candidate["payload"]["interaction_candidate"]
+        interaction["observations"].append({
+            "event_time": "2026-09-14T07:04:00-05:00",
+            "telemetry_kind": "telegram_story_availability",
+            "seen_at": "2026-09-14T07:04:00-05:00",
+        })
+        with self.assertRaisesRegex(ValueError, "separate availability"):
+            materialize_learning_thor_interaction_candidate(
+                candidate, migration_store=self.binding(), relational_store=self.store, actor="owner-admin")
+        with self.store.connect() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM evidence_events").fetchone()[0], 0)
+
+    def test_native_availability_label_cannot_request_live_event(self):
+        row = self.store.record_event(
+            relation_id=self.relation["relation_id"], source_kind="telegram_story_availability",
+            source_ref="synthetic-source", source_revision_id="v1", evidence_unit_id="ui-1",
+            event_time="2026-09-14T07:04:00-05:00",
+            available_to_engine_at="2026-09-14T07:04:00-05:00",
+            source_tier="tier1", modality="text", summary="availability",
+            runtime_eligible=True)
+        self.assertFalse(row["runtime_eligible"])
+        with self.assertRaisesRegex(ValueError, "availability cannot create action evidence"):
+            self.store.record_action_observation(
+                relation_id=self.relation["relation_id"], event_id=row["event_id"],
+                domain="interaction", observed_or_received="observed", confidence=1.0)
+
+    def test_native_availability_cannot_embed_view_receipt(self):
+        with self.assertRaisesRegex(ValueError, "separate availability"):
+            self.store.record_event(
+                relation_id=self.relation["relation_id"], source_kind="telegram_story_availability",
+                source_ref="synthetic-source", source_revision_id="v1", evidence_unit_id="ui-2",
+                event_time="2026-09-14T07:04:00-05:00",
+                available_to_engine_at="2026-09-14T07:04:00-05:00",
+                source_tier="tier1", modality="story_availability", summary="availability",
+                coverage={"telegram_seen_at": "2026-09-14T07:04:00-05:00"})
+
     def test_derived_register_materializes_non_live_events_and_actions(self):
         result = materialize_learning_thor_interaction_candidate(
             self.candidate(),

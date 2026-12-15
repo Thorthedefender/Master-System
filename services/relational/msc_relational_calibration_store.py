@@ -27,6 +27,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from services.storage.msc_sqlite import durable_connect
 from services.ingest.msc_dashboard_evidence_guard import require_non_dashboard_evidence
+from services.ingest.msc_source_tier import STORY_AVAILABILITY_ERROR, story_availability_provenance
 from services.storage.msc_ingest_candidates import (
     ensure_ingest_candidate_schema,
     ingest_candidate_counts,
@@ -2268,6 +2269,8 @@ class RelationalCalibrationStore:
             )
         ):
             raise ValueError("required evidence episode fields are missing")
+        if story_availability_provenance(source_kind, provenance=metadata):
+            raise ValueError(STORY_AVAILABILITY_ERROR + ": availability has no episode credit")
         count = int(member_count)
         if count < 1:
             raise ValueError("evidence episode member_count must be positive")
@@ -2466,6 +2469,27 @@ class RelationalCalibrationStore:
         event_time = str(clock["event_time"])
         available = str(clock["available_to_engine_at"])
         event_metadata = dict(metadata or {})
+        story_only = story_availability_provenance(source_kind, modality, provenance={
+            "metadata": metadata, "coverage": coverage, "source_cursor": source_cursor})
+        if story_only:
+            if episode_id:
+                raise ValueError(STORY_AVAILABILITY_ERROR + ": availability has no episode credit")
+            if supersedes_event_id:
+                raise ValueError(STORY_AVAILABILITY_ERROR + ": availability cannot supersede evidence")
+            # Native callers must not attach a separate message/view receipt
+            # to this availability-only event. Retain the source separately.
+            for container in (coverage, metadata, source_cursor):
+                if not isinstance(container, dict):
+                    continue
+                for field in ("seen_at", "seen_by", "seen_receipts", "telegram_seen_at",
+                              "telegram_read_receipts", "telegram_delivery",
+                              "story_viewed", "viewed_at", "viewed_by", "story_view_receipt",
+                              "telegram_story_view_receipt", "story_reaction_receipt"):
+                    value = container.get(field)
+                    if value is not None and value != "" and value != [] and value != {}:
+                        raise ValueError(STORY_AVAILABILITY_ERROR + ": separate availability from " + field)
+            runtime_eligible = False
+            event_metadata["contextual_telemetry_kind"] = "story_availability"
         event_metadata["bitemporal_clock"] = clock
         with self.connect() as c:
             if c.execute(
@@ -2481,6 +2505,12 @@ class RelationalCalibrationStore:
                 (source_kind, source_ref, source_revision_id, evidence_unit_id),
             ).fetchone()
             if existing is not None:
+                if story_only and (existing["relation_id"] != relation_id
+                        or existing["runtime_eligible"] or existing["episode_id"]
+                        or not story_availability_provenance(
+                            existing["source_kind"], existing["modality"],
+                            provenance=_decode(existing["metadata_json"], {}))):
+                    raise ValueError(STORY_AVAILABILITY_ERROR + ": conflicting existing event; review required")
                 return self._event(existing, deduplicated=True)
             if supersedes_event_id:
                 prior = c.execute(
@@ -15511,6 +15541,8 @@ class RelationalCalibrationStore:
         actor: str = "system",
     ) -> dict[str, Any]:
         require_non_dashboard_evidence(provenance=metadata)
+        if story_availability_provenance(provenance=metadata):
+            raise ValueError(STORY_AVAILABILITY_ERROR + ": availability cannot create action evidence")
         confidence = _clamp01(confidence)
         if reciprocity_level is not None and not 0 <= int(reciprocity_level) <= 5:
             raise ValueError("reciprocity_level must be 0..5")
@@ -15530,11 +15562,16 @@ class RelationalCalibrationStore:
             metadata["source_action_key"] = source_action_key
         with self.connect() as c:
             event = c.execute(
-                "SELECT relation_id,source_kind,source_ref,metadata_json,source_cursor_json "
+                "SELECT relation_id,source_kind,source_ref,modality,metadata_json,source_cursor_json,coverage_json "
                 "FROM evidence_events WHERE event_id=?", (event_id,)
             ).fetchone()
             if event is None or event["relation_id"] != relation_id:
                 raise KeyError(event_id)
+            if story_availability_provenance(event["source_kind"], event["modality"], provenance={
+                    "metadata": _decode(event["metadata_json"], {}),
+                    "coverage": _decode(event["coverage_json"], {}),
+                    "source_cursor": _decode(event["source_cursor_json"], {})}):
+                raise ValueError(STORY_AVAILABILITY_ERROR + ": availability cannot create action evidence")
             require_non_dashboard_evidence(
                 source_kind=event["source_kind"], source_ref=event["source_ref"],
                 provenance={"metadata": _decode(event["metadata_json"], {}),

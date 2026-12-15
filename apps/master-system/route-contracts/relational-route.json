@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.222.0",
+  "schema_version": "1.223.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -7,6 +7,14 @@
   "scope": "bitemporal_relational_evidence_rc7_v22_muac_r6",
   "parent_route": "/master/dashboard",
   "runtime": {
+    "telegram_story_availability_not_view_cap263": {
+      "source_capability": "LT-FS02-CAP-263",
+      "availability_proves_view": false,
+      "mixed_message_claims_require_separate_source_rows": true,
+      "availability_context_runtime_eligible": false,
+      "availability_action_or_episode_credit": false,
+      "viewer_telemetry_implemented": false
+    },
     "telegram_story_availability_cap262": {
       "schema": "MSC-TELEGRAM-STORY-AVAILABILITY-1.0",
       "source_capability": "LT-FS02-CAP-262",

@@ -638,6 +638,44 @@ def describe_source_gap_censoring_boundary() -> dict[str, Any]:
     }
 
 
+V31_REQUIRED_RUN_COUNT = 1_000_000
+V31_RUN_COUNT_ERROR = "MSC-V31-DECLARED-RUN-COUNT-NOT-AUTHORITY-338"
+
+
+def require_no_unverified_v31_run_count(*, provenance: Any = None) -> None:
+    """Do not confuse a declared count with a verified native execution receipt."""
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, (dict, list, tuple)) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if isinstance(item, (list, tuple)):
+            stack.extend(item)
+            continue
+        for key in ("v31_required_simulation_count", "v31_simulation_count",
+                    "v31_completed_run_count", "v31_run_count_receipt"):
+            if key in item:
+                raise ValueError(V31_RUN_COUNT_ERROR)
+        stack.extend(item.get(key) for key in (
+            "payload", "metadata", "provenance", "source_policy", "dependencies",
+            "source_manifest", "sources", "execution"))
+
+
+def describe_v31_run_count_boundary() -> dict[str, Any]:
+    """Source-declared requirement, not permission or proof of execution."""
+    return {
+        "source_declared_required_draws": V31_REQUIRED_RUN_COUNT,
+        "exact_count_required": True,
+        "count_alone_authorizes_execution": False,
+        "native_execution_verified": False,
+        "native_completed_draws": None,
+        "runnable": False,
+        "source_evidence": False,
+    }
+
+
 def evidence_seed(evidence_fingerprint: str, *, namespace: str = "MSC-V2.2") -> int:
     raw = f"{namespace}\n{str(evidence_fingerprint or '').strip()}".encode("utf-8")
     digest = hashlib.sha256(raw).digest()
@@ -884,6 +922,7 @@ def run_full_simulation(
     require_no_unverified_v31_replay(provenance=directionality_evidence)
     require_no_unverified_v31_historical_transfer(provenance=directionality_evidence)
     require_no_uncensored_source_gap(provenance=directionality_evidence)
+    require_no_unverified_v31_run_count(provenance=directionality_evidence)
     if simulation_count <= 0:
         raise ValueError("simulation_count must be positive")
     if not test_mode and simulation_count != SIMULATION_COUNT_REQUIRED:

@@ -4345,7 +4345,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **431 — LT-FS03-CAP-371 — Invalid positive-anchor exclusion**
 - [x] **432 — LT-FS03-CAP-372 — Context-stratified threshold calibration**
 - [x] **433 — LT-FS03-CAP-373 — Historical threshold configuration at event time**
-- [ ] **434 — LT-FS03-CAP-374 — Current-run re-binning calibration**
+- [x] **434 — LT-FS03-CAP-374 — Current-run re-binning calibration**
 - [ ] **435 — LT-FS03-CAP-375 — Action-ladder monotonicity**
 - [ ] **436 — LT-FS03-CAP-376 — Threshold hysteresis / ratchet behavior**
 - [ ] **437 — LT-FS03-CAP-377 — First-occurrence / requalification anchors**
@@ -4934,3 +4934,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 433 / LT-FS03-CAP-373 — Historical threshold configuration at event time**
   - disposition: `IMPLEMENTED_GENERIC_HISTORICAL_CONFIGURATION_VERSION_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 source excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added read-only technical configuration provenance review distinguishing a declared event-time configuration from the current configuration. Explicit contemporaneous provenance and complete historical version labels are required to report a historical configuration as declared; missing or conflicting evidence remains unresolved. No current configuration is substituted for historical data and no threshold value is reconstructed. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-433-CAP-373-RECEIPT.md`. CAP-374 not started; no Actions.
+
+- [x] **Transaction 434 / LT-FS03-CAP-374 — Current-run re-binning calibration**
+  - disposition: `IMPLEMENTED_GENERIC_RUN_LOCAL_TECHNICAL_CATEGORY_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 source excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added a read-only technical category crosswalk review keeping the source schema/category, current run schema and explicit proposed category separate. Missing mapping evidence fails closed, explicit incompatibility blocks review, and complete declarations remain unverified. No source rewrite, actual category promotion, threshold fitting, or personal action calibration occurs. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-434-CAP-374-RECEIPT.md`. CAP-375 not started; no Actions.

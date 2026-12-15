@@ -522,3 +522,25 @@ def describe_engineering_historical_configuration(*,
             "declarations": declarations, "historical_version_verified": False,
             "current_version_substituted": False, "threshold_bound": None,
             "calibration_performed": False, **_no_authority()}
+
+
+def describe_engineering_run_local_category(*,
+        source_schema: str | None = None, source_category: str | None = None,
+        run_schema: str | None = None, proposed_category: str | None = None,
+        mapping_supported: bool | None = None) -> dict[str, Any]:
+    """Review explicit category labels for a non-personal technical record."""
+    labels = {"source_schema": source_schema, "source_category": source_category,
+              "run_schema": run_schema, "proposed_category": proposed_category}
+    for label in labels.values():
+        if label is not None and (type(label) is not str or not label.strip()):
+            raise ValueError("category and version labels must be nonblank strings or unknown")
+    declarations = _flags({"mapping_supported": mapping_supported})
+    if mapping_supported is False:
+        status = "DECLARED_MAPPING_BLOCKED"
+    elif mapping_supported is not True or any(v is None for v in labels.values()):
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "RUN_LOCAL_MAPPING_DECLARED_NOT_VERIFIED"
+    return {"labels": labels, "declarations": declarations, "status": status,
+            "source_rewritten": False, "category_applied": False, "threshold_bound": None,
+            "calibration_performed": False, **_no_authority()}

@@ -3613,7 +3613,8 @@ This section does **not** invalidate prior completed transactions. It rebases th
   - source: Telegram Decoder.md
   - destination/work: MSC Evidence / Ingest / Provenance / DECODER
   - parity fixture: Run a representative Learning Thor fixture for **Pinned-chat UI decode** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
-- [ ] **329 — LT-FS02-CAP-269 — Unread-counter UI semantics**
+- [x] **329 — LT-FS02-CAP-269 — Unread-counter UI semantics**
+  - disposition: `IMPLEMENTED_ISOLATED_UNREAD_COUNTER_DECODER / NATIVE_ROUTING_AND_LOCKED_SOURCE_PARITY_PENDING`. Reused Telegram Decoder.md v1 (file ID/reported size match, locked v12 unavailable), lines 97–104, 169–185: gray numbered circle = muted chat unread counter, blue = unmuted; counter describes observing account UI, not another person's attention or intent. Added capture-bound offline decoder, separating color/mute semantics from literal count visibility and preserving unknown or truncated values without reconstruction or inferred zero. Exact unread provenance extends existing contextual governance and offline guard across inspected generic decoder, reviewed migration and native event/action/episode paths. No source-tier promotion, account access, collection, inferred read receipt or state mutation. Nine synthetic regression tests authored, not executed. Native routing/readback and exact locked-source/executable/behavioral parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-329-CAP-269-RECEIPT.md`. CAP-270 not started; no GitHub Actions.
   - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Evidence / Telegram Decoder
   - source: Telegram Decoder.md
   - destination/work: MSC Evidence / Ingest / Provenance / DECODER

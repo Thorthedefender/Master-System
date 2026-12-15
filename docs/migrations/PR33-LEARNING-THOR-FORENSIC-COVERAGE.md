@@ -4350,7 +4350,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **436 — LT-FS03-CAP-376 — Threshold hysteresis / ratchet behavior**
 - [x] **437 — LT-FS03-CAP-377 — First-occurrence / requalification anchors**
 - [x] **438 — LT-FS03-CAP-378 — Current-day action reclassification pass**
-- [ ] **439 — LT-FS03-CAP-379 — Action-threshold calibration confidence**
+- [x] **439 — LT-FS03-CAP-379 — Action-threshold calibration confidence**
 - [ ] **440 — LT-FS03-CAP-380 — Run-local calibration output default**
 - [ ] **441 — LT-FS03-CAP-381 — Historical achieved-frontier recovery**
 - [ ] **442 — LT-FS03-CAP-382 — Historical-anchor provenance classes**
@@ -4949,3 +4949,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 438 / LT-FS03-CAP-378 — Current-day action reclassification pass**
   - disposition: `IMPLEMENTED_GENERIC_CURRENT_DAY_TECHNICAL_REVIEW_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 source excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added a read-only current-day technical-test category review with explicit day match, run schema validation and mapping support. Original category and proposed category remain independent. Missing labels or prerequisites remain unresolved; false prerequisites block review. No category applied, source rewritten, or personal action reclassification performed. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-438-CAP-378-RECEIPT.md`. CAP-379 not started; no Actions.
+
+- [x] **Transaction 439 / LT-FS03-CAP-379 — Action-threshold calibration confidence**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_ESTIMATE_PROVENANCE_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 source excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added read-only non-personal technical estimate documentation preserving declared estimate, separately declared confidence label and provenance identifier. Explicit blocked provenance takes precedence; absent fields remain unresolved. No confidence calculation, probability inference, persistence, or threshold fitting occurs. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-439-CAP-379-RECEIPT.md`. CAP-380 not started; no Actions.

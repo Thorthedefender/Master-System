@@ -629,3 +629,26 @@ def describe_engineering_daily_category_review(*, original_category: str | None 
     return {"original_category": original_category, "proposed_category": proposed_category,
             "declarations": declarations, "status": status, "category_applied": False,
             "source_rewritten": False, "calibration_performed": False, **_no_authority()}
+
+
+def describe_engineering_estimate_provenance(*, estimate: int | None = None,
+        confidence_label: str | None = None, provenance_id: str | None = None,
+        provenance_valid: bool | None = None) -> dict[str, Any]:
+    """Preserve declared technical estimate and confidence as independent metadata."""
+    if estimate is not None and (type(estimate) is not int or estimate < 0):
+        raise ValueError("estimate must be a nonnegative integer or unknown")
+    if confidence_label is not None and confidence_label not in ("LOW", "MEDIUM", "HIGH"):
+        raise ValueError("confidence must be LOW, MEDIUM, HIGH or unknown")
+    if provenance_id is not None and (type(provenance_id) is not str or not provenance_id.strip()):
+        raise ValueError("provenance identifier must be a nonblank string or unknown")
+    declarations = _flags({"provenance_valid": provenance_valid})
+    if provenance_valid is False:
+        status = "DECLARED_PROVENANCE_BLOCKED"
+    elif provenance_valid is not True or any(v is None for v in (estimate, confidence_label, provenance_id)):
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "ESTIMATE_AND_CONFIDENCE_DECLARED_NOT_VERIFIED"
+    return {"estimate": estimate, "confidence_label": confidence_label,
+            "provenance_id": provenance_id, "declarations": declarations, "status": status,
+            "confidence_computed": False, "probability_inferred": False,
+            "calibration_performed": False, "persisted": False, **_no_authority()}

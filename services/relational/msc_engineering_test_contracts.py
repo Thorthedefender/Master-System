@@ -2239,3 +2239,17 @@ def describe_engineering_technical_equipment_milestone_marker(*, inspection_day:
     status = "UNKNOWN_NO_DATA" if match is None else "MILESTONE_DATE_MATCH" if match else "MILESTONE_DATE_NOT_MATCHED"
     return {"status": status, "calendar_match": match, "actual_completion": None,
             "quality_inferred": False, "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_technical_equipment_test_availability(*, equipment_available: bool | None = None, test_bench_available: bool | None = None) -> dict[str, Any]:
+    """Report equipment availability declarations without authorizing a test."""
+    declarations = _flags({"equipment_available": equipment_available, "test_bench_available": test_bench_available})
+    if "DECLARED_ABSENT" in declarations.values():
+        status = "TEST_RESOURCE_UNAVAILABLE"
+    elif "UNKNOWN_NO_DATA" in declarations.values():
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "TEST_RESOURCES_DECLARED_NOT_VERIFIED"
+    return {"status": status, "declarations": declarations, "test_result": None,
+            "test_failure_inferred": False, "test_authorized": False,
+            "forecast_generated": False, **_no_authority()}

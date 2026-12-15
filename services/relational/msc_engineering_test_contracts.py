@@ -2043,3 +2043,43 @@ def describe_engineering_technical_instrument_baseline_live_separation(*, baseli
     return {"status": "SEPARATE_INSTRUMENT_SERIES" if baseline["rows"] and live["rows"] else "UNKNOWN_NO_DATA",
             "baseline_rows": baseline["rows"], "live_rows": live["rows"], "excursions": tuple(excursions),
             "baseline_inferred": False, "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_technical_target_window_validation(*, cutoff_day: str | None = None, target_start: str | None = None, target_end: str | None = None, anchor_day: str | None = None, horizon_valid: bool | None = None, ensemble_declared: bool | None = None) -> dict[str, Any]:
+    """Validates an explicitly supplied synthetic equipment forecast cutoff, target window, and optional pre-window anchor, requiring declared source-horizon and ensemble provenance. Returns calendar offsets only for valid declarations; no model is fitted, forecast generated, personal state assessed or event date assumed."""
+    from datetime import date
+
+    def parse(value: str | None) -> date | None:
+        if value is None:
+            return None
+        if type(value) is not str:
+            raise ValueError("day must be ISO YYYY-MM-DD")
+        result = date.fromisoformat(value)
+        if result.isoformat() != value:
+            raise ValueError("day must be ISO YYYY-MM-DD")
+        return result
+
+    cutoff, start, end, anchor = (parse(v) for v in (cutoff_day, target_start, target_end, anchor_day))
+    declarations = _flags({"horizon_valid": horizon_valid, "ensemble_declared": ensemble_declared})
+    issues = []
+    if start is not None and end is not None and end < start:
+        issues.append("REVERSED_TARGET_WINDOW")
+    if cutoff is not None and any(v is not None and v < cutoff for v in (start, end, anchor)):
+        issues.append("TARGET_BEFORE_CUTOFF")
+    if anchor is not None and start is not None and anchor > start:
+        issues.append("ANCHOR_AFTER_WINDOW_START")
+    issues.extend(k for k, v in declarations.items() if v == "DECLARED_ABSENT")
+    offsets = None
+    if issues:
+        status = "TARGET_WINDOW_DECLARATION_BLOCKED"
+    elif None in (cutoff, start, end) or "UNKNOWN_NO_DATA" in declarations.values():
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "TARGET_WINDOW_DECLARED_NOT_VERIFIED"
+        offsets = {"start_days": (start - cutoff).days, "end_days": (end - cutoff).days,
+                   "inclusive_window_days": (end - start).days + 1,
+                   "anchor_days": None if anchor is None else (anchor - cutoff).days}
+    return {"status": status, "issues": tuple(issues), "declarations": declarations,
+            "cutoff_day": cutoff_day, "target_start": target_start, "target_end": target_end,
+            "anchor_day": anchor_day, "calendar_offsets": offsets, "forecast_generated": False,
+            "model_fitted": False, "event_dates_assumed": False, **_no_authority()}

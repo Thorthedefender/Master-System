@@ -4420,7 +4420,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **506 — LT-FS03-CAP-446 — Daily completeness assertions**
 - [x] **507 — LT-FS03-CAP-447 — Daily Delta / Velocity / Acceleration engine**
 - [x] **508 — LT-FS03-CAP-448 — Floor and live-state derivatives stay separate**
-- [ ] **509 — LT-FS03-CAP-449 — EF31 target-window projection**
+- [x] **509 — LT-FS03-CAP-449 — EF31 target-window projection**
 - [ ] **510 — LT-FS03-CAP-450 — EF31 forecast model ensemble M0–M6**
 - [ ] **511 — LT-FS03-CAP-451 — Rolling-origin forecast backtest selection**
 - [ ] **512 — LT-FS03-CAP-452 — No naïve constant acceleration**
@@ -5159,3 +5159,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 508 / LT-FS03-CAP-448 — Floor and live-state derivatives stay separate**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_INSTRUMENT_BASELINE_LIVE_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Keeps explicitly supplied synthetic equipment baseline and live instrument series separate, using the chronological derivative helper independently for each; reports same-day excursion only when both numeric values are present. Does not infer baseline from live readings or assess personal state. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-508-CAP-448-RECEIPT.md`. CAP-449 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 509 / LT-FS03-CAP-449 — EF31 target-window projection**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_TARGET_WINDOW_VALIDATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Validates an explicitly supplied synthetic equipment forecast cutoff, target window, and optional pre-window anchor, requiring declared source-horizon and ensemble provenance. Returns calendar offsets only for valid declarations; no model is fitted, forecast generated, personal state assessed or event date assumed. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-509-CAP-449-RECEIPT.md`. CAP-450 not started at this checkpoint; no Actions dispatched.

@@ -4710,6 +4710,91 @@ class RelationalHistorianTests(unittest.TestCase):
                 relation_id=self.relation_id,
             )
 
+    def test_gap015_cursor_sources_match_frozen_inventory_paths(self):
+        from services.migrations.msc_learning_thor_source_inventory import (
+            load_source_inventory_lock,
+        )
+
+        lock = load_source_inventory_lock()
+        sizes = {item["path"]: int(item["size_bytes"]) for item in lock["records"]}
+        expected = {
+            "Historical Reconstruction Current Head.json": 1670,
+            "Thor-Els Historical Reconstruction through 2025-10-20 PARTIAL.md": 110420,
+            "Thor-Els Historical Reconstruction CURRENT.md": 121234,
+        }
+        cursor = self.historian.resolve_historical_reconstruction_cursor(
+            relation_id=self.relation_id
+        )
+        self.assertEqual(cursor["source_cutoff"], "2026-09-30")
+        self.assertEqual(
+            {item["source_ref"] for item in cursor["source_candidates"]},
+            set(expected),
+        )
+        for name, size in expected.items():
+            with self.subTest(source=name):
+                self.assertEqual(
+                    sizes["/Learning Thor/Historical Reconstruction/" + name],
+                    size,
+                )
+        self.assertTrue(cursor["verification"]["ok"])
+
+    def test_gap015_partial_checkpoint_is_not_overwritten_by_later_head(self):
+        cursor = self.historian.resolve_historical_reconstruction_cursor(
+            relation_id=self.relation_id
+        )
+        candidates = {
+            item["source_id"]: item for item in cursor["source_candidates"]
+        }
+        partial = candidates["historical-reconstruction-partial-oct20"]
+        self.assertEqual(partial["complete_through"], "2025-10-19 EOD")
+        self.assertEqual(partial["visible_through"], "2025-10-20 ~17:02")
+        self.assertEqual(partial["completeness"], "PARTIAL")
+        self.assertEqual(partial["next_ingest"], "2025-10-20 continuation")
+        self.assertEqual(partial["source_state"], "SUPERSEDED_CURSOR")
+        self.assertEqual(cursor["complete_through"],
+                         "2025-10-20 EOD (supplied horizon ~19:05)")
+        self.assertEqual(cursor["visible_through"], "2025-10-20 ~19:05")
+        self.assertEqual(cursor["next_ingest"], "2025-10-21")
+        self.assertFalse(cursor["metadata"]["later_dates_implied_complete"])
+        self.assertTrue(
+            cursor["metadata"]["future_hard_anchor_is_not_reconstruction_completeness"]
+        )
+        listed = self.historian.list_historical_reconstruction_cursors(
+            self.relation_id
+        )
+        self.assertEqual(listed[0]["source_candidates"], cursor["source_candidates"])
+
+    def test_gap015_conflicting_current_primaries_fail_closed(self):
+        from services.relational.msc_relational_historian import (
+            HISTORICAL_RECONSTRUCTION_CURSOR_SOURCES,
+        )
+
+        sources = [dict(item) for item in HISTORICAL_RECONSTRUCTION_CURSOR_SOURCES]
+        # Synthetic conflict: neither precedence nor a later-looking title
+        # authorizes a second primary in the frozen source manifest.
+        sources.append({
+            **sources[-1],
+            "source_id": "synthetic-conflicting-primary",
+            "source_ref": "Synthetic later CURRENT.md",
+            "precedence": 999,
+        })
+        with patch(
+            "services.relational.msc_relational_historian."
+            "HISTORICAL_RECONSTRUCTION_CURSOR_SOURCES",
+            sources,
+        ):
+            with self.assertRaisesRegex(
+                RuntimeError,
+                "exactly one current primary reconstruction source",
+            ):
+                self.historian.resolve_historical_reconstruction_cursor(
+                    relation_id=self.relation_id
+                )
+        self.assertEqual(
+            self.historian.list_historical_reconstruction_cursors(self.relation_id),
+            [],
+        )
+
     def test_gap013_lock_distinguishes_missing_narrative_from_runtime(self):
         from services.migrations.msc_learning_thor_source_inventory import (
             load_source_inventory_lock,

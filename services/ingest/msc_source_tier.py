@@ -499,8 +499,42 @@ def exact_status_category_provenance(*labels: Any, provenance: Any = None) -> bo
     return False
 
 
+PRESENCE_PRECISION_ERROR = "MSC-PRESENCE-PRECISION-OFFLINE-273"
+PRESENCE_PRECISION_LABELS = frozenset({"telegram_presence_precision", "presence_precision_category"})
+
+
+def presence_precision_provenance(*labels: Any, provenance: Any = None) -> bool:
+    """Recognize declared anonymous precision category records, not message text."""
+    def matches(value):
+        return (isinstance(value, str) and
+                re.sub(r"[^a-z0-9]+", "_", value.strip().casefold()).strip("_")
+                in PRESENCE_PRECISION_LABELS)
+    if any(matches(label) for label in labels):
+        return True
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if (item.get("schema") == "MSC-TELEGRAM-PRESENCE-PRECISION-1.0"
+                or any(item.get(k) is not None for k in PRESENCE_PRECISION_LABELS)):
+            return True
+        if any(matches(item.get(k)) for k in ("telemetry_kind", "modality",
+                "source_kind", "content_origin", "contextual_telemetry_kind",
+                "context_key", "metric_key")):
+            return True
+        stack.extend(item.get(k) for k in ("metadata", "coverage", "source_cursor",
+                                          "decoder", "contextual_telemetry_governance",
+                                          "source_policy"))
+    return False
+
+
 def require_offline_ui_telemetry(*labels: Any, provenance: Any = None) -> None:
     require_offline_story_telemetry(*labels, provenance=provenance)
+    if presence_precision_provenance(*labels, provenance=provenance):
+        raise ValueError(PRESENCE_PRECISION_ERROR + ": anonymous offline precision only")
     if exact_status_category_provenance(*labels, provenance=provenance):
         raise ValueError(EXACT_STATUS_CATEGORY_ERROR + ": anonymous offline category only")
     if online_snapshot_provenance(*labels, provenance=provenance):

@@ -88,6 +88,19 @@ class MigrationSourceDiscoveryTests(unittest.TestCase):
         self.assertEqual(state["summary"]["candidates"], 0)
         self.assertEqual(state["roots"][0]["status"], "denied_current_runtime")
 
+    def test_parallel_discovery_preserves_serial_order_and_receipts(self):
+        from unittest.mock import patch
+
+        for name in ('z.json', 'a.json', 'm.json'):
+            (self.root / name).write_text('{"example": true}', encoding='utf-8')
+        serial = self.discover(inspection_workers='1')
+        with patch('services.migrations.msc_source_discovery.available_cpu_count', return_value=4), patch(
+                'services.migrations.msc_source_discovery.available_memory_bytes', return_value=1024**3):
+            parallel = self.discover(inspection_workers='auto')
+        self.assertEqual(parallel['summary']['inspection_workers'], 3)
+        self.assertEqual(serial['candidates'], parallel['candidates'])
+        self.assertEqual(serial['skipped'], parallel['skipped'])
+
     def test_missing_root_is_reported_without_failure(self):
         missing = Path(self.temp.name) / "missing"
         state = MigrationSourceDiscovery([missing]).discover()

@@ -33,9 +33,36 @@
       $('targets').innerHTML=(p.targets||[]).length?(p.targets||[]).map(t=>`<div class="target"><strong>${esc(t.target_kind)}</strong><span class="mono">${esc(t.target_ref)}</span><small>${esc(JSON.stringify(t.metadata||{}))}</small></div>`).join(''):'<div class="notice">No applied targets yet.</div>';
       $('audit').innerHTML=(p.audit||[]).length?(p.audit||[]).map(a=>`<div class="audit"><strong>${esc(a.event_type)}</strong><span>${esc(a.actor)} · ${esc(a.created_at)}</span><small>${esc(JSON.stringify(a.detail||{}))}</small></div>`).join(''):'<div class="notice">No audit entries.</div>';
       renderActions(p);
+      renderReconciliation(p);
       await renderLearningThorProject(p);
     }catch(e){$('status').textContent='Plan load failed: '+e.message}
   }
+  function renderReconciliation(p){
+    const root=$('lt-reconciliation');
+    if(!root)return;
+    root.hidden=p?.migration_type!=='learning_thor';
+    if(root.hidden){root.innerHTML='';return}
+    const entry=(p.audit||[]).find(a=>['LEARNING_THOR_RECONCILED_COMPLETE','LEARNING_THOR_RECONCILED'].includes(a.event_type));
+    if(!entry){root.innerHTML='<div class="notice">No saved reconciliation for this plan yet.</div>';return}
+    const d=entry.detail||{}, s=d.summary||{};
+    const counts=[
+      ['Artifacts observed',s.artifacts_observed],['Artifacts expected',s.artifacts_expected],
+      ['Native core complete',s.native_core_complete],['Native core incomplete',s.native_core_incomplete],
+      ['Native missing',s.native_missing],['Owner review',s.owner_review],
+      ['Unresolved identities',s.identity_unresolved],['Learning pending',s.learning_pending],
+      ['System failures',s.system_failed],['Native domain pending',s.native_domain_pending]
+    ];
+    const rows=counts.map(([label,value])=>'<div class="source-item"><strong>'+esc(label)+'</strong><small>'+esc(value??'unknown')+'</small></div>').join('');
+    const domainRows=Object.entries(s.native_domain_pending_by_domain||{}).sort(([a],[b])=>a.localeCompare(b)).map(([domain,count])=>'<li>'+esc(domain)+' · '+esc(count)+'</li>').join('');
+    const reasons=(values,empty)=>Array.isArray(values)&&values.length?'<ul>'+values.map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul>':'<p>'+esc(empty)+'</p>';
+    root.innerHTML='<h3>Latest saved reconciliation</h3><p>'+esc(d.status||'UNKNOWN')+' · job '+esc(d.job_id||'unknown')+' · '+esc(entry.created_at||'unknown')+'</p>'+
+      '<p>Snapshot only; use Reconcile migration to refresh. Missing values are not zero.</p>'+
+      '<div class="source-list">'+rows+'</div><h4>Blocking reasons</h4>'+reasons(d.blockers,'No blockers listed in this receipt.')+
+      '<h4>Owner attention</h4>'+reasons(d.attention,'No attention items listed in this receipt.')+
+      (domainRows?'<h4>Pending by native domain</h4><ul>'+domainRows+'</ul>':'')+
+      '<p>Native runtime: '+esc(s.native_runtime_state||'unknown')+' · latest '+esc(s.native_runtime_latest_status||'unknown')+'</p>';
+  }
+
   function renderActions(p){
     const root=$('plan-actions');const buttons=[];
     if(p.status==='draft')buttons.push('<button class="btn primary" id="approve-plan">Approve locked hash</button>','<button class="btn" id="cancel-plan">Cancel</button>');

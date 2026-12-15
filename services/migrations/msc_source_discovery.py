@@ -17,6 +17,10 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+from services.migrations.msc_migration_read_workers import (
+    available_cpu_count, available_memory_bytes, ordered_read_map, read_worker_count,
+)
+
 
 SCHEMA = "MSC-MIGRATION-SOURCE-DISCOVERY-1.0"
 IDENTITY_BUNDLE_SCHEMA = "MSC-IDENTITY-SEED-1.0"
@@ -219,11 +223,14 @@ class MigrationSourceDiscovery:
         deny_roots: list[Path | str] | None = None,
         hash_limit_bytes: int = 64 * 1024 * 1024,
         parse_limit_bytes: int = 8 * 1024 * 1024,
+        inspection_workers: str | None = None,
     ):
         self.roots = [Path(x).expanduser() for x in roots]
         self.deny_roots = [Path(x).expanduser().resolve() for x in (deny_roots or [])]
         self.hash_limit_bytes = max(1024, int(hash_limit_bytes))
         self.parse_limit_bytes = max(1024, int(parse_limit_bytes))
+        self.inspection_workers = (inspection_workers if inspection_workers is not None
+                                   else os.environ.get('MSC_MIGRATION_DISCOVERY_WORKERS', '1')).strip().lower()
 
     def _denied(self, path: Path) -> bool:
         try:
@@ -272,9 +279,48 @@ class MigrationSourceDiscovery:
             return _zip_shape(path, self.parse_limit_bytes)
         return _text_shape(path, self.parse_limit_bytes)
 
+    def _inspect_candidate(self, item: tuple[int, Path, Path, Path]) -> dict[str, Any]:
+        root_index, root, relative, path = item
+        if path.is_symlink() or root not in path.resolve().parents or self._denied(path) or not path.is_file():
+            raise ValueError('migration source changed or escaped root during discovery')
+        stat = path.stat()
+        digest, hash_status = _sha256(path, self.hash_limit_bytes)
+        kind = self._kind(path)
+        inspection = self._inspect(path, kind)
+        source_id = hashlib.sha256(
+            f"{root_index}:{relative.as_posix()}:{stat.st_size}:{stat.st_mtime_ns}".encode("utf-8")
+        ).hexdigest()[:24]
+        candidate = {
+            "source_id": f"migration-source-{source_id}",
+            "root_index": root_index,
+            "relative_path": relative.as_posix(),
+            "kind": kind,
+            "size_bytes": stat.st_size,
+            "modified_at": _iso_timestamp(stat.st_mtime),
+            "sha256": digest,
+            "hash_status": hash_status,
+            "inspection": inspection,
+            "read_only": True,
+            "plan_capability": (
+                "learning_thor_package"
+                if inspection.get("learning_thor_package") is True
+                else (
+                    "normalized_identity_bundle"
+                    if inspection.get("normalized_identity_bundle") is True
+                    else "discovery_only"
+                )
+            ),
+        }
+        after = path.stat()
+        if (path.is_symlink() or root not in path.resolve().parents or self._denied(path)
+                or (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns)
+                != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns)):
+            raise ValueError('migration source changed during discovery')
+        return candidate
+
     def discover(self, max_files: int = 500) -> dict[str, Any]:
         max_files = max(1, min(int(max_files), 5000))
-        candidates: list[dict[str, Any]] = []
+        pending: list[tuple[int, Path, Path, Path]] = []
         skipped: list[dict[str, Any]] = []
         roots_state: list[dict[str, Any]] = []
         truncated = False
@@ -311,7 +357,7 @@ class MigrationSourceDiscovery:
                     and not (directory_path / name).is_symlink()
                 ]
                 for name in sorted(filenames):
-                    if len(candidates) >= max_files:
+                    if len(pending) >= max_files:
                         truncated = True
                         break
                     path = directory_path / name
@@ -333,40 +379,18 @@ class MigrationSourceDiscovery:
                         skipped.append({"root_index": root_index, "relative_path": str(relative), "reason": "denied_current_runtime"})
                         continue
 
-                    stat = path.stat()
-                    digest, hash_status = _sha256(path, self.hash_limit_bytes)
-                    kind = self._kind(path)
-                    inspection = self._inspect(path, kind)
-                    source_id = hashlib.sha256(
-                        f"{root_index}:{relative.as_posix()}:{stat.st_size}:{stat.st_mtime_ns}".encode("utf-8")
-                    ).hexdigest()[:24]
-                    candidate = {
-                        "source_id": f"migration-source-{source_id}",
-                        "root_index": root_index,
-                        "relative_path": relative.as_posix(),
-                        "kind": kind,
-                        "size_bytes": stat.st_size,
-                        "modified_at": _iso_timestamp(stat.st_mtime),
-                        "sha256": digest,
-                        "hash_status": hash_status,
-                        "inspection": inspection,
-                        "read_only": True,
-                        "plan_capability": (
-                            "learning_thor_package"
-                            if inspection.get("learning_thor_package") is True
-                            else (
-                                "normalized_identity_bundle"
-                                if inspection.get("normalized_identity_bundle") is True
-                                else "discovery_only"
-                            )
-                        ),
-                    }
-                    candidates.append(candidate)
+                    pending.append((root_index, root, relative, path))
                 if truncated:
                     break
             if truncated:
                 break
 
+        workers = read_worker_count(
+            self.inspection_workers, items=len(pending),
+            bytes_per_worker=4 * self.parse_limit_bytes + 2 * 1024 * 1024,
+            cpu_limit=available_cpu_count(), memory_available=available_memory_bytes(),
+        )
+        candidates = ordered_read_map(self._inspect_candidate, pending, workers=workers)
         return {
             "ok": True,
             "schema": SCHEMA,
@@ -377,6 +401,7 @@ class MigrationSourceDiscovery:
                 "candidates": len(candidates),
                 "skipped": len(skipped),
                 "truncated": truncated,
+                "inspection_workers": workers,
             },
             "candidates": candidates,
             "skipped": skipped[:250],

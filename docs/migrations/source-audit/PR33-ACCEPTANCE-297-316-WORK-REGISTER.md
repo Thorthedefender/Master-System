@@ -17,3 +17,9 @@ Checkpoint against `8dc86ce7b00a2e409bbd3b0737b76f94da5453a7`, 2026-12-15. Run #
 The frozen 569-file scope is not the entire current Library. The direct listings of the 33 locked parent directories contain 524 additional files; additional folders were not exhaustively enumerated. Do not silently include or ignore drift. Keep the frozen audit lock and reconcile any new owner-approved scope separately.
 
 Evidence: `docs/migrations/source-audit/PR33-TXN-297-COVERAGE-AUDIT.json`, `docs/migrations/source-audit/PR33-PAT-ACCEPTANCE-INDEX.json`, run #20 verification receipt. No private source content copied into these new indexes. Existing source records, owner gates and workflow unchanged. No new Actions dispatched.
+
+## Bounded repository implementation progress
+
+- 310/315: Independent, read-only source discovery inspection now supports owner-configured `MSC_MIGRATION_DISCOVERY_WORKERS=auto` or a positive integer, default `1`. CPU affinity and estimated available RAM (including cgroup limits where available) bound parallelism. Enumeration order, read-only behavior, source identity checks and error propagation retained. This does not parallelize authoritative migration writes, reserve GPU, or implement a host scheduler. Full native throughput and adaptive scheduled resource acceptance remain open.
+- 311: Migration Center displays the latest saved, job-scoped reconciliation counters, blockers, owner attention and pending-domain breakdown without requiring JSON interpretation. Uses existing owner-gated workflow; per-adapter reroute/retry acceptance remains open.
+- Local isolated helper tests passed (4 worker tests); full repository and browser integration tests not executed for these changes.

@@ -24,6 +24,8 @@ from services.relational.msc_relational_simulator import (
     SEED_POLICY,
     evidence_seed,
     run_full_simulation,
+    require_no_legacy_v3_build,
+    require_no_legacy_v3_protocol,
 )
 
 
@@ -336,6 +338,8 @@ class NaughtyTestSeededMonteCarloEngine:
                 + "compatible heads"
             )
 
+        require_no_legacy_v3_build(provenance=dependency)
+        require_no_legacy_v3_protocol(provenance=dependency.get("dependencies"))
         state_basis = self._state_basis(dependency)
         state_fingerprint = _sha(state_basis)
         seed_material = self._seed_material(state_fingerprint)

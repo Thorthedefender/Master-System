@@ -59,6 +59,38 @@ def require_no_legacy_v3_protocol(*labels: Any, provenance: Any = None) -> None:
         stack.extend(item.get(key) for key in ("payload", "metadata", "provenance", "source_policy"))
 
 
+LEGACY_V3_BUILD_ERROR = "MSC-LEGACY-V3-BUILD-EXCLUDED-324"
+_LEGACY_V3_BUILD_LABELS = frozenset({
+    "v3.0-complete", "learning_thor_simulator_v3.0_complete_2026-09-29.md",
+    "learning_thor_simulator_v3.0_complete_2026-09-29",
+})
+
+
+def require_no_legacy_v3_build(*labels: Any, provenance: Any = None) -> None:
+    """Do not treat a declared superseded simulator build as the current core."""
+    def matches(value):
+        if not isinstance(value, str):
+            return False
+        value = value.strip().casefold().replace(chr(92), "/")
+        return value.split("#", 1)[0].split("?", 1)[0].rsplit("/", 1)[-1] in _LEGACY_V3_BUILD_LABELS
+
+    if any(matches(label) for label in labels):
+        raise ValueError(LEGACY_V3_BUILD_ERROR + ": superseded V3.0 build cannot execute")
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if any(matches(item.get(key)) for key in (
+                "build", "build_id", "simulator_build", "simulator_version",
+                "source_ref", "source_path", "relative_path", "source_name")):
+            raise ValueError(LEGACY_V3_BUILD_ERROR + ": superseded V3.0 build cannot execute")
+        stack.extend(item.get(key) for key in (
+            "payload", "metadata", "provenance", "source_policy", "dependencies"))
+
+
 def evidence_seed(evidence_fingerprint: str, *, namespace: str = "MSC-V2.2") -> int:
     raw = f"{namespace}\n{str(evidence_fingerprint or '').strip()}".encode("utf-8")
     digest = hashlib.sha256(raw).digest()
@@ -293,8 +325,10 @@ def run_full_simulation(
     simulation_count: int = SIMULATION_COUNT_REQUIRED,
     test_mode: bool = False,
     protocol_id: str | None = None,
+    simulator_build: str | None = None,
 ) -> dict[str, Any]:
     require_no_legacy_v3_protocol(protocol_id, provenance=directionality_evidence)
+    require_no_legacy_v3_build(simulator_build, provenance=directionality_evidence)
     if simulation_count <= 0:
         raise ValueError("simulation_count must be positive")
     if not test_mode and simulation_count != SIMULATION_COUNT_REQUIRED:

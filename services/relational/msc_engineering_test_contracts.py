@@ -1637,3 +1637,17 @@ def describe_engineering_technical_conditional_restriction_separation(*, restric
         status = "AUTHORIZATION_DECLARED_NOT_VERIFIED"
     return {"declarations": declarations, "status": status, "inverse_permission_inferred": False,
             "restriction_changed": False, "operation_executed": False, **_no_authority()}
+
+
+def describe_engineering_technical_capability_authorization_separation(*, capability_demonstrated: bool | None = None, authorization_declared: bool | None = None, scope_matches: bool | None = None) -> dict[str, Any]:
+    """Keeps a declared synthetic equipment operation capability separate from an independently declared operation authorization; demonstrated capability cannot authorize an operation."""
+    declarations = _flags({"capability_demonstrated": capability_demonstrated,
+                           "authorization_declared": authorization_declared, "scope_matches": scope_matches})
+    if scope_matches is False or authorization_declared is False or capability_demonstrated is False:
+        status = "CAPABILITY_OR_AUTHORIZATION_BLOCKED"
+    elif scope_matches is not True or capability_demonstrated is not True or authorization_declared is not True:
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "SEPARATE_DECLARATIONS_NOT_VERIFIED"
+    return {"declarations": declarations, "status": status, "authorization_inferred": False,
+            "capability_inferred": False, "operation_executed": False, **_no_authority()}

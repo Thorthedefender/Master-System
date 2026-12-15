@@ -30,6 +30,7 @@ from services.medical.msc_medical_store import MedicalStore
 from services.generation.msc_generation_store import GenerationStore
 from services.generation.msc_generation_provider import GenerationProviderRegistry, GenerationProviderError
 from services.migrations.msc_migration_store import MigrationStore
+from services.migrations.msc_learning_thor_boot_readback import verify_migration_bootstrap
 from services.migrations.msc_source_discovery import MigrationSourceDiscovery, roots_from_env
 from services.migrations.msc_identity_translation import IdentitySourceTranslator
 from services.migrations.msc_learning_thor_translation import (
@@ -2246,22 +2247,20 @@ def register_learning_thor_project_record(
     return PROJECT_REGISTRY.get_project(project_id)
 
 
-def _learning_thor_runtime_completion(runtime_runs: list[dict]) -> dict:
+def _learning_thor_runtime_completion(runtime_runs: list[dict], *, plan_id=None, relation_id=None) -> dict:
     runs = [item for item in runtime_runs if isinstance(item, dict)]
-    passing_runs = [
-        item
-        for item in runs
-        if str((item.get("metadata") or {}).get("status") or "").upper()
-        == "PASS"
-    ]
     latest_run = runs[-1] if runs else None
-    latest_status = (
-        str((latest_run.get("metadata") or {}).get("status") or "").upper()
-        if isinstance(latest_run, dict)
-        else ""
-    )
-    if passing_runs:
-        state = "PASS"
+    latest_status = str(((latest_run or {}).get("metadata") or {}).get("status") or "").upper()
+    readback = None
+    passing_runs = []
+    if latest_status == "PASS":
+        readback = verify_migration_bootstrap(
+            RELATIONAL_RUNTIME, plan_id=plan_id, relation_id=relation_id,
+            run_id=latest_run.get("target_ref"),
+        )
+        state = "PASS" if readback["ok"] else "UNVERIFIED"
+        if readback["ok"]:
+            passing_runs = [latest_run]
     elif latest_status in {"FAIL", "FAILED", "ERROR", "BLOCKED"}:
         state = "FAILED"
     else:
@@ -2271,7 +2270,8 @@ def _learning_thor_runtime_completion(runtime_runs: list[dict]) -> dict:
         "passing_runs": passing_runs,
         "latest_run": latest_run,
         "latest_status": latest_status or None,
-        "retryable": state != "PASS",
+        "readback": readback,
+        "retryable": state == "FAILED" or not runs,
     }
 
 
@@ -2381,7 +2381,24 @@ def start_learning_thor_project_runtime(
         for item in (plan.get("targets") or [])
         if item.get("target_kind") == "relational_runtime_run"
     ]
-    runtime_completion = _learning_thor_runtime_completion(existing_runs)
+    bound_relation = next(
+        (t.get("target_ref") for t in (plan.get("targets") or [])
+         if t.get("target_kind") == "relational_project"), None
+    )
+    runtime_completion = _learning_thor_runtime_completion(
+        existing_runs, plan_id=plan_id, relation_id=bound_relation,
+    )
+    if runtime_completion["state"] == "UNVERIFIED":
+        return {
+            "ok": False, "schema": "MSC-LEARNING-THOR-RUNTIME-BOOTSTRAP-1.0",
+            "deduplicated": False, "retryable": False, "plan_id": plan_id,
+            "relation_id": bound_relation, "status": "UNVERIFIED",
+            "readback": runtime_completion["readback"],
+            "detail": "Prior PASS cannot be verified against current native heads; review required before replay.",
+            "plan": plan,
+        }
+    if existing_runs and runtime_completion["state"] == "PENDING":
+        raise ValueError("Existing native bootstrap attempt is pending; review before retry")
     if runtime_completion["state"] == "PASS":
         latest = runtime_completion["passing_runs"][-1]
         return {
@@ -2392,7 +2409,8 @@ def start_learning_thor_project_runtime(
             "run_id": latest.get("target_ref"),
             "relation_id": (latest.get("metadata") or {}).get("relation_id"),
             "status": (latest.get("metadata") or {}).get("status"),
-            "detail": "Learning Thor migration already has a passing native runtime bootstrap",
+            "readback": runtime_completion["readback"],
+            "detail": "Learning Thor migration already has a passing native runtime bootstrap with current readback",
             "plan": plan,
         }
 
@@ -2634,11 +2652,18 @@ def start_learning_thor_project_runtime(
         runtime,
     )
     status = str(run.get("status") or "").upper()
+    readback = (verify_migration_bootstrap(
+        RELATIONAL_RUNTIME, plan_id=plan_id, relation_id=relation_id,
+        run_id=run.get("run_id"),
+    ) if status == "PASS" else None)
+    if status == "PASS" and (not runtime.get("ok") or not readback["ok"]):
+        status = "UNVERIFIED"
     return {
-        "ok": bool(runtime.get("ok")) and status == "PASS",
+        "ok": status == "PASS",
+        "readback": readback,
         "schema": "MSC-LEARNING-THOR-RUNTIME-BOOTSTRAP-1.0",
         "deduplicated": False,
-        "retryable": status != "PASS",
+        "retryable": status in {"FAIL", "FAILED", "ERROR", "BLOCKED"},
         "plan_id": plan_id,
         "relation_id": relation_id,
         "run_id": run.get("run_id"),
@@ -2982,7 +3007,9 @@ def learning_thor_migration_reconcile(
         for item in (plan.get("targets") or [])
         if item.get("target_kind") == "relational_runtime_run"
     ]
-    runtime_completion = _learning_thor_runtime_completion(runtime_runs)
+    runtime_completion = _learning_thor_runtime_completion(
+        runtime_runs, plan_id=plan_id, relation_id=relation_id,
+    )
     passing_runtime_runs = runtime_completion["passing_runs"]
     latest_runtime_run = runtime_completion["latest_run"]
     latest_runtime_status = runtime_completion["latest_status"]
@@ -3051,6 +3078,8 @@ def learning_thor_migration_reconcile(
         attention.append("project_identity_binding")
     if runtime_failed:
         blockers.append("native_runtime_bootstrap_failed")
+    elif runtime_completion["state"] == "UNVERIFIED":
+        blockers.append("native_runtime_bootstrap_readback_unverified")
     elif not runtime_passed:
         attention.append(
             "native_runtime_bootstrap_pending"
@@ -3225,6 +3254,7 @@ def learning_thor_migration_reconcile(
             ),
             "latest_status": latest_runtime_status,
             "retry_allowed_after_failed_run": runtime_completion["retryable"],
+            "readback": runtime_completion["readback"],
         },
         "acceptance_reconcile": {
             "status": "complete" if complete else migration_status.lower(),

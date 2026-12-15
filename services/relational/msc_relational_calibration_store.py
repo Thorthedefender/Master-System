@@ -28,7 +28,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from services.storage.msc_sqlite import durable_connect
 from services.ingest.msc_dashboard_evidence_guard import require_non_dashboard_evidence
 from services.ingest.msc_source_tier import (STORY_AVAILABILITY_ERROR, story_availability_provenance,
-    require_offline_story_viewer)
+    require_offline_story_telemetry)
 from services.storage.msc_ingest_candidates import (
     ensure_ingest_candidate_schema,
     ingest_candidate_counts,
@@ -2270,7 +2270,7 @@ class RelationalCalibrationStore:
             )
         ):
             raise ValueError("required evidence episode fields are missing")
-        require_offline_story_viewer(source_kind, provenance=metadata)
+        require_offline_story_telemetry(source_kind, provenance=metadata)
         if story_availability_provenance(source_kind, provenance=metadata):
             raise ValueError(STORY_AVAILABILITY_ERROR + ": availability has no episode credit")
         count = int(member_count)
@@ -2471,7 +2471,7 @@ class RelationalCalibrationStore:
         event_time = str(clock["event_time"])
         available = str(clock["available_to_engine_at"])
         event_metadata = dict(metadata or {})
-        require_offline_story_viewer(source_kind, modality, provenance={
+        require_offline_story_telemetry(source_kind, modality, provenance={
             "metadata": metadata, "coverage": coverage, "source_cursor": source_cursor})
         story_only = story_availability_provenance(source_kind, modality, provenance={
             "metadata": metadata, "coverage": coverage, "source_cursor": source_cursor})
@@ -15545,7 +15545,7 @@ class RelationalCalibrationStore:
         actor: str = "system",
     ) -> dict[str, Any]:
         require_non_dashboard_evidence(provenance=metadata)
-        require_offline_story_viewer(provenance=metadata)
+        require_offline_story_telemetry(provenance=metadata)
         if story_availability_provenance(provenance=metadata):
             raise ValueError(STORY_AVAILABILITY_ERROR + ": availability cannot create action evidence")
         confidence = _clamp01(confidence)
@@ -15572,7 +15572,7 @@ class RelationalCalibrationStore:
             ).fetchone()
             if event is None or event["relation_id"] != relation_id:
                 raise KeyError(event_id)
-            require_offline_story_viewer(event["source_kind"], event["modality"], provenance={
+            require_offline_story_telemetry(event["source_kind"], event["modality"], provenance={
                 "metadata": _decode(event["metadata_json"], {}),
                 "coverage": _decode(event["coverage_json"], {}),
                 "source_cursor": _decode(event["source_cursor_json"], {})})

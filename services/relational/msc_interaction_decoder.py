@@ -14,7 +14,7 @@ import re
 from typing import Any, Iterable
 
 from services.ingest.msc_source_tier import (
-    STORY_AVAILABILITY_ERROR, story_availability_provenance, require_offline_story_viewer,
+    STORY_AVAILABILITY_ERROR, story_availability_provenance, require_offline_story_telemetry,
 )
 
 SCHEMA = "MSC-INTERACTION-DECODER-1.0"
@@ -1230,8 +1230,8 @@ def decode_interaction_observation(
     """
     if not isinstance(observation, dict):
         raise ValueError("observation must be an object")
-    require_offline_story_viewer(provenance=observation)
     require_separate_story_availability(observation)
+    require_offline_story_telemetry(provenance=observation)
     packet = decode_packet(
         {
             "checkmarks": observation.get("checkmarks"),
@@ -1450,8 +1450,8 @@ def decode_packet(packet: dict[str, Any]) -> dict[str, Any]:
     """Produce a deterministic decoder record from structured source metadata."""
     if not isinstance(packet, dict):
         raise ValueError("packet must be an object")
-    require_offline_story_viewer(provenance=packet)
     require_separate_story_availability(packet)
+    require_offline_story_telemetry(provenance=packet)
     channel_classification = decode_channel_classification(
         packet.get("channel"),
         channel_type=(

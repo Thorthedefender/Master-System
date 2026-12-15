@@ -280,6 +280,47 @@ def require_offline_story_viewer(*labels: Any, provenance: Any = None) -> None:
         raise ValueError(STORY_VIEWER_ERROR + ": use isolated source decoder; native routing pending")
 
 
+
+STORY_REACTION_ERROR = "MSC-STORY-REACTION-OFFLINE-265"
+
+
+def story_reaction_provenance(*labels: Any, provenance: Any = None) -> bool:
+    """Recognize declared Story reaction telemetry, never free text."""
+    keys = {"story_reaction", "telegram_story_reaction", "story_reaction_telemetry",
+            "telegram_story_reaction_telemetry", "story_reaction_receipt",
+            "telegram_story_reaction_receipt"}
+
+    def matches(value):
+        return (isinstance(value, str) and
+                re.sub(r"[^a-z0-9]+", "_", value.strip().casefold()).strip("_") in keys)
+
+    if any(matches(label) for label in labels):
+        return True
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if (item.get("schema") == "MSC-TELEGRAM-STORY-REACTION-1.0"
+                or any(item.get(k) is not None for k in keys)
+                or item.get("story_reacted") is not None):
+            return True
+        if any(matches(item.get(k)) for k in ("telemetry_kind", "modality",
+                "source_kind", "content_origin", "contextual_telemetry_kind")):
+            return True
+        stack.extend(item.get(k) for k in ("metadata", "coverage", "source_cursor", "decoder"))
+    return False
+
+
+def require_offline_story_telemetry(*labels: Any, provenance: Any = None) -> None:
+    """Keep both isolated Story decoders out of generic native write paths."""
+    require_offline_story_viewer(*labels, provenance=provenance)
+    if story_reaction_provenance(*labels, provenance=provenance):
+        raise ValueError(STORY_REACTION_ERROR + ": use isolated source decoder; native routing pending")
+
+
 STORY_AVAILABILITY_LABELS = frozenset({"story_availability", "telegram_story_availability"})
 STORY_AVAILABILITY_SCHEMA = "MSC-TELEGRAM-STORY-AVAILABILITY-1.0"
 STORY_AVAILABILITY_ERROR = "MSC-STORY-AVAILABILITY-NOT-VIEW-263"

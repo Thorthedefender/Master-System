@@ -4357,7 +4357,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **443 — LT-FS03-CAP-383 — Consent-validity separation for historical anchors**
 - [x] **444 — LT-FS03-CAP-384 — Unknown-threshold prior estimator**
 - [x] **445 — LT-FS03-CAP-385 — No-false-precision threshold prior**
-- [ ] **446 — LT-FS03-CAP-386 — Adjacent-rung prior rule**
+- [x] **446 — LT-FS03-CAP-386 — Adjacent-rung prior rule**
 - [ ] **447 — LT-FS03-CAP-387 — Calibration learning loop**
 - [ ] **448 — LT-FS03-CAP-388 — Independent calibration back-check**
 - [ ] **449 — LT-FS03-CAP-389 — Semantic drift invariant**
@@ -4970,3 +4970,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 445 / LT-FS03-CAP-385 — No-false-precision threshold prior**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_PRECISION_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Preserves explicitly declared ordinal technical ranges without deriving numeric centers or vector coordinates. Missing or incompatible measurement declarations stay unresolved or blocked. No threshold is fitted. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-445-CAP-385-RECEIPT.md`. CAP-386 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 446 / LT-FS03-CAP-386 — Adjacent-rung prior rule**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_ADJACENCY_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Documents separately declared neighboring software test categories and explicit schema compatibility; rejects same-category, disallowed or incompatible declarations. No extrapolation, next-level recommendation or threshold transfer occurs. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-446-CAP-386-RECEIPT.md`. CAP-387 not started at this checkpoint; no Actions dispatched.

@@ -771,3 +771,26 @@ def describe_engineering_precision_guard(*, ordinal_range: tuple[int, int] | Non
     return {"ordinal_range": ordinal_range, "declarations": declarations, "status": status,
             "numeric_center": None, "threshold_vector": None, "threshold_fitted": False,
             **_no_authority()}
+
+
+def describe_engineering_adjacent_category_guard(*, reference_category: str | None = None,
+        target_category: str | None = None, adjacent_in_schema: bool | None = None,
+        compatible_context: bool | None = None, transfer_blocked: bool | None = None) -> dict[str, Any]:
+    """Document technical schema adjacency without transferring evidence or values."""
+    for value in (reference_category, target_category):
+        if value is not None and (type(value) is not str or not value.strip()):
+            raise ValueError("category must be nonblank or unknown")
+    declarations = _flags({"adjacent_in_schema": adjacent_in_schema,
+                           "compatible_context": compatible_context,
+                           "transfer_blocked": transfer_blocked})
+    if (transfer_blocked is True or adjacent_in_schema is False or compatible_context is False
+            or (reference_category is not None and reference_category == target_category)):
+        status = "DECLARED_ADJACENCY_BLOCKED"
+    elif (reference_category is None or target_category is None or adjacent_in_schema is not True
+          or compatible_context is not True or transfer_blocked is not False):
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "TECHNICAL_ADJACENCY_DECLARED_NOT_VERIFIED"
+    return {"reference_category": reference_category, "target_category": target_category,
+            "declarations": declarations, "status": status, "threshold_transferred": False,
+            "category_inferred": False, "next_action_recommended": False, **_no_authority()}

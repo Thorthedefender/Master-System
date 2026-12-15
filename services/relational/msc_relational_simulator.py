@@ -270,6 +270,57 @@ def summarize_legacy_v3_reclassification() -> dict[str, Any]:
     }
 
 
+V31_PROTOCOL_ERROR = "MSC-V31-DUAL-TIMELINE-PROTOCOL-NOT-IMPLEMENTED-330"
+_V31_PROTOCOL_LABELS = frozenset({
+    "lt-nt-3.1", "learning_thor_naughty_test_protocol_v3.1_complete.md",
+    "learning_thor_naughty_test_protocol_v3.1_complete",
+})
+
+
+def require_no_v31_protocol(*labels: Any, provenance: Any = None) -> None:
+    """Fail closed when the declared protocol needs unsupported replay semantics."""
+    def matches(value):
+        if not isinstance(value, str):
+            return False
+        value = value.strip().casefold().replace(chr(92), "/")
+        return value.split("#", 1)[0].split("?", 1)[0].rsplit("/", 1)[-1] in _V31_PROTOCOL_LABELS
+
+    if any(matches(label) for label in labels):
+        raise ValueError(V31_PROTOCOL_ERROR + ": V3.1 replay protocol is not implemented by this core")
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if any(matches(item.get(key)) for key in (
+                "protocol", "protocol_id", "protocol_ref", "source_ref",
+                "source_path", "relative_path", "source_name")):
+            raise ValueError(V31_PROTOCOL_ERROR + ": V3.1 replay protocol is not implemented by this core")
+        stack.extend(item.get(key) for key in (
+            "payload", "metadata", "provenance", "source_policy", "dependencies", "source_manifest"))
+
+
+def describe_v31_replay_requirements() -> dict[str, Any]:
+    """Non-executable protocol metadata; not proof of replay or readiness."""
+    return {
+        "schema": "MSC-HISTORICAL-V31-PROTOCOL-REQUIREMENTS-1.0",
+        "protocol": "LT-NT-3.1",
+        "historical_replay_required": True,
+        "live_replay_required": True,
+        "separate_source_labels_required": True,
+        "source_gaps_censored": True,
+        "held_out_validation_required": True,
+        "replay_before_sampling_required": True,
+        "source_declared_required_draws": 1_000_000,
+        "native_protocol_implemented": False,
+        "native_replay_verified": False,
+        "runnable": False,
+        "source_evidence": False,
+    }
+
+
 def evidence_seed(evidence_fingerprint: str, *, namespace: str = "MSC-V2.2") -> int:
     raw = f"{namespace}\n{str(evidence_fingerprint or '').strip()}".encode("utf-8")
     digest = hashlib.sha256(raw).digest()
@@ -507,6 +558,7 @@ def run_full_simulation(
     simulator_build: str | None = None,
 ) -> dict[str, Any]:
     require_no_legacy_v3_protocol(protocol_id, provenance=directionality_evidence)
+    require_no_v31_protocol(protocol_id, provenance=directionality_evidence)
     require_no_legacy_v3_build(simulator_build, provenance=directionality_evidence)
     if simulation_count <= 0:
         raise ValueError("simulation_count must be positive")

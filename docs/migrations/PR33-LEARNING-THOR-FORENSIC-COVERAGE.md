@@ -18,6 +18,9 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
 
 ## Execution receipts
 
+- [x] **Transaction 285 / GAP-011 — Numerical formula parity and golden replay limitation**
+  - disposition: `FORMALLY_DISPOSITIONED / OPEN_NUMERIC_FORMULA_PARITY_LIMITATION`. GAP-011 remains HIGH; no independently recovered, comparable historical golden input/output and MSC replay captures supplied. Offline version-, input-hash-, horizon-, project- and build-bound numerical comparator with explicit owner-sourced per-metric absolute tolerances, exact bounded decimal arithmetic, missing/mismatched/late evidence states, and metric drift reports. No invented weights, defaults, runtime replay execution, formula reconstruction or promotion; existing CAP-198 gates unchanged. 14 synthetic regression fixtures authored, not executed; actual golden replay and acceptance pending. Receipt `docs/migrations/source-audit/PR33-TXN-285-GAP-011-RECEIPT.md`. No GitHub Actions.
+
 - [x] **Transaction 284 / GAP-010 — Missing compiled Thor source inspection limitation**
   - disposition: `FORMALLY_DISPOSITIONED / OPEN_COMPILED_SOURCE_RECOVERY_LIMITATION`. GAP-010 remains HIGH; named source referenced by audit, original bytes not located in available Project/Library retrieval or Sweep-02 lock. Offline bounded exact-byte hashing, optional declared SHA-256 comparison, strict Python encoding detection and static AST structure inventory for authorized caller-supplied copy; explicit missing, digest-conflict and parse-failure states. No execution, import, code reconstruction, source authenticity or executable/orchestration parity claim. 13 isolated synthetic fixtures authored, not executed; source recovery and independent code review pending. Receipt `docs/migrations/source-audit/PR33-TXN-284-GAP-010-RECEIPT.md`. No GitHub Actions.
 

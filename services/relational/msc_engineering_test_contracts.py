@@ -2322,3 +2322,19 @@ def describe_engineering_technical_forecast_authority_guard(*, presented_as_obse
         status = "AUTHORITY_LIMITS_DECLARED_NOT_VERIFIED"
     return {"status": status, "declarations": declarations, "blocked": blocked,
             "forecast_validated": False, "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_technical_equipment_calibration_log_review(*, run_version_recorded: bool | None = None, cutoff_recorded: bool | None = None, original_record_retained: bool | None = None, later_evaluation_separate: bool | None = None) -> dict[str, Any]:
+    """Review declared synthetic equipment calibration-log properties only."""
+    declarations = _flags({"run_version": run_version_recorded, "cutoff": cutoff_recorded,
+                           "original_record_retained": original_record_retained,
+                           "later_evaluation_separate": later_evaluation_separate})
+    if "DECLARED_ABSENT" in declarations.values():
+        status = "CALIBRATION_LOG_REVIEW_INCOMPLETE"
+    elif "UNKNOWN_NO_DATA" in declarations.values():
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "CALIBRATION_LOG_DECLARED_NOT_VERIFIED"
+    return {"status": status, "declarations": declarations, "record_persisted": False,
+            "original_record_rewritten": False, "evaluation_computed": False,
+            "forecast_generated": False, **_no_authority()}

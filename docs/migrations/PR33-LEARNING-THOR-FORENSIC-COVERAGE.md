@@ -4346,7 +4346,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **432 — LT-FS03-CAP-372 — Context-stratified threshold calibration**
 - [x] **433 — LT-FS03-CAP-373 — Historical threshold configuration at event time**
 - [x] **434 — LT-FS03-CAP-374 — Current-run re-binning calibration**
-- [ ] **435 — LT-FS03-CAP-375 — Action-ladder monotonicity**
+- [x] **435 — LT-FS03-CAP-375 — Action-ladder monotonicity**
 - [ ] **436 — LT-FS03-CAP-376 — Threshold hysteresis / ratchet behavior**
 - [ ] **437 — LT-FS03-CAP-377 — First-occurrence / requalification anchors**
 - [ ] **438 — LT-FS03-CAP-378 — Current-day action reclassification pass**
@@ -4937,3 +4937,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 434 / LT-FS03-CAP-374 — Current-run re-binning calibration**
   - disposition: `IMPLEMENTED_GENERIC_RUN_LOCAL_TECHNICAL_CATEGORY_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 source excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added a read-only technical category crosswalk review keeping the source schema/category, current run schema and explicit proposed category separate. Missing mapping evidence fails closed, explicit incompatibility blocks review, and complete declarations remain unverified. No source rewrite, actual category promotion, threshold fitting, or personal action calibration occurs. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-434-CAP-374-RECEIPT.md`. CAP-375 not started; no Actions.
+
+- [x] **Transaction 435 / LT-FS03-CAP-375 — Action-ladder monotonicity**
+  - disposition: `IMPLEMENTED_GENERIC_ORDERED_TECHNICAL_LIMIT_REVIEW / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 source excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added read-only review of an explicitly comparable ordered sequence of nonnegative integer technical test limits. Reports adjacent inversions without sorting, correcting or filling missing values. Incomparable or unknown scope remains unresolved. No threshold fitting or personal action ladder implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-435-CAP-375-RECEIPT.md`. CAP-376 not started; no Actions.

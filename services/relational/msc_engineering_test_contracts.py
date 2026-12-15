@@ -544,3 +544,27 @@ def describe_engineering_run_local_category(*,
     return {"labels": labels, "declarations": declarations, "status": status,
             "source_rewritten": False, "category_applied": False, "threshold_bound": None,
             "calibration_performed": False, **_no_authority()}
+
+
+def describe_engineering_limit_order(*, limits: tuple[int | None, ...] | None = None,
+                                     comparable_scope: bool | None = None) -> dict[str, Any]:
+    """Inspect declared equipment test limits without fitting or correcting them."""
+    declarations = _flags({"comparable_scope": comparable_scope})
+    if limits is not None and (type(limits) is not tuple or
+            any(v is not None and (type(v) is not int or v < 0) for v in limits)):
+        raise ValueError("limits must be a tuple of nonnegative integers or unknown")
+    inversions = []
+    if comparable_scope is False:
+        status = "DECLARED_INCOMPARABLE_SCOPE"
+    elif comparable_scope is not True or limits is None or len(limits) < 2:
+        status = "UNKNOWN_NO_DATA"
+    else:
+        inversions = [(i, i + 1) for i in range(len(limits) - 1)
+                      if limits[i] is not None and limits[i + 1] is not None
+                      and limits[i] > limits[i + 1]]
+        status = ("DECLARED_ORDER_VIOLATION" if inversions else
+                  "UNKNOWN_NO_DATA" if None in limits else
+                  "DECLARED_NONDECREASING_NOT_VERIFIED")
+    return {"limits": limits, "declarations": declarations, "inversions": inversions,
+            "status": status, "monotonicity_correction_applied": False,
+            "calibration_performed": False, **_no_authority()}

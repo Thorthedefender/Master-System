@@ -4321,7 +4321,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **407 — LT-FS03-CAP-347 — CONDITIONAL CAP type**
 - [x] **408 — LT-FS03-CAP-348 — FILTER / MEMBRANE cap type**
 - [x] **409 — LT-FS03-CAP-349 — OBSERVATION CAP type**
-- [ ] **410 — LT-FS03-CAP-350 — CAP_TRANSITION / PERMEABILITY_BREAKTHROUGH**
+- [x] **410 — LT-FS03-CAP-350 — CAP_TRANSITION / PERMEABILITY_BREAKTHROUGH**
 - [ ] **411 — LT-FS03-CAP-351 — Pressure never overrides a hard gate**
 - [ ] **412 — LT-FS03-CAP-352 — External Pressure Load (PL_external)**
 - [ ] **413 — LT-FS03-CAP-353 — Internal Coherent System Pressure (P_internal)**
@@ -4862,3 +4862,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 409 / LT-FS03-CAP-349 — OBSERVATION CAP type**
   - disposition: `IMPLEMENTED_GENERIC_OBSERVATION_LIMIT_NONINFERENCE_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added read-only equipment/software measurement limitation classification; unresolved instrumentation does not establish traffic absence or presence, route availability, or a gate decision. Missing declarations remain unknown. No personal inference, event ingestion, evidence promotion, gate mutation or runtime integration. Five synthetic regression methods authored, not executed. Native parity remains pending. Receipt `docs/migrations/source-audit/PR33-TXN-409-CAP-349-RECEIPT.md`. CAP-350 not started; no Actions.
+
+- [x] **Transaction 410 / LT-FS03-CAP-350 — CAP_TRANSITION / PERMEABILITY_BREAKTHROUGH**
+  - disposition: `IMPLEMENTED_GENERIC_MEASUREMENT_CHANGE_NONAUTHORIZATION_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added read-only equipment/software measurement-change diagnostic: comparable independently reviewed test declarations may describe a declared improvement or no improvement; missing and incomparable declarations remain unresolved. No automatic gate transition, interpersonal permeability prediction, personal safety/reliability scoring, pressure optimization, evidence promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native interpersonal permeability model not implemented; native parity remains pending. Receipt `docs/migrations/source-audit/PR33-TXN-410-CAP-350-RECEIPT.md`. CAP-351 not started; no Actions.

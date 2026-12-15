@@ -207,3 +207,39 @@ def describe_observation_cap(*, resolution_available: bool | None = None) -> dic
         "source_evidence": False,
         "state_mutation": False,
     }
+
+
+
+def describe_measurement_change(*, comparable_test_conditions: bool | None = None,
+                                review_accepted: bool | None = None,
+                                improvement_declared: bool | None = None) -> dict[str, Any]:
+    """Describe a reviewed equipment/software test change, not a boundary change.
+
+    Caller declarations do not independently establish verification.
+    No personal signals, pressure, or willingness are assessed.
+    """
+    for value in (comparable_test_conditions, review_accepted, improvement_declared):
+        if value is not None and type(value) is not bool:
+            raise ValueError("test declarations must be boolean or unknown")
+    if comparable_test_conditions is False:
+        status = "INCOMPARABLE_TEST_CONDITIONS"
+    elif review_accepted is False:
+        status = "REVIEW_NOT_ACCEPTED"
+    elif any(value is None for value in
+             (comparable_test_conditions, review_accepted, improvement_declared)):
+        status = "UNKNOWN_NO_DATA"
+    elif improvement_declared:
+        status = "DECLARED_MEASUREMENT_IMPROVEMENT"
+    else:
+        status = "DECLARED_NO_MEASUREMENT_IMPROVEMENT"
+    return {
+        "measurement_change_status": status,
+        "gate_status": "UNKNOWN_NO_DATA",
+        "gate_transition_authorized": False,
+        "gate_reopened": False,
+        "consent_inferred": False,
+        "permission_granted": False,
+        "independent_verification": False,
+        "source_evidence": False,
+        "state_mutation": False,
+    }

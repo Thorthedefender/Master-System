@@ -673,6 +673,57 @@ def decode_exposure_context(
     }
 
 
+CROSS_CHAT_REPLY_CONFLICT = "MSC-CROSS-CHAT-REPLY-EXCLUDED-284"
+_CROSS_CHAT_DERIVED_LABELS = frozenset({
+    "derived", "candidate", "derived_cross_chat_link",
+    "strong_derived_cross_chat_link", "candidate_cross_chat_link",
+    "derived_referent", "derived_referent_cross_chat_link",
+    "cross_chat_inference", "cross_chat_derived",
+})
+
+
+def require_cross_chat_reply_separation(record: dict[str, Any]) -> None:
+    """Reject explicit derived-only provenance mixed with formal reply claims.
+
+    A derived referent is not source-native reply metadata. A separately
+    observed formal reply belongs in its own independently sourced record.
+    Only structured declarations are inspected; no text or identity inference.
+    """
+    def normalize(value):
+        if not isinstance(value, str):
+            return ""
+        return re.sub(r"[^a-z0-9]+", "_", value.casefold()).strip("_")
+
+    labels = (record.get("cross_chat_link"), record.get("reply_target_basis"),
+              record.get("referent_basis"))
+    declared = any(normalize(value) in _CROSS_CHAT_DERIVED_LABELS
+                   for value in labels)
+    # A candidate antecedent alone is separate data, not a formal claim.
+    # Without explicit source metadata, do not allow a legacy reply alias
+    # on that same record to manufacture formal evidence.
+    candidate = record.get("candidate_cross_chat_antecedent") is not None
+    if not declared and not (candidate and record.get("explicit_reply_metadata") is not True):
+        return
+    nested = record.get("reply_target")
+    if not isinstance(nested, dict):
+        nested = {}
+    claim = (
+        any(record.get(key) for key in (
+            "formal_reply_target", "reply_to", "reply_target_message_key",
+            "formal_reply", "explicit_reply_metadata",
+            "formal_reply_is_direct_evidence", "response_linkage_established",
+            "directed_target_established"))
+        or normalize(record.get("response_mode")) == "formal_reply"
+        or any(nested.get(key) for key in (
+            "established", "formal_reply", "explicit_reply_metadata",
+            "formal_reply_is_direct_evidence", "response_linkage_established",
+            "directed_target_established", "target_message_resolved"))
+    )
+    if claim:
+        raise ValueError(CROSS_CHAT_REPLY_CONFLICT +
+                         ": derived referent cannot establish formal reply")
+
+
 def decode_reply_target(
     *,
     formal_reply: bool | None = None,
@@ -1266,6 +1317,7 @@ def decode_interaction_observation(
         raise ValueError("observation must be an object")
     require_separate_story_availability(observation)
     require_offline_ui_telemetry(provenance=observation)
+    require_cross_chat_reply_separation(observation)
     packet = decode_packet(
         {
             "checkmarks": observation.get("checkmarks"),
@@ -1373,6 +1425,7 @@ def decode_interaction_observation(
         ),
         "exposure": packet.get("exposure"),
         "formal_reply_target": observation.get("reply_to"),
+        "cross_chat_inference_is_formal_reply": False,
         "reply_target": packet.get("reply_target"),
         "adjacency": packet.get("adjacency"),
         "response": response,
@@ -1459,6 +1512,7 @@ def merge_channel_events(events: Iterable[dict[str, Any]]) -> list[dict[str, Any
 
     rows.sort(key=key)
     for item in rows:
+        require_cross_chat_reply_separation(item)
         item.setdefault("cross_chat_link", "unresolved")
         item.setdefault("formal_reply_target", None)
         reply_target = decode_reply_target(
@@ -1486,6 +1540,7 @@ def decode_packet(packet: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("packet must be an object")
     require_separate_story_availability(packet)
     require_offline_ui_telemetry(provenance=packet)
+    require_cross_chat_reply_separation(packet)
     channel_classification = decode_channel_classification(
         packet.get("channel"),
         channel_type=(
@@ -1585,6 +1640,7 @@ def decode_packet(packet: dict[str, Any]) -> dict[str, Any]:
         "channel_classification": channel_classification,
         "exposure": exposure,
         "formal_reply_target": packet.get("formal_reply_target"),
+        "cross_chat_inference_is_formal_reply": False,
         "reply_target": reply_target,
         "adjacency": adjacency,
         "source_tier": packet.get("source_tier") or "tier3",

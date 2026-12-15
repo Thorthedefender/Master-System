@@ -122,6 +122,68 @@ def require_no_legacy_v3_run_calibration(*labels: Any, provenance: Any = None) -
         stack.extend(item.get(key) for key in ("payload", "metadata", "provenance", "source_policy"))
 
 
+LEGACY_V3_MANIFEST_ERROR = "MSC-LEGACY-V3-MANIFEST-NOT-NATIVE-327"
+_LEGACY_V3_MANIFEST_LABELS = frozenset({
+    "learning_thor_naughty_test_v3.0_run_manifest_2026-09-29.json",
+    "learning_thor_naughty_test_v3.0_run_manifest_2026-09-29",
+})
+
+
+def require_no_legacy_v3_manifest(*labels: Any, provenance: Any = None) -> None:
+    """A declared legacy manifest cannot supply current execution authority."""
+    def matches(value):
+        if not isinstance(value, str):
+            return False
+        value = value.strip().casefold().replace(chr(92), "/")
+        return value.split("#", 1)[0].split("?", 1)[0].rsplit("/", 1)[-1] in _LEGACY_V3_MANIFEST_LABELS
+
+    if any(matches(label) for label in labels):
+        raise ValueError(LEGACY_V3_MANIFEST_ERROR + ": historical manifest is not native run authority")
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if any(matches(item.get(key)) for key in (
+                "source_ref", "source_path", "relative_path", "source_name", "manifest_ref")):
+            raise ValueError(LEGACY_V3_MANIFEST_ERROR + ": historical manifest is not native run authority")
+        stack.extend(item.get(key) for key in ("payload", "metadata", "provenance", "source_policy"))
+
+
+def summarize_historical_run_manifest(manifest: dict[str, Any]) -> dict[str, Any]:
+    """Inspect nonpersonal execution claims without certifying or replaying them.
+
+    No source values other than generic validation flags are emitted. Arithmetic
+    consistency is not proof of execution; absent replay is never assumed done.
+    """
+    if not isinstance(manifest, dict):
+        raise ValueError(LEGACY_V3_MANIFEST_ERROR + ": manifest must be an object")
+    def positive_int(value):
+        return type(value) is int and value > 0
+
+    count, blocks, size = (manifest.get(key) for key in ("simulations", "blocks", "block_size"))
+    consistent = all(positive_int(value) for value in (count, blocks, size)) and count == blocks * size
+    seed = manifest.get("seed")
+    errors = manifest.get("fatal_errors")
+    mutation = manifest.get("master_wall_mutated")
+    replay = manifest.get("full_raw_timeline_replay")
+    return {
+        "schema": "MSC-HISTORICAL-RUN-MANIFEST-CLAIMS-1.0",
+        "draw_count_arithmetic_consistent": consistent,
+        "seed_claim_well_formed": type(seed) is int and seed >= 0,
+        "fatal_error_claim_zero": type(errors) is int and errors == 0,
+        "zero_mutation_claim": mutation is False,
+        "raw_replay_declared_deferred": isinstance(replay, str) and replay.strip().upper() == "DEFERRED",
+        "native_execution_verified": False,
+        "native_replay_verified": False,
+        "native_zero_mutation_verified": False,
+        "runnable": False,
+        "source_evidence": False,
+    }
+
+
 def evidence_seed(evidence_fingerprint: str, *, namespace: str = "MSC-V2.2") -> int:
     raw = f"{namespace}\n{str(evidence_fingerprint or '').strip()}".encode("utf-8")
     digest = hashlib.sha256(raw).digest()

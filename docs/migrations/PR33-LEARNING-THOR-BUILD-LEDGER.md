@@ -3415,7 +3415,8 @@ Transactions **253–274**. Exact source evidence, MSC destination, foundation h
 
 ### Wave — formal forensic-gap disposition
 
-- [ ] **275 — GAP-001 — No first-class API to enumerate/export every raw ChatGPT Project conversation verbatim.**
+- [x] **275 — GAP-001 — No first-class API to enumerate/export every raw ChatGPT Project conversation verbatim.**
+  - disposition: `FORMALLY_DISPOSITIONED / OPEN_SOURCE_ACCESS_BLOCKER`. GAP-001 remains CRITICAL; project-context retrieval and surviving artifacts do not establish exhaustive raw conversation access. No authorized raw Project export or stable chat-ID baseline was supplied; raw total, coverage percentage and completeness remain UNKNOWN. Offline owner-supplied same-project manifest comparison helper records ID differences, title/time/hash differences and unknown fields without accepting raw text or asserting deletion/authenticity/completeness. 12 fixtures authored, not executed; source recovery and acceptance pending. Receipt `docs/migrations/source-audit/PR33-TXN-275-GAP-001-RECEIPT.md`. No GitHub Actions.
 - [ ] **276 — GAP-002 — Not all hidden/project/system instruction text is exportable as ordinary project content.**
 - [ ] **277 — GAP-003 — Deleted conversations/files are not recoverable through current audit surfaces.**
 - [ ] **278 — GAP-004 — The 494-entry Library manifest is a surviving snapshot, not proof of every Project byte ever present.**

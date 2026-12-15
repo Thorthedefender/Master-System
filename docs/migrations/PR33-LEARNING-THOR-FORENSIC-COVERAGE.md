@@ -18,6 +18,9 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
 
 ## Execution receipts
 
+- [x] **Transaction 275 / GAP-001 — Raw Project conversation export limitation**
+  - disposition: `FORMALLY_DISPOSITIONED / OPEN_SOURCE_ACCESS_BLOCKER`. GAP-001 remains CRITICAL; project-context retrieval and surviving artifacts do not establish exhaustive raw conversation access. No authorized raw Project export or stable chat-ID baseline was supplied; raw total, coverage percentage and completeness remain UNKNOWN. Offline owner-supplied same-project manifest comparison helper records ID differences, title/time/hash differences and unknown fields without accepting raw text or asserting deletion/authenticity/completeness. 12 fixtures authored, not executed; source recovery and acceptance pending. Receipt `docs/migrations/source-audit/PR33-TXN-275-GAP-001-RECEIPT.md`. No GitHub Actions.
+
 - [x] **Transaction 274 / LT-AUDIT-MIG-249 / CAP-249 — DashboardOutput→Evidence prohibition**
   - disposition: `DECLARED_DASHBOARD_PROVENANCE_FEEDBACK_GUARD / EXECUTABLE_VALIDATION_PENDING`. Canonical dashboard output explicitly marked non-evidence; dashboard provenance takes precedence over claimed raw screenshot/tier1, and named evidence/episode/text/action/context/actor telemetry writers and Learning Thor interaction candidate/materializer reject declared dashboard feedback. No free-text keyword filtering or historical evidence rewriting; unlabeled/mislabeled external artifacts, other ingest surfaces and full native runtime parity remain unverified. 16 regression fixtures authored, not executed. Contract v1.221.0; receipt `docs/migrations/source-audit/PR33-TXN-274-CAP-249-RECEIPT.md`. No GitHub Actions.
 

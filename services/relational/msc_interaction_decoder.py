@@ -22,6 +22,7 @@ TELEGRAM_ADJACENCY_SCHEMA = "MSC-TELEGRAM-AMBIGUOUS-ADJACENCY-1.0"
 CHANNEL_CLASSIFICATION_SCHEMA = "MSC-CHANNEL-CLASSIFICATION-1.0"
 TELEGRAM_EXPOSURE_SCHEMA = "MSC-TELEGRAM-EXPOSURE-1.0"
 TELEGRAM_PRESENCE_SCHEMA = "MSC-TELEGRAM-PRESENCE-1.0"
+TELEGRAM_STORY_AVAILABILITY_SCHEMA = "MSC-TELEGRAM-STORY-AVAILABILITY-1.0"
 
 
 def _dt(value: str | None) -> datetime.datetime | None:
@@ -979,6 +980,90 @@ def decode_presence(
     }
 
 
+def decode_story_availability(observation: dict[str, Any]) -> dict[str, Any]:
+    """CAP-262: capture-scoped availability from explicit Telegram UI metadata.
+
+    Input is a structured source observation, not a pixel classifier or a
+    verified evidence receipt. Missing signals do not establish absence.
+    This context-only decoder does not create a viewing or reaction record.
+    """
+    if not isinstance(observation, dict):
+        raise ValueError("Story availability observation must be an object")
+    allowed = {"ui_signal", "account_ref", "observer_account_ref", "post_count",
+               "specific_story_ref", "observed_at", "source_ref", "era",
+               "audience_label"}
+    if set(observation) - allowed:
+        raise ValueError("unsupported Story availability fields")
+
+    def optional_text(key):
+        value = observation.get(key)
+        if value is None:
+            return None
+        if not isinstance(value, str) or not value.strip() or len(value) > 300:
+            raise ValueError("invalid Story availability " + key)
+        return value.strip()
+
+    signal = optional_text("ui_signal")
+    if signal not in (None, "green_avatar_ring", "expanded_story_strip_account"):
+        raise ValueError("unrecognized Story availability signal")
+    account = optional_text("account_ref")
+    observer = optional_text("observer_account_ref")
+    source = optional_text("source_ref")
+    observed = optional_text("observed_at")
+    era = optional_text("era") or "unknown"
+    if era not in ("historical", "current", "unknown"):
+        raise ValueError("invalid Story availability era")
+    if observed is not None:
+        clock = _dt(observed)
+        if clock is None or clock.utcoffset() is None:
+            raise ValueError("Story observed_at requires an offset timestamp")
+    count = observation.get("post_count")
+    if count is not None and (type(count) is not int or not 1 <= count <= 10000):
+        raise ValueError("Story post_count must be a positive bounded integer")
+    story = optional_text("specific_story_ref")
+    audience = optional_text("audience_label")
+    if signal is None and any(v is not None for v in (count, story, audience)):
+        raise ValueError("Story details require an explicit availability signal")
+    if signal is None:
+        state = "UNKNOWN"
+    elif not all((account, observer, source)):
+        state = "UNBOUND_AVAILABILITY_SIGNAL"
+    else:
+        state = "AVAILABLE_AT_SOURCE_CAPTURE"
+    bound = state == "AVAILABLE_AT_SOURCE_CAPTURE"
+    return {
+        "schema": TELEGRAM_STORY_AVAILABILITY_SCHEMA,
+        "platform": "telegram",
+        "source_capability": "CAP-262",
+        "state": state,
+        "ui_signal": signal,
+        "account_ref": account,
+        "observer_account_ref": observer,
+        "source_ref": source,
+        "observed_at": observed,
+        "era": era,
+        "story_available": True if bound else None,
+        "post_count": count if bound else None,
+        "specific_story_ref": story if bound else None,
+        "audience_label": audience if bound else None,
+        "audience_inferred": False,
+        "absence_established": False,
+        "availability_is_account_and_capture_scoped": True,
+        "source_authenticity_verified": False,
+        "source_tier_promoted": False,
+        "context_only": True,
+        "story_viewed": None,
+        "story_reacted": None,
+        "creates_view_receipt": False,
+        "creates_reaction_receipt": False,
+        "moves_relational_state": False,
+        "moves_wall_state": False,
+        "moves_gate_state": False,
+        "moves_calibration_state": False,
+        "live_runtime_eligible": False,
+    }
+
+
 def decode_response_timing(
     *,
     sent_at: str | None,
@@ -1199,6 +1284,7 @@ def decode_interaction_observation(
                 "explicit_reply_metadata"
             ),
             "source_tier": observation.get("source_tier") or "tier3",
+            "story_availability": observation.get("story_availability"),
         }
     )
     response = decode_domain_response(
@@ -1216,6 +1302,8 @@ def decode_interaction_observation(
         "delivery": packet["delivery"],
         "read_receipts": packet["read_receipts"],
         "presence": packet["presence"],
+        **({"story_availability": packet["story_availability"]}
+           if "story_availability" in packet else {}),
         "timing": packet["timing"],
         "channel": packet.get("channel"),
         "channel_classification": packet.get(
@@ -1426,6 +1514,8 @@ def decode_packet(packet: dict[str, Any]) -> dict[str, Any]:
         "delivery": delivery,
         "read_receipts": read_receipts,
         "presence": presence,
+        **({"story_availability": decode_story_availability(packet["story_availability"])}
+           if packet.get("story_availability") is not None else {}),
         "timing": timing,
         "channel": packet.get("channel"),
         "channel_classification": channel_classification,

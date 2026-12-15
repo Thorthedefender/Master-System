@@ -3571,7 +3571,8 @@ This section does **not** invalidate prior completed transactions. It rebases th
 
 #### Sweep 02 capability additions — 44 pre-existing Audit-1 omissions
 
-- [ ] **322 — LT-FS02-CAP-262 — Telegram Story availability state**
+- [x] **322 — LT-FS02-CAP-262 — Telegram Story availability state**
+  - disposition: `IMPLEMENTED_STRUCTURED_AVAILABILITY_DECODER / SOURCE_VERSION_AND_EXECUTABLE_PARITY_PENDING`. Recovered exact-title Telegram Decoder text (file ID and reported size match Sweep-02 lock, retrieved v1 versus locked v12; exact bytes/version identity not verified). Green avatar ring or explicit expanded-strip account entry denotes availability scoped to the observing account and source capture. Optional explicitly supplied post count, specific Story reference and audience label retained only for a bound account/source; missing signal or missing binding remains unknown, not unavailable. Existing interaction decoder gains optional structured Story availability in packet/observation outputs; Ingest contextual governance recognizes exact Story availability labels without fuzzy viewer/reaction matching. No source-tier promotion, inferred audience, view/reaction receipt, relational/wall/gate/calibration mutation or live-runtime authority. No pixel decoding, external account access or automatic collection. 13 synthetic regression fixtures authored, not executed; both route contracts updated and JSON parsed. Full locked-source parity and native ingestion/readback remain pending. Receipt `docs/migrations/source-audit/PR33-TXN-322-CAP-262-RECEIPT.md`. CAP-263–265 remain open; no GitHub Actions.
   - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Evidence / Telegram Decoder
   - source: Telegram Decoder.md
   - destination/work: MSC Evidence / Ingest / Provenance / DECODER

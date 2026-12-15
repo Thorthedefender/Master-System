@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.221.0",
+  "schema_version": "1.222.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -7,6 +7,23 @@
   "scope": "bitemporal_relational_evidence_rc7_v22_muac_r6",
   "parent_route": "/master/dashboard",
   "runtime": {
+    "telegram_story_availability_cap262": {
+      "schema": "MSC-TELEGRAM-STORY-AVAILABILITY-1.0",
+      "source_capability": "LT-FS02-CAP-262",
+      "decoder": "services/relational/msc_interaction_decoder.py",
+      "input": "explicit structured Telegram UI availability observation",
+      "recognized_signals": [
+        "green_avatar_ring",
+        "expanded_story_strip_account"
+      ],
+      "account_and_capture_scoped": true,
+      "missing_signal_is_unknown": true,
+      "source_tier_promotion": false,
+      "context_only": true,
+      "live_runtime_eligible": false,
+      "viewer_reaction_decoding": false,
+      "source_parity_verified": false
+    },
     "dashboard_evidence_guard": {
       "schema": "MSC-DASHBOARD-EVIDENCE-GUARD-1.0",
       "source_capability": "CAP-249",

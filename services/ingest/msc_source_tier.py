@@ -274,6 +274,9 @@ def govern_contextual_telemetry(
         key = normalized(value)
         if not key:
             return None
+        # CAP-262 is an exact availability label, not a fuzzy Story/view/reaction rule.
+        if key in {"telegram_story_availability", "story_availability"}:
+            return "story_availability"
         direct = _CONTEXTUAL_TELEMETRY_ALIASES.get(key)
         if direct:
             return direct

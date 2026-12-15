@@ -3898,7 +3898,8 @@ This section does **not** invalidate prior completed transactions. It rebases th
   - source: LT_C_to_D_C4_Frontier_Rerun_2026-09-29.md
   - destination/work: MSC Relational State / Action Sensor / STATE MODEL
   - parity fixture: Run a representative Learning Thor fixture for **C1 active partner-viability evaluation** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
-- [ ] **376 — LT-FS02-CAP-316 — C2 emerging BehavioralSelection**
+- [x] **376 — LT-FS02-CAP-316 — C2 emerging BehavioralSelection**
+  - disposition: `IMPLEMENTED_DECLARED_PERSONAL_C2_STAGE_AUTHORITY_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Recovered C-to-D rerun Library v1, inventory ID and reported size match; no locked version/hash. C2 is distinguished from C3 durability and formal selection. Added exact declared personal C2 authority exclusion to shared evidence guard, merged-channel decoder, calibration overlay and SelectionOrthogonality new-evaluation entry. Generic C2 and BehavioralSelection identifiers remain unaffected. Eight synthetic regression methods authored, not executed. Decision: exclude declared personal stage authority rather than infer personal choice, intent or enactment; no source values copied or live mutation. Unlabeled provenance, referenced snapshots, direct writes and downstream paths unaudited; native parity not implemented. Receipt `docs/migrations/source-audit/PR33-TXN-376-CAP-316-RECEIPT.md`. CAP-317 not started; no GitHub Actions.
   - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Relationship State / Stage Model
   - source: LT_C_to_D_C4_Frontier_Rerun_2026-09-29.md
   - destination/work: MSC Relational State / Action Sensor / STATE MODEL

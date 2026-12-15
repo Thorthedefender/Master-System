@@ -19,7 +19,8 @@ from typing import Any
 
 from services.ingest.msc_source_tier import (require_no_selected_depth_frontier,
     require_no_personal_c_to_d_stage,
-    require_no_personal_c1_partner_viability)
+    require_no_personal_c1_partner_viability,
+    require_no_personal_c2_emerging_behavioral_selection)
 
 
 SCHEMA = "MSC-SELECTION-ORTHOGONALITY-1.0"
@@ -430,11 +431,13 @@ class SelectionOrthogonalityEngine:
             raise ValueError(ERROR + ": relation_id and domain_key are required")
         if horizon_kind not in {"current", "historical"}:
             raise ValueError(ERROR + ": horizon_kind must be current or historical")
+        require_no_personal_c2_emerging_behavioral_selection(domain_key)
         require_no_personal_c1_partner_viability(domain_key)
         require_no_personal_c_to_d_stage(domain_key)
         require_no_selected_depth_frontier(domain_key)
         if isinstance(selection_evidence, list):
             for raw in selection_evidence:
+                require_no_personal_c2_emerging_behavioral_selection(provenance=raw)
                 require_no_personal_c1_partner_viability(provenance=raw)
                 require_no_personal_c_to_d_stage(provenance=raw)
                 require_no_selected_depth_frontier(provenance=raw)

@@ -2574,3 +2574,16 @@ def describe_engineering_localized_calibration_hold_guard(*, local_correction_de
               "CALIBRATION_HOLD_DECLARED")
     return {"status": status, "declarations": declarations, "calibration_changed": False,
             "local_restriction_overridden": False, "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_repair_acknowledgment_guard(*, notice_delivered: bool | None = None, response_received: bool | None = None, closure_claim_from_silence: bool | None = None) -> dict[str, Any]:
+    """A synthetic repair notice without response never establishes closure."""
+    declarations = _flags({"notice_delivered": notice_delivered, "response_received": response_received, "closure_claim_from_silence": closure_claim_from_silence})
+    status = ("SILENCE_CONCLUSION_BLOCKED" if closure_claim_from_silence is True else
+              "UNKNOWN_NO_DATA" if None in (notice_delivered, response_received, closure_claim_from_silence) else
+              "RESPONSE_REVIEW_REQUIRED" if response_received else
+              "DELIVERED_NO_RESPONSE_UNRESOLVED" if notice_delivered else
+              "DELIVERY_UNCONFIRMED_UNRESOLVED")
+    return {"status": status, "declarations": declarations, "acceptance_inferred": False,
+            "rejection_inferred": False, "agreement_inferred": False, "closure_inferred": False,
+            "forecast_generated": False, **_no_authority()}

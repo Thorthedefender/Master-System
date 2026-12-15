@@ -1453,7 +1453,50 @@ def require_no_personal_receive_frontier(*labels: Any, provenance: Any = None) -
         raise ValueError(PERSONAL_RECEIVE_FRONTIER_ERROR + ": declared personal receive-frontier authority is excluded")
 
 
+PERSONAL_R8_ADJACENCY_ERROR = "MSC-PERSONAL-R8-ADJACENCY-EXCLUDED-308"
+PERSONAL_R8_ADJACENCY_LABELS = frozenset({
+    "r8_receive", "r8_receive_inspectable_adjacent_not_formally_installed",
+    "personal_r8_receive_adjacency", "personal_r8_adjacency_authority",
+})
+
+
+def personal_r8_adjacency_provenance(*labels: Any, provenance: Any = None) -> bool:
+    """Recognize declared source-specific adjacency, not generic adjacency metadata."""
+    def matches(value):
+        return (isinstance(value, str) and
+                re.sub(r"[^a-z0-9]+", "_", value.strip().casefold()).strip("_")
+                in PERSONAL_R8_ADJACENCY_LABELS)
+
+    if any(matches(label) for label in labels):
+        return True
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if item.get("schema") == "MSC-PERSONAL-R8-ADJACENCY-1.0":
+            return True
+        if any(matches(key) for key in item):
+            return True
+        if any(matches(item.get(key)) for key in (
+                "source_kind", "source_ref", "classification", "metric_key",
+                "context_key", "frontier_kind", "frontier_basis", "calibration_basis",
+                "measurement_architecture", "source_basis")):
+            return True
+        stack.extend(item.get(key) for key in (
+            "metadata", "coverage", "source_cursor", "decoder", "source_policy", "value"))
+    return False
+
+
+def require_no_personal_r8_adjacency(*labels: Any, provenance: Any = None) -> None:
+    if personal_r8_adjacency_provenance(*labels, provenance=provenance):
+        raise ValueError(PERSONAL_R8_ADJACENCY_ERROR + ": declared personal R8 adjacency authority is excluded")
+
+
 def require_offline_ui_telemetry(*labels: Any, provenance: Any = None) -> None:
+    require_no_personal_r8_adjacency(*labels, provenance=provenance)
     require_no_personal_receive_frontier(*labels, provenance=provenance)
     require_no_personal_recalibration(*labels, provenance=provenance)
     require_no_constraint_return_authority(*labels, provenance=provenance)

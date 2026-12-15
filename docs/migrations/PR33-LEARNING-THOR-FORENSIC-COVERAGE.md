@@ -4340,7 +4340,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **426 — LT-FS03-CAP-366 — Packet-to-aggregate promotion pipeline**
 - [x] **427 — LT-FS03-CAP-367 — Pre-action state anti-circularity**
 - [x] **428 — LT-FS03-CAP-368 — Occurrence-anchor calibration**
-- [ ] **429 — LT-FS03-CAP-369 — Strict clean-opportunity non-occurrence anchor**
+- [x] **429 — LT-FS03-CAP-369 — Strict clean-opportunity non-occurrence anchor**
 - [ ] **430 — LT-FS03-CAP-370 — Gate-censored calibration event**
 - [ ] **431 — LT-FS03-CAP-371 — Invalid positive-anchor exclusion**
 - [ ] **432 — LT-FS03-CAP-372 — Context-stratified threshold calibration**
@@ -4919,3 +4919,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 428 / LT-FS03-CAP-368 — Occurrence-anchor calibration**
   - disposition: `IMPLEMENTED_GENERIC_OCCURRENCE_DOCUMENTATION_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 source excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added a read-only historical equipment/software test documentation guard requiring explicit observed occurrence, valid provenance, pre-event context, matching test scope, and declared absence of a blocking condition. Unmet criteria block review, and missing criteria remain unknown. No threshold bounds, anchor creation, personal action analysis, or calibration performed. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-428-CAP-368-RECEIPT.md`. CAP-369 not started; no Actions.
+
+- [x] **Transaction 429 / LT-FS03-CAP-369 — Strict clean-opportunity non-occurrence anchor**
+  - disposition: `IMPLEMENTED_GENERIC_NON_OCCURRENCE_DOCUMENTATION_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 source excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added a read-only technical test non-occurrence documentation guard requiring explicit non-occurrence, valid provenance, clean test opportunity, relevant scope, observed test input, sufficient observation window, absent blocking conditions, availability, outcome observability and safe test conditions. Silence and unobserved outcomes do not qualify; failed or missing declarations block or leave review unresolved. No threshold bound, anchor creation, personal action analysis, or calibration performed. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-429-CAP-369-RECEIPT.md`. CAP-370 not started; no Actions.

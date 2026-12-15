@@ -401,3 +401,38 @@ def describe_engineering_occurrence_documentation(*, occurrence_observed: bool |
         status = "DECLARED_OCCURRENCE_REVIEW_CRITERIA_MET_NOT_VERIFIED"
     return {"criteria": criteria, "status": status, "anchor_created": False,
             "threshold_bound": None, "calibration_performed": False, **_no_authority()}
+
+
+def describe_engineering_non_occurrence_documentation(*,
+        non_occurrence_observed: bool | None = None,
+        provenance_valid: bool | None = None,
+        clean_test_opportunity: bool | None = None,
+        relevant_scope: bool | None = None,
+        test_input_observed: bool | None = None,
+        sufficient_window: bool | None = None,
+        blocking_condition_absent: bool | None = None,
+        equipment_available: bool | None = None,
+        outcome_observable: bool | None = None,
+        safe_test_conditions: bool | None = None) -> dict[str, Any]:
+    """Describe a documented non-personal test, never infer absence from silence."""
+    criteria = _flags({
+        "non_occurrence_observed": non_occurrence_observed,
+        "provenance_valid": provenance_valid,
+        "clean_test_opportunity": clean_test_opportunity,
+        "relevant_scope": relevant_scope,
+        "test_input_observed": test_input_observed,
+        "sufficient_window": sufficient_window,
+        "blocking_condition_absent": blocking_condition_absent,
+        "equipment_available": equipment_available,
+        "outcome_observable": outcome_observable,
+        "safe_test_conditions": safe_test_conditions,
+    })
+    if "DECLARED_ABSENT" in criteria.values():
+        status = "DECLARED_NON_OCCURRENCE_REVIEW_BLOCKED"
+    elif "UNKNOWN_NO_DATA" in criteria.values():
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "DECLARED_NON_OCCURRENCE_REVIEW_CRITERIA_MET_NOT_VERIFIED"
+    return {"criteria": criteria, "status": status, "anchor_created": False,
+            "threshold_bound": None, "calibration_performed": False,
+            "absence_inferred_from_silence": False, **_no_authority()}

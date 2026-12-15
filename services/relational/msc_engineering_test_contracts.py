@@ -2287,3 +2287,18 @@ def describe_engineering_technical_equipment_load_scenario_register(*, baseline_
     return {"status": status, "declarations": declarations, "scenario_results": None,
             "baseline_modified": False, "safety_clearance_granted": False,
             "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_technical_equipment_recovery_review(*, peak_load_recorded: bool | None = None, recovery_observation_recorded: bool | None = None, fault_review_recorded: bool | None = None) -> dict[str, Any]:
+    """Keep equipment load and recovery review declarations independent."""
+    declarations = _flags({"peak_load": peak_load_recorded, "recovery_observation": recovery_observation_recorded,
+                           "fault_review": fault_review_recorded})
+    if "DECLARED_ABSENT" in declarations.values():
+        status = "RECOVERY_REVIEW_INCOMPLETE"
+    elif "UNKNOWN_NO_DATA" in declarations.values():
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "RECOVERY_REVIEW_DECLARED_NOT_VERIFIED"
+    return {"status": status, "declarations": declarations, "recovery_latency": None,
+            "fault_spread": None, "recovered": None, "safety_clearance_granted": False,
+            "forecast_generated": False, **_no_authority()}

@@ -321,6 +321,55 @@ def describe_v31_replay_requirements() -> dict[str, Any]:
     }
 
 
+V31_BUILD_ERROR = "MSC-V31-BUILD-NOT-IMPLEMENTED-331"
+_V31_BUILD_LABELS = frozenset({
+    "v3.1-complete", "learning_thor_simulator_v3.1_complete_2026-09-30.md",
+    "learning_thor_simulator_v3.1_complete_2026-09-30",
+})
+
+
+def require_no_v31_build(*labels: Any, provenance: Any = None) -> None:
+    """Do not execute a declared unsupported build through the legacy core."""
+    def matches(value):
+        if not isinstance(value, str):
+            return False
+        value = value.strip().casefold().replace(chr(92), "/")
+        return value.split("#", 1)[0].split("?", 1)[0].rsplit("/", 1)[-1] in _V31_BUILD_LABELS
+
+    if any(matches(label) for label in labels):
+        raise ValueError(V31_BUILD_ERROR)
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, (dict, list, tuple)) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if isinstance(item, (list, tuple)):
+            stack.extend(item)
+            continue
+        if any(matches(item.get(key)) for key in (
+                "build", "build_id", "simulator_build", "simulator_version",
+                "source_ref", "source_path", "relative_path", "source_name")):
+            raise ValueError(V31_BUILD_ERROR)
+        stack.extend(item.get(key) for key in (
+            "payload", "metadata", "provenance", "source_policy", "dependencies", "source_manifest"))
+
+
+def describe_v31_build_boundary() -> dict[str, Any]:
+    """Describe source requirements, not verified native execution."""
+    return {
+        "build": "V3.1-COMPLETE",
+        "source_declared_not_yet_run": True,
+        "chronological_replay_required": True,
+        "held_out_validation_required": True,
+        "manual_route_masses_not_controlling": True,
+        "native_build_implemented": False,
+        "runnable": False,
+        "source_evidence": False,
+    }
+
+
 def evidence_seed(evidence_fingerprint: str, *, namespace: str = "MSC-V2.2") -> int:
     raw = f"{namespace}\n{str(evidence_fingerprint or '').strip()}".encode("utf-8")
     digest = hashlib.sha256(raw).digest()
@@ -560,6 +609,7 @@ def run_full_simulation(
     require_no_legacy_v3_protocol(protocol_id, provenance=directionality_evidence)
     require_no_v31_protocol(protocol_id, provenance=directionality_evidence)
     require_no_legacy_v3_build(simulator_build, provenance=directionality_evidence)
+    require_no_v31_build(simulator_build, provenance=directionality_evidence)
     if simulation_count <= 0:
         raise ValueError("simulation_count must be positive")
     if not test_mode and simulation_count != SIMULATION_COUNT_REQUIRED:

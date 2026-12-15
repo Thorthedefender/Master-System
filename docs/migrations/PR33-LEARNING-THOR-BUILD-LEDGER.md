@@ -3988,7 +3988,8 @@ This section does **not** invalidate prior completed transactions. It rebases th
   - source: Learning_Thor_Naughty_Test_Protocol_v3.1_COMPLETE.md
   - destination/work: MSC Relational Simulator / migration adapter / SIMULATOR
   - parity fixture: Run a representative Learning Thor fixture for **Naughty Test Protocol V3.1** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
-- [ ] **391 — LT-FS02-CAP-331 — Simulator V3.1-COMPLETE**
+- [x] **391 — LT-FS02-CAP-331 — Simulator V3.1-COMPLETE**
+  - disposition: `IMPLEMENTED_DECLARED_V31_BUILD_EXECUTION_BOUNDARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 source retrieved (reported 1699 bytes); locked original hash/version not established. Source describes replay, held-out calibration and full-run phases, explicitly not yet run. Added exact declared build/source rejection in core, resolver and seeded execution; non-executable build requirements distinguish source readiness from native execution. Five synthetic tests authored, not executed. Decision: exclude unsupported private relationship simulation rather than substitute V2.2 or import private results. No native replay, calibration or full output parity, unlabeled/renamed sources and other paths unaudited. No live mutation, private values copied or GitHub Actions. Receipt `docs/migrations/source-audit/PR33-TXN-391-CAP-331-RECEIPT.md`. CAP-332 not started.
   - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Simulator
   - source: Learning_Thor_Simulator_V3.1_COMPLETE_2026-09-30.md
   - destination/work: MSC Relational Simulator / migration adapter / SIMULATOR

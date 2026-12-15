@@ -2013,6 +2013,44 @@ def require_no_stage_match_probability(*labels: Any, provenance: Any = None) -> 
         stack.extend(item.get(key) for key in ("metadata", "provenance", "source_policy", "value"))
 
 
+PERSONAL_HYPOTHESIS_REGISTER_V2_ERROR = "MSC-PERSONAL-HYPOTHESIS-REGISTER-V2-EXCLUDED-321"
+_PERSONAL_HYPOTHESIS_REGISTER_V2_LABELS = frozenset({
+    "learning_thor_hypothesis_register_2026_09_29_v2_md",
+    "learning_thor_hypothesis_register_2026_09_29_v2",
+    "personal_hypothesis_register_v2",
+    "personal_hypothesis_register_v2_authority",
+})
+
+
+def require_no_personal_hypothesis_register_v2(*labels: Any, provenance: Any = None) -> None:
+    """Exclude declared private source-register authority before forecast writes.
+
+    This is a provenance boundary, not a classifier of free-text hypotheses.
+    Generic preregistration and independently sourced forecasts are unchanged.
+    """
+    def matches(value):
+        if not isinstance(value, str):
+            return False
+        normalized = value.strip().casefold().replace(chr(92), "/")
+        basename = normalized.split("#", 1)[0].split("?", 1)[0].rsplit("/", 1)[-1]
+        return re.sub(r"[^a-z0-9]+", "_", basename).strip("_") in _PERSONAL_HYPOTHESIS_REGISTER_V2_LABELS
+
+    if any(matches(label) for label in labels):
+        raise ValueError(PERSONAL_HYPOTHESIS_REGISTER_V2_ERROR + ": private hypothesis register authority excluded")
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if any(matches(item.get(key)) for key in (
+                "source_ref", "relative_path", "source_path", "source_name", "source_kind",
+                "source_basis", "forecast_basis", "confidence_basis", "model_epoch", "schema")):
+            raise ValueError(PERSONAL_HYPOTHESIS_REGISTER_V2_ERROR + ": private hypothesis register authority excluded")
+        stack.extend(item.get(key) for key in ("metadata", "provenance", "source_policy", "value"))
+
+
 def require_offline_ui_telemetry(*labels: Any, provenance: Any = None) -> None:
     require_no_personal_d_durable_enacted_partnership_stage(*labels, provenance=provenance)
     require_no_personal_c4_unofficial_bilateral_partner_role_frontier(*labels, provenance=provenance)

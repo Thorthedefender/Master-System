@@ -11,7 +11,10 @@ import datetime
 import re
 from typing import Any
 
-from services.ingest.msc_source_tier import require_no_stage_match_probability
+from services.ingest.msc_source_tier import (
+    require_no_stage_match_probability,
+    require_no_personal_hypothesis_register_v2,
+)
 
 
 CANDIDATE_SCHEMA = "MSC-LT-PREDICTION-REGISTER-CANDIDATE-1.0"
@@ -82,8 +85,10 @@ def materialize_learning_thor_predictions(
     # Preflight the entire declared forecast basis before binding or writes.
     for row in (candidate, payload, parsed):
         require_no_stage_match_probability(provenance=row)
+        require_no_personal_hypothesis_register_v2(provenance=row)
     for item in (parsed.get("predictions") or []):
         require_no_stage_match_probability(provenance=item)
+        require_no_personal_hypothesis_register_v2(provenance=item)
 
     job_id = str(candidate.get("job_id") or "").strip()
     binding = migration_store.learning_thor_project_binding_for_job(job_id) or {}

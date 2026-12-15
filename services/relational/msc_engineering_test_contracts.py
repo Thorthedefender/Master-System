@@ -1573,3 +1573,22 @@ def describe_engineering_technical_control_fixture_separation(*, fixture_categor
     return {"fixture_category": fixture_category, "declarations": declarations, "status": status,
             "target_behavior_inferred": False, "calibration_computed": False,
             "test_executed": False, **_no_authority()}
+
+
+def describe_engineering_technical_counterfactual_motion_availability(*, hypothetical_only: bool | None = None, chronological_replay: bool | None = None, ordered_samples_declared: bool | None = None) -> dict[str, Any]:
+    """Marks synthetic hypothetical test motion metrics not applicable and distinguishes a declared chronological instrument replay from missing or conflicting provenance; does not compute velocity or acceleration."""
+    declarations = _flags({"hypothetical_only": hypothetical_only,
+                           "chronological_replay": chronological_replay,
+                           "ordered_samples_declared": ordered_samples_declared})
+    if (hypothetical_only is True and chronological_replay is True) or (
+            chronological_replay is True and ordered_samples_declared is False):
+        status = "MOTION_PROVENANCE_BLOCKED"
+    elif hypothetical_only is True and chronological_replay is False:
+        status = "N/A — COUNTERFACTUAL"
+    elif hypothetical_only is False and chronological_replay is True and ordered_samples_declared is True:
+        status = "REPLAY_DECLARED_NOT_VERIFIED"
+    else:
+        status = "UNKNOWN_NO_DATA"
+    return {"declarations": declarations, "status": status, "velocity": None,
+            "acceleration": None, "motion_computed": False, "replay_executed": False,
+            **_no_authority()}

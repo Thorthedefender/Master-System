@@ -1892,3 +1892,31 @@ def describe_engineering_technical_daily_cutoff_validation(*, cutoff_day: str | 
             "declarations": declarations, "future_fields": future_fields, "status": status,
             "declared_live_cutoff_eligible": live_eligible, "forecast_generated": False,
             "record_accessed": False, **_no_authority()}
+
+
+def describe_engineering_technical_daily_numeric_completeness(*, required_fields: tuple[str, ...] | None = None, numeric_values: dict[str, int | float | None] | None = None) -> dict[str, Any]:
+    """Checks an explicitly configured synthetic instrument daily-row numeric schema for missing, nonnumeric, boolean or nonfinite required values. Reports missingness without inventing numbers, coercing categories, computing estimates or storing rows."""
+    from math import isfinite
+
+    if required_fields is not None:
+        if (type(required_fields) is not tuple or not required_fields or
+                any(type(k) is not str or not k.strip() or k != k.strip() for k in required_fields) or
+                len(set(required_fields)) != len(required_fields)):
+            raise ValueError("required fields must be a nonempty tuple of unique field names")
+    if numeric_values is not None:
+        if type(numeric_values) is not dict or any(type(k) is not str or not k.strip() or k != k.strip() for k in numeric_values):
+            raise ValueError("numeric values must be a dictionary with explicit field names")
+    missing = ()
+    invalid = ()
+    if required_fields is None or numeric_values is None:
+        status = "UNKNOWN_NO_DATA"
+    else:
+        missing = tuple(k for k in required_fields if numeric_values.get(k) is None)
+        invalid = tuple(k for k in required_fields if numeric_values.get(k) is not None and
+                        (type(numeric_values[k]) not in (int, float) or
+                         (type(numeric_values[k]) is float and not isfinite(numeric_values[k]))))
+        status = "NUMERIC_COMPLETENESS_ERROR" if missing or invalid else "REQUIRED_NUMERICS_PRESENT_NOT_VERIFIED"
+    return {"required_fields": required_fields, "missing_fields": missing,
+            "invalid_fields": invalid, "status": status, "values_invented": False,
+            "categories_coerced": False, "estimates_generated": False, "rows_written": False,
+            **_no_authority()}

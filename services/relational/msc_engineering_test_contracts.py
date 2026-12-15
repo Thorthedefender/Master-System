@@ -2427,3 +2427,17 @@ def describe_engineering_equipment_direction_mix_review(*, direction_mix_declare
     status = "DIRECTION_MIX_BLOCKED" if blocked else "UNKNOWN_NO_DATA" if None in (direction_mix_declared, capacity_separate, shared_multiplier, input_supported) else "DIRECTION_MIX_DECLARED_NOT_VERIFIED"
     return {"status": status, "declarations": declarations, "simulation_executed": False,
             "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_equipment_achievement_distribution(*, passed: int | None = None, partial: int | None = None, failed: int | None = None, total: int | None = None, evidence_bound_declared: bool | None = None) -> dict[str, Any]:
+    """Check a declared non-personal equipment outcome count distribution."""
+    counts = {"passed": passed, "partial": partial, "failed": failed, "total": total}
+    for count in counts.values():
+        if count is not None and (type(count) is not int or count < 0):
+            raise ValueError("equipment counts must be nonnegative integers or unknown")
+    _flags({"evidence_bound_declared": evidence_bound_declared})
+    known = all(value is not None for value in counts.values())
+    blocked = evidence_bound_declared is False or (known and (total == 0 or passed + partial + failed != total))
+    status = "DISTRIBUTION_BLOCKED" if blocked else "UNKNOWN_NO_DATA" if not known or evidence_bound_declared is None else "DISTRIBUTION_DECLARED_NOT_VERIFIED"
+    distribution = {key: counts[key] / total for key in ("passed", "partial", "failed")} if status == "DISTRIBUTION_DECLARED_NOT_VERIFIED" else None
+    return {"status": status, "counts": counts, "distribution": distribution, "forecast_generated": False, **_no_authority()}

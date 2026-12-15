@@ -327,3 +327,31 @@ def describe_engineering_evidence_review(*, repeated: bool | None = None,
         status = "DECLARED_REVIEW_CRITERIA_MET_NOT_VALIDATED"
     return {"criteria": criteria, "status": status,
             "evidence_promoted": False, "review_performed": False, **_no_authority()}
+
+
+def describe_engineering_review_pipeline(*, decode: bool | None = None,
+                                           routing: bool | None = None,
+                                           observation: bool | None = None,
+                                           baseline: bool | None = None,
+                                           aggregate_check: bool | None = None,
+                                           review: bool | None = None) -> dict[str, Any]:
+    """Describe the documentation order of a non-personal technical pipeline."""
+    stages = _flags({"decode": decode, "routing": routing, "observation": observation,
+                     "baseline": baseline, "aggregate_check": aggregate_check, "review": review})
+    prefix_complete = True
+    unsupported = []
+    for name, declaration in stages.items():
+        if declaration == "DECLARED_PRESENT" and not prefix_complete:
+            unsupported.append(name)
+        if declaration != "DECLARED_PRESENT":
+            prefix_complete = False
+    if unsupported:
+        status = "LATER_STAGE_WITH_UNESTABLISHED_PREDECESSOR"
+    elif "DECLARED_ABSENT" in stages.values():
+        status = "DECLARED_INCOMPLETE"
+    elif "UNKNOWN_NO_DATA" in stages.values():
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "ALL_STAGES_DECLARED_NOT_EXECUTED"
+    return {"stages": stages, "unsupported_later_stages": unsupported, "status": status,
+            "pipeline_executed": False, "evidence_promoted": False, **_no_authority()}

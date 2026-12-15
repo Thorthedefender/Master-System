@@ -4337,7 +4337,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **423 — LT-FS03-CAP-363 — AggregateCoherenceCheck**
 - [x] **424 — LT-FS03-CAP-364 — NoSinglePacketEqualsLove**
 - [x] **425 — LT-FS03-CAP-365 — Aggregate promotion evidence criteria**
-- [ ] **426 — LT-FS03-CAP-366 — Packet-to-aggregate promotion pipeline**
+- [x] **426 — LT-FS03-CAP-366 — Packet-to-aggregate promotion pipeline**
 - [ ] **427 — LT-FS03-CAP-367 — Pre-action state anti-circularity**
 - [ ] **428 — LT-FS03-CAP-368 — Occurrence-anchor calibration**
 - [ ] **429 — LT-FS03-CAP-369 — Strict clean-opportunity non-occurrence anchor**
@@ -4910,3 +4910,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 425 / LT-FS03-CAP-365 — Aggregate promotion evidence criteria**
   - disposition: `IMPLEMENTED_GENERIC_EVIDENCE_REVIEW_CRITERIA / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 source excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added a separate read-only technical test evidence-review checklist requiring repeated observations, day and context coverage, independent source contribution, measurement coherence, load robustness, and exclusion of a single local explanation. Explicit unmet criteria block review readiness; missing criteria remain unknown. Meeting declarations only permits a documentation review label, never evidence promotion or verification. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-425-CAP-365-RECEIPT.md`. CAP-366 not started; no Actions.
+
+- [x] **Transaction 426 / LT-FS03-CAP-366 — Packet-to-aggregate promotion pipeline**
+  - disposition: `IMPLEMENTED_GENERIC_ORDERED_DOCUMENTATION_PIPELINE / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 source excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added a read-only ordered technical documentation pipeline for decode, routing, current observation, baseline, aggregate check, and review. Stage declarations remain distinct; a later declared completion after an unmet or unknown predecessor is flagged as unsubstantiated, and no stages are executed or evidence promoted. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-426-CAP-366-RECEIPT.md`. CAP-367 not started; no Actions.

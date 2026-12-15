@@ -1920,3 +1920,23 @@ def describe_engineering_technical_daily_numeric_completeness(*, required_fields
             "invalid_fields": invalid, "status": status, "values_invented": False,
             "categories_coerced": False, "estimates_generated": False, "rows_written": False,
             **_no_authority()}
+
+
+def describe_engineering_technical_missing_day_filter(*, packet_present: bool | None = None, prior_row_available: bool | None = None, causal_filter_declared: bool | None = None, estimate_labeled: bool | None = None, zero_assumed: bool | None = None) -> dict[str, Any]:
+    """Classifies missing synthetic instrument packets separately from observed zero values; preserves missing-day rows and requires explicitly declared causal filter provenance before describing a carried estimate. Does not generate estimates."""
+    declarations = _flags({"packet_present": packet_present, "prior_row_available": prior_row_available,
+                           "causal_filter_declared": causal_filter_declared, "estimate_labeled": estimate_labeled,
+                           "zero_assumed": zero_assumed})
+    if packet_present is False and (zero_assumed is True or estimate_labeled is False):
+        status = "MISSING_DAY_DECLARATION_BLOCKED"
+    elif packet_present is True:
+        status = "PACKET_PRESENT_NOT_VERIFIED"
+    elif packet_present is False:
+        if all(v is True for v in (prior_row_available, causal_filter_declared, estimate_labeled)) and zero_assumed is False:
+            status = "FILTERED_CARRY_DECLARED_NOT_VERIFIED"
+        else:
+            status = "MISSING_DAY_UNRESOLVED"
+    else:
+        status = "UNKNOWN_NO_DATA"
+    return {"status": status, "declarations": declarations, "row_required": True,
+            "zero_imputed": False, "estimate_generated": False, "rows_written": False, **_no_authority()}

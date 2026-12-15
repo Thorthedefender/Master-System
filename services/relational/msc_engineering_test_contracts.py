@@ -1737,3 +1737,15 @@ def describe_engineering_technical_run_invalidation_matrix(*, baseline_valid: bo
     else:
         status = "RUN_PREREQUISITES_DECLARED_NOT_VERIFIED"
     return {"declarations": declarations, "status": status, "failed_invariants": tuple(k for k, v in declarations.items() if v == "DECLARED_ABSENT"), "missing_invariants": tuple(k for k, v in declarations.items() if v == "UNKNOWN_NO_DATA"), "test_executed": False, **_no_authority()}
+
+
+def describe_engineering_technical_packet_replay_declarations(*, chronological: bool | None = None, input_immutable: bool | None = None, baseline_bound: bool | None = None, decoder_declared: bool | None = None, observed_derived_separated: bool | None = None) -> dict[str, Any]:
+    """Checks explicit synthetic instrument-log replay declarations for chronology, immutable input, bounded baseline, decoder identity and observed-versus-derived separation. Does not replay or classify personal events."""
+    declarations = _flags({"chronological": chronological, "input_immutable": input_immutable, "baseline_bound": baseline_bound, "decoder_declared": decoder_declared, "observed_derived_separated": observed_derived_separated})
+    if "DECLARED_ABSENT" in declarations.values():
+        status = "TECHNICAL_REPLAY_BLOCKED"
+    elif "UNKNOWN_NO_DATA" in declarations.values():
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "TECHNICAL_REPLAY_DECLARED_NOT_VERIFIED"
+    return {"declarations": declarations, "status": status, "mode": "INSTRUMENT_LOG_REPLAY", "replay_executed": False, "test_executed": False, **_no_authority()}

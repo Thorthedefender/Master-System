@@ -1789,3 +1789,22 @@ def describe_engineering_technical_protocol_recompile_declarations(*, tracking_c
         status = "NO_PROTOCOL_RECOMPILE_DECLARED"
     return {"declarations": declarations, "status": status, "compiled": False,
             "version_changed": False, "test_executed": False, **_no_authority()}
+
+
+def describe_engineering_technical_packet_refresh_version_separation(*, new_packet: bool | None = None, architecture_changed: bool | None = None, documentation_changed: bool | None = None) -> dict[str, Any]:
+    """Separates a new synthetic instrument-data packet from declared protocol architecture or documentation changes. Data-only refresh never requires recompilation or a version change; unknown change classification remains unresolved."""
+    declarations = _flags({"new_packet": new_packet, "architecture_changed": architecture_changed, "documentation_changed": documentation_changed})
+    if architecture_changed is True:
+        status = "PROTOCOL_VERSION_REVIEW_REQUIRED"
+    elif architecture_changed is None or documentation_changed is None:
+        status = "UNKNOWN_NO_DATA"
+    elif documentation_changed is True:
+        status = "DOCUMENTATION_PATCH_REVIEW_REQUIRED"
+    elif new_packet is True:
+        status = "INPUT_REFRESH_ONLY"
+    elif new_packet is False:
+        status = "NO_CHANGE_DECLARED"
+    else:
+        status = "UNKNOWN_NO_DATA"
+    return {"declarations": declarations, "status": status, "compiled": False,
+            "version_changed": False, "inputs_refreshed": False, **_no_authority()}

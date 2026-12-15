@@ -4411,7 +4411,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **497 — LT-FS03-CAP-437 — Pure counterfactual mode**
 - [x] **498 — LT-FS03-CAP-438 — Sequential counterfactual mode**
 - [x] **499 — LT-FS03-CAP-439 — Naughty Test recompile trigger rules**
-- [ ] **500 — LT-FS03-CAP-440 — Do-not-recompile-on-new-packet-alone rule**
+- [x] **500 — LT-FS03-CAP-440 — Do-not-recompile-on-new-packet-alone rule**
 - [ ] **501 — LT-FS03-CAP-441 — Naughty Test automatic invocation contract**
 - [ ] **502 — LT-FS03-CAP-442 — ObservedDaily vs EstimatedDaily dual ledger**
 - [ ] **503 — LT-FS03-CAP-443 — No future leakage in live forecasting ledger**
@@ -5132,3 +5132,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 499 / LT-FS03-CAP-439 — Naughty Test recompile trigger rules**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_PROTOCOL_RECOMPILE_DECLARATIONS / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Classifies explicit synthetic software protocol changes separately from ordinary incoming data. Architecture, tracking, display, dependency, or explicit redesign declarations require version review; documentation-only changes require patch review. No compilation or version mutation occurs. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-499-CAP-439-RECEIPT.md`. CAP-440 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 500 / LT-FS03-CAP-440 — Do-not-recompile-on-new-packet-alone rule**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_PACKET_REFRESH_VERSION_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Separates a new synthetic instrument-data packet from declared protocol architecture or documentation changes. Data-only refresh never requires recompilation or a version change; unknown change classification remains unresolved. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-500-CAP-440-RECEIPT.md`. CAP-441 not started at this checkpoint; no Actions dispatched.

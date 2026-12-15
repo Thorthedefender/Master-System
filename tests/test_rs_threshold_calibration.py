@@ -369,7 +369,7 @@ class RSThresholdCalibrationEngineTests(unittest.TestCase):
             legacy_promoted=False,
             payload={},
         )
-        with self.assertRaisesRegex(ValueError, "not promoted lineage"):
+        with self.assertRaisesRegex(ValueError, "source calibration status is not promoted"):
             self.engine.evaluate(
                 relation_id=self.relation_id,
                 source_lineage_id=lineage["lineage_id"],

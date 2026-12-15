@@ -499,3 +499,26 @@ def describe_engineering_context_compatibility(*,
     return {"status": status, "differences": differences, "missing": missing,
             "pooling_performed": False, "threshold_bound": None,
             "calibration_performed": False, **_no_authority()}
+
+
+def describe_engineering_historical_configuration(*,
+        historical_config: str | None = None,
+        historical_schema: str | None = None,
+        current_config: str | None = None,
+        event_time_provenance: bool | None = None) -> dict[str, Any]:
+    """Separate declared event-time technical configuration from present labels."""
+    for label in (historical_config, historical_schema, current_config):
+        if label is not None and (type(label) is not str or not label.strip()):
+            raise ValueError("version labels must be nonblank strings or unknown")
+    declarations = _flags({"event_time_provenance": event_time_provenance})
+    if event_time_provenance is False:
+        status = "DECLARED_EVENT_TIME_PROVENANCE_BLOCKED"
+    elif event_time_provenance is not True or historical_config is None or historical_schema is None:
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "HISTORICAL_VERSION_DECLARED_NOT_VERIFIED"
+    return {"status": status, "historical_config": historical_config,
+            "historical_schema": historical_schema, "current_config": current_config,
+            "declarations": declarations, "historical_version_verified": False,
+            "current_version_substituted": False, "threshold_bound": None,
+            "calibration_performed": False, **_no_authority()}

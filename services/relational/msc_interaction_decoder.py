@@ -1180,6 +1180,8 @@ def decode_response_timing(
 
     CAP-286: unresolved clocks and contradictory chronology cannot produce a
     valid post-view interval. No person-specific prior or state inference.
+    CAP-287: send-to-reply describes total elapsed time, not post-view
+    delay. The legacy preferred_latency selector is for display only.
     """
     def aware(value):
         parsed = _dt(value)
@@ -1226,6 +1228,17 @@ def decode_response_timing(
         "post_view_latency_status": ("chronology_conflict" if conflict
                                      else "exact_interval" if post_view is not None
                                      else "unresolved"),
+        "send_to_reply_status": ("chronology_conflict" if conflict
+                                 else "exact_interval" if send_to_reply is not None
+                                 else "unresolved"),
+        "send_to_reply_scope": "total_send_to_reply_elapsed",
+        "post_view_latency_scope": "seen_to_reply_elapsed",
+        "preferred_latency_scope": ("seen_to_reply_elapsed" if post_view is not None
+                                    else "total_send_to_reply_elapsed"
+                                    if send_to_reply is not None else None),
+        "preferred_latency_display_only": True,
+        "send_to_reply_substitutes_for_post_view": False,
+        "latency_establishes_relational_state": False,
         "intent_inferred": False,
         "consent_inferred": False,
         "relational_state_mutated": False,

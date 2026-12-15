@@ -1,0 +1,7 @@
+# Transaction 347 — LT-FS02-CAP-287
+
+Baseline 5f6cefaab5dabfbabd84b089005f588b41268339; Temporal Engine / Safety.
+
+`EXISTING_NATIVE_INTERVAL_DISTINCTION_RECONCILED_AND_SCOPE_EXPLICIT / LOCKED_SOURCE_AND_EXECUTABLE_VERIFICATION_PENDING`. Telegram Decoder.md recovered v1 (matching file ID/reported size; locked v12 unavailable), lines 489–497 distinguishes read-to-reply and total send-to-reply elapsed time. CAP-286 already computes separate validated intervals. Added explicit interval scope/status, preferred display scope and non-substitution/non-authority declarations to native timing output, inherited by packet and interaction decoding. Preserved legacy selector for compatibility while labeling its total-elapsed fallback as display only. Six synthetic regression methods authored, not executed. No new timing collection, person-specific prior, behavioral inference, source promotion, persistence or state mutation. Downstream consumers must honor the scope; declarations alone do not enforce all consumer boundaries, and readback, locked-source parity and executable compatibility remain pending. Receipt `docs/migrations/source-audit/PR33-TXN-347-CAP-287-RECEIPT.md`. CAP-288 not started; no GitHub Actions.
+
+Source lock: file_00000000b64481f5b6ee3146da072700, 35119 reported bytes; recovered v1, locked v12. Both quantities are descriptive only. CAP-286 validation remains unchanged; CAP-288 remains unstarted.

@@ -3721,7 +3721,8 @@ This section does **not** invalidate prior completed transactions. It rebases th
   - source: Telegram Decoder.md
   - destination/work: MSC Relational Historian/Temporal / CALIBRATION
   - parity fixture: Run a representative Learning Thor fixture for **PostViewLatency metric** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
-- [ ] **347 — LT-FS02-CAP-287 — SendToReply vs PostViewLatency distinction**
+- [x] **347 — LT-FS02-CAP-287 — SendToReply vs PostViewLatency distinction**
+  - disposition: `EXISTING_NATIVE_INTERVAL_DISTINCTION_RECONCILED_AND_SCOPE_EXPLICIT / LOCKED_SOURCE_AND_EXECUTABLE_VERIFICATION_PENDING`. Telegram Decoder.md recovered v1 (matching file ID/reported size; locked v12 unavailable), lines 489–497 distinguishes read-to-reply and total send-to-reply elapsed time. CAP-286 already computes separate validated intervals. Added explicit interval scope/status, preferred display scope and non-substitution/non-authority declarations to native timing output, inherited by packet and interaction decoding. Preserved legacy selector for compatibility while labeling its total-elapsed fallback as display only. Six synthetic regression methods authored, not executed. No new timing collection, person-specific prior, behavioral inference, source promotion, persistence or state mutation. Downstream consumers must honor the scope; declarations alone do not enforce all consumer boundaries, and readback, locked-source parity and executable compatibility remain pending. Receipt `docs/migrations/source-audit/PR33-TXN-347-CAP-287-RECEIPT.md`. CAP-288 not started; no GitHub Actions.
   - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Temporal Engine
   - source: Telegram Decoder.md
   - destination/work: MSC Relational Historian/Temporal / SAFETY

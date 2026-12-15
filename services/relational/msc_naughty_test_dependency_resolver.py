@@ -18,6 +18,7 @@ from typing import Any
 from services.relational.msc_relational_simulator import (
     LEGACY_V3_PROTOCOL_ERROR, require_no_legacy_v3_protocol,
     LEGACY_V3_BUILD_ERROR, require_no_legacy_v3_build,
+    LEGACY_V3_RUN_CALIBRATION_ERROR, require_no_legacy_v3_run_calibration,
 )
 
 
@@ -285,6 +286,10 @@ class NaughtyTestDependencyResolver:
             require_no_legacy_v3_build(provenance=profile)
         except ValueError:
             incompatible.append(LEGACY_V3_BUILD_ERROR)
+        try:
+            require_no_legacy_v3_run_calibration(provenance=profile)
+        except ValueError:
+            incompatible.append(LEGACY_V3_RUN_CALIBRATION_ERROR)
 
         for key in (
             "s_lattice",

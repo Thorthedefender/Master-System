@@ -91,6 +91,37 @@ def require_no_legacy_v3_build(*labels: Any, provenance: Any = None) -> None:
             "payload", "metadata", "provenance", "source_policy", "dependencies"))
 
 
+LEGACY_V3_RUN_CALIBRATION_ERROR = "MSC-LEGACY-V3-RUN-CALIBRATION-EXCLUDED-326"
+_LEGACY_V3_RUN_CALIBRATION_LABELS = frozenset({
+    "learning_thor_naughty_test_v3.0_run_local_calibration_2026-09-29.md",
+    "learning_thor_naughty_test_v3.0_run_local_calibration_2026-09-29",
+})
+
+
+def require_no_legacy_v3_run_calibration(*labels: Any, provenance: Any = None) -> None:
+    """Prevent declared historical run-local calibration from becoming runnable."""
+    def matches(value):
+        if not isinstance(value, str):
+            return False
+        value = value.strip().casefold().replace(chr(92), "/")
+        return value.split("#", 1)[0].split("?", 1)[0].rsplit("/", 1)[-1] in _LEGACY_V3_RUN_CALIBRATION_LABELS
+
+    if any(matches(label) for label in labels):
+        raise ValueError(LEGACY_V3_RUN_CALIBRATION_ERROR + ": legacy run-local calibration cannot become runnable")
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if any(matches(item.get(key)) for key in (
+                "source_ref", "source_path", "relative_path", "source_name",
+                "calibration_ref", "calibration_source")):
+            raise ValueError(LEGACY_V3_RUN_CALIBRATION_ERROR + ": legacy run-local calibration cannot become runnable")
+        stack.extend(item.get(key) for key in ("payload", "metadata", "provenance", "source_policy"))
+
+
 def evidence_seed(evidence_fingerprint: str, *, namespace: str = "MSC-V2.2") -> int:
     raw = f"{namespace}\n{str(evidence_fingerprint or '').strip()}".encode("utf-8")
     digest = hashlib.sha256(raw).digest()

@@ -11,6 +11,7 @@ import json
 import uuid
 from typing import Any
 
+from services.relational.msc_relational_simulator import require_no_legacy_v3_run_calibration
 from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
 from services.relational.msc_naughty_test_dependency_resolver import (
     NaughtyTestDependencyResolver,
@@ -337,6 +338,7 @@ class RelationalCalibrationRegistry:
         evidence_horizon_sequence: int,
         actor: str = "owner",
     ) -> dict[str, Any]:
+        require_no_legacy_v3_run_calibration(source_ref, provenance=payload)
         self.store.get_relation(relation_id)
         version = str(version or "").strip()
         semantic_schema = str(semantic_schema or "").strip()
@@ -385,6 +387,7 @@ class RelationalCalibrationRegistry:
             ).fetchone()
             if row is None:
                 raise KeyError(profile_id)
+            require_no_legacy_v3_run_calibration(row["source_ref"], provenance=_decode(row["payload_json"], {}))
             relation_id = str(row["relation_id"])
             c.execute(
                 """

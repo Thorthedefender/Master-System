@@ -1444,3 +1444,22 @@ def describe_engineering_technical_branch_outcome_label(*, outcome_label: str | 
         status = "OUTCOME_LABEL_NOT_VERIFIED"
     return {"outcome_label": outcome_label, "declarations": declarations, "status": status,
             "branch_simulated": False, "branch_executed": False, **_no_authority()}
+
+
+def describe_engineering_technical_evidence_bound_separation(*,
+        declared_upper_bound: int | None = None, configured_target: int | None = None,
+        matching_units: bool | None = None, matching_test_scope: bool | None = None) -> dict[str, Any]:
+    """Retain a technical evidence-bound declaration separately from a configured target."""
+    if any(v is not None and (type(v) is not int or v < 0) for v in (
+            declared_upper_bound, configured_target)):
+        raise ValueError("bound and target must be nonnegative integers or unknown")
+    declarations = _flags({"matching_units": matching_units, "matching_test_scope": matching_test_scope})
+    if matching_units is False or matching_test_scope is False:
+        status = "BOUND_SCOPE_BLOCKED"
+    elif matching_units is not True or matching_test_scope is not True or declared_upper_bound is None:
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "BOUND_DECLARED_NOT_VERIFIED"
+    return {"declared_upper_bound": declared_upper_bound, "configured_target": configured_target,
+            "declarations": declarations, "status": status, "target_inferred": False,
+            "bound_computed": False, "target_changed": False, **_no_authority()}

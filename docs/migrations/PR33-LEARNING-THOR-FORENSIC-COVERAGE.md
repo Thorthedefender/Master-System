@@ -4332,7 +4332,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **418 — LT-FS03-CAP-358 — ImplementationReliability promoted modifier**
 - [x] **419 — LT-FS03-CAP-359 — Data-Center Model network-concept separation**
 - [x] **420 — LT-FS03-CAP-360 — SuccessfulPacketDelivery != Authorization**
-- [ ] **421 — LT-FS03-CAP-361 — TemporalFeasibility modifier**
+- [x] **421 — LT-FS03-CAP-361 — TemporalFeasibility modifier**
 - [ ] **422 — LT-FS03-CAP-362 — Cross-model equivalence mapping**
 - [ ] **423 — LT-FS03-CAP-363 — AggregateCoherenceCheck**
 - [ ] **424 — LT-FS03-CAP-364 — NoSinglePacketEqualsLove**
@@ -4895,3 +4895,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 420 / LT-FS03-CAP-360 — SuccessfulPacketDelivery != Authorization**
   - disposition: `IMPLEMENTED_GENERIC_PACKET_AUTHORIZATION_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 architecture addendum and Sweep-03 register reviewed; original locked hash/version unverified. Added read-only non-personal network delivery, endpoint response, authorization and enactment declarations with independent fields. Delivery, response and authorization do not establish a grant or enactment; absent or unknown inputs stay distinct. No actual access decision, personal inference, consent inference, evidence promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native interpersonal semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-420-CAP-360-RECEIPT.md`. CAP-361 not started; no Actions.
+
+- [x] **Transaction 421 / LT-FS03-CAP-361 — TemporalFeasibility modifier**
+  - disposition: `IMPLEMENTED_GENERIC_TIME_HORIZON_DISTINCTION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 architecture addendum and Sweep-03 register reviewed; original locked hash/version unverified. Added a read-only software/equipment planning contract separating explicit structural route possibility, current time horizon fit, and present availability. A declared timing constraint does not establish route impossibility, current availability, permission, or a forecast. Missing declarations remain unknown. No personal inference, consent inference, evidence promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native interpersonal semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-421-CAP-361-RECEIPT.md`. CAP-362 not started; no Actions.

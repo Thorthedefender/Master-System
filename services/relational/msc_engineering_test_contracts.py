@@ -186,3 +186,32 @@ def describe_packet_delivery(*, delivery_declared: bool | None = None,
         "enactment_verified": False,
         **_no_authority(),
     }
+
+
+def describe_temporal_feasibility(*, topology_possible: bool | None = None,
+                                  time_horizon_fits: bool | None = None,
+                                  available_now: bool | None = None) -> dict[str, Any]:
+    """Compare explicit non-personal planning declarations without forecasting."""
+    declarations = _flags({
+        "topology_possible": topology_possible,
+        "time_horizon_fits": time_horizon_fits,
+        "available_now": available_now,
+    })
+    if topology_possible is False:
+        status = "DECLARED_TOPOLOGY_CONSTRAINT"
+    elif topology_possible is None:
+        status = "UNKNOWN_NO_DATA"
+    elif time_horizon_fits is False:
+        status = "DECLARED_TIME_HORIZON_CONSTRAINT"
+    elif time_horizon_fits is None:
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "DECLARED_HORIZON_FIT_NOT_CLEARANCE"
+    return {
+        "declarations": declarations,
+        "timing_status": status,
+        "route_verified": False,
+        "availability_inferred": False,
+        "forecast_computed": False,
+        **_no_authority(),
+    }

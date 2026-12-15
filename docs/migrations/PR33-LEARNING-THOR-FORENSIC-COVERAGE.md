@@ -4406,7 +4406,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **492 — LT-FS03-CAP-432 — No prior-consent carry-forward**
 - [x] **493 — LT-FS03-CAP-433 — No automatic sequential escalation**
 - [x] **494 — LT-FS03-CAP-434 — Simulation draw frequency != real-world probability**
-- [ ] **495 — LT-FS03-CAP-435 — Full-run invalidation matrix**
+- [x] **495 — LT-FS03-CAP-435 — Full-run invalidation matrix**
 - [ ] **496 — LT-FS03-CAP-436 — Real-packet replay mode**
 - [ ] **497 — LT-FS03-CAP-437 — Pure counterfactual mode**
 - [ ] **498 — LT-FS03-CAP-438 — Sequential counterfactual mode**
@@ -5117,3 +5117,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 494 / LT-FS03-CAP-434 — Simulation draw frequency != real-world probability**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_MODEL_FREQUENCY_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Keeps declared synthetic software model draw counts and their fraction explicitly labeled as model-only; rejects attempted real-world probability labeling and does not estimate real-world outcomes or run a simulation. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-494-CAP-434-RECEIPT.md`. CAP-435 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 495 / LT-FS03-CAP-435 — Full-run invalidation matrix**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_RUN_INVALIDATION_MATRIX / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Reports an explicit synthetic software test prerequisite matrix; any failed invariant blocks the whole declaration and missing prerequisites remain unresolved. No simulation or execution is performed. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-495-CAP-435-RECEIPT.md`. CAP-436 not started at this checkpoint; no Actions dispatched.

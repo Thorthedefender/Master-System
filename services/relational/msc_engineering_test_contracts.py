@@ -1725,3 +1725,15 @@ def describe_engineering_technical_model_frequency_separation(*, matching_draws:
             "status": status, "model_draw_fraction": fraction, "real_world_probability": None,
             "real_world_probability_inferred": False, "draws_verified": False,
             "simulation_executed": False, **_no_authority()}
+
+
+def describe_engineering_technical_run_invalidation_matrix(*, baseline_valid: bool | None = None, timeline_valid: bool | None = None, schema_valid: bool | None = None, calibration_valid: bool | None = None, gates_valid: bool | None = None, provenance_valid: bool | None = None, sample_count_valid: bool | None = None, source_immutable: bool | None = None) -> dict[str, Any]:
+    """Reports an explicit synthetic software test prerequisite matrix; any failed invariant blocks the whole declaration and missing prerequisites remain unresolved. No simulation or execution is performed."""
+    declarations = _flags({"baseline_valid": baseline_valid, "timeline_valid": timeline_valid, "schema_valid": schema_valid, "calibration_valid": calibration_valid, "gates_valid": gates_valid, "provenance_valid": provenance_valid, "sample_count_valid": sample_count_valid, "source_immutable": source_immutable})
+    if "DECLARED_ABSENT" in declarations.values():
+        status = "RUN_DECLARATION_INVALID"
+    elif "UNKNOWN_NO_DATA" in declarations.values():
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "RUN_PREREQUISITES_DECLARED_NOT_VERIFIED"
+    return {"declarations": declarations, "status": status, "failed_invariants": tuple(k for k, v in declarations.items() if v == "DECLARED_ABSENT"), "missing_invariants": tuple(k for k, v in declarations.items() if v == "UNKNOWN_NO_DATA"), "test_executed": False, **_no_authority()}

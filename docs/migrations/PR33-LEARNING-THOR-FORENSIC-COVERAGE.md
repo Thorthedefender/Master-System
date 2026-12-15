@@ -4400,7 +4400,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **486 — LT-FS03-CAP-426 — Counterfactual velocity/acceleration = N/A**
 - [x] **487 — LT-FS03-CAP-427 — Modifier improvement != state selection**
 - [x] **488 — LT-FS03-CAP-428 — Removing blocker != permission**
-- [ ] **489 — LT-FS03-CAP-429 — Condition-specific prohibition != inverse permission**
+- [x] **489 — LT-FS03-CAP-429 — Condition-specific prohibition != inverse permission**
 - [ ] **490 — LT-FS03-CAP-430 — ActionFrontier != ConsentFrontier**
 - [ ] **491 — LT-FS03-CAP-431 — Default simulation context safety assumptions**
 - [ ] **492 — LT-FS03-CAP-432 — No prior-consent carry-forward**
@@ -5099,3 +5099,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 488 / LT-FS03-CAP-428 — Removing blocker != permission**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_BLOCKER_AUTHORIZATION_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Retains a declared technical interlock clearance independently from a separately declared test authorization. An active interlock blocks the declaration, and its clearance never grants authorization or executes an operation. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-488-CAP-428-RECEIPT.md`. CAP-429 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 489 / LT-FS03-CAP-429 — Condition-specific prohibition != inverse permission**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_CONDITIONAL_RESTRICTION_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Separates a declared condition-specific software operation restriction from an independent authorization declaration. The absence of the restricted condition cannot establish authorization; unknown condition applicability remains unresolved. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-489-CAP-429-RECEIPT.md`. CAP-430 not started at this checkpoint; no Actions dispatched.

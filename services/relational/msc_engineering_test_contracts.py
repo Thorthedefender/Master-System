@@ -1620,3 +1620,20 @@ def describe_engineering_technical_blocker_authorization_separation(*, interlock
         status = "SEPARATE_AUTHORIZATION_DECLARED_NOT_VERIFIED"
     return {"declarations": declarations, "status": status, "authorization_inferred": False,
             "interlock_changed": False, "operation_executed": False, **_no_authority()}
+
+
+def describe_engineering_technical_conditional_restriction_separation(*, restricted_condition_present: bool | None = None, conditional_prohibition_declared: bool | None = None, authorization_declared: bool | None = None, scope_matches: bool | None = None) -> dict[str, Any]:
+    """Separates a declared condition-specific software operation restriction from an independent authorization declaration. The absence of the restricted condition cannot establish authorization; unknown condition applicability remains unresolved."""
+    declarations = _flags({"restricted_condition_present": restricted_condition_present,
+                           "conditional_prohibition_declared": conditional_prohibition_declared,
+                           "authorization_declared": authorization_declared, "scope_matches": scope_matches})
+    if scope_matches is False or authorization_declared is False or (
+            restricted_condition_present is True and conditional_prohibition_declared is True):
+        status = "CONDITIONAL_RESTRICTION_BLOCKED"
+    elif (scope_matches is not True or restricted_condition_present is None or
+          conditional_prohibition_declared is None or authorization_declared is not True):
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "AUTHORIZATION_DECLARED_NOT_VERIFIED"
+    return {"declarations": declarations, "status": status, "inverse_permission_inferred": False,
+            "restriction_changed": False, "operation_executed": False, **_no_authority()}

@@ -659,8 +659,42 @@ def explicit_refusal_provenance(*labels: Any, provenance: Any = None) -> bool:
     return False
 
 
+DECLARATION_REVISION_FIXTURE_ERROR = "MSC-DECLARATION-REVISION-FIXTURE-OFFLINE-278"
+DECLARATION_REVISION_FIXTURE_LABELS = frozenset({"declaration_revision_fixture", "temporal_declaration_fixture"})
+
+
+def declaration_revision_fixture_provenance(*labels: Any, provenance: Any = None) -> bool:
+    """Recognize declared synthetic temporal declaration fixture records, not message text."""
+    def matches(value):
+        return (isinstance(value, str) and
+                re.sub(r"[^a-z0-9]+", "_", value.strip().casefold()).strip("_")
+                in DECLARATION_REVISION_FIXTURE_LABELS)
+    if any(matches(label) for label in labels):
+        return True
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if (item.get("schema") == "MSC-DECLARATION-REVISION-FIXTURE-1.0"
+                or any(item.get(k) is not None for k in DECLARATION_REVISION_FIXTURE_LABELS)):
+            return True
+        if any(matches(item.get(k)) for k in ("telemetry_kind", "modality",
+                "source_kind", "content_origin", "contextual_telemetry_kind",
+                "context_key", "metric_key")):
+            return True
+        stack.extend(item.get(k) for k in ("metadata", "coverage", "source_cursor",
+                                          "decoder", "contextual_telemetry_governance",
+                                          "source_policy"))
+    return False
+
+
 def require_offline_ui_telemetry(*labels: Any, provenance: Any = None) -> None:
     require_offline_story_telemetry(*labels, provenance=provenance)
+    if declaration_revision_fixture_provenance(*labels, provenance=provenance):
+        raise ValueError(DECLARATION_REVISION_FIXTURE_ERROR + ": synthetic offline declaration fixture only")
     if explicit_refusal_provenance(*labels, provenance=provenance):
         raise ValueError(EXPLICIT_REFUSAL_ERROR + ": anonymous offline refusal only")
     if explicit_deferment_provenance(*labels, provenance=provenance):

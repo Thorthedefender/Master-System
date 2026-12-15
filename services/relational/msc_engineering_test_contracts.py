@@ -2401,3 +2401,19 @@ def describe_engineering_technical_equipment_sampling_review(*, tolerance_order_
     return {"status": status, "declarations": declarations, "draws_executed": 0,
             "sampling_executed": False, "safety_limits_modified": False,
             "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_technical_equipment_quantity_manifest(*, source_readings: str | None = None, safety_limits: str | None = None, instrument_tolerance: str | None = None, test_load_uncertainty: str | None = None) -> dict[str, Any]:
+    """Validate declared fixed or sampled synthetic equipment quantities."""
+    declarations = {"source_readings": source_readings, "safety_limits": safety_limits,
+                    "instrument_tolerance": instrument_tolerance, "test_load_uncertainty": test_load_uncertainty}
+    for value in declarations.values():
+        if value is not None and (type(value) is not str or value not in ("FIXED", "SAMPLED")):
+            raise ValueError("quantity declaration must be FIXED, SAMPLED or unknown")
+    blocked = tuple(k for k in ("source_readings", "safety_limits") if declarations[k] == "SAMPLED")
+    unknown = tuple(k for k, v in declarations.items() if v is None)
+    status = ("QUANTITY_MANIFEST_BLOCKED" if blocked else "UNKNOWN_NO_DATA" if unknown else
+              "QUANTITY_MANIFEST_DECLARED_NOT_VERIFIED")
+    return {"status": status, "declarations": declarations, "blocked": blocked, "unknown": unknown,
+            "sampling_executed": False, "safety_limits_modified": False,
+            "forecast_generated": False, **_no_authority()}

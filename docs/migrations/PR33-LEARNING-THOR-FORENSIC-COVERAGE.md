@@ -4440,7 +4440,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **526 — LT-FS03-CAP-466 — Forecast anti-staleness assertions**
 - [x] **527 — LT-FS03-CAP-467 — Daily Master-Wall Continuity Ledger**
 - [x] **528 — LT-FS03-CAP-468 — S-lattice sampler**
-- [ ] **529 — LT-FS03-CAP-469 — Fixed-vs-sampled quantity declaration**
+- [x] **529 — LT-FS03-CAP-469 — Fixed-vs-sampled quantity declaration**
 - [ ] **530 — LT-FS03-CAP-470 — Natural-mix directionality Monte Carlo**
 - [ ] **531 — LT-FS03-CAP-471 — Level-achievement distribution**
 - [ ] **532 — LT-FS03-CAP-472 — Central/Lower/Upper branch triad**
@@ -5219,3 +5219,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 528 / LT-FS03-CAP-468 — S-lattice sampler**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_SAMPLING_REVIEW / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Reviews declared synthetic equipment sampling configuration for ordered instrument tolerance bands, reproducibility and immutable safety limits; no sampler, personal threshold lattice or behavioral simulation is executed. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-528-CAP-468-RECEIPT.md`. CAP-469 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 529 / LT-FS03-CAP-469 — Fixed-vs-sampled quantity declaration**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_QUANTITY_MANIFEST / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Checks a closed synthetic equipment quantity manifest: source readings and safety limits must remain fixed, optional instrument tolerance and test-load uncertainty may be declared fixed or sampled. Unknown or conflicting classifications block completion. No sampling or source mutation. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-529-CAP-469-RECEIPT.md`. CAP-470 not started at this checkpoint; no Actions dispatched.

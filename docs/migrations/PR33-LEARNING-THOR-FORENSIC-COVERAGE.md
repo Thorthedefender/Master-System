@@ -18,6 +18,9 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
 
 ## Execution receipts
 
+- [x] **Transaction 276 / GAP-002 — Project instruction and configuration export limitation**
+  - disposition: `FORMALLY_DISPOSITIONED / OPEN_CONFIGURATION_ACCESS_LIMITATION`. GAP-002 remains HIGH; no comparable owner-visible project configuration capture was supplied. Restricted/platform instructions remain out of scope; do not attempt extraction or reconstruction. Offline comparison of owner-authorized project instruction/configuration digest and byte-length claims, separate missing/unknown/mismatch states, no raw instructions accepted or executed, no source/destination writes, no configuration or behavioral parity claim. 12 fixtures authored, not executed; acceptance pending. Receipt `docs/migrations/source-audit/PR33-TXN-276-GAP-002-RECEIPT.md`. No GitHub Actions.
+
 - [x] **Transaction 275 / GAP-001 — Raw Project conversation export limitation**
   - disposition: `FORMALLY_DISPOSITIONED / OPEN_SOURCE_ACCESS_BLOCKER`. GAP-001 remains CRITICAL; project-context retrieval and surviving artifacts do not establish exhaustive raw conversation access. No authorized raw Project export or stable chat-ID baseline was supplied; raw total, coverage percentage and completeness remain UNKNOWN. Offline owner-supplied same-project manifest comparison helper records ID differences, title/time/hash differences and unknown fields without accepting raw text or asserting deletion/authenticity/completeness. 12 fixtures authored, not executed; source recovery and acceptance pending. Receipt `docs/migrations/source-audit/PR33-TXN-275-GAP-001-RECEIPT.md`. No GitHub Actions.
 

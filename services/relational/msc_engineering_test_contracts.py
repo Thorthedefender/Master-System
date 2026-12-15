@@ -380,3 +380,24 @@ def describe_engineering_pre_event_provenance(*, snapshot_tick: int | None = Non
     return {"snapshot_tick": snapshot_tick, "event_tick": event_tick,
             "declarations": declarations, "status": status,
             "anchor_created": False, "calibration_performed": False, **_no_authority()}
+
+
+def describe_engineering_occurrence_documentation(*, occurrence_observed: bool | None = None,
+                                                   provenance_valid: bool | None = None,
+                                                   pre_event_context_valid: bool | None = None,
+                                                   matching_test_scope: bool | None = None,
+                                                   blocking_condition_absent: bool | None = None) -> dict[str, Any]:
+    """Describe declared documentation coverage for a non-personal technical test."""
+    criteria = _flags({"occurrence_observed": occurrence_observed,
+                       "provenance_valid": provenance_valid,
+                       "pre_event_context_valid": pre_event_context_valid,
+                       "matching_test_scope": matching_test_scope,
+                       "blocking_condition_absent": blocking_condition_absent})
+    if "DECLARED_ABSENT" in criteria.values():
+        status = "DECLARED_OCCURRENCE_REVIEW_BLOCKED"
+    elif "UNKNOWN_NO_DATA" in criteria.values():
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "DECLARED_OCCURRENCE_REVIEW_CRITERIA_MET_NOT_VERIFIED"
+    return {"criteria": criteria, "status": status, "anchor_created": False,
+            "threshold_bound": None, "calibration_performed": False, **_no_authority()}

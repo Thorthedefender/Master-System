@@ -4336,7 +4336,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **422 — LT-FS03-CAP-362 — Cross-model equivalence mapping**
 - [x] **423 — LT-FS03-CAP-363 — AggregateCoherenceCheck**
 - [x] **424 — LT-FS03-CAP-364 — NoSinglePacketEqualsLove**
-- [ ] **425 — LT-FS03-CAP-365 — Aggregate promotion evidence criteria**
+- [x] **425 — LT-FS03-CAP-365 — Aggregate promotion evidence criteria**
 - [ ] **426 — LT-FS03-CAP-366 — Packet-to-aggregate promotion pipeline**
 - [ ] **427 — LT-FS03-CAP-367 — Pre-action state anti-circularity**
 - [ ] **428 — LT-FS03-CAP-368 — Occurrence-anchor calibration**
@@ -4907,3 +4907,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 424 / LT-FS03-CAP-364 — NoSinglePacketEqualsLove**
   - disposition: `IMPLEMENTED_NON_INFERENCE_PACKET_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 source addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added a read-only packet-count guard preserving unknown, zero, single and multiple reported counts without accepting content or person identifiers. Neither one nor multiple packets establishes love, private feelings, consent or permission; the guard never promotes a personal state. No relationship aggregation is implemented. No personal inference, consent inference, evidence promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native interpersonal semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-424-CAP-364-RECEIPT.md`. CAP-365 not started; no Actions.
+
+- [x] **Transaction 425 / LT-FS03-CAP-365 — Aggregate promotion evidence criteria**
+  - disposition: `IMPLEMENTED_GENERIC_EVIDENCE_REVIEW_CRITERIA / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 source excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added a separate read-only technical test evidence-review checklist requiring repeated observations, day and context coverage, independent source contribution, measurement coherence, load robustness, and exclusion of a single local explanation. Explicit unmet criteria block review readiness; missing criteria remain unknown. Meeting declarations only permits a documentation review label, never evidence promotion or verification. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-425-CAP-365-RECEIPT.md`. CAP-366 not started; no Actions.

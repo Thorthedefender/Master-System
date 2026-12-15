@@ -302,3 +302,28 @@ def describe_packet_non_inference(packet_count: int | None = None) -> dict[str, 
         "private_feelings_inferred": False,
         **_no_authority(),
     }
+
+
+def describe_engineering_evidence_review(*, repeated: bool | None = None,
+                                         cross_day: bool | None = None,
+                                         cross_context: bool | None = None,
+                                         independent_source_contribution: bool | None = None,
+                                         measurement_coherence: bool | None = None,
+                                         load_robustness: bool | None = None,
+                                         local_explanation_excluded: bool | None = None) -> dict[str, Any]:
+    """Review declared coverage for non-personal equipment/software testing."""
+    criteria = _flags({
+        "repeated": repeated, "cross_day": cross_day, "cross_context": cross_context,
+        "independent_source_contribution": independent_source_contribution,
+        "measurement_coherence": measurement_coherence,
+        "load_robustness": load_robustness,
+        "local_explanation_excluded": local_explanation_excluded,
+    })
+    if "DECLARED_ABSENT" in criteria.values():
+        status = "DOCUMENTATION_CRITERION_UNMET"
+    elif "UNKNOWN_NO_DATA" in criteria.values():
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "DECLARED_REVIEW_CRITERIA_MET_NOT_VALIDATED"
+    return {"criteria": criteria, "status": status,
+            "evidence_promoted": False, "review_performed": False, **_no_authority()}

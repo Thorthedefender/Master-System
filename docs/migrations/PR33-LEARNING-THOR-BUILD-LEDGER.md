@@ -3934,7 +3934,8 @@ This section does **not** invalidate prior completed transactions. It rebases th
   - source: Learning_Thor_Hypothesis_Register_2026-09-29_v2.md
   - destination/work: MSC Relational Prediction/Forecast / FORECAST
   - parity fixture: Run a representative Learning Thor fixture for **Hypothesis Register v2** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
-- [ ] **382 — LT-FS02-CAP-322 — Hypothesis retirement/rescope mechanics**
+- [x] **382 — LT-FS02-CAP-322 — Hypothesis retirement/rescope mechanics**
+  - disposition: `IMPLEMENTED_NONACTIVE_HYPOTHESIS_REPLAY_BOUNDARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Hypothesis Register v2 Library v1 matches source inventory ID and reported size; no locked version/hash. Source and Sweep 02 capability inventory distinguish retired/rescoped hypotheses from open ones and require preserving original evidence. Added generic explicit nonactive-status preflight over prediction entries before binding or writes; rejects retired, rescoped, superseded and withdrawn declarations rather than silently reopening them. Five synthetic regression methods authored, not executed. Original input unchanged; CAP-321 private-source exclusion retained. Decision: enforce replay boundary only; native versioned retirement/rescope API, persisted lifecycle history and replacement linkage not implemented; unlabeled entries and direct native writes unaudited. No personal source content copied or live mutation. Receipt `docs/migrations/source-audit/PR33-TXN-382-CAP-322-RECEIPT.md`. CAP-323 not started; no GitHub Actions.
   - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Prediction / Hypothesis Registry
   - source: Learning_Thor_Hypothesis_Register_2026-09-29_v2.md
   - destination/work: MSC Relational Prediction/Forecast / FORECAST

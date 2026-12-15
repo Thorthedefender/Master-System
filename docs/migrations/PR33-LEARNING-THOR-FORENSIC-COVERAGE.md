@@ -4355,7 +4355,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **441 — LT-FS03-CAP-381 — Historical achieved-frontier recovery**
 - [x] **442 — LT-FS03-CAP-382 — Historical-anchor provenance classes**
 - [x] **443 — LT-FS03-CAP-383 — Consent-validity separation for historical anchors**
-- [ ] **444 — LT-FS03-CAP-384 — Unknown-threshold prior estimator**
+- [x] **444 — LT-FS03-CAP-384 — Unknown-threshold prior estimator**
 - [ ] **445 — LT-FS03-CAP-385 — No-false-precision threshold prior**
 - [ ] **446 — LT-FS03-CAP-386 — Adjacent-rung prior rule**
 - [ ] **447 — LT-FS03-CAP-387 — Calibration learning loop**
@@ -4964,3 +4964,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 443 / LT-FS03-CAP-383 — Consent-validity separation for historical anchors**
   - disposition: `IMPLEMENTED_GENERIC_HISTORICAL_RECORD_CURRENT_AUTHORITY_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added a fail-closed non-personal technical declaration separating past observation from current explicit authorization. Denied, unknown, or out-of-scope authorization cannot qualify a record for present use; even a positive declaration is not a grant. No consent evaluation or personal action classification. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-443-CAP-383-RECEIPT.md`. CAP-384 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 444 / LT-FS03-CAP-384 — Unknown-threshold prior estimator**
+  - disposition: `IMPLEMENTED_GENERIC_UNKNOWN_TECHNICAL_THRESHOLD_BOUNDS / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added bounded technical interval documentation using explicit compatible lower and upper test bounds. Reversed bounds or denied compatibility block use; missing bounds remain unresolved. Even compatible bounds leave the actual threshold unknown; no center, personal prediction, fit or confidence is computed. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-444-CAP-384-RECEIPT.md`. CAP-385 not started at this checkpoint; no Actions dispatched.

@@ -729,3 +729,25 @@ def describe_engineering_historical_record_authority(*, historical_observation: 
     return {"declarations": declarations, "status": status,
             "historical_observation_grants_authority": False,
             "current_use_authorized": False, **_no_authority()}
+
+
+def describe_engineering_unknown_threshold_bounds(*, lower_bound: int | None = None,
+        upper_bound: int | None = None, compatible_bounds: bool | None = None) -> dict[str, Any]:
+    """Expose only declared bounds for an unknown non-personal technical threshold."""
+    for value in (lower_bound, upper_bound):
+        if value is not None and (type(value) is not int or value < 0):
+            raise ValueError("bounds must be nonnegative integers or unknown")
+    declarations = _flags({"compatible_bounds": compatible_bounds})
+    interval = None
+    if compatible_bounds is False or (lower_bound is not None and upper_bound is not None
+                                      and lower_bound > upper_bound):
+        status = "DECLARED_BOUNDS_BLOCKED"
+    elif compatible_bounds is not True or lower_bound is None or upper_bound is None:
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "DECLARED_INTERVAL_NOT_CALIBRATED"
+        interval = (lower_bound, upper_bound)
+    return {"lower_bound": lower_bound, "upper_bound": upper_bound,
+            "declared_interval": interval, "status": status, "declarations": declarations,
+            "threshold": None, "center": None, "calibration_performed": False,
+            "confidence_computed": False, **_no_authority()}

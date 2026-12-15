@@ -68,7 +68,6 @@ def dependencies():
                 "ELS_INIT": 10,
             },
             "smoothing_prior": "dirichlet_fixture",
-            "historical_transfer_weight": 0.25,
             "evidence_status": "TEST_FIXTURE",
             "mechanics_evidence_status": {
                 key: "TEST_FIXTURE" for key in mechanics

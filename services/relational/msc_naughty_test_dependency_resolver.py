@@ -51,7 +51,6 @@ NT_LEVELS = {f"NT{i}" for i in range(8)}
 DIRECTIONALITY_KEYS = {
     "raw_current_episode_counts",
     "smoothing_prior",
-    "historical_transfer_weight",
     "evidence_status",
 }
 

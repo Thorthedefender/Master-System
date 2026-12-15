@@ -69,7 +69,6 @@ def dependencies():
                 "OTHER_INIT": 3,
             },
             "smoothing_prior": "dirichlet_fixture",
-            "historical_transfer_weight": 0.25,
             "evidence_status": "TEST_FIXTURE",
             "mechanics_evidence_status": {
                 key: "TEST_FIXTURE" for key in mechanics
@@ -269,7 +268,7 @@ class NaughtyTestControllerInitiatorMetricsEngineTests(unittest.TestCase):
 
     def test_rejects_directionality_evidence_basis_drift(self):
         self.seeded.item["result"]["directionality"]["evidence_basis"][
-            "historical_transfer_weight"
+            "smoothing_prior"
         ] = 0.9
         with self.assertRaisesRegex(ValueError, "evidence_basis_mismatch"):
             self.execute()

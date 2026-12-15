@@ -23,6 +23,13 @@ class V31HistoricalTransferBoundaryTests(unittest.TestCase):
             {"payload": {"historical_transfer_weight": 0.5}}, {})
         self.assertIn(V31_HISTORICAL_TRANSFER_ERROR, incompatible)
 
+    def test_nested_directionality_weight_is_rejected_at_dependency_resolution(self):
+        profile = {"payload": {"directionality_evidence": {"historical_transfer_weight": 0.25}}}
+        _, incompatible, _ = NaughtyTestDependencyResolver._validate_dependencies(profile, {})
+        self.assertIn(V31_HISTORICAL_TRANSFER_ERROR, incompatible)
+        with self.assertRaisesRegex(ValueError, V31_HISTORICAL_TRANSFER_ERROR):
+            require_no_unverified_v31_historical_transfer(provenance=profile)
+
     def test_core_rejects_before_sampling(self):
         with self.assertRaisesRegex(ValueError, V31_HISTORICAL_TRANSFER_ERROR):
             run_full_simulation(evidence_fingerprint="synthetic", s_lattice=[], r_lattice=[],

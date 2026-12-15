@@ -64,7 +64,6 @@ def full_payload():
                 "MUTUAL": 0,
             },
             "smoothing_prior": 0.25,
-            "historical_transfer_weight": 0.25,
             "evidence_status": "TEST_FIXTURE",
         },
         "nt_scenarios": [

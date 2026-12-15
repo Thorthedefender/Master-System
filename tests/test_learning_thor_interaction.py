@@ -1040,9 +1040,12 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
             delivery["eventual_seen_basis"],
             "reply_proves_prior_exposure",
         )
-        self.assertTrue(
+        # Delivery state alone establishes neither nonresponse nor response latency.
+        self.assertFalse(
             delivery["no_response_inference_allowed_at_capture"]
         )
+        self.assertTrue(delivery["unseen_at_capture"])
+        self.assertFalse(delivery["unseen_elapsed_is_response_latency"])
         self.assertFalse(
             delivery["no_response_inference_allowed"]
         )

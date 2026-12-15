@@ -585,7 +585,8 @@ def require_no_unverified_v31_historical_transfer(*, provenance: Any = None) -> 
             raise ValueError(V31_HISTORICAL_TRANSFER_ERROR)
         stack.extend(item.get(key) for key in (
             "payload", "metadata", "provenance", "source_policy", "dependencies",
-            "source_manifest", "calibration", "sources", "execution"))
+            "source_manifest", "calibration", "sources", "execution",
+            "directionality_evidence"))
 
 
 def describe_v31_historical_transfer_boundary() -> dict[str, Any]:
@@ -1045,9 +1046,13 @@ def run_full_simulation(
     release_requirements_missing = []
     if len(scenarios) != 8:
         release_requirements_missing.append("complete_nt0_nt7_scenario_axis")
-    for key in ("raw_current_episode_counts", "smoothing_prior", "historical_transfer_weight", "evidence_status"):
+    for key in ("raw_current_episode_counts", "smoothing_prior", "evidence_status"):
         if key not in evidence_meta:
             release_requirements_missing.append(f"directionality_evidence.{key}")
+    # The unverified transfer field is prohibited, not a release prerequisite.
+    # Native historical transfer validation has no authoritative implementation yet.
+    if not test_mode:
+        release_requirements_missing.append("native_historical_transfer_validation")
     if not historical_frontiers:
         release_requirements_missing.append("historical_frontiers")
     if not current_frontiers:

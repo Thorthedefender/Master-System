@@ -68,3 +68,32 @@ def describe_internal_system_load(*, internal_load_reported: bool | None = None,
         "propagation_inferred": False,
         **_non_authority(),
     }
+
+
+def review_pressure_category_separation(*, self_reported_pressure: bool | None = None,
+                                        self_reported_boundary_pushing: bool | None = None,
+                                        internal_load_reported: bool | None = None,
+                                        coherent_test_records_reported: bool | None = None) -> dict[str, Any]:
+    """Keep first-person safety declarations independent from equipment diagnostics.
+
+    Neither category can establish consent, change boundaries, or offset the
+    other. This is not an interpersonal pressure model or a combined score.
+    """
+    external = review_external_pressure_safety(
+        self_reported_pressure=self_reported_pressure,
+        self_reported_boundary_pushing=self_reported_boundary_pushing,
+    )
+    internal = describe_internal_system_load(
+        internal_load_reported=internal_load_reported,
+        coherent_test_records_reported=coherent_test_records_reported,
+    )
+    return {
+        "external_pressure_status": external["external_pressure_status"],
+        "internal_system_load_status": internal["internal_system_load_status"],
+        "diagnostic_propagation_status": internal["diagnostic_propagation_status"],
+        "combined_pressure_score": None,
+        "categories_independent": True,
+        "internal_load_offsets_safety_warning": False,
+        "pressure_absence_verified": False,
+        **_non_authority(),
+    }

@@ -4325,7 +4325,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **411 — LT-FS03-CAP-351 — Pressure never overrides a hard gate**
 - [x] **412 — LT-FS03-CAP-352 — External Pressure Load (PL_external)**
 - [x] **413 — LT-FS03-CAP-353 — Internal Coherent System Pressure (P_internal)**
-- [ ] **414 — LT-FS03-CAP-354 — External-vs-internal pressure split**
+- [x] **414 — LT-FS03-CAP-354 — External-vs-internal pressure split**
 - [ ] **415 — LT-FS03-CAP-355 — Fuel-flow decomposition**
 - [ ] **416 — LT-FS03-CAP-356 — Structural Inspection class**
 - [ ] **417 — LT-FS03-CAP-357 — Occupant / Operator Readiness Inspection class**
@@ -4874,3 +4874,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 413 / LT-FS03-CAP-353 — Internal Coherent System Pressure (P_internal)**
   - disposition: `IMPLEMENTED_GENERIC_INTERNAL_SYSTEM_DIAGNOSTIC / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added read-only non-personal equipment/software diagnostic for declared internal load and coherent test records; unresolved data remains unknown, and diagnostic load cannot establish propagation, authorization or personal state. No interpersonal traffic modeling, numerical relationship pressure, resistance optimization, evidence promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native interpersonal model not implemented; native parity remains pending. Receipt `docs/migrations/source-audit/PR33-TXN-413-CAP-353-RECEIPT.md`. CAP-354 not started; no Actions.
+
+- [x] **Transaction 414 / LT-FS03-CAP-354 — External-vs-internal pressure split**
+  - disposition: `IMPLEMENTED_INDEPENDENT_PRESSURE_CATEGORY_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added read-only composite contract preserving first-person external pressure safety status separately from non-personal equipment/software load declarations. Internal diagnostic load cannot cancel a safety warning or establish clearance; missing inputs remain independently unresolved. No aggregate pressure score, interpersonal inference, behavioral optimization, gate mutation, evidence promotion or runtime integration. Six synthetic regression methods authored, not executed. Native interpersonal model not implemented; native parity remains pending. Receipt `docs/migrations/source-audit/PR33-TXN-414-CAP-354-RECEIPT.md`. CAP-355 not started; no Actions.

@@ -4328,7 +4328,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **414 — LT-FS03-CAP-354 — External-vs-internal pressure split**
 - [x] **415 — LT-FS03-CAP-355 — Fuel-flow decomposition**
 - [x] **416 — LT-FS03-CAP-356 — Structural Inspection class**
-- [ ] **417 — LT-FS03-CAP-357 — Occupant / Operator Readiness Inspection class**
+- [x] **417 — LT-FS03-CAP-357 — Occupant / Operator Readiness Inspection class**
 - [ ] **418 — LT-FS03-CAP-358 — ImplementationReliability promoted modifier**
 - [ ] **419 — LT-FS03-CAP-359 — Data-Center Model network-concept separation**
 - [ ] **420 — LT-FS03-CAP-360 — SuccessfulPacketDelivery != Authorization**
@@ -4883,3 +4883,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 416 / LT-FS03-CAP-356 — Structural Inspection class**
   - disposition: `IMPLEMENTED_GENERIC_STRUCTURAL_INSPECTION_CLASS / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added read-only classification of explicitly declared equipment/software structural inspection findings, separate from operator readiness. Missing fields remain unknown; no aggregate health rating, human judgment, authorization inference, evidence promotion or runtime integration. Five synthetic regression methods authored, not executed. Native parity remains pending. Receipt `docs/migrations/source-audit/PR33-TXN-416-CAP-356-RECEIPT.md`. CAP-357 not started; no Actions.
+
+- [x] **Transaction 417 / LT-FS03-CAP-357 — Occupant / Operator Readiness Inspection class**
+  - disposition: `IMPLEMENTED_FIRST_PERSON_READINESS_REFLECTION_CONTRACT / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added read-only first-person reflection declarations for personal follow-through, planning, maintenance and self-regulation; explicit requests for support are preserved without scoring, inferred readiness or judgments of other people. Missing inputs remain unknown. No counterpart feedback ingestion, inferred inspector role, personal profiling, relational prediction, evidence promotion or runtime integration. Five synthetic regression methods authored, not executed. Native counterpart assessment not implemented; native parity remains pending. Receipt `docs/migrations/source-audit/PR33-TXN-417-CAP-357-RECEIPT.md`. CAP-358 not started; no Actions.

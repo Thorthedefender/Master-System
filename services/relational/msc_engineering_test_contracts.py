@@ -1,6 +1,6 @@
-"""Read-only, non-personal engineering test declaration contracts.
+"""Read-only engineering test and first-person reflection declarations.
 
-No personal events, relationship scoring, inferred intent or consent.
+No personal event ingestion, relationship scoring, inferred intent or consent.
 """
 from __future__ import annotations
 
@@ -68,5 +68,30 @@ def describe_structural_inspection(*, foundation_defect: bool | None = None,
         "findings": findings,
         "operator_readiness_inferred": False,
         "structural_safety_verified": False,
+        **_no_authority(),
+    }
+
+
+def describe_self_reflection(*, follow_through_support_requested: bool | None = None,
+                              planning_support_requested: bool | None = None,
+                              maintenance_support_requested: bool | None = None,
+                              self_regulation_support_requested: bool | None = None) -> dict[str, Any]:
+    """Record only one's own explicit support requests, not readiness judgments.
+
+    No assessment of another person's feedback, motives or role is performed.
+    """
+    requests = _flags({
+        "follow_through_support_requested": follow_through_support_requested,
+        "planning_support_requested": planning_support_requested,
+        "maintenance_support_requested": maintenance_support_requested,
+        "self_regulation_support_requested": self_regulation_support_requested,
+    })
+    return {
+        "inspection_class": "FIRST_PERSON_REFLECTION",
+        "support_requests": requests,
+        "readiness_status": "UNKNOWN_NO_DATA",
+        "readiness_score": None,
+        "inspector_role_inferred": False,
+        "structural_state_inferred": False,
         **_no_authority(),
     }

@@ -1683,3 +1683,20 @@ def describe_engineering_technical_fresh_operation_authorization(*, prior_author
         status = "CURRENT_AUTHORIZATION_DECLARED_NOT_VERIFIED"
     return {"declarations": declarations, "status": status, "prior_authorization_carried": False,
             "current_authorization_inferred": False, "operation_executed": False, **_no_authority()}
+
+
+def describe_engineering_technical_no_automatic_test_progression(*, sequential_requested: bool | None = None, prior_step_output_used: bool | None = None, scope_matches: bool | None = None) -> dict[str, Any]:
+    """Reports an independent synthetic software test mode as the default and distinguishes explicitly requested sequential tests from unauthorized or unresolved chaining; no higher-load step is inferred, scheduled or executed."""
+    declarations = _flags({"sequential_requested": sequential_requested,
+                           "prior_step_output_used": prior_step_output_used, "scope_matches": scope_matches})
+    if scope_matches is False or (sequential_requested is False and prior_step_output_used is True):
+        status = "TEST_PROGRESSION_BLOCKED"
+    elif scope_matches is not True or sequential_requested is None or prior_step_output_used is None:
+        status = "UNKNOWN_NO_DATA"
+    elif sequential_requested is True:
+        status = "SEQUENTIAL_TEST_DECLARED_NOT_VERIFIED"
+    else:
+        status = "INDEPENDENT_TEST_DECLARED_NOT_VERIFIED"
+    return {"default_mode": "INDEPENDENT", "declarations": declarations, "status": status,
+            "next_step_inferred": False, "next_step_scheduled": False, "test_executed": False,
+            **_no_authority()}

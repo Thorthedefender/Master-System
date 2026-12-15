@@ -588,3 +588,24 @@ def describe_engineering_hysteresis_limits(*, startup: int | None = None,
     return {"limits": limits, "declarations": declarations, "status": status,
             "limits_derived": False, "ratchet_updated": False,
             "calibration_performed": False, **_no_authority()}
+
+
+def describe_engineering_test_milestones(*, first_recorded_occurrence: bool | None = None,
+        historical_provenance_valid: bool | None = None, current_retest_passed: bool | None = None,
+        current_provenance_valid: bool | None = None) -> dict[str, Any]:
+    """Separate historical equipment records from current retest declarations."""
+    declarations = _flags({"first_recorded_occurrence": first_recorded_occurrence,
+        "historical_provenance_valid": historical_provenance_valid,
+        "current_retest_passed": current_retest_passed,
+        "current_provenance_valid": current_provenance_valid})
+    def review(observed, provenance):
+        if provenance is False:
+            return "DECLARED_PROVENANCE_BLOCKED"
+        if provenance is not True or observed is None:
+            return "UNKNOWN_NO_DATA"
+        return "DECLARED_PRESENT_NOT_VERIFIED" if observed else "DECLARED_ABSENT_NOT_VERIFIED"
+    return {"declarations": declarations,
+            "historical_status": review(first_recorded_occurrence, historical_provenance_valid),
+            "current_status": review(current_retest_passed, current_provenance_valid),
+            "anchor_created": False, "qualification_verified": False,
+            "calibration_performed": False, **_no_authority()}

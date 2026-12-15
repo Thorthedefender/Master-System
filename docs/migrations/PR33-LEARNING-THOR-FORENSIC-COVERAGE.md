@@ -18,6 +18,9 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
 
 ## Execution receipts
 
+- [x] **Transaction 286 / GAP-012 — Stale migrated formal head reconciliation acceptance**
+  - disposition: `FORMALLY_DISPOSITIONED / OPEN_STALE_MIGRATED_FORMAL_HEAD_ACCEPTANCE`. GAP-012 remains HIGH RUNTIME; reconciled existing CAP-026 transaction 48 CurrentHeadResolver and exact owner-reviewed EOD adapter (no parallel resolver or new authority). Sweep-02 metadata lock contains Sept24/25/26 Master Wall Formal EOD markdown references; source bytes/complete authoritative close bindings and live imported readback not supplied. 3 added synthetic/metadata regression fixtures cover migrated Sept24→Sept26 healing, rejected Sept26 candidate retaining Sept25, and locked source identities. Existing native resolver/authority unchanged. Executable validation and owner-reviewed source cutover pending. Receipt `docs/migrations/source-audit/PR33-TXN-286-GAP-012-RECEIPT.md`. No GitHub Actions.
+
 - [x] **Transaction 285 / GAP-011 — Numerical formula parity and golden replay limitation**
   - disposition: `FORMALLY_DISPOSITIONED / OPEN_NUMERIC_FORMULA_PARITY_LIMITATION`. GAP-011 remains HIGH; no independently recovered, comparable historical golden input/output and MSC replay captures supplied. Offline version-, input-hash-, horizon-, project- and build-bound numerical comparator with explicit owner-sourced per-metric absolute tolerances, exact bounded decimal arithmetic, missing/mismatched/late evidence states, and metric drift reports. No invented weights, defaults, runtime replay execution, formula reconstruction or promotion; existing CAP-198 gates unchanged. 14 synthetic regression fixtures authored, not executed; actual golden replay and acceptance pending. Receipt `docs/migrations/source-audit/PR33-TXN-285-GAP-011-RECEIPT.md`. No GitHub Actions.
 

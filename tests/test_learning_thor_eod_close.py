@@ -332,5 +332,123 @@ class LearningThorEODCloseAdapterTests(unittest.TestCase):
         )
 
 
+    def gap012_candidate(self, day, *, valid=True):
+        """Synthetic full close contract; not the recovered Markdown artifact."""
+        from datetime import date, timedelta
+
+        candidate = self.candidate()
+        original = "2026-09-15"
+        next_day = (date.fromisoformat(day) + timedelta(days=1)).isoformat()
+
+        def replace_dates(value):
+            if isinstance(value, str):
+                return value.replace("2026-09-16", next_day).replace(original, day)
+            if isinstance(value, dict):
+                return {k: replace_dates(v) for k, v in value.items()}
+            if isinstance(value, list):
+                return [replace_dates(v) for v in value]
+            return value
+
+        candidate = replace_dates(candidate)
+        candidate["candidate_id"] = "synthetic-gap012-" + day
+        candidate["artifact_id"] = "synthetic-gap012-artifact-" + day
+        candidate["payload"]["data"]["formal_eod_head_promotion"]["file_id"] = (
+            "synthetic-formal-wall-" + day
+        )
+        if not valid:
+            candidate["payload"]["data"]["writeback_verification"] = "FAIL_READBACK_MISMATCH"
+        return candidate
+
+    def gap012_import(self, day, *, valid=True):
+        return materialize_learning_thor_eod_close(
+            self.gap012_candidate(day, valid=valid),
+            migration_store=self.binding(),
+            relational_eod=self.eod,
+            actor="owner-admin",
+        )
+
+    def test_gap012_locked_source_metadata_not_verified_bytes(self):
+        from services.migrations.msc_learning_thor_source_inventory import (
+            load_source_inventory_lock,
+        )
+
+        lock = load_source_inventory_lock()
+        expected = {
+            "2026-09-24": ("file_000000005b5c822fa9d02f0dd4269b8d", 2645),
+            "2026-09-25": ("file_00000000c19c81f5b5218bcc7e6a8153", 1503),
+            "2026-09-26": ("file_000000003f2881f5b81bb0cbf8562496", 1861),
+        }
+        records = {r["path"]: r for r in lock["records"]}
+        for day, (file_id, size) in expected.items():
+            item = records["/Learning Thor/Master Wall Formal EOD " + day + ".md"]
+            self.assertEqual(item["file_id"], file_id)
+            self.assertEqual(item["size_bytes"], size)
+
+    def test_gap012_migrated_stale_head_heals_to_latest_formal_reference(self):
+        relation_id = self.relation["relation_id"]
+        close24 = self.gap012_import("2026-09-24")
+        self.assertTrue(close24["materialized"])
+        first = self.runtime.cold_start(relation_id, local_date="2026-09-24")
+        self.assertEqual(first["run"]["metadata"]["canonical_heads"]["heads"]
+                         ["formal_eod"]["head_id"], close24["migration_close_id"])
+        close25 = self.gap012_import("2026-09-25")
+        close26 = self.gap012_import("2026-09-26")
+        for close in (close25, close26):
+            self.assertTrue(close["materialized"])
+            self.assertFalse(close["writes"]["native_eod_close"])
+            self.assertFalse(close["writes"]["native_snapshot"])
+            self.assertFalse(close["writes"]["formal_wall"])
+        second = self.runtime.cold_start(relation_id, local_date="2026-09-27")
+        metadata = second["run"]["metadata"]
+        heal = metadata["stale_runtime_head_self_heal"]
+        self.assertEqual(heal["status"], "HEALED")
+        self.assertEqual(heal["pointer_before"], close24["migration_close_id"])
+        self.assertEqual(heal["pointer_after"], close26["migration_close_id"])
+        self.assertEqual(heal["pointer_after_date"], "2026-09-26")
+        self.assertEqual(heal["authoritative_source_origin"], "migrated_legacy_source")
+        for field in ("absence_inferred_from_stale_pointer", "local_date_rewritten",
+                      "timeline_pointer_rewritten", "live_wall_pointer_rewritten",
+                      "master_wall_pointer_rewritten"):
+            self.assertFalse(heal[field])
+        formal = metadata["canonical_heads"]["heads"]["formal_eod"]
+        self.assertEqual(formal["head_id"], close26["migration_close_id"])
+        supersession = next(r for r in metadata["canonical_heads"]
+                            ["supersession_tracking"]["supersessions"]
+                            if r["head_key"] == "formal_eod")
+        self.assertEqual(supersession["superseded_head_id"], close24["migration_close_id"])
+        self.assertEqual(supersession["superseding_head_id"], close26["migration_close_id"])
+        self.assertTrue(second["verification"]["ok"])
+        third = self.runtime.cold_start(relation_id, local_date="2026-09-27")
+        self.assertEqual(third["run"]["metadata"]["stale_runtime_head_self_heal"]
+                         ["status"], "CURRENT")
+        with self.store.connect() as con:
+            pointer = con.execute(
+                "SELECT formal_eod_close_id FROM relational_runtime_heads WHERE relation_id=?",
+                (relation_id,),
+            ).fetchone()[0]
+            repairs = con.execute(
+                "SELECT COUNT(*) FROM relational_runtime_head_repairs WHERE relation_id=?",
+                (relation_id,),
+            ).fetchone()[0]
+        self.assertEqual(pointer, close26["migration_close_id"])
+        self.assertEqual(repairs, 1)
+        self.assertEqual(len(self.eod.state(relation_id)["migration_closes"]), 3)
+
+    def test_gap012_rejected_later_close_cannot_supersede_valid_reference(self):
+        relation_id = self.relation["relation_id"]
+        close24 = self.gap012_import("2026-09-24")
+        self.runtime.cold_start(relation_id, local_date="2026-09-24")
+        close25 = self.gap012_import("2026-09-25")
+        rejected = self.gap012_import("2026-09-26", valid=False)
+        self.assertFalse(rejected["materialized"])
+        self.assertEqual(rejected["status"], "rejected_incomplete_eod_close")
+        result = self.runtime.cold_start(relation_id, local_date="2026-09-27")
+        heal = result["run"]["metadata"]["stale_runtime_head_self_heal"]
+        self.assertEqual(heal["pointer_before"], close24["migration_close_id"])
+        self.assertEqual(heal["pointer_after"], close25["migration_close_id"])
+        self.assertEqual(heal["pointer_after_date"], "2026-09-25")
+        self.assertEqual(len(self.eod.state(relation_id)["migration_closes"]), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

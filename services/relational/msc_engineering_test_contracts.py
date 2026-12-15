@@ -2417,3 +2417,13 @@ def describe_engineering_technical_equipment_quantity_manifest(*, source_reading
     return {"status": status, "declarations": declarations, "blocked": blocked, "unknown": unknown,
             "sampling_executed": False, "safety_limits_modified": False,
             "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_equipment_direction_mix_review(*, direction_mix_declared: bool | None = None, capacity_separate: bool | None = None, shared_multiplier: bool | None = None, input_supported: bool | None = None) -> dict[str, Any]:
+    """Review synthetic equipment test configuration without simulation."""
+    declarations = _flags({"direction_mix_declared": direction_mix_declared, "capacity_separate": capacity_separate,
+                           "shared_multiplier": shared_multiplier, "input_supported": input_supported})
+    blocked = capacity_separate is False or shared_multiplier is True or input_supported is False or direction_mix_declared is False
+    status = "DIRECTION_MIX_BLOCKED" if blocked else "UNKNOWN_NO_DATA" if None in (direction_mix_declared, capacity_separate, shared_multiplier, input_supported) else "DIRECTION_MIX_DECLARED_NOT_VERIFIED"
+    return {"status": status, "declarations": declarations, "simulation_executed": False,
+            "forecast_generated": False, **_no_authority()}

@@ -1,7 +1,7 @@
-name: PR33 Transactions 00-255 Full Validation
+name: PR33 Transactions 00-319 Full Validation
 
 on:
-  # Owner-requested validation after transaction 319; source head 99b84ec57d327b96be1cf4c68abe20db2b099913.
+  # Owner-requested full-scope validation 00-319; source head dada8d7efc6c49c9db4d74f15aa5e7de1c835c65.
   # Owner-requested transaction 00-255 verification rerun after CAP-216 transaction 225.
   # A change to this workflow on the PR33 branch explicitly triggers validation.
   # Owner-requested validation rerun after transaction 256; source head a3c20227766aba35c8cfa333a736f7ab5a76a76e.
@@ -27,7 +27,7 @@ concurrency:
 env:
   PYTHON_VERSION: "3.12"
   PR33_VALIDATION_START_TRANSACTION: "00"
-  PR33_VALIDATION_END_TRANSACTION: "255"
+  PR33_VALIDATION_END_TRANSACTION: "319"
 
 jobs:
   scope-and-static:
@@ -163,48 +163,91 @@ jobs:
             bash -n deploy/unraid/learning-thor-migration-source.sh
           } 2>&1 | tee runtime/pr33-validation/shell-syntax.log
 
-      - name: Verify PR33 ledger and forensic closeouts through transaction 255
+      - name: Verify PR33 ledger and forensic closeouts through transaction 319
         shell: bash
         run: |
           set -euo pipefail
           python - <<'PY' | tee runtime/pr33-validation/ledger-audit.log
+          import json
+          import os
           import re
           from pathlib import Path
 
+          start = int(os.environ["PR33_VALIDATION_START_TRANSACTION"])
+          end = int(os.environ["PR33_VALIDATION_END_TRANSACTION"])
+          scope = list(range(start, end + 1))
           ledger = Path("docs/migrations/PR33-LEARNING-THOR-BUILD-LEDGER.md").read_text(encoding="utf-8")
           coverage = Path("docs/migrations/PR33-LEARNING-THOR-FORENSIC-COVERAGE.md").read_text(encoding="utf-8")
-
-          rows = {
-              int(number): checked == "x"
-              for checked, number in re.findall(r"- \[([ x])\] \*\*(\d{1,3})\s+—", ledger)
+          headers = list(re.finditer(r"^- \[([ x])\] \*\*(\d{1,3})\s+—[^\n]*", ledger, re.M))
+          rows = {}
+          duplicates = set()
+          for i, match in enumerate(headers):
+              number = int(match.group(2))
+              if number in rows and number in scope:
+                  duplicates.add(number)
+              body_end = headers[i + 1].start() if i + 1 < len(headers) else len(ledger)
+              rows[number] = (match.group(1) == "x", ledger[match.end():body_end])
+          missing = [number for number in scope if number not in rows]
+          not_checked = [number for number in scope if number in rows and not rows[number][0]]
+          # The build sequence intentionally postpones final acceptance/cutover
+          # until after the forensic sweeps. Report these as OPEN, never PASS.
+          planned_deferred = [number for number in not_checked if 297 <= number <= 316]
+          unexpected_open = [number for number in not_checked if number not in planned_deferred]
+          missing_receipts = []
+          receipt_refs = {}
+          for number in scope:
+              if number < 82 or number not in rows or not rows[number][0]:
+                  continue
+              if re.search(r"^- \[x\] \*\*Transaction " + str(number) + r" /", coverage, re.M):
+                  receipt_refs[str(number)] = "forensic-coverage-inline"
+                  continue
+              pattern = r"\x60(docs/migrations/source-audit/PR33-TXN-" + str(number) + r"-[^/\x60\n]+-RECEIPT\.md)\x60"
+              refs = sorted(set(re.findall(pattern, rows[number][1])))
+              valid = [ref for ref in refs if Path(ref).is_file() and Path(ref).stat().st_size > 0]
+              if valid:
+                  receipt_refs[str(number)] = valid
+              else:
+                  missing_receipts.append(number)
+          report = {
+              "schema": "MSC-PR33-SCOPE-AUDIT-1.0",
+              "head_sha": os.environ.get("GITHUB_SHA"),
+              "scope": scope,
+              "checked_transactions": [number for number in scope if rows.get(number, (False, ""))[0]],
+              "missing_transactions": missing,
+              "duplicate_transactions": sorted(duplicates),
+              "open_transactions": not_checked,
+              "planned_deferred_open": planned_deferred,
+              "unexpected_open": unexpected_open,
+              "missing_checked_transaction_receipts": missing_receipts,
+              "receipt_references": receipt_refs,
+              "all_scope_rows_closed_with_required_receipts": not (
+                  missing or duplicates or not_checked or missing_receipts
+              ),
+              "executable_validation_certified": False,
+              "source_parity_certified": False,
           }
-          missing = [number for number in range(0, 256) if number not in rows]
-          not_checked = [
-              number for number in range(0, 256)
-              if number in rows and not rows[number]
-          ]
-          missing_receipts = [
-              number for number in range(82, 256)
-              if f"Transaction {number} /" not in coverage
-          ]
-          # Report all gaps in one run without silently certifying any capability.
+          out = Path("runtime/pr33-validation/transactions-00-319-scope-audit.json")
+          out.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+          print(f"Scope: {start:02d}-{end}; checked: {len(report['checked_transactions'])}/{len(scope)}")
+          print(f"Planned deferred OPEN (not certified): {planned_deferred}")
+          print(f"Unexpected OPEN: {unexpected_open}")
+          print(f"Checked transactions with recognized closeout receipts: {len(receipt_refs)}")
           errors = []
           if missing:
               errors.append(f"missing PR33 transaction rows: {missing}")
+          if duplicates:
+              errors.append(f"duplicate PR33 transaction rows: {sorted(duplicates)}")
           if not_checked:
               errors.append(f"unclosed PR33 transactions: {not_checked}")
           if missing_receipts:
               errors.append(f"missing PR33 forensic closeout receipts: {missing_receipts}")
           if errors:
-              raise SystemExit("PR33 00-255 ledger audit failed:\n" + "\n".join(errors))
-
-          print("PR33 ledger baseline is coherent through transaction 255")
-          print("all 256 transaction rows (00-255) are checked")
-          print("all transaction closeout receipts 82-255 are present")
+              raise SystemExit("PR33 00-319 full-scope ledger audit is not PASS:\n" + "\n".join(errors))
+          print("All 320 transaction rows are checked and required closeout receipts are present.")
           PY
 
 
-      - name: Prepare transactions 00-255 validation receipt
+      - name: Prepare transactions 00-319 validation receipt
         shell: bash
         run: |
           set -euo pipefail
@@ -215,25 +258,25 @@ jobs:
           receipt = {
               "schema": "MSC-PR33-VALIDATION-RECEIPT-1.0",
               "scope": {
-                  "transactions": list(range(0, 256)),
+                  "transactions": list(range(0, 320)),
                   "start_transaction": 0,
-                  "end_transaction": 255,
+                  "end_transaction": 319,
                   "meaning": (
                       "A final workflow PASS is executable validation for every "
-                      "PR33 transaction from 00 through 255 inclusive."
+                      "PR33 transaction from 00 through 319 inclusive."
                   ),
               },
               "pre_run_ledger_rule": (
-                  "All transaction rows 00-255 must already be checked before "
+                  "All transaction rows 00-319 must already be checked before "
                   "the executable verification batch can pass."
               ),
               "post_pass_required_ledger_action": (
-                  "Record one validation receipt declaring transactions 00-255 "
+                  "Record one validation receipt declaring transactions 00-319 "
                   "implemented and executable-validated."
               ),
               "workflow_mutates_ledger": False,
           }
-          out = Path("runtime/pr33-validation/transactions-00-255-validation-receipt.json")
+          out = Path("runtime/pr33-validation/transactions-00-319-validation-receipt.json")
           out.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8")
           print(out.read_text(encoding="utf-8"))
           PY
@@ -273,6 +316,7 @@ jobs:
           python -m unittest discover -s tests/ingest -p "test_*.py" -v 2>&1             | tee runtime/pr33-validation/ingest-tests.log
 
       - name: Run migration-package regressions
+        if: success() || failure()
         shell: bash
         run: |
           set -euo pipefail
@@ -482,5 +526,5 @@ jobs:
             fi
           done
 
-          echo "PR33 transactions 00-255 full executable validation: PASS"
-          echo "Post-PASS ledger action: stamp transactions 00-255 executable-validated."
+          echo "PR33 transactions 00-319 full executable validation: PASS"
+          echo "Post-PASS ledger action: stamp transactions 00-319 executable-validated."

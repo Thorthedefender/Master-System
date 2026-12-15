@@ -3775,7 +3775,8 @@ This section does **not** invalidate prior completed transactions. It rebases th
   - source: Telegram Decoder.md
   - destination/work: MSC Learning Thor Project Runtime / native owner / CALIBRATION
   - parity fixture: Run a representative Learning Thor fixture for **Interaction-priority / attention-allocation candidate prior** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
-- [ ] **356 — LT-FS02-CAP-296 — TRACE MODE**
+- [x] **356 — LT-FS02-CAP-296 — TRACE MODE**
+  - disposition: `IMPLEMENTED_READ_ONLY_SELF_DIAGNOSTIC_TRACE_MODE / EXECUTABLE_AND_UI_PARITY_PENDING`. Locked Daily Growth Tracker 2026-09-12 v2 and 2026-09-13 v3 recovered by exact version and matching file ID/reported size; relevant sections inspected. Added bounded, explicitly requested, self-directed technical troubleshooting checklist projection and native Growth Engine method. Reports declared step statuses, preserves missing steps and conflicts, never fills unresolved steps, never generates diagnoses, action plans about other people, scoring, private state inferences, or writes. Six synthetic regression methods authored, not executed. Decision: expose a structured diagnostic checklist, not private reasoning, historical personal examples, automatic growth activation, or cross-person state. Persistent growth marker, HTTP/UI binding and end-to-end parity remain pending; original conversation evidence not recovered. Receipt `docs/migrations/source-audit/PR33-TXN-356-CAP-296-RECEIPT.md`. CAP-297 not started; no GitHub Actions.
   - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Growth Engine / Diagnostics
   - source: Daily Growth Tracker 2026-09-12.md; Daily Growth Tracker 2026-09-13.md
   - destination/work: MSC Relational / Project UI / UI

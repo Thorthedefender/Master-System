@@ -4320,7 +4320,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **406 — LT-FS03-CAP-346 — HARD GATE cap type**
 - [x] **407 — LT-FS03-CAP-347 — CONDITIONAL CAP type**
 - [x] **408 — LT-FS03-CAP-348 — FILTER / MEMBRANE cap type**
-- [ ] **409 — LT-FS03-CAP-349 — OBSERVATION CAP type**
+- [x] **409 — LT-FS03-CAP-349 — OBSERVATION CAP type**
 - [ ] **410 — LT-FS03-CAP-350 — CAP_TRANSITION / PERMEABILITY_BREAKTHROUGH**
 - [ ] **411 — LT-FS03-CAP-351 — Pressure never overrides a hard gate**
 - [ ] **412 — LT-FS03-CAP-352 — External Pressure Load (PL_external)**
@@ -4859,3 +4859,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 408 / LT-FS03-CAP-348 — FILTER / MEMBRANE cap type**
   - disposition: `IMPLEMENTED_RESTRICTIVE_FILTER_MEMBRANE_SCOPE_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added read-only scope-isolation guard for explicitly declared classifications: blocked scope takes precedence, unknown or absent scope remains restricted, and an in-scope declaration is not consent or authorization for that or any other scope. No traffic ingestion, personal inference, advice about bypassing restrictions, automatic scope transfer, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native registry integration and parity remain pending. Receipt `docs/migrations/source-audit/PR33-TXN-408-CAP-348-RECEIPT.md`. CAP-349 not started; no Actions.
+
+- [x] **Transaction 409 / LT-FS03-CAP-349 — OBSERVATION CAP type**
+  - disposition: `IMPLEMENTED_GENERIC_OBSERVATION_LIMIT_NONINFERENCE_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added read-only equipment/software measurement limitation classification; unresolved instrumentation does not establish traffic absence or presence, route availability, or a gate decision. Missing declarations remain unknown. No personal inference, event ingestion, evidence promotion, gate mutation or runtime integration. Five synthetic regression methods authored, not executed. Native parity remains pending. Receipt `docs/migrations/source-audit/PR33-TXN-409-CAP-349-RECEIPT.md`. CAP-350 not started; no Actions.

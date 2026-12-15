@@ -178,3 +178,32 @@ def describe_sensor_test_noninference(*, declared_stage: str | None = None) -> d
         "source_evidence": False,
         "state_mutation": False,
     }
+
+
+
+def describe_observation_cap(*, resolution_available: bool | None = None) -> dict[str, Any]:
+    """Describe an explicit equipment/software measurement limitation only.
+
+    Neither a resolved nor an unresolved instrument establishes route or
+    traffic state, gate state, or permission.
+    """
+    if resolution_available is not None and type(resolution_available) is not bool:
+        raise ValueError("resolution declaration must be boolean or unknown")
+    if resolution_available is None:
+        status = "UNKNOWN_NO_DATA"
+    elif resolution_available is False:
+        status = "DECLARED_OBSERVATION_LIMIT"
+    else:
+        status = "DECLARED_RESOLUTION_AVAILABLE"
+    return {
+        "observation_status": status,
+        "traffic_status": "UNKNOWN_NO_DATA",
+        "route_status": "UNKNOWN_NO_DATA",
+        "gate_status": "UNKNOWN_NO_DATA",
+        "traffic_inferred": False,
+        "gate_state_inferred": False,
+        "permission_granted": False,
+        "independent_verification": False,
+        "source_evidence": False,
+        "state_mutation": False,
+    }

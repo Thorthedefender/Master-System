@@ -30,7 +30,7 @@
       $('plan-title').textContent=`${p.migration_type} · ${p.status}`;
       $('plan-summary').innerHTML=`<b>${esc(planSummary(p))}</b><br><span class="mono">${esc(p.bundle_sha256)}</span><br>created by ${esc(p.created_by)} · ${esc(p.created_at)}${p.failure?'<br><span class="bad">'+esc(p.failure)+'</span>':''}`;
       $('approval-hash').value=p.bundle_sha256||'';
-      $('targets').innerHTML=(p.targets||[]).length?(p.targets||[]).map(t=>`<div class="target"><strong>${esc(t.target_kind)}</strong><span class="mono">${esc(t.target_ref)}</span><small>${esc(JSON.stringify(t.metadata||{}))}</small></div>`).join(''):'<div class="notice">No applied targets yet.</div>';
+      $('targets').innerHTML=(p.targets||[]).length?(p.targets||[]).map(t=>`<div class="target"><strong>${esc(t.target_kind)}</strong><span class="mono">${esc(t.target_ref)}</span><small>${esc(JSON.stringify(t.metadata||{}))}</small>${p.migration_type==='learning_thor'&&t.target_kind==='ingest_job'&&t.target_ref?`<a class="btn" href="/master/ingest?job_id=${encodeURIComponent(t.target_ref)}">Review job artifacts, routes and delivery receipts</a>`:''}</div>`).join(''):'<div class="notice">No applied targets yet.</div>';
       $('audit').innerHTML=(p.audit||[]).length?(p.audit||[]).map(a=>`<div class="audit"><strong>${esc(a.event_type)}</strong><span>${esc(a.actor)} · ${esc(a.created_at)}</span><small>${esc(JSON.stringify(a.detail||{}))}</small></div>`).join(''):'<div class="notice">No audit entries.</div>';
       renderActions(p);
       renderReconciliation(p);
@@ -57,6 +57,7 @@
     const reasons=(values,empty)=>Array.isArray(values)&&values.length?'<ul>'+values.map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul>':'<p>'+esc(empty)+'</p>';
     root.innerHTML='<h3>Latest saved reconciliation</h3><p>'+esc(d.status||'UNKNOWN')+' · job '+esc(d.job_id||'unknown')+' · '+esc(entry.created_at||'unknown')+'</p>'+
       '<p>Snapshot only; use Reconcile migration to refresh. Missing values are not zero.</p>'+
+      ((p.targets||[]).some(t=>t.target_kind==='ingest_job'&&t.target_ref===d.job_id)?'<p><a class="btn" href="/master/ingest?job_id='+encodeURIComponent(d.job_id)+'">Open this job in Ingest for artifact review and owner-gated reroute / retry</a></p>':'')+
       '<div class="source-list">'+rows+'</div><h4>Blocking reasons</h4>'+reasons(d.blockers,'No blockers listed in this receipt.')+
       '<h4>Owner attention</h4>'+reasons(d.attention,'No attention items listed in this receipt.')+
       (domainRows?'<h4>Pending by native domain</h4><ul>'+domainRows+'</ul>':'')+

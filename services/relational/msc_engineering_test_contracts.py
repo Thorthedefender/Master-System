@@ -129,3 +129,39 @@ def describe_task_execution_gap(*, plan_declared: bool | None = None,
         "relational_modifier_computed": False,
         **_no_authority(),
     }
+
+
+def describe_network_concepts(*, backbone_healthy: bool | None = None,
+                              service_available: bool | None = None,
+                              traffic_observed: bool | None = None,
+                              authorization_declared: bool | None = None,
+                              deployment_declared: bool | None = None,
+                              telemetry_available: bool | None = None,
+                              fault_alarm_reported: bool | None = None,
+                              operational_reliability_declared: bool | None = None,
+                              capacity_sufficient_declared: bool | None = None) -> dict[str, Any]:
+    """Separate explicit non-personal infrastructure declarations.
+
+    A declaration about traffic, telemetry or deployment cannot verify
+    authorization, nor does authorization establish deployment. Operational
+    reliability refers to equipment/software, not an assessment of people.
+    """
+    concepts = _flags({
+        "backbone_health": backbone_healthy,
+        "service_availability": service_available,
+        "service_traffic": traffic_observed,
+        "authorization": authorization_declared,
+        "deployment": deployment_declared,
+        "telemetry": telemetry_available,
+        "fault_alarms": fault_alarm_reported,
+        "operational_reliability": operational_reliability_declared,
+        "capacity_sufficient": capacity_sufficient_declared,
+    })
+    return {
+        "model": "DCM",
+        "concepts": concepts,
+        "cross_field_inference": False,
+        "authorization_verified": False,
+        "deployment_verified": False,
+        **_no_authority(),
+    }

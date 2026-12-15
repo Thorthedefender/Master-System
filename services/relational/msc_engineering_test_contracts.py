@@ -95,3 +95,37 @@ def describe_self_reflection(*, follow_through_support_requested: bool | None = 
         "structural_state_inferred": False,
         **_no_authority(),
     }
+
+
+def describe_task_execution_gap(*, plan_declared: bool | None = None,
+                                 completion_declared: bool | None = None,
+                                 matching_task_scope_declared: bool | None = None) -> dict[str, Any]:
+    """Compare declarations for the same non-personal software/equipment task.
+
+    No independent verification, personal reliability judgment or
+    authorization follows from a task completion declaration.
+    """
+    declarations = _flags({
+        "plan": plan_declared,
+        "completion": completion_declared,
+        "matching_scope": matching_task_scope_declared,
+    })
+    if matching_task_scope_declared is False:
+        status = "INCOMPARABLE_TASK_SCOPE"
+    elif any(value is None for value in
+             (plan_declared, completion_declared, matching_task_scope_declared)):
+        status = "UNKNOWN_NO_DATA"
+    elif not plan_declared:
+        status = "NO_PLAN_DECLARED_NO_COMPARISON"
+    elif completion_declared:
+        status = "DECLARED_PLAN_AND_COMPLETION"
+    else:
+        status = "DECLARED_EXECUTION_GAP"
+    return {
+        "execution_status": status,
+        "declarations": declarations,
+        "completion_verified": False,
+        "reliability_score": None,
+        "relational_modifier_computed": False,
+        **_no_authority(),
+    }

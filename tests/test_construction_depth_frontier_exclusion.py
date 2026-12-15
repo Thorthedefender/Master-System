@@ -23,7 +23,7 @@ class ConstructionDepthFrontierExclusionTests(unittest.TestCase):
 
     def test_nested_fields_and_schema(self):
         for row in ({"metadata": {"D_construction": None}},
-                    {"coverage": {"schema": "MSC-PERSONAL-FLOOR-DEPTH-FRONTIER-1.0"}}):
+                    {"coverage": {"schema": "MSC-PERSONAL-CONSTRUCTION-DEPTH-FRONTIER-1.0"}}):
             with self.assertRaisesRegex(ValueError, CONSTRUCTION_DEPTH_FRONTIER_ERROR):
                 require_offline_ui_telemetry(provenance=row)
 

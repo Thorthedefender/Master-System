@@ -2192,3 +2192,21 @@ def describe_engineering_technical_maintenance_start_state(*, inspection_day: st
     return {"status": status, "inspection_day": inspection_day, "prep_start": prep_start,
             "maintenance_day": maintenance_day, "actual_work_inferred": False,
             "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_technical_equipment_schedule_fraction(*, inspection_day: str | None = None, prep_start: str | None = None, maintenance_day: str | None = None, enabled: bool | None = None) -> dict[str, Any]:
+    """Report elapsed synthetic maintenance schedule fraction, not actual progress."""
+    _flags({"enabled": enabled})
+    state = describe_engineering_technical_maintenance_start_state(
+        inspection_day=inspection_day, prep_start=prep_start, maintenance_day=maintenance_day)
+    fraction = None
+    if enabled is False:
+        status = "SCHEDULE_FRACTION_DISABLED"
+    elif enabled is None or state["status"] == "UNKNOWN_NO_DATA":
+        status = "UNKNOWN_NO_DATA"
+    else:
+        day, start, end = map(_engineering_calendar_day, (inspection_day, prep_start, maintenance_day))
+        fraction = max(0.0, min(1.0, (day - start).days / (end - start).days))
+        status = "CALENDAR_FRACTION_ONLY"
+    return {"status": status, "calendar_fraction": fraction, "actual_completion": None,
+            "observed_progress": None, "forecast_generated": False, **_no_authority()}

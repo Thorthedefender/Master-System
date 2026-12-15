@@ -17,7 +17,8 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from services.ingest.msc_source_tier import require_no_selected_depth_frontier
+from services.ingest.msc_source_tier import (require_no_selected_depth_frontier,
+    require_no_personal_c_to_d_stage)
 
 
 SCHEMA = "MSC-SELECTION-ORTHOGONALITY-1.0"
@@ -428,9 +429,11 @@ class SelectionOrthogonalityEngine:
             raise ValueError(ERROR + ": relation_id and domain_key are required")
         if horizon_kind not in {"current", "historical"}:
             raise ValueError(ERROR + ": horizon_kind must be current or historical")
+        require_no_personal_c_to_d_stage(domain_key)
         require_no_selected_depth_frontier(domain_key)
         if isinstance(selection_evidence, list):
             for raw in selection_evidence:
+                require_no_personal_c_to_d_stage(provenance=raw)
                 require_no_selected_depth_frontier(provenance=raw)
         self.store.get_relation(relation_id)
         evidence = self._normalize_evidence_set(selection_evidence)

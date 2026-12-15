@@ -11,6 +11,8 @@ import datetime
 import re
 from typing import Any
 
+from services.ingest.msc_source_tier import require_no_stage_match_probability
+
 
 CANDIDATE_SCHEMA = "MSC-LT-PREDICTION-REGISTER-CANDIDATE-1.0"
 MATERIALIZATION_SCHEMA = "MSC-LT-PREDICTION-MATERIALIZATION-1.0"
@@ -76,6 +78,12 @@ def materialize_learning_thor_predictions(
         raise ValueError(
             "Learning Thor prediction candidate is not a naturalistic preregistered source"
         )
+
+    # Preflight the entire declared forecast basis before binding or writes.
+    for row in (candidate, payload, parsed):
+        require_no_stage_match_probability(provenance=row)
+    for item in (parsed.get("predictions") or []):
+        require_no_stage_match_probability(provenance=item)
 
     job_id = str(candidate.get("job_id") or "").strip()
     binding = migration_store.learning_thor_project_binding_for_job(job_id) or {}

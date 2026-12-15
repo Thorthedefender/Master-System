@@ -1976,6 +1976,43 @@ def require_no_personal_d_durable_enacted_partnership_stage(*labels: Any, proven
         raise ValueError(PERSONAL_D_DURABLE_ENACTED_PARTNERSHIP_STAGE_ERROR + ": declared personal D stage authority is excluded")
 
 
+STAGE_MATCH_PROBABILITY_ERROR = "MSC-STAGE-MATCH-NOT-PROBABILITY-320"
+_STAGE_MATCH_LABELS = frozenset({
+    "stage_pattern_match", "stage_pattern_match_percent", "stage_pattern_match_percentage",
+    "stage_match", "stage_match_percent", "behavioral_signature_match",
+    "stage_pattern_match_as_reunion_probability", "stage_match_as_reunion_probability",
+})
+_STAGE_MATCH_CONFIDENCE_FIELDS = (
+    "confidence_basis", "probability_basis", "forecast_basis", "source_basis",
+    "measurement_architecture", "metric_key", "source_kind", "source_ref", "model_epoch",
+)
+
+
+def require_no_stage_match_probability(*labels: Any, provenance: Any = None) -> None:
+    """Reject declared stage-match provenance at probability/confidence inputs.
+
+    Diagnostic pattern matches are not mutually exclusive probabilities. This
+    guard does not compute or normalize them, or inspect free-text hypotheses.
+    """
+    def matches(value):
+        return (isinstance(value, str) and
+                re.sub(r"[^a-z0-9]+", "_", value.strip().casefold()).strip("_")
+                in _STAGE_MATCH_LABELS)
+
+    if any(matches(label) for label in labels):
+        raise ValueError(STAGE_MATCH_PROBABILITY_ERROR + ": stage match is not probability authority")
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if any(matches(item.get(key)) for key in _STAGE_MATCH_CONFIDENCE_FIELDS):
+            raise ValueError(STAGE_MATCH_PROBABILITY_ERROR + ": stage match is not probability authority")
+        stack.extend(item.get(key) for key in ("metadata", "provenance", "source_policy", "value"))
+
+
 def require_offline_ui_telemetry(*labels: Any, provenance: Any = None) -> None:
     require_no_personal_d_durable_enacted_partnership_stage(*labels, provenance=provenance)
     require_no_personal_c4_unofficial_bilateral_partner_role_frontier(*labels, provenance=provenance)

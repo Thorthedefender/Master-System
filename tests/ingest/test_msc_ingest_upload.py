@@ -38,8 +38,17 @@ class _Runtime:
         self.STORE = _Store()
         self.seen = []
 
-    def process_source(self, path: Path, *, assume_settled=False, relative_path=None):
-        self.seen.append((path.name, path.read_bytes(), assume_settled, relative_path))
+    def process_source(
+        self,
+        path: Path,
+        *,
+        assume_settled=False,
+        relative_path=None,
+        source_project=None,
+    ):
+        self.seen.append(
+            (path.name, path.read_bytes(), assume_settled, relative_path)
+        )
         return {
             "deduplicated": False,
             "job": {"id": "ing_upload_test", "source_name": path.name},

@@ -51,6 +51,14 @@ def create_ingest_db(
                 status TEXT,
                 receipt_id TEXT
             );
+            CREATE TABLE artifact_workflow (
+                artifact_id TEXT PRIMARY KEY,
+                stage TEXT,
+                work_state TEXT,
+                pass_no INTEGER,
+                recycle_count INTEGER,
+                max_recycles INTEGER
+            );
             """
         )
         summary = {
@@ -88,6 +96,17 @@ def create_ingest_db(
                     job_id,
                     "STAGED" if is_review else "APPROVED",
                     "REVIEW_REQUIRED" if is_review else "APPROVED_FOR_DOWNSTREAM_IMPORT",
+                ),
+            )
+            con.execute(
+                "INSERT INTO artifact_workflow VALUES(?,?,?,?,?,?)",
+                (
+                    artifact_id,
+                    "review" if is_review else "complete",
+                    "active" if is_review else "completed",
+                    1,
+                    0,
+                    3,
                 ),
             )
 
@@ -192,6 +211,31 @@ def create_memory_db(
             )
 
 
+def create_world_db(path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(path) as con:
+        con.execute(
+            """
+            CREATE TABLE world_entities(
+                entity_id TEXT PRIMARY KEY,
+                kind TEXT,
+                source_kind TEXT,
+                source_ref TEXT
+            )
+            """
+        )
+        for index, artifact_id in enumerate(ARTIFACT_IDS, start=1):
+            con.execute(
+                "INSERT INTO world_entities VALUES(?,?,?,?)",
+                (
+                    f"world-source-{index}",
+                    "source_artifact",
+                    "ingest_artifact",
+                    artifact_id,
+                ),
+            )
+
+
 def create_projection_db(
     path: Path,
     *,
@@ -271,6 +315,7 @@ def create_native_stores(
         root / "master" / "memory-fabric.sqlite3",
         missing_artifact=missing_memory,
     )
+    create_world_db(root / "master" / "world-model.sqlite3")
 
 
 class IngestAcceptanceTests(unittest.TestCase):

@@ -150,14 +150,15 @@ class PortableDeploymentTests(unittest.TestCase):
             encoding="utf-8"
         )
         init_start = store.index("def initialize(self)")
-        row_start = store.index("@staticmethod\n    def _row")
-        init_body = store[init_start:row_start]
+        bootstrap_start = store.index("def bootstrap_legacy_workflow_batch(")
+        init_body = store[init_start:bootstrap_start]
         self.assertNotIn(
             "INSERT OR IGNORE INTO artifact_workflow",
             init_body,
             "historical data backfill must not run during constructor startup",
         )
-        self.assertIn("bootstrap_legacy_workflow_batch", store)
+        # The bounded backfill must remain available after startup, not inside initialize.
+        self.assertIn("INSERT OR IGNORE INTO artifact_workflow", store[bootstrap_start:])
 
         ingest_api = (
             ROOT / "services" / "ingest" / "msc_ingest_api.py"

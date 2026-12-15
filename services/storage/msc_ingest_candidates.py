@@ -254,6 +254,41 @@ def list_ingest_candidates(
     return [_row(row) for row in rows]
 
 
+def list_ingest_candidates_for_job(
+    connect: Callable[[], Any],
+    job_id: str,
+    *,
+    status: str | None = None,
+    limit: int = 5000,
+) -> list[dict[str, Any]]:
+    job_id = str(job_id or "").strip()
+    if not job_id:
+        return []
+    limit = max(1, min(int(limit), 10000))
+    with connect() as c:
+        if status:
+            rows = c.execute(
+                """
+                SELECT * FROM ingest_artifact_candidates
+                WHERE job_id=? AND status=? AND source_state='active'
+                ORDER BY updated_at ASC,candidate_id ASC
+                LIMIT ?
+                """,
+                (job_id, str(status).strip().lower(), limit),
+            ).fetchall()
+        else:
+            rows = c.execute(
+                """
+                SELECT * FROM ingest_artifact_candidates
+                WHERE job_id=? AND source_state='active'
+                ORDER BY updated_at ASC,candidate_id ASC
+                LIMIT ?
+                """,
+                (job_id, limit),
+            ).fetchall()
+    return [_row(row) for row in rows]
+
+
 def ingest_candidate_counts(connect: Callable[[], Any]) -> dict[str, int]:
     with connect() as c:
         rows = c.execute(

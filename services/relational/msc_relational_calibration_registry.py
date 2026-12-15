@@ -12,7 +12,48 @@ import uuid
 from typing import Any
 
 from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
-from services.relational.msc_relational_simulator import run_full_simulation
+from services.relational.msc_naughty_test_dependency_resolver import (
+    NaughtyTestDependencyResolver,
+)
+from services.relational.msc_naughty_test_seeded_monte_carlo import (
+    NaughtyTestSeededMonteCarloEngine,
+)
+from services.relational.msc_naughty_test_million_run import (
+    NaughtyTestMillionRunEngine,
+)
+from services.relational.msc_naughty_test_s_lattice import (
+    NaughtyTestSLatticeEngine,
+)
+from services.relational.msc_naughty_test_r_rung_distribution import (
+    NaughtyTestRRungDistributionEngine,
+)
+from services.relational.msc_naughty_test_s_rung_distribution import (
+    NaughtyTestSRungDistributionEngine,
+)
+from services.relational.msc_naughty_test_controller_initiator_metrics import (
+    NaughtyTestControllerInitiatorMetricsEngine,
+)
+from services.relational.msc_naughty_test_convergence_check import (
+    NaughtyTestConvergenceCheckEngine,
+)
+from services.relational.msc_naughty_test_zero_mutation_receipt import (
+    NaughtyTestZeroMutationReceiptEngine,
+)
+from services.relational.msc_hydraulic_pressure import (
+    HydraulicPressureEngine,
+)
+from services.relational.msc_hydraulic_diameter import (
+    HydraulicDiameterEngine,
+)
+from services.relational.msc_hydraulic_strength import (
+    HydraulicStrengthEngine,
+)
+from services.relational.msc_hydraulic_qualified_flow import (
+    HydraulicQualifiedFlowEngine,
+)
+from services.relational.msc_hydraulic_uncertainty_envelope import (
+    HydraulicUncertaintyEnvelopeEngine,
+)
 
 
 def _now() -> str:
@@ -34,9 +75,121 @@ def _decode(raw: str | None, default: Any) -> Any:
 
 
 class RelationalCalibrationRegistry:
-    def __init__(self, store: RelationalCalibrationStore):
+    def __init__(
+        self,
+        store: RelationalCalibrationStore,
+        *,
+        dependency_resolver: NaughtyTestDependencyResolver | None = None,
+        seeded_monte_carlo: NaughtyTestSeededMonteCarloEngine | None = None,
+        million_run: NaughtyTestMillionRunEngine | None = None,
+        s_lattice: NaughtyTestSLatticeEngine | None = None,
+        r_rung_distribution: NaughtyTestRRungDistributionEngine | None = None,
+        s_rung_distribution: NaughtyTestSRungDistributionEngine | None = None,
+        controller_initiator_metrics: NaughtyTestControllerInitiatorMetricsEngine | None = None,
+        convergence_check: NaughtyTestConvergenceCheckEngine | None = None,
+        zero_mutation_receipt: NaughtyTestZeroMutationReceiptEngine | None = None,
+        hydraulic_pressure: HydraulicPressureEngine | None = None,
+        hydraulic_diameter: HydraulicDiameterEngine | None = None,
+        hydraulic_strength: HydraulicStrengthEngine | None = None,
+        hydraulic_qualified_flow: HydraulicQualifiedFlowEngine | None = None,
+        hydraulic_uncertainty_envelope: HydraulicUncertaintyEnvelopeEngine | None = None,
+    ):
         self.store = store
         self._init_tables()
+        self.dependency_resolver = (
+            dependency_resolver
+            if dependency_resolver is not None
+            else NaughtyTestDependencyResolver(store)
+        )
+        self.seeded_monte_carlo = (
+            seeded_monte_carlo
+            if seeded_monte_carlo is not None
+            else NaughtyTestSeededMonteCarloEngine(
+                store,
+                dependency_resolver=self.dependency_resolver,
+            )
+        )
+        self.million_run = (
+            million_run
+            if million_run is not None
+            else NaughtyTestMillionRunEngine(
+                store,
+                seeded_monte_carlo=self.seeded_monte_carlo,
+            )
+        )
+        self.s_lattice = (
+            s_lattice
+            if s_lattice is not None
+            else NaughtyTestSLatticeEngine(
+                store,
+                seeded_monte_carlo=self.seeded_monte_carlo,
+            )
+        )
+        self.r_rung_distribution = (
+            r_rung_distribution
+            if r_rung_distribution is not None
+            else NaughtyTestRRungDistributionEngine(
+                store,
+                seeded_monte_carlo=self.seeded_monte_carlo,
+            )
+        )
+        self.s_rung_distribution = (
+            s_rung_distribution
+            if s_rung_distribution is not None
+            else NaughtyTestSRungDistributionEngine(
+                store,
+                seeded_monte_carlo=self.seeded_monte_carlo,
+            )
+        )
+        self.controller_initiator_metrics = (
+            controller_initiator_metrics
+            if controller_initiator_metrics is not None
+            else NaughtyTestControllerInitiatorMetricsEngine(
+                store,
+                seeded_monte_carlo=self.seeded_monte_carlo,
+            )
+        )
+        self.convergence_check = (
+            convergence_check
+            if convergence_check is not None
+            else NaughtyTestConvergenceCheckEngine(
+                store,
+                seeded_monte_carlo=self.seeded_monte_carlo,
+            )
+        )
+        self.zero_mutation_receipt = (
+            zero_mutation_receipt
+            if zero_mutation_receipt is not None
+            else NaughtyTestZeroMutationReceiptEngine(
+                store,
+                seeded_monte_carlo=self.seeded_monte_carlo,
+            )
+        )
+        self.hydraulic_pressure = (
+            hydraulic_pressure
+            if hydraulic_pressure is not None
+            else HydraulicPressureEngine(store)
+        )
+        self.hydraulic_diameter = (
+            hydraulic_diameter
+            if hydraulic_diameter is not None
+            else HydraulicDiameterEngine(store)
+        )
+        self.hydraulic_strength = (
+            hydraulic_strength
+            if hydraulic_strength is not None
+            else HydraulicStrengthEngine(store)
+        )
+        self.hydraulic_qualified_flow = (
+            hydraulic_qualified_flow
+            if hydraulic_qualified_flow is not None
+            else HydraulicQualifiedFlowEngine(store)
+        )
+        self.hydraulic_uncertainty_envelope = (
+            hydraulic_uncertainty_envelope
+            if hydraulic_uncertainty_envelope is not None
+            else HydraulicUncertaintyEnvelopeEngine(store)
+        )
 
     def _init_tables(self) -> None:
         with self.store.connect() as c:
@@ -59,6 +212,27 @@ class RelationalCalibrationRegistry:
                 );
                 CREATE INDEX IF NOT EXISTS idx_rel_calibration_profile_current
                     ON relational_calibration_profiles(relation_id,status,created_at DESC);
+
+                CREATE TABLE IF NOT EXISTS relational_calibration_source_lineage (
+                    lineage_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    version TEXT NOT NULL,
+                    semantic_schema TEXT NOT NULL,
+                    source_status TEXT NOT NULL,
+                    source_kind TEXT NOT NULL,
+                    source_ref TEXT NOT NULL,
+                    source_revision_id TEXT NOT NULL,
+                    source_horizon TEXT NOT NULL,
+                    legacy_promoted INTEGER NOT NULL,
+                    runnable_profile_created INTEGER NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(relation_id,source_ref,source_revision_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_calibration_source_lineage
+                    ON relational_calibration_source_lineage(
+                        relation_id,created_at DESC
+                    );
 
                 CREATE TABLE IF NOT EXISTS relational_simulation_runs (
                     simulation_run_id TEXT PRIMARY KEY,
@@ -257,6 +431,138 @@ class RelationalCalibrationRegistry:
         item["payload"] = _decode(item.pop("payload_json"), {})
         return item
 
+    def register_source_calibration(
+        self,
+        *,
+        relation_id: str,
+        version: str,
+        semantic_schema: str,
+        source_status: str,
+        source_kind: str,
+        source_ref: str,
+        source_revision_id: str,
+        source_horizon: str,
+        legacy_promoted: bool,
+        payload: dict[str, Any],
+        actor: str = "owner",
+    ) -> dict[str, Any]:
+        """Import immutable calibration lineage without creating a runnable profile."""
+        self.store.get_relation(relation_id)
+        version = str(version or "").strip()
+        semantic_schema = str(semantic_schema or "").strip()
+        source_status = str(source_status or "").strip()
+        source_kind = str(source_kind or "").strip()
+        source_ref = str(source_ref or "").strip()
+        source_revision_id = str(source_revision_id or "").strip().lower()
+        source_horizon = str(source_horizon or "").strip()
+        if not all(
+            (
+                version,
+                semantic_schema,
+                source_status,
+                source_kind,
+                source_ref,
+                source_revision_id,
+                source_horizon,
+            )
+        ):
+            raise ValueError("source calibration identity/provenance fields are required")
+        if len(source_revision_id) != 64:
+            raise ValueError("source_revision_id must be a sha256")
+        normalized_payload = dict(payload or {})
+        normalized_payload["runnable_profile_created"] = False
+        normalized_payload["source_lineage_only"] = True
+
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT * FROM relational_calibration_source_lineage
+                WHERE relation_id=? AND source_ref=? AND source_revision_id=?
+                """,
+                (relation_id, source_ref, source_revision_id),
+            ).fetchone()
+            if row is not None:
+                item = self._source_calibration(row)
+                item["deduplicated"] = True
+                return item
+
+            lineage_id = "rel-cal-source-" + uuid.uuid4().hex
+            c.execute(
+                """
+                INSERT INTO relational_calibration_source_lineage(
+                    lineage_id,relation_id,version,semantic_schema,
+                    source_status,source_kind,source_ref,source_revision_id,
+                    source_horizon,legacy_promoted,runnable_profile_created,
+                    payload_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    lineage_id,
+                    relation_id,
+                    version,
+                    semantic_schema,
+                    source_status,
+                    source_kind,
+                    source_ref,
+                    source_revision_id,
+                    source_horizon,
+                    int(bool(legacy_promoted)),
+                    0,
+                    _json(normalized_payload),
+                    _now(),
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "CALIBRATION_SOURCE_LINEAGE_IMPORTED",
+                "calibration_source_lineage",
+                lineage_id,
+                actor=actor,
+                payload={
+                    "version": version,
+                    "legacy_promoted": bool(legacy_promoted),
+                    "runnable_profile_created": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT * FROM relational_calibration_source_lineage
+                WHERE lineage_id=?
+                """,
+                (lineage_id,),
+            ).fetchone()
+        item = self._source_calibration(row)
+        item["deduplicated"] = False
+        return item
+
+    @staticmethod
+    def _source_calibration(row) -> dict[str, Any]:
+        item = dict(row)
+        item["legacy_promoted"] = bool(item["legacy_promoted"])
+        item["runnable_profile_created"] = bool(
+            item["runnable_profile_created"]
+        )
+        item["payload"] = _decode(item.pop("payload_json"), {})
+        return item
+
+    def source_calibrations(
+        self,
+        relation_id: str,
+        *,
+        limit: int = 20,
+    ) -> list[dict[str, Any]]:
+        self.store.get_relation(relation_id)
+        with self.store.connect() as c:
+            rows = c.execute(
+                """
+                SELECT * FROM relational_calibration_source_lineage
+                WHERE relation_id=? ORDER BY created_at DESC LIMIT ?
+                """,
+                (relation_id, max(1, min(100, int(limit)))),
+            ).fetchall()
+        return [self._source_calibration(row) for row in rows]
+
     def evidence_fingerprint(
         self,
         relation_id: str,
@@ -310,57 +616,167 @@ class RelationalCalibrationRegistry:
         profile_id: str | None = None,
         simulation_count: int = 1_000_000,
         test_mode: bool = False,
+        dependency_request_id: str | None = None,
+        monte_carlo_request_id: str | None = None,
+        million_run_request_id: str | None = None,
+        s_lattice_request_id: str | None = None,
+        r_rung_distribution_request_id: str | None = None,
+        s_rung_distribution_request_id: str | None = None,
+        controller_initiator_metrics_request_id: str | None = None,
+        convergence_check_request_id: str | None = None,
+        zero_mutation_request_id: str | None = None,
     ) -> dict[str, Any]:
         self.store.get_relation(relation_id)
-        if profile_id:
-            with self.store.connect() as c:
-                row = c.execute(
-                    """
-                    SELECT * FROM relational_calibration_profiles
-                    WHERE profile_id=? AND relation_id=?
-                    """,
-                    (profile_id, relation_id),
-                ).fetchone()
-            if row is None:
-                raise KeyError(profile_id)
-            profile = self._profile(row)
-        else:
-            profile = self.current_profile(relation_id)
-            if profile is None:
-                raise ValueError("no promoted calibration profile exists")
+        dependency_receipt = self.dependency_resolver.resolve(
+            relation_id=relation_id,
+            request_id=(
+                str(dependency_request_id or "").strip()
+                or "simulation-deps-" + uuid.uuid4().hex
+            ),
+            profile_id=profile_id,
+            note="automatic pre-run CAP-200 dependency resolution",
+            actor="simulator",
+        )
+        if not dependency_receipt["ready_for_simulation"]:
+            status = dependency_receipt["dependency_status"]
+            if status == "BLOCKED_NO_CURRENT_CALIBRATION_HEAD":
+                raise ValueError(
+                    "no promoted calibration profile exists; "
+                    "CAP-200 dependency resolution blocked"
+                )
+            raise ValueError(
+                "Naughty Test dependency resolution blocked: "
+                + status
+                + "; missing="
+                + ",".join(dependency_receipt["missing_dependencies"])
+                + "; incompatible="
+                + ",".join(
+                    dependency_receipt["incompatible_dependencies"]
+                )
+            )
 
-        payload = profile["payload"]
-        horizon = int(profile["evidence_horizon_sequence"])
-        fingerprint = self.evidence_fingerprint(
-            relation_id,
-            through_sequence=horizon,
+        resolved_profile_id = dependency_receipt["profile_id"]
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT * FROM relational_calibration_profiles
+                WHERE profile_id=? AND relation_id=?
+                """,
+                (resolved_profile_id, relation_id),
+            ).fetchone()
+        if row is None:
+            raise KeyError(resolved_profile_id)
+        profile = self._profile(row)
+        evidence = dependency_receipt["source_manifest"]["evidence"]
+        fingerprint = {
+            "sha256": dependency_receipt["evidence_fingerprint"],
+            "event_count": int(evidence["event_count"]),
+            "horizon_sequence": int(evidence["horizon_sequence"]),
+        }
+        cap201_request_id = (
+            str(monte_carlo_request_id or "").strip()
+            or "simulation-mc-" + dependency_receipt["request_id"]
         )
-        # Profile identity is included so a semantic/calibration version change
-        # deterministically produces a new seed even when evidence is unchanged.
-        seed_material = (
-            fingerprint["sha256"]
-            + "|"
-            + str(profile["version"])
-            + "|"
-            + str(profile["semantic_schema"])
+        million_run_receipt = None
+        if test_mode:
+            seeded_run = self.seeded_monte_carlo.run(
+                relation_id=relation_id,
+                request_id=cap201_request_id,
+                dependency_receipt_id=dependency_receipt["receipt_id"],
+                simulation_count=simulation_count,
+                test_mode=True,
+                note="automatic CAP-201 seeded Monte Carlo test execution",
+                actor="simulator",
+            )
+        else:
+            if int(simulation_count) != 1_000_000:
+                raise ValueError(
+                    "production full run requires exactly 1000000 draws"
+                )
+            cap202_request_id = (
+                str(million_run_request_id or "").strip()
+                or "simulation-1m-" + dependency_receipt["request_id"]
+            )
+            million_run_receipt = self.million_run.run(
+                relation_id=relation_id,
+                request_id=cap202_request_id,
+                dependency_receipt_id=dependency_receipt["receipt_id"],
+                cap201_request_id=cap201_request_id,
+                note="automatic CAP-202 one-million production execution",
+                actor="simulator",
+            )
+            seeded_run = million_run_receipt["seeded_monte_carlo"]
+        result = seeded_run["result"]
+        cap203_request_id = (
+            str(s_lattice_request_id or "").strip()
+            or "simulation-s-lattice-" + cap201_request_id
         )
-        result = run_full_simulation(
-            evidence_fingerprint=seed_material,
-            s_lattice=payload.get("s_lattice"),
-            r_lattice=payload.get("r_lattice"),
-            s_output_triangular=payload.get("s_output_triangular"),
-            r_output_triangular=payload.get("r_output_triangular"),
-            initiator_alpha=payload.get("initiator_alpha"),
-            driver_alpha=payload.get("driver_alpha"),
-            primary_initiator=payload.get("primary_initiator"),
-            mechanics_beta=payload.get("mechanics_beta"),
-            historical_frontiers=payload.get("historical_frontiers"),
-            current_frontiers=payload.get("current_frontiers"),
-            gate_state=payload.get("gate_snapshot"),
-            directionality_evidence=payload.get("directionality_evidence"),
-            nt_scenarios=payload.get("nt_scenarios"),
-            simulation_count=simulation_count,
-            test_mode=test_mode,
+        s_lattice_receipt = self.s_lattice.run(
+            relation_id=relation_id,
+            request_id=cap203_request_id,
+            cap201_run_id=seeded_run["run_id"],
+            note="automatic CAP-203 full-band S lattice receipt",
+            actor="simulator",
+        )
+        cap204_request_id = (
+            str(r_rung_distribution_request_id or "").strip()
+            or "simulation-r-distribution-" + cap201_request_id
+        )
+        r_rung_distribution_receipt = self.r_rung_distribution.run(
+            relation_id=relation_id,
+            request_id=cap204_request_id,
+            cap201_run_id=seeded_run["run_id"],
+            note="automatic CAP-204 R rung distribution receipt",
+            actor="simulator",
+        )
+        cap205_request_id = (
+            str(s_rung_distribution_request_id or "").strip()
+            or "simulation-s-distribution-" + cap201_request_id
+        )
+        s_rung_distribution_receipt = self.s_rung_distribution.run(
+            relation_id=relation_id,
+            request_id=cap205_request_id,
+            cap201_run_id=seeded_run["run_id"],
+            note="automatic CAP-205 S rung distribution receipt",
+            actor="simulator",
+        )
+        cap206_request_id = (
+            str(controller_initiator_metrics_request_id or "").strip()
+            or "simulation-directionality-" + cap201_request_id
+        )
+        controller_initiator_metrics_receipt = (
+            self.controller_initiator_metrics.run(
+                relation_id=relation_id,
+                request_id=cap206_request_id,
+                cap201_run_id=seeded_run["run_id"],
+                note=(
+                    "automatic CAP-206 controller/initiator "
+                    "simulation metrics receipt"
+                ),
+                actor="simulator",
+            )
+        )
+        cap207_request_id = (
+            str(convergence_check_request_id or "").strip()
+            or "simulation-convergence-" + cap201_request_id
+        )
+        convergence_check_receipt = self.convergence_check.run(
+            relation_id=relation_id,
+            request_id=cap207_request_id,
+            cap201_run_id=seeded_run["run_id"],
+            note="automatic CAP-207 simulator convergence receipt",
+            actor="simulator",
+        )
+        cap208_request_id = (
+            str(zero_mutation_request_id or "").strip()
+            or "simulation-zero-mutation-" + cap201_request_id
+        )
+        zero_mutation_receipt = self.zero_mutation_receipt.run(
+            relation_id=relation_id,
+            request_id=cap208_request_id,
+            cap201_run_id=seeded_run["run_id"],
+            note="automatic CAP-208 simulator zero-mutation receipt",
+            actor="simulator",
         )
         simulation_run_id = "rel-sim-" + uuid.uuid4().hex
         with self.store.connect() as c:
@@ -393,11 +809,44 @@ class RelationalCalibrationRegistry:
                     "release_valid": bool(result["release_valid"]),
                     "simulation_count": int(result["simulation_count_actual"]),
                     "simulation_output_is_evidence": False,
+                    "cap201_run_id": seeded_run["run_id"],
+                    "cap202_receipt_id": (
+                        million_run_receipt["receipt_id"]
+                        if million_run_receipt is not None
+                        else None
+                    ),
+                    "cap203_receipt_id": s_lattice_receipt["receipt_id"],
+                    "cap204_receipt_id": (
+                        r_rung_distribution_receipt["receipt_id"]
+                    ),
+                    "cap205_receipt_id": (
+                        s_rung_distribution_receipt["receipt_id"]
+                    ),
+                    "cap206_receipt_id": (
+                        controller_initiator_metrics_receipt["receipt_id"]
+                    ),
+                    "cap207_receipt_id": (
+                        convergence_check_receipt["receipt_id"]
+                    ),
+                    "cap208_receipt_id": (
+                        zero_mutation_receipt["receipt_id"]
+                    ),
                 },
             )
         return {
             "ok": True,
             "simulation_run_id": simulation_run_id,
+            "dependency_resolution": dependency_receipt,
+            "seeded_monte_carlo": seeded_run,
+            "million_run_execution": million_run_receipt,
+            "s_lattice": s_lattice_receipt,
+            "r_rung_distribution": r_rung_distribution_receipt,
+            "s_rung_distribution": s_rung_distribution_receipt,
+            "controller_initiator_metrics": (
+                controller_initiator_metrics_receipt
+            ),
+            "convergence_check": convergence_check_receipt,
+            "zero_mutation_receipt": zero_mutation_receipt,
             "profile": profile,
             "evidence": fingerprint,
             "result": result,

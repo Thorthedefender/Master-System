@@ -548,8 +548,23 @@ def inspect_latest_project(
         summary = _load_json(job.get("summary_json"))
         job_id = str(job["id"])
 
+        artifact_columns = {
+            str(column["name"])
+            for column in con.execute(
+                "PRAGMA table_info(artifacts)"
+            ).fetchall()
+        }
+        metadata_expr = (
+            "metadata_json"
+            if "metadata_json" in artifact_columns
+            else "'{}' AS metadata_json"
+        )
         artifact_rows = con.execute(
-            "SELECT id,status,disposition,metadata_json FROM artifacts WHERE job_id=?",
+            (
+                "SELECT id,status,disposition,"
+                + metadata_expr
+                + " FROM artifacts WHERE job_id=?"
+            ),
             (job_id,),
         ).fetchall()
         artifact_ids = {str(item["id"]) for item in artifact_rows}

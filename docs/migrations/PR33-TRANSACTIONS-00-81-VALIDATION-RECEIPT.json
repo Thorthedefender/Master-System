@@ -1,0 +1,152 @@
+{
+  "schema": "MSC-PR33-VALIDATION-RECEIPT-1.0",
+  "receipt_id": "PR33-TRANSACTIONS-00-81-EXECUTABLE-VALIDATION-2026-10-01",
+  "status": "PASS",
+  "branch": "learning-thor-migration-v1",
+  "scope": {
+    "start_transaction": 0,
+    "end_transaction": 81,
+    "transaction_count": 82,
+    "transactions": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      35,
+      36,
+      37,
+      38,
+      39,
+      40,
+      41,
+      42,
+      43,
+      44,
+      45,
+      46,
+      47,
+      48,
+      49,
+      50,
+      51,
+      52,
+      53,
+      54,
+      55,
+      56,
+      57,
+      58,
+      59,
+      60,
+      61,
+      62,
+      63,
+      64,
+      65,
+      66,
+      67,
+      68,
+      69,
+      70,
+      71,
+      72,
+      73,
+      74,
+      75,
+      76,
+      77,
+      78,
+      79,
+      80,
+      81
+    ],
+    "declaration": "Transactions 00-81 are implemented and executable-validated."
+  },
+  "validation": {
+    "workflow_name": "PR33 Transactions 00-81 Full Validation",
+    "workflow_path": ".github/workflows/pr33-validation.yml",
+    "run_id": 36877564864,
+    "tested_head_sha": "b9b3e6ef95fd64975694af3a58338fcd0a35e44e",
+    "completed_at": "2026-10-01T14:41:35Z",
+    "summary": "PR33 transactions 00-81 full executable validation: PASS",
+    "jobs": [
+      {
+        "job_id": 110420802278,
+        "name": "Scope, ledgers, syntax, contracts",
+        "conclusion": "success"
+      },
+      {
+        "job_id": 110420802486,
+        "name": "Ingest and migration regressions",
+        "conclusion": "success"
+      },
+      {
+        "job_id": 110420802587,
+        "name": "Relational runtime and Historian regressions",
+        "conclusion": "success"
+      },
+      {
+        "job_id": 110420802694,
+        "name": "Learning Thor adapters and native state",
+        "conclusion": "success"
+      },
+      {
+        "job_id": 110423175757,
+        "name": "Build and smoke PR33 runtime",
+        "conclusion": "success"
+      },
+      {
+        "job_id": 110423395507,
+        "name": "PR33 validation summary",
+        "conclusion": "success"
+      }
+    ]
+  },
+  "transaction_01_closure": {
+    "implementation_commit": "32ce97e",
+    "prior_state": "open_pending_executable_validation",
+    "closure_basis": "Full 00-81 executable validation PASS in run 36877564864",
+    "ledger_closed": true,
+    "ledger_closure_commit": "91668a5619af73841cfd97451017d17e07386fd1"
+  },
+  "workflow_state": {
+    "temporary_push_trigger_used_for_validation": true,
+    "restored_manual_only_after_run": true,
+    "manual_only_restore_commit": "a0a79591a55769a7576e440ea95b234566a8d96a"
+  },
+  "authority": {
+    "meaning": "This receipt closes the executable-validation debt for transaction 01 and stamps PR33 transactions 00-81 as implemented and executable-validated.",
+    "does_not_claim_validation_beyond_transaction_81": true
+  }
+}

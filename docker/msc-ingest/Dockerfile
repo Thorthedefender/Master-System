@@ -1,7 +1,8 @@
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/opt/msc
 
 WORKDIR /opt/msc/services/ingest
 
@@ -22,7 +23,11 @@ COPY services/ingest/msc_ingest_upload.py ./msc_ingest_upload.py
 COPY services/ingest/msc_ingest_people.py ./msc_ingest_people.py
 COPY services/ingest/msc_ingest_secrets.py ./msc_ingest_secrets.py
 COPY services/ingest/msc_multimodal_metadata.py ./msc_multimodal_metadata.py
+COPY services/ingest/msc_source_tier.py ./msc_source_tier.py
+COPY services/ingest/msc_dashboard_evidence_guard.py ./msc_dashboard_evidence_guard.py
 COPY services/ingest/msc_ingest_api.py ./msc_ingest_api.py
+COPY services/migrations/msc_learning_thor_wall.py /opt/msc/services/migrations/msc_learning_thor_wall.py
+COPY services/migrations/msc_learning_thor_context.py /opt/msc/services/migrations/msc_learning_thor_context.py
 
 RUN useradd -r -u 10001 -m -d /nonexistent msc \
     && mkdir -p /data /drop \

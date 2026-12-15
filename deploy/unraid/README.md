@@ -103,6 +103,15 @@ MSC_MIGRATION_SOURCE_ROOT
 
 Master sees that directory as read-only `/migration-sources`.
 
+For the Learning Thor full-ingest corpus, use the hash-verified staging helper instead of an ad-hoc copy:
+
+```bash
+./learning-thor-corpus-preflight.sh /path/to/MSC_Learning_Thor_Full_Ingest_2026-09-23.zip
+./learning-thor-migration-source.sh /path/to/MSC_Learning_Thor_Full_Ingest_2026-09-23.zip
+```
+
+The first command performs the private-corpus parser/migration regression read-only. The second performs an atomic SHA-256-verified copy into `MSC_MIGRATION_SOURCE_ROOT`; it refuses to overwrite different bytes and does not start the migration. After staging, use **Master → Migrations → Discover sources** to preview, hash-lock, approve, and explicitly start the Learning Thor plan.
+
 The Migration Center can inventory supported JSON / SQLite / ZIP / text sources without importing them. Unknown schemas require explicit mapping into a normalized migration preview before an owner can create, approve, and apply a migration plan.
 
 The migration directory is **not** the same thing as the normal ingest drop. Use the migration path for old structured state that needs deliberate mapping; use the ingest drop for the later bulk knowledge/media ingest pipeline.

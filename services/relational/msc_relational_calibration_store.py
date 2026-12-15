@@ -26,6 +26,7 @@ from typing import Any, Iterable
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from services.storage.msc_sqlite import durable_connect
+from services.ingest.msc_dashboard_evidence_guard import require_non_dashboard_evidence
 from services.storage.msc_ingest_candidates import (
     ensure_ingest_candidate_schema,
     ingest_candidate_counts,
@@ -2244,6 +2245,10 @@ class RelationalCalibrationStore:
         is counted at the episode level. Replaying the same deterministic episode
         is idempotent and cannot mint a second longitudinal anchor.
         """
+        require_non_dashboard_evidence(
+            source_kind=source_kind, source_ref=source_ref,
+            provenance={"metadata": metadata},
+        )
         relation_id = _clean(relation_id, 300)
         episode_id = _clean(episode_id, 500)
         source_kind = _clean(source_kind, 120).lower()
@@ -2429,6 +2434,10 @@ class RelationalCalibrationStore:
         supersedes_event_id: str | None = None,
         actor: str = "system",
     ) -> dict[str, Any]:
+        require_non_dashboard_evidence(
+            source_kind=source_kind, source_ref=source_ref,
+            provenance={"metadata": metadata, "source_cursor": source_cursor, "source_tier": source_tier, "event_origin": event_origin},
+        )
         relation_id = _clean(relation_id, 300)
         source_kind = _clean(source_kind, 120).lower()
         source_ref = _clean(source_ref, 1600)
@@ -2615,6 +2624,7 @@ class RelationalCalibrationStore:
         actor: str = "system",
     ) -> dict[str, Any]:
         """Persist exact decoded source text without trimming or normalization."""
+        require_non_dashboard_evidence(content_origin=content_origin)
         relation_id = _clean(relation_id, 300)
         event_id = _clean(event_id, 300)
         content_origin = _clean(content_origin, 300)
@@ -2659,8 +2669,8 @@ class RelationalCalibrationStore:
         with self.connect() as c:
             event = c.execute(
                 """
-                SELECT relation_id,source_ref,source_revision_id,
-                       evidence_unit_id
+                SELECT relation_id,source_kind,source_ref,source_revision_id,
+                       evidence_unit_id,metadata_json,source_cursor_json
                 FROM evidence_events
                 WHERE event_id=?
                 """,
@@ -2672,6 +2682,11 @@ class RelationalCalibrationStore:
                 raise ValueError(
                     "text evidence event belongs to another relation"
                 )
+            require_non_dashboard_evidence(
+                source_kind=event["source_kind"], source_ref=event["source_ref"],
+                provenance={"metadata": _decode(event["metadata_json"], {}),
+                            "source_cursor": _decode(event["source_cursor_json"], {})},
+            )
             existing = c.execute(
                 """
                 SELECT * FROM evidence_text_payloads
@@ -15495,6 +15510,7 @@ class RelationalCalibrationStore:
         metadata: dict[str, Any] | None = None,
         actor: str = "system",
     ) -> dict[str, Any]:
+        require_non_dashboard_evidence(provenance=metadata)
         confidence = _clamp01(confidence)
         if reciprocity_level is not None and not 0 <= int(reciprocity_level) <= 5:
             raise ValueError("reciprocity_level must be 0..5")
@@ -15514,10 +15530,16 @@ class RelationalCalibrationStore:
             metadata["source_action_key"] = source_action_key
         with self.connect() as c:
             event = c.execute(
-                "SELECT relation_id FROM evidence_events WHERE event_id=?", (event_id,)
+                "SELECT relation_id,source_kind,source_ref,metadata_json,source_cursor_json "
+                "FROM evidence_events WHERE event_id=?", (event_id,)
             ).fetchone()
             if event is None or event["relation_id"] != relation_id:
                 raise KeyError(event_id)
+            require_non_dashboard_evidence(
+                source_kind=event["source_kind"], source_ref=event["source_ref"],
+                provenance={"metadata": _decode(event["metadata_json"], {}),
+                            "source_cursor": _decode(event["source_cursor_json"], {})},
+            )
             if source_action_key:
                 prior = c.execute(
                     """
@@ -22861,6 +22883,10 @@ class RelationalCalibrationStore:
         status: str = "active",
         actor: str = "owner",
     ) -> dict[str, Any]:
+        require_non_dashboard_evidence(
+            source_kind=source_kind, source_ref=source_ref,
+            declared_source_tier=source_tier, provenance=value,
+        )
         tier = _clean(source_tier, 20).lower()
         if tier not in SOURCE_TIERS:
             raise ValueError("unsupported source_tier")
@@ -22901,6 +22927,10 @@ class RelationalCalibrationStore:
         observed_at: str,
         actor: str = "owner",
     ) -> dict[str, Any]:
+        require_non_dashboard_evidence(
+            source_kind=source_kind, source_ref=source_ref,
+            declared_source_tier=source_tier, provenance=value,
+        )
         tier = _clean(source_tier, 20).lower()
         if tier not in SOURCE_TIERS:
             raise ValueError("unsupported source_tier")

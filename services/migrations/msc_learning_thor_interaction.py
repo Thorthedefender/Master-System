@@ -5,6 +5,7 @@ import hashlib
 from typing import Any
 
 from services.ingest.msc_source_tier import assign_source_tier, authoritative_source_tier, govern_contextual_telemetry
+from services.ingest.msc_dashboard_evidence_guard import dashboard_provenance
 from services.relational.msc_interaction_decoder import (
     decode_channel_classification,
     decode_interaction_observation,
@@ -57,7 +58,7 @@ _SCREENSHOT_CLASSES = {
 def interaction_candidate_from_raw_screenshot(
     package: dict[str, Any],
 ) -> dict[str, Any] | None:
-    if not isinstance(package, dict):
+    if not isinstance(package, dict) or dashboard_provenance(provenance=package):
         return None
     artifact_class = str(
         package.get("artifact_class") or ""
@@ -428,6 +429,9 @@ def materialize_learning_thor_interaction_candidate(
             "status": "not_applicable",
             "materialized": False,
         }
+    if dashboard_provenance(provenance=candidate):
+        return {"ok": False, "schema": SCHEMA, "status": "rejected_dashboard_evidence",
+                "materialized": False, "reason": "CAP-249 dashboard presentation only"}
     if str(candidate.get("status") or "").strip().lower() != "approved":
         return {
             "ok": True,

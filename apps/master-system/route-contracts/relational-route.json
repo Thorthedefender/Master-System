@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.220.0",
+  "schema_version": "1.221.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -7,6 +7,28 @@
   "scope": "bitemporal_relational_evidence_rc7_v22_muac_r6",
   "parent_route": "/master/dashboard",
   "runtime": {
+    "dashboard_evidence_guard": {
+      "schema": "MSC-DASHBOARD-EVIDENCE-GUARD-1.0",
+      "source_capability": "CAP-249",
+      "audit_unit": "LT-AUDIT-MIG-249",
+      "dashboard_output_source_kind": "dashboard_output",
+      "dashboard_evidence_eligible": false,
+      "explicit_dashboard_provenance_overrides_raw_source_claim": true,
+      "guarded_writers": [
+        "record_event",
+        "record_evidence_episode",
+        "record_text_evidence",
+        "record_action_observation",
+        "add_context",
+        "record_actor_telemetry"
+      ],
+      "migration_candidate_feedback_rejected": true,
+      "raw_message_text_not_used_as_provenance": true,
+      "unlabeled_external_source_authenticity_verified": false,
+      "existing_evidence_rewritten": false,
+      "source_project_parity_verified": false
+    },
+
     "data_center_metaphor": {
       "schema": "MSC-DATA-CENTER-METAPHOR-1.0",
       "source_capability": "CAP-246",

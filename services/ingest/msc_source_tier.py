@@ -14,6 +14,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from services.ingest.msc_dashboard_evidence_guard import dashboard_provenance
+
 
 SCHEMA = "MSC-EVIDENCE-SOURCE-TIER-1.0"
 CONTEXTUAL_TELEMETRY_SCHEMA = "MSC-EVIDENCE-CONTEXTUAL-TELEMETRY-1.0"
@@ -150,7 +152,15 @@ def assign_source_tier(
     tier2_semantics = _contains_hint(signals, _TIER2_HINTS)
     tier3_semantics = _contains_hint(signals, _TIER3_HINTS)
 
-    if direct_provenance:
+    dashboard_output = dashboard_provenance(
+        declared_source_tier=declared, artifact_class=artifact,
+        source_kind=source, content_origin=origin,
+    )
+    if dashboard_output:
+        normalized = "tier3"
+        status = "capped" if explicit_tier in {"tier1", "tier2"} or raw_source else "assigned"
+        basis = "dashboard_presentation_only"
+    elif direct_provenance:
         normalized = "tier1"
         status = "assigned"
         basis = "direct_observable_source"
@@ -199,6 +209,7 @@ def assign_source_tier(
         "lower_tier_may_self_promote": False,
         "derived_engines_may_override": False,
         "presentation_may_redefine": False,
+        "dashboard_evidence_prohibited": dashboard_output,
     }
 
 
@@ -215,6 +226,8 @@ def authoritative_source_tier(
         if required:
             raise ValueError("unsupported source-tier assignment schema")
         return None
+    if dashboard_provenance(provenance=assignment):
+        return "tier3"
     tier = str(assignment.get("normalized_tier") or "").strip().lower()
     if tier not in NORMALIZED_TIERS:
         if required:

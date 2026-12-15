@@ -18,6 +18,9 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
 
 ## Execution receipts
 
+- [x] **Transaction 274 / LT-AUDIT-MIG-249 / CAP-249 — DashboardOutput→Evidence prohibition**
+  - disposition: `DECLARED_DASHBOARD_PROVENANCE_FEEDBACK_GUARD / EXECUTABLE_VALIDATION_PENDING`. Canonical dashboard output explicitly marked non-evidence; dashboard provenance takes precedence over claimed raw screenshot/tier1, and named evidence/episode/text/action/context/actor telemetry writers and Learning Thor interaction candidate/materializer reject declared dashboard feedback. No free-text keyword filtering or historical evidence rewriting; unlabeled/mislabeled external artifacts, other ingest surfaces and full native runtime parity remain unverified. 16 regression fixtures authored, not executed. Contract v1.221.0; receipt `docs/migrations/source-audit/PR33-TXN-274-CAP-249-RECEIPT.md`. No GitHub Actions.
+
 - [x] **Transaction 273 / LT-AUDIT-MIG-246 / CAP-246 — Data-center architecture mapping**
   - disposition: `BOUNDED_NATIVE_RUN_TOPOLOGY_DCM_MAPPING / DERIVED_RECEIPT / ACCEPTANCE_PENDING`. Source-defined nine DCM network semantics remain independent of DC (Durable Dyadic Choice). Explicit same-relation native runtime run metadata, bounded stage/feature/receipt topology and recorded technical fault statuses; no raw payload exposure, packet/activation/health/authorization/enactment inference, historical-to-current promotion or runtime/evidence/consent writes. Confirmed append-only hashed derived receipt, exact request idempotency; 15 isolated tests authored, not executed. Guarded POST, contract v1.220.0, receipt `docs/migrations/source-audit/PR33-TXN-273-CAP-246-RECEIPT.md`. Full source parity and acceptance pending. No GitHub Actions.
 

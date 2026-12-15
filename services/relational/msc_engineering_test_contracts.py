@@ -1538,3 +1538,21 @@ def describe_engineering_technical_trigger_controller_separation(*, trigger_comp
     return {"trigger_component": trigger_component, "controller_component": controller_component,
             "declarations": declarations, "status": status, "trigger_inferred": False,
             "controller_inferred": False, "telemetry_persisted": False, **_no_authority()}
+
+
+def describe_engineering_technical_independent_trigger_evidence(*, independent_trigger_record: bool | None = None, harness_response_only: bool | None = None, scope_matches: bool | None = None) -> dict[str, Any]:
+    """Separates a declared independent synthetic software test trigger record from an ordinary response to a test harness."""
+    declarations = _flags({"independent_trigger_record": independent_trigger_record,
+                           "harness_response_only": harness_response_only, "scope_matches": scope_matches})
+    if scope_matches is False or harness_response_only is True:
+        status = "INDEPENDENT_TRIGGER_UNSUPPORTED"
+    elif independent_trigger_record is False:
+        status = "INDEPENDENT_TRIGGER_UNSUPPORTED"
+    elif (scope_matches is not True or independent_trigger_record is not True or
+          harness_response_only is not False):
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "TRIGGER_RECORD_DECLARED_NOT_VERIFIED"
+    return {"declarations": declarations, "status": status,
+            "trigger_inferred": False, "record_verified": False, "test_executed": False,
+            **_no_authority()}

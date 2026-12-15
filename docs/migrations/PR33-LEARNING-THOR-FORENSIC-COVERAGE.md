@@ -4395,7 +4395,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **481 — LT-FS03-CAP-421 — Independent-counterfactual baseline rule**
 - [x] **482 — LT-FS03-CAP-422 — Sequential counterfactual must be labeled COUNTERFACTUAL CHAIN**
 - [x] **483 — LT-FS03-CAP-423 — Initiator != Driver/Leader**
-- [ ] **484 — LT-FS03-CAP-424 — Unsupported E_INIT remains low-confidence**
+- [x] **484 — LT-FS03-CAP-424 — Unsupported E_INIT remains low-confidence**
 - [ ] **485 — LT-FS03-CAP-425 — CONTROL mode for non-dyadic sexual content**
 - [ ] **486 — LT-FS03-CAP-426 — Counterfactual velocity/acceleration = N/A**
 - [ ] **487 — LT-FS03-CAP-427 — Modifier improvement != state selection**
@@ -5084,3 +5084,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 483 / LT-FS03-CAP-423 — Initiator != Driver/Leader**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_TRIGGER_CONTROLLER_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Preserves separately declared synthetic software test trigger and controller component roles. Neither role implies the other or authorizes execution. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-483-CAP-423-RECEIPT.md`. CAP-424 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 484 / LT-FS03-CAP-424 — Unsupported E_INIT remains low-confidence**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_INDEPENDENT_TRIGGER_EVIDENCE / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Separates a declared independent synthetic software test trigger record from an ordinary response to a test harness. Response-only evidence cannot support independent trigger provenance. No personal initiation, behavior, or confidence assessment is performed. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-484-CAP-424-RECEIPT.md`. CAP-425 not started at this checkpoint; no Actions dispatched.

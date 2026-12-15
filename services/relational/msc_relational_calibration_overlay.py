@@ -13,6 +13,8 @@ import json
 import uuid
 from typing import Any
 
+from services.ingest.msc_source_tier import require_no_halo_icon_only_authority
+
 from services.relational.msc_relational_calibration_store import (
     RelationalCalibrationStore,
     now,
@@ -190,6 +192,7 @@ class RelationalCalibrationOverlay:
         scale_max: float | None = None,
         actor: str = "calibration",
     ) -> dict[str, Any]:
+        require_no_halo_icon_only_authority(source_kind, measurement_architecture)
         self.store.get_relation(relation_id)
         node = str(node_key or "").strip().upper()
         coord = str(coordinate_key or "").strip().lower()

@@ -885,7 +885,49 @@ def require_no_multichat_sustain_weighting(*labels: Any, provenance: Any = None)
                          ": concurrent channel activity cannot authorize personal weighting")
 
 
+HALO_ICON_ONLY_ERROR = "MSC-HALO-ICON-ONLY-EXCLUDED-294"
+HALO_ICON_ONLY_LABELS = frozenset({
+    "halo_icon_only", "halo_only_reciprocity", "halo_sticker_specificity",
+    "standalone_halo_specificity", "halo_icon_only_calibration",
+})
+
+
+def halo_icon_only_provenance(*labels: Any, provenance: Any = None) -> bool:
+    """Recognize declared icon-only authority, not sticker content or behavior."""
+    def matches(value):
+        return (isinstance(value, str) and
+                re.sub(r"[^a-z0-9]+", "_", value.strip().casefold()).strip("_")
+                in HALO_ICON_ONLY_LABELS)
+
+    if any(matches(label) for label in labels):
+        return True
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if item.get("schema") == "MSC-HALO-ICON-ONLY-1.0":
+            return True
+        if any(matches(item.get(key)) for key in (
+                "source_kind", "content_origin", "classification", "metric_key",
+                "context_key", "source_basis", "confidence_basis",
+                "calibration_basis", "reciprocity_basis")):
+            return True
+        stack.extend(item.get(key) for key in (
+            "metadata", "coverage", "source_cursor", "decoder", "source_policy"))
+    return False
+
+
+def require_no_halo_icon_only_authority(*labels: Any, provenance: Any = None) -> None:
+    """An icon alone cannot authorize personal or calibration conclusions."""
+    if halo_icon_only_provenance(*labels, provenance=provenance):
+        raise ValueError(HALO_ICON_ONLY_ERROR + ": icon-only authority is excluded")
+
+
 def require_offline_ui_telemetry(*labels: Any, provenance: Any = None) -> None:
+    require_no_halo_icon_only_authority(*labels, provenance=provenance)
     require_no_multichat_sustain_weighting(*labels, provenance=provenance)
     require_no_attention_switch_candidate(*labels, provenance=provenance)
     require_offline_story_telemetry(*labels, provenance=provenance)

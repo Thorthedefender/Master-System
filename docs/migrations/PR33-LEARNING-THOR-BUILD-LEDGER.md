@@ -3763,7 +3763,8 @@ This section does **not** invalidate prior completed transactions. It rebases th
   - source: Telegram Decoder.md
   - destination/work: MSC Relational State / Action Sensor / CALIBRATION
   - parity fixture: Run a representative Learning Thor fixture for **Multi-chat sustain weighting** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
-- [ ] **354 — LT-FS02-CAP-294 — Halo-specificity correction**
+- [x] **354 — LT-FS02-CAP-294 — Halo-specificity correction**
+  - disposition: `IMPLEMENTED_DECLARED_ICON_ONLY_CALIBRATION_EXCLUSION / LOCKED_SOURCE_AND_EXECUTABLE_VERIFICATION_PENDING`. Telegram Decoder.md recovered v1 (matching file ID/reported size; locked v12 unavailable) explicitly rejects halo iconography as standalone specificity. Added exact declared icon-only provenance exclusion to the shared evidence guard, merged-channel decoder, and calibration overlay set entry before relation lookup. No sticker-content interpretation, personal reciprocity scoring, whole-branch inference, or state mutation. Five synthetic regression methods authored, not executed. Decision: block declared icon-only authority instead of installing a person-specific correction or score. Ordinary text/sticker metadata remains untouched; unlabeled evidence, residual/floor and registry paths, historical data and downstream enforcement remain unaudited here. Locked-source and executable verification pending. Receipt `docs/migrations/source-audit/PR33-TXN-354-CAP-294-RECEIPT.md`. CAP-295 not started; no GitHub Actions.
   - Sweep 02 disposition: `MISSING_FROM_PRIOR_AUDIT` / `SOURCE_CAPABILITY_PREVIOUSLY_MISSED`; owner: Action Sensor / Calibration
   - source: Telegram Decoder.md
   - destination/work: MSC Relational Calibration Registry/Overlay / CALIBRATION

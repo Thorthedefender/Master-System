@@ -17,6 +17,7 @@ from services.ingest.msc_source_tier import (
     STORY_AVAILABILITY_ERROR, story_availability_provenance, require_offline_ui_telemetry,
     require_no_attention_switch_candidate,
     require_no_multichat_sustain_weighting,
+    require_no_halo_icon_only_authority,
 )
 
 SCHEMA = "MSC-INTERACTION-DECODER-1.0"
@@ -1587,6 +1588,7 @@ def merge_channel_events(events: Iterable[dict[str, Any]]) -> list[dict[str, Any
 
     rows.sort(key=key)
     for item in rows:
+        require_no_halo_icon_only_authority(provenance=item)
         require_no_multichat_sustain_weighting(provenance=item)
         require_no_attention_switch_candidate(provenance=item)
         require_cross_chat_reply_separation(item)

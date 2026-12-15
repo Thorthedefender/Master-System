@@ -18,7 +18,7 @@ from typing import Any
 from services.ingest.msc_source_tier import (
     require_no_flow_depth_frontier, require_no_selectable_depth_frontier,
     require_no_selected_depth_frontier, require_no_enacted_depth_frontier,
-    require_no_floor_depth_frontier,
+    require_no_floor_depth_frontier, require_no_construction_depth_frontier,
 )
 
 
@@ -404,6 +404,7 @@ class FrontierModelEngine:
             raise ValueError(
                 ERROR + ": relation_id, R|S domain_key, and frontier_lane are required"
             )
+        require_no_construction_depth_frontier(frontier_lane)
         require_no_floor_depth_frontier(frontier_lane)
         require_no_enacted_depth_frontier(frontier_lane)
         require_no_selected_depth_frontier(frontier_lane)
@@ -411,6 +412,7 @@ class FrontierModelEngine:
         require_no_flow_depth_frontier(frontier_lane)
         if isinstance(frontier_records, list):
             for raw in frontier_records:
+                require_no_construction_depth_frontier(provenance=raw)
                 require_no_floor_depth_frontier(provenance=raw)
                 require_no_enacted_depth_frontier(provenance=raw)
                 require_no_selected_depth_frontier(provenance=raw)

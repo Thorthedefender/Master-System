@@ -1234,7 +1234,51 @@ def require_no_floor_depth_frontier(*labels: Any, provenance: Any = None) -> Non
                          ": declared personal floor-depth frontier is excluded")
 
 
+CONSTRUCTION_DEPTH_FRONTIER_ERROR = "MSC-PERSONAL-CONSTRUCTION-DEPTH-EXCLUDED-303"
+CONSTRUCTION_DEPTH_FRONTIER_LABELS = frozenset({
+    "d_construction", "d_construction_depth_frontier", "personal_construction_depth_frontier",
+})
+
+
+def construction_depth_frontier_provenance(*labels: Any, provenance: Any = None) -> bool:
+    """Recognize explicit personal construction frontier declarations."""
+    def matches(value):
+        return (isinstance(value, str) and
+                re.sub(r"[^a-z0-9]+", "_", value.strip().casefold()).strip("_")
+                in CONSTRUCTION_DEPTH_FRONTIER_LABELS)
+
+    if any(matches(label) for label in labels):
+        return True
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if item.get("schema") == "MSC-PERSONAL-CONSTRUCTION-DEPTH-FRONTIER-1.0":
+            return True
+        if any(matches(key) for key in item):
+            return True
+        if any(matches(item.get(key)) for key in (
+                "source_kind", "content_origin", "classification", "metric_key",
+                "context_key", "frontier_kind", "depth_kind", "depth_basis",
+                "domain_key", "source_basis", "frontier_lane", "node_key", "coordinate_key")):
+            return True
+        stack.extend(item.get(key) for key in (
+            "metadata", "coverage", "source_cursor", "decoder", "source_policy", "value"))
+    return False
+
+
+def require_no_construction_depth_frontier(*labels: Any, provenance: Any = None) -> None:
+    """Exclude declared personal construction-depth frontier authority."""
+    if construction_depth_frontier_provenance(*labels, provenance=provenance):
+        raise ValueError(CONSTRUCTION_DEPTH_FRONTIER_ERROR +
+                         ": declared personal construction-depth frontier is excluded")
+
+
 def require_offline_ui_telemetry(*labels: Any, provenance: Any = None) -> None:
+    require_no_construction_depth_frontier(*labels, provenance=provenance)
     require_no_floor_depth_frontier(*labels, provenance=provenance)
     require_no_enacted_depth_frontier(*labels, provenance=provenance)
     require_no_selected_depth_frontier(*labels, provenance=provenance)

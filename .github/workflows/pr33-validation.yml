@@ -1,13 +1,14 @@
-name: PR33 Transactions 00-319 Full Validation
+name: PR33 Transactions 00-543 Full Validation
 
 on:
+  # Owner-requested full verification 00-543 on PR43 continuation; source head aca9ba91ca0be86e119e34ca9a5b009a4de78e62.
   # Owner-requested full-scope validation 00-319 after run 17 repairs; source head 258b94265aff6012d243949b368992d7257cea33.
   # Owner-requested transaction 00-255 verification rerun after CAP-216 transaction 225.
   # A change to this workflow on the PR33 branch explicitly triggers validation.
   # Owner-requested validation rerun after transaction 256; source head a3c20227766aba35c8cfa333a736f7ab5a76a76e.
   push:
     branches:
-      - learning-thor-migration-v1
+      - learning-thor-migration-v2
     paths:
       - .github/workflows/pr33-validation.yml
   workflow_dispatch:
@@ -27,7 +28,7 @@ concurrency:
 env:
   PYTHON_VERSION: "3.12"
   PR33_VALIDATION_START_TRANSACTION: "00"
-  PR33_VALIDATION_END_TRANSACTION: "319"
+  PR33_VALIDATION_END_TRANSACTION: "543"
 
 jobs:
   scope-and-static:
@@ -51,8 +52,8 @@ jobs:
             echo "Unsupported PR33 validation event: ${{ github.event_name }}" >&2
             exit 2
           fi
-          if [[ "${{ github.ref_name }}" != "learning-thor-migration-v1" ]]; then
-            echo "This workflow is intentionally locked to learning-thor-migration-v1." >&2
+          if [[ "${{ github.ref_name }}" != "learning-thor-migration-v2" ]]; then
+            echo "This workflow is intentionally locked to learning-thor-migration-v2." >&2
             exit 2
           fi
 
@@ -163,7 +164,7 @@ jobs:
             bash -n deploy/unraid/learning-thor-migration-source.sh
           } 2>&1 | tee runtime/pr33-validation/shell-syntax.log
 
-      - name: Verify PR33 ledger and forensic closeouts through transaction 319
+      - name: Verify PR33 ledger and forensic closeouts through transaction 543
         shell: bash
         run: |
           set -euo pipefail
@@ -226,7 +227,7 @@ jobs:
               "executable_validation_certified": False,
               "source_parity_certified": False,
           }
-          out = Path("runtime/pr33-validation/transactions-00-319-scope-audit.json")
+          out = Path("runtime/pr33-validation/transactions-00-543-scope-audit.json")
           out.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
           print(f"Scope: {start:02d}-{end}; checked: {len(report['checked_transactions'])}/{len(scope)}")
           print(f"Planned deferred OPEN (not certified): {planned_deferred}")
@@ -242,12 +243,12 @@ jobs:
           if missing_receipts:
               errors.append(f"missing PR33 forensic closeout receipts: {missing_receipts}")
           if errors:
-              raise SystemExit("PR33 00-319 full-scope ledger audit is not PASS:\n" + "\n".join(errors))
-          print("All 320 transaction rows are checked and required closeout receipts are present.")
+              raise SystemExit("PR33 00-543 full-scope ledger audit is not PASS:\n" + "\n".join(errors))
+          print("All 544 transaction rows are checked and required closeout receipts are present.")
           PY
 
 
-      - name: Prepare transactions 00-319 validation receipt
+      - name: Prepare transactions 00-543 validation receipt
         shell: bash
         run: |
           set -euo pipefail
@@ -258,25 +259,25 @@ jobs:
           receipt = {
               "schema": "MSC-PR33-VALIDATION-RECEIPT-1.0",
               "scope": {
-                  "transactions": list(range(0, 320)),
+                  "transactions": list(range(0, 544)),
                   "start_transaction": 0,
-                  "end_transaction": 319,
+                  "end_transaction": 543,
                   "meaning": (
                       "A final workflow PASS is executable validation for every "
-                      "PR33 transaction from 00 through 319 inclusive."
+                      "PR33 transaction from 00 through 543 inclusive."
                   ),
               },
               "pre_run_ledger_rule": (
-                  "All transaction rows 00-319 must already be checked before "
+                  "All transaction rows 00-543 must already be checked before "
                   "the executable verification batch can pass."
               ),
               "post_pass_required_ledger_action": (
-                  "Record one validation receipt declaring transactions 00-319 "
+                  "Record one validation receipt declaring transactions 00-543 "
                   "implemented and executable-validated."
               ),
               "workflow_mutates_ledger": False,
           }
-          out = Path("runtime/pr33-validation/transactions-00-319-validation-receipt.json")
+          out = Path("runtime/pr33-validation/transactions-00-543-validation-receipt.json")
           out.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8")
           print(out.read_text(encoding="utf-8"))
           PY
@@ -391,9 +392,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git fetch origin main
+          # Pin the pre-PR33 baseline so merged transactions 00-319 remain in scope.
+          git merge-base --is-ancestor 1d5db6ae2878581fd979dabe2152e6d8f5df353c HEAD
           mapfile -t modules < <(
-            git diff --diff-filter=ACMR --name-only origin/main...HEAD -- 'tests/test_*.py'               | sed -e 's#/#.#g' -e 's#\.py$##'
+            git diff --diff-filter=ACMR --name-only 1d5db6ae2878581fd979dabe2152e6d8f5df353c...HEAD -- 'tests/test_*.py'               | sed -e 's#/#.#g' -e 's#\.py$##'
           )
           if [[ "${#modules[@]}" -eq 0 ]]; then
             echo "No changed top-level PR33 test modules discovered." >&2
@@ -526,5 +528,5 @@ jobs:
             fi
           done
 
-          echo "PR33 transactions 00-319 full executable validation: PASS"
-          echo "Post-PASS ledger action: stamp transactions 00-319 executable-validated."
+          echo "PR33 transactions 00-543 full executable validation: PASS"
+          echo "Post-PASS ledger action: stamp transactions 00-543 executable-validated."

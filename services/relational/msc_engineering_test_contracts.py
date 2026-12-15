@@ -1307,3 +1307,23 @@ def describe_engineering_technical_evidence_type_separation(*,
         status = "EVIDENCE_DECLARATIONS_NOT_VERIFIED"
     return {"declarations": declarations, "status": status, "evidence_weight": None,
             "weight_computed": False, "evidence_promoted": False, **_no_authority()}
+
+
+def describe_engineering_equipment_transient_setpoint_separation(*,
+        transient_reading: int | None = None, configured_setpoint: int | None = None,
+        matching_units: bool | None = None, matching_test_scope: bool | None = None) -> dict[str, Any]:
+    """Retain declared equipment transient and setpoint as independent values."""
+    if any(v is not None and (type(v) is not int or v < 0) for v in (
+            transient_reading, configured_setpoint)):
+        raise ValueError("readings must be nonnegative integers or unknown")
+    declarations = _flags({"matching_units": matching_units, "matching_test_scope": matching_test_scope})
+    if matching_units is False or matching_test_scope is False:
+        status = "READING_SCOPE_BLOCKED"
+    elif (matching_units is not True or matching_test_scope is not True
+            or transient_reading is None or configured_setpoint is None):
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "READINGS_DECLARED_NOT_VERIFIED"
+    return {"transient_reading": transient_reading, "configured_setpoint": configured_setpoint,
+            "declarations": declarations, "status": status, "setpoint_changed": False,
+            "safety_clearance_granted": False, **_no_authority()}

@@ -4383,7 +4383,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **469 — LT-FS03-CAP-409 — EffectiveSustain trigger adjustment**
 - [x] **470 — LT-FS03-CAP-410 — Target-attribution classes**
 - [x] **471 — LT-FS03-CAP-411 — Explicitness weighting rule**
-- [ ] **472 — LT-FS03-CAP-412 — Spike / set-point divergence**
+- [x] **472 — LT-FS03-CAP-412 — Spike / set-point divergence**
 - [ ] **473 — LT-FS03-CAP-413 — Willingness vs domain Selection semantics**
 - [ ] **474 — LT-FS03-CAP-414 — Domain Selection != partner selection**
 - [ ] **475 — LT-FS03-CAP-415 — Domain Selection != consent**
@@ -5048,3 +5048,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 471 / LT-FS03-CAP-411 — Explicitness weighting rule**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_EVIDENCE_TYPE_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Separates declared technical documentation, measurement and independent replication without computing evidence weights or upgrading source authority. Documentation does not establish an actual measurement or replication. Native personal behavior weighting is not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-471-CAP-411-RECEIPT.md`. CAP-412 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 472 / LT-FS03-CAP-412 — Spike / set-point divergence**
+  - disposition: `IMPLEMENTED_GENERIC_EQUIPMENT_TRANSIENT_SETPOINT_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Preserves separate declared nonnegative synthetic equipment transient readings and configured setpoints in explicitly matching measurement units and scope. Divergent readings are not automatically contradictory and never change setpoints; no inference, safety clearance or control command. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-472-CAP-412-RECEIPT.md`. CAP-413 not started at this checkpoint; no Actions dispatched.

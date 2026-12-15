@@ -2083,3 +2083,15 @@ def describe_engineering_technical_target_window_validation(*, cutoff_day: str |
             "cutoff_day": cutoff_day, "target_start": target_start, "target_end": target_end,
             "anchor_day": anchor_day, "calendar_offsets": offsets, "forecast_generated": False,
             "model_fitted": False, "event_dates_assumed": False, **_no_authority()}
+
+
+def describe_engineering_technical_ensemble_declarations(*, m0: bool | None = None, m1: bool | None = None, m2: bool | None = None, m3: bool | None = None, m4: bool | None = None, m5: bool | None = None, m6: bool | None = None) -> dict[str, Any]:
+    """Report candidate availability declarations for a synthetic equipment test only."""
+    declarations = _flags({"M0": m0, "M1": m1, "M2": m2, "M3": m3, "M4": m4, "M5": m5, "M6": m6})
+    available = tuple(k for k, v in declarations.items() if v == "DECLARED_PRESENT")
+    unknown = tuple(k for k, v in declarations.items() if v == "UNKNOWN_NO_DATA")
+    status = ("CANDIDATES_DECLARED_NOT_VERIFIED" if available else
+              "UNKNOWN_NO_DATA" if unknown else "NO_CANDIDATES_DECLARED")
+    return {"status": status, "declarations": declarations, "available_candidates": available,
+            "unknown_candidates": unknown, "model_fitted": False, "model_selected": False,
+            "forecast_generated": False, **_no_authority()}

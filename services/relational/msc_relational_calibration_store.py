@@ -31,7 +31,8 @@ from services.ingest.msc_source_tier import (STORY_AVAILABILITY_ERROR, story_ava
     require_offline_ui_telemetry, require_nonrelational_chat_ui,
     require_nonrelational_morphology, require_no_personal_receive_frontier,
     require_no_personal_r8_adjacency, require_no_personal_r9_choice_topic,
-    require_no_personal_rc_initiation)
+    require_no_personal_rc_initiation,
+    require_no_personal_rc_escalation)
 from services.storage.msc_ingest_candidates import (
     ensure_ingest_candidate_schema,
     ingest_candidate_counts,
@@ -9147,6 +9148,7 @@ class RelationalCalibrationStore:
         note: str = "",
         actor: str = "system",
     ) -> dict[str, Any]:
+        require_no_personal_rc_escalation(provenance=directionality_semantics)
         relation_id = _clean(relation_id, 300)
         prior_assessment_id = _clean(
             prior_assessment_id,

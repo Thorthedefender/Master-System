@@ -16,7 +16,8 @@ from typing import Any
 from services.ingest.msc_source_tier import (require_no_halo_icon_only_authority,
     require_no_personal_recalibration, require_no_personal_receive_frontier,
     require_no_personal_r8_adjacency, require_no_personal_r9_choice_topic,
-    require_no_personal_rc_initiation)
+    require_no_personal_rc_initiation,
+    require_no_personal_rc_escalation)
 
 from services.relational.msc_relational_calibration_store import (
     RelationalCalibrationStore,
@@ -195,6 +196,7 @@ class RelationalCalibrationOverlay:
         scale_max: float | None = None,
         actor: str = "calibration",
     ) -> dict[str, Any]:
+        require_no_personal_rc_escalation(source_kind, measurement_architecture, source_ref, node_key, coordinate_key)
         require_no_personal_rc_initiation(source_kind, measurement_architecture, source_ref, node_key, coordinate_key)
         require_no_personal_r9_choice_topic(source_kind, measurement_architecture, source_ref, node_key, coordinate_key)
         require_no_personal_r8_adjacency(source_kind, measurement_architecture, source_ref, node_key, coordinate_key)

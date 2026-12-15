@@ -128,3 +128,134 @@ def reconcile_conversation_exports(*, audit_manifest: dict | None = None,
         "missing_id_means_deleted": False, "matching_hash_claims_prove_raw_bytes": False,
     }
     return result
+
+
+
+TURN_MANIFEST_SCHEMA = "MSC-CONVERSATION-TURN-MANIFEST-1.0"
+TURN_ASSESSMENT_SCHEMA = "MSC-CONVERSATION-TURN-ORDER-ASSESSMENT-1.0"
+
+
+def assess_conversation_turn_order(*, manifest: dict | None = None) -> dict[str, Any]:
+    """Inspect explicit, conversation-local parent links, not a global timeline.
+
+    The owner supplies metadata derived from an authorized local export. Null
+    timestamps and unknown parent states are not inferred from list position.
+    Root is a supplied claim, not proof that the original first turn survives.
+    """
+    result = {
+        "schema": TURN_ASSESSMENT_SCHEMA, "gap_id": "GAP-017",
+        "transaction": 291, "severity": "HIGH",
+        "gap_status": "OPEN_RAW_CONVERSATION_ORDERING_LIMITATION",
+        "raw_project_conversation_total": None, "raw_project_turn_total": None,
+        "raw_project_coverage_percent": None,
+        "complete_project_turn_order_verified": False,
+        "cross_conversation_total_order_established": False,
+        "raw_source_bytes_verified": False,
+        "project_membership_independently_verified": False,
+        "source_evidence_created": False, "source_state_mutated": False,
+        "comparison_scope": "OWNER_SUPPLIED_TURN_METADATA_ONLY",
+        "source": None, "supplied_conversation_count": None,
+        "supplied_turn_count": None, "conversations": None,
+    }
+    if manifest is None:
+        result["status"] = "WAITING_FOR_OWNER_SUPPLIED_TURN_MANIFEST"
+        return result
+    if not isinstance(manifest, dict) or set(manifest) != {
+        "schema", "project_id", "source_ref", "source_sha256", "conversations"
+    } or manifest["schema"] != TURN_MANIFEST_SCHEMA:
+        raise ValueError("GAP-017 invalid turn manifest envelope")
+    project = _identifier(manifest["project_id"], "project_id")
+    ref = _identifier(manifest["source_ref"], "source_ref")
+    digest = manifest["source_sha256"]
+    if not isinstance(digest, str) or not _SHA.fullmatch(digest):
+        raise ValueError("GAP-017 source_sha256 must be lowercase SHA-256")
+    conversations = manifest["conversations"]
+    if not isinstance(conversations, list):
+        raise ValueError("GAP-017 conversations must be a list")
+    reports = {}
+    total = 0
+    for conversation in conversations:
+        if not isinstance(conversation, dict) or set(conversation) != {
+            "conversation_id", "turns"
+        } or not isinstance(conversation["turns"], list):
+            raise ValueError("GAP-017 invalid conversation")
+        cid = _identifier(conversation["conversation_id"], "conversation_id")
+        if cid in reports:
+            raise ValueError("GAP-017 duplicate conversation ID")
+        turns = {}
+        for row in conversation["turns"]:
+            if not isinstance(row, dict) or set(row) != {
+                "turn_id", "parent_state", "parent_turn_id", "created_at"
+            }:
+                raise ValueError("GAP-017 invalid turn metadata")
+            tid = _identifier(row["turn_id"], "turn_id")
+            if tid in turns:
+                raise ValueError("GAP-017 duplicate turn ID within conversation")
+            state, parent = row["parent_state"], row["parent_turn_id"]
+            if state == "LINKED":
+                parent = _identifier(parent, "parent_turn_id")
+            elif state in ("ROOT", "UNKNOWN"):
+                if parent is not None:
+                    raise ValueError("GAP-017 root/unknown cannot declare a parent")
+            else:
+                raise ValueError("GAP-017 invalid parent state")
+            stamp = _timestamp(row["created_at"])
+            turns[tid] = (state, parent, datetime.fromisoformat(stamp) if stamp else None)
+        total += len(turns)
+        roots, unknown, missing, inverted, equal = [], [], [], [], []
+        edges = []
+        children = {}
+        for tid, (state, parent, stamp) in sorted(turns.items()):
+            if state == "ROOT":
+                roots.append(tid)
+            elif state == "UNKNOWN":
+                unknown.append(tid)
+            elif parent not in turns:
+                missing.append({"turn_id": tid, "missing_parent_turn_id": parent})
+            else:
+                edges.append({"parent_turn_id": parent, "child_turn_id": tid})
+                children.setdefault(parent, []).append(tid)
+                parent_stamp = turns[parent][2]
+                if stamp is not None and parent_stamp is not None:
+                    if stamp < parent_stamp:
+                        inverted.append(tid)
+                    elif stamp == parent_stamp:
+                        equal.append(tid)
+
+        # Iterative parent walk detects cycles without treating timestamps or
+        # export row order as causal edges; each node is completed once.
+        done = set()
+        for tid in turns:
+            trail = set()
+            node = tid
+            while node in turns and node not in done:
+                if node in trail:
+                    raise ValueError("GAP-017 cycle in supplied parent graph")
+                trail.add(node)
+                state, parent, _ = turns[node]
+                if state != "LINKED":
+                    break
+                node = parent
+            done.update(trail)
+        forks = sorted(key for key, values in children.items() if len(values) > 1)
+        structurally_connected = bool(turns) and len(roots) == 1 and not unknown and not missing
+        reports[cid] = {
+            "conversation_id": cid, "supplied_turn_count": len(turns),
+            "declared_root_turn_ids": roots, "unknown_parent_turn_ids": unknown,
+            "missing_parent_links": missing, "explicit_local_parent_links": edges,
+            "fork_parent_turn_ids": forks,
+            "turn_ids_without_timestamp": sorted(tid for tid, row in turns.items() if row[2] is None),
+            "child_timestamp_before_parent_turn_ids": inverted,
+            "child_timestamp_equal_parent_turn_ids": equal,
+            "supplied_graph_connected_to_one_declared_root": structurally_connected,
+            "supplied_graph_is_single_parent_chain": structurally_connected and not forks,
+            "original_conversation_complete_verified": False,
+        }
+    result.update({
+        "source": {"project_id": project, "source_ref": ref,
+                   "source_sha256": digest, "manifest_sha256": _hash(manifest)},
+        "supplied_conversation_count": len(reports), "supplied_turn_count": total,
+        "conversations": [reports[key] for key in sorted(reports)],
+        "status": "BOUNDED_PARENT_GRAPH_ASSESSED_GAP_REMAINS_OPEN",
+    })
+    return result

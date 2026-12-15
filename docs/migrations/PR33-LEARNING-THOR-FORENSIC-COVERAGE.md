@@ -4334,7 +4334,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **420 — LT-FS03-CAP-360 — SuccessfulPacketDelivery != Authorization**
 - [x] **421 — LT-FS03-CAP-361 — TemporalFeasibility modifier**
 - [x] **422 — LT-FS03-CAP-362 — Cross-model equivalence mapping**
-- [ ] **423 — LT-FS03-CAP-363 — AggregateCoherenceCheck**
+- [x] **423 — LT-FS03-CAP-363 — AggregateCoherenceCheck**
 - [ ] **424 — LT-FS03-CAP-364 — NoSinglePacketEqualsLove**
 - [ ] **425 — LT-FS03-CAP-365 — Aggregate promotion evidence criteria**
 - [ ] **426 — LT-FS03-CAP-366 — Packet-to-aggregate promotion pipeline**
@@ -4901,3 +4901,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 422 / LT-FS03-CAP-362 — Cross-model equivalence mapping**
   - disposition: `IMPLEMENTED_GENERIC_ENGINEERING_VOCABULARY_CROSSWALK / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 source addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added a static engineering vocabulary crosswalk across floor, tank, house and data-center terms for nine concept classes. Labels are conceptual analogies only, not equivalent measurements, state conversions, authority, or personal mappings. Unknown concepts remain unknown; returned dictionaries are independent copies. No personal inference, consent inference, evidence promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native interpersonal semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-422-CAP-362-RECEIPT.md`. CAP-363 not started; no Actions.
+
+- [x] **Transaction 423 / LT-FS03-CAP-363 — AggregateCoherenceCheck**
+  - disposition: `IMPLEMENTED_GENERIC_AGGREGATE_TEST_DECLARATIONS / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 source addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added a read-only non-personal software/equipment aggregate test documentation check for repeated observations, cross-day/context coverage, independent measurements, load robustness, and unresolved alternative explanations. Explicit failed criteria block documentation readiness, unknown criteria remain unknown, and all declared criteria met is not validation or promotion. No personal inference, consent inference, evidence promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native interpersonal semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-423-CAP-363-RECEIPT.md`. CAP-364 not started; no Actions.

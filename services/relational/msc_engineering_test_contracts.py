@@ -245,3 +245,34 @@ def describe_engineering_crosswalk(concept: str | None = None) -> dict[str, Any]
         "personal_mapping_performed": False,
         **_no_authority(),
     }
+
+
+def describe_aggregate_test_declarations(*, repeated_observations: bool | None = None,
+                                         cross_day_coverage: bool | None = None,
+                                         cross_context_coverage: bool | None = None,
+                                         independent_measurements: bool | None = None,
+                                         robust_under_load: bool | None = None,
+                                         alternative_explanations_excluded: bool | None = None) -> dict[str, Any]:
+    """Summarize declared test coverage for non-personal technical systems."""
+    criteria = _flags({
+        "repeated_observations": repeated_observations,
+        "cross_day_coverage": cross_day_coverage,
+        "cross_context_coverage": cross_context_coverage,
+        "independent_measurements": independent_measurements,
+        "robust_under_load": robust_under_load,
+        "alternative_explanations_excluded": alternative_explanations_excluded,
+    })
+    if "DECLARED_ABSENT" in criteria.values():
+        status = "DECLARED_CRITERION_UNMET"
+    elif "UNKNOWN_NO_DATA" in criteria.values():
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "ALL_CRITERIA_DECLARED_NOT_VALIDATED"
+    return {
+        "criteria": criteria,
+        "status": status,
+        "aggregate_verified": False,
+        "promotion_performed": False,
+        "personal_aggregate_computed": False,
+        **_no_authority(),
+    }

@@ -4423,7 +4423,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **509 — LT-FS03-CAP-449 — EF31 target-window projection**
 - [x] **510 — LT-FS03-CAP-450 — EF31 forecast model ensemble M0–M6**
 - [x] **511 — LT-FS03-CAP-451 — Rolling-origin forecast backtest selection**
-- [ ] **512 — LT-FS03-CAP-452 — No naïve constant acceleration**
+- [x] **512 — LT-FS03-CAP-452 — No naïve constant acceleration**
 - [ ] **513 — LT-FS03-CAP-453 — Bounded-coordinate forecasting**
 - [ ] **514 — LT-FS03-CAP-454 — Forecast confidence widening with horizon**
 - [ ] **515 — LT-FS03-CAP-455 — EF31 anticipation start state**
@@ -5168,3 +5168,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 511 / LT-FS03-CAP-451 — Rolling-origin forecast backtest selection**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_BACKTEST_PROVENANCE / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Checks explicitly declared chronological training and holdout separation, repeated origins, out-of-sample scoring and independent review for synthetic equipment tests; does not perform selection or weighting. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-511-CAP-451-RECEIPT.md`. CAP-452 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 512 / LT-FS03-CAP-452 — No naïve constant acceleration**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_EXTRAPOLATION_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Rejects declared uncontrolled constant-acceleration extrapolation for synthetic equipment tests and distinguishes missing control declarations; does not extrapolate any trajectory. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-512-CAP-452-RECEIPT.md`. CAP-453 not started at this checkpoint; no Actions dispatched.

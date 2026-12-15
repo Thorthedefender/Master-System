@@ -2106,3 +2106,15 @@ def describe_engineering_technical_backtest_provenance(*, chronological_split: b
     status = "BACKTEST_DECLARATION_BLOCKED" if blocked else "UNKNOWN_NO_DATA" if unknown else "BACKTEST_DECLARED_NOT_VERIFIED"
     return {"status": status, "declarations": declarations, "blocked": blocked, "unknown": unknown,
             "model_selected": False, "weights_computed": False, "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_technical_extrapolation_guard(*, constant_acceleration_uncontrolled: bool | None = None, damping_reviewed: bool | None = None, horizon_reviewed: bool | None = None) -> dict[str, Any]:
+    """Check an equipment extrapolation declaration without computing a trajectory."""
+    declarations = _flags({"constant_acceleration_uncontrolled": constant_acceleration_uncontrolled,
+                           "damping_reviewed": damping_reviewed, "horizon_reviewed": horizon_reviewed})
+    blocked = (constant_acceleration_uncontrolled is True or damping_reviewed is False or horizon_reviewed is False)
+    status = ("EXTRAPOLATION_DECLARATION_BLOCKED" if blocked else
+              "UNKNOWN_NO_DATA" if "UNKNOWN_NO_DATA" in declarations.values() else
+              "CONTROLS_DECLARED_NOT_VERIFIED")
+    return {"status": status, "declarations": declarations, "trajectory_computed": False,
+            "forecast_generated": False, **_no_authority()}

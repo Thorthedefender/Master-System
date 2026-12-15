@@ -49,6 +49,14 @@ Working code already exists for:
 
 The remaining job is to turn the Learning Thor source architecture into **executable adapters feeding those engines**, not merely describe bindings.
 
+## Current verification checkpoint — run #20 (2026-12-15)
+
+- Scope 00–543; tested commit `a10a65c577b76f1f053febe41e3d3ecd9197dc13` on PR #43 (`learning-thor-migration-v2`). [Run #20](https://github.com/Thorthedefender/Master-System/actions/runs/49666271208).
+- **Executable suites PASS / full acceptance FAIL (OPEN 297–316).** 5,978 changed top-level regressions and 162 Learning Thor regressions passed; ingest/migration tests, static checks before ledger gate, and container build/runtime smoke passed. Suite totals overlap; not unique counts. 524/544 ledger rows checked; 442 recognized required closeout receipts; no unexpected open rows, missing rows, duplicates, or missing checked-row receipts reported.
+- Run #19 failures are superseded for the tested executable suites, not erased. The workflow's full-scope gate and historical receipts remain unchanged. No blanket source parity, native parity, release readiness or acceptance certification.
+- Durable verification receipt: `docs/migrations/source-audit/PR33-VALIDATION-RUN-20-00-543-RECEIPT.md`.
+- **Next transaction: 297**, source/artifact/capability coverage closure, followed by 298–316 in order. Do not mark them checked from this CI result. Current source bytes, source-specific parity and live deployment acceptance remain required where applicable.
+
 ## Build transactions
 
 ### Wave 0 — stabilize the current branch

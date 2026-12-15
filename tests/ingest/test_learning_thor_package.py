@@ -288,6 +288,35 @@ class LearningThorPackageTests(unittest.TestCase):
             recovery["may_create_direct_evidence_by_provenance_alone"]
         )
 
+    def test_gap014_growth_repair_supplement_stays_reviewable_not_original(self):
+        with zipfile.ZipFile(self._package(), "r") as zf:
+            manifest = parse_learning_thor_package(zf)
+            supplements = [
+                item for item in manifest["artifacts"]
+                if item.get("artifact_class") == "CONVERSATION_DERIVED_SUPPLEMENT"
+            ]
+            self.assertEqual(len(supplements), 1)
+            supplement = supplements[0]
+            self.assertIn(b"Recovered from project conversation history",
+                          zf.read(supplement["path"]))
+        self.assertEqual(supplement["source_kind"], "conversation_recovery_supplement")
+        self.assertEqual(supplement["content_origin"], "conversation_derived_recovery")
+        self.assertTrue(supplement["project_scoped"])
+        self.assertFalse(supplement["raw_source"])
+        self.assertEqual(supplement["evidence_credit"], "none")
+        recovery = supplement["conversation_recovery"]
+        self.assertEqual(recovery["recovery_scope"], "growth_repair")
+        self.assertTrue(recovery["semantic_promotion_requires_owner_review"])
+        for key in (
+            "original_standalone_artifact_identity_established",
+            "may_claim_original_artifact_hash",
+            "may_claim_original_artifact_timestamp",
+            "may_create_direct_evidence_by_provenance_alone",
+            "derived_engines_may_relabel_as_original",
+        ):
+            with self.subTest(key=key):
+                self.assertIs(recovery[key], False)
+
     def test_trusted_manifest_hash_mismatch_fails_closed(self):
         with zipfile.ZipFile(self._package(), "r") as zf:
             manifest = parse_learning_thor_package(zf)

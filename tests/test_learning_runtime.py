@@ -2931,6 +2931,9 @@ class LearningRuntimeApiTests(unittest.TestCase):
             source["metadata"]["conversation_recovery"]["schema"],
             "MSC-LT-CONVERSATION-RECOVERY-1.0",
         )
+        # GAP-014: retaining a reviewable document must not discard any
+        # part of its recovery or semantic-promotion boundary.
+        self.assertEqual(source["metadata"]["conversation_recovery"], recovery)
         self.assertFalse(
             source["metadata"]["original_standalone_artifact_claimed"]
         )
@@ -2960,6 +2963,7 @@ class LearningRuntimeApiTests(unittest.TestCase):
             self.assertFalse(
                 value["original_standalone_artifact_claimed"]
             )
+            self.assertEqual(value["conversation_recovery"], recovery)
         structure = next(
             item for item in observations
             if item["feature_type"] == "artifact.content_structure"
@@ -2992,6 +2996,7 @@ class LearningRuntimeApiTests(unittest.TestCase):
                 "original_standalone_artifact_claimed"
             ]
         )
+        self.assertEqual(world_artifact["state"]["conversation_recovery"], recovery)
 
 
 if __name__ == "__main__":

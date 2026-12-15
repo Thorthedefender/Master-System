@@ -859,3 +859,22 @@ def describe_engineering_schema_stability(*, baseline_definition: str | None = N
     return {"baseline_definition": baseline_definition, "candidate_definition": candidate_definition,
             "status": status, "declarations": declarations, "schema_rewritten": False,
             "category_reassigned": False, "measurement_updated": False, **_no_authority()}
+
+
+def describe_engineering_schema_review_candidate(*, current_version: str | None = None,
+        repeated_conflict: bool | None = None, conflict_record_id: str | None = None) -> dict[str, Any]:
+    """Document a technical schema review candidate without applying a change."""
+    for value in (current_version, conflict_record_id):
+        if value is not None and (type(value) is not str or not value.strip()):
+            raise ValueError("version and record identifier must be nonblank or unknown")
+    declarations = _flags({"repeated_conflict": repeated_conflict})
+    if current_version is None or repeated_conflict is None:
+        status = "UNKNOWN_NO_DATA"
+    elif repeated_conflict is True:
+        status = ("TECHNICAL_SCHEMA_REVIEW_CANDIDATE" if conflict_record_id is not None
+                  else "REVIEW_REQUIRED_RECORD_UNRESOLVED")
+    else:
+        status = "NO_REPEATED_CONFLICT_DECLARED"
+    return {"current_version": current_version, "conflict_record_id": conflict_record_id,
+            "status": status, "declarations": declarations, "schema_rewritten": False,
+            "review_approved": False, "new_version_created": False, **_no_authority()}

@@ -4361,7 +4361,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **447 — LT-FS03-CAP-387 — Calibration learning loop**
 - [x] **448 — LT-FS03-CAP-388 — Independent calibration back-check**
 - [x] **449 — LT-FS03-CAP-389 — Semantic drift invariant**
-- [ ] **450 — LT-FS03-CAP-390 — SEMANTIC_REBUCKET_REVIEW_CANDIDATE**
+- [x] **450 — LT-FS03-CAP-390 — SEMANTIC_REBUCKET_REVIEW_CANDIDATE**
 - [ ] **451 — LT-FS03-CAP-391 — ActionThreshold != ConsentThreshold**
 - [ ] **452 — LT-FS03-CAP-392 — Calibration promotion status vocabulary**
 - [ ] **453 — LT-FS03-CAP-393 — Full-run calibration minimum-confidence/provenance gate**
@@ -4982,3 +4982,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 449 / LT-FS03-CAP-389 — Semantic drift invariant**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_SCHEMA_STABILITY_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Separates declared technical measurement changes from category-definition changes. A changed definition or repeated conflict requires separate versioned review; no category or schema is silently rewritten and no personal interpretation occurs. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-449-CAP-389-RECEIPT.md`. CAP-390 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 450 / LT-FS03-CAP-390 — SEMANTIC_REBUCKET_REVIEW_CANDIDATE**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_SCHEMA_REVIEW_CANDIDATE / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Adds read-only technical schema review candidate metadata. Repeated conflicts trigger review without changing the current schema version. Absent version or conflict information remains unresolved; no review is approved or applied. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-450-CAP-390-RECEIPT.md`. CAP-391 not started at this checkpoint; no Actions dispatched.

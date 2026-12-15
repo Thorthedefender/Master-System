@@ -132,6 +132,7 @@ from services.system.msc_bias_challenge_command import execute_bias_challenge_co
 from services.system.msc_source_trace_command import execute_source_trace_command
 from services.system.msc_contextual_continuation_command import execute_contextual_continuation_command
 from services.relational.msc_house_diagnostic_metaphor import record_house_diagnostic
+from services.relational.msc_fuel_tank_metaphor import record_fuel_tank_metaphor
 from services.system.msc_migration_freeze_defect_register import MigrationFreezeDefectRegister
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
 from services.financial.msc_financial_store import FinancialStore
@@ -11054,6 +11055,19 @@ class H(cognitive.H):
                 except PermissionError:
                     return self.json(403, {"ok": False, "error": "live_wall_recalculation_confirmation_required"})
                 return self.json(200 if item["status"] == "NATIVE_RUNTIME_PASS_WALL_UNVERIFIED" else 409, item)
+
+            if route == "/api/relational/analysis/fuel-tank-metaphor":
+                fields = {"relation_id", "request_id", "node_key", "coordinate_key",
+                          "snapshot_id", "vapor_evaluation_id", "confirm_record"}
+                if set(body) != fields:
+                    raise ValueError("CAP-245 exact tank metaphor envelope required")
+                try:
+                    item = record_fuel_tank_metaphor(
+                        **body, store=RELATIONAL_STORE, vapor=RELATIONAL_VAPOR_FIELD,
+                    )
+                except PermissionError:
+                    return self.json(403, {"ok": False, "error": "CAP-245 confirmation required"})
+                return self.json(200 if item["deduplicated"] else 201, item)
 
             if route == "/api/relational/analysis/house-diagnostic":
                 # CAP-244: confirmed derived diagnostic receipt only.

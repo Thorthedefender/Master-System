@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.218.0",
+  "schema_version": "1.219.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -7,6 +7,32 @@
   "scope": "bitemporal_relational_evidence_rc7_v22_muac_r6",
   "parent_route": "/master/dashboard",
   "runtime": {
+    "fuel_tank_metaphor": {
+      "schema": "MSC-FUEL-TANK-METAPHOR-1.0",
+      "source_capability": "CAP-245",
+      "audit_unit": "LT-AUDIT-MIG-245",
+      "method": "POST",
+      "route": "/api/relational/analysis/fuel-tank-metaphor",
+      "exact_request_fields": [
+        "relation_id",
+        "request_id",
+        "node_key",
+        "coordinate_key",
+        "snapshot_id",
+        "vapor_evaluation_id",
+        "confirm_record"
+      ],
+      "existing_relational_owner_role_guard": true,
+      "literal_receipt_confirmation_required": true,
+      "snapshot_as_of_only": true,
+      "native_vapor_receipt_integrity_verified": true,
+      "common_horizon_verified": false,
+      "metaphor_is_evidence": false,
+      "append_only_derived_receipt": true,
+      "source_project_parity_verified": false,
+      "owner_acceptance_verified": false
+    },
+
     "house_diagnostic_metaphor": {
       "schema": "MSC-HOUSE-DIAGNOSTIC-METAPHOR-1.0",
       "source_capability": "CAP-244",

@@ -18,6 +18,9 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
 
 ## Execution receipts
 
+- [x] **Transaction 272 / LT-AUDIT-MIG-245 / CAP-245 — Fuel-tank/sediment/vapor mapping**
+  - disposition: `BOUNDED_NATIVE_AS_OF_TANK_METAPHOR / DERIVED_RECEIPT / ACCEPTANCE_PENDING`. Source-defined sediment/floor, live liquid and vapor labels remain distinct; named native same-relation snapshot and separately verified CAP-114 vapor receipt, no historical/current merge or inferred selection/consent. Missing values and topology/gates/modifiers/settlement-density remain UNKNOWN. Confirmed append-only hashed receipt, exact request idempotency; 15 isolated tests authored, not executed. Guarded POST, contract v1.219.0, receipt `docs/migrations/source-audit/PR33-TXN-272-CAP-245-RECEIPT.md`. Full source parity/acceptance and prior verification pending. No GitHub Actions.
+
 - [x] **PR33 validation batch — transactions 00–162 executable-validated**
   - workflow: `PR33 Transactions 00-162 Full Validation`
   - run: `37039606334`

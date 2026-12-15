@@ -4317,7 +4317,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **403 — LT-FS03-CAP-343 — SensorWetting**
 - [x] **404 — LT-FS03-CAP-344 — SensorWetting progression state machine**
 - [x] **405 — LT-FS03-CAP-345 — SensorWetting != Occupancy**
-- [ ] **406 — LT-FS03-CAP-346 — HARD GATE cap type**
+- [x] **406 — LT-FS03-CAP-346 — HARD GATE cap type**
 - [ ] **407 — LT-FS03-CAP-347 — CONDITIONAL CAP type**
 - [ ] **408 — LT-FS03-CAP-348 — FILTER / MEMBRANE cap type**
 - [ ] **409 — LT-FS03-CAP-349 — OBSERVATION CAP type**
@@ -4850,3 +4850,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 405 / LT-FS03-CAP-345 — SensorWetting != Occupancy**
   - disposition: `IMPLEMENTED_GENERIC_TEST_COVERAGE_NONINFERENCE_CONTRACT / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added read-only equipment/software test coverage boundary: recognized diagnostic stages do not establish installed occupancy, authorization or deployment. Missing stage remains unknown; selection/enactment declarations are outside diagnostic authority. No personal inference, evidence promotion, state mutation or runtime integration. Five synthetic regression methods authored, not executed. Native parity remains pending. Receipt `docs/migrations/source-audit/PR33-TXN-405-CAP-345-RECEIPT.md`. CAP-346 not started; no Actions.
+
+- [x] **Transaction 406 / LT-FS03-CAP-346 — HARD GATE cap type**
+  - disposition: `IMPLEMENTED_RESTRICTIVE_HARD_GATE_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Existing native Boundary/Consent authority retained. Added read-only hard gate guard: closed declarations remain restrictive, absent or malformed declarations fail closed, and an open declaration cannot grant permission or independently verify a changed boundary. No pressure, scoring, personal inference, source mutation, reopening or runtime integration. Five synthetic regression methods authored, not executed. Native registry integration and parity remain pending. Receipt `docs/migrations/source-audit/PR33-TXN-406-CAP-346-RECEIPT.md`. CAP-347 not started; no Actions.

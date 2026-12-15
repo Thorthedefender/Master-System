@@ -1556,3 +1556,20 @@ def describe_engineering_technical_independent_trigger_evidence(*, independent_t
     return {"declarations": declarations, "status": status,
             "trigger_inferred": False, "record_verified": False, "test_executed": False,
             **_no_authority()}
+
+
+def describe_engineering_technical_control_fixture_separation(*, fixture_category: str | None = None, target_system_test: bool | None = None, scope_matches: bool | None = None) -> dict[str, Any]:
+    """Preserves an explicit synthetic software control fixture category separately from a target-system test declaration, rejecting conflicting scope without inferring target behavior or computing calibration."""
+    if fixture_category is not None and (type(fixture_category) is not str or fixture_category not in (
+            "MOCK", "NEGATIVE_CONTROL", "REFERENCE", "HYPOTHETICAL")):
+        raise ValueError("unknown technical control fixture category")
+    declarations = _flags({"target_system_test": target_system_test, "scope_matches": scope_matches})
+    if scope_matches is False or (fixture_category is not None and target_system_test is True):
+        status = "CONTROL_SCOPE_BLOCKED"
+    elif fixture_category is None or target_system_test is not False or scope_matches is not True:
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "CONTROL_FIXTURE_DECLARED_NOT_VERIFIED"
+    return {"fixture_category": fixture_category, "declarations": declarations, "status": status,
+            "target_behavior_inferred": False, "calibration_computed": False,
+            "test_executed": False, **_no_authority()}

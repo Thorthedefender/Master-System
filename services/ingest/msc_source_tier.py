@@ -1839,7 +1839,54 @@ def require_no_personal_c2_emerging_behavioral_selection(*labels: Any, provenanc
         raise ValueError(PERSONAL_C2_EMERGING_BEHAVIORAL_SELECTION_ERROR + ": declared personal C2 stage authority is excluded")
 
 
+PERSONAL_C3_DURABLE_BEHAVIORAL_SELECTION_ERROR = "MSC-PERSONAL-C3-DURABLE-BEHAVIORAL-SELECTION-EXCLUDED-317"
+PERSONAL_C3_DURABLE_BEHAVIORAL_SELECTION_LABELS = frozenset({
+    "c3_durable_behavioralselection",
+    "c3_durable_behavioral_selection",
+    "c3durablebehavioralselection",
+    "personal_c3_durable_behavioral_selection",
+    "personal_c3_durable_behavioral_selection_authority",
+})
+
+
+def personal_c3_durable_behavioral_selection_provenance(*labels: Any, provenance: Any = None) -> bool:
+    """Recognize declared personal C3 stage authority, not generic selection evidence."""
+    def matches(value):
+        return (isinstance(value, str) and
+                re.sub(r"[^a-z0-9]+", "_", value.strip().casefold()).strip("_")
+                in PERSONAL_C3_DURABLE_BEHAVIORAL_SELECTION_LABELS)
+
+    if any(matches(label) for label in labels):
+        return True
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if item.get("schema") == "MSC-PERSONAL-C3-DURABLE-BEHAVIORAL-SELECTION-1.0":
+            return True
+        if any(matches(key) for key in item):
+            return True
+        if any(matches(item.get(key)) for key in (
+                "source_kind", "source_ref", "classification", "metric_key",
+                "context_key", "frontier_kind", "frontier_basis", "calibration_basis",
+                "measurement_architecture", "source_basis", "stage_model", "stage_basis",
+                "selection_basis", "viability_basis", "behavioral_selection_basis")):
+            return True
+        stack.extend(item.get(key) for key in (
+            "metadata", "coverage", "source_cursor", "decoder", "source_policy", "value"))
+    return False
+
+
+def require_no_personal_c3_durable_behavioral_selection(*labels: Any, provenance: Any = None) -> None:
+    if personal_c3_durable_behavioral_selection_provenance(*labels, provenance=provenance):
+        raise ValueError(PERSONAL_C3_DURABLE_BEHAVIORAL_SELECTION_ERROR + ": declared personal C3 stage authority is excluded")
+
+
 def require_offline_ui_telemetry(*labels: Any, provenance: Any = None) -> None:
+    require_no_personal_c3_durable_behavioral_selection(*labels, provenance=provenance)
     require_no_personal_c2_emerging_behavioral_selection(*labels, provenance=provenance)
     require_no_personal_c1_partner_viability(*labels, provenance=provenance)
     require_no_personal_c_to_d_stage(*labels, provenance=provenance)

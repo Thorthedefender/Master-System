@@ -276,3 +276,29 @@ def describe_aggregate_test_declarations(*, repeated_observations: bool | None =
         "personal_aggregate_computed": False,
         **_no_authority(),
     }
+
+
+def describe_packet_non_inference(packet_count: int | None = None) -> dict[str, Any]:
+    """A communication count is never proof of love, consent or permission.
+
+    This guard accepts no message content or person identifiers and performs no
+    personal assessment regardless of the count.
+    """
+    if packet_count is not None and (type(packet_count) is not int or packet_count < 0):
+        raise ValueError("packet count must be a nonnegative integer or unknown")
+    if packet_count is None:
+        status = "UNKNOWN_NO_DATA"
+    elif packet_count == 0:
+        status = "NO_PACKETS_DECLARED"
+    elif packet_count == 1:
+        status = "SINGLE_PACKET_NOT_PROOF"
+    else:
+        status = "MULTIPLE_PACKETS_NOT_PROOF"
+    return {
+        "packet_count": packet_count,
+        "status": status,
+        "love_established": False,
+        "relationship_state_promoted": False,
+        "private_feelings_inferred": False,
+        **_no_authority(),
+    }

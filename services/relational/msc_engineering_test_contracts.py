@@ -1043,3 +1043,23 @@ def describe_engineering_process_dependency_declarations(*, process_active: bool
     return {"declarations": declarations, "unresolved_test_id": unresolved_test_id,
             "status": status, "causality_inferred": False, "next_step_recommended": False,
             "process_state_changed": False, **_no_authority()}
+
+
+def describe_engineering_unresolved_category_guard(*, descriptive_category: str | None = None,
+        comparison_label: str | None = None, proposed_mapping: str | None = None,
+        mapping_reviewed: bool | None = None) -> dict[str, Any]:
+    """Preserve technical category labels while leaving canonical mapping unresolved."""
+    for value in (descriptive_category, comparison_label, proposed_mapping):
+        if value is not None and (type(value) is not str or not value.strip()):
+            raise ValueError("category labels must be nonblank or unknown")
+    declarations = _flags({"mapping_reviewed": mapping_reviewed})
+    if mapping_reviewed is False:
+        status = "MAPPING_REVIEW_BLOCKED"
+    elif mapping_reviewed is not True or proposed_mapping is None or descriptive_category is None:
+        status = "UNRESOLVED_PENDING_CALIBRATION"
+    else:
+        status = "MAPPING_DECLARED_NOT_APPLIED"
+    return {"descriptive_category": descriptive_category, "comparison_label": comparison_label,
+            "proposed_mapping": proposed_mapping, "canonical_category": None,
+            "status": status, "declarations": declarations, "mapping_applied": False,
+            "category_inferred": False, **_no_authority()}

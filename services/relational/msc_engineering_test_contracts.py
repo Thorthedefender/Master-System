@@ -751,3 +751,23 @@ def describe_engineering_unknown_threshold_bounds(*, lower_bound: int | None = N
             "declared_interval": interval, "status": status, "declarations": declarations,
             "threshold": None, "center": None, "calibration_performed": False,
             "confidence_computed": False, **_no_authority()}
+
+
+def describe_engineering_precision_guard(*, ordinal_range: tuple[int, int] | None = None,
+        compatible_measurement: bool | None = None) -> dict[str, Any]:
+    """Describe an ordinal equipment/software test range without inventing precision."""
+    if ordinal_range is not None and (
+            type(ordinal_range) is not tuple or len(ordinal_range) != 2
+            or any(type(v) is not int or v < 0 for v in ordinal_range)
+            or ordinal_range[0] > ordinal_range[1]):
+        raise ValueError("ordinal range must be an ordered pair of nonnegative integers")
+    declarations = _flags({"compatible_measurement": compatible_measurement})
+    if compatible_measurement is False:
+        status = "MEASUREMENT_COMPATIBILITY_BLOCKED"
+    elif ordinal_range is None:
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "ORDINAL_RANGE_ONLY_NOT_CALIBRATED"
+    return {"ordinal_range": ordinal_range, "declarations": declarations, "status": status,
+            "numeric_center": None, "threshold_vector": None, "threshold_fitted": False,
+            **_no_authority()}

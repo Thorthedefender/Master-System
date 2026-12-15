@@ -1,7 +1,7 @@
 name: PR33 Transactions 00-319 Full Validation
 
 on:
-  # Owner-requested full-scope validation 00-319; source head dada8d7efc6c49c9db4d74f15aa5e7de1c835c65.
+  # Owner-requested full-scope validation 00-319 after run 17 repairs; source head 258b94265aff6012d243949b368992d7257cea33.
   # Owner-requested transaction 00-255 verification rerun after CAP-216 transaction 225.
   # A change to this workflow on the PR33 branch explicitly triggers validation.
   # Owner-requested validation rerun after transaction 256; source head a3c20227766aba35c8cfa333a736f7ab5a76a76e.

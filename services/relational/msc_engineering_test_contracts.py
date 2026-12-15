@@ -2524,3 +2524,16 @@ def describe_engineering_sparse_log_coverage_guard(*, logged_records: int | None
               "LOG_COVERAGE_DECLARED_NOT_VERIFIED")
     return {"status": status, "logged_records": logged_records, "declarations": declarations,
             "actual_event_count": None, "event_volume_inferred": False, "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_unsampled_telemetry_guard(*, startup_observed: bool | None = None, voltage_sampled: bool | None = None, temperature_sampled: bool | None = None, vibration_sampled: bool | None = None, default_substitution: bool | None = None) -> dict[str, Any]:
+    """Keep synthetic equipment telemetry sampling coverage independent."""
+    declarations = _flags({"startup_observed": startup_observed, "voltage_sampled": voltage_sampled, "temperature_sampled": temperature_sampled, "vibration_sampled": vibration_sampled, "default_substitution": default_substitution})
+    channels = {key: "SAMPLE_DECLARED_NOT_VERIFIED" if value is True else "UNSAMPLED" if value is False else "UNKNOWN_NO_DATA" for key, value in {"voltage": voltage_sampled, "temperature": temperature_sampled, "vibration": vibration_sampled}.items()}
+    status = ("TELEMETRY_DEFAULT_BLOCKED" if default_substitution is True else
+              "UNKNOWN_NO_DATA" if default_substitution is None or startup_observed is None or "UNKNOWN_NO_DATA" in channels.values() else
+              "PARTIAL_TELEMETRY_COVERAGE" if "UNSAMPLED" in channels.values() else
+              "TELEMETRY_COVERAGE_DECLARED_NOT_VERIFIED")
+    return {"status": status, "declarations": declarations, "channels": channels,
+            "measurement_values": dict.fromkeys(channels), "defaults_applied": False,
+            "forecast_generated": False, **_no_authority()}

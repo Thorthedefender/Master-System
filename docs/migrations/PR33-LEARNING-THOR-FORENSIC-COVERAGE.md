@@ -4450,7 +4450,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **536 — LT-FS03-CAP-476 — Retrieval-state absence != interaction absence**
 - [x] **537 — LT-FS03-CAP-477 — Literal-source-first / no-vibe-coating rule**
 - [x] **538 — LT-FS03-CAP-478 — Sparse Growth-Tracker logging != sparse day**
-- [ ] **539 — LT-FS03-CAP-479 — Unsampled morning telemetry remains unsampled**
+- [x] **539 — LT-FS03-CAP-479 — Unsampled morning telemetry remains unsampled**
 - [ ] **540 — LT-FS03-CAP-480 — Pseudo-household pattern self-catch / reality-check repair**
 - [ ] **541 — LT-FS03-CAP-481 — Localized present-configuration correction**
 - [ ] **542 — LT-FS03-CAP-482 — CH negative-install hold after localized correction**
@@ -5249,3 +5249,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 538 / LT-FS03-CAP-478 — Sparse Growth-Tracker logging != sparse day**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_SPARSE_LOG_COVERAGE_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Sweep-03 transaction register and indexed audit excerpts reviewed; original conversation and direct source evidence not independently retrieved. Separates synthetic equipment log coverage from event volume. A sparse log or missing log does not establish a sparse observation period; unsupported volume claims are blocked. No personal activity tracking or event estimation. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-538-CAP-478-RECEIPT.md`. CAP-479 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 539 / LT-FS03-CAP-479 — Unsampled morning telemetry remains unsampled**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_UNSAMPLED_TELEMETRY_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Sweep-03 transaction register and indexed audit excerpts reviewed; original conversation and direct source evidence not independently retrieved. Preserves independent synthetic equipment startup, voltage, temperature and vibration sampling declarations. Startup alone never fills missing measurements; proposed default substitution is blocked. No personal telemetry, measurement inference or state changes. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-539-CAP-479-RECEIPT.md`. CAP-480 not started at this checkpoint; no Actions dispatched.

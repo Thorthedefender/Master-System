@@ -1381,3 +1381,20 @@ def describe_engineering_equipment_mode_authorization_separation(*,
         status = "AUTHORIZATION_DECLARATIONS_NOT_VERIFIED"
     return {"declarations": declarations, "status": status, "authorization_inferred": False,
             "authorization_issued": False, **_no_authority()}
+
+
+def describe_engineering_equipment_mode_execution_separation(*,
+        mode_selected: bool | None = None, mode_execution_reported: bool | None = None,
+        matching_test_scope: bool | None = None) -> dict[str, Any]:
+    """Keep equipment mode selection and execution reports independent."""
+    declarations = _flags({"mode_selected": mode_selected,
+                           "mode_execution_reported": mode_execution_reported,
+                           "matching_test_scope": matching_test_scope})
+    if matching_test_scope is False:
+        status = "EXECUTION_SCOPE_BLOCKED"
+    elif matching_test_scope is not True or mode_selected is None or mode_execution_reported is None:
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "EXECUTION_DECLARATIONS_NOT_VERIFIED"
+    return {"declarations": declarations, "status": status, "execution_inferred": False,
+            "selection_inferred": False, "command_issued": False, **_no_authority()}

@@ -2537,3 +2537,15 @@ def describe_engineering_unsampled_telemetry_guard(*, startup_observed: bool | N
     return {"status": status, "declarations": declarations, "channels": channels,
             "measurement_values": dict.fromkeys(channels), "defaults_applied": False,
             "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_stale_configuration_repair_guard(*, stale_premise_detected: bool | None = None, current_configuration_checked: bool | None = None, stale_operation_interrupted: bool | None = None, recurrence_eliminated_claimed: bool | None = None) -> dict[str, Any]:
+    """Review a synthetic stale-configuration repair without modifying equipment."""
+    declarations = _flags({"stale_premise_detected": stale_premise_detected, "current_configuration_checked": current_configuration_checked, "stale_operation_interrupted": stale_operation_interrupted, "recurrence_eliminated_claimed": recurrence_eliminated_claimed})
+    blocked = recurrence_eliminated_claimed is True or (stale_premise_detected is True and (current_configuration_checked is False or stale_operation_interrupted is False))
+    status = ("CONFIGURATION_REPAIR_BLOCKED" if blocked else
+              "UNKNOWN_NO_DATA" if None in (stale_premise_detected, current_configuration_checked, stale_operation_interrupted, recurrence_eliminated_claimed) else
+              "NO_STALE_PREMISE_DECLARED" if stale_premise_detected is False else
+              "CONFIGURATION_REPAIR_DECLARED_NOT_VERIFIED")
+    return {"status": status, "declarations": declarations, "recurrence_eliminated": False,
+            "repair_executed": False, "forecast_generated": False, **_no_authority()}

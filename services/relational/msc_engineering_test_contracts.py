@@ -1749,3 +1749,15 @@ def describe_engineering_technical_packet_replay_declarations(*, chronological: 
     else:
         status = "TECHNICAL_REPLAY_DECLARED_NOT_VERIFIED"
     return {"declarations": declarations, "status": status, "mode": "INSTRUMENT_LOG_REPLAY", "replay_executed": False, "test_executed": False, **_no_authority()}
+
+
+def describe_engineering_technical_pure_counterfactual_declarations(*, hypothetical_declared: bool | None = None, baseline_frozen: bool | None = None, sandbox_isolated: bool | None = None, model_only_label: bool | None = None, no_observation_claim: bool | None = None, no_evidence_promotion: bool | None = None) -> dict[str, Any]:
+    """Checks an explicitly hypothetical synthetic software fixture with a frozen baseline, isolation and model-only labeling. Rejects historical or evidence promotion claims; no simulation is performed."""
+    declarations = _flags({"hypothetical_declared": hypothetical_declared, "baseline_frozen": baseline_frozen, "sandbox_isolated": sandbox_isolated, "model_only_label": model_only_label, "no_observation_claim": no_observation_claim, "no_evidence_promotion": no_evidence_promotion})
+    if "DECLARED_ABSENT" in declarations.values():
+        status = "COUNTERFACTUAL_FIXTURE_BLOCKED"
+    elif "UNKNOWN_NO_DATA" in declarations.values():
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "COUNTERFACTUAL_FIXTURE_DECLARED_NOT_VERIFIED"
+    return {"declarations": declarations, "status": status, "mode": "COUNTERFACTUAL / MODEL TEST — NOT OBSERVATION", "simulation_executed": False, "test_executed": False, **_no_authority()}

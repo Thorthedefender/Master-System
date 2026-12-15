@@ -34,3 +34,41 @@ def describe_measurement_coverage(*, calibration_available: bool | None = None,
         "source_evidence": False,
         "state_mutation": False,
     }
+
+
+def describe_sensor_deployment_lag(*, reference_depth: int | None = None,
+                                   instrumented_depth: int | None = None,
+                                   same_horizon_verified: bool = False,
+                                   comparable_scale_verified: bool = False) -> dict[str, Any]:
+    """Qualitative coverage lag for explicitly supplied equipment/software metadata.
+
+    No actual depth is inferred, no numeric lag is estimated, and later
+    measurements never backfill earlier horizons. Caller declarations do
+    not constitute independent verification or evidence.
+    """
+    for depth in (reference_depth, instrumented_depth):
+        if depth is not None and (type(depth) is not int or depth < 0):
+            raise ValueError("declared depth must be a nonnegative integer or unknown")
+    for flag in (same_horizon_verified, comparable_scale_verified):
+        if type(flag) is not bool:
+            raise ValueError("comparison declarations must be boolean")
+    status = "UNKNOWN_NO_DATA"
+    if reference_depth is not None and instrumented_depth is not None:
+        if same_horizon_verified and comparable_scale_verified:
+            if reference_depth > instrumented_depth:
+                status = "DECLARED_COVERAGE_LAG"
+            elif reference_depth == instrumented_depth:
+                status = "DECLARED_DEPTHS_EQUAL"
+            else:
+                status = "UNRESOLVED_DEPTH_ORDER"
+        else:
+            status = "UNVERIFIED_COMPARABILITY"
+    return {
+        "deployment_lag_status": status,
+        "reference_depth_inferred": False,
+        "numeric_lag_estimated": False,
+        "historical_measurement_backfilled": False,
+        "independent_verification": False,
+        "source_evidence": False,
+        "state_mutation": False,
+    }

@@ -4313,7 +4313,7 @@ Sweep-02 coverage reconciliation: 44 Audit-1 omissions are already mapped in tra
 Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRANSACTION_REGISTER.md` carries the detailed source/rule/authority/parity contract for every CAP-341..CAP-483 unit. The original Sweep-03 index and validation receipt are preserved beside it, and `LT_FORENSIC_SWEEP_03_INTEGRATION_RECEIPT.json` records the complete-package SHA-256 and archive policy.
 
 - [x] **401 — LT-FS03-CAP-341 — NoCalibratedMeasurement != NoTraffic**
-- [ ] **402 — LT-FS03-CAP-342 — SensorDeploymentLag**
+- [x] **402 — LT-FS03-CAP-342 — SensorDeploymentLag**
 - [ ] **403 — LT-FS03-CAP-343 — SensorWetting**
 - [ ] **404 — LT-FS03-CAP-344 — SensorWetting progression state machine**
 - [ ] **405 — LT-FS03-CAP-345 — SensorWetting != Occupancy**
@@ -4838,3 +4838,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 401 / LT-FS03-CAP-341 — NoCalibratedMeasurement != NoTraffic**
   - disposition: `IMPLEMENTED_GENERIC_MEASUREMENT_COVERAGE_NONINFERENCE_CONTRACT / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Existing VaporField already records the no-calibration/no-traffic distinction. Added pure generic instrumentation-quality coverage diagnostic: explicit calibration and coverage declarations remain separate from unknown traffic, never imply occurrence or absence, and cannot mutate or backfill source. Six synthetic regression methods authored, not executed. Decision: implement only a read-only non-personal equipment/software metadata contract, not an interpersonal monitoring or scoring extension. No runtime integration, source-event ingestion, personal assessment or native parity claimed. Receipt `docs/migrations/source-audit/PR33-TXN-401-CAP-341-RECEIPT.md`. CAP-342 not started; no Actions.
+
+- [x] **Transaction 402 / LT-FS03-CAP-342 — SensorDeploymentLag**
+  - disposition: `IMPLEMENTED_GENERIC_QUALITATIVE_DEPLOYMENT_LAG_CONTRACT / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added read-only qualitative comparison of explicit equipment/software coverage depths only when same horizon and comparable scale are declared; missing or incomparable inputs fail to unknown/unverified, reversed order remains unresolved. No numerical lag calculation, actual reach inference, later-to-earlier backfill, or evidence promotion. Six synthetic regression methods authored, not executed. Decision: generic non-personal instrumentation metadata only; no interpersonal observation-depth inference, monitoring, scoring, or runtime integration. Caller declarations are not independently verified. Native parity remains pending. Receipt `docs/migrations/source-audit/PR33-TXN-402-CAP-342-RECEIPT.md`. CAP-343 not started; no Actions.

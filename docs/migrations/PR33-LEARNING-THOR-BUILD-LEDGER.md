@@ -4074,7 +4074,8 @@ Execution order remains unchanged at the active frontier: continue original sequ
 
 #### Sweep 03 capability additions — transactions 401–543
 
-- [ ] **401 — LT-FS03-CAP-341 — NoCalibratedMeasurement != NoTraffic**
+- [x] **401 — LT-FS03-CAP-341 — NoCalibratedMeasurement != NoTraffic**
+  - disposition: `IMPLEMENTED_GENERIC_MEASUREMENT_COVERAGE_NONINFERENCE_CONTRACT / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Existing VaporField already records the no-calibration/no-traffic distinction. Added pure generic instrumentation-quality coverage diagnostic: explicit calibration and coverage declarations remain separate from unknown traffic, never imply occurrence or absence, and cannot mutate or backfill source. Six synthetic regression methods authored, not executed. Decision: implement only a read-only non-personal equipment/software metadata contract, not an interpersonal monitoring or scoring extension. No runtime integration, source-event ingestion, personal assessment or native parity claimed. Receipt `docs/migrations/source-audit/PR33-TXN-401-CAP-341-RECEIPT.md`. CAP-342 not started; no Actions.
 - [ ] **402 — LT-FS03-CAP-342 — SensorDeploymentLag**
 - [ ] **403 — LT-FS03-CAP-343 — SensorWetting**
 - [ ] **404 — LT-FS03-CAP-344 — SensorWetting progression state machine**

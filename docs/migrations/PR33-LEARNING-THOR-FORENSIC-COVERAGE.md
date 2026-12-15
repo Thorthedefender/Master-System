@@ -4312,7 +4312,7 @@ Sweep-02 coverage reconciliation: 44 Audit-1 omissions are already mapped in tra
 
 Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRANSACTION_REGISTER.md` carries the detailed source/rule/authority/parity contract for every CAP-341..CAP-483 unit. The original Sweep-03 index and validation receipt are preserved beside it, and `LT_FORENSIC_SWEEP_03_INTEGRATION_RECEIPT.json` records the complete-package SHA-256 and archive policy.
 
-- [ ] **401 — LT-FS03-CAP-341 — NoCalibratedMeasurement != NoTraffic**
+- [x] **401 — LT-FS03-CAP-341 — NoCalibratedMeasurement != NoTraffic**
 - [ ] **402 — LT-FS03-CAP-342 — SensorDeploymentLag**
 - [ ] **403 — LT-FS03-CAP-343 — SensorWetting**
 - [ ] **404 — LT-FS03-CAP-344 — SensorWetting progression state machine**
@@ -4835,3 +4835,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 400 / LT-FS02-CAP-340 — Multi-day Monday-to-Monday co-location mode disabled**
   - disposition: `IMPLEMENTED_DECLARED_DISABLED_MODE_BOUNDARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Sweep-02/03 capability inventories identify conversation-derived disabled configuration; raw conversation and original source hash/version unavailable. Added fail-closed exact mode/enable-field rejection in legacy core, resolver and seeded execution; explicit false stays disabled. Six synthetic regression methods authored, not executed. Decision: keep unsupported mode disabled, without a private co-location simulation or re-enable path; generic modes otherwise unaffected by this guard. Untagged/differently named modes and other paths unaudited; native parity not implemented. No private values copied, simulation, live mutation or Actions. Receipt `docs/migrations/source-audit/PR33-TXN-400-CAP-340-RECEIPT.md`. Sweep-02 execution sequence disposition recorded through CAP-340; acceptance not closed. Sweep-03 CAP-341 next.
+
+- [x] **Transaction 401 / LT-FS03-CAP-341 — NoCalibratedMeasurement != NoTraffic**
+  - disposition: `IMPLEMENTED_GENERIC_MEASUREMENT_COVERAGE_NONINFERENCE_CONTRACT / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Existing VaporField already records the no-calibration/no-traffic distinction. Added pure generic instrumentation-quality coverage diagnostic: explicit calibration and coverage declarations remain separate from unknown traffic, never imply occurrence or absence, and cannot mutate or backfill source. Six synthetic regression methods authored, not executed. Decision: implement only a read-only non-personal equipment/software metadata contract, not an interpersonal monitoring or scoring extension. No runtime integration, source-event ingestion, personal assessment or native parity claimed. Receipt `docs/migrations/source-audit/PR33-TXN-401-CAP-341-RECEIPT.md`. CAP-342 not started; no Actions.

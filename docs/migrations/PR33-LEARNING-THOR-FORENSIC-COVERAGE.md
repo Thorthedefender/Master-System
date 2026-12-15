@@ -18,6 +18,9 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
 
 ## Execution receipts
 
+- [x] **Transaction 279 / GAP-005 — Retrieval-only logical source provenance limitation**
+  - disposition: `FORMALLY_DISPOSITIONED / OPEN_RETRIEVAL_ONLY_SOURCE_LIMITATION`. GAP-005 remains MEDIUM; no authorized source-specific raw-access inventory supplied. Offline metadata register preserves Project scope, source kind/namespace/logical ID, optional version and citation references; separates retrieval-only, unavailable, unknown and claimed raw-materializable access from authorization claims. Retrieval-only stays logical provenance; claimed raw availability plus authorization is only a candidate for independent access review, never permission or materialization. No raw payload, connector calls, byte/archive parity claim, source/destination mutation or automatic ingest. 15 isolated fixtures authored, not executed; source reconciliation and acceptance pending. Receipt `docs/migrations/source-audit/PR33-TXN-279-GAP-005-RECEIPT.md`. No GitHub Actions.
+
 - [x] **Transaction 278 / GAP-004 — Historical Library snapshot coverage limitation**
   - disposition: `FORMALLY_DISPOSITIONED / OPEN_HISTORICAL_LIBRARY_COVERAGE_LIMITATION`. GAP-004 remains HIGH; historical 494-entry count is audit-reported, not independently verified or a Project completeness denominator. No comparable original Library manifest and authorized Project attachment/export inventory supplied. Offline same-project, explicit shared-ID-namespace metadata comparison records supplied counts, one-sided references, digest/length conflicts, incomplete claims and candidate matches; no count-based closure, deletion/newness inference, byte verification, raw payload or automatic ingest. 15 isolated fixtures authored, not executed; source reconciliation and acceptance pending. Receipt `docs/migrations/source-audit/PR33-TXN-278-GAP-004-RECEIPT.md`. No GitHub Actions.
 

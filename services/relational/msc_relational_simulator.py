@@ -370,6 +370,57 @@ def describe_v31_build_boundary() -> dict[str, Any]:
     }
 
 
+V31_REPLAY_INTEGRATION_ERROR = "MSC-V31-TIMELINE-REPLAY-NOT-IMPLEMENTED-332"
+_V31_REPLAY_INTEGRATION_LABELS = frozenset({
+    "lt-nt-timeline-replay-1.0", "learning_thor_naughty_test_timeline_replay_integration_v3.1.md",
+    "learning_thor_naughty_test_timeline_replay_integration_v3.1",
+})
+
+
+def require_no_v31_replay_integration(*labels: Any, provenance: Any = None) -> None:
+    """Reject declared unsupported replay integration before legacy execution."""
+    def matches(value):
+        if not isinstance(value, str):
+            return False
+        value = value.strip().casefold().replace(chr(92), "/")
+        return value.split("#", 1)[0].split("?", 1)[0].rsplit("/", 1)[-1] in _V31_REPLAY_INTEGRATION_LABELS
+
+    if any(matches(label) for label in labels):
+        raise ValueError(V31_REPLAY_INTEGRATION_ERROR)
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, (dict, list, tuple)) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if isinstance(item, (list, tuple)):
+            stack.extend(item)
+            continue
+        if any(matches(item.get(key)) for key in (
+                "integration_id", "timeline_replay", "timeline_replay_id", "replay_id",
+                "replay_ref", "source_ref", "source_path", "relative_path", "source_name")):
+            raise ValueError(V31_REPLAY_INTEGRATION_ERROR)
+        stack.extend(item.get(key) for key in (
+            "payload", "metadata", "provenance", "source_policy", "dependencies",
+            "source_manifest", "timeline_replay"))
+
+
+def describe_v31_timeline_replay_boundary() -> dict[str, Any]:
+    """Requirements only; no personal timeline or event records are loaded."""
+    return {
+        "integration_id": "LT-NT-TIMELINE-REPLAY-1.0",
+        "chronological_order_required": True,
+        "historical_live_isolation_required": True,
+        "source_gap_censoring_required": True,
+        "gap_is_evidence_of_nonoccurrence": False,
+        "manual_route_weights_controlling": False,
+        "native_replay_implemented": False,
+        "runnable": False,
+        "source_evidence": False,
+    }
+
+
 def evidence_seed(evidence_fingerprint: str, *, namespace: str = "MSC-V2.2") -> int:
     raw = f"{namespace}\n{str(evidence_fingerprint or '').strip()}".encode("utf-8")
     digest = hashlib.sha256(raw).digest()
@@ -610,6 +661,7 @@ def run_full_simulation(
     require_no_v31_protocol(protocol_id, provenance=directionality_evidence)
     require_no_legacy_v3_build(simulator_build, provenance=directionality_evidence)
     require_no_v31_build(simulator_build, provenance=directionality_evidence)
+    require_no_v31_replay_integration(provenance=directionality_evidence)
     if simulation_count <= 0:
         raise ValueError("simulation_count must be positive")
     if not test_mode and simulation_count != SIMULATION_COUNT_REQUIRED:

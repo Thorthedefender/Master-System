@@ -3994,7 +3994,8 @@ This section does **not** invalidate prior completed transactions. It rebases th
   - source: Learning_Thor_Simulator_V3.1_COMPLETE_2026-09-30.md
   - destination/work: MSC Relational Simulator / migration adapter / SIMULATOR
   - parity fixture: Run a representative Learning Thor fixture for **Simulator V3.1-COMPLETE** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
-- [ ] **392 — LT-FS02-CAP-332 — Timeline replay integration layer**
+- [x] **392 — LT-FS02-CAP-332 — Timeline replay integration layer**
+  - disposition: `IMPLEMENTED_DECLARED_TIMELINE_REPLAY_AUTHORITY_BOUNDARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 source excerpt retrieved (reported 7441 bytes); locked original hash/version not established. Source requires independent historical/live chronology and censoring gaps rather than synthetic events or noncontact inference. Added declared integration ID/source rejection in core, resolver and seeded execution, with non-executable requirement metadata. Five synthetic regression methods authored, not executed. Decision: preserve gap and era boundaries without loading private event timelines, learning personal transition weights or claiming native replay. Full replay packet decoder, calibration, source verification and native parity not implemented; unlabeled/renamed sources and other paths unaudited. No private values copied, live mutation or GitHub Actions. Receipt `docs/migrations/source-audit/PR33-TXN-392-CAP-332-RECEIPT.md`. CAP-333 not started.
   - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Simulator / Historian
   - source: Learning_Thor_Naughty_Test_Timeline_Replay_Integration_v3.1.md
   - destination/work: MSC Relational Simulator / migration adapter / HISTORIAN/SIMULATOR

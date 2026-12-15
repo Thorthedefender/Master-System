@@ -4372,7 +4372,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **458 — LT-FS03-CAP-398 — Current-day active-lane/context-fed/self-sustaining summary**
 - [x] **459 — LT-FS03-CAP-399 — Unresolved canonical action bin preservation**
 - [x] **460 — LT-FS03-CAP-400 — State Table vs Today Action Table vs Action-to-State Context**
-- [ ] **461 — LT-FS03-CAP-401 — Same-day chronology is causal input**
+- [x] **461 — LT-FS03-CAP-401 — Same-day chronology is causal input**
 - [ ] **462 — LT-FS03-CAP-402 — Intraday action dynamics**
 - [ ] **463 — LT-FS03-CAP-403 — Historical action context overlay**
 - [ ] **464 — LT-FS03-CAP-404 — Current-day action source-horizon lock**
@@ -5015,3 +5015,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 460 / LT-FS03-CAP-400 — State Table vs Today Action Table vs Action-to-State Context**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_REPORT_VIEW_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Distinguishes declared installed equipment configuration, today's technical observation report and derived operating-envelope commentary without deriving or updating any configuration. Missing or rejected scope fails closed. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-460-CAP-400-RECEIPT.md`. CAP-401 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 461 / LT-FS03-CAP-401 — Same-day chronology is causal input**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_SEQUENCE_ORDER / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Preserves the supplied ordinal sequence of synthetic equipment test steps without sorting, flattening or inferring causality. Missing scope or steps stays unknown; repeated or descending ordinals are explicitly unresolved. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-461-CAP-401-RECEIPT.md`. CAP-402 not started at this checkpoint; no Actions dispatched.

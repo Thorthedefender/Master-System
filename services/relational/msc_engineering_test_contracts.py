@@ -1082,3 +1082,22 @@ def describe_engineering_report_view_separation(*, installed_configuration_repor
         status = "REPORT_DECLARATIONS_NOT_VERIFIED"
     return {"declarations": declarations, "status": status, "views_merged": False,
             "configuration_changed": False, "context_derived": False, **_no_authority()}
+
+
+def describe_engineering_technical_sequence_order(*, step_ordinals: tuple[int, ...] | None = None,
+        matching_test_day: bool | None = None) -> dict[str, Any]:
+    """Check order of synthetic software/equipment test step ordinals, not personal events."""
+    declarations = _flags({"matching_test_day": matching_test_day})
+    if step_ordinals is not None and (type(step_ordinals) is not tuple or any(
+            type(v) is not int or v < 0 for v in step_ordinals)):
+        raise ValueError("step ordinals must be a tuple of nonnegative integers or unknown")
+    if matching_test_day is False:
+        status = "TEST_DAY_BLOCKED"
+    elif matching_test_day is not True or not step_ordinals:
+        status = "UNKNOWN_NO_DATA"
+    elif any(a >= b for a, b in zip(step_ordinals, step_ordinals[1:])):
+        status = "ORDER_UNRESOLVED"
+    else:
+        status = "ORDER_DECLARED_NOT_VERIFIED"
+    return {"step_ordinals": step_ordinals, "declarations": declarations, "status": status,
+            "order_rewritten": False, "causality_inferred": False, **_no_authority()}

@@ -1592,3 +1592,17 @@ def describe_engineering_technical_counterfactual_motion_availability(*, hypothe
     return {"declarations": declarations, "status": status, "velocity": None,
             "acceleration": None, "motion_computed": False, "replay_executed": False,
             **_no_authority()}
+
+
+def describe_engineering_technical_modifier_selection_separation(*, modifier_improved: bool | None = None, mode_selected: bool | None = None, scope_matches: bool | None = None) -> dict[str, Any]:
+    """Retains a declared technical reliability or safety improvement independently from a configured equipment operating-mode selection, without selecting or changing any mode."""
+    declarations = _flags({"modifier_improved": modifier_improved, "mode_selected": mode_selected,
+                           "scope_matches": scope_matches})
+    if scope_matches is False:
+        status = "SELECTION_SCOPE_BLOCKED"
+    elif scope_matches is not True or modifier_improved is None or mode_selected is None:
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "INDEPENDENT_DECLARATIONS_NOT_VERIFIED"
+    return {"declarations": declarations, "status": status, "selection_inferred": False,
+            "selection_installed": False, "mode_changed": False, **_no_authority()}

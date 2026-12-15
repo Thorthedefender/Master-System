@@ -4398,7 +4398,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **484 — LT-FS03-CAP-424 — Unsupported E_INIT remains low-confidence**
 - [x] **485 — LT-FS03-CAP-425 — CONTROL mode for non-dyadic sexual content**
 - [x] **486 — LT-FS03-CAP-426 — Counterfactual velocity/acceleration = N/A**
-- [ ] **487 — LT-FS03-CAP-427 — Modifier improvement != state selection**
+- [x] **487 — LT-FS03-CAP-427 — Modifier improvement != state selection**
 - [ ] **488 — LT-FS03-CAP-428 — Removing blocker != permission**
 - [ ] **489 — LT-FS03-CAP-429 — Condition-specific prohibition != inverse permission**
 - [ ] **490 — LT-FS03-CAP-430 — ActionFrontier != ConsentFrontier**
@@ -5093,3 +5093,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 486 / LT-FS03-CAP-426 — Counterfactual velocity/acceleration = N/A**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_COUNTERFACTUAL_MOTION_AVAILABILITY / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Marks synthetic hypothetical test motion metrics not applicable and distinguishes a declared chronological instrument replay from missing or conflicting provenance; does not compute velocity or acceleration. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-486-CAP-426-RECEIPT.md`. CAP-427 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 487 / LT-FS03-CAP-427 — Modifier improvement != state selection**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_MODIFIER_SELECTION_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Retains a declared technical reliability or safety improvement independently from a configured equipment operating-mode selection, without selecting or changing any mode. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-487-CAP-427-RECEIPT.md`. CAP-428 not started at this checkpoint; no Actions dispatched.

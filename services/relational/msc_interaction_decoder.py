@@ -31,6 +31,7 @@ from services.ingest.msc_source_tier import (
     require_no_personal_receive_frontier,
     require_no_personal_r8_adjacency,
     require_no_personal_r9_choice_topic,
+    require_no_personal_rc_initiation,
 )
 
 SCHEMA = "MSC-INTERACTION-DECODER-1.0"
@@ -1601,6 +1602,7 @@ def merge_channel_events(events: Iterable[dict[str, Any]]) -> list[dict[str, Any
 
     rows.sort(key=key)
     for item in rows:
+        require_no_personal_rc_initiation(provenance=item)
         require_no_personal_r9_choice_topic(provenance=item)
         require_no_personal_r8_adjacency(provenance=item)
         require_no_personal_receive_frontier(provenance=item)

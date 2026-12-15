@@ -1063,3 +1063,22 @@ def describe_engineering_unresolved_category_guard(*, descriptive_category: str 
             "proposed_mapping": proposed_mapping, "canonical_category": None,
             "status": status, "declarations": declarations, "mapping_applied": False,
             "category_inferred": False, **_no_authority()}
+
+
+def describe_engineering_report_view_separation(*, installed_configuration_report: bool | None = None,
+        current_observation_report: bool | None = None, derived_context_report: bool | None = None,
+        matching_test_scope: bool | None = None) -> dict[str, Any]:
+    """Keep three explicitly declared software/equipment report views independent."""
+    declarations = _flags({"installed_configuration_report": installed_configuration_report,
+                           "current_observation_report": current_observation_report,
+                           "derived_context_report": derived_context_report,
+                           "matching_test_scope": matching_test_scope})
+    if matching_test_scope is False:
+        status = "REPORT_SCOPE_BLOCKED"
+    elif matching_test_scope is not True or any(v is None for v in (
+            installed_configuration_report, current_observation_report, derived_context_report)):
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "REPORT_DECLARATIONS_NOT_VERIFIED"
+    return {"declarations": declarations, "status": status, "views_merged": False,
+            "configuration_changed": False, "context_derived": False, **_no_authority()}

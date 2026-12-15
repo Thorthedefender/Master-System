@@ -18,6 +18,9 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
 
 ## Execution receipts
 
+- [x] **Transaction 278 / GAP-004 — Historical Library snapshot coverage limitation**
+  - disposition: `FORMALLY_DISPOSITIONED / OPEN_HISTORICAL_LIBRARY_COVERAGE_LIMITATION`. GAP-004 remains HIGH; historical 494-entry count is audit-reported, not independently verified or a Project completeness denominator. No comparable original Library manifest and authorized Project attachment/export inventory supplied. Offline same-project, explicit shared-ID-namespace metadata comparison records supplied counts, one-sided references, digest/length conflicts, incomplete claims and candidate matches; no count-based closure, deletion/newness inference, byte verification, raw payload or automatic ingest. 15 isolated fixtures authored, not executed; source reconciliation and acceptance pending. Receipt `docs/migrations/source-audit/PR33-TXN-278-GAP-004-RECEIPT.md`. No GitHub Actions.
+
 - [x] **Transaction 277 / GAP-003 — Deleted conversation and file recovery limitation**
   - disposition: `FORMALLY_DISPOSITIONED / OPEN_DELETED_SOURCE_RECOVERY_LIMITATION`. GAP-003 remains HIGH; no owner-held export/backup or comparable missing-item inventory was supplied. Offline same-project missing-reference/backup metadata comparison distinguishes candidate digest/length matches, conflicts, incomplete claims and unlisted items; absence never proves deletion, matching claims never prove byte recovery, completeness or source authenticity. No deleted-content retrieval, raw payload handling, source/destination writes or automatic ingest. 12 isolated fixtures authored, not executed; recovery and acceptance pending. Receipt `docs/migrations/source-audit/PR33-TXN-277-GAP-003-RECEIPT.md`. No GitHub Actions.
 

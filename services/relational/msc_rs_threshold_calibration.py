@@ -32,6 +32,31 @@ AUTHORITY_LAWS = (
     "AUTH-039",
     "AUTH-040",
 )
+# VER-014 / GAP-009: audit-reported lineage, not a reconstructed definition.
+_RS_CAL_V03_IDS = frozenset({"lt-rs-cal-0.3", "v0.3", "0.3"})
+
+
+def rs_calibration_v03_source_gap() -> dict[str, Any]:
+    """Return a fresh source-gap descriptor without creating calibration data."""
+    return {
+        "gap_id": "GAP-009",
+        "audit_lineage_ref": "VER-014",
+        "gap_status": "OPEN_RS_CAL_V03_SOURCE_LIMITATION",
+        "audit_reported_recovered_versions": [
+            "0.1", "0.2", "0.4", "0.5", "0.6", "0.7", "0.8"
+        ],
+        "missing_version": "0.3",
+        "historical_existence_status": "UNKNOWN",
+        "historical_promotion_status": "UNKNOWN",
+        "definition_status": "UNKNOWN",
+        "threshold_semantics_status": "UNKNOWN",
+        "source_bytes_verified": False,
+        "historical_behavior_verified": False,
+        "definition_reconstructed": False,
+        "evaluation_permitted": False,
+    }
+
+
 VALID_SOURCE_TIERS = {"tier1", "tier2", "tier3"}
 VALID_ANCHOR_KINDS = {
     "OCCURRENCE",
@@ -148,6 +173,12 @@ class RSThresholdCalibrationEngine:
         if lineage.get("source_kind") != "learning_thor_calibration_state":
             raise ValueError(
                 ERROR + ": source lineage is not Learning Thor calibration state"
+            )
+        # A promotion claim cannot fill the specific historical source gap.
+        if str(lineage.get("version") or "").strip().casefold() in _RS_CAL_V03_IDS:
+            raise ValueError(
+                ERROR + ": GAP-009 R/S calibration v0.3 definition UNKNOWN; "
+                "independent source recovery and review required"
             )
         if lineage.get("semantic_schema") != "LT-RS-ACTION-SEM-0.1":
             raise ValueError(ERROR + ": unsupported action semantic schema")

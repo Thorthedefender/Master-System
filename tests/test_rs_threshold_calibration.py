@@ -14,6 +14,7 @@ from services.relational.msc_rs_threshold_calibration import (
     PRIMARY_AUTHORITY_LAW,
     SCHEMA,
     RSThresholdCalibrationEngine,
+    rs_calibration_v03_source_gap,
 )
 
 
@@ -464,6 +465,50 @@ class RSThresholdCalibrationEngineTests(unittest.TestCase):
             metadata["owner"],
             "Calibration/Action Threshold Calibrator",
         )
+
+
+    def test_gap009_descriptor_preserves_reported_lineage_without_values(self):
+        gap = rs_calibration_v03_source_gap()
+        self.assertEqual(gap["audit_reported_recovered_versions"],
+                         ["0.1", "0.2", "0.4", "0.5", "0.6", "0.7", "0.8"])
+        self.assertEqual(gap["missing_version"], "0.3")
+        self.assertEqual(gap["definition_status"], "UNKNOWN")
+        self.assertEqual(gap["threshold_semantics_status"], "UNKNOWN")
+        self.assertEqual(gap["historical_existence_status"], "UNKNOWN")
+        self.assertFalse(gap["evaluation_permitted"])
+        self.assertFalse(gap["definition_reconstructed"])
+        self.assertFalse(gap["source_bytes_verified"])
+
+    def test_gap009_descriptor_fresh_each_call(self):
+        gap = rs_calibration_v03_source_gap()
+        gap["audit_reported_recovered_versions"].append("0.3")
+        self.assertNotIn("0.3", rs_calibration_v03_source_gap()["audit_reported_recovered_versions"])
+
+    def test_gap009_claimed_promotion_cannot_enable_missing_version(self):
+        for i, version in enumerate(("LT-RS-CAL-0.3", "lt-rs-cal-0.3", "v0.3", "0.3")):
+            with self.subTest(version=version):
+                lineage = self.registry.register_source_calibration(
+                    relation_id=self.relation_id, version=version,
+                    semantic_schema="LT-RS-ACTION-SEM-0.1",
+                    source_status="VALIDATED_AND_PROMOTED",
+                    source_kind="learning_thor_calibration_state",
+                    source_ref="synthetic-missing-version-" + str(i),
+                    source_revision_id="b" * 64,
+                    source_horizon="2026-09-12T15:57:00-05:00",
+                    legacy_promoted=True, payload={},
+                )
+                with self.assertRaisesRegex(ValueError, "GAP-009"):
+                    self.engine.evaluate(
+                        relation_id=self.relation_id,
+                        source_lineage_id=lineage["lineage_id"],
+                        anchor_history=[self.anchor()],
+                    )
+        self.assertEqual(self.engine.list_evaluations(self.relation_id), [])
+
+    def test_gap009_other_recovered_version_still_evaluates(self):
+        item = self.evaluate([self.anchor()])
+        self.assertEqual(item["source_version"], "LT-RS-CAL-0.8")
+        self.assertTrue(item["verification"]["ok"])
 
 
 if __name__ == "__main__":

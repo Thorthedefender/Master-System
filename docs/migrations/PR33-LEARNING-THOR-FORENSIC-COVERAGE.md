@@ -18,6 +18,9 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
 
 ## Execution receipts
 
+- [x] **Transaction 283 / GAP-009 — Missing R/S action-threshold calibration v0.3**
+  - disposition: `FORMALLY_DISPOSITIONED / OPEN_RS_CAL_V03_SOURCE_LIMITATION`. GAP-009 remains MEDIUM; VER-014 reports recovered v0.1, v0.2, v0.4–v0.8 with v0.3 absent. Source-specific read-only gap descriptor and CAP-133 evaluator guard reject exact v0.3 identifiers even with claimed legacy promotion; no inferred thresholds, intermediate semantics, synthesized artifact, lineage mutation or runnable-profile promotion. No external v0.3 copy supplied. 4 regression fixtures authored, not executed; independent recovery and acceptance pending. Receipt `docs/migrations/source-audit/PR33-TXN-283-GAP-009-RECEIPT.md`. No GitHub Actions.
+
 - [x] **Transaction 282 / GAP-008 — Historical superseded-version definition limitation**
   - disposition: `FORMALLY_DISPOSITIONED / OPEN_HISTORICAL_DEFINITION_LIMITATION`. GAP-008 remains MEDIUM; no comparable authorized historical definitions supplied. Offline scoped lineage register preserves explicit family/version identities, cited supersession claims, missing endpoint references and separately declared absent/partial/complete-definition claims; unresolved historical behavior remains UNKNOWN even for supplied complete claims until independent verification. No inferred version ordering, synthetic definitions, current-head resolution, source/destination writes or automatic promotion. 16 isolated fixtures authored, not executed; historical source recovery and acceptance pending. Receipt `docs/migrations/source-audit/PR33-TXN-282-GAP-008-RECEIPT.md`. No GitHub Actions.
 

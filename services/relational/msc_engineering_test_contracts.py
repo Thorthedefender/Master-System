@@ -952,3 +952,27 @@ def describe_engineering_deferred_control_guard(*, declared_state: str | None = 
     return {"declared_state": declared_state, "status": status,
             "control_installed": False, "control_activated": False,
             "promotion_performed": False, **_no_authority()}
+
+
+def describe_engineering_baseline_precedence(*, approved_baseline_id: str | None = None,
+        provisional_id: str | None = None, approved_is_later: bool | None = None,
+        provisional_requested: bool | None = None) -> dict[str, Any]:
+    """Document non-personal configuration precedence without selecting a baseline."""
+    for value in (approved_baseline_id, provisional_id):
+        if value is not None and (type(value) is not str or not value.strip()):
+            raise ValueError("baseline identifiers must be nonblank or unknown")
+    declarations = _flags({"approved_is_later": approved_is_later,
+                           "provisional_requested": provisional_requested})
+    if approved_baseline_id is not None and approved_baseline_id == provisional_id:
+        status = "CONFLICTING_BASELINE_IDENTIFIERS"
+    elif approved_baseline_id is None or approved_is_later is not True:
+        status = "UNKNOWN_NO_DATA"
+    elif provisional_requested is True:
+        status = "PROVISIONAL_SUBSTITUTION_BLOCKED"
+    elif provisional_requested is False:
+        status = "APPROVED_PRECEDENCE_DECLARED_NOT_VERIFIED"
+    else:
+        status = "UNKNOWN_NO_DATA"
+    return {"approved_baseline_id": approved_baseline_id, "provisional_id": provisional_id,
+            "declarations": declarations, "status": status, "baseline_selected": False,
+            "baseline_installed": False, **_no_authority()}

@@ -4366,7 +4366,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **452 — LT-FS03-CAP-392 — Calibration promotion status vocabulary**
 - [x] **453 — LT-FS03-CAP-393 — Full-run calibration minimum-confidence/provenance gate**
 - [x] **454 — LT-FS03-CAP-394 — Deferred calibration cannot be treated active**
-- [ ] **455 — LT-FS03-CAP-395 — Later formal wall outranks provisional wall for full run**
+- [x] **455 — LT-FS03-CAP-395 — Later formal wall outranks provisional wall for full run**
 - [ ] **456 — LT-FS03-CAP-396 — CurrentDayActionRegister schema**
 - [ ] **457 — LT-FS03-CAP-397 — Current-day actor action maxima**
 - [ ] **458 — LT-FS03-CAP-398 — Current-day active-lane/context-fed/self-sustaining summary**
@@ -4997,3 +4997,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 454 / LT-FS03-CAP-394 — Deferred calibration cannot be treated active**
   - disposition: `IMPLEMENTED_GENERIC_DEFERRED_TECHNICAL_CONTROL_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Preserves declared deferred, pending, queued, candidate and not-for-today states as non-operative. Declared active statuses are recorded separately and do not install controls. Unknown or invalid state cannot imply activation; no automatic promotion or runtime mutation. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-454-CAP-394-RECEIPT.md`. CAP-395 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 455 / LT-FS03-CAP-395 — Later formal wall outranks provisional wall for full run**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_BASELINE_PRECEDENCE_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Documents the precedence of a declared later approved technical baseline over a provisional snapshot. Substitution is blocked; unknown ordering and missing baseline declarations remain unresolved. No baseline is selected, installed or independently verified. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-455-CAP-395-RECEIPT.md`. CAP-396 not started at this checkpoint; no Actions dispatched.

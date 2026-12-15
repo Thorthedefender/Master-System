@@ -1606,3 +1606,17 @@ def describe_engineering_technical_modifier_selection_separation(*, modifier_imp
         status = "INDEPENDENT_DECLARATIONS_NOT_VERIFIED"
     return {"declarations": declarations, "status": status, "selection_inferred": False,
             "selection_installed": False, "mode_changed": False, **_no_authority()}
+
+
+def describe_engineering_technical_blocker_authorization_separation(*, interlock_cleared: bool | None = None, authorization_declared: bool | None = None, scope_matches: bool | None = None) -> dict[str, Any]:
+    """Retains a declared technical interlock clearance independently from a separately declared test authorization. An active interlock blocks the declaration, and its clearance never grants authorization or executes an operation."""
+    declarations = _flags({"interlock_cleared": interlock_cleared,
+                           "authorization_declared": authorization_declared, "scope_matches": scope_matches})
+    if scope_matches is False or interlock_cleared is False or authorization_declared is False:
+        status = "TECHNICAL_AUTHORIZATION_BLOCKED"
+    elif scope_matches is not True or interlock_cleared is not True or authorization_declared is not True:
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "SEPARATE_AUTHORIZATION_DECLARED_NOT_VERIFIED"
+    return {"declarations": declarations, "status": status, "authorization_inferred": False,
+            "interlock_changed": False, "operation_executed": False, **_no_authority()}

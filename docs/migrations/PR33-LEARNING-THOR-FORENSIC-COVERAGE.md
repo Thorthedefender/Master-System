@@ -4343,7 +4343,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **429 — LT-FS03-CAP-369 — Strict clean-opportunity non-occurrence anchor**
 - [x] **430 — LT-FS03-CAP-370 — Gate-censored calibration event**
 - [x] **431 — LT-FS03-CAP-371 — Invalid positive-anchor exclusion**
-- [ ] **432 — LT-FS03-CAP-372 — Context-stratified threshold calibration**
+- [x] **432 — LT-FS03-CAP-372 — Context-stratified threshold calibration**
 - [ ] **433 — LT-FS03-CAP-373 — Historical threshold configuration at event time**
 - [ ] **434 — LT-FS03-CAP-374 — Current-run re-binning calibration**
 - [ ] **435 — LT-FS03-CAP-375 — Action-ladder monotonicity**
@@ -4928,3 +4928,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 431 / LT-FS03-CAP-371 — Invalid positive-anchor exclusion**
   - disposition: `IMPLEMENTED_GENERIC_INVALID_TEST_RECORD_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 source excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added a read-only technical-test record exclusion checklist requiring explicit valid provenance, direct observation, matching equipment/test scope, authorized test execution, safety conditions and absence of a blocking gate. Explicit invalid declarations exclude the record from documentation review; unknown declarations remain unknown. No positive anchor or permission is created. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-431-CAP-371-RECEIPT.md`. CAP-372 not started; no Actions.
+
+- [x] **Transaction 432 / LT-FS03-CAP-372 — Context-stratified threshold calibration**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_CONTEXT_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 source excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added a read-only comparison of explicit equipment-test environment, operating mode, measurement unit and test configuration version. Mismatched contexts remain separate; absent context is unresolved; identical context labels do not establish measurement comparability or permit pooling. No threshold calculation. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-432-CAP-372-RECEIPT.md`. CAP-373 not started; no Actions.

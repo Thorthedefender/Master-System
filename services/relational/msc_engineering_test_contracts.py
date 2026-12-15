@@ -476,3 +476,26 @@ def describe_engineering_test_record_exclusion(*, provenance_valid: bool | None 
         status = "DECLARED_REVIEW_CRITERIA_MET_NOT_VERIFIED"
     return {"criteria": criteria, "exclusion_reasons": excluded, "status": status,
             "anchor_created": False, "calibration_performed": False, **_no_authority()}
+
+
+def describe_engineering_context_compatibility(*,
+        left: tuple[str | None, str | None, str | None, str | None] | None = None,
+        right: tuple[str | None, str | None, str | None, str | None] | None = None) -> dict[str, Any]:
+    """Compare non-personal technical context labels, without pooling measurements."""
+    names = ("environment", "operating_mode", "measurement_unit", "configuration_version")
+    def normalize(value):
+        if value is None:
+            return (None,) * len(names)
+        if type(value) is not tuple or len(value) != len(names):
+            raise ValueError("context must be a four-element tuple or unknown")
+        if any(v is not None and (type(v) is not str or not v.strip()) for v in value):
+            raise ValueError("context labels must be nonblank strings or unknown")
+        return value
+    a, b = normalize(left), normalize(right)
+    differences = [k for k, x, y in zip(names, a, b) if x is not None and y is not None and x != y]
+    missing = [k for k, x, y in zip(names, a, b) if x is None or y is None]
+    status = ("DECLARED_CONTEXTS_DIFFER" if differences else "UNKNOWN_NO_DATA" if missing
+              else "DECLARED_CONTEXT_LABELS_MATCH_NOT_VERIFIED")
+    return {"status": status, "differences": differences, "missing": missing,
+            "pooling_performed": False, "threshold_bound": None,
+            "calibration_performed": False, **_no_authority()}

@@ -2024,3 +2024,22 @@ def describe_engineering_technical_instrument_daily_derivatives(*, samples: tupl
         prior_day, prior_value, prior_velocity = parsed, value, velocity
     return {"status": "INSTRUMENT_DERIVATIVES_COMPUTED" if rows else "UNKNOWN_NO_DATA",
             "rows": tuple(rows), "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_technical_instrument_baseline_live_separation(*, baseline_samples: tuple[tuple[str, float | int | None], ...] | None = None, live_samples: tuple[tuple[str, float | int | None], ...] | None = None) -> dict[str, Any]:
+    """Keeps explicitly supplied synthetic equipment baseline and live instrument series separate, using the chronological derivative helper independently for each; reports same-day excursion only when both numeric values are present. Does not infer baseline from live readings or assess personal state."""
+    from math import isfinite
+    baseline = describe_engineering_technical_instrument_daily_derivatives(samples=baseline_samples)
+    live = describe_engineering_technical_instrument_daily_derivatives(samples=live_samples)
+    excursions = []
+    if baseline_samples is not None and live_samples is not None:
+        baseline_values = dict(baseline_samples)
+        for day, value in live_samples:
+            base = baseline_values.get(day)
+            excursion = value - base if value is not None and base is not None else None
+            if excursion is not None and not isfinite(excursion):
+                raise ValueError("nonfinite excursion")
+            excursions.append((day, excursion))
+    return {"status": "SEPARATE_INSTRUMENT_SERIES" if baseline["rows"] and live["rows"] else "UNKNOWN_NO_DATA",
+            "baseline_rows": baseline["rows"], "live_rows": live["rows"], "excursions": tuple(excursions),
+            "baseline_inferred": False, "forecast_generated": False, **_no_authority()}

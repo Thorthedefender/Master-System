@@ -4419,7 +4419,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **505 — LT-FS03-CAP-445 — Missing-day filter**
 - [x] **506 — LT-FS03-CAP-446 — Daily completeness assertions**
 - [x] **507 — LT-FS03-CAP-447 — Daily Delta / Velocity / Acceleration engine**
-- [ ] **508 — LT-FS03-CAP-448 — Floor and live-state derivatives stay separate**
+- [x] **508 — LT-FS03-CAP-448 — Floor and live-state derivatives stay separate**
 - [ ] **509 — LT-FS03-CAP-449 — EF31 target-window projection**
 - [ ] **510 — LT-FS03-CAP-450 — EF31 forecast model ensemble M0–M6**
 - [ ] **511 — LT-FS03-CAP-451 — Rolling-origin forecast backtest selection**
@@ -5156,3 +5156,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 507 / LT-FS03-CAP-447 — Daily Delta / Velocity / Acceleration engine**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_INSTRUMENT_DAILY_DERIVATIVES / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Computes reference delta, one-day delta, velocity and acceleration for explicitly supplied synthetic instrument samples only, requiring consecutive eligible dates and finite numeric inputs. Missing or discontinuous samples never become zero motion; rolling and native personal forecasting semantics remain outside scope. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-507-CAP-447-RECEIPT.md`. CAP-448 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 508 / LT-FS03-CAP-448 — Floor and live-state derivatives stay separate**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_INSTRUMENT_BASELINE_LIVE_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Keeps explicitly supplied synthetic equipment baseline and live instrument series separate, using the chronological derivative helper independently for each; reports same-day excursion only when both numeric values are present. Does not infer baseline from live readings or assess personal state. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-508-CAP-448-RECEIPT.md`. CAP-449 not started at this checkpoint; no Actions dispatched.

@@ -976,3 +976,29 @@ def describe_engineering_baseline_precedence(*, approved_baseline_id: str | None
     return {"approved_baseline_id": approved_baseline_id, "provisional_id": provisional_id,
             "declarations": declarations, "status": status, "baseline_selected": False,
             "baseline_installed": False, **_no_authority()}
+
+
+def describe_engineering_daily_record_schema(*, run_day: str | None = None,
+        record_day: str | None = None, record_id: str | None = None,
+        component: str | None = None, record_status: str | None = None) -> dict[str, Any]:
+    """Document a synthetic equipment/software test record without ingesting it."""
+    from datetime import date
+    for value in (run_day, record_day):
+        if value is not None and (type(value) is not str or date.fromisoformat(value).isoformat() != value):
+            raise ValueError("day must be an ISO calendar date or unknown")
+    for value in (record_id, component):
+        if value is not None and (type(value) is not str or not value.strip()):
+            raise ValueError("record and component must be nonblank or unknown")
+    if record_status is not None and record_status not in ("OBSERVED", "DERIVED", "PENDING", "UNRESOLVED"):
+        raise ValueError("unsupported record status")
+    if run_day is not None and record_day is not None and run_day != record_day:
+        status = "RECORD_DAY_MISMATCH"
+    elif any(v is None for v in (run_day, record_day, record_id, component, record_status)):
+        status = "UNKNOWN_NO_DATA"
+    elif record_status != "OBSERVED":
+        status = "NON_OBSERVATION_DECLARATION"
+    else:
+        status = "OBSERVATION_DECLARED_NOT_VERIFIED"
+    return {"run_day": run_day, "record_day": record_day, "record_id": record_id,
+            "component": component, "record_status": record_status, "status": status,
+            "record_ingested": False, "observation_verified": False, **_no_authority()}

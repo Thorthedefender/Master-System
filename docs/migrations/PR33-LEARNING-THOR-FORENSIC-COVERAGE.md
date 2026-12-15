@@ -4367,7 +4367,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **453 — LT-FS03-CAP-393 — Full-run calibration minimum-confidence/provenance gate**
 - [x] **454 — LT-FS03-CAP-394 — Deferred calibration cannot be treated active**
 - [x] **455 — LT-FS03-CAP-395 — Later formal wall outranks provisional wall for full run**
-- [ ] **456 — LT-FS03-CAP-396 — CurrentDayActionRegister schema**
+- [x] **456 — LT-FS03-CAP-396 — CurrentDayActionRegister schema**
 - [ ] **457 — LT-FS03-CAP-397 — Current-day actor action maxima**
 - [ ] **458 — LT-FS03-CAP-398 — Current-day active-lane/context-fed/self-sustaining summary**
 - [ ] **459 — LT-FS03-CAP-399 — Unresolved canonical action bin preservation**
@@ -5000,3 +5000,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 455 / LT-FS03-CAP-395 — Later formal wall outranks provisional wall for full run**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_BASELINE_PRECEDENCE_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Documents the precedence of a declared later approved technical baseline over a provisional snapshot. Substitution is blocked; unknown ordering and missing baseline declarations remain unresolved. No baseline is selected, installed or independently verified. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-455-CAP-395-RECEIPT.md`. CAP-396 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 456 / LT-FS03-CAP-396 — CurrentDayActionRegister schema**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_DAILY_RECORD_SCHEMA / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Adds read-only schema documentation for a synthetic equipment/software test record, retaining declared day, record identifier, component label and record status. Mismatched day is blocked; pending, derived and unresolved records are not upgraded to observations. No ingestion, communications data or personal register is produced. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-456-CAP-396-RECEIPT.md`. CAP-397 not started at this checkpoint; no Actions dispatched.

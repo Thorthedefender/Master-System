@@ -147,3 +147,34 @@ def review_sensor_test_stage(*, current_stage: str | None = None,
         "source_evidence": False,
         "state_mutation": False,
     }
+
+
+
+def describe_sensor_test_noninference(*, declared_stage: str | None = None) -> dict[str, Any]:
+    """Keep equipment/software test metadata separate from installation status.
+
+    No diagnostic declaration establishes occupancy, authorization, deployment,
+    or consent. This function accepts no personal or event-level data.
+    """
+    if declared_stage is not None and (type(declared_stage) is not str or
+            declared_stage not in (*_TEST_STAGES, "SELECTED", "ENACTED")):
+        raise ValueError("unrecognized test stage")
+    if declared_stage is None:
+        status = "UNKNOWN_NO_DATA"
+    elif declared_stage in ("SELECTED", "ENACTED"):
+        status = "OUTSIDE_DIAGNOSTIC_AUTHORITY"
+    else:
+        status = "DIAGNOSTIC_DECLARATION_ONLY"
+    return {
+        "boundary_status": status,
+        "occupancy_status": "UNKNOWN_NO_DATA",
+        "authorization_status": "UNKNOWN_NO_DATA",
+        "deployment_status": "UNKNOWN_NO_DATA",
+        "occupancy_inferred": False,
+        "authorization_inferred": False,
+        "deployment_inferred": False,
+        "consent_inferred": False,
+        "independent_verification": False,
+        "source_evidence": False,
+        "state_mutation": False,
+    }

@@ -475,6 +475,55 @@ def describe_v31_event_registry_boundary() -> dict[str, Any]:
     }
 
 
+V31_DUAL_CALIBRATION_ERROR = "MSC-V31-DUAL-CALIBRATION-NOT-COMPILED-334"
+_V31_DUAL_CALIBRATION_LABELS = frozenset({
+    "lt-rs-cal-1.1-dual-timeline", "learning_thor_rs_action_threshold_calibration_v1.1_dual_timeline.md",
+    "learning_thor_rs_action_threshold_calibration_v1.1_dual_timeline", "file_00000000cf2481f5b4826b27f40db3dc",
+})
+
+
+def require_no_v31_dual_calibration(*labels: Any, provenance: Any = None) -> None:
+    """Reject declared uncompiled dual-timeline calibration."""
+    def matches(value):
+        if not isinstance(value, str):
+            return False
+        value = value.strip().casefold().replace(chr(92), "/")
+        return value.split("#", 1)[0].split("?", 1)[0].rsplit("/", 1)[-1] in _V31_DUAL_CALIBRATION_LABELS
+
+    if any(matches(label) for label in labels):
+        raise ValueError(V31_DUAL_CALIBRATION_ERROR)
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, (dict, list, tuple)) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if isinstance(item, (list, tuple)):
+            stack.extend(item)
+            continue
+        if any(matches(item.get(key)) for key in (
+                "calibration", "calibration_id", "calibration_ref", "calibration_version",
+                "version", "semantic_schema", "source_ref", "source_path",
+                "relative_path", "source_name", "source_file_id", "file_id")):
+            raise ValueError(V31_DUAL_CALIBRATION_ERROR)
+        stack.extend(item.get(key) for key in (
+            "payload", "metadata", "provenance", "source_policy", "dependencies",
+            "source_manifest", "calibration", "sources"))
+
+
+def describe_v31_dual_calibration_boundary() -> dict[str, Any]:
+    return {
+        "calibration_id": "LT-RS-CAL-1.1-DUAL-TIMELINE",
+        "source_declared_posterior_not_compiled": True,
+        "chronological_replay_required": True,
+        "legacy_route_masses_comparison_only": True,
+        "native_posterior_compiled": False,
+        "runnable": False,
+        "source_evidence": False,
+    }
+
+
 def evidence_seed(evidence_fingerprint: str, *, namespace: str = "MSC-V2.2") -> int:
     raw = f"{namespace}\n{str(evidence_fingerprint or '').strip()}".encode("utf-8")
     digest = hashlib.sha256(raw).digest()
@@ -717,6 +766,7 @@ def run_full_simulation(
     require_no_v31_build(simulator_build, provenance=directionality_evidence)
     require_no_v31_replay_integration(provenance=directionality_evidence)
     require_no_v31_event_registry(provenance=directionality_evidence)
+    require_no_v31_dual_calibration(provenance=directionality_evidence)
     if simulation_count <= 0:
         raise ValueError("simulation_count must be positive")
     if not test_mode and simulation_count != SIMULATION_COUNT_REQUIRED:

@@ -4373,7 +4373,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **459 — LT-FS03-CAP-399 — Unresolved canonical action bin preservation**
 - [x] **460 — LT-FS03-CAP-400 — State Table vs Today Action Table vs Action-to-State Context**
 - [x] **461 — LT-FS03-CAP-401 — Same-day chronology is causal input**
-- [ ] **462 — LT-FS03-CAP-402 — Intraday action dynamics**
+- [x] **462 — LT-FS03-CAP-402 — Intraday action dynamics**
 - [ ] **463 — LT-FS03-CAP-403 — Historical action context overlay**
 - [ ] **464 — LT-FS03-CAP-404 — Current-day action source-horizon lock**
 - [ ] **465 — LT-FS03-CAP-405 — Pending/unseen event stays pending**
@@ -5018,3 +5018,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 461 / LT-FS03-CAP-401 — Same-day chronology is causal input**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_SEQUENCE_ORDER / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Preserves the supplied ordinal sequence of synthetic equipment test steps without sorting, flattening or inferring causality. Missing scope or steps stays unknown; repeated or descending ordinals are explicitly unresolved. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-461-CAP-401-RECEIPT.md`. CAP-402 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 462 / LT-FS03-CAP-402 — Intraday action dynamics**
+  - disposition: `IMPLEMENTED_GENERIC_INTRADAY_TEST_DIAGNOSTICS / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Separates explicitly declared intraday equipment diagnostic counters from daily configuration. Unknown counters remain unknown; nonnegative integer declarations are not calculated or interpreted. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-462-CAP-402-RECEIPT.md`. CAP-403 not started at this checkpoint; no Actions dispatched.

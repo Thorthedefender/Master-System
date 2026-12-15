@@ -1101,3 +1101,22 @@ def describe_engineering_technical_sequence_order(*, step_ordinals: tuple[int, .
         status = "ORDER_DECLARED_NOT_VERIFIED"
     return {"step_ordinals": step_ordinals, "declarations": declarations, "status": status,
             "order_rewritten": False, "causality_inferred": False, **_no_authority()}
+
+
+def describe_engineering_intraday_test_diagnostics(*, restart_count: int | None = None,
+        test_trigger_count: int | None = None, operating_seconds: int | None = None,
+        matching_test_scope: bool | None = None) -> dict[str, Any]:
+    """Preserve declared synthetic equipment test diagnostics, separate from daily settings."""
+    declarations = _flags({"matching_test_scope": matching_test_scope})
+    counters = {"restart_count": restart_count, "test_trigger_count": test_trigger_count,
+                "operating_seconds": operating_seconds}
+    if any(v is not None and (type(v) is not int or v < 0) for v in counters.values()):
+        raise ValueError("diagnostics must be nonnegative integers or unknown")
+    if matching_test_scope is False:
+        status = "DIAGNOSTIC_SCOPE_BLOCKED"
+    elif matching_test_scope is not True or any(v is None for v in counters.values()):
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "DIAGNOSTICS_DECLARED_NOT_VERIFIED"
+    return {"counters": counters, "declarations": declarations, "status": status,
+            "diagnostics_computed": False, "daily_configuration_changed": False, **_no_authority()}

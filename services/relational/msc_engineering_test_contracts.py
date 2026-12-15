@@ -1345,3 +1345,22 @@ def describe_engineering_equipment_capability_mode_separation(*,
         status = "MODE_DECLARATIONS_NOT_VERIFIED"
     return {"declarations": declarations, "status": status, "mode_selection_inferred": False,
             "mode_activated": False, **_no_authority()}
+
+
+def describe_engineering_equipment_mode_installation_separation(*,
+        temporary_test_mode_selected: bool | None = None,
+        permanent_configuration_reported: bool | None = None,
+        matching_test_scope: bool | None = None) -> dict[str, Any]:
+    """Separate temporary equipment test mode from reported permanent configuration."""
+    declarations = _flags({"temporary_test_mode_selected": temporary_test_mode_selected,
+                           "permanent_configuration_reported": permanent_configuration_reported,
+                           "matching_test_scope": matching_test_scope})
+    if matching_test_scope is False:
+        status = "INSTALLATION_SCOPE_BLOCKED"
+    elif (matching_test_scope is not True or temporary_test_mode_selected is None
+            or permanent_configuration_reported is None):
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "INSTALLATION_DECLARATIONS_NOT_VERIFIED"
+    return {"declarations": declarations, "status": status, "installation_inferred": False,
+            "configuration_changed": False, **_no_authority()}

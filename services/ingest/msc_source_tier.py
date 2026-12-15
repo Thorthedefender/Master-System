@@ -1495,7 +1495,50 @@ def require_no_personal_r8_adjacency(*labels: Any, provenance: Any = None) -> No
         raise ValueError(PERSONAL_R8_ADJACENCY_ERROR + ": declared personal R8 adjacency authority is excluded")
 
 
+PERSONAL_R9_CHOICE_TOPIC_ERROR = "MSC-PERSONAL-R9-CHOICE-TOPIC-EXCLUDED-309"
+PERSONAL_R9_CHOICE_TOPIC_LABELS = frozenset({
+    "r9_dc_choice_topic_receive", "r9_dc_choice_topic_receive_confirmed_open",
+    "personal_r9_choice_topic_receive", "personal_r9_choice_topic_authority",
+})
+
+
+def personal_r9_choice_topic_provenance(*labels: Any, provenance: Any = None) -> bool:
+    """Recognize declared source-specific authority, not generic topic metadata."""
+    def matches(value):
+        return (isinstance(value, str) and
+                re.sub(r"[^a-z0-9]+", "_", value.strip().casefold()).strip("_")
+                in PERSONAL_R9_CHOICE_TOPIC_LABELS)
+
+    if any(matches(label) for label in labels):
+        return True
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if item.get("schema") == "MSC-PERSONAL-R9-CHOICE-TOPIC-1.0":
+            return True
+        if any(matches(key) for key in item):
+            return True
+        if any(matches(item.get(key)) for key in (
+                "source_kind", "source_ref", "classification", "metric_key",
+                "context_key", "frontier_kind", "frontier_basis", "calibration_basis",
+                "measurement_architecture", "source_basis")):
+            return True
+        stack.extend(item.get(key) for key in (
+            "metadata", "coverage", "source_cursor", "decoder", "source_policy", "value"))
+    return False
+
+
+def require_no_personal_r9_choice_topic(*labels: Any, provenance: Any = None) -> None:
+    if personal_r9_choice_topic_provenance(*labels, provenance=provenance):
+        raise ValueError(PERSONAL_R9_CHOICE_TOPIC_ERROR + ": declared personal R9 choice-topic authority is excluded")
+
+
 def require_offline_ui_telemetry(*labels: Any, provenance: Any = None) -> None:
+    require_no_personal_r9_choice_topic(*labels, provenance=provenance)
     require_no_personal_r8_adjacency(*labels, provenance=provenance)
     require_no_personal_receive_frontier(*labels, provenance=provenance)
     require_no_personal_recalibration(*labels, provenance=provenance)

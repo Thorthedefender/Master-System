@@ -30,7 +30,7 @@ from services.ingest.msc_dashboard_evidence_guard import require_non_dashboard_e
 from services.ingest.msc_source_tier import (STORY_AVAILABILITY_ERROR, story_availability_provenance,
     require_offline_ui_telemetry, require_nonrelational_chat_ui,
     require_nonrelational_morphology, require_no_personal_receive_frontier,
-    require_no_personal_r8_adjacency)
+    require_no_personal_r8_adjacency, require_no_personal_r9_choice_topic)
 from services.storage.msc_ingest_candidates import (
     ensure_ingest_candidate_schema,
     ingest_candidate_counts,
@@ -10807,6 +10807,7 @@ class RelationalCalibrationStore:
     ) -> dict[str, Any]:
         if isinstance(action_history, list):
             for item in action_history:
+                require_no_personal_r9_choice_topic(provenance=item)
                 require_no_personal_r8_adjacency(provenance=item)
                 require_no_personal_receive_frontier(provenance=item)
         relation_id = _clean(relation_id, 300)

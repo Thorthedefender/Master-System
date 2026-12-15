@@ -2161,3 +2161,34 @@ def describe_engineering_technical_uncertainty_review(*, horizon_widening_review
         status = "UNCERTAINTY_REVIEW_DECLARED_NOT_VERIFIED"
     return {"status": status, "declarations": declarations, "excessive_disagreement": disagreement,
             "confidence_score": None, "central_estimate": None, "forecast_generated": False, **_no_authority()}
+
+
+def _engineering_calendar_day(value: str | None):
+    """Parse only explicit canonical ISO calendar dates."""
+    from datetime import date
+    if value is None:
+        return None
+    if type(value) is not str:
+        raise ValueError("day must be ISO YYYY-MM-DD")
+    result = date.fromisoformat(value)
+    if result.isoformat() != value:
+        raise ValueError("day must be ISO YYYY-MM-DD")
+    return result
+
+
+def describe_engineering_technical_maintenance_start_state(*, inspection_day: str | None = None, prep_start: str | None = None, maintenance_day: str | None = None) -> dict[str, Any]:
+    """Classify a synthetic equipment maintenance schedule, not human activity."""
+    day, start, end = map(_engineering_calendar_day, (inspection_day, prep_start, maintenance_day))
+    if start is not None and end is not None and start >= end:
+        raise ValueError("preparation start must precede maintenance")
+    if None in (day, start, end):
+        status = "UNKNOWN_NO_DATA"
+    elif day < start:
+        status = "BEFORE_PREPARATION"
+    elif day < end:
+        status = "PREPARATION_WINDOW"
+    else:
+        status = "MAINTENANCE_DATE_REACHED"
+    return {"status": status, "inspection_day": inspection_day, "prep_start": prep_start,
+            "maintenance_day": maintenance_day, "actual_work_inferred": False,
+            "forecast_generated": False, **_no_authority()}

@@ -28,6 +28,7 @@ from services.relational.msc_relational_simulator import (
     V31_EVENT_REGISTRY_ERROR, require_no_v31_event_registry,
     V31_DUAL_CALIBRATION_ERROR, require_no_v31_dual_calibration,
     V31_REPLAY_PREREQUISITE_ERROR, require_no_unverified_v31_replay,
+    V31_HISTORICAL_TRANSFER_ERROR, require_no_unverified_v31_historical_transfer,
 )
 
 
@@ -335,6 +336,10 @@ class NaughtyTestDependencyResolver:
             require_no_unverified_v31_replay(provenance=profile)
         except ValueError:
             incompatible.append(V31_REPLAY_PREREQUISITE_ERROR)
+        try:
+            require_no_unverified_v31_historical_transfer(provenance=profile)
+        except ValueError:
+            incompatible.append(V31_HISTORICAL_TRANSFER_ERROR)
 
         for key in (
             "s_lattice",

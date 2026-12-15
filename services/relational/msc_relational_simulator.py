@@ -564,6 +564,42 @@ def describe_v31_replay_prerequisite_boundary() -> dict[str, Any]:
     }
 
 
+V31_HISTORICAL_TRANSFER_ERROR = "MSC-V31-HISTORICAL-TRANSFER-UNVERIFIED-336"
+
+
+def require_no_unverified_v31_historical_transfer(*, provenance: Any = None) -> None:
+    """Reject declared historical-transfer weights lacking native validation."""
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, (dict, list, tuple)) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if isinstance(item, (list, tuple)):
+            stack.extend(item)
+            continue
+        if any(key in item for key in (
+                "HistoricalTransferWeight", "historical_transfer_weight",
+                "v31_historical_transfer_weight", "v31_historical_transfer_receipt")):
+            raise ValueError(V31_HISTORICAL_TRANSFER_ERROR)
+        stack.extend(item.get(key) for key in (
+            "payload", "metadata", "provenance", "source_policy", "dependencies",
+            "source_manifest", "calibration", "sources", "execution"))
+
+
+def describe_v31_historical_transfer_boundary() -> dict[str, Any]:
+    """Record the calibration boundary without computing private transfer weights."""
+    return {
+        "historical_and_live_lanes_separate": True,
+        "native_transfer_validation_required": True,
+        "caller_declared_weight_authoritative": False,
+        "native_transfer_validated": False,
+        "runnable": False,
+        "source_evidence": False,
+    }
+
+
 def evidence_seed(evidence_fingerprint: str, *, namespace: str = "MSC-V2.2") -> int:
     raw = f"{namespace}\n{str(evidence_fingerprint or '').strip()}".encode("utf-8")
     digest = hashlib.sha256(raw).digest()
@@ -808,6 +844,7 @@ def run_full_simulation(
     require_no_v31_event_registry(provenance=directionality_evidence)
     require_no_v31_dual_calibration(provenance=directionality_evidence)
     require_no_unverified_v31_replay(provenance=directionality_evidence)
+    require_no_unverified_v31_historical_transfer(provenance=directionality_evidence)
     if simulation_count <= 0:
         raise ValueError("simulation_count must be positive")
     if not test_mode and simulation_count != SIMULATION_COUNT_REQUIRED:

@@ -4018,7 +4018,8 @@ This section does **not** invalidate prior completed transactions. It rebases th
   - source: Learning_Thor_Naughty_Test_Protocol_v3.1_COMPLETE.md
   - destination/work: MSC Relational Simulator / migration adapter / SAFETY/RUNTIME
   - parity fixture: Run a representative Learning Thor fixture for **Replay-before-Monte-Carlo invariant** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
-- [ ] **396 — LT-FS02-CAP-336 — HistoricalTransferWeight**
+- [x] **396 — LT-FS02-CAP-336 — HistoricalTransferWeight**
+  - disposition: `IMPLEMENTED_DECLARED_HISTORICAL_TRANSFER_AUTHORITY_BOUNDARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Sweep-02/03 capability inventories name HistoricalTransferWeight as a cross-era calibration construct; original locked source hash/version not verified. Added rejection of explicit historical-transfer weight/receipt fields in legacy core, dependency resolver and seeded execution, plus non-executable boundary metadata. Six synthetic regression methods authored, not executed. Decision: preserve historical/live separation and reject unvalidated transfer authority rather than compute person-specific relationship transition weights or import private event histories. Native fitting, transfer validation and full source parity not implemented; untagged/renamed inputs and other direct paths unaudited. No private values copied, live mutation, sampling or Actions. Receipt `docs/migrations/source-audit/PR33-TXN-396-CAP-336-RECEIPT.md`. CAP-337 not started.
   - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Simulator / Calibration
   - source: Learning_Thor_Naughty_Test_Timeline_Replay_Integration_v3.1.md
   - destination/work: MSC Relational Simulator / migration adapter / CALIBRATION

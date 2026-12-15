@@ -41,3 +41,32 @@ def describe_test_effects(*, fresh_input: bool | None = None,
         "sensor_test_coverage": sensor_test_coverage,
     })
     return {"effects": effects, "effects_inferred": False, **_no_authority()}
+
+
+def describe_structural_inspection(*, foundation_defect: bool | None = None,
+                                   wiring_defect: bool | None = None,
+                                   routing_defect: bool | None = None,
+                                   access_control_defect: bool | None = None,
+                                   safety_defect: bool | None = None) -> dict[str, Any]:
+    """Classify equipment/software inspection declarations, not people."""
+    findings = _flags({
+        "foundation_defect": foundation_defect,
+        "wiring_defect": wiring_defect,
+        "routing_defect": routing_defect,
+        "access_control_defect": access_control_defect,
+        "safety_defect": safety_defect,
+    })
+    if "DECLARED_PRESENT" in findings.values():
+        status = "DECLARED_STRUCTURAL_DEFECT"
+    elif "UNKNOWN_NO_DATA" in findings.values():
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "NO_DEFECT_REPORTED_NOT_CLEARANCE"
+    return {
+        "inspection_class": "STRUCTURAL_INSPECTION",
+        "inspection_status": status,
+        "findings": findings,
+        "operator_readiness_inferred": False,
+        "structural_safety_verified": False,
+        **_no_authority(),
+    }

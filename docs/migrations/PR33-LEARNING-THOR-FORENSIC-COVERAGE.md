@@ -4327,7 +4327,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **413 — LT-FS03-CAP-353 — Internal Coherent System Pressure (P_internal)**
 - [x] **414 — LT-FS03-CAP-354 — External-vs-internal pressure split**
 - [x] **415 — LT-FS03-CAP-355 — Fuel-flow decomposition**
-- [ ] **416 — LT-FS03-CAP-356 — Structural Inspection class**
+- [x] **416 — LT-FS03-CAP-356 — Structural Inspection class**
 - [ ] **417 — LT-FS03-CAP-357 — Occupant / Operator Readiness Inspection class**
 - [ ] **418 — LT-FS03-CAP-358 — ImplementationReliability promoted modifier**
 - [ ] **419 — LT-FS03-CAP-359 — Data-Center Model network-concept separation**
@@ -4880,3 +4880,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 415 / LT-FS03-CAP-355 — Fuel-flow decomposition**
   - disposition: `IMPLEMENTED_GENERIC_TEST_EFFECT_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added read-only equipment/software test effect declarations with independent input, live flow, deposition, vapor, constraint and sensor-test fields; simultaneous effects are supported without synthesis or exclusivity. Missing fields remain unknown. No interpersonal event decomposition, evidence promotion, personal inference, state mutation or runtime integration. Five synthetic regression methods authored, not executed. Native parity remains pending. Receipt `docs/migrations/source-audit/PR33-TXN-415-CAP-355-RECEIPT.md`. CAP-356 not started; no Actions.
+
+- [x] **Transaction 416 / LT-FS03-CAP-356 — Structural Inspection class**
+  - disposition: `IMPLEMENTED_GENERIC_STRUCTURAL_INSPECTION_CLASS / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added read-only classification of explicitly declared equipment/software structural inspection findings, separate from operator readiness. Missing fields remain unknown; no aggregate health rating, human judgment, authorization inference, evidence promotion or runtime integration. Five synthetic regression methods authored, not executed. Native parity remains pending. Receipt `docs/migrations/source-audit/PR33-TXN-416-CAP-356-RECEIPT.md`. CAP-357 not started; no Actions.

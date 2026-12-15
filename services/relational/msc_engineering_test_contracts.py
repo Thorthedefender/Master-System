@@ -2562,3 +2562,15 @@ def describe_engineering_localized_configuration_scope_guard(*, local_correction
               "NO_LOCAL_CORRECTION_DECLARED")
     return {"status": status, "declarations": declarations, "global_conclusion_installed": False,
             "local_restriction_overridden": False, "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_localized_calibration_hold_guard(*, local_correction_declared: bool | None = None, aggregate_decrease_requested: bool | None = None, broader_evidence_declared: bool | None = None) -> dict[str, Any]:
+    """Review synthetic equipment calibration changes without applying them."""
+    declarations = _flags({"local_correction_declared": local_correction_declared, "aggregate_decrease_requested": aggregate_decrease_requested, "broader_evidence_declared": broader_evidence_declared})
+    blocked = aggregate_decrease_requested is True and broader_evidence_declared is not True
+    status = ("AGGREGATE_CHANGE_BLOCKED" if blocked else
+              "UNKNOWN_NO_DATA" if None in (local_correction_declared, aggregate_decrease_requested, broader_evidence_declared) else
+              "INDEPENDENT_CALIBRATION_REVIEW_REQUIRED" if aggregate_decrease_requested else
+              "CALIBRATION_HOLD_DECLARED")
+    return {"status": status, "declarations": declarations, "calibration_changed": False,
+            "local_restriction_overridden": False, "forecast_generated": False, **_no_authority()}

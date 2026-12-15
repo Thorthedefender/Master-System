@@ -4453,7 +4453,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **539 — LT-FS03-CAP-479 — Unsampled morning telemetry remains unsampled**
 - [x] **540 — LT-FS03-CAP-480 — Pseudo-household pattern self-catch / reality-check repair**
 - [x] **541 — LT-FS03-CAP-481 — Localized present-configuration correction**
-- [ ] **542 — LT-FS03-CAP-482 — CH negative-install hold after localized correction**
+- [x] **542 — LT-FS03-CAP-482 — CH negative-install hold after localized correction**
 - [ ] **543 — LT-FS03-CAP-483 — Silence after repair/self-correction remains unresolved**
 
 
@@ -5258,3 +5258,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 541 / LT-FS03-CAP-481 — Localized present-configuration correction**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_LOCALIZED_CONFIGURATION_SCOPE_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Sweep-03 transaction register and indexed audit excerpts reviewed; original conversation and direct source evidence not independently retrieved. Separates a declared current equipment configuration correction from a proposed global conclusion. Blocks global extrapolation without independent broader evidence and never grants operational permission or dismisses a local restriction. No personal boundary interpretation. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-541-CAP-481-RECEIPT.md`. CAP-482 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 542 / LT-FS03-CAP-482 — CH negative-install hold after localized correction**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_LOCALIZED_CALIBRATION_HOLD_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Sweep-03 transaction register and indexed audit excerpts reviewed; original conversation and direct source evidence not independently retrieved. Reviews proposed synthetic equipment calibration changes after a localized configuration correction. Blocks applying an aggregate negative calibration change without independent broader evidence; even when evidence is declared, requires independent review. Does not calculate personal scores or mutate calibration. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-542-CAP-482-RECEIPT.md`. CAP-483 not started at this checkpoint. No Actions dispatched.

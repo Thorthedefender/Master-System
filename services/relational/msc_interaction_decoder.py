@@ -1251,6 +1251,38 @@ def decode_response_timing(
     }
 
 
+def describe_reply_observation(*, delivery: dict[str, Any],
+                               timing: dict[str, Any],
+                               reply_at: str | None) -> dict[str, Any]:
+    """CAP-289: distinguish supplied observation coverage from private intent.
+
+    Missing reply metadata is not proof of an unanswered message, even with
+    a read receipt. No elapsed-time threshold or current clock is consulted.
+    """
+    if timing.get("classification") == "chronology_conflict":
+        status = "chronology_conflict"
+    elif reply_at is not None:
+        parsed = _dt(reply_at)
+        status = ("reply_timestamp_supplied" if parsed is not None
+                  and parsed.utcoffset() is not None else "reply_time_unresolved")
+    elif delivery.get("eventual_seen_established") is True:
+        status = "seen_no_reply_timestamp_supplied"
+    elif delivery.get("unseen_at_capture") is True:
+        status = "unseen_at_capture_reply_unresolved"
+    else:
+        status = "exposure_and_reply_unresolved"
+    return {
+        "schema": "MSC-REPLY-OBSERVATION-COVERAGE-1.0",
+        "status": status,
+        "scope": "supplied_record_only",
+        "intent": "unresolved",
+        "cause": "unresolved",
+        "absence_of_reply_established": False,
+        "nonresponse_inference_allowed": False,
+        "relational_state_mutation_allowed": False,
+    }
+
+
 def decode_availability_willingness(
     *,
     accepted_now: bool | None = None,
@@ -1459,6 +1491,7 @@ def decode_interaction_observation(
         **({"story_availability": packet["story_availability"]}
            if "story_availability" in packet else {}),
         "timing": packet["timing"],
+        "reply_observation_coverage": packet["reply_observation_coverage"],
         "channel": packet.get("channel"),
         "channel_classification": packet.get(
             "channel_classification"
@@ -1681,6 +1714,8 @@ def decode_packet(packet: dict[str, Any]) -> dict[str, Any]:
         **({"story_availability": decode_story_availability(packet["story_availability"])}
            if packet.get("story_availability") is not None else {}),
         "timing": timing,
+        "reply_observation_coverage": describe_reply_observation(
+            delivery=delivery, timing=timing, reply_at=packet.get("reply_at")),
         "channel": packet.get("channel"),
         "channel_classification": channel_classification,
         "exposure": exposure,

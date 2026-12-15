@@ -4393,7 +4393,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **479 — LT-FS03-CAP-419 — UpperEvidenceBound != hidden desire**
 - [x] **480 — LT-FS03-CAP-420 — NT_Level non-equivalence bundle**
 - [x] **481 — LT-FS03-CAP-421 — Independent-counterfactual baseline rule**
-- [ ] **482 — LT-FS03-CAP-422 — Sequential counterfactual must be labeled COUNTERFACTUAL CHAIN**
+- [x] **482 — LT-FS03-CAP-422 — Sequential counterfactual must be labeled COUNTERFACTUAL CHAIN**
 - [ ] **483 — LT-FS03-CAP-423 — Initiator != Driver/Leader**
 - [ ] **484 — LT-FS03-CAP-424 — Unsupported E_INIT remains low-confidence**
 - [ ] **485 — LT-FS03-CAP-425 — CONTROL mode for non-dyadic sexual content**
@@ -5078,3 +5078,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 481 / LT-FS03-CAP-421 — Independent-counterfactual baseline rule**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_INDEPENDENT_BASELINE / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Checks whether explicitly supplied synthetic software test baseline labels match, and rejects declared carryover between independent tests. No test is simulated and no baseline is generated or changed. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-481-CAP-421-RECEIPT.md`. CAP-422 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 482 / LT-FS03-CAP-422 — Sequential counterfactual must be labeled COUNTERFACTUAL CHAIN**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_COUNTERFACTUAL_CHAIN_LABEL / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Requires an explicit COUNTERFACTUAL CHAIN label for declared sequential synthetic software test scenarios, rejects observed-history labeling, and preserves missing declarations. Does not run or construct simulations. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-482-CAP-422-RECEIPT.md`. CAP-423 not started at this checkpoint; no Actions dispatched.

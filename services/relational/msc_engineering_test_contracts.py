@@ -1502,3 +1502,21 @@ def describe_engineering_technical_independent_baseline(*, reference_baseline: s
     return {"reference_baseline": reference_baseline, "branch_baseline": branch_baseline,
             "declarations": declarations, "status": status, "baseline_generated": False,
             "baseline_changed": False, "test_simulated": False, **_no_authority()}
+
+
+def describe_engineering_technical_counterfactual_chain_label(*, sequential: bool | None = None, chain_label: str | None = None, observed_history: bool | None = None) -> dict[str, Any]:
+    """Requires an explicit COUNTERFACTUAL CHAIN label for declared sequential synthetic software test scenarios, rejects observed-history labeling, and preserves missing declarations."""
+    if chain_label is not None and (type(chain_label) is not str or
+                                    chain_label not in ("COUNTERFACTUAL CHAIN", "INDEPENDENT")):
+        raise ValueError("unknown synthetic test label")
+    declarations = _flags({"sequential": sequential, "observed_history": observed_history})
+    if observed_history is True or (sequential is True and chain_label == "INDEPENDENT") or (
+            sequential is False and chain_label == "COUNTERFACTUAL CHAIN"):
+        status = "TEST_LABEL_BLOCKED"
+    elif sequential is None or chain_label is None or observed_history is not False:
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "TEST_LABEL_DECLARED_NOT_VERIFIED"
+    return {"chain_label": chain_label, "declarations": declarations, "status": status,
+            "chain_generated": False, "test_simulated": False, "history_recorded": False,
+            **_no_authority()}

@@ -18,6 +18,9 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
 
 ## Execution receipts
 
+- [x] **Transaction 277 / GAP-003 — Deleted conversation and file recovery limitation**
+  - disposition: `FORMALLY_DISPOSITIONED / OPEN_DELETED_SOURCE_RECOVERY_LIMITATION`. GAP-003 remains HIGH; no owner-held export/backup or comparable missing-item inventory was supplied. Offline same-project missing-reference/backup metadata comparison distinguishes candidate digest/length matches, conflicts, incomplete claims and unlisted items; absence never proves deletion, matching claims never prove byte recovery, completeness or source authenticity. No deleted-content retrieval, raw payload handling, source/destination writes or automatic ingest. 12 isolated fixtures authored, not executed; recovery and acceptance pending. Receipt `docs/migrations/source-audit/PR33-TXN-277-GAP-003-RECEIPT.md`. No GitHub Actions.
+
 - [x] **Transaction 276 / GAP-002 — Project instruction and configuration export limitation**
   - disposition: `FORMALLY_DISPOSITIONED / OPEN_CONFIGURATION_ACCESS_LIMITATION`. GAP-002 remains HIGH; no comparable owner-visible project configuration capture was supplied. Restricted/platform instructions remain out of scope; do not attempt extraction or reconstruction. Offline comparison of owner-authorized project instruction/configuration digest and byte-length claims, separate missing/unknown/mismatch states, no raw instructions accepted or executed, no source/destination writes, no configuration or behavioral parity claim. 12 fixtures authored, not executed; acceptance pending. Receipt `docs/migrations/source-audit/PR33-TXN-276-GAP-002-RECEIPT.md`. No GitHub Actions.
 

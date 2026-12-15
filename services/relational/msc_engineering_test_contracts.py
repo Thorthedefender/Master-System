@@ -2510,3 +2510,17 @@ def describe_engineering_literal_source_guard(*, literal_source_available: bool 
               "LITERAL_SOURCE_DECLARED_NOT_VERIFIED")
     return {"status": status, "declarations": declarations, "interpretation_promoted": False,
             "transcript_authenticated": False, "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_sparse_log_coverage_guard(*, logged_records: int | None = None, coverage_complete: bool | None = None, volume_claim_from_log: bool | None = None) -> dict[str, Any]:
+    """Separate synthetic log counts from actual event volume."""
+    if logged_records is not None and (type(logged_records) is not int or logged_records < 0):
+        raise ValueError("log count must be a nonnegative integer or unknown")
+    declarations = _flags({"coverage_complete": coverage_complete, "volume_claim_from_log": volume_claim_from_log})
+    blocked = volume_claim_from_log is True
+    status = ("LOG_VOLUME_CLAIM_BLOCKED" if blocked else
+              "UNKNOWN_NO_DATA" if None in (logged_records, coverage_complete, volume_claim_from_log) else
+              "PARTIAL_LOG_COVERAGE" if coverage_complete is False else
+              "LOG_COVERAGE_DECLARED_NOT_VERIFIED")
+    return {"status": status, "logged_records": logged_records, "declarations": declarations,
+            "actual_event_count": None, "event_volume_inferred": False, "forecast_generated": False, **_no_authority()}

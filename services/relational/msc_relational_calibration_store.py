@@ -32,7 +32,8 @@ from services.ingest.msc_source_tier import (STORY_AVAILABILITY_ERROR, story_ava
     require_nonrelational_morphology, require_no_personal_receive_frontier,
     require_no_personal_r8_adjacency, require_no_personal_r9_choice_topic,
     require_no_personal_rc_initiation,
-    require_no_personal_rc_escalation)
+    require_no_personal_rc_escalation,
+    require_no_personal_high_r_reciprocity)
 from services.storage.msc_ingest_candidates import (
     ensure_ingest_candidate_schema,
     ingest_candidate_counts,
@@ -6847,6 +6848,7 @@ class RelationalCalibrationStore:
         note: str = "",
         actor: str = "system",
     ) -> dict[str, Any]:
+        require_no_personal_high_r_reciprocity(provenance=response_semantics)
         relation_id = _clean(relation_id, 300)
         probe_event_id = _clean(probe_event_id, 300)
         response_event_id = (
@@ -9957,6 +9959,7 @@ class RelationalCalibrationStore:
         note: str = "",
         actor: str = "system",
     ) -> dict[str, Any]:
+        require_no_personal_high_r_reciprocity(provenance=receive_semantics)
         relation_id = _clean(relation_id, 300)
         if not relation_id:
             raise ValueError(

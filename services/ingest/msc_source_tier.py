@@ -1621,7 +1621,51 @@ def require_no_personal_rc_escalation(*labels: Any, provenance: Any = None) -> N
         raise ValueError(PERSONAL_RC_ESCALATION_ERROR + ": declared personal RC escalation authority is excluded")
 
 
+PERSONAL_HIGH_R_RECIPROCITY_ERROR = "MSC-PERSONAL-HIGH-R-RECIPROCITY-EXCLUDED-312"
+PERSONAL_HIGH_R_RECIPROCITY_LABELS = frozenset({
+    "els_highr_samecodereciprocity", "els_highr_samecodereciprocity_not_established",
+    "els_high_r_same_code_reciprocity", "els_high_r_same_code_reciprocity_not_established",
+    "personal_high_r_reciprocity", "personal_high_r_reciprocity_authority",
+})
+
+
+def personal_high_r_reciprocity_provenance(*labels: Any, provenance: Any = None) -> bool:
+    """Recognize declared source-specific personal reciprocity authority."""
+    def matches(value):
+        return (isinstance(value, str) and
+                re.sub(r"[^a-z0-9]+", "_", value.strip().casefold()).strip("_")
+                in PERSONAL_HIGH_R_RECIPROCITY_LABELS)
+
+    if any(matches(label) for label in labels):
+        return True
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if item.get("schema") == "MSC-PERSONAL-HIGH-R-RECIPROCITY-1.0":
+            return True
+        if any(matches(key) for key in item):
+            return True
+        if any(matches(item.get(key)) for key in (
+                "source_kind", "source_ref", "classification", "metric_key",
+                "context_key", "frontier_kind", "frontier_basis", "calibration_basis",
+                "measurement_architecture", "source_basis", "reciprocity_basis")):
+            return True
+        stack.extend(item.get(key) for key in (
+            "metadata", "coverage", "source_cursor", "decoder", "source_policy", "value"))
+    return False
+
+
+def require_no_personal_high_r_reciprocity(*labels: Any, provenance: Any = None) -> None:
+    if personal_high_r_reciprocity_provenance(*labels, provenance=provenance):
+        raise ValueError(PERSONAL_HIGH_R_RECIPROCITY_ERROR + ": declared personal high-R reciprocity authority is excluded")
+
+
 def require_offline_ui_telemetry(*labels: Any, provenance: Any = None) -> None:
+    require_no_personal_high_r_reciprocity(*labels, provenance=provenance)
     require_no_personal_rc_escalation(*labels, provenance=provenance)
     require_no_personal_rc_initiation(*labels, provenance=provenance)
     require_no_personal_r9_choice_topic(*labels, provenance=provenance)

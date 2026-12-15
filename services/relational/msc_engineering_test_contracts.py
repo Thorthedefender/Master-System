@@ -1287,3 +1287,23 @@ def describe_engineering_equipment_target_declaration(*, target_class: str | Non
         status = "TARGET_DECLARED_NOT_VERIFIED"
     return {"target_class": target_class, "declarations": declarations, "status": status,
             "target_inferred": False, "target_assigned": False, **_no_authority()}
+
+
+def describe_engineering_technical_evidence_type_separation(*,
+        documentation_available: bool | None = None, measurement_reported: bool | None = None,
+        replication_reported: bool | None = None,
+        matching_test_scope: bool | None = None) -> dict[str, Any]:
+    """Keep distinct non-personal test evidence declarations, without weighting."""
+    declarations = _flags({"documentation_available": documentation_available,
+                           "measurement_reported": measurement_reported,
+                           "replication_reported": replication_reported,
+                           "matching_test_scope": matching_test_scope})
+    if matching_test_scope is False:
+        status = "EVIDENCE_SCOPE_BLOCKED"
+    elif matching_test_scope is not True or any(v is None for v in (
+            documentation_available, measurement_reported, replication_reported)):
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "EVIDENCE_DECLARATIONS_NOT_VERIFIED"
+    return {"declarations": declarations, "status": status, "evidence_weight": None,
+            "weight_computed": False, "evidence_promoted": False, **_no_authority()}

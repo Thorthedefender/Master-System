@@ -568,3 +568,23 @@ def describe_engineering_limit_order(*, limits: tuple[int | None, ...] | None = 
     return {"limits": limits, "declarations": declarations, "inversions": inversions,
             "status": status, "monotonicity_correction_applied": False,
             "calibration_performed": False, **_no_authority()}
+
+
+def describe_engineering_hysteresis_limits(*, startup: int | None = None,
+        maintenance: int | None = None, restart: int | None = None,
+        higher_load: int | None = None, matching_unit_and_config: bool | None = None) -> dict[str, Any]:
+    """Keep explicitly declared equipment operating limits separate."""
+    limits = {"startup": startup, "maintenance": maintenance,
+              "restart": restart, "higher_load": higher_load}
+    if any(v is not None and (type(v) is not int or v < 0) for v in limits.values()):
+        raise ValueError("limits must be nonnegative integers or unknown")
+    declarations = _flags({"matching_unit_and_config": matching_unit_and_config})
+    if matching_unit_and_config is False:
+        status = "DECLARED_INCOMPARABLE_SCOPE"
+    elif matching_unit_and_config is not True or any(v is None for v in limits.values()):
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "SEPARATE_LIMITS_DECLARED_NOT_VERIFIED"
+    return {"limits": limits, "declarations": declarations, "status": status,
+            "limits_derived": False, "ratchet_updated": False,
+            "calibration_performed": False, **_no_authority()}

@@ -1700,3 +1700,28 @@ def describe_engineering_technical_no_automatic_test_progression(*, sequential_r
     return {"default_mode": "INDEPENDENT", "declarations": declarations, "status": status,
             "next_step_inferred": False, "next_step_scheduled": False, "test_executed": False,
             **_no_authority()}
+
+
+def describe_engineering_technical_model_frequency_separation(*, matching_draws: int | None = None, total_draws: int | None = None, model_only_declared: bool | None = None, real_world_probability_claimed: bool | None = None) -> dict[str, Any]:
+    """Keeps declared synthetic software model draw counts and their fraction explicitly labeled as model-only; rejects attempted real-world probability labeling and does not estimate real-world outcomes or run a simulation."""
+    if matching_draws is not None and (type(matching_draws) is not int or matching_draws < 0):
+        raise ValueError("matching draws must be a nonnegative integer or unknown")
+    if total_draws is not None and (type(total_draws) is not int or total_draws <= 0):
+        raise ValueError("total draws must be a positive integer or unknown")
+    if matching_draws is not None and total_draws is not None and matching_draws > total_draws:
+        raise ValueError("matching draws cannot exceed total draws")
+    declarations = _flags({"model_only_declared": model_only_declared,
+                           "real_world_probability_claimed": real_world_probability_claimed})
+    fraction = None
+    if model_only_declared is False or real_world_probability_claimed is True:
+        status = "MODEL_FREQUENCY_LABEL_BLOCKED"
+    elif (model_only_declared is not True or real_world_probability_claimed is not False or
+          matching_draws is None or total_draws is None):
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "MODEL_FREQUENCY_FROM_DECLARED_COUNTS"
+        fraction = matching_draws / total_draws
+    return {"matching_draws": matching_draws, "total_draws": total_draws, "declarations": declarations,
+            "status": status, "model_draw_fraction": fraction, "real_world_probability": None,
+            "real_world_probability_inferred": False, "draws_verified": False,
+            "simulation_executed": False, **_no_authority()}

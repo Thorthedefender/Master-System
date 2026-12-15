@@ -840,7 +840,53 @@ def require_no_attention_switch_candidate(*labels: Any, provenance: Any = None) 
                          ": candidate is not observed evidence or state authority")
 
 
+MULTICHAT_SUSTAIN_WEIGHTING_ERROR = "MSC-MULTICHAT-SUSTAIN-WEIGHTING-EXCLUDED-293"
+MULTICHAT_SUSTAIN_WEIGHTING_LABELS = frozenset({
+    "multi_chat_sustain_weighting", "multichat_sustain_weighting",
+    "concurrent_chat_sustain_weighting", "multi_chat_sustain_confidence_boost",
+})
+
+
+def multichat_sustain_weighting_provenance(*labels: Any, provenance: Any = None) -> bool:
+    """Recognize declared weighting records, never infer behavior from activity."""
+    def matches(value):
+        return (isinstance(value, str) and
+                re.sub(r"[^a-z0-9]+", "_", value.strip().casefold()).strip("_")
+                in MULTICHAT_SUSTAIN_WEIGHTING_LABELS)
+
+    if any(matches(label) for label in labels):
+        return True
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if (item.get("schema") == "MSC-MULTICHAT-SUSTAIN-WEIGHTING-1.0"
+                or any(item.get(key) is not None
+                       for key in MULTICHAT_SUSTAIN_WEIGHTING_LABELS)):
+            return True
+        if any(matches(item.get(key)) for key in (
+                "telemetry_kind", "modality", "source_kind", "content_origin",
+                "contextual_telemetry_kind", "context_key", "metric_key",
+                "classification", "sustain_basis", "confidence_basis")):
+            return True
+        stack.extend(item.get(key) for key in (
+            "metadata", "coverage", "source_cursor", "decoder",
+            "contextual_telemetry_governance", "source_policy"))
+    return False
+
+
+def require_no_multichat_sustain_weighting(*labels: Any, provenance: Any = None) -> None:
+    """Exclude declared concurrency-derived relationship weighting."""
+    if multichat_sustain_weighting_provenance(*labels, provenance=provenance):
+        raise ValueError(MULTICHAT_SUSTAIN_WEIGHTING_ERROR +
+                         ": concurrent channel activity cannot authorize personal weighting")
+
+
 def require_offline_ui_telemetry(*labels: Any, provenance: Any = None) -> None:
+    require_no_multichat_sustain_weighting(*labels, provenance=provenance)
     require_no_attention_switch_candidate(*labels, provenance=provenance)
     require_offline_story_telemetry(*labels, provenance=provenance)
     require_nonrelational_morphology(*labels, provenance=provenance)

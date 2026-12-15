@@ -6,7 +6,7 @@ from typing import Any
 
 from services.ingest.msc_source_tier import (
     assign_source_tier, authoritative_source_tier, govern_contextual_telemetry,
-    story_availability_provenance, require_offline_story_telemetry,
+    story_availability_provenance, require_offline_ui_telemetry,
 )
 from services.ingest.msc_dashboard_evidence_guard import dashboard_provenance
 from services.relational.msc_interaction_decoder import (
@@ -544,7 +544,7 @@ def materialize_learning_thor_interaction_candidate(
     # Availability-only source rows never enter message adjacency, correction,
     # episode-credit or action creation. Validate mixed claims before writes.
     for source in observations[:500]:
-        require_offline_story_telemetry(provenance=source)
+        require_offline_ui_telemetry(provenance=source)
         if isinstance(source, dict) and story_availability_provenance(provenance=source):
             require_separate_story_availability(source)
             decode_story_availability(source.get("story_availability") or {})

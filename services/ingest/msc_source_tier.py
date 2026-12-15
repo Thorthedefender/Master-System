@@ -321,6 +321,43 @@ def require_offline_story_telemetry(*labels: Any, provenance: Any = None) -> Non
         raise ValueError(STORY_REACTION_ERROR + ": use isolated source decoder; native routing pending")
 
 
+
+CHAT_FOLDER_ERROR = "MSC-CHAT-FOLDER-OFFLINE-267"
+CHAT_FOLDER_LABELS = frozenset({"chat_folder_membership", "telegram_chat_folder_membership"})
+
+
+def chat_folder_provenance(*labels: Any, provenance: Any = None) -> bool:
+    """Recognize explicit folder metadata, not natural-language chat text."""
+    def matches(value):
+        return (isinstance(value, str) and
+                re.sub(r"[^a-z0-9]+", "_", value.strip().casefold()).strip("_")
+                in CHAT_FOLDER_LABELS)
+    if any(matches(label) for label in labels):
+        return True
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if (item.get("schema") == "MSC-TELEGRAM-CHAT-FOLDER-MEMBERSHIP-1.0"
+                or any(item.get(k) is not None for k in CHAT_FOLDER_LABELS)):
+            return True
+        if any(matches(item.get(k)) for k in ("telemetry_kind", "modality",
+                "source_kind", "content_origin", "contextual_telemetry_kind")):
+            return True
+        stack.extend(item.get(k) for k in ("metadata", "coverage", "source_cursor",
+                                          "decoder", "contextual_telemetry_governance"))
+    return False
+
+
+def require_offline_ui_telemetry(*labels: Any, provenance: Any = None) -> None:
+    require_offline_story_telemetry(*labels, provenance=provenance)
+    if chat_folder_provenance(*labels, provenance=provenance):
+        raise ValueError(CHAT_FOLDER_ERROR + ": organizational metadata; isolated decoder only")
+
+
 STORY_AVAILABILITY_LABELS = frozenset({"story_availability", "telegram_story_availability"})
 STORY_AVAILABILITY_SCHEMA = "MSC-TELEGRAM-STORY-AVAILABILITY-1.0"
 STORY_AVAILABILITY_ERROR = "MSC-STORY-AVAILABILITY-NOT-VIEW-263"
@@ -394,6 +431,8 @@ def govern_contextual_telemetry(
         # CAP-262 is an exact availability label, not a fuzzy Story/view/reaction rule.
         if key in {"telegram_story_availability", "story_availability"}:
             return "story_availability"
+        if key in CHAT_FOLDER_LABELS:
+            return "chat_folder_membership"
         direct = _CONTEXTUAL_TELEMETRY_ALIASES.get(key)
         if direct:
             return direct
@@ -421,7 +460,9 @@ def govern_contextual_telemetry(
     source_kind_match = alias(source_kind)
     origin_match = alias(content_origin)
     story_only = "story_availability" in (explicit, modality_kind, source_kind_match, origin_match)
+    folder_only = "chat_folder_membership" in (explicit, modality_kind, source_kind_match, origin_match)
     kind = "story_availability" if story_only else (
+        "chat_folder_membership" if folder_only else
         explicit or modality_kind or channel_kind or source_kind_match or origin_match
     )
 
@@ -446,6 +487,7 @@ def govern_contextual_telemetry(
 
     basis = (
         "explicit_story_availability_provenance" if story_only else
+        "explicit_chat_folder_provenance" if folder_only else
         "explicit_telemetry_kind"
         if explicit
         else "modality"

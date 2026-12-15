@@ -226,6 +226,50 @@ def summarize_legacy_v3_supersession() -> dict[str, Any]:
     }
 
 
+LEGACY_V3_RECLASSIFICATION_ERROR = "MSC-LEGACY-V3-PROVISIONAL-RUN-NOT-CANONICAL-329"
+_LEGACY_V3_RECLASSIFICATION_SOURCE = "learning_thor_naughty_test_v3.0_run_reclassification_receipt"
+
+
+def require_no_legacy_v3_reclassification(*labels: Any, provenance: Any = None) -> None:
+    """Do not use the historical provisional-run receipt as executable input."""
+    def matches(value):
+        if not isinstance(value, str):
+            return False
+        value = value.strip().casefold().replace(chr(92), "/")
+        basename = value.split("#", 1)[0].split("?", 1)[0].rsplit("/", 1)[-1]
+        return basename in {_LEGACY_V3_RECLASSIFICATION_SOURCE, _LEGACY_V3_RECLASSIFICATION_SOURCE + ".md"}
+
+    if any(matches(label) for label in labels):
+        raise ValueError(LEGACY_V3_RECLASSIFICATION_ERROR + ": provisional historical receipt is not runtime authority")
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if any(matches(item.get(key)) for key in (
+                "source_ref", "source_path", "relative_path", "source_name", "receipt_ref")):
+            raise ValueError(LEGACY_V3_RECLASSIFICATION_ERROR + ": provisional historical receipt is not runtime authority")
+        stack.extend(item.get(key) for key in ("payload", "metadata", "provenance", "source_policy"))
+
+
+def summarize_legacy_v3_reclassification() -> dict[str, Any]:
+    """Represent the source's later classification without editing prior results."""
+    return {
+        "schema": "MSC-HISTORICAL-SIMULATOR-RECLASSIFICATION-1.0",
+        "source_classification": "PROVISIONAL_PRE_TIMELINE_REPLAY_ARCHITECTURE_TEST",
+        "source_declares_raw_results_preserved": True,
+        "source_declares_full_replay_completed": False,
+        "historical_successor_protocol": "LT-NT-3.1",
+        "historical_successor_build": "V3.1-COMPLETE",
+        "native_execution_verified": False,
+        "canonical_native_run": False,
+        "runnable": False,
+        "source_evidence": False,
+    }
+
+
 def evidence_seed(evidence_fingerprint: str, *, namespace: str = "MSC-V2.2") -> int:
     raw = f"{namespace}\n{str(evidence_fingerprint or '').strip()}".encode("utf-8")
     digest = hashlib.sha256(raw).digest()

@@ -4446,7 +4446,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **532 — LT-FS03-CAP-472 — Central/Lower/Upper branch triad**
 - [x] **533 — LT-FS03-CAP-473 — COUNTERFACTUAL source-type isolation**
 - [x] **534 — LT-FS03-CAP-474 — Calibration history append/write mode**
-- [ ] **535 — LT-FS03-CAP-475 — HiddenPrivateStatePolicy**
+- [x] **535 — LT-FS03-CAP-475 — HiddenPrivateStatePolicy**
 - [ ] **536 — LT-FS03-CAP-476 — Retrieval-state absence != interaction absence**
 - [ ] **537 — LT-FS03-CAP-477 — Literal-source-first / no-vibe-coating rule**
 - [ ] **538 — LT-FS03-CAP-478 — Sparse Growth-Tracker logging != sparse day**
@@ -5237,3 +5237,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 534 / LT-FS03-CAP-474 — Calibration history append/write mode**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_CALIBRATION_HISTORY_MODE / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Sweep-03 transaction register reviewed; original protocol source and locked hash/version not independently retrieved. Reviews synthetic equipment calibration-history write declarations for explicit append mode, preserved prior receipts and a new unique receipt. Replacement or failed preservation blocks review; no persistence, source modification or promotion occurs. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-534-CAP-474-RECEIPT.md`. CAP-475 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 535 / LT-FS03-CAP-475 — HiddenPrivateStatePolicy**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_HIDDEN_STATE_POLICY_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Sweep-03 transaction register and indexed audit excerpts reviewed; original protocol and locked hash/version not independently retrieved. Read-only policy preflight requires explicit prohibition of hidden-state inference and rejects treating unobserved state as fact; no private-state data or simulation is accepted. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-535-CAP-475-RECEIPT.md`. CAP-476 not started at this checkpoint; no Actions dispatched.

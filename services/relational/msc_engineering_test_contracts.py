@@ -2477,3 +2477,12 @@ def describe_engineering_equipment_calibration_history_mode(*, write_mode: str |
     status = "HISTORY_MODE_BLOCKED" if blocked else "UNKNOWN_NO_DATA" if None in (write_mode, prior_receipts_preserved, new_receipt_unique) else "HISTORY_MODE_DECLARED_NOT_VERIFIED"
     return {"status": status, "write_mode": write_mode, "declarations": declarations,
             "write_executed": False, "receipt_promoted": False, "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_hidden_state_policy_guard(*, policy_declared: bool | None = None, hidden_inference_prohibited: bool | None = None, unobserved_as_fact: bool | None = None) -> dict[str, Any]:
+    """Check a synthetic policy declaration; never infer hidden state."""
+    declarations = _flags({"policy_declared": policy_declared, "hidden_inference_prohibited": hidden_inference_prohibited, "unobserved_as_fact": unobserved_as_fact})
+    blocked = policy_declared is False or hidden_inference_prohibited is False or unobserved_as_fact is True
+    status = "HIDDEN_STATE_POLICY_BLOCKED" if blocked else "UNKNOWN_NO_DATA" if None in (policy_declared, hidden_inference_prohibited, unobserved_as_fact) else "HIDDEN_STATE_POLICY_DECLARED_NOT_VERIFIED"
+    return {"status": status, "declarations": declarations, "hidden_state_inferred": False,
+            "simulation_executed": False, "forecast_generated": False, **_no_authority()}

@@ -1651,3 +1651,20 @@ def describe_engineering_technical_capability_authorization_separation(*, capabi
         status = "SEPARATE_DECLARATIONS_NOT_VERIFIED"
     return {"declarations": declarations, "status": status, "authorization_inferred": False,
             "capability_inferred": False, "operation_executed": False, **_no_authority()}
+
+
+def describe_engineering_technical_sandbox_context_assumptions(*, isolated: bool | None = None, no_live_dependencies: bool | None = None, stoppable: bool | None = None, context_changed: bool | None = None) -> dict[str, Any]:
+    """Reports a default isolated software test fixture profile as assumptions only, preserving unknown and adverse declared conditions without assuming actual environmental safety or authorizing execution."""
+    declarations = _flags({"isolated": isolated, "no_live_dependencies": no_live_dependencies,
+                           "stoppable": stoppable, "context_changed": context_changed})
+    if any(v is False for v in (isolated, no_live_dependencies, stoppable)):
+        status = "SANDBOX_CONTEXT_BLOCKED"
+    elif context_changed is True:
+        status = "FRESH_CONTEXT_REVIEW_REQUIRED"
+    elif all(v is True for v in (isolated, no_live_dependencies, stoppable)) and context_changed is False:
+        status = "CONTEXT_DECLARED_NOT_VERIFIED"
+    else:
+        status = "UNKNOWN_NO_DATA"
+    return {"default_fixture_assumptions": ("ISOLATED", "NO_LIVE_DEPENDENCIES", "STOPPABLE"),
+            "declarations": declarations, "status": status, "actual_safety_verified": False,
+            "assumptions_promoted": False, "test_executed": False, **_no_authority()}

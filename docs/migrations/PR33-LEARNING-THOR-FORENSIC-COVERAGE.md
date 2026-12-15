@@ -4445,7 +4445,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **531 — LT-FS03-CAP-471 — Level-achievement distribution**
 - [x] **532 — LT-FS03-CAP-472 — Central/Lower/Upper branch triad**
 - [x] **533 — LT-FS03-CAP-473 — COUNTERFACTUAL source-type isolation**
-- [ ] **534 — LT-FS03-CAP-474 — Calibration history append/write mode**
+- [x] **534 — LT-FS03-CAP-474 — Calibration history append/write mode**
 - [ ] **535 — LT-FS03-CAP-475 — HiddenPrivateStatePolicy**
 - [ ] **536 — LT-FS03-CAP-476 — Retrieval-state absence != interaction absence**
 - [ ] **537 — LT-FS03-CAP-477 — Literal-source-first / no-vibe-coating rule**
@@ -5234,3 +5234,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 533 / LT-FS03-CAP-473 — COUNTERFACTUAL source-type isolation**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_COUNTERFACTUAL_ISOLATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Sweep-03 transaction register reviewed; original protocol source and locked hash/version not independently retrieved. Checks closed synthetic equipment source-type declarations and blocks any proposed counterfactual or derived record from observed-evidence intake. Even a declared observed type does not grant ingestion or evidence authority. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-533-CAP-473-RECEIPT.md`. CAP-474 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 534 / LT-FS03-CAP-474 — Calibration history append/write mode**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_CALIBRATION_HISTORY_MODE / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Sweep-03 transaction register reviewed; original protocol source and locked hash/version not independently retrieved. Reviews synthetic equipment calibration-history write declarations for explicit append mode, preserved prior receipts and a new unique receipt. Replacement or failed preservation blocks review; no persistence, source modification or promotion occurs. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-534-CAP-474-RECEIPT.md`. CAP-475 not started at this checkpoint; no Actions dispatched.

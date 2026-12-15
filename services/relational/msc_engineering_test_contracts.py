@@ -2466,3 +2466,14 @@ def describe_engineering_equipment_counterfactual_isolation(*, source_type: str 
     status = "SOURCE_ISOLATION_BLOCKED" if blocked else "UNKNOWN_NO_DATA" if source_type is None or observed_intake_requested is None else "SOURCE_ISOLATION_DECLARED_NOT_VERIFIED"
     return {"status": status, "source_type": source_type, "observed_intake_requested": observed_intake_requested,
             "observed_intake_granted": False, "source_promoted": False, "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_equipment_calibration_history_mode(*, write_mode: str | None = None, prior_receipts_preserved: bool | None = None, new_receipt_unique: bool | None = None) -> dict[str, Any]:
+    """Review synthetic equipment calibration history without persisting records."""
+    if write_mode is not None and (type(write_mode) is not str or write_mode not in ("APPEND", "REPLACE")):
+        raise ValueError("write mode must be APPEND, REPLACE or unknown")
+    declarations = _flags({"prior_receipts_preserved": prior_receipts_preserved, "new_receipt_unique": new_receipt_unique})
+    blocked = write_mode == "REPLACE" or prior_receipts_preserved is False or new_receipt_unique is False
+    status = "HISTORY_MODE_BLOCKED" if blocked else "UNKNOWN_NO_DATA" if None in (write_mode, prior_receipts_preserved, new_receipt_unique) else "HISTORY_MODE_DECLARED_NOT_VERIFIED"
+    return {"status": status, "write_mode": write_mode, "declarations": declarations,
+            "write_executed": False, "receipt_promoted": False, "forecast_generated": False, **_no_authority()}

@@ -3940,7 +3940,8 @@ This section does **not** invalidate prior completed transactions. It rebases th
   - source: Learning_Thor_Hypothesis_Register_2026-09-29_v2.md
   - destination/work: MSC Relational Prediction/Forecast / FORECAST
   - parity fixture: Run a representative Learning Thor fixture for **Hypothesis retirement/rescope mechanics** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
-- [ ] **383 — LT-FS02-CAP-323 — Naughty Test Protocol V3.0**
+- [x] **383 — LT-FS02-CAP-323 — Naughty Test Protocol V3.0**
+  - disposition: `IMPLEMENTED_SUPERSEDED_V3_PROTOCOL_EXECUTION_BOUNDARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Source Library v1 matches inventory ID and reported size; no locked version/hash. Source describes mode-conditioned cross-era simulation, model branch frequencies rather than personal behavior or consent probabilities, no state mutation; Sweep 02 marks protocol superseded. Added declared exact V3.0 protocol/source rejection in existing V2.2 core and dependency resolver compatibility check. Five synthetic regression methods authored, not executed. Decision: no personal intimate simulation, calibration or protocol execution; retain existing generic simulator and do not claim V3.0 native parity. Untagged inputs, other adapters and existing frozen receipts unaudited. No personal values copied, live mutation or GitHub Actions. Receipt `docs/migrations/source-audit/PR33-TXN-383-CAP-323-RECEIPT.md`. CAP-324 not started.
   - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Simulator / Protocol
   - source: Learning_Thor_Naughty_Test_Protocol_v3.0_COMPLETE.md
   - destination/work: MSC Relational Simulator / migration adapter / SIMULATOR

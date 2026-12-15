@@ -28,6 +28,37 @@ REQUIRED_MECHANICS = {
 NT_LEVELS = [f"NT{i}" for i in range(8)]
 
 
+LEGACY_V3_PROTOCOL_ERROR = "MSC-LEGACY-V3-PROTOCOL-EXCLUDED-323"
+_LEGACY_V3_PROTOCOL_LABELS = frozenset({
+    "lt-nt-3.0", "learning_thor_naughty_test_protocol_v3.0_complete.md",
+    "learning_thor_naughty_test_protocol_v3.0_complete",
+})
+
+
+def require_no_legacy_v3_protocol(*labels: Any, provenance: Any = None) -> None:
+    """Do not run the superseded private V3.0 protocol through the V2.2 core."""
+    def matches(value):
+        if not isinstance(value, str):
+            return False
+        value = value.strip().casefold().replace(chr(92), "/")
+        return value.split("#", 1)[0].split("?", 1)[0].rsplit("/", 1)[-1] in _LEGACY_V3_PROTOCOL_LABELS
+
+    stack = [provenance]
+    visited = set()
+    if any(matches(label) for label in labels):
+        raise ValueError(LEGACY_V3_PROTOCOL_ERROR + ": superseded V3.0 protocol cannot execute")
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if any(matches(item.get(key)) for key in (
+                "protocol", "protocol_id", "protocol_ref", "source_ref",
+                "source_path", "relative_path", "source_name")):
+            raise ValueError(LEGACY_V3_PROTOCOL_ERROR + ": superseded V3.0 protocol cannot execute")
+        stack.extend(item.get(key) for key in ("payload", "metadata", "provenance", "source_policy"))
+
+
 def evidence_seed(evidence_fingerprint: str, *, namespace: str = "MSC-V2.2") -> int:
     raw = f"{namespace}\n{str(evidence_fingerprint or '').strip()}".encode("utf-8")
     digest = hashlib.sha256(raw).digest()
@@ -261,7 +292,9 @@ def run_full_simulation(
     nt_scenarios: list[dict[str, Any]] | None = None,
     simulation_count: int = SIMULATION_COUNT_REQUIRED,
     test_mode: bool = False,
+    protocol_id: str | None = None,
 ) -> dict[str, Any]:
+    require_no_legacy_v3_protocol(protocol_id, provenance=directionality_evidence)
     if simulation_count <= 0:
         raise ValueError("simulation_count must be positive")
     if not test_mode and simulation_count != SIMULATION_COUNT_REQUIRED:

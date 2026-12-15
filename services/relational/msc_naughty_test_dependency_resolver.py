@@ -15,6 +15,10 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
+from services.relational.msc_relational_simulator import (
+    LEGACY_V3_PROTOCOL_ERROR, require_no_legacy_v3_protocol,
+)
+
 
 SCHEMA = "MSC-NAUGHTY-TEST-DEPENDENCY-RESOLVER-1.0"
 ERROR = "MSC-NAUGHTY-TEST-DEPENDENCY-RESOLVER-001"
@@ -272,6 +276,10 @@ class NaughtyTestDependencyResolver:
             )
 
         dependencies = cls._dependency_snapshot(payload)
+        try:
+            require_no_legacy_v3_protocol(provenance=profile)
+        except ValueError:
+            incompatible.append(LEGACY_V3_PROTOCOL_ERROR)
 
         for key in (
             "s_lattice",

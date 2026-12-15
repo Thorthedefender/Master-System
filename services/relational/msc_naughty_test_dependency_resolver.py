@@ -32,6 +32,7 @@ from services.relational.msc_relational_simulator import (
     V31_SOURCE_GAP_ERROR, require_no_uncensored_source_gap,
     V31_RUN_COUNT_ERROR, require_no_unverified_v31_run_count,
     V31_READINESS_ERROR, require_no_unverified_v31_readiness,
+    MULTIDAY_COLOCATION_MODE_ERROR, require_no_multiday_colocation_mode,
 )
 
 
@@ -355,6 +356,10 @@ class NaughtyTestDependencyResolver:
             require_no_unverified_v31_readiness(provenance=profile)
         except ValueError:
             incompatible.append(V31_READINESS_ERROR)
+        try:
+            require_no_multiday_colocation_mode(provenance=profile)
+        except ValueError:
+            incompatible.append(MULTIDAY_COLOCATION_MODE_ERROR)
 
         for key in (
             "s_lattice",

@@ -4042,7 +4042,8 @@ This section does **not** invalidate prior completed transactions. It rebases th
   - source: Learning_Thor_Naughty_Test_Protocol_v3.1_COMPLETE.md; Learning_Thor_Simulator_V3.1_COMPLETE_2026-09-30.md
   - destination/work: MSC Relational Simulator / migration adapter / STATE
   - parity fixture: Run a representative Learning Thor fixture for **V3.1 READY / NOT YET RUN state** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
-- [ ] **400 — LT-FS02-CAP-340 — Multi-day Monday-to-Monday co-location mode disabled**
+- [x] **400 — LT-FS02-CAP-340 — Multi-day Monday-to-Monday co-location mode disabled**
+  - disposition: `IMPLEMENTED_DECLARED_DISABLED_MODE_BOUNDARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Sweep-02/03 capability inventories identify conversation-derived disabled configuration; raw conversation and original source hash/version unavailable. Added fail-closed exact mode/enable-field rejection in legacy core, resolver and seeded execution; explicit false stays disabled. Six synthetic regression methods authored, not executed. Decision: keep unsupported mode disabled, without a private co-location simulation or re-enable path; generic modes otherwise unaffected by this guard. Untagged/differently named modes and other paths unaudited; native parity not implemented. No private values copied, simulation, live mutation or Actions. Receipt `docs/migrations/source-audit/PR33-TXN-400-CAP-340-RECEIPT.md`. Sweep-02 execution sequence disposition recorded through CAP-340; acceptance not closed. Sweep-03 CAP-341 next.
   - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Simulator / Configuration
   - source: Naughty Test conversation state, 2026-09-30
   - destination/work: MSC Relational Simulator / migration adapter / SIMULATOR/ORCHESTRATION

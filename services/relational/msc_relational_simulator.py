@@ -724,6 +724,49 @@ def describe_v31_readiness_boundary() -> dict[str, Any]:
     }
 
 
+MULTIDAY_COLOCATION_MODE_ERROR = "MSC-MULTIDAY-COLOCATION-MODE-DISABLED-340"
+
+
+def require_no_multiday_colocation_mode(*, provenance: Any = None) -> None:
+    """Keep the declared unsupported multi-day mode disabled."""
+    labels = {"monday_to_monday", "monday_to_monday_colocation",
+              "multi_day_monday_to_monday_colocation",
+              "monday-to-monday", "monday-to-monday co-location"}
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, (dict, list, tuple)) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if isinstance(item, (list, tuple)):
+            stack.extend(item)
+            continue
+        for key in ("monday_to_monday_enabled", "multiday_colocation_enabled",
+                    "monday_to_monday_colocation_enabled"):
+            if key in item and item[key] is not False:
+                raise ValueError(MULTIDAY_COLOCATION_MODE_ERROR)
+        if any(
+            isinstance(item.get(key), str) and item[key].strip().casefold() in labels
+            for key in ("mode", "simulation_mode", "scenario_mode", "scenario", "scenario_id")
+        ):
+            raise ValueError(MULTIDAY_COLOCATION_MODE_ERROR)
+        stack.extend(item.get(key) for key in (
+            "payload", "metadata", "provenance", "source_policy", "dependencies",
+            "source_manifest", "sources", "execution", "nt_scenarios",
+            "directionality_evidence", "configuration"))
+
+
+def describe_multiday_colocation_mode_boundary() -> dict[str, Any]:
+    return {
+        "source_declared_enabled": False,
+        "native_enabled": False,
+        "native_reenable_supported": False,
+        "runnable": False,
+        "source_evidence": False,
+    }
+
+
 def evidence_seed(evidence_fingerprint: str, *, namespace: str = "MSC-V2.2") -> int:
     raw = f"{namespace}\n{str(evidence_fingerprint or '').strip()}".encode("utf-8")
     digest = hashlib.sha256(raw).digest()
@@ -972,6 +1015,7 @@ def run_full_simulation(
     require_no_uncensored_source_gap(provenance=directionality_evidence)
     require_no_unverified_v31_run_count(provenance=directionality_evidence)
     require_no_unverified_v31_readiness(provenance=directionality_evidence)
+    require_no_multiday_colocation_mode(provenance=[directionality_evidence, nt_scenarios])
     if simulation_count <= 0:
         raise ValueError("simulation_count must be positive")
     if not test_mode and simulation_count != SIMULATION_COUNT_REQUIRED:

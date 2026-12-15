@@ -2302,3 +2302,23 @@ def describe_engineering_technical_equipment_recovery_review(*, peak_load_record
     return {"status": status, "declarations": declarations, "recovery_latency": None,
             "fault_spread": None, "recovered": None, "safety_clearance_granted": False,
             "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_technical_forecast_authority_guard(*, presented_as_observation: bool | None = None, presented_as_personal_state: bool | None = None, presented_as_consent: bool | None = None, presented_as_deterministic_decision: bool | None = None, uncertainty_disclosed: bool | None = None) -> dict[str, Any]:
+    """Reject forecast authority overreach; this guard does not validate any forecast."""
+    declarations = _flags({"presented_as_observation": presented_as_observation,
+                           "presented_as_personal_state": presented_as_personal_state,
+                           "presented_as_consent": presented_as_consent,
+                           "presented_as_deterministic_decision": presented_as_deterministic_decision,
+                           "uncertainty_disclosed": uncertainty_disclosed})
+    blocked = tuple(k for k, v in declarations.items() if
+                    (k == "uncertainty_disclosed" and v == "DECLARED_ABSENT") or
+                    (k != "uncertainty_disclosed" and v == "DECLARED_PRESENT"))
+    if blocked:
+        status = "FORECAST_AUTHORITY_OVERREACH_BLOCKED"
+    elif "UNKNOWN_NO_DATA" in declarations.values():
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "AUTHORITY_LIMITS_DECLARED_NOT_VERIFIED"
+    return {"status": status, "declarations": declarations, "blocked": blocked,
+            "forecast_validated": False, "forecast_generated": False, **_no_authority()}

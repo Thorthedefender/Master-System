@@ -4435,7 +4435,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **521 — LT-FS03-CAP-461 — Arrival-day load**
 - [x] **522 — LT-FS03-CAP-462 — EF31 high-load event overlay**
 - [x] **523 — LT-FS03-CAP-463 — Post-high-load recovery analysis**
-- [ ] **524 — LT-FS03-CAP-464 — Forecast anti-overreach rules**
+- [x] **524 — LT-FS03-CAP-464 — Forecast anti-overreach rules**
 - [ ] **525 — LT-FS03-CAP-465 — Forecast calibration log**
 - [ ] **526 — LT-FS03-CAP-466 — Forecast anti-staleness assertions**
 - [ ] **527 — LT-FS03-CAP-467 — Daily Master-Wall Continuity Ledger**
@@ -5204,3 +5204,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 523 / LT-FS03-CAP-463 — Post-high-load recovery analysis**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_RECOVERY_REVIEW / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Separates explicit synthetic equipment peak-load and post-load recovery observation declarations, including fault review; does not estimate recovery latency, fault spread or grant operational clearance. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-523-CAP-463-RECEIPT.md`. CAP-464 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 524 / LT-FS03-CAP-464 — Forecast anti-overreach rules**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_FORECAST_AUTHORITY_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Adds a fail-closed declaration guard against using forecast outputs as observations, personal-state evidence, consent or deterministic decisions; explicitly retains uncertainty, source immutability and independent authority. No personal forecasting is performed. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-524-CAP-464-RECEIPT.md`. CAP-465 not started at this checkpoint; no Actions dispatched.

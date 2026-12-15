@@ -1483,3 +1483,22 @@ def describe_engineering_technical_test_class_separation(*, test_class: str | No
     return {"test_class": test_class, "severity": severity, "declarations": declarations,
             "status": status, "severity_inferred": False, "progression_inferred": False,
             "test_executed": False, **_no_authority()}
+
+
+def describe_engineering_technical_independent_baseline(*, reference_baseline: str | None = None, branch_baseline: str | None = None, prior_output_used: bool | None = None) -> dict[str, Any]:
+    """Checks whether explicitly supplied synthetic software test baseline labels match, and rejects declared carryover between independent tests."""
+    allowed = ("BASELINE_A", "BASELINE_B", "BASELINE_C")
+    if any(v is not None and (type(v) is not str or v not in allowed)
+           for v in (reference_baseline, branch_baseline)):
+        raise ValueError("unknown synthetic baseline label")
+    declarations = _flags({"prior_output_used": prior_output_used})
+    if prior_output_used is True or (reference_baseline is not None and branch_baseline is not None
+                                     and reference_baseline != branch_baseline):
+        status = "INDEPENDENT_BASELINE_BLOCKED"
+    elif reference_baseline is None or branch_baseline is None or prior_output_used is not False:
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "BASELINE_MATCH_DECLARED_NOT_VERIFIED"
+    return {"reference_baseline": reference_baseline, "branch_baseline": branch_baseline,
+            "declarations": declarations, "status": status, "baseline_generated": False,
+            "baseline_changed": False, "test_simulated": False, **_no_authority()}

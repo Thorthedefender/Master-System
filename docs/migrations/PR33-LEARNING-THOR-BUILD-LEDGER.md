@@ -4024,7 +4024,8 @@ This section does **not** invalidate prior completed transactions. It rebases th
   - source: Learning_Thor_Naughty_Test_Timeline_Replay_Integration_v3.1.md
   - destination/work: MSC Relational Simulator / migration adapter / CALIBRATION
   - parity fixture: Run a representative Learning Thor fixture for **HistoricalTransferWeight** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
-- [ ] **397 — LT-FS02-CAP-337 — Simulation source-gap censoring**
+- [x] **397 — LT-FS02-CAP-337 — Simulation source-gap censoring**
+  - disposition: `IMPLEMENTED_DECLARED_SOURCE_GAP_FAIL_CLOSED_BOUNDARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 integration source excerpt retrieved (7441 reported bytes); original locked hash/version unverified. Source explicitly distinguishes missing chronology from noncontact and forbids synthetic events. Added rejection of explicit source-gap indicators in legacy core, resolver and seeded execution, with non-evidentiary censoring metadata. Six synthetic regression methods authored, not executed. Decision: fail closed on marked gaps rather than reconstruct personal events or treat absence as evidence. No personal dates/events copied, no live mutation, sampling or Actions. Native gap-aware replay and partial-input filtering not implemented; unmarked gaps and other paths unaudited. Receipt `docs/migrations/source-audit/PR33-TXN-397-CAP-337-RECEIPT.md`. CAP-338 not started.
   - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Simulator / Historian
   - source: Learning_Thor_Naughty_Test_Timeline_Replay_Integration_v3.1.md
   - destination/work: MSC Relational Simulator / migration adapter / SAFETY

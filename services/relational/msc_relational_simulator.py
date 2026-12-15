@@ -600,6 +600,44 @@ def describe_v31_historical_transfer_boundary() -> dict[str, Any]:
     }
 
 
+V31_SOURCE_GAP_ERROR = "MSC-SOURCE-GAP-NOT-EXECUTABLE-EVIDENCE-337"
+
+
+def require_no_uncensored_source_gap(*, provenance: Any = None) -> None:
+    """Fail closed on explicitly declared source gaps in legacy simulation inputs."""
+    gap_labels = {"source_gap", "source_gap / no synthetic event / no noncontact inference"}
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, (dict, list, tuple)) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if isinstance(item, (list, tuple)):
+            stack.extend(item)
+            continue
+        if item.get("source_gap") is True or any(
+            isinstance(item.get(key), str) and item[key].strip().casefold() in gap_labels
+            for key in ("source_status", "coverage_status", "event_status", "source_type", "status")
+        ):
+            raise ValueError(V31_SOURCE_GAP_ERROR)
+        stack.extend(item.get(key) for key in (
+            "payload", "metadata", "provenance", "source_policy", "dependencies",
+            "source_manifest", "sources", "events", "packets", "execution"))
+
+
+def describe_source_gap_censoring_boundary() -> dict[str, Any]:
+    """Missing coverage carries no affirmative or negative observation."""
+    return {
+        "classification": "SOURCE_GAP",
+        "censored": True,
+        "synthetic_event_allowed": False,
+        "nonoccurrence_inference_allowed": False,
+        "source_evidence": False,
+        "native_replay_implemented": False,
+    }
+
+
 def evidence_seed(evidence_fingerprint: str, *, namespace: str = "MSC-V2.2") -> int:
     raw = f"{namespace}\n{str(evidence_fingerprint or '').strip()}".encode("utf-8")
     digest = hashlib.sha256(raw).digest()
@@ -845,6 +883,7 @@ def run_full_simulation(
     require_no_v31_dual_calibration(provenance=directionality_evidence)
     require_no_unverified_v31_replay(provenance=directionality_evidence)
     require_no_unverified_v31_historical_transfer(provenance=directionality_evidence)
+    require_no_uncensored_source_gap(provenance=directionality_evidence)
     if simulation_count <= 0:
         raise ValueError("simulation_count must be positive")
     if not test_mode and simulation_count != SIMULATION_COUNT_REQUIRED:

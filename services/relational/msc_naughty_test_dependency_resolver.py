@@ -29,6 +29,7 @@ from services.relational.msc_relational_simulator import (
     V31_DUAL_CALIBRATION_ERROR, require_no_v31_dual_calibration,
     V31_REPLAY_PREREQUISITE_ERROR, require_no_unverified_v31_replay,
     V31_HISTORICAL_TRANSFER_ERROR, require_no_unverified_v31_historical_transfer,
+    V31_SOURCE_GAP_ERROR, require_no_uncensored_source_gap,
 )
 
 
@@ -340,6 +341,10 @@ class NaughtyTestDependencyResolver:
             require_no_unverified_v31_historical_transfer(provenance=profile)
         except ValueError:
             incompatible.append(V31_HISTORICAL_TRANSFER_ERROR)
+        try:
+            require_no_uncensored_source_gap(provenance=profile)
+        except ValueError:
+            incompatible.append(V31_SOURCE_GAP_ERROR)
 
         for key in (
             "s_lattice",

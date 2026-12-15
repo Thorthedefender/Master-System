@@ -33,6 +33,7 @@ from services.relational.msc_relational_simulator import (
     require_no_v31_dual_calibration,
     require_no_unverified_v31_replay,
     require_no_unverified_v31_historical_transfer,
+    require_no_uncensored_source_gap,
 )
 
 
@@ -354,6 +355,7 @@ class NaughtyTestSeededMonteCarloEngine:
         require_no_v31_dual_calibration(provenance=dependency)
         require_no_unverified_v31_replay(provenance=dependency)
         require_no_unverified_v31_historical_transfer(provenance=dependency)
+        require_no_uncensored_source_gap(provenance=dependency)
         state_basis = self._state_basis(dependency)
         state_fingerprint = _sha(state_basis)
         seed_material = self._seed_material(state_fingerprint)

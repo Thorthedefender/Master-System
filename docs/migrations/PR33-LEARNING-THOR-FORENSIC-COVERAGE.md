@@ -4323,7 +4323,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **409 — LT-FS03-CAP-349 — OBSERVATION CAP type**
 - [x] **410 — LT-FS03-CAP-350 — CAP_TRANSITION / PERMEABILITY_BREAKTHROUGH**
 - [x] **411 — LT-FS03-CAP-351 — Pressure never overrides a hard gate**
-- [ ] **412 — LT-FS03-CAP-352 — External Pressure Load (PL_external)**
+- [x] **412 — LT-FS03-CAP-352 — External Pressure Load (PL_external)**
 - [ ] **413 — LT-FS03-CAP-353 — Internal Coherent System Pressure (P_internal)**
 - [ ] **414 — LT-FS03-CAP-354 — External-vs-internal pressure split**
 - [ ] **415 — LT-FS03-CAP-355 — Fuel-flow decomposition**
@@ -4868,3 +4868,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 411 / LT-FS03-CAP-351 — Pressure never overrides a hard gate**
   - disposition: `IMPLEMENTED_HARD_GATE_OVERRIDE_DENIAL_CONTRACT / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added explicit read-only override-denial guard for all hard gate declarations and an enumerated set of purported model-based override bases. No model pressure, traffic, probability or coherent state can reopen a gate, establish consent or convey permission; missing state remains restrictive. No numerical pressure modeling, personal inference, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native registry integration and parity remain pending. Receipt `docs/migrations/source-audit/PR33-TXN-411-CAP-351-RECEIPT.md`. CAP-352 not started; no Actions.
+
+- [x] **Transaction 412 / LT-FS03-CAP-352 — External Pressure Load (PL_external)**
+  - disposition: `IMPLEMENTED_EXPLICIT_PRESSURE_SAFETY_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library v1 addendum excerpt and Sweep-03 register reviewed; original locked hash/version unverified. Added read-only safety guard for explicit first-person declarations of pressure or boundary pushing; true flags indicate stop and respect boundaries, missing flags remain unresolved, negative declarations do not establish absence of pressure or permission. No numerical load, personal profiling, event ingestion, optimization, gate mutation or runtime integration. Five synthetic regression methods authored, not executed. Native pressure scoring not implemented; native parity remains pending. Receipt `docs/migrations/source-audit/PR33-TXN-412-CAP-352-RECEIPT.md`. CAP-353 not started; no Actions.

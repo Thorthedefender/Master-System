@@ -795,7 +795,53 @@ def require_nonrelational_morphology(*labels: Any, provenance: Any = None) -> No
     if morphology_only_provenance(*labels, provenance=provenance):
         raise ValueError(MORPHOLOGY_STATE_ERROR + ": morphology alone cannot authorize state changes")
 
+ATTENTION_SWITCH_CANDIDATE_ERROR = "MSC-ATTENTION-SWITCH-CANDIDATE-EXCLUDED-290"
+ATTENTION_SWITCH_CANDIDATE_LABELS = frozenset({
+    "chat_switch_candidate", "attention_switch_candidate",
+    "chat_switch_attention_switch_candidate",
+})
+
+
+def attention_switch_candidate_provenance(*labels: Any, provenance: Any = None) -> bool:
+    """Recognize declared candidate provenance, never infer attention from text."""
+    def matches(value):
+        return (isinstance(value, str) and
+                re.sub(r"[^a-z0-9]+", "_", value.strip().casefold()).strip("_")
+                in ATTENTION_SWITCH_CANDIDATE_LABELS)
+
+    if any(matches(label) for label in labels):
+        return True
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if (item.get("schema") == "MSC-ATTENTION-SWITCH-CANDIDATE-1.0"
+                or any(item.get(key) is not None
+                       for key in ATTENTION_SWITCH_CANDIDATE_LABELS)):
+            return True
+        if any(matches(item.get(key)) for key in (
+                "telemetry_kind", "modality", "source_kind", "content_origin",
+                "contextual_telemetry_kind", "context_key", "metric_key",
+                "classification", "candidate_kind")):
+            return True
+        stack.extend(item.get(key) for key in (
+            "metadata", "coverage", "source_cursor", "decoder",
+            "contextual_telemetry_governance", "source_policy"))
+    return False
+
+
+def require_no_attention_switch_candidate(*labels: Any, provenance: Any = None) -> None:
+    """Exclude declared hidden-attention hypotheses from native evidence paths."""
+    if attention_switch_candidate_provenance(*labels, provenance=provenance):
+        raise ValueError(ATTENTION_SWITCH_CANDIDATE_ERROR +
+                         ": candidate is not observed evidence or state authority")
+
+
 def require_offline_ui_telemetry(*labels: Any, provenance: Any = None) -> None:
+    require_no_attention_switch_candidate(*labels, provenance=provenance)
     require_offline_story_telemetry(*labels, provenance=provenance)
     require_nonrelational_morphology(*labels, provenance=provenance)
     if constraint_attribution_provenance(*labels, provenance=provenance):

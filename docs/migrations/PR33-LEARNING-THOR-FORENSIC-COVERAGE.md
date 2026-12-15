@@ -4414,7 +4414,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **500 — LT-FS03-CAP-440 — Do-not-recompile-on-new-packet-alone rule**
 - [x] **501 — LT-FS03-CAP-441 — Naughty Test automatic invocation contract**
 - [x] **502 — LT-FS03-CAP-442 — ObservedDaily vs EstimatedDaily dual ledger**
-- [ ] **503 — LT-FS03-CAP-443 — No future leakage in live forecasting ledger**
+- [x] **503 — LT-FS03-CAP-443 — No future leakage in live forecasting ledger**
 - [ ] **504 — LT-FS03-CAP-444 — Required daily numerical fields**
 - [ ] **505 — LT-FS03-CAP-445 — Missing-day filter**
 - [ ] **506 — LT-FS03-CAP-446 — Daily completeness assertions**
@@ -5141,3 +5141,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 502 / LT-FS03-CAP-442 — ObservedDaily vs EstimatedDaily dual ledger**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_DAILY_SERIES_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Separates explicitly declared synthetic instrument observations and estimates into independent daily-series status labels, requiring declared provenance and confidence for populated estimates. Rejects promotion of an estimate to observed evidence. No rows are stored or values estimated. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-502-CAP-442-RECEIPT.md`. CAP-443 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 503 / LT-FS03-CAP-443 — No future leakage in live forecasting ledger**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_DAILY_CUTOFF_VALIDATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Compares explicitly supplied synthetic instrument record and availability dates with a declared daily forecast cutoff. Later records or later availability block live use; retrospective labeling stays separate. Does not perform forecasting or access records. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-503-CAP-443-RECEIPT.md`. CAP-444 not started at this checkpoint; no Actions dispatched.

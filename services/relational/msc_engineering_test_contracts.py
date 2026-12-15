@@ -1856,3 +1856,39 @@ def describe_engineering_technical_daily_series_separation(*, observed_status: s
             "declarations": declarations, "status": status,
             "estimate_promoted": False, "estimate_generated": False, "rows_written": False,
             **_no_authority()}
+
+
+def describe_engineering_technical_daily_cutoff_validation(*, cutoff_day: str | None = None, record_day: str | None = None, available_day: str | None = None, retrospective: bool | None = None) -> dict[str, Any]:
+    """Compares explicitly supplied synthetic instrument record and availability dates with a declared daily forecast cutoff. Later records or later availability block live use; retrospective labeling stays separate. Does not perform forecasting or access records."""
+    from datetime import date
+
+    def parse(value: str | None) -> date | None:
+        if value is None:
+            return None
+        if type(value) is not str:
+            raise ValueError("date must be ISO YYYY-MM-DD")
+        result = date.fromisoformat(value)
+        if result.isoformat() != value:
+            raise ValueError("date must be ISO YYYY-MM-DD")
+        return result
+
+    cutoff, record, available = (parse(v) for v in (cutoff_day, record_day, available_day))
+    declarations = _flags({"retrospective": retrospective})
+    future_fields = tuple(k for k, v in (("record_day", record), ("available_day", available))
+                          if cutoff is not None and v is not None and v > cutoff)
+    live_eligible = False
+    if record is not None and available is not None and available < record:
+        status = "RECORD_CHRONOLOGY_BLOCKED"
+    elif retrospective is False and future_fields:
+        status = "LIVE_CUTOFF_BLOCKED"
+    elif None in (cutoff, record, available) or retrospective is None:
+        status = "UNKNOWN_NO_DATA"
+    elif retrospective is True:
+        status = "RETROSPECTIVE-SMOOTHED / NOT LIVE-CAUSAL"
+    else:
+        status = "CUTOFF_DECLARATION_WITHIN_HORIZON_NOT_VERIFIED"
+        live_eligible = True
+    return {"cutoff_day": cutoff_day, "record_day": record_day, "available_day": available_day,
+            "declarations": declarations, "future_fields": future_fields, "status": status,
+            "declared_live_cutoff_eligible": live_eligible, "forecast_generated": False,
+            "record_accessed": False, **_no_authority()}

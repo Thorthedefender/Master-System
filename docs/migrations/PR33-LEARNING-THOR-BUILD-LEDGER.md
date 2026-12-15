@@ -4012,7 +4012,8 @@ This section does **not** invalidate prior completed transactions. It rebases th
   - source: Learning_Thor_RS_Action_Threshold_Calibration_v1.1_DUAL_TIMELINE.md
   - destination/work: MSC Relational Simulator / migration adapter / CALIBRATION
   - parity fixture: Run a representative Learning Thor fixture for **R/S Dual-Timeline Calibration v1.1** and verify the same: input interpretation; output/state effect; uncertainty handling; source-tier handling; authority boundaries; mutation restrictions; and historical/live behavior where applicable.
-- [ ] **395 — LT-FS02-CAP-335 — Replay-before-Monte-Carlo invariant**
+- [x] **395 — LT-FS02-CAP-335 — Replay-before-Monte-Carlo invariant**
+  - disposition: `IMPLEMENTED_DECLARED_REPLAY_PREREQUISITE_FAIL_CLOSED_BOUNDARY / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Sweep-02/03 capability inventories identify historical/live replay, calibration, transfer weighting and held-out validation as prerequisites; original locked source hash/version not verified. Added rejection of explicit V3.1 self-declared replay prerequisite/receipt fields in legacy core, dependency resolver and seeded execution; requirements metadata is not execution proof. Six synthetic regression methods authored, not executed. Decision: maintain fail-closed behavior rather than execute private relationship simulation or trust caller-declared validation. This is an explicit-field boundary only, not a native replay verifier or general proof system. Untagged, differently named and direct paths remain unaudited. No private data imported, live mutation, sampling or Actions. Receipt `docs/migrations/source-audit/PR33-TXN-395-CAP-335-RECEIPT.md`. CAP-336 not started.
   - Sweep 02 disposition: `ADDED_AFTER_PRIOR_AUDIT` / `SOURCE_CHANGED_AFTER_MIGRATION`; owner: Simulator / Orchestrator
   - source: Learning_Thor_Naughty_Test_Protocol_v3.1_COMPLETE.md
   - destination/work: MSC Relational Simulator / migration adapter / SAFETY/RUNTIME

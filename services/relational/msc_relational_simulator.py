@@ -524,6 +524,46 @@ def describe_v31_dual_calibration_boundary() -> dict[str, Any]:
     }
 
 
+V31_REPLAY_PREREQUISITE_ERROR = "MSC-V31-REPLAY-PREREQUISITES-UNVERIFIED-335"
+
+
+def require_no_unverified_v31_replay(*, provenance: Any = None) -> None:
+    """Do not accept self-declared V3.1 replay prerequisites as execution authority."""
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, (dict, list, tuple)) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if isinstance(item, (list, tuple)):
+            stack.extend(item)
+            continue
+        if any(key in item for key in (
+                "v31_replay_receipt", "v31_replay_prerequisites",
+                "v31_replay_complete", "v31_held_out_validation",
+                "v31_replay_verified")):
+            raise ValueError(V31_REPLAY_PREREQUISITE_ERROR)
+        stack.extend(item.get(key) for key in (
+            "payload", "metadata", "provenance", "source_policy", "dependencies",
+            "source_manifest", "calibration", "sources", "execution"))
+
+
+def describe_v31_replay_prerequisite_boundary() -> dict[str, Any]:
+    """Requirements are not proof that replay, fitting, or validation happened."""
+    return {
+        "historical_replay_required": True,
+        "live_replay_required": True,
+        "calibration_required": True,
+        "transfer_weighting_required": True,
+        "held_out_validation_required": True,
+        "native_prerequisites_verified": False,
+        "self_declared_receipt_authoritative": False,
+        "runnable": False,
+        "source_evidence": False,
+    }
+
+
 def evidence_seed(evidence_fingerprint: str, *, namespace: str = "MSC-V2.2") -> int:
     raw = f"{namespace}\n{str(evidence_fingerprint or '').strip()}".encode("utf-8")
     digest = hashlib.sha256(raw).digest()
@@ -767,6 +807,7 @@ def run_full_simulation(
     require_no_v31_replay_integration(provenance=directionality_evidence)
     require_no_v31_event_registry(provenance=directionality_evidence)
     require_no_v31_dual_calibration(provenance=directionality_evidence)
+    require_no_unverified_v31_replay(provenance=directionality_evidence)
     if simulation_count <= 0:
         raise ValueError("simulation_count must be positive")
     if not test_mode and simulation_count != SIMULATION_COUNT_REQUIRED:

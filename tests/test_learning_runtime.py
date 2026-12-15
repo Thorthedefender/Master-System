@@ -2964,6 +2964,12 @@ class LearningRuntimeApiTests(unittest.TestCase):
                 value["original_standalone_artifact_claimed"]
             )
             self.assertEqual(value["conversation_recovery"], recovery)
+        literal = next(item["value"] for item in observations
+                       if item["feature_type"] == "artifact.document_text")
+        self.assertEqual(literal["text"],
+                         job["artifacts"][0]["metadata"]["content_analysis"]["document_candidate"]["text"])
+        self.assertFalse(literal["authoritative"])
+        self.assertTrue(literal["owner_review_required"])
         structure = next(
             item for item in observations
             if item["feature_type"] == "artifact.content_structure"

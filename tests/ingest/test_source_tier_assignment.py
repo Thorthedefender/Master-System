@@ -129,6 +129,21 @@ class SourceTierAssignmentTests(unittest.TestCase):
             authoritative_source_tier(screenshot),
         )
 
+    def test_sweep02_recovery_cannot_self_promote_with_raw_claims(self):
+        for provenance in (
+            {"artifact_class": "CONVERSATION_DERIVED_SUPPLEMENT"},
+            {"artifact_class": "RAW_SCREENSHOT", "source_kind": "conversation_recovery_supplement"},
+            {"artifact_class": "DIRECT_LOG", "content_origin": "conversation_derived_recovery"},
+        ):
+            with self.subTest(provenance=provenance):
+                decision = assign_source_tier(
+                    declared_source_tier="tier1", raw_source=True,
+                    trusted_manifest=True, **provenance,
+                )
+                self.assertEqual(decision["status"], "capped")
+                self.assertEqual(authoritative_source_tier(decision), "tier3")
+                self.assertEqual(decision["strongest_supported_tier"], "tier3")
+
     def test_conversation_derived_supplement_is_tier3_not_original_source(self):
         decision = assign_source_tier(
             declared_source_tier="CONVERSATION_DERIVED_SUPPLEMENT",

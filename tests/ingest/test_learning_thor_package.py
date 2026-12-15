@@ -317,6 +317,57 @@ class LearningThorPackageTests(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertIs(recovery[key], False)
 
+    def test_sweep02_cross_era_manifest_recovery_cannot_claim_raw_authority(self):
+        import hashlib
+
+        root = "MSC_Learning_Thor_Ingest/"
+        rel = "06_Cross_Era_Conversation_Supplement.md"
+        payload = (b"# Recovered discussion\n"
+                   b"## 07:39-07:42 - alleged direct DM\n"
+                   b"- **07:39 Els:** `Synthetic recovered quotation`\n"
+                   b"### Source archive\n"
+                   b"- /Learning Thor/Source Screenshots/2026-09-15 Live/15621.jpg\n")
+        digest = hashlib.sha256(payload).hexdigest()
+        out = io.BytesIO()
+        with zipfile.ZipFile(self._package()) as original, zipfile.ZipFile(out, "w") as changed:
+            for name in original.namelist():
+                data = original.read(name)
+                if name.endswith("04_PACKAGE_SUMMARY.json"):
+                    summary = json.loads(data)
+                    summary["raw_project_file_count"] += 1
+                    data = json.dumps(summary).encode()
+                elif name.endswith("01_FILE_MANIFEST.jsonl"):
+                    row = {
+                        "relative_path": rel, "filename": rel,
+                        "artifact_class": "CURRENT_TIMELINE", "source_tier": "tier1",
+                        "raw_source": True, "ellie_side_evidence": True,
+                        "event_date_from_path": "2026-09-15",
+                        "sha256": digest, "size_bytes": len(payload),
+                    }
+                    data += (json.dumps(row) + "\n").encode()
+                changed.writestr(name, data)
+            changed.writestr(root + "raw_project/" + rel, payload)
+        with zipfile.ZipFile(out) as package:
+            manifest = parse_learning_thor_package(package)
+            row = next(item for item in manifest["artifacts"] if item["path"].endswith(rel))
+            self.assertEqual(package.read(row["path"]), payload)
+        verify_manifest_artifact(row, sha256=digest, size_bytes=len(payload))
+        self.assertEqual(row["expected_sha256"], digest)
+        self.assertEqual(row["conversation_recovery"]["recovery_scope"], "cross_era")
+        self.assertEqual(row["artifact_class"], "CONVERSATION_DERIVED_SUPPLEMENT")
+        self.assertEqual(row["source_tier"], "CONVERSATION_DERIVED_SUPPLEMENT")
+        self.assertEqual(row["domain"], "archive")
+        self.assertFalse(row["raw_source"])
+        self.assertFalse(row["ellie_side_evidence"])
+        self.assertEqual(row["event_date_from_path"], "")
+        self.assertEqual(row["evidence_credit"], "none")
+        self.assertFalse(row["conversation_recovery"]["may_claim_original_artifact_hash"])
+        screenshot = next(item for item in manifest["artifacts"]
+                          if item["path"].endswith("/15621.jpg"))
+        self.assertNotIn(rel, str(screenshot["canonical_reference_paths"]))
+        self.assertNotIn("Synthetic recovered quotation",
+                         str(screenshot["canonical_interaction_decode"]))
+
     def test_trusted_manifest_hash_mismatch_fails_closed(self):
         with zipfile.ZipFile(self._package(), "r") as zf:
             manifest = parse_learning_thor_package(zf)

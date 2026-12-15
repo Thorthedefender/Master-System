@@ -291,6 +291,7 @@
     "conversation-derived supplements receive no direct evidence credit and are capped at Tier 3 derived provenance even when carried inside a trusted repaired package",
     "architecture-like text recovered from conversation supplements cannot create System Registry definition candidates or training-dataset candidates merely by textual resemblance",
     "downstream World, Learning, Memory, and presentation layers must preserve the conversation-recovery label and may not relabel a supplement as an original source artifact",
+    "recognized conversation-recovery members remain derived even when listed in the raw manifest; manifest byte verification is preserved, canonical screenshot reference/decode input excludes those members, and conflicting direct-tier/raw-source claims cannot override the recovery tier cap",
     "the Sweep-02 source-inventory identity hash locks the enumerated Library path/file-id/size/version snapshot and must not be represented as a substitute for content SHA-256 that was not exposed or recomputed",
     "the current 569-file Learning Thor Library baseline preserves the Sweep-02 limits: raw Project-chat enumeration is incomplete and historical 2025 screenshot pixels are not verified as current Library members",
     "duplicate representations receive no additional evidence credit; the Sweep-02 non-image corpus contains 196 artifacts / 194 unique byte hashes",

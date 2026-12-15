@@ -160,6 +160,15 @@ def assign_source_tier(
         normalized = "tier3"
         status = "capped" if explicit_tier in {"tier1", "tier2"} or raw_source else "assigned"
         basis = "dashboard_presentation_only"
+    elif signals & {
+        "CONVERSATION_DERIVED_SUPPLEMENT",
+        "CONVERSATION_RECOVERY_SUPPLEMENT",
+        "CONVERSATION_DERIVED_RECOVERY",
+    }:
+        # A contradictory raw flag or direct-tier claim cannot promote recovery.
+        normalized = "tier3"
+        status = "capped" if explicit_tier in {"tier1", "tier2"} or direct_provenance or raw_source else "assigned"
+        basis = "derived_or_model_source"
     elif direct_provenance:
         normalized = "tier1"
         status = "assigned"

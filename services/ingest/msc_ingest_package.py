@@ -552,10 +552,18 @@ def parse_learning_thor_package(zf: Any) -> dict[str, Any] | None:
         )
 
     raw_prefix = _raw_project_prefix(manifest_member)
-    refs = _reference_map(zf, rows, raw_prefix)
+    # A known conversation recovery member cannot become a screenshot's
+    # canonical transcript merely by being listed in the raw manifest.
+    reference_rows = [
+        row for row in rows
+        if not _conversation_recovery_descriptor(
+            PurePosixPath(str(row.get("relative_path") or "").replace("\\", "/")).name
+        )
+    ]
+    refs = _reference_map(zf, reference_rows, raw_prefix)
     canonical_decodes = _canonical_interaction_decode_map(
         zf,
-        rows,
+        reference_rows,
         raw_prefix,
     )
     artifacts: list[dict[str, Any]] = []
@@ -624,6 +632,34 @@ def parse_learning_thor_package(zf: Any) -> dict[str, Any] | None:
                 canonical_interaction_decode
             ),
         })
+
+        # Preserve the manifest byte verification fields, but not a conflicting
+        # authority claim for a recognized conversation-recovery member.
+        recovery = _conversation_recovery_descriptor(filename)
+        if recovery:
+            artifacts[-1].update({
+                "domain": "archive",
+                "artifact_type": "conversation_derived_supplement",
+                "destination": "project/learning-thor/conversation-recovery",
+                "person_ref": None,
+                "project_scoped": True,
+                "event_date_from_path": "",
+                "era": "",
+                "artifact_class": "CONVERSATION_DERIVED_SUPPLEMENT",
+                "source_tier": "CONVERSATION_DERIVED_SUPPLEMENT",
+                "source_kind": "conversation_recovery_supplement",
+                "content_origin": "conversation_derived_recovery",
+                "raw_source": False,
+                "ellie_side_evidence": False,
+                "thor_growth_evidence": False,
+                "related_person_refs": [],
+                "evidence_credit": "none",
+                "canonical_reference_paths": [],
+                "canonical_decode_available": False,
+                "canonical_interaction_decode": [],
+                "canonical_interaction_decode_available": False,
+                "conversation_recovery": recovery,
+            })
 
     package_root = str(PurePosixPath(manifest_member).parent)
     declared_members = {item["path"] for item in artifacts}

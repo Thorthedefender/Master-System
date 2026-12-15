@@ -346,6 +346,87 @@ class IngestAcceptanceMaintenanceTests(unittest.TestCase):
                         ),
                     )
 
+    def _strict_fixture(self, root):
+        self._seed(root, project="Learning Thor")
+        db = root / "ingest" / "data" / "ingest.sqlite3"
+        with sqlite3.connect(db) as con:
+            con.execute("ALTER TABLE jobs ADD COLUMN source_sha256 TEXT")
+            con.execute("ALTER TABLE artifacts ADD COLUMN sha256 TEXT")
+            con.execute("ALTER TABLE artifacts ADD COLUMN size_bytes INTEGER")
+            con.execute("UPDATE jobs SET source_sha256=?", ("a" * 64,))
+            for i, digest in ((1, "b" * 64), (2, "c" * 64)):
+                con.execute("UPDATE artifacts SET sha256=?,size_bytes=?,metadata_json=? WHERE id=?",
+                            (digest, i, json.dumps({"package": {"trusted_package_manifest": True,
+                                "project_relative_path": f"source-{i}.txt", "artifact_class": "SOURCE"}}), f"art-{i}"))
+        return db, {"project": "Learning Thor", "job_id": "ing-acceptance",
+                    "expected_package_sha256": "a" * 64,
+                    "corpus_inventory": {"records": [
+                        {"path": f"/Learning Thor/source-{i}.txt", "size_bytes": i} for i in (1, 2)]},
+                    "independent_hashes": {"source-1.txt": "b" * 64, "source-2.txt": "c" * 64}}
+
+    def test_strict_corpus_exact_job_and_identity(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            db, options = self._strict_fixture(root)
+            with sqlite3.connect(db) as con:
+                con.execute("INSERT INTO jobs(id,source_project,created_at) VALUES(?,?,?)",
+                            ("newer", "Learning Thor", "2026-12-15"))
+            result = inspect_latest_project(root, **options)
+            self.assertTrue(result["ok"], result)
+            self.assertEqual(result["job"]["id"], "ing-acceptance")
+            self.assertTrue(result["corpus_identity"]["ok"])
+            self.assertFalse(result["full_migration_acceptance_certified"])
+
+    def test_strict_corpus_mismatched_artifact_bytes(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            db, options = self._strict_fixture(root)
+            with sqlite3.connect(db) as con:
+                con.execute("UPDATE artifacts SET sha256=? WHERE id='art-2'", ("d" * 64,))
+            result = inspect_latest_project(root, **options)
+            self.assertFalse(result["ok"])
+            self.assertEqual(result["corpus_identity"]["mismatched_source_identities"], 1)
+
+    def test_strict_corpus_duplicate_and_missing_path(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            db, options = self._strict_fixture(root)
+            with sqlite3.connect(db) as con:
+                con.execute("UPDATE artifacts SET metadata_json=? WHERE id='art-2'",
+                            (json.dumps({"package": {"trusted_package_manifest": True,
+                            "project_relative_path": "source-1.txt"}}),))
+            result = inspect_latest_project(root, **options)
+            self.assertFalse(result["ok"])
+            self.assertEqual(result["corpus_identity"]["duplicate_source_paths"], 1)
+            self.assertEqual(result["corpus_identity"]["missing_source_paths"], 1)
+
+    def test_strict_corpus_package_mismatch_and_no_fallback(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _, options = self._strict_fixture(root)
+            options["expected_package_sha256"] = "f" * 64
+            self.assertFalse(inspect_latest_project(root, **options)["ok"])
+            options["job_id"] = "absent"
+            self.assertFalse(inspect_latest_project(root, **options)["ok"])
+
+    def test_strict_corpus_rejects_incomplete_hash_manifest(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _, options = self._strict_fixture(root)
+            options["independent_hashes"].pop("source-2.txt")
+            with self.assertRaises(ValueError):
+                inspect_latest_project(root, **options)
+
+    def test_strict_corpus_requires_trusted_package_artifacts(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            db, options = self._strict_fixture(root)
+            with sqlite3.connect(db) as con:
+                con.execute("UPDATE artifacts SET metadata_json='{}' WHERE id='art-2'")
+            result = inspect_latest_project(root, **options)
+            self.assertFalse(result["ok"])
+            self.assertEqual(result["corpus_identity"]["untrusted_artifacts"], 1)
+
     def test_strict_clean_run_requires_completed_workflow_and_native_state(self):
         with tempfile.TemporaryDirectory(
             prefix="msc-ingest-acceptance-"

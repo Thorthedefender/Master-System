@@ -244,6 +244,42 @@ def authoritative_source_tier(
         return None
     return tier
 
+
+STORY_VIEWER_ERROR = "MSC-STORY-VIEWER-OFFLINE-264"
+
+
+def story_viewer_provenance(*labels: Any, provenance: Any = None) -> bool:
+    """Recognize explicit CAP-264 metadata; do not scan free text."""
+    def matches(value):
+        return (isinstance(value, str) and
+                re.sub(r"[^a-z0-9]+", "_", value.strip().casefold()).strip("_")
+                in {"story_viewer_telemetry", "telegram_story_viewer",
+                    "telegram_story_viewer_telemetry", "story_viewer"})
+    if any(matches(label) for label in labels):
+        return True
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if item.get("schema") == "MSC-TELEGRAM-STORY-VIEWER-1.0" or any(
+                item.get(k) is not None for k in ("story_viewer_telemetry",
+                    "telegram_story_viewer", "telegram_story_viewer_telemetry", "story_viewer")):
+            return True
+        if any(matches(item.get(k)) for k in ("telemetry_kind", "modality",
+                "source_kind", "content_origin", "contextual_telemetry_kind")):
+            return True
+        stack.extend(item.get(k) for k in ("metadata", "coverage", "source_cursor", "decoder"))
+    return False
+
+
+def require_offline_story_viewer(*labels: Any, provenance: Any = None) -> None:
+    if story_viewer_provenance(*labels, provenance=provenance):
+        raise ValueError(STORY_VIEWER_ERROR + ": use isolated source decoder; native routing pending")
+
+
 STORY_AVAILABILITY_LABELS = frozenset({"story_availability", "telegram_story_availability"})
 STORY_AVAILABILITY_SCHEMA = "MSC-TELEGRAM-STORY-AVAILABILITY-1.0"
 STORY_AVAILABILITY_ERROR = "MSC-STORY-AVAILABILITY-NOT-VIEW-263"

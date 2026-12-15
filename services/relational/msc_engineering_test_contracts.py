@@ -816,3 +816,24 @@ def describe_engineering_version_review(*, baseline_version: str | None = None,
     return {"baseline_version": baseline_version, "candidate_version": candidate_version,
             "status": status, "declarations": declarations, "prior_output_rewritten": False,
             "version_persisted": False, "promoted": False, **_no_authority()}
+
+
+def describe_engineering_independent_backcheck(*, output_id: str | None = None,
+        validation_id: str | None = None, independent_record: bool | None = None,
+        review_passed: bool | None = None) -> dict[str, Any]:
+    """Describe a technical validation declaration, not an actual validation."""
+    for value in (output_id, validation_id):
+        if value is not None and (type(value) is not str or not value.strip()):
+            raise ValueError("record identifier must be nonblank or unknown")
+    declarations = _flags({"independent_record": independent_record, "review_passed": review_passed})
+    if (independent_record is False or review_passed is False
+            or (output_id is not None and output_id == validation_id)):
+        status = "BACKCHECK_BLOCKED"
+    elif (output_id is None or validation_id is None or independent_record is not True
+          or review_passed is not True):
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "BACKCHECK_DECLARED_NOT_VERIFIED"
+    return {"output_id": output_id, "validation_id": validation_id,
+            "status": status, "declarations": declarations,
+            "validation_performed": False, "promotion_authorized": False, **_no_authority()}

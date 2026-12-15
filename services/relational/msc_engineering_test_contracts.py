@@ -1246,3 +1246,24 @@ def describe_engineering_equipment_pulse_declarations(*, phases: tuple[str, ...]
     return {"phases": phases, "declarations": declarations, "status": status,
             "classifier_applied": False, "causality_inferred": False,
             "phase_order_changed": False, **_no_authority()}
+
+
+def describe_engineering_equipment_duration_separation(*, raw_run_seconds: int | None = None,
+        externally_driven_seconds: int | None = None,
+        matching_test_scope: bool | None = None) -> dict[str, Any]:
+    """Preserve independent declared equipment run durations, without adjustment."""
+    declarations = _flags({"matching_test_scope": matching_test_scope})
+    if any(v is not None and (type(v) is not int or v < 0) for v in (
+            raw_run_seconds, externally_driven_seconds)):
+        raise ValueError("durations must be nonnegative integers or unknown")
+    if matching_test_scope is False:
+        status = "DURATION_SCOPE_BLOCKED"
+    elif matching_test_scope is not True or raw_run_seconds is None or externally_driven_seconds is None:
+        status = "UNKNOWN_NO_DATA"
+    elif externally_driven_seconds > raw_run_seconds:
+        status = "DURATION_INCONSISTENT"
+    else:
+        status = "DURATIONS_DECLARED_NOT_VERIFIED"
+    return {"raw_run_seconds": raw_run_seconds, "externally_driven_seconds": externally_driven_seconds,
+            "declarations": declarations, "status": status, "adjusted_duration": None,
+            "adjustment_computed": False, **_no_authority()}

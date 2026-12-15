@@ -4380,7 +4380,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **466 — LT-FS03-CAP-406 — Action-to-state envelope classification**
 - [x] **467 — LT-FS03-CAP-407 — S_content != S_dyadic**
 - [x] **468 — LT-FS03-CAP-408 — Context-fed spike-train classifier**
-- [ ] **469 — LT-FS03-CAP-409 — EffectiveSustain trigger adjustment**
+- [x] **469 — LT-FS03-CAP-409 — EffectiveSustain trigger adjustment**
 - [ ] **470 — LT-FS03-CAP-410 — Target-attribution classes**
 - [ ] **471 — LT-FS03-CAP-411 — Explicitness weighting rule**
 - [ ] **472 — LT-FS03-CAP-412 — Spike / set-point divergence**
@@ -5039,3 +5039,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 468 / LT-FS03-CAP-408 — Context-fed spike-train classifier**
   - disposition: `IMPLEMENTED_GENERIC_EQUIPMENT_PULSE_DECLARATIONS / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Preserves explicit synthetic equipment pulse-test phase declarations in supplied order without computing a classifier, deriving cause, or interpreting persistence. External-input and independent-operation declarations remain separate; incomplete scopes stay unknown. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-468-CAP-408-RECEIPT.md`. CAP-409 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 469 / LT-FS03-CAP-409 — EffectiveSustain trigger adjustment**
+  - disposition: `IMPLEMENTED_GENERIC_EQUIPMENT_DURATION_SEPARATION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Separates declared raw equipment run duration and externally driven duration in a matching technical scope. Invalid or contradictory durations fail closed; no adjusted persistence value is computed, and no missing duration is inferred. No relational scoring or trigger-based behavioral adjustment. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-469-CAP-409-RECEIPT.md`. CAP-410 not started at this checkpoint; no Actions dispatched.

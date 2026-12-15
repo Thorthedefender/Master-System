@@ -837,3 +837,25 @@ def describe_engineering_independent_backcheck(*, output_id: str | None = None,
     return {"output_id": output_id, "validation_id": validation_id,
             "status": status, "declarations": declarations,
             "validation_performed": False, "promotion_authorized": False, **_no_authority()}
+
+
+def describe_engineering_schema_stability(*, baseline_definition: str | None = None,
+        candidate_definition: str | None = None, measurement_changed: bool | None = None,
+        repeated_conflict: bool | None = None) -> dict[str, Any]:
+    """Describe stability of non-personal technical category definitions."""
+    for value in (baseline_definition, candidate_definition):
+        if value is not None and (type(value) is not str or not value.strip()):
+            raise ValueError("definition identifier must be nonblank or unknown")
+    declarations = _flags({"measurement_changed": measurement_changed,
+                           "repeated_conflict": repeated_conflict})
+    if (repeated_conflict is True or (baseline_definition is not None
+            and candidate_definition is not None and baseline_definition != candidate_definition)):
+        status = "SEPARATE_SCHEMA_REVIEW_REQUIRED"
+    elif (baseline_definition is None or candidate_definition is None
+          or repeated_conflict is not False or measurement_changed is None):
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "DEFINITION_UNCHANGED_AS_DECLARED"
+    return {"baseline_definition": baseline_definition, "candidate_definition": candidate_definition,
+            "status": status, "declarations": declarations, "schema_rewritten": False,
+            "category_reassigned": False, "measurement_updated": False, **_no_authority()}

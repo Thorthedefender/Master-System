@@ -4360,7 +4360,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **446 — LT-FS03-CAP-386 — Adjacent-rung prior rule**
 - [x] **447 — LT-FS03-CAP-387 — Calibration learning loop**
 - [x] **448 — LT-FS03-CAP-388 — Independent calibration back-check**
-- [ ] **449 — LT-FS03-CAP-389 — Semantic drift invariant**
+- [x] **449 — LT-FS03-CAP-389 — Semantic drift invariant**
 - [ ] **450 — LT-FS03-CAP-390 — SEMANTIC_REBUCKET_REVIEW_CANDIDATE**
 - [ ] **451 — LT-FS03-CAP-391 — ActionThreshold != ConsentThreshold**
 - [ ] **452 — LT-FS03-CAP-392 — Calibration promotion status vocabulary**
@@ -4979,3 +4979,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 448 / LT-FS03-CAP-388 — Independent calibration back-check**
   - disposition: `IMPLEMENTED_GENERIC_INDEPENDENT_TECHNICAL_BACKCHECK_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Separates technical output and validation record identifiers and independently declared provenance and review result. Self-check identifiers or explicit rejection block review; a declared pass is not independently verified and never authorizes promotion. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-448-CAP-388-RECEIPT.md`. CAP-389 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 449 / LT-FS03-CAP-389 — Semantic drift invariant**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_SCHEMA_STABILITY_GUARD / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Separates declared technical measurement changes from category-definition changes. A changed definition or repeated conflict requires separate versioned review; no category or schema is silently rewritten and no personal interpretation occurs. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-449-CAP-389-RECEIPT.md`. CAP-390 not started at this checkpoint; no Actions dispatched.

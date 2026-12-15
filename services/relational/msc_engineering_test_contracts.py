@@ -2230,3 +2230,12 @@ def describe_engineering_technical_equipment_schedule_phases(*, inspection_day: 
         phase = "MAINTENANCE_DATE_REACHED"
     return {"status": phase, "actual_work_inferred": False,
             "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_technical_equipment_milestone_marker(*, inspection_day: str | None = None, scheduled_milestone: str | None = None) -> dict[str, Any]:
+    """A neutral equipment schedule marker, not evidence that work occurred."""
+    day, milestone = map(_engineering_calendar_day, (inspection_day, scheduled_milestone))
+    match = None if None in (day, milestone) else day == milestone
+    status = "UNKNOWN_NO_DATA" if match is None else "MILESTONE_DATE_MATCH" if match else "MILESTONE_DATE_NOT_MATCHED"
+    return {"status": status, "calendar_match": match, "actual_completion": None,
+            "quality_inferred": False, "forecast_generated": False, **_no_authority()}

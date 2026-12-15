@@ -4437,7 +4437,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **523 — LT-FS03-CAP-463 — Post-high-load recovery analysis**
 - [x] **524 — LT-FS03-CAP-464 — Forecast anti-overreach rules**
 - [x] **525 — LT-FS03-CAP-465 — Forecast calibration log**
-- [ ] **526 — LT-FS03-CAP-466 — Forecast anti-staleness assertions**
+- [x] **526 — LT-FS03-CAP-466 — Forecast anti-staleness assertions**
 - [ ] **527 — LT-FS03-CAP-467 — Daily Master-Wall Continuity Ledger**
 - [ ] **528 — LT-FS03-CAP-468 — S-lattice sampler**
 - [ ] **529 — LT-FS03-CAP-469 — Fixed-vs-sampled quantity declaration**
@@ -5210,3 +5210,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 525 / LT-FS03-CAP-465 — Forecast calibration log**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_CALIBRATION_LOG_REVIEW / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Reviews explicit synthetic equipment calibration-log declarations for run version, cutoff, retained original record and separate later evaluation. Does not persist, score or rewrite forecasts. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-525-CAP-465-RECEIPT.md`. CAP-466 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 526 / LT-FS03-CAP-466 — Forecast anti-staleness assertions**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_EQUIPMENT_DEPENDENCY_IDENTITY_REVIEW / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Compares explicitly supplied synthetic equipment dependency identifiers and cutoff dates; mismatch blocks review and missing inputs stay unknown. No live dependency resolution, rendering or forecast authorization. Native personal scenario semantics are not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Five synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-526-CAP-466-RECEIPT.md`. CAP-467 not started at this checkpoint; no Actions dispatched.

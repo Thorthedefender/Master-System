@@ -2338,3 +2338,19 @@ def describe_engineering_technical_equipment_calibration_log_review(*, run_versi
     return {"status": status, "declarations": declarations, "record_persisted": False,
             "original_record_rewritten": False, "evaluation_computed": False,
             "forecast_generated": False, **_no_authority()}
+
+
+def describe_engineering_technical_equipment_dependency_identity_review(*, used_head: str | None = None, expected_head: str | None = None, used_schema: str | None = None, expected_schema: str | None = None, used_cutoff: str | None = None, expected_cutoff: str | None = None) -> dict[str, Any]:
+    """Compare declared equipment test dependencies, not live system identities."""
+    for value in (used_head, expected_head, used_schema, expected_schema):
+        if value is not None and (type(value) is not str or not value.strip() or value != value.strip()):
+            raise ValueError("dependency identifier must be a nonblank trimmed string")
+    cutoff_a, cutoff_b = map(_engineering_calendar_day, (used_cutoff, expected_cutoff))
+    pairs = {"head": (used_head, expected_head), "schema": (used_schema, expected_schema),
+             "cutoff": (cutoff_a, cutoff_b)}
+    mismatches = tuple(k for k, (a, b) in pairs.items() if a is not None and b is not None and a != b)
+    missing = tuple(k for k, (a, b) in pairs.items() if a is None or b is None)
+    status = "DEPENDENCY_MISMATCH_BLOCKED" if mismatches else "UNKNOWN_NO_DATA" if missing else "DECLARED_IDENTITIES_MATCH_NOT_VERIFIED"
+    return {"status": status, "mismatches": mismatches, "missing": missing,
+            "live_dependencies_verified": False, "render_authorized": False,
+            "forecast_generated": False, **_no_authority()}

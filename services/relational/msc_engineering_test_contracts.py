@@ -692,3 +692,23 @@ def describe_engineering_historical_test_levels(*, historical_level: int | None 
             "current_status": describe(current_level, current_retest_valid),
             "declarations": declarations, "current_qualification_inferred": False,
             "level_extrapolated": False, **_no_authority()}
+
+
+def describe_engineering_historical_record_provenance(*, record_id: str | None = None,
+        provenance_class: str | None = None, record_valid: bool | None = None) -> dict[str, Any]:
+    """Preserve a technical test record's declared provenance without promotion."""
+    if record_id is not None and (type(record_id) is not str or not record_id.strip()):
+        raise ValueError("record identifier must be nonblank or unknown")
+    if provenance_class is not None and provenance_class not in (
+            "DIRECT_ARCHIVAL_RECORD", "RECALLED_RECORD", "DERIVED_RECONSTRUCTION", "UNKNOWN"):
+        raise ValueError("unsupported declared provenance class")
+    declarations = _flags({"record_valid": record_valid})
+    if record_valid is False:
+        status = "DECLARED_RECORD_BLOCKED"
+    elif record_valid is not True or record_id is None or provenance_class in (None, "UNKNOWN"):
+        status = "UNKNOWN_NO_DATA"
+    else:
+        status = "PROVENANCE_CLASS_DECLARED_NOT_VERIFIED"
+    return {"record_id": record_id, "provenance_class": provenance_class or "UNKNOWN",
+            "status": status, "declarations": declarations, "source_promoted": False,
+            "precision_inferred": False, **_no_authority()}

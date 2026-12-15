@@ -755,10 +755,49 @@ def personal_morphology_prior_provenance(*labels: Any, provenance: Any = None) -
     return False
 
 
-def require_offline_ui_telemetry(*labels: Any, provenance: Any = None) -> None:
-    require_offline_story_telemetry(*labels, provenance=provenance)
+MORPHOLOGY_STATE_ERROR = "MSC-MORPHOLOGY-STATE-EXCLUDED-282"
+MORPHOLOGY_ONLY_LABELS = frozenset({"message_morphology_only", "morphology_only", "message_shape_only"})
+
+
+def morphology_only_provenance(*labels: Any, provenance: Any = None) -> bool:
+    """Recognize explicit morphology-only provenance, not message text."""
+    def matches(value):
+        return (isinstance(value, str) and
+                re.sub(r"[^a-z0-9]+", "_", value.strip().casefold()).strip("_")
+                in MORPHOLOGY_ONLY_LABELS)
+    if any(matches(label) for label in labels):
+        return True
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if (item.get("schema") == "MSC-MESSAGE-MORPHOLOGY-ONLY-1.0"
+                or any(item.get(k) is not None for k in MORPHOLOGY_ONLY_LABELS)):
+            return True
+        if any(matches(item.get(k)) for k in ("telemetry_kind", "modality",
+                "source_kind", "content_origin", "contextual_telemetry_kind",
+                "context_key", "metric_key")):
+            return True
+        stack.extend(item.get(k) for k in ("metadata", "coverage", "source_cursor",
+                                          "decoder", "contextual_telemetry_governance",
+                                          "source_policy"))
+    return False
+
+
+
+def require_nonrelational_morphology(*labels: Any, provenance: Any = None) -> None:
+    """Reject declared morphology-only or personal-prior input at evidence/state boundaries."""
     if personal_morphology_prior_provenance(*labels, provenance=provenance):
         raise ValueError(PERSONAL_MORPHOLOGY_PRIOR_ERROR + ": person-specific intensity prior excluded")
+    if morphology_only_provenance(*labels, provenance=provenance):
+        raise ValueError(MORPHOLOGY_STATE_ERROR + ": morphology alone cannot authorize state changes")
+
+def require_offline_ui_telemetry(*labels: Any, provenance: Any = None) -> None:
+    require_offline_story_telemetry(*labels, provenance=provenance)
+    require_nonrelational_morphology(*labels, provenance=provenance)
     if constraint_attribution_provenance(*labels, provenance=provenance):
         raise ValueError(CONSTRAINT_ATTRIBUTION_ERROR + ": anonymous offline attribution only")
     if declaration_revision_fixture_provenance(*labels, provenance=provenance):

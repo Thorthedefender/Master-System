@@ -28,7 +28,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from services.storage.msc_sqlite import durable_connect
 from services.ingest.msc_dashboard_evidence_guard import require_non_dashboard_evidence
 from services.ingest.msc_source_tier import (STORY_AVAILABILITY_ERROR, story_availability_provenance,
-    require_offline_ui_telemetry, require_nonrelational_chat_ui)
+    require_offline_ui_telemetry, require_nonrelational_chat_ui,
+    require_nonrelational_morphology)
 from services.storage.msc_ingest_candidates import (
     ensure_ingest_candidate_schema,
     ingest_candidate_counts,
@@ -2660,6 +2661,7 @@ class RelationalCalibrationStore:
         """Persist exact decoded source text without trimming or normalization."""
         require_non_dashboard_evidence(content_origin=content_origin)
         require_nonrelational_chat_ui(content_origin)
+        require_nonrelational_morphology(content_origin)
         relation_id = _clean(relation_id, 300)
         event_id = _clean(event_id, 300)
         content_origin = _clean(content_origin, 300)
@@ -2718,6 +2720,10 @@ class RelationalCalibrationStore:
                     "text evidence event belongs to another relation"
                 )
             require_nonrelational_chat_ui(event["source_kind"], event["modality"], provenance={
+                "metadata": _decode(event["metadata_json"], {}),
+                "coverage": _decode(event["coverage_json"], {}),
+                "source_cursor": _decode(event["source_cursor_json"], {})})
+            require_nonrelational_morphology(event["source_kind"], event["modality"], provenance={
                 "metadata": _decode(event["metadata_json"], {}),
                 "coverage": _decode(event["coverage_json"], {}),
                 "source_cursor": _decode(event["source_cursor_json"], {})})
@@ -22857,6 +22863,24 @@ class RelationalCalibrationStore:
             item["coordinates"].append(value)
         return item
 
+    @staticmethod
+    def _require_morphology_safe_source_event(c, relation_id, event_id, *, required=False):
+        """Check declared provenance even on an already persisted source event."""
+        row = c.execute(
+            """SELECT source_kind, modality, metadata_json, coverage_json, source_cursor_json
+               FROM evidence_events WHERE event_id=? AND relation_id=?""",
+            (event_id, relation_id),
+        ).fetchone()
+        if row is None:
+            if required:
+                raise KeyError(event_id)
+            return
+        require_nonrelational_morphology(row["source_kind"], row["modality"], provenance={
+            "metadata": _decode(row["metadata_json"], {}),
+            "coverage": _decode(row["coverage_json"], {}),
+            "source_cursor": _decode(row["source_cursor_json"], {}),
+        })
+
     def record_calibration(
         self,
         *,
@@ -22881,6 +22905,8 @@ class RelationalCalibrationStore:
         confidence = _clamp01(confidence)
         calibration_id = "rel-cal-" + uuid.uuid4().hex
         with self.connect() as c:
+            if event_id:
+                self._require_morphology_safe_source_event(c, relation_id, event_id)
             snapshots = c.execute(
                 """
                 SELECT snapshot_id,relation_id FROM snapshots
@@ -22942,6 +22968,7 @@ class RelationalCalibrationStore:
         if tier not in SOURCE_TIERS:
             raise ValueError("unsupported source_tier")
         require_nonrelational_chat_ui(source_kind, context_key, provenance=value)
+        require_nonrelational_morphology(source_kind, context_key, provenance=value)
         context_id = "rel-context-" + uuid.uuid4().hex
         ts = now()
         with self.connect() as c:
@@ -22987,6 +23014,7 @@ class RelationalCalibrationStore:
         if tier not in SOURCE_TIERS:
             raise ValueError("unsupported source_tier")
         require_nonrelational_chat_ui(source_kind, metric_key, provenance=value)
+        require_nonrelational_morphology(source_kind, metric_key, provenance=value)
         telemetry_id = "rel-telemetry-" + uuid.uuid4().hex
         with self.connect() as c:
             c.execute(
@@ -24029,14 +24057,8 @@ class RelationalCalibrationStore:
                 "positive formal/enactment state requires evidence-hard source"
             )
         with self.connect() as c:
-            if source_event_id and c.execute(
-                """
-                SELECT 1 FROM evidence_events
-                WHERE event_id=? AND relation_id=?
-                """,
-                (source_event_id, relation_id),
-            ).fetchone() is None:
-                raise KeyError(source_event_id)
+            if source_event_id:
+                self._require_morphology_safe_source_event(c, relation_id, source_event_id, required=True)
             if source_decision_id and c.execute(
                 """
                 SELECT 1 FROM derived_decisions

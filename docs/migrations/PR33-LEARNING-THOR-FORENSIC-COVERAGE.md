@@ -4389,7 +4389,7 @@ Queryable source binding: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_03_TRA
 - [x] **475 — LT-FS03-CAP-415 — Domain Selection != consent**
 - [x] **476 — LT-FS03-CAP-416 — Domain Selection != enactment**
 - [x] **477 — LT-FS03-CAP-417 — Scenario classification vocabulary**
-- [ ] **478 — LT-FS03-CAP-418 — Branch outcome vocabulary**
+- [x] **478 — LT-FS03-CAP-418 — Branch outcome vocabulary**
 - [ ] **479 — LT-FS03-CAP-419 — UpperEvidenceBound != hidden desire**
 - [ ] **480 — LT-FS03-CAP-420 — NT_Level non-equivalence bundle**
 - [ ] **481 — LT-FS03-CAP-421 — Independent-counterfactual baseline rule**
@@ -5066,3 +5066,6 @@ These cutover transactions execute only after transactions 322–400 are disposi
 
 - [x] **Transaction 477 / LT-FS03-CAP-417 — Scenario classification vocabulary**
   - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_SCENARIO_LABEL / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Validates only an explicitly supplied synthetic software or equipment test scenario label. Blocked and unresolved labels remain distinct; no classification is computed, no likelihood is estimated and no clearance is granted. Native personal scenario classification is not implemented. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-477-CAP-417-RECEIPT.md`. CAP-418 not started at this checkpoint; no Actions dispatched.
+
+- [x] **Transaction 478 / LT-FS03-CAP-418 — Branch outcome vocabulary**
+  - disposition: `IMPLEMENTED_GENERIC_TECHNICAL_BRANCH_OUTCOME_LABEL / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Library source excerpts and Sweep-03 register reviewed; original locked hash/version unverified. Preserves a declared synthetic equipment or software test outcome label from a bounded vocabulary without simulating outcomes, predicting behavior, or executing a test. An execution-reported label requires separately declared test authorization to avoid an unresolved or blocked status; no permission is issued. No personal assessment, inferred consent, source promotion, source mutation or runtime integration. Six synthetic regression methods authored, not executed. Native relational/calibration semantics remain unimplemented; native parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-478-CAP-418-RECEIPT.md`. CAP-419 not started at this checkpoint; no Actions dispatched.

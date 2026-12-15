@@ -1420,3 +1420,27 @@ def describe_engineering_technical_scenario_label(*, scenario_label: str | None 
     return {"scenario_label": scenario_label, "declarations": declarations, "status": status,
             "classification_computed": False, "probability": None,
             "safety_clearance_granted": False, **_no_authority()}
+
+
+def describe_engineering_technical_branch_outcome_label(*, outcome_label: str | None = None,
+        test_authorization_reported: bool | None = None,
+        matching_test_scope: bool | None = None) -> dict[str, Any]:
+    """Preserve a declared non-personal test outcome label, never execute a branch."""
+    if outcome_label is not None and (type(outcome_label) is not str or outcome_label not in (
+            "UNRESOLVED", "REJECTED", "REDIRECTED", "ACKNOWLEDGED",
+            "CONTINUED", "RESTARTED", "STOPPED", "EXECUTION_REPORTED")):
+        raise ValueError("unsupported technical outcome label")
+    declarations = _flags({"test_authorization_reported": test_authorization_reported,
+                           "matching_test_scope": matching_test_scope})
+    if matching_test_scope is False or test_authorization_reported is False:
+        status = "OUTCOME_SCOPE_BLOCKED"
+    elif matching_test_scope is not True or outcome_label is None:
+        status = "UNKNOWN_NO_DATA"
+    elif outcome_label == "UNRESOLVED":
+        status = "OUTCOME_UNRESOLVED"
+    elif outcome_label == "EXECUTION_REPORTED" and test_authorization_reported is not True:
+        status = "OUTCOME_AUTHORIZATION_UNRESOLVED"
+    else:
+        status = "OUTCOME_LABEL_NOT_VERIFIED"
+    return {"outcome_label": outcome_label, "declarations": declarations, "status": status,
+            "branch_simulated": False, "branch_executed": False, **_no_authority()}

@@ -18,6 +18,9 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
 
 ## Execution receipts
 
+- [x] **Transaction 281 / GAP-007 — Screenshot pixel-level review coverage limitation**
+  - disposition: `FORMALLY_DISPOSITIONED / OPEN_SCREENSHOT_PIXEL_COVERAGE_LIMITATION`. GAP-007 remains HIGH; reuse validated Sweep-02 373-image metadata lock and native structured interaction decoder. Explicit representative/high-value or full-lock review plan, per-image hash/reviewer/capture claims, bounded field-level decoder regression against independently supplied expected observations; missing, failed and passing structured checks separate from pixel review claims. No raw screenshots supplied or inspected, no OCR, source hash verification, verified pixel coverage or historical parity claim. 16 isolated fixtures authored, not executed; private screenshot review and acceptance pending. Receipt `docs/migrations/source-audit/PR33-TXN-281-GAP-007-RECEIPT.md`. No GitHub Actions.
+
 - [x] **Transaction 280 / GAP-006 — Indexed artifact raw-byte reconciliation limitation**
   - disposition: `FORMALLY_DISPOSITIONED / OPEN_INDEXED_ARTIFACT_BYTE_LIMITATION`. GAP-006 remains MEDIUM; no comparable authorized indexed capture/original artifact bytes supplied. Offline caller-supplied byte SHA-256/length and distinct indexed UTF-8 text digest, explicit same-source/version claims, strict declared plain-text decoding, separate full-text/excerpt match, mismatch, unsupported format, decoding failure and unknown states. No text or raw payload returned, no extraction or connector access, source authenticity, original metadata/encoding and archival parity unverified; no automatic ingest or source/destination writes. 17 isolated fixtures authored, not executed; source reconciliation and acceptance pending. Receipt `docs/migrations/source-audit/PR33-TXN-280-GAP-006-RECEIPT.md`. No GitHub Actions.
 

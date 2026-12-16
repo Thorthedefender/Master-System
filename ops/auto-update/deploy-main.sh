@@ -352,6 +352,56 @@ fi
 
 PREBUILD_LOG="$STATE_ROOT/prebuild.log"
 PREBUILD_FAILURE_PHASE=""
+CORE_SERVICES=(master-system msc-ingest-node msc-receipt-sandbox msc-secure-connector)
+declare -A PREVIOUS_IMAGES TARGET_IMAGES
+# The source checkout SHA is not proof of a running container image.
+# Preserve actual image IDs and pin them against retagging/pruning.
+for service in "${CORE_SERVICES[@]}"; do
+  cid="$("${compose[@]}" ps -q "$service")"
+  if [[ -n "$cid" ]]; then
+    PREVIOUS_IMAGES[$service]="$(docker inspect --format '{{.Image}}' "$cid")"
+    docker image tag "${PREVIOUS_IMAGES[$service]}" "$PROJECT-rollback-$service:${PREVIOUS_SHA}"
+  elif [[ "$PRE_STACK_HEALTHY" == "true" ]]; then
+    echo "Missing previous core container: $service; refusing update." >&2
+    exit 1
+  fi
+done
+{
+  printf 'checkout_sha=%s\n' "$PREVIOUS_SHA"
+  for service in "${CORE_SERVICES[@]}"; do
+    printf '%s=%s\n' "$service" "${PREVIOUS_IMAGES[$service]:-unavailable}"
+  done
+} >"$STATE_ROOT/pre-update-images.txt"
+
+# Only read a consistent copy of the affected database from the running
+# container. Never mount live production state into a candidate container.
+legacy_relational_probe(){
+  local target_image="$1" scratch="$2" previous_image="${PREVIOUS_IMAGES[master-system]:-}"
+  mkdir -p "$scratch"
+  if ! "${compose[@]}" exec -T master-system python - <<'PY' >"$scratch/relational-calibration.sqlite3"
+import os, sqlite3, sys, tempfile
+from pathlib import Path
+source = Path(os.environ.get("MASTER_DATA_DIR", "/data")) / "relational-calibration.sqlite3"
+with tempfile.TemporaryDirectory() as tmp:
+    copy = Path(tmp) / "copy.sqlite3"
+    with sqlite3.connect(source.as_uri() + "?mode=ro", uri=True) as src, sqlite3.connect(copy) as dst:
+        src.backup(dst)
+        if dst.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+            raise RuntimeError("Relational snapshot integrity check failed")
+    sys.stdout.buffer.write(copy.read_bytes())
+PY
+  then
+    return 1
+  fi
+  # Isolated copy: test startup using the candidate, then the actual previous
+  # image on the migrated copy. Nothing here starts migration or contacts peers.
+  for image in "$target_image" "$previous_image"; do
+    [[ -n "$image" ]] || return 1
+    docker run --rm --network none -v "$scratch:/data" \
+      -e MASTER_DATA_DIR=/data -e MASTER_INGEST_URL=http://127.0.0.1:9 \
+      "$image" python -c "import server_runtime; print('MSC_PERSISTED_RELATIONAL_IMPORT_OK')" || return 1
+  done
+}
 
 prebuild_target(){
   local build_root
@@ -363,7 +413,8 @@ prebuild_target(){
     return 1
   fi
   local staged_compose="$build_root/deploy/unraid/compose.yml"
-  local staged=(docker compose --env-file "$ENV_FILE" -p "$PROJECT" -f "$staged_compose")
+  local stage_project="$PROJECT-preflight-$"
+  local staged=(docker compose --env-file "$ENV_FILE" -p "$stage_project" -f "$staged_compose")
   if ! "${staged[@]}" config >/dev/null 2>>"$PREBUILD_LOG"; then
     PREBUILD_FAILURE_PHASE="compose_config"
     rm -rf "$build_root"
@@ -375,9 +426,17 @@ prebuild_target(){
     return 1
   fi
 
-  local master_image ingest_image
-  master_image="$("${staged[@]}" images -q master-system 2>>"$PREBUILD_LOG" | head -n 1)"
-  ingest_image="$("${staged[@]}" images -q msc-ingest-node 2>>"$PREBUILD_LOG" | head -n 1)"
+  local master_image ingest_image service
+  for service in "${CORE_SERVICES[@]}"; do
+    # Compose images -q describes containers, not necessarily the build.
+    if ! TARGET_IMAGES[$service]="$(docker image inspect --format '{{.Id}}' "$stage_project-$service" 2>>"$PREBUILD_LOG")"; then
+      PREBUILD_FAILURE_PHASE="candidate_image_resolution"
+      rm -rf "$build_root"
+      return 1
+    fi
+  done
+  master_image="${TARGET_IMAGES[master-system]}"
+  ingest_image="${TARGET_IMAGES[msc-ingest-node]}"
   if [[ -z "$master_image" ]]; then
     PREBUILD_FAILURE_PHASE="master_image_resolution"
     echo "Unable to resolve freshly built master-system image." >>"$PREBUILD_LOG"
@@ -402,6 +461,13 @@ prebuild_target(){
     return 1
   fi
 
+  if [[ "$PRE_STACK_HEALTHY" == "true" ]]; then
+    if ! legacy_relational_probe "$master_image" "$build_root/legacy-probe" >>"$PREBUILD_LOG" 2>&1; then
+      PREBUILD_FAILURE_PHASE="persisted_relational_upgrade_or_rollback"
+      rm -rf "$build_root"
+      return 1
+    fi
+  fi
   rm -rf "$build_root"
 }
 
@@ -427,15 +493,34 @@ if [[ -n "$("${compose[@]}" --profile public-edge ps -q msc-public-edge 2>/dev/n
 fi
 
 deploy_stack(){
-  if $REMOTE_RUNNING && $PUBLIC_EDGE_RUNNING; then
-    "${compose[@]}" --profile remote --profile public-edge up -d --build
-  elif $REMOTE_RUNNING; then
-    "${compose[@]}" --profile remote up -d --build
-  elif $PUBLIC_EDGE_RUNNING; then
-    "${compose[@]}" --profile public-edge up -d --build
-  else
-    "${compose[@]}" up -d --build
-  fi
+  local mode="${1:-target}" service expected cid actual
+  local -a profiles=()
+  if $REMOTE_RUNNING; then profiles+=(--profile remote); fi
+  if $PUBLIC_EDGE_RUNNING; then profiles+=(--profile public-edge); fi
+  for service in "${CORE_SERVICES[@]}"; do
+    if [[ "$mode" == "rollback" ]]; then
+      expected="${PREVIOUS_IMAGES[$service]:-}"
+    else
+      expected="${TARGET_IMAGES[$service]:-}"
+    fi
+    [[ -n "$expected" ]] || return 1
+    docker image tag "$expected" "$PROJECT-$service:latest" || return 1
+  done
+  "${compose[@]}" "${profiles[@]}" up -d --no-build --pull never --force-recreate || return 1
+  for service in "${CORE_SERVICES[@]}"; do
+    cid="$("${compose[@]}" ps -q "$service")" || return 1
+    [[ -n "$cid" ]] || return 1
+    actual="$(docker inspect --format '{{.Image}}' "$cid")" || return 1
+    if [[ "$mode" == "rollback" ]]; then
+      expected="${PREVIOUS_IMAGES[$service]}"
+    else
+      expected="${TARGET_IMAGES[$service]}"
+    fi
+    if [[ "$actual" != "$expected" ]]; then
+      echo "Container image identity mismatch: $service" >&2
+      return 1
+    fi
+  done
 }
 
 git_root checkout main
@@ -487,7 +572,7 @@ if $DEPLOY_READY; then
         exit 2
       }
       "${compose[@]}" config >/dev/null
-      if deploy_stack && health_ok 45 && readiness_ok \
+      if deploy_stack rollback && health_ok 45 && readiness_ok \
         && connector_snapshot "$ROLLBACK_CONNECTOR_SNAPSHOT" \
         && connector_continuity_ok "$PRE_CONNECTOR_SNAPSHOT" "$ROLLBACK_CONNECTOR_SNAPSHOT" >"$STATE_ROOT/rollback-test-continuity.json"; then
         write_state "$PREVIOUS_SHA" "$COMPOSE_FILE" "ROLLBACK_TEST_PASSED"
@@ -520,11 +605,10 @@ echo "Failure diagnostics captured at $FAILURE_DIAGNOSTICS" >&2
 git_root reset --hard "$PREVIOUS_SHA"
 "${compose[@]}" config >/dev/null
 
-if deploy_stack && health_ok 45; then
-  connector_snapshot "$POST_CONNECTOR_SNAPSHOT" || true
-  if [[ -f "$POST_CONNECTOR_SNAPSHOT" ]]; then
-    connector_continuity_ok "$PRE_CONNECTOR_SNAPSHOT" "$POST_CONNECTOR_SNAPSHOT" >"$STATE_ROOT/connector-continuity.json" || true
-  fi
+if deploy_stack rollback && health_ok 45 && readiness_ok \
+  && connector_snapshot "$ROLLBACK_CONNECTOR_SNAPSHOT" \
+  && [[ "$PRE_STACK_HEALTHY" == "true" ]] \
+  && connector_continuity_ok "$PRE_CONNECTOR_SNAPSHOT" "$ROLLBACK_CONNECTOR_SNAPSHOT" >"$STATE_ROOT/rollback-continuity.json"; then
   write_state "$PREVIOUS_SHA" "$COMPOSE_FILE" "ROLLED_BACK" "${DEPLOY_FAILURE_PHASE:-unknown}" "$DEPLOY_ERROR" "$TARGET" "$PREVIOUS_SHA"
   echo "Deployment failed; previous version restored successfully: $PREVIOUS_SHA" >&2
   if [[ -f "$BACKUP_RECEIPT" ]]; then
@@ -533,6 +617,9 @@ if deploy_stack && health_ok 45; then
   exit 1
 fi
 
+# Keep both failure captures, not only the target's logs.
+cp "$FAILURE_DIAGNOSTICS" "$STATE_ROOT/target-deploy-failure-diagnostics.log" || true
+capture_failure_diagnostics "rollback" "Pinned-image rollback or readiness/continuity failed"
 write_state "$PREVIOUS_SHA" "$COMPOSE_FILE" "ROLLBACK_UNHEALTHY" "${DEPLOY_FAILURE_PHASE:-unknown}" "$DEPLOY_ERROR; rollback did not restore health" "$TARGET" "$PREVIOUS_SHA"
 echo "CRITICAL: $DEPLOY_ERROR and rollback did not restore health." >&2
 exit 2

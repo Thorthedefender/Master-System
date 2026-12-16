@@ -204,6 +204,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Fetch pinned historical baseline for isolated legacy archive
+        run: git fetch --no-tags origin 1d5db6ae2878581fd979dabe2152e6d8f5df353c
       - name: Build candidate image on disposable runner
         run: docker build -t master-system:pr36-validation .
       - name: Existing isolated legacy upgrade and rollback startup test

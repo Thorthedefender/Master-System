@@ -4,7 +4,9 @@ import sqlite3
 from urllib.parse import parse_qs
 from .msc_identity_enrollment import authorize, fields
 from .msc_technical_relationships import (authorize_technical, declare, ontology, retire,
-    structured_reference, graph_page, graph_walk, graph_metrics, integrity_scan, orphan_preview)
+    structured_reference, graph_page, graph_walk, graph_metrics, integrity_scan, orphan_preview,
+    correction_preview, correction_commit, audit_export, legacy_page)
+from services.relational import msc_technical_relational_memory as technical_memory
 
 PREFIX="/api/identity/enrollment/"
 MAX_BODY=256*1024
@@ -37,7 +39,10 @@ def post(handler,store,route):
         project=body.pop("project",None)
         action=route[len(PREFIX):]
         technical_posts={"technical/declare":declare,"technical/retire":retire,
-            "technical/reference":structured_reference,"technical/orphan/preview":orphan_preview}
+            "technical/reference":structured_reference,"technical/orphan/preview":orphan_preview,
+            "technical/correction/preview":correction_preview,"technical/correction/commit":correction_commit,
+            "technical/memory/intake":technical_memory.intake,"technical/memory/decide":technical_memory.decide,
+            "technical/memory/status":technical_memory.candidate_status}
         if action.startswith("technical/"):
             operation=technical_posts.get(action)
             if operation is None:
@@ -142,7 +147,9 @@ def get(handler,store,route,query_string):
             route_fields={"technical/ontology":({"project"},set()),
                 "technical/page":({"project"},{"after","limit"}),
                 "technical/walk":({"project","start"},{"depth","limit"}),
-                "technical/metrics":({"project"},set()),"technical/integrity":({"project"},set())}
+                "technical/metrics":({"project"},set()),"technical/integrity":({"project"},set()),
+                "technical/audit":({"project"},set()),"technical/legacy":({"project"},{"after","limit"}),
+                "technical/memory/lookup":({"project","destination"},{"effective_on","known_at"})}
             if action not in route_fields:
                 return handler.json(404,{"ok":False,"error":"technical_route_not_found"})
             required,optional=route_fields[action]
@@ -158,6 +165,13 @@ def get(handler,store,route,query_string):
                     int(query.get("depth",["3"])[0]),int(query.get("limit",["100"])[0]))
             elif action=="technical/metrics":
                 result=graph_metrics(store,technical_scope)
+            elif action=="technical/audit":
+                result=audit_export(store,technical_scope)
+            elif action=="technical/legacy":
+                result=legacy_page(store,technical_scope,query.get("after",[""])[0],int(query.get("limit",["50"])[0]))
+            elif action=="technical/memory/lookup":
+                result=technical_memory.lookup(store,technical_scope,query["destination"][0],
+                    effective_on=query.get("effective_on",[None])[0],known_at=query.get("known_at",[None])[0])
             else:
                 result=integrity_scan(store,technical_scope)
             return handler.json(200,{"ok":True,"result":result})

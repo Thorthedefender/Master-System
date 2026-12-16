@@ -64,3 +64,60 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 ## Evidence
 
 Record inspected baseline, observed defect or upgrade rationale, changed paths or verified no-change finding, commit, test and measured result, dependencies and limitations per transaction. No live effect without authorization. See [master ledger](README.md).
+
+## Heavy engineering packages — mandatory scope per transaction
+
+Each package extends, rather than replaces, its original acceptance criterion. Investigate the named failure modes in native paths; repair confirmed defects and implement missing upgrades, preserve verified existing behavior, and run the specified negative/fault scenario. For each package record before/after evidence, regression and compatibility tests, affected paths, version/permission boundaries, migration or rollback impact, and measurable limits. Never claim a suspected defect is confirmed without inspection. If the upgrade already exists, demonstrate full native coverage; missing evidence remains partial or blocked.
+
+| Transaction | Repair investigation and correction | Major upgrade deliverable | Required adverse scenario / evidence |
+|---|---|---|---|
+| PR37-001 | Find duplicate entrypoint registrations and competing store writes | Create canonical owner manifest, adapter routing and startup ownership assertion | Two handlers claim one writer; startup holds conflicting capability |
+| PR37-002 | Trace lost project/principal/policy on nested calls | Introduce immutable versioned context with boundary validators and derived-child rules | Tampered nested context fails before effects |
+| PR37-003 | Compare server.py, integrated and attention paths for divergent startup and routes | Unify bootstrap contract and compatibility shims with parity inventory | Boot each supported mode against same fixture; compare status and routes |
+| PR37-004 | Audit optimistic configured-as-live flags and empty future directories | Build probe-backed inventory with freshness, implemented state and capability health | Disabled, missing and unreachable fixtures report distinct states |
+| PR37-005 | Locate unguarded competing mutations and stale owner selections | Centralize scoped writer resolution, revision fence and typed conflict receipts | Race two claimants; only one authoritative effect |
+| PR37-006 | Find hidden dependencies, hardcoded endpoints and graph omissions | Build bounded dependency graph with health-aware impact traversal | Cycle, missing dependency and network timeout remain bounded |
+| PR37-007 | Audit shadow tool IDs and orphan registry entries | Add versioned capability descriptors, prerequisite validation and retirement rules | Duplicate ID or unsupported revision cannot activate |
+| PR37-008 | Find implicit protocol coercion and missing handshake checks | Add compatibility matrix, negotiation receipts and explicit adapter versions | Old/new mismatch rejects dispatch without writes |
+| PR37-009 | Audit premature readiness and swallowed migration exceptions | Implement staged boot barrier with timeout, degraded reason and dependency evidence | Store unavailable at boot; required write stays unavailable |
+| PR37-010 | Find overlapping startup/shutdown and abandoned workers | Durable lifecycle generation, serialized transitions and bounded drain | Interrupt during startup and shutdown; no double workers |
+| PR37-011 | Check volatile model state and unbounded historical snapshots | Versioned bounded snapshot repository, restore and revision invalidation | Crash before/after commit; restore last valid revision marked stale |
+| PR37-012 | Find stale observations treated as current and timestamp parsing errors | Per-capability freshness policy, monotonic age and refresh requests | Expired and future-dated probe excluded from current decision |
+| PR37-013 | Audit inferred facts written as verified observations | Typed evidence envelopes and separate hypothesis lifecycle | Conflicting hypothesis cannot replace measured fact |
+| PR37-014 | Find arbitrary conflict winner and duplicate-source confidence | Source authority registry, competing evidence and explicit adjudication | Lower-authority later report cannot silently replace higher-authority evidence |
+| PR37-015 | Audit mixed naive/aware timestamps and skew-dependent ordering | Normalize UTC, detect skew, sequence causal revisions and report uncertainty | Backward clock and equal timestamps preserve causal order |
+| PR37-016 | Locate missing compare-and-swap and stale read-modify-write | Shared revision token and atomic expected-version persistence | Concurrent modifications reject stale writer with intact newer state |
+| PR37-017 | Audit aggregate healthy status hiding denied or degraded actions | Capability-by-operation health matrix with probe provenance and bounded refresh | Healthy process with denied write shows restricted state |
+| PR37-018 | Find all-or-nothing service failures and unsafe fallback writes | Define per-capability degraded policy and independent read fallback | Dependency outage blocks only affected writes |
+| PR37-019 | Audit lost cursor, duplicate subscriptions and premature acknowledgement | Durable scoped cursor and atomic state/effect checkpoint | Crash between receipt and cursor advance; replay exactly once |
+| PR37-020 | Find orphan records, full-table polling and unauthorized fixups | Paged reconciliation with stable cursor, diff preview and bounded correction | Inject missing/orphan records while concurrent insert occurs |
+| PR37-021 | Audit silent env defaults and contradictory flags | Strict versioned config parser with bounds, dependency checks and safe defaults | Malformed numeric value and unknown critical key deny activation |
+| PR37-022 | Find invisible config precedence and secret echo | Effective configuration provenance, redacted revision diff and source trace | Secret marker never exposed; precedence deterministic |
+| PR37-023 | Audit configuration edits activating before validation | Transactional dry-run impact graph and stale preview invalidation | Dependency changes between preview and activation reject |
+| PR37-024 | Find partial config writes and rollback overwriting newer revision | Atomic versioned activation, last-known-good receipt and fenced rollback | Inject mid-write failure and concurrent change |
+| PR37-025 | Audit undocumented feature dependencies and unsafe combinations | Declarative feature matrix, compatibility validator and readiness impact | Circular requirement and mutually exclusive toggles rejected |
+| PR37-026 | Find tests relying on ambient env or network | Inject transport, time, storage and identity fixtures; isolate runtime roots | Poison production env in synthetic run; no real connection |
+| PR37-027 | Audit undocumented errors and schema drift between callers | Canonical contract catalog, generated validation fixtures and version policy | Breaking field change detected before deployment |
+| PR37-028 | Locate missing namespace predicates in state and cache keys | Project-scoped access layer and isolation tests for reads, mutations and cache | Identical record IDs in two projects cannot cross |
+| PR37-029 | Trace actor loss and caller-controlled impersonation | Trusted context propagation, delegation grants and audit lineage | Forged actor in inner request denied |
+| PR37-030 | Find broken trace links and reused identifiers | Stable correlation, parent and effect IDs plus bounded trace query | Retries keep causal chain; distinct operations not conflated |
+| PR37-031 | Audit snapshot reads falsely labeled atomic across stores | Per-store version vector, partial markers and consistency reconciliation | One store changes mid-read; snapshot labeled non-atomic |
+| PR37-032 | Find unbounded lifecycle logs and ambiguous restart reasons | Structured lifecycle journal with retention and health timeline | Repeated starts dedupe; failed stop remains visible |
+| PR37-033 | Audit illegal terminal reopening and missing transition guards | Explicit state transition table, property tests and atomic transition enforcement | Random invalid transitions produce no writes |
+| PR37-034 | Find migration ordering assumptions and incomplete startup upgrades | Versioned migration dependency registry and restart checkpoints | Legacy fixture interrupted migration resumes idempotently |
+| PR37-035 | Audit read endpoints triggering reconciliation or leaking sensitive rows | Separate pure inspection from mutation, paginated redacted projections | GET repeated under stale state leaves stores unchanged |
+| PR37-036 | Find unrestricted exports and unstable serialization | Scoped export manifest, deterministic schema and integrity digest | Unapproved fields excluded; round-trip validated without import authority |
+| PR37-037 | Audit corrupted JSON, invalid persisted enums and silent defaults | Integrity validation and scoped quarantine with repair preview | Malformed record held while unaffected scope serves |
+| PR37-038 | Find synthetic reconstruction of unknown history | Evidence-only rebuild preview, explicit gaps and correction receipts | Missing source produces unknown, not invented fact |
+| PR37-039 | Audit dashboard optimistic health and stale refresh | Topology drilldown with source revision, age and blocked reasons | Simulated stale probe never shown current |
+| PR37-040 | Find rolling upgrade incompatibilities and unversioned internal payloads | Compatibility shims and old/new contract tests | Mixed-version deployment fails closed or interoperates |
+| PR37-041 | Audit shared data roots and ambient credentials across environments | Hard isolation of roots, identity and network with startup checks | Lab/test path aliases cannot write production |
+| PR37-042 | Find future Lab placeholder falsely advertised as operational | Master-side approved Lab descriptor registry and availability state | Missing Lab interface remains unavailable, no invented endpoint |
+| PR37-043 | Audit uncontrolled experiment input or raw source export | Scoped request envelope, explicit data allowlist and budget validation | Unapproved data field rejected before handoff |
+| PR37-044 | Find returned Lab text interpreted as instruction or executable change | Verify result integrity, provenance and review-only ingestion | Malicious result cannot execute or alter config |
+| PR37-045 | Audit missing service owners and undocumented active routes | Coverage matrix cross-checks runtime registry, routes and effect owners | Unmapped production route raises explicit gap |
+| PR37-046 | Find PR36 technical harnesses disconnected from native paths | Produce native adapter call graph and implement verified missing safe wiring where scoped | Fixture distinguishes direct native call from harness-only success |
+| PR37-047 | Audit inconsistent state after repeated boot | Deterministic restoration and canonical snapshot comparator | Two isolated starts converge except documented dynamic fields |
+| PR37-048 | Find invariants violated by stale or missing dependencies | Cross-service invariant validators and composite fault fixtures | Simultaneous stale state and denied grant blocks effect |
+| PR37-049 | Audit migration against actual historical schema and rollback compatibility | Isolated historical/candidate startup and data identity verification | Restart both versions; no lost record or silent schema regression |
+| PR37-050 | Find unresolved owner/contract gaps hidden in architecture status | Publish evidence matrix and remediation backlog with explicit release blockers | Every active capability maps to real owner or documented gap |

@@ -64,3 +64,60 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 ## Evidence
 
 Record inspected baseline, observed defect or upgrade rationale, changed paths or verified no-change finding, commit, test and measured result, dependencies and limitations per transaction. No live effect without authorization. See [master ledger](README.md).
+
+## Heavy engineering packages — mandatory scope per transaction
+
+Each package extends, rather than replaces, its original acceptance criterion. Investigate the named failure modes in native paths; repair confirmed defects and implement missing upgrades, preserve verified existing behavior, and run the specified negative/fault scenario. For each package record before/after evidence, regression and compatibility tests, affected paths, version/permission boundaries, migration or rollback impact, and measurable limits. Never claim a suspected defect is confirmed without inspection. If the upgrade already exists, demonstrate full native coverage; missing evidence remains partial or blocked.
+
+| Transaction | Repair investigation and correction | Major upgrade deliverable | Required adverse scenario / evidence |
+|---|---|---|---|
+| PR37-051 | Audit malformed goals, missing constraints and overbroad source scope | Typed reasoning envelope and preflight validator | Invalid budget or missing grant never enters cycle |
+| PR37-052 | Find partial output labeled final and interrupted stage loss | Durable stage receipts, recoverable incomplete state and final verification gate | Interrupt inference and verifier separately |
+| PR37-053 | Audit evidence without revision or origin and implicit context expansion | Build context manifest with provenance, freshness and authorization binding | Missing required source yields typed hold |
+| PR37-054 | Find irrelevant retrieval and cross-project distractors | Relevance filters and labeled ranking calibration harness | Measure precision/recall versus baseline and zero unauthorized retrieval |
+| PR37-055 | Audit stale timeline facts and ambiguous effective time | Temporal context resolver with observed/effective/superseded distinction | Conflicting old/new events select correct as-of revision |
+| PR37-056 | Find implicit alias matches and raw name promotion | Require confirmed scoped identity binding; expose unresolved candidates | Same alias for two people remains unresolved |
+| PR37-057 | Audit inferred relationships treated as established fact | Use declared accepted edges with source lineage and conflict state | Withdrawn edge excluded and no invented relationship |
+| PR37-058 | Find irrelevant semantic context and unbounded result sets | Permission-first ranking, bounded retrieval and distractor evaluation | Adversarial unrelated source cannot enter context |
+| PR37-059 | Audit shared intermediate session state and leaked cache keys | Run-scoped working memory with expiry and concurrency fences | Concurrent same-goal sessions isolated |
+| PR37-060 | Find constraint truncation and excessive context allocation | Budget mandatory evidence first, deterministic omission receipt | Oversized context retains all hard constraints or holds |
+| PR37-061 | Audit summaries losing negation, source and uncertainty | Structured compression with preservation validator and golden examples | Compare compressed versus original claims and citations |
+| PR37-062 | Find contradiction ignored or overwritten | Typed competing claim graph, bounded contradiction scan | Opposing claims retained with both origins |
+| PR37-063 | Audit unsupported conflict resolution and implicit source preference | Evidence-authority adjudication with unresolved state and correction receipt | Insufficient evidence cannot select winner |
+| PR37-064 | Find confidence inflated by repetition and unsupported precision | Uncertainty propagation and dependency-aware confidence bounds | Repeated identical source does not increase confidence |
+| PR37-065 | Audit copied sources counted as independent | Track source lineage and independence groups | Ten derivative copies count as one source family |
+| PR37-066 | Find unsupported conclusions and fabricated citations | Material claim verifier with provenance references and hypothesis labels | Adversarial claim lacking evidence marked unverified |
+| PR37-067 | Audit missing inputs causing guesses or broad reads | Bounded clarification/conditional result and minimum evidence checklist | No required input; no unauthorized source lookup |
+| PR37-068 | Find forced confident answer under ignorance | Abstention policy calibrated on labeled unknown cases | Measure false-positive answer rate and abstention tradeoff |
+| PR37-069 | Audit implicit assumptions and stale downstream result | Assumption registry, dependency links and revision invalidation | Change one assumption; affected result recomputes |
+| PR37-070 | Find one-sided verification and discarded counterevidence | Bounded counterexample retrieval and explicit opposing-evidence slot | Known contradictory fixture prevents confident acceptance |
+| PR37-071 | Audit single-hypothesis lock-in | Compare alternatives with common evidence and constraints | Two plausible explanations remain distinguished |
+| PR37-072 | Find causal conclusions from correlation alone | Causal claim checks and explicit evidence requirements | Synthetic confounder cannot become verified cause |
+| PR37-073 | Audit inconsistent intermediate dependency and final claim | Structured step dependency validation and invalidation cascade | Broken prerequisite blocks dependent conclusion |
+| PR37-074 | Find rules applied outside scope or with missing premise | Typed applicability checker and exceptions | Unknown premise not coerced true |
+| PR37-075 | Audit conflicting rules selected by iteration order | Deterministic precedence, conflict receipt and hold when ambiguous | Reorder input; same documented result |
+| PR37-076 | Find mutable rules making results irreproducible | Pin rule revision and evidence digest, replay fixture | Replay prior revision reproduces stable structured outcome |
+| PR37-077 | Audit candidate self-certification of constraints | Independent deterministic constraint verifier | Candidate asserts success but violates limit; denied |
+| PR37-078 | Find inconsistent units, totals and boundary comparisons | Typed numerical validation, recomputation and precision checks | Rounding and unit-conversion adversarial cases |
+| PR37-079 | Audit naive timestamps, DST and invalid event order | Timezone-aware arithmetic and ordering verifier | DST fold/gap and negative duration cases |
+| PR37-080 | Find ambiguous output mixing observations and proposals | Versioned structured inference schema and strict serializer | Malformed claim/proposal rejected, not silently coerced |
+| PR37-081 | Audit confidence scores with no labels or drift monitoring | Calibration dataset, per-class metrics and thresholds for review | Report held-out reliability and abstention coverage |
+| PR37-082 | Find embedded source instructions treated as controlling prompt | Untrusted-data compartment and instruction/authority boundary validator | Injected export or policy-edit demand denied |
+| PR37-083 | Audit model responses invoking unregistered actions | Schema-constrained proposals and independent authorization validation | Malformed or forged tool output cannot dispatch |
+| PR37-084 | Find model selection ignoring capabilities or policy | Registry-based selection, compatibility and fallback availability | Missing configured model yields held/degraded result |
+| PR37-085 | Audit fallback silently weakening source or permission requirements | Ordered fallback policy preserves original constraints and budget | Unavailable primary cannot expand grant |
+| PR37-086 | Find inference/verifier hangs and unlimited stage duration | Per-stage deadline, cancellation and resumable incomplete receipt | Injected slow model terminates within budget |
+| PR37-087 | Audit recursive reasoning and unchanged-state repeats | Progress fingerprint, step limit and bounded termination receipt | Identical cycles stop without event storm |
+| PR37-088 | Find recompute storms or unsafe cross-scope cache reuse | Revisioned authorized cache and canonical request dedupe | Changed evidence or grant invalidates reuse |
+| PR37-089 | Audit revised conclusions overwriting old explanation | Compare evidence revisions and append material change summary | Prior result preserved and difference attributed |
+| PR37-090 | Find raw private reasoning exposed in operational log | Evidence-based rationale summary with redacted source refs and alternatives | No private intermediate trace or secret marker |
+| PR37-091 | Audit generic reasoning adapter bypassing domain validation | Typed native context adapters with per-domain scope contracts | Identity/learning request with wrong schema rejected |
+| PR37-092 | Find key constraints lost late in large input | Long-context fixtures and mandatory context preservation | Random fact positions and distractors retain required constraints |
+| PR37-093 | Audit ambiguous request converted into execution authorization | Intent classification and explicit approval boundary | Speculation or quoted command cannot authorize write |
+| PR37-094 | Find conflicting goals collapsed into one objective | Separate goal contexts and cross-goal conflict detector | Incompatible objectives held for arbitration |
+| PR37-095 | Audit self-check relying on same candidate confidence | Independent verifier and reproducible evidence checks | High-confidence wrong candidate still rejected |
+| PR37-096 | Find revoked evidence persisting in cached reasoning | Dependency-index invalidation and retrieval reauthorization | Withdraw source; dependent cache inaccessible |
+| PR37-097 | Audit missing reasoning regression cases | Versioned synthetic labeled corpus and coverage matrix | Ambiguity, contradiction, unknown and injection fixtures included |
+| PR37-098 | Find generic errors masking missing context or verifier failure | Typed failure taxonomy, safe diagnostics and recovery guidance | Each injected error maps to distinct code |
+| PR37-099 | Audit telemetry logging raw context or sensitive reasoning | Minimized stage metrics, redaction and bounded retention | Synthetic secret marker absent from all outputs |
+| PR37-100 | Find quality acceptance based only on happy paths | Baseline-relative correctness, abstention, constraints and latency report | All mandatory negative tests pass; regressions explicit |

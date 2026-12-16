@@ -9058,6 +9058,9 @@ class H(cognitive.H):
         return access
 
     def _identity_post(self, route: str) -> None:
+        if route.startswith("/api/identity/enrollment/"):
+            from services.identity.msc_identity_enrollment_api import post
+            return post(self, IDENTITY_STORE, route)
         if not self._identity_mutation_allowed():
             return self._identity_denied("trusted_person_device_required")
         try:
@@ -14347,6 +14350,9 @@ class H(cognitive.H):
                 return self.json(404, {"ok": False, "error": "migration_plan_not_found"})
         if parsed.path == "/api/runtime/data-readiness":
             return self.json(200, data_readiness())
+        if route.startswith("/api/identity/enrollment/"):
+            from services.identity.msc_identity_enrollment_api import get
+            return get(self, IDENTITY_STORE, route, parsed.query)
         if parsed.path == "/api/identity/state":
             payload = IDENTITY_STORE.state()
             payload["session_actor"] = {

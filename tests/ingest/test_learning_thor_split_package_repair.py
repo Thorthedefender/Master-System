@@ -114,7 +114,7 @@ class LearningThorSplitPackageRepairTests(unittest.TestCase):
                 assert repaired["ok"] is True, repaired
                 job = repaired["job"]
                 assert job["source_project"] == "Learning Thor", job
-                assert job["summary"]["review_required_count"] == 0, job["summary"]
+                assert job["summary"]["review_required_count"] == 3, job["summary"]
                 assert job["summary"]["quarantine_count"] == 0, job["summary"]
 
                 corrected = runtime.STORE.get_job(job["id"], include_artifacts=True)
@@ -123,7 +123,8 @@ class LearningThorSplitPackageRepairTests(unittest.TestCase):
                     if ((item.get("metadata") or {}).get("package") or {}).get("artifact_class")
                     == "RAW_SCREENSHOT"
                 )
-                assert trusted["status"] == "APPROVED", trusted
+                assert trusted["status"] == "STAGED", trusted
+                assert trusted["disposition"] == "REVIEW_REQUIRED", trusted
                 assert trusted["domain"] == "knowledge", trusted
                 assert trusted["metadata"]["package"]["trusted_package_manifest"] is True, trusted
 

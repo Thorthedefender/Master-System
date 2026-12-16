@@ -1091,7 +1091,7 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(destinations["evidence"], "stored")
         self.assertEqual(destinations["learning"], "source_registered")
         self.assertEqual(destinations["project_context"], "linked")
-        self.assertEqual(destinations["identity_context"], "linked")
+        self.assertEqual(destinations["identity_context"], "needs_identity_review")
         self.assertEqual(destinations["memory_provenance"], "stored")
         self.assertEqual(
             destinations["system_registry"],
@@ -1298,7 +1298,7 @@ class LearningRuntimeApiTests(unittest.TestCase):
         )
         self.assertEqual(
             set(source["related_person_ids"]),
-            {"person-thor", "person-els"},
+            set(),
         )
         self.assertNotIn("Thor", source["related_person_ids"])
         self.assertNotIn("Els", source["related_person_ids"])
@@ -1308,18 +1308,15 @@ class LearningRuntimeApiTests(unittest.TestCase):
         )
         self.assertEqual(
             set(source["metadata"]["related_person_ids"]),
-            {"person-thor", "person-els"},
+            set(),
         )
 
         identity = server_runtime.IDENTITY_STORE.state()
         self.assertEqual(identity["summary"]["people"], 2)
         self.assertEqual(identity["summary"]["mentions"], 3)
-        self.assertEqual(identity["summary"]["unresolved_mentions"], 1)
-        unresolved = next(
-            item for item in identity["mentions"]
-            if item["status"] == "unresolved"
-        )
-        self.assertEqual(unresolved["raw_text"], "Unknown Historical Person")
+        self.assertEqual(identity["summary"]["unresolved_mentions"], 3)
+        self.assertEqual({m["raw_text"] for m in identity["mentions"] if m["status"] == "unresolved"},
+                         {"Thor", "Els", "Unknown Historical Person"})
 
         ledger = server_runtime.INGEST_PROJECTION_STORE.artifact_state(
             "art-identity-mentions"
@@ -1330,15 +1327,15 @@ class LearningRuntimeApiTests(unittest.TestCase):
         )
         self.assertEqual(
             identity_projection["status"],
-            "linked_with_unresolved_mentions",
+            "needs_identity_review",
         )
         self.assertEqual(
             set(identity_projection["detail"]["resolved_person_ids"]),
-            {"person-thor", "person-els"},
+            set(),
         )
         self.assertEqual(
             len(identity_projection["detail"]["unresolved_mentions"]),
-            1,
+            3,
         )
 
         fabric = server_runtime.cognitive.integrated.FABRIC_STORE.snapshot(
@@ -1380,7 +1377,7 @@ class LearningRuntimeApiTests(unittest.TestCase):
         )
         self.assertEqual(
             ingest_event["payload"]["unresolved_identity_mentions"],
-            1,
+            3,
         )
 
     def test_post_approval_people_edit_refreshes_learning_memory_and_identity_projection(self):
@@ -1481,7 +1478,7 @@ class LearningRuntimeApiTests(unittest.TestCase):
         )
         self.assertEqual(
             set(source["related_person_ids"]),
-            {"thor", "els"},
+            set(),
         )
 
         ledger = server_runtime.INGEST_PROJECTION_STORE.artifact_state(
@@ -1496,6 +1493,8 @@ class LearningRuntimeApiTests(unittest.TestCase):
             {"thor", "els"},
         )
 
+        self.assertEqual(identity["detail"]["resolved_person_ids"], [])
+        self.assertEqual(identity["status"], "needs_identity_review")
         recalled = server_runtime.cognitive.integrated.MEMORY_STORE.recall(
             query="art-people-refresh els thor",
             kinds=["provenance"],
@@ -2729,11 +2728,11 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(captured["modality"], "image")
         self.assertEqual(
             set(captured["related_person_ids"]),
-            {"person-thor", "person-els"},
+            set(),
         )
         self.assertEqual(
             captured["metadata"]["identity_link_status"],
-            "multi_person_resolved",
+            "needs_identity_review",
         )
         self.assertEqual(
             set(captured["metadata"]["raw_related_person_refs"]),

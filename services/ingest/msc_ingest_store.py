@@ -8,6 +8,27 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
+if __package__:
+    from .msc_ingest_classifier import classification_reason_fields
+    from .msc_ingest_queue_metrics import active_queue_fields
+    from .msc_ingest_backlog_detail import install_transition_journal
+    from .msc_ingest_review_control import install_review_controls
+    from .msc_ingest_block_recovery import install_block_receipts, block_inventory
+    from .msc_ingest_staging import install_staging_journal
+    from .msc_ingest_recovery_control import install as install_recovery_control, active_gate, check_operation_release, next_recovery_page, telemetry
+    from .msc_ingest_projection_retry import (install_retry_controls, claim, begin_dispatch, acknowledge,
+        cancel, dead_letter_inventory, replay_snapshot, replay_commit, owner_request, fingerprint)
+else:
+    from msc_ingest_classifier import classification_reason_fields
+    from msc_ingest_queue_metrics import active_queue_fields
+    from msc_ingest_backlog_detail import install_transition_journal
+    from msc_ingest_review_control import install_review_controls
+    from msc_ingest_block_recovery import install_block_receipts, block_inventory
+    from msc_ingest_staging import install_staging_journal
+    from msc_ingest_recovery_control import install as install_recovery_control, active_gate, check_operation_release, next_recovery_page, telemetry
+    from msc_ingest_projection_retry import (install_retry_controls, claim, begin_dispatch, acknowledge,
+        cancel, dead_letter_inventory, replay_snapshot, replay_commit, owner_request, fingerprint)
+
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -226,6 +247,18 @@ class IngestStore:
                         ADD COLUMN generation INTEGER NOT NULL DEFAULT 1
                         """
                     )
+                # Additive journal; no historical scan or inferred arrivals.
+                install_transition_journal(c)
+                install_review_controls(c)
+                install_block_receipts(c)
+                install_staging_journal(c)
+                install_retry_controls(c)
+                install_recovery_control(c)
+                if __package__:
+                    from .msc_ingest_handoff_contract import install_intent_outbox
+                else:
+                    from msc_ingest_handoff_contract import install_intent_outbox
+                install_intent_outbox(c)
                 # Historical artifact/workflow backfill is intentionally NOT
                 # performed here. IngestStore is constructed during module
                 # import, before the HTTP listener exists. An unbounded
@@ -299,6 +332,7 @@ class IngestStore:
                 JOIN artifact_workflow w ON w.artifact_id=a.id
                 LEFT JOIN projection_outbox p ON p.job_id=a.job_id
                 WHERE p.job_id IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.id=a.job_id AND j.status IN ('FAILED','PROCESSING'))
                   AND w.work_state='active'
                   AND (
                     a.status='APPROVED'
@@ -347,6 +381,10 @@ class IngestStore:
                     result[key.removesuffix("_json")] = json.loads(raw or "{}")
                 except json.JSONDecodeError:
                     result[key.removesuffix("_json")] = {"_raw": raw}
+        if {"relative_path", "reason", "disposition", "artifact_type"} <= result.keys():
+            result.update(classification_reason_fields(
+                result.get("metadata"), result["reason"], result["disposition"]
+            ))
         return result
 
     @staticmethod
@@ -477,6 +515,17 @@ class IngestStore:
                 artifact["disposition"],
             )
             artifact_status = str(artifact["status"] or "").upper()
+            operator_hold=c.execute("SELECT reason FROM ingest_operator_hold WHERE artifact_id=?",(artifact_id,)).fetchone()
+            if operator_hold and artifact_status not in {"REJECTED","SUPERSEDED"} and current is not None:
+                c.execute("""UPDATE artifact_workflow SET stage='operator_recovery_hold',work_state='blocked',
+                    blocked_reason='operator_hold',last_error='',completed_at=NULL,retired_at=NULL WHERE artifact_id=?""",(artifact_id,))
+                return dict(c.execute("SELECT * FROM artifact_workflow WHERE artifact_id=?",(artifact_id,)).fetchone())
+            hold = c.execute("SELECT code FROM ingest_source_integrity_hold WHERE artifact_id=?",(artifact_id,)).fetchone()
+            if hold and artifact_status not in {"REJECTED","SUPERSEDED"} and current is not None:
+                c.execute("""UPDATE artifact_workflow SET stage='source_integrity_blocked',work_state='blocked',
+                    blocked_reason=?,last_error=?,completed_at=NULL,retired_at=NULL
+                    WHERE artifact_id=?""",(hold[0],hold[0],artifact_id))
+                return dict(c.execute("SELECT * FROM artifact_workflow WHERE artifact_id=?",(artifact_id,)).fetchone())
             artifact_disposition = str(
                 artifact["disposition"] or ""
             ).upper()
@@ -489,7 +538,7 @@ class IngestStore:
             )
             if (
                 current is not None
-                and str(current["work_state"] or "") in {"completed", "dead_letter"}
+                and str(current["work_state"] or "") in {"completed", "dead_letter", "blocked"}
                 and operationally_projectable
             ):
                 # Verified work and safety-stopped work are terminal operational
@@ -581,8 +630,10 @@ class IngestStore:
             current = dict(row)
             current_state = str(current.get("work_state") or "")
             if (
-                current_state in {"dead_letter", "retired"}
-                and work_state != current_state
+                (current_state in {"dead_letter", "retired"} and work_state != current_state)
+                or (work_state in {"active","completed"} and not active_gate(c,artifact_id)
+                    and current_state in {"blocked","review","dead_letter","retired"})
+                or (current_state=="blocked" and work_state in {"active","completed"})
             ):
                 result = dict(current)
                 result["transition_ignored"] = True
@@ -677,6 +728,9 @@ class IngestStore:
             if row is None:
                 raise KeyError(artifact_id)
             current = dict(row)
+            gate = c.execute("SELECT a.status,a.disposition,j.status FROM artifacts a JOIN jobs j ON j.id=a.job_id WHERE a.id=?",(artifact_id,)).fetchone()
+            if gate is None or gate[0] in {"REJECTED","SUPERSEDED"} or gate[1] in {"QUARANTINE","REVIEW_REQUIRED"} or gate[2] in {"FAILED","PROCESSING"} or c.execute("SELECT 1 FROM ingest_operator_hold WHERE artifact_id=?",(artifact_id,)).fetchone():
+                raise ValueError("owner-held or failed source requires explicit recovery before recycle")
             if str(current.get("work_state") or "") == "retired":
                 raise ValueError("retired artifacts cannot be recycled")
 
@@ -801,6 +855,133 @@ class IngestStore:
         result["recycle_reason"] = outcome
         return result
 
+    def hold_source_integrity(self, artifact_id, *, expected_sha256, code, expected_staged_path=None):
+        """Revoke automatic eligibility; retain original approval/receipt history."""
+        now=utc_now()
+        allowed={"staged_file_missing","staged_file_unreadable","staged_file_unavailable",
+                 "source_checksum_mismatch","source_size_mismatch","source_changed_during_read","unsafe_staged_path","invalid_expected_checksum"}
+        code=code if code in allowed else "source_integrity_failed"
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            row=c.execute("SELECT id,job_id,status,sha256,staged_path FROM artifacts WHERE id=?",(artifact_id,)).fetchone()
+            if row is None or row["sha256"]!=expected_sha256 or row["status"] in {"REJECTED","SUPERSEDED"}:
+                return False
+            if expected_staged_path is not None and row["staged_path"]!=expected_staged_path:
+                return False
+            c.execute("""INSERT INTO ingest_source_integrity_hold VALUES(?,?,?,?)
+                ON CONFLICT(artifact_id) DO UPDATE SET code=excluded.code""",
+                (artifact_id,code,expected_sha256,now))
+            c.execute("UPDATE artifacts SET status='STAGED',disposition='QUARANTINE',updated_at=? WHERE id=?",(now,artifact_id))
+            c.execute("""UPDATE artifact_workflow SET stage='source_integrity_blocked',work_state='blocked',
+                blocked_reason=?,last_error=?,updated_at=?,completed_at=NULL,retired_at=NULL WHERE artifact_id=?""",(code,code,now,artifact_id))
+            c.execute("INSERT INTO audit_events(job_id,artifact_id,event_type,detail_json,created_at) VALUES(?,?,?,?,?)",
+                (row["job_id"],artifact_id,"ARTIFACT_SOURCE_INTEGRITY_BLOCKED",json.dumps({"schema":"MSC-INGEST-SOURCE-INTEGRITY-1.0","code":code,"owner_recovery_required":True}),now))
+        return True
+
+    def record_encoding_recovery(self,artifact_id,job_id,expected_revision,analysis,sha256,staged_path):
+        if __package__:
+            from .msc_ingest_review_control import check_revision, revision_for
+        else:
+            from msc_ingest_review_control import check_revision, revision_for
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            row=c.execute("SELECT * FROM artifacts WHERE id=? AND job_id=?",(artifact_id,job_id)).fetchone()
+            if not row or row["status"]!="STAGED" or row["disposition"] not in {"QUARANTINE","REVIEW_REQUIRED"} or row["sha256"]!=sha256 or row["staged_path"]!=staged_path:
+                raise ValueError("source_or_review_changed")
+            check_revision(expected_revision,revision_for(c,artifact_id))
+            metadata=json.loads(row["metadata_json"] or "{}")
+            if metadata.get("content_analysis",{}).get("status")!="decode_failed":
+                raise ValueError("decode_failure_required")
+            # Candidate-only separate recovery receipt; preserve original analysis/classification.
+            metadata["encoding_recovery"]={"schema":"MSC-INGEST-ENCODING-RECOVERY-1.0","analysis":analysis,"owner_selected":True,"approval_granted":False}
+            c.execute("UPDATE artifacts SET metadata_json=?,updated_at=? WHERE id=?",(json.dumps(metadata,sort_keys=True),utc_now(),artifact_id))
+            c.execute("INSERT INTO audit_events(job_id,artifact_id,event_type,detail_json,created_at) VALUES(?,?,?,?,?)",
+                (job_id,artifact_id,"ARTIFACT_ENCODING_RECOVERY",json.dumps({"status":analysis.get("status"),"approval_granted":False}),utc_now()))
+
+    def recovery_page(self,*,limit=20):
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            return next_recovery_page(c,limit=limit)
+
+    def recovery_telemetry(self,job_id):
+        with self.connect() as c:
+            c.execute("BEGIN")
+            return telemetry(c,job_id)
+
+    def recovery_transition(self,job_id,artifact_id,*,action,expected_revision,operation_key,verified_sha=None,verified_path=None):
+        if __package__:
+            from .msc_ingest_review_control import check_revision,revision_for,validate_request_key,request_fingerprint
+        else:
+            from msc_ingest_review_control import check_revision,revision_for,validate_request_key,request_fingerprint
+        if action not in {"hold","release"}:
+            raise ValueError("invalid_recovery_transition")
+        validate_request_key(operation_key)
+        fp=request_fingerprint({"action":action,"job_id":job_id,"artifact_id":artifact_id,"revision":expected_revision})
+        now=utc_now()
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            row=c.execute("SELECT * FROM artifacts WHERE id=? AND job_id=?",(artifact_id,job_id)).fetchone()
+            if row is None:
+                raise KeyError("artifact_not_found")
+            prior=c.execute("SELECT payload_sha256,result_json FROM ingest_review_request WHERE artifact_id=? AND request_key=?",(artifact_id,operation_key)).fetchone()
+            if prior:
+                if prior[0]!=fp:
+                    raise ValueError("idempotency_key_conflict")
+                return {**json.loads(prior[1]),"idempotent_replay":True}
+            check_revision(expected_revision,revision_for(c,artifact_id))
+            if row["status"] in {"REJECTED","SUPERSEDED"}:
+                raise ValueError("terminal_artifact")
+            workflow=c.execute("SELECT * FROM artifact_workflow WHERE artifact_id=?",(artifact_id,)).fetchone()
+            if not workflow or workflow["work_state"] in {"retired","completed"}:
+                raise ValueError("not_recoverable_workflow")
+            if action=="hold":
+                c.execute("INSERT OR IGNORE INTO ingest_operator_hold VALUES(?, 'owner_hold',?)",(artifact_id,now))
+                c.execute("UPDATE artifacts SET updated_at=? WHERE id=?",(now,artifact_id))
+                c.execute("""UPDATE artifact_workflow SET stage='operator_recovery_hold',work_state='blocked',
+                    blocked_reason='operator_hold',updated_at=? WHERE artifact_id=?""",(now,artifact_id))
+                state="blocked"
+            else:
+                if verified_sha!=row["sha256"] or verified_path!=row["staged_path"]:
+                    raise ValueError("verified_source_changed")
+                parent=c.execute("SELECT status FROM jobs WHERE id=?",(job_id,)).fetchone()
+                if not parent or parent[0] in {"FAILED","PROCESSING","REJECTED","SUPERSEDED"}:
+                    raise ValueError("source_not_ready")
+                integrity=c.execute("SELECT 1 FROM ingest_source_integrity_hold WHERE artifact_id=?",(artifact_id,)).fetchone()
+                held=c.execute("SELECT 1 FROM ingest_operator_hold WHERE artifact_id=?",(artifact_id,)).fetchone()
+                if integrity:
+                    c.execute("DELETE FROM ingest_source_integrity_hold WHERE artifact_id=?",(artifact_id,))
+                    c.execute("DELETE FROM ingest_operator_hold WHERE artifact_id=?",(artifact_id,))
+                    c.execute("UPDATE artifacts SET status='STAGED',disposition='REVIEW_REQUIRED',updated_at=? WHERE id=?",(now,artifact_id))
+                    stage,state="owner_review","review"
+                elif held and row["status"]=="STAGED" and row["disposition"] in {"REVIEW_REQUIRED","QUARANTINE"}:
+                    c.execute("DELETE FROM ingest_operator_hold WHERE artifact_id=?",(artifact_id,))
+                    c.execute("UPDATE artifacts SET updated_at=? WHERE id=?",(now,artifact_id))
+                    stage,state=self._workflow_from_artifact(row["status"],row["disposition"])
+                else:
+                    if row["status"]!="APPROVED" or row["disposition"]!="APPROVED_FOR_DOWNSTREAM_IMPORT" or workflow["work_state"] not in {"blocked","dead_letter"}:
+                        raise ValueError("blocked_approved_operation_required")
+                    check_operation_release(c,artifact_id)
+                    c.execute("DELETE FROM ingest_operator_hold WHERE artifact_id=?",(artifact_id,))
+                    c.execute("UPDATE artifacts SET updated_at=? WHERE id=?",(now,artifact_id))
+                    if not active_gate(c,artifact_id):
+                        raise ValueError("approval_gate_not_satisfied")
+                    stage,state="ready_for_projection","active"
+                c.execute("""UPDATE artifact_workflow SET stage=?,work_state=?,blocked_reason='',last_error='',
+                    completed_at=NULL,retired_at=NULL,updated_at=? WHERE artifact_id=?""",(stage,state,now,artifact_id))
+            result={"schema":"MSC-INGEST-RECOVERY-CONTROL-1.0","job_id":job_id,"artifact_id":artifact_id,
+                "action":action,"work_state":state,"review_revision":revision_for(c,artifact_id),
+                "approval_granted":False,"idempotent_replay":False,
+                "already_dispatched_operation_may_complete":action=="hold"}
+            c.execute("INSERT INTO ingest_review_request VALUES(?,?,?,?)",(artifact_id,operation_key,fp,json.dumps(result,sort_keys=True)))
+            c.execute("INSERT INTO audit_events(job_id,artifact_id,event_type,detail_json,created_at) VALUES(?,?,?,?,?)",
+                (job_id,artifact_id,"ARTIFACT_RECOVERY_"+action.upper(),json.dumps(result,sort_keys=True),now))
+            return result
+
+    def blocked_inventory(self, job_id, *, limit=100, after_id="", overdue_seconds=86400):
+        with self.connect() as c:
+            c.execute("BEGIN")
+            return block_inventory(c,job_id,limit=limit,after_id=after_id,overdue_seconds=overdue_seconds)
+
     def workflow_inventory(
         self,
         *,
@@ -821,6 +1002,15 @@ class IngestStore:
                     "SELECT COUNT(*) FROM artifact_workflow w " + where
                 ).fetchone()[0]
             )
+            handoff_fields="NULL AS adapter_handoff_state,NULL AS adapter_handoff_reason"
+            handoff_joins=""
+            if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ingest_delivery_operation'").fetchone():
+                handoff_fields="COALESCE(o.state,i.state) AS adapter_handoff_state,o.reason_code AS adapter_handoff_reason"
+                handoff_joins="""LEFT JOIN ingest_handoff_intent i ON i.decision_id=(SELECT decision_id FROM artifact_decisions WHERE artifact_id=a.id ORDER BY seq DESC LIMIT 1)
+                    LEFT JOIN ingest_delivery_operation o ON o.artifact_id=a.id AND o.decision_id=(SELECT decision_id FROM artifact_decisions WHERE artifact_id=a.id ORDER BY seq DESC LIMIT 1)"""
+                if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ingest_handoff_cancel'").fetchone():
+                    handoff_fields="CASE WHEN x.decision_id IS NOT NULL AND COALESCE(o.state,'')<>'delivered' THEN 'cancelled' ELSE COALESCE(o.state,i.state) END AS adapter_handoff_state,o.reason_code AS adapter_handoff_reason"
+                    handoff_joins+=" LEFT JOIN ingest_handoff_cancel x ON x.decision_id=(SELECT decision_id FROM artifact_decisions WHERE artifact_id=a.id ORDER BY seq DESC LIMIT 1)"
             rows = c.execute(
                 """
                 SELECT
@@ -832,12 +1022,13 @@ class IngestStore:
                     p.attempts AS projection_handoff_attempts,
                     p.max_attempts AS projection_handoff_max_attempts,
                     p.last_error AS projection_handoff_error,
-                    p.next_attempt_at AS projection_handoff_next_attempt_at
+                    p.next_attempt_at AS projection_handoff_next_attempt_at,
+                """ + handoff_fields + """
                 FROM artifact_workflow w
                 JOIN artifacts a ON a.id=w.artifact_id
                 JOIN jobs j ON j.id=w.job_id
                 LEFT JOIN projection_outbox p ON p.job_id=w.job_id
-                """
+                """ + handoff_joins + " "
                 + where
                 + """
                 ORDER BY
@@ -1477,14 +1668,18 @@ class IngestStore:
     def restage_artifact(self, artifact_id: str, staged_path: str, *, note: str = "retry restage") -> dict[str, Any]:
         now = utc_now()
         with self.connect() as c:
-            row = c.execute("SELECT job_id FROM artifacts WHERE id=?", (artifact_id,)).fetchone()
+            c.execute("BEGIN IMMEDIATE")
+            row = c.execute("SELECT job_id,status FROM artifacts WHERE id=?", (artifact_id,)).fetchone()
             if row is None:
                 raise KeyError(artifact_id)
+            if row["status"] in {"REJECTED","SUPERSEDED"}:
+                raise ValueError("terminal artifact cannot be restaged")
             c.execute(
-                "UPDATE artifacts SET staged_path=?,status='STAGED',updated_at=? WHERE id=?",
+                "UPDATE artifacts SET staged_path=?,updated_at=? WHERE id=?",
                 (staged_path, now, artifact_id),
             )
             job_id = row["job_id"]
+            c.execute("UPDATE ingest_staging_operation SET state='committed',updated_at=CURRENT_TIMESTAMP WHERE target_path=? AND job_id=? AND state='published'",(staged_path,job_id))
         self.event(
             job_id=job_id,
             artifact_id=artifact_id,
@@ -1564,6 +1759,7 @@ class IngestStore:
                     now,
                 ),
             )
+            c.execute("UPDATE ingest_staging_operation SET state='committed',updated_at=CURRENT_TIMESTAMP WHERE target_path=? AND job_id=? AND state='published'",(artifact.get("staged_path"),artifact["job_id"]))
             initial_people: list[tuple[str, str, float, str]] = []
             if artifact.get("person_ref"):
                 initial_people.append((
@@ -1636,7 +1832,6 @@ class IngestStore:
         queue_projection: bool = True,
     ) -> dict[str, Any]:
         now = utc_now()
-        normalized_json = json.dumps(metadata or {}, sort_keys=True)
         with self.connect() as c:
             current_row = c.execute(
                 "SELECT * FROM artifacts WHERE id=?",
@@ -1651,6 +1846,13 @@ class IngestStore:
                 )
             except json.JSONDecodeError:
                 current_metadata = {}
+            # Original staging receipts are write-once, including unknown future versions.
+            replacement = dict(metadata or {})
+            for receipt_key in ("classification_receipt", "route_trace", "extraction_coverage", "binary_metadata"):
+                replacement.pop(receipt_key, None)
+                if isinstance(current_metadata, dict) and receipt_key in current_metadata:
+                    replacement[receipt_key] = current_metadata[receipt_key]
+            normalized_json = json.dumps(replacement, sort_keys=True)
             current_json = json.dumps(
                 current_metadata
                 if isinstance(current_metadata, dict)
@@ -1830,6 +2032,7 @@ class IngestStore:
         """
         now = utc_now()
         with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
             job_row = c.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
             if job_row is None:
                 raise KeyError(job_id)
@@ -1947,6 +2150,44 @@ class IngestStore:
             if isinstance(artifact, dict) and artifact.get("id"):
                 self.reconcile_artifact_workflow(str(artifact["id"]))
         return result
+
+    def start_review_reconciliation_pass(self):
+        """Resume incomplete pass; begin a new pass only after prior completion."""
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            c.execute("""INSERT INTO ingest_review_reconcile_checkpoint VALUES(1,'',0,?)
+                ON CONFLICT(singleton) DO UPDATE SET last_job_id='',complete=0,updated_at=excluded.updated_at
+                WHERE complete=1""",(utc_now(),))
+
+    def reconcile_jobs_checkpointed(self, *, limit=100):
+        """Checkpoint only after successful job reconciliation. Replay is safe."""
+        limit=max(1,min(int(limit),1000))
+        with self.connect() as c:
+            checkpoint=c.execute("SELECT last_job_id,complete FROM ingest_review_reconcile_checkpoint WHERE singleton=1").fetchone()
+            if checkpoint is None:
+                raise ValueError("reconciliation pass not initialized")
+            cursor=str(checkpoint[0])
+            if checkpoint[1]:
+                return {"reconciled":0,"last_id":cursor,"complete":True}
+            ids=[str(row[0]) for row in c.execute("SELECT id FROM jobs WHERE id>? ORDER BY id LIMIT ?",(cursor,limit))]
+        count=0
+        for ident in ids:
+            self.reconcile_job(ident)
+            with self.connect() as c:
+                changed=c.execute("""UPDATE ingest_review_reconcile_checkpoint SET last_job_id=?,updated_at=?
+                    WHERE singleton=1 AND last_job_id=? AND complete=0""",(ident,utc_now(),cursor)).rowcount
+                if changed != 1:
+                    raise RuntimeError("reconciliation checkpoint changed concurrently")
+            cursor=ident
+            count+=1
+        complete=len(ids)<limit
+        if complete:
+            with self.connect() as c:
+                changed=c.execute("""UPDATE ingest_review_reconcile_checkpoint SET complete=1,updated_at=?
+                    WHERE singleton=1 AND last_job_id=? AND complete=0""",(utc_now(),cursor)).rowcount
+                if changed != 1:
+                    raise RuntimeError("reconciliation checkpoint changed concurrently")
+        return {"reconciled":count,"last_id":cursor,"complete":complete}
 
     def reconcile_jobs_batch(
         self,
@@ -2071,12 +2312,13 @@ class IngestStore:
                     generation=projection_outbox.generation+1,
                     reason=excluded.reason,
                     status='pending',
-                    attempts=0,
-                    max_attempts=excluded.max_attempts,
-                    next_attempt_at=excluded.next_attempt_at,
-                    last_error='',
+                    attempts=CASE WHEN projection_outbox.status='pending' THEN projection_outbox.attempts ELSE 0 END,
+                    max_attempts=CASE WHEN projection_outbox.status='pending' THEN projection_outbox.max_attempts ELSE excluded.max_attempts END,
+                    next_attempt_at=CASE WHEN projection_outbox.status='pending' THEN projection_outbox.next_attempt_at ELSE excluded.next_attempt_at END,
+                    last_error=CASE WHEN projection_outbox.status='pending' THEN projection_outbox.last_error ELSE '' END,
                     updated_at=excluded.updated_at,
                     delivered_at=NULL
+                WHERE projection_outbox.status IN ('pending','delivered')
                 """,
                 (
                     job_id,
@@ -2113,6 +2355,7 @@ class IngestStore:
                 """
                 SELECT * FROM projection_outbox
                 WHERE status='pending' AND next_attempt_at<=?
+                  AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.id=projection_outbox.job_id AND j.status IN ('FAILED','PROCESSING'))
                 ORDER BY next_attempt_at,updated_at,job_id
                 LIMIT ?
                 """,
@@ -2120,244 +2363,61 @@ class IngestStore:
             ).fetchall()
         return [dict(row) for row in rows]
 
-    def record_projection_outbox_attempt(
-        self,
-        job_id: str,
-        *,
-        generation: int,
-        ok: bool,
-        error: str = "",
-        failed_artifact_ids: Optional[list[str]] = None,
-    ) -> dict[str, Any]:
-        job_id = str(job_id or "").strip()
-        if not job_id:
-            raise ValueError("job_id is required")
-        failed_ids = sorted({
-            str(value or "").strip()
-            for value in (failed_artifact_ids or [])
-            if str(value or "").strip()
-        })
-        now_dt = datetime.now(timezone.utc)
-        now = now_dt.isoformat(timespec="seconds")
+    def claim_projection(self,job_id,*,now=None):
         with self.connect() as c:
-            # Serialize generation inspection and acknowledgement with queue
-            # mutations. Without this lock, a newer generation can be queued
-            # after the SELECT but before the conditional UPDATE; the stale
-            # UPDATE would affect zero rows while its dead-letter side effects
-            # could still stop artifacts belonging to the newer generation.
             c.execute("BEGIN IMMEDIATE")
-            row = c.execute(
-                "SELECT * FROM projection_outbox WHERE job_id=?",
-                (job_id,),
-            ).fetchone()
-            if row is None:
-                raise KeyError(job_id)
-            current_generation = int(row["generation"] or 1)
-            dispatched_generation = int(generation)
-            if current_generation != dispatched_generation:
-                result = dict(row)
-                result["acknowledgement_ignored"] = True
-                result["ignored_generation"] = dispatched_generation
-                return result
-            attempts = int(row["attempts"] or 0) + 1
-            max_attempts = max(1, int(row["max_attempts"] or 12))
-            if ok:
-                status = "delivered"
-                next_attempt_at = now
-                delivered_at = now
-                last_error = ""
-            elif attempts >= max_attempts:
-                status = "dead_letter"
-                next_attempt_at = now
-                delivered_at = None
-                last_error = str(error or "")[:4000]
-            else:
-                status = "pending"
-                # 2s, 4s, 8s ... capped at five minutes.
-                retry_seconds = min(300, 2 ** min(attempts, 8))
-                next_attempt_at = (
-                    now_dt + timedelta(seconds=retry_seconds)
-                ).isoformat(timespec="seconds")
-                delivered_at = None
-                last_error = str(error or "")[:4000]
-            c.execute(
-                """
-                UPDATE projection_outbox
-                SET status=?,attempts=?,next_attempt_at=?,last_error=?,
-                    delivered_at=?,updated_at=?
-                WHERE job_id=? AND generation=?
-                """,
-                (
-                    status,
-                    attempts,
-                    next_attempt_at,
-                    last_error,
-                    delivered_at,
-                    now,
-                    job_id,
-                    dispatched_generation,
-                ),
-            )
-            if status == "dead_letter":
-                if failed_ids:
-                    placeholders = ",".join("?" for _ in failed_ids)
-                    c.execute(
-                        f"""
-                        UPDATE artifact_workflow
-                        SET stage='projection_handoff_stopped',
-                            work_state='dead_letter',
-                            blocked_reason=?,
-                            last_error=?,
-                            updated_at=?
-                        WHERE job_id=?
-                          AND artifact_id IN ({placeholders})
-                          AND work_state NOT IN ('completed','retired')
-                        """,
-                        (
-                            "automatic handoff to Master exhausted its retry budget",
-                            last_error,
-                            now,
-                            job_id,
-                            *failed_ids,
-                        ),
-                    )
-                else:
-                    # A transport/job-level failure has no artifact identity.
-                    # Stop only active projection work; review/blocked siblings
-                    # remain owner-actionable and must not be collateral damage.
-                    c.execute(
-                        """
-                        UPDATE artifact_workflow
-                        SET stage='projection_handoff_stopped',
-                            work_state='dead_letter',
-                            blocked_reason=?,
-                            last_error=?,
-                            updated_at=?
-                        WHERE job_id=?
-                          AND work_state='active'
-                        """,
-                        (
-                            "automatic handoff to Master exhausted its retry budget",
-                            last_error,
-                            now,
-                            job_id,
-                        ),
-                    )
-            updated = c.execute(
-                "SELECT * FROM projection_outbox WHERE job_id=?",
-                (job_id,),
-            ).fetchone()
-        event_type = (
-            "MASTER_PROJECTION_DELIVERED"
-            if ok
-            else "MASTER_PROJECTION_DEAD_LETTER"
-            if status == "dead_letter"
-            else "MASTER_PROJECTION_RETRY_SCHEDULED"
-        )
-        self.event(
-            job_id=job_id,
-            event_type=event_type,
-            detail={
-                "attempts": attempts,
-                "max_attempts": max_attempts,
-                "error": last_error,
-                "next_attempt_at": next_attempt_at,
-                "failed_artifact_ids": failed_ids,
-                "generation": dispatched_generation,
-            },
-        )
-        return dict(updated)
+            return claim(c,job_id,now=now)
+
+    def begin_projection_dispatch(self,job_id,generation,token):
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            return begin_dispatch(c,job_id,generation,token)
+
+    def record_projection_outbox_attempt(self,job_id,*,generation,ok,error="",failed_artifact_ids=None,
+                                         lease_token=None,reason_code="legacy_unknown",retry_after_seconds=None):
+        # Legacy callers cannot acknowledge a real leased worker's attempt.
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            if lease_token is None:
+                row=c.execute("SELECT * FROM projection_outbox WHERE job_id=?",(job_id,)).fetchone()
+                if row is None:
+                    raise KeyError(job_id)
+                return {**dict(row),"acknowledgement_ignored":True,"reason":"lease_required"}
+            result=acknowledge(c,job_id,generation,lease_token,ok=ok,reason_code=reason_code,
+                               failed_ids=tuple(sorted(set(failed_artifact_ids or [])))[:500],retry_after_seconds=retry_after_seconds)
+            if not result.get("acknowledgement_ignored"):
+                event_type={"delivered":"MASTER_PROJECTION_DELIVERED","dead_letter":"MASTER_PROJECTION_DEAD_LETTER"}.get(result["status"],"MASTER_PROJECTION_RETRY_SCHEDULED")
+                c.execute("INSERT INTO audit_events(job_id,artifact_id,event_type,detail_json,created_at) VALUES(?,?,?,?,?)",
+                    (job_id,None,event_type,json.dumps({"generation":generation,"attempts":result["attempts"],"reason_code":result["last_error"]}),utc_now()))
+            return result
 
     def projection_outbox_retry(self, job_id: str) -> dict[str, Any]:
-        # Reopen stopped artifact workflows before publishing a new outbox
-        # generation. If the job becomes visible first, the projection worker
-        # can fetch it while every failed artifact still looks dead-lettered,
-        # skip those artifacts, acknowledge the generation as delivered, and
-        # leave the subsequently reopened workflows stranded with no handoff.
-        now = utc_now()
-        reopened: list[tuple[str, str, str]] = []
+        # The old reset endpoint is intentionally no longer an authorization path.
+        raise ValueError("explicit_scoped_replay_preview_and_authorization_required")
+
+    def cancel_projection(self,job_id,generation,key):
         with self.connect() as c:
-            rows = c.execute(
-                """
-                SELECT a.id,a.status,a.disposition
-                FROM artifacts a
-                JOIN artifact_workflow w ON w.artifact_id=a.id
-                WHERE a.job_id=?
-                  AND w.stage='projection_handoff_stopped'
-                """,
-                (job_id,),
-            ).fetchall()
-            for row in rows:
-                stage, work_state = self._workflow_from_artifact(
-                    row["status"],
-                    row["disposition"],
-                )
-                c.execute(
-                    """
-                    UPDATE artifact_workflow
-                    SET stage=?,work_state=?,blocked_reason='',last_error='',
-                        completed_at=NULL,retired_at=NULL,updated_at=?
-                    WHERE artifact_id=?
-                    """,
-                    (stage, work_state, now, row["id"]),
-                )
-                reopened.append((str(row["id"]), stage, work_state))
-        try:
-            queued = self.queue_projection_job(
-                job_id,
-                reason="owner requested projection retry",
-            )
-        except Exception as exc:
-            # Do not strand reopened work if the outbox mutation itself fails.
-            # Compare-and-set each workflow back only if it still has the exact
-            # stage/state written by this retry. A concurrent owner/native
-            # transition must win instead of being clobbered by rollback.
-            restored_ids: list[str] = []
-            if reopened:
-                rollback_now = utc_now()
-                with self.connect() as c:
-                    for artifact_id, reopened_stage, reopened_state in reopened:
-                        cur = c.execute(
-                            """
-                            UPDATE artifact_workflow
-                            SET stage='projection_handoff_stopped',
-                                work_state='dead_letter',
-                                blocked_reason='projection retry could not be queued',
-                                last_error=?,completed_at=NULL,retired_at=NULL,
-                                updated_at=?
-                            WHERE job_id=? AND artifact_id=?
-                              AND stage=? AND work_state=?
-                              AND blocked_reason='' AND last_error=''
-                            """,
-                            (
-                                str(exc)[:4000],
-                                rollback_now,
-                                job_id,
-                                artifact_id,
-                                reopened_stage,
-                                reopened_state,
-                            ),
-                        )
-                        if cur.rowcount:
-                            restored_ids.append(artifact_id)
-            self.event(
-                job_id=job_id,
-                event_type="MASTER_PROJECTION_RETRY_QUEUE_FAILED",
-                detail={
-                    "error": str(exc)[:4000],
-                    "reopened_artifact_ids": [
-                        artifact_id for artifact_id, _stage, _state in reopened
-                    ],
-                    "restored_artifact_ids": restored_ids,
-                },
-            )
-            raise
-        self.event(
-            job_id=job_id,
-            event_type="MASTER_PROJECTION_RETRY_REQUESTED",
-            detail={"automatic_retry_budget_reset": True},
-        )
-        return queued
+            c.execute("BEGIN IMMEDIATE")
+            return cancel(c,job_id,generation,key)
+
+    def projection_dead_letters(self,job_id,*,limit=50,before_generation=None):
+        with self.connect() as c:
+            return dead_letter_inventory(c,job_id,limit=limit,before_generation=before_generation)
+
+    def projection_replay_snapshot(self,job_id,generation):
+        with self.connect() as c:
+            c.execute("BEGIN")
+            return replay_snapshot(c,job_id,generation)
+
+    def projection_replay_receipt(self,job_id,generation,key,preview_token):
+        with self.connect() as c:
+            _,receipt=owner_request(c,job_id,key,{"action":"replay","generation":generation,"preview_token":preview_token})
+            return receipt
+
+    def authorize_projection_replay(self,job_id,generation,key,preview_token):
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            return replay_commit(c,job_id,generation,key,preview_token)
 
     def projection_outbox_inventory(
         self,
@@ -2370,7 +2430,7 @@ class IngestStore:
         offset = max(0, int(offset))
         normalized_status = str(status or "").strip().lower() or None
         if normalized_status and normalized_status not in {
-            "pending", "delivered", "dead_letter"
+            "pending", "delivered", "dead_letter", "cancelled"
         }:
             raise ValueError("unsupported projection outbox status")
         where = " WHERE p.status=?" if normalized_status else ""
@@ -2431,6 +2491,7 @@ class IngestStore:
             "projection_outbox_pending": counts.get("pending", 0),
             "projection_outbox_dead_letter": counts.get("dead_letter", 0),
             "projection_outbox_delivered": counts.get("delivered", 0),
+            "projection_outbox_cancelled": counts.get("cancelled", 0),
         }
 
     def event(
@@ -2596,16 +2657,21 @@ class IngestStore:
 
     def queue_counts(self) -> dict[str, int]:
         with self.connect() as c:
+            # Historical and active artifact metrics share one SQLite snapshot.
+            c.execute("BEGIN")
             rows = c.execute(
                 "SELECT status, COUNT(*) AS n FROM jobs GROUP BY status"
             ).fetchall()
             arows = c.execute(
                 "SELECT disposition, COUNT(*) AS n FROM artifacts GROUP BY disposition"
             ).fetchall()
+            active = active_queue_fields(c)
         return {
             "jobs_total": sum(int(r["n"]) for r in rows),
             **{f"jobs_{r['status'].lower()}": int(r["n"]) for r in rows},
+            # Keep historical fields for older clients. New active fields are explicit.
             **{f"artifacts_{r['disposition'].lower()}": int(r["n"]) for r in arows},
+            **active,
             **self.workflow_counts(),
             **self.projection_outbox_counts(),
         }

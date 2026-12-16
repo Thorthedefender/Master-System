@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ast
 import configparser
+import csv
 import datetime
 import hashlib
 import json
@@ -17,6 +18,11 @@ import re
 import tomllib
 from pathlib import Path
 from typing import Any
+
+if __package__:
+    from .msc_ingest_structural_safety import decode_text, csv_structure
+else:
+    from msc_ingest_structural_safety import decode_text, csv_structure
 
 try:
     from services.migrations.msc_learning_thor_wall import (
@@ -83,7 +89,7 @@ _TEXT_EXTENSIONS = {
     ".txt", ".md", ".markdown", ".json", ".jsonl", ".yaml", ".yml", ".toml",
     ".ini", ".cfg", ".conf", ".properties", ".py", ".js", ".jsx", ".ts", ".tsx",
     ".java", ".kt", ".kts", ".gradle", ".xml", ".html", ".css", ".sh", ".ps1",
-    ".sql", ".csv",
+    ".sql", ".csv", ".tsv",
 }
 _SECRET_TOKENS = {
     "secret", "password", "passwd", "token", "api_key", "apikey", "private_key",
@@ -2808,6 +2814,7 @@ def analyze_content(
     relative_path: str,
     media_type: str,
     max_bytes: int | None = None,
+    owner_encoding: str | None = None,
 ) -> dict[str, Any]:
     limit = int(
         max_bytes
@@ -2839,11 +2846,40 @@ def analyze_content(
             "reason": f"text/config content exceeds deterministic analysis limit: {size} > {limit}",
         }
 
-    raw = path.read_bytes()
-    try:
-        text = raw.decode("utf-8")
-    except UnicodeDecodeError:
-        text = raw.decode("utf-8", errors="replace")
+    # Bound the actual read even if the file grows after stat().
+    with path.open("rb") as stream:
+        raw = stream.read(limit + 1)
+    if len(raw) > limit:
+        return {**base, "status": "deferred_too_large", "reason": "analysis_read_limit"}
+    text, decoding = decode_text(raw)
+    if owner_encoding is not None:
+        if owner_encoding not in {"cp1252","iso-8859-1","utf-16-le","utf-16-be"}:
+            raise ValueError("unsupported_owner_encoding")
+        try:
+            text=raw.decode(owner_encoding,errors="strict")
+            if "\x00" in text:
+                raise UnicodeError("NUL")
+            decoding={"schema":"MSC-INGEST-TEXT-DECODING-1.0","status":"decoded","encoding":owner_encoding,"bytes":len(raw),"lossy":False,"owner_selected":True}
+        except UnicodeError:
+            text=None
+            decoding={"schema":"MSC-INGEST-TEXT-DECODING-1.0","status":"decode_failed","encoding":owner_encoding,"error_code":"owner_encoding_failed","lossy":False,"owner_selected":True}
+    base["text_decoding"] = decoding
+    if text is None:
+        return {**base, "status": "decode_failed", "complete_file": True,
+                "parse_error": decoding["error_code"], "person_candidates": [],
+                "review_candidate_text_extracted": False}
+    # CSV/TSV records never flow into generic semantic/person candidate extraction.
+    if suffix in {".csv", ".tsv"}:
+        try:
+            structure = csv_structure(text, delimiter="\t" if suffix == ".tsv" else ",")
+            return {**base, "status": "parsed_sample" if structure["truncated"] else "parsed",
+                    "parser": "csv-structure", "complete_file": not structure["truncated"],
+                    "structure": structure, "person_candidates": [],
+                    "review_candidate_text_extracted": False}
+        except (ValueError, csv.Error):
+            return {**base, "status": "parse_failed_profiled", "parser": "csv-structure",
+                    "parse_error": "invalid_or_overlimit_csv", "person_candidates": [],
+                    "review_candidate_text_extracted": False}
     structure: dict[str, Any] = {}
     symbols: dict[str, Any] = {}
     parsed_value: Any | None = None
@@ -2897,8 +2933,12 @@ def analyze_content(
             structure = _text_profile(text)
     except Exception as exc:
         status = "parse_failed_profiled"
-        error = f"{type(exc).__name__}: {exc}"
-        structure = _text_profile(text)
+        error = type(exc).__name__
+        # Do not derive semantic candidates from a failed structured parse.
+        return {**base, "status": status, "parser": parser_name,
+                "parse_error": error, "complete_file": True,
+                "structure": {"characters": len(text), "lines": text.count("\n") + bool(text)},
+                "person_candidates": [], "review_candidate_text_extracted": False}
 
     signals = _system_signals(relative_path, structure, symbols, text)
     document_candidate = _document_candidate(text, suffix)

@@ -21,8 +21,20 @@ from urllib.parse import parse_qs, urlparse
 from urllib.request import Request, urlopen
 
 from msc_ingest_auto import auto_resolve_job
-from msc_ingest_classifier import classify_artifact, parse_manifest_bytes
+from msc_ingest_classifier import (classify_artifact, parse_manifest_bytes, apply_format_guard,
+    ManifestValidationError, MAX_MANIFEST_BYTES, apply_analysis_guard)
+from msc_ingest_source_safety import PREFIX_BYTES, inspect_zip_members, safe_relative
+from msc_ingest_route_contract import route_trace
+from msc_ingest_extraction_coverage import extraction_coverage
+from msc_ingest_structural_safety import binary_metadata, decode_text
 from msc_ingest_content_analysis import analyze_content
+from msc_ingest_integrity import storage_preflight, inspect_source, SourceIntegrityError
+from msc_ingest_staging import new_work, mark_work_verified, publish_work, discard_work, cleanup_owned_work, fsync_dir
+from msc_ingest_projection_retry import http_reason
+from msc_ingest_delivery_recovery import retry_after
+import socket
+from urllib.error import URLError
+from functools import wraps
 from msc_ingest_package import parse_learning_thor_package, verify_manifest_artifact
 from msc_ingest_store import IngestStore
 from msc_ingest_secrets import IngestSecretVault
@@ -93,6 +105,15 @@ for directory in (DROP_DIR, DATA_DIR, STAGE_DIR, SOURCE_ARCHIVE_DIR):
 STORE = IngestStore(DB_PATH)
 DECRYPTION_SECRETS = IngestSecretVault(default_ttl=DECRYPTION_SECRET_TTL)
 SCAN_LOCK = threading.Lock()
+INTAKE_LOCK = threading.RLock()
+
+
+def serialized_intake(fn):
+    @wraps(fn)
+    def run(*args, **kwargs):
+        with INTAKE_LOCK:
+            return fn(*args, **kwargs)
+    return run
 SCAN_TASK_LOCK = threading.Lock()
 SCAN_TASKS: dict[str, dict[str, Any]] = {}
 STOP = threading.Event()
@@ -129,7 +150,7 @@ def _eligible_drop_source(source: Path) -> bool:
 
 def _storage_state(required_bytes: int) -> dict[str, Any]:
     usage = shutil.disk_usage(DATA_DIR)
-    required_with_margin = int(max(0, required_bytes) * PREFLIGHT_STORAGE_MARGIN)
+    required_with_margin = __import__('math').ceil(max(0, required_bytes) * PREFLIGHT_STORAGE_MARGIN)
     return {
         "data_total_bytes": int(usage.total),
         "data_used_bytes": int(usage.used),
@@ -149,7 +170,7 @@ def _open_zip(source: Path, password: bytes | None = None) -> pyzipper.AESZipFil
 
 
 def _zip_secret(source: Path) -> bytes | None:
-    return DECRYPTION_SECRETS.peek(source.name)
+    return DECRYPTION_SECRETS.peek(source.name,source_signature=_source_signature(source))
 
 
 def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str, Any]:
@@ -163,6 +184,11 @@ def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str,
     blockers: list[str] = []
     warnings: list[str] = []
     is_zip = zipfile.is_zipfile(source)
+    with source.open("rb") as prefix_stream:
+        prefix = prefix_stream.read(4)
+    expected_zip = source.suffix.lower() == ".zip" or prefix.startswith(b"PK\x03\x04") or prefix.startswith(b"PK\x05\x06")
+    if expected_zip and not is_zip:
+        blockers.append("corrupt_zip_container")
     manifest = {
         "present": False,
         "location": None,
@@ -186,6 +212,13 @@ def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str,
         secret = _zip_secret(source)
         with _open_zip(source, secret) as zf:
             infos = zf.infolist()
+            safety = _zip_safety(infos)
+            blockers.extend(safety["blockers"])
+            if not safety.get("inspection_complete",True):
+                # No manifest/member reads after the entry ceiling is exceeded.
+                return {"ok":True,"schema":"MSC-INGEST-PREFLIGHT-1.0","source":{"name":source.name,"size_bytes":int(stat_result.st_size),"settled":settled,"container":"zip"},
+                        "accepted":False,"blockers":blockers,"warnings":[],"archive":{"member_count":len(infos),"inspection_complete":False,"remediation":safety["remediation"]},
+                        "decryption":decryption,"storage":{},"limits":ingest_limits(),"side_effects":{"staging_written":False,"database_written":False}}
             files = [info for info in infos if not info.is_dir()]
             total_unpacked = sum(max(0, int(info.file_size)) for info in files)
             largest = max((int(info.file_size) for info in files), default=0)
@@ -216,29 +249,30 @@ def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str,
                             "location": rel,
                             "size_bytes": int(info.file_size),
                         })
-                        if int(info.file_size) <= 2 * 1024 * 1024:
+                        if safety["blockers"]:
+                            manifest["parseable"] = None
+                        elif int(info.file_size) <= 2 * 1024 * 1024:
                             if (info.flag_bits & 0x1) and not secret:
                                 manifest["parseable"] = None
                             else:
                                 try:
-                                    parse_manifest_bytes(zf.read(info))
+                                    _parse_zip_generic_manifest(zf, info)
                                     manifest["parseable"] = True
+                                except ManifestValidationError as exc:
+                                    manifest["parseable"] = False
+                                    manifest["error"] = {"field": exc.field, "code": exc.code}
                                 except Exception:
                                     manifest["parseable"] = False
+                                    manifest["error"] = {"field": "json", "code": "read_or_decryption_failed"}
                         else:
                             manifest["parseable"] = False
+                            manifest["error"] = {"field": "json", "code": "size_limit"}
                     continue
                 suffix = PurePosixPath(rel).suffix.lower() or "(none)"
                 extension_counts[suffix] = extension_counts.get(suffix, 0) + 1
                 modality = modality_for("", rel)
                 modality_counts[modality] = modality_counts.get(modality, 0) + 1
 
-            if len(infos) > MAX_ARCHIVE_MEMBERS:
-                blockers.append(f"archive member count {len(infos)} exceeds limit {MAX_ARCHIVE_MEMBERS}")
-            if total_unpacked > MAX_UNPACKED_BYTES:
-                blockers.append(f"archive unpacked size {total_unpacked} exceeds limit {MAX_UNPACKED_BYTES}")
-            if oversized_members:
-                blockers.append(f"{oversized_members} archive member(s) exceed per-file limit {MAX_FILE_BYTES}")
             if encrypted:
                 decryption.update({
                     "required": True,
@@ -255,14 +289,12 @@ def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str,
                     blockers.append(
                         f"{encrypted} encrypted archive member(s) require a temporary decryption passphrase"
                     )
-            if unsafe_paths:
-                blockers.append(f"{unsafe_paths} archive member path(s) are unsafe")
-            if symlinks:
-                warnings.append(f"{symlinks} archive symlink member(s) will be skipped")
             if manifest_candidates > 1:
-                warnings.append(f"{manifest_candidates} ingest manifest candidates found; first matching manifest is used")
+                blockers.append("multiple ingest manifests are ambiguous")
+                manifest["error"] = {"field": "root", "code": "multiple_manifests"}
             if manifest["present"] and manifest["parseable"] is False:
-                blockers.append("ingest manifest is present but cannot be safely parsed")
+                error = manifest.get("error") or {}
+                blockers.append(f"ingest manifest invalid: {error.get('field', 'json')}: {error.get('code', 'invalid')}")
 
             ratio = (float(total_unpacked) / float(stat_result.st_size)) if stat_result.st_size else None
             archive = {
@@ -271,14 +303,19 @@ def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str,
                 "total_unpacked_bytes": total_unpacked,
                 "largest_member_bytes": largest,
                 "encrypted_members": encrypted,
-                "symlink_members": symlinks,
-                "unsafe_path_members": unsafe_paths,
-                "oversized_members": oversized_members,
+                "symlink_members": safety["symlink_members"],
+                "unsafe_path_members": safety["unsafe_path_members"],
+                "oversized_members": safety["oversized_members"],
+                "special_members": safety["special_members"],
+                "path_collisions": safety["path_collisions"],
+                "invalid_size_members": safety["invalid_size_members"],
                 "compression_ratio": round(ratio, 3) if ratio is not None else None,
                 "decryption_protocol": decryption["protocol"],
                 "decryption_secret_loaded": decryption["secret_loaded"],
             }
-            storage = _storage_state(stat_result.st_size + total_unpacked)
+            storage = _storage_state(stat_result.st_size + 2 * total_unpacked)
+            target_storage = storage_preflight([('staging', STAGE_DIR, total_unpacked),
+                ('source_archive', SOURCE_ARCHIVE_DIR, stat_result.st_size + total_unpacked)],margin=PREFLIGHT_STORAGE_MARGIN)
     else:
         sidecars = [
             source.with_name(source.name + ".ingest.json"),
@@ -296,29 +333,38 @@ def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str,
                     "size_bytes": int(candidate.stat().st_size),
                 })
                 try:
-                    parse_manifest_bytes(candidate.read_bytes())
+                    _parse_sidecar(candidate)
                     manifest["parseable"] = True
-                except Exception:
+                except ManifestValidationError as exc:
                     manifest["parseable"] = False
+                    manifest["error"] = {"field": exc.field, "code": exc.code}
+                except OSError:
+                    manifest["parseable"] = False
+                    manifest["error"] = {"field": "json", "code": "read_failed"}
                 break
         if stat_result.st_size > MAX_FILE_BYTES:
             blockers.append(f"source size {stat_result.st_size} exceeds direct-file limit {MAX_FILE_BYTES}")
         if manifest["present"] and manifest["parseable"] is False:
-            blockers.append("sidecar ingest manifest is present but cannot be parsed")
+            error = manifest.get("error") or {}
+            blockers.append(f"sidecar ingest manifest invalid: {error.get('field', 'json')}: {error.get('code', 'invalid')}")
         suffix = source.suffix.lower() or "(none)"
         extension_counts[suffix] = 1
         modality_counts[modality_for("", source.name)] = 1
         # Regular files are materialized into staging and then source-archived.
-        storage = _storage_state(stat_result.st_size * 2)
+        storage = _storage_state(stat_result.st_size * 3)
+        target_storage = storage_preflight([('staging', STAGE_DIR, stat_result.st_size),
+            ('source_archive', SOURCE_ARCHIVE_DIR, stat_result.st_size * 2)],margin=PREFLIGHT_STORAGE_MARGIN)
 
     if not settled:
         warnings.append(
             f"source is still within the settle window ({age_seconds:.1f}s < {SETTLE_SECONDS:.1f}s)"
         )
-    if not storage["sufficient"]:
-        blockers.append(
-            "insufficient free space in ingest data storage for staged data + source archive + safety margin"
-        )
+    # The compatibility data-root counters are informational; actual
+    # materialization budgets are grouped by target device.
+    storage["sufficient"] = target_storage["sufficient"]
+    storage["target_filesystems"] = target_storage
+    for issue in target_storage["blockers"]:
+        blockers.append(issue["code"])
 
     return {
         "ok": True,
@@ -361,11 +407,18 @@ def preflight_drop(source_name: str | None = None) -> dict[str, Any]:
             raise FileNotFoundError(name)
         items = [preflight_source(source)]
     else:
-        items = [
-            preflight_source(source)
-            for source in sorted(DROP_DIR.iterdir(), key=lambda p: p.name.lower())
-            if _eligible_drop_source(source)
-        ]
+        items = []
+        for source in sorted(DROP_DIR.iterdir(),key=lambda p:p.name.lower()):
+            if not _eligible_drop_source(source):
+                continue
+            try:
+                items.append(preflight_source(source))
+            except Exception as exc:
+                # One malformed archive must not abort unrelated inspections.
+                items.append({"ok":False,"schema":"MSC-INGEST-PREFLIGHT-1.0",
+                    "source":{"name":source.name},"accepted":False,
+                    "blockers":["source_preflight_failed"],"warnings":[],
+                    "error_code":type(exc).__name__,"side_effects":{"staging_written":False,"database_written":False}})
     return {
         "ok": True,
         "schema": "MSC-INGEST-DROP-PREFLIGHT-1.0",
@@ -547,22 +600,18 @@ def _evidence_governor_metadata(decision: dict[str, Any]) -> dict[str, Any]:
 
 
 def _safe_relative(name: str) -> str:
-    name = name.replace("\\", "/")
-    path = PurePosixPath(name)
-    if path.is_absolute():
-        raise ValueError(f"absolute path rejected: {name}")
-    parts = []
-    for part in path.parts:
-        if part in ("", "."):
-            continue
-        if part == "..":
-            raise ValueError(f"path traversal rejected: {name}")
-        if "\x00" in part:
-            raise ValueError("NUL byte in path")
-        parts.append(part)
-    if not parts:
-        raise ValueError("empty artifact path")
-    return "/".join(parts)
+    return safe_relative(name)
+
+
+def _zip_safety(infos):
+    return inspect_zip_members(infos, max_members=MAX_ARCHIVE_MEMBERS,
+        max_file_bytes=MAX_FILE_BYTES, max_unpacked_bytes=MAX_UNPACKED_BYTES)
+
+
+def _require_safe_zip(infos):
+    safety = _zip_safety(infos)
+    if safety["blockers"]:
+        raise ValueError("archive safety preflight blocked: " + "; ".join(safety["blockers"]))
 
 
 def _is_zip_symlink(info: zipfile.ZipInfo) -> bool:
@@ -581,6 +630,7 @@ def _manifest_hints(manifest: Optional[dict[str, Any]], relative_path: str) -> d
 
     if manifest.get("person_ref") and "person_ref" not in hints:
         hints["person_ref"] = manifest["person_ref"]
+    require_review = manifest.get("require_review") is True or hints.get("require_review") is True
 
     for item in manifest.get("artifacts") or []:
         if not isinstance(item, dict):
@@ -588,7 +638,10 @@ def _manifest_hints(manifest: Optional[dict[str, Any]], relative_path: str) -> d
         item_path = item.get("path")
         if isinstance(item_path, str) and item_path.replace("\\", "/").strip("/") == relative_path:
             hints.update(item)
+            require_review = require_review or item.get("require_review") is True
             break
+    if require_review:
+        hints["require_review"] = True
     return hints
 
 
@@ -665,6 +718,20 @@ def _source_identity_descriptor(
     }
 
 
+def _parse_sidecar(candidate: Path):
+    if candidate.is_symlink():
+        raise ManifestValidationError("json", "symlink_sidecar")
+    with candidate.open("rb") as stream:
+        return parse_manifest_bytes(stream.read(MAX_MANIFEST_BYTES + 1))
+
+
+def _parse_zip_generic_manifest(zf, info):
+    if info.file_size > MAX_MANIFEST_BYTES:
+        raise ManifestValidationError("json", "size_limit")
+    with zf.open(info, "r") as stream:
+        return parse_manifest_bytes(stream.read(MAX_MANIFEST_BYTES + 1))
+
+
 def _read_sidecar_manifest(source: Path) -> Optional[dict[str, Any]]:
     candidates = [
         source.with_name(source.name + ".ingest.json"),
@@ -676,7 +743,7 @@ def _read_sidecar_manifest(source: Path) -> Optional[dict[str, Any]]:
             continue
         seen.add(candidate)
         if candidate.is_file():
-            return parse_manifest_bytes(candidate.read_bytes())
+            return _parse_sidecar(candidate)
     return None
 
 
@@ -684,14 +751,12 @@ def _read_zip_manifest(source: Path) -> Optional[dict[str, Any]]:
     secret = _zip_secret(source)
     with _open_zip(source, secret) as zf:
         infos = zf.infolist()
-        if len(infos) > MAX_ARCHIVE_MEMBERS:
-            raise ValueError(f"archive has too many members: {len(infos)} > {MAX_ARCHIVE_MEMBERS}")
-        total = sum(max(0, int(i.file_size)) for i in infos if not i.is_dir())
-        if total > MAX_UNPACKED_BYTES:
-            raise ValueError(f"archive expands beyond limit: {total} > {MAX_UNPACKED_BYTES}")
-        for info in infos:
-            if info.is_dir():
-                continue
+        _require_safe_zip(infos)
+        candidates = [info for info in infos if not info.is_dir()
+                      and _safe_relative(info.filename).lower() in MANIFEST_NAMES]
+        if len(candidates) > 1:
+            raise ManifestValidationError("root", "multiple_manifests")
+        for info in candidates:
             rel = _safe_relative(info.filename)
             if rel.lower() in MANIFEST_NAMES:
                 if info.file_size > 2 * 1024 * 1024:
@@ -699,7 +764,7 @@ def _read_zip_manifest(source: Path) -> Optional[dict[str, Any]]:
                 if (info.flag_bits & 0x1) and not secret:
                     raise ValueError("encrypted ingest manifest requires a temporary decryption passphrase")
                 try:
-                    return parse_manifest_bytes(zf.read(info))
+                    return _parse_zip_generic_manifest(zf, info)
                 except (RuntimeError, pyzipper.BadZipFile) as exc:
                     raise ValueError("encrypted ingest manifest could not be decrypted with the supplied passphrase") from exc
 
@@ -735,13 +800,16 @@ def _stream_to_work(
     work_target: Path,
     *,
     size_limit: int = MAX_FILE_BYTES,
+    lease_check=None,
 ) -> tuple[str, int, str]:
     work_target.parent.mkdir(parents=True, exist_ok=True)
     h = hashlib.sha256()
     size = 0
     sample = bytearray()
-    with work_target.open("wb") as out:
+    with work_target.open("xb") as out:
         while True:
+            if lease_check is not None and not lease_check():
+                raise ValueError("decryption_secret_expired")
             chunk = stream.read(1024 * 1024)
             if not chunk:
                 break
@@ -752,7 +820,11 @@ def _stream_to_work(
             if len(sample) < 32768:
                 sample.extend(chunk[: 32768 - len(sample)])
             out.write(chunk)
-    sample_text = bytes(sample).decode("utf-8", errors="ignore")
+        out.flush()
+        os.fsync(out.fileno())
+    mark_work_verified(STORE,work_target,h.hexdigest(),size)
+    decoded_sample, _ = decode_text(bytes(sample), complete=size <= len(sample))
+    sample_text = decoded_sample or ""
     return h.hexdigest(), size, sample_text
 
 
@@ -782,6 +854,9 @@ def _record_staged_artifact(
     hints = _manifest_hints(manifest, relative_path)
     verify_manifest_artifact(hints, sha256=sha256, size_bytes=size_bytes)
     classification = classify_artifact(relative_path, hints=hints, sample_text=sample_text)
+    with work_path.open("rb") as source_prefix:
+        classification, format_evidence = apply_format_guard(
+            classification, relative_path, source_prefix.read(PREFIX_BYTES))
     source_tier_assignment = assign_source_tier(
         declared_source_tier=hints.get("source_tier"),
         artifact_class=hints.get("artifact_class"),
@@ -885,7 +960,7 @@ def _record_staged_artifact(
         staged_value = existing.get("staged_path")
         staged = Path(staged_value) if staged_value else None
         if staged and staged.is_file() and sha256_file(staged) == sha256:
-            work_path.unlink(missing_ok=True)
+            discard_work(STORE,work_path)
             STORE.event(
                 job_id=job_id,
                 artifact_id=existing["id"],
@@ -893,17 +968,21 @@ def _record_staged_artifact(
                 detail={"relative_path": relative_path, "sha256": sha256},
             )
             return existing
-        target = staged if staged else _stage_target(job_root, classification.proposed_route, relative_path)
+        if existing.get("status") in {"REJECTED","SUPERSEDED"}:
+            discard_work(STORE,work_path)
+            return existing
+        target = _stage_target(job_root, classification.proposed_route, relative_path)
         target.parent.mkdir(parents=True, exist_ok=True)
-        os.replace(work_path, target)
+        target = target.with_name(target.name+".restaged-"+uuid.uuid4().hex)
+        publish_work(STORE,work_path,target,digest=sha256,size=size_bytes,root=job_root,verify=inspect_source)
         return STORE.restage_artifact(existing["id"], str(target), note="verified source bytes restaged after interrupted job")
 
     target = _stage_target(job_root, classification.proposed_route, relative_path)
     target.parent.mkdir(parents=True, exist_ok=True)
 
-    if target.exists():
-        target = target.with_name(f"{target.stem}__{sha256[:10]}{target.suffix}")
-    os.replace(work_path, target)
+    if target.exists() or target.is_symlink():
+        target = target.with_name(f"{target.stem}__{sha256[:10]}_{uuid.uuid4().hex}{target.suffix}")
+    publish_work(STORE,work_path,target,digest=sha256,size=size_bytes,root=job_root,verify=inspect_source)
 
     multimodal = analyze_artifact(
         relative_path,
@@ -912,6 +991,12 @@ def _record_staged_artifact(
         sample_text=sample_text,
     )
     artifact_metadata = dict(metadata or {})
+    artifact_metadata["classification_receipt"] = classification.receipt()
+    artifact_metadata["source_format_evidence"] = format_evidence
+    artifact_metadata["route_trace"] = route_trace(classification,
+        observed=classification.observed_domain_codes,
+        explicit_hint=classification.explicit_route_hint_present,
+        format_condition=format_evidence["condition"])
     artifact_metadata["raw_source_archive"] = archive_descriptor
     artifact_metadata["source_identity"] = source_identity
     artifact_metadata["source_tier_assignment"] = source_tier_assignment
@@ -920,6 +1005,10 @@ def _record_staged_artifact(
             contextual_telemetry_governance
         )
     artifact_metadata["multimodal"] = multimodal
+    binary_receipt = binary_metadata(relative_path, classification.media_type, size_bytes,
+                                     format_evidence, multimodal["modality"])
+    if binary_receipt is not None:
+        artifact_metadata["binary_metadata"] = binary_receipt
     try:
         artifact_metadata["content_analysis"] = analyze_content(
             target,
@@ -930,11 +1019,22 @@ def _record_staged_artifact(
         artifact_metadata["content_analysis"] = {
             "schema": "MSC-INGEST-CONTENT-ANALYSIS-1.0",
             "status": "analysis_failed",
-            "error": f"{type(exc).__name__}: {exc}"[:1000],
+            "error": type(exc).__name__,
             "raw_text_copied_to_metadata": False,
             "semantic_status": "candidate_only",
             "owner_review_required_for_learning": True,
         }
+    classification = apply_analysis_guard(classification, artifact_metadata["content_analysis"])
+    if artifact_metadata.get("nested_archive_status") == "nested_archive_depth_exceeded":
+        from dataclasses import replace
+        classification = replace(classification, disposition="QUARANTINE", reason=classification.reason+"; nested archive depth exceeded")
+    artifact_metadata["classification_receipt"] = classification.receipt()
+    artifact_metadata["route_trace"] = route_trace(classification,
+        observed=classification.observed_domain_codes,
+        explicit_hint=classification.explicit_route_hint_present,
+        format_condition=format_evidence["condition"])
+    artifact_metadata["extraction_coverage"] = extraction_coverage(
+        relative_path, classification.media_type, artifact_metadata["content_analysis"])
     if hints:
         package_keys = (
             "trusted_package_manifest", "package_version", "project_relative_path",
@@ -972,6 +1072,7 @@ def _record_staged_artifact(
         "reason": classification.reason,
         "metadata": artifact_metadata,
     }
+    inspect_source(target,sha256,expected_size=size_bytes,root=job_root)
     STORE.add_artifact(artifact)
     governor_decision = STORE.assign_evidence_anchor(
         artifact_id,
@@ -1350,9 +1451,13 @@ def _process_regular_file(
     relative_path: Optional[str] = None,
 ) -> list[dict[str, Any]]:
     rel = _safe_relative(relative_path or source.name)
-    work = job_root / ".work" / rel
-    with source.open("rb") as stream:
-        digest, size, sample = _stream_to_work(stream, work)
+    work = new_work(STORE,job_id,job_root)
+    try:
+        with source.open("rb") as stream:
+            digest, size, sample = _stream_to_work(stream, work)
+    except Exception:
+        discard_work(STORE,work)
+        raise
     return [
         _record_staged_artifact(
             job_id=job_id,
@@ -1377,26 +1482,18 @@ def _process_zip(
 ) -> list[dict[str, Any]]:
     results: list[dict[str, Any]] = []
     secret = _zip_secret(source)
+    lease_id = DECRYPTION_SECRETS.status(source.name)["secret_id"]
+    lease_check = lambda: DECRYPTION_SECRETS.valid(source.name,lease_id,source_signature=_source_signature(source))
     encrypted_count = 0
     with _open_zip(source, secret) as zf:
         infos = zf.infolist()
-        if len(infos) > MAX_ARCHIVE_MEMBERS:
-            raise ValueError(f"archive has too many members: {len(infos)}")
-        total = sum(max(0, int(i.file_size)) for i in infos if not i.is_dir())
-        if total > MAX_UNPACKED_BYTES:
-            raise ValueError(f"archive expands beyond limit: {total}")
+        _require_safe_zip(infos)
+        if not secret and any(info.flag_bits & 0x1 for info in infos if not info.is_dir()):
+            raise ValueError("encrypted archive members require a temporary decryption passphrase")
 
         for info in infos:
             if info.is_dir():
                 continue
-            if _is_zip_symlink(info):
-                STORE.event(
-                    job_id=job_id,
-                    event_type="ARCHIVE_MEMBER_REJECTED",
-                    detail={"path": info.filename, "reason": "symlink"},
-                )
-                continue
-
             rel = _safe_relative(info.filename)
             if rel.lower() in MANIFEST_NAMES:
                 continue
@@ -1410,17 +1507,37 @@ def _process_zip(
             encrypted_member = bool(info.flag_bits & 0x1)
             if encrypted_member:
                 encrypted_count += 1
-                if not secret:
-                    raise ValueError(f"encrypted archive member requires a temporary decryption passphrase: {rel}")
+                if not secret or not lease_check():
+                    raise ValueError("decryption_secret_expired_or_required")
             if info.file_size > MAX_FILE_BYTES:
                 raise ValueError(f"archive member exceeds size limit: {rel}")
 
-            work = job_root / ".work" / rel
+            work = new_work(STORE,job_id,job_root)
             try:
                 with zf.open(info, "r") as stream:
-                    digest, size, sample = _stream_to_work(stream, work)
-            except (RuntimeError, pyzipper.BadZipFile) as exc:
-                raise ValueError(f"archive member decryption failed: {rel}") from exc
+                    digest, size, sample = _stream_to_work(
+                        stream, work, size_limit=min(MAX_FILE_BYTES, int(info.file_size)),
+                        lease_check=lease_check if encrypted_member else None)
+                if encrypted_member and not lease_check():
+                    raise ValueError("decryption_secret_expired")
+                if size != int(info.file_size):
+                    raise ValueError("archive member actual size differs from declared size")
+            except (pyzipper.BadZipFile, zipfile.BadZipFile) as exc:
+                discard_work(STORE,work)
+                raise ValueError("corrupt_archive_member") from exc
+            except RuntimeError as exc:
+                discard_work(STORE,work)
+                raise ValueError("archive_member_read_or_decryption_failed") from exc
+            except Exception:
+                discard_work(STORE,work)
+                raise
+            # Nested archives are opaque evidence, never recursively expanded.
+            with work.open("rb") as nested_stream:
+                nested_prefix=nested_stream.read(8)
+            nested_archive = rel.lower().endswith((".zip",".tar",".tgz",".tar.gz",".7z",".rar")) or nested_prefix.startswith((b"PK\x03\x04",b"PK\x05\x06",b"7z\xbc\xaf\x27\x1c",b"Rar!"))
+            if encrypted_member and not lease_check():
+                discard_work(STORE,work)
+                raise ValueError("decryption_secret_expired")
             results.append(
                 _record_staged_artifact(
                     job_id=job_id,
@@ -1438,6 +1555,8 @@ def _process_zip(
                         "encrypted_container_member": encrypted_member,
                         "decryption_protocol": "zip-password" if encrypted_member else None,
                         "decryption_secret_persisted": False,
+                        "nested_archive_depth_limit": 1 if nested_archive else None,
+                        "nested_archive_status": "nested_archive_depth_exceeded" if nested_archive else None,
                     },
                 )
             )
@@ -1476,6 +1595,7 @@ def _summarize_artifacts(artifacts: list[dict[str, Any]]) -> tuple[str, dict[str
     return job_disposition, summary
 
 
+@serialized_intake
 def process_source(
     source: Path,
     *,
@@ -1537,6 +1657,8 @@ def process_source(
     source_sha = sha256_file(source)
     _assert_source_unchanged(source, source_signature, "source hashing")
     existing = STORE.job_by_sha(source_sha)
+    if existing and existing.get("status")=="FAILED" and not assume_settled:
+        raise ValueError("failed_source_requires_explicit_recovery")
     if existing and existing.get("status") not in {"FAILED", "PROCESSING"}:
         existing_project = str(existing.get("source_project") or "").strip()
         dedupe_project = requested_project or (
@@ -1568,6 +1690,10 @@ def process_source(
                 None,
             )
             if exact is None:
+                _assert_source_unchanged(source, source_signature, "duplicate source preflight")
+                fresh = preflight_source(source, assume_settled=assume_settled)
+                if not fresh["accepted"]:
+                    raise ValueError("materialization_preflight_failed")
                 job_id = existing["id"]
                 job_root = STAGE_DIR / job_id
                 job_root.mkdir(parents=True, exist_ok=True)
@@ -1575,7 +1701,7 @@ def process_source(
                     source,
                     job_id=job_id,
                     job_root=job_root,
-                    manifest=None,
+                    manifest=_source_manifest(source),
                     relative_path=logical_rel,
                 )
                 refreshed = STORE.get_job(job_id, include_artifacts=True) or existing_job
@@ -1648,6 +1774,10 @@ def process_source(
         )
 
     try:
+        # Recheck storage/permissions immediately before materialization.
+        fresh = preflight_source(source, assume_settled=assume_settled)
+        if not fresh["accepted"]:
+            raise ValueError("materialization_preflight_failed: " + "; ".join(fresh["blockers"]))
         if zipfile.is_zipfile(source):
             artifacts = _process_zip(
                 source, job_id=job_id, job_root=job_root, manifest=manifest
@@ -1706,6 +1836,12 @@ def process_source(
         )
         return {"deduplicated": False, "job": STORE.get_job(job_id)}
     except Exception as exc:
+        try:
+            cleanup_owned_work(STORE,job_id,job_root)
+        except Exception:
+            # Journal remains available for explicit recovery; never mask the
+            # original source failure or leave a failed job marked processing.
+            pass
         STORE.finish_job(
             job_id,
             status="FAILED",
@@ -1867,73 +2003,50 @@ def _projection_failed_artifact_ids(payload: Any) -> list[str]:
 
 
 def _dispatch_master_projection(item: dict[str, Any]) -> bool:
-    job_id = str(item.get("job_id") or "").strip()
-    generation = int(item.get("generation") or 1)
-    if not job_id:
+    job_id=str(item.get("job_id") or "").strip()
+    if not job_id or not MASTER_CALLBACK_URL or not MASTER_CALLBACK_TOKEN:
         return False
-    if not MASTER_CALLBACK_URL or not MASTER_CALLBACK_TOKEN:
+    leased=STORE.claim_projection(job_id)
+    if not leased:
         return False
-    payload = json.dumps(
-        {
-            "schema": "MSC-INGEST-MASTER-CAPTURE-1.0",
-            "job_ids": [job_id],
-            "reason": str(item.get("reason") or ""),
-        },
-        sort_keys=True,
-    ).encode("utf-8")
-    request = Request(
-        MASTER_CALLBACK_URL,
-        data=payload,
-        method="POST",
-        headers={
-            "Accept": "application/json",
-            "Content-Type": "application/json",
-            "X-MSC-Internal-Token": MASTER_CALLBACK_TOKEN,
-            "User-Agent": "MSC-Ingest/projection-outbox",
-        },
-    )
+    generation=leased["generation"]
+    token=leased["lease_token"]
+    payload=json.dumps({"schema":"MSC-INGEST-MASTER-CAPTURE-1.0","job_ids":[job_id],
+                        "reason":leased["reason"]},sort_keys=True).encode("utf-8")
+    request=Request(MASTER_CALLBACK_URL,data=payload,method="POST",headers={
+        "Accept":"application/json","Content-Type":"application/json",
+        "X-MSC-Internal-Token":MASTER_CALLBACK_TOKEN,"User-Agent":"MSC-Ingest/projection-outbox",
+        "X-MSC-Projection-Operation":f"{job_id}:{generation}"})
+    if not STORE.begin_projection_dispatch(job_id,generation,token):
+        return False
+    ok=False
+    code="unknown_delivery_outcome"
+    retry_delay=None
+    failed=[]
     try:
-        with urlopen(request, timeout=30) as response:
-            body = json.loads(
-                response.read().decode("utf-8") or "{}"
-            )
-            ok = 200 <= int(response.status) < 300 and bool(body.get("ok"))
-            STORE.record_projection_outbox_attempt(
-                job_id,
-                generation=generation,
-                ok=ok,
-                error="" if ok else json.dumps(body, sort_keys=True)[:4000],
-                failed_artifact_ids=_projection_failed_artifact_ids(body),
-            )
-            return ok
+        with urlopen(request,timeout=30) as response:
+            raw=response.read(1024*1024+1)
+            if len(raw)>1024*1024:
+                raise ValueError("receipt_too_large")
+            body=json.loads(raw.decode("utf-8"))
+            ok=200<=int(response.status)<300 and isinstance(body,dict) and body.get("ok") is True
+            code="delivered" if ok else "application_rejected"
+            failed=_projection_failed_artifact_ids(body)
     except HTTPError as exc:
-        try:
-            detail = exc.read().decode("utf-8") or str(exc)
-        except Exception:
-            detail = str(exc)
-        try:
-            error_payload = json.loads(detail)
-        except (TypeError, ValueError, json.JSONDecodeError):
-            error_payload = {}
-        STORE.record_projection_outbox_attempt(
-            job_id,
-            generation=generation,
-            ok=False,
-            error=f"HTTP {exc.code}: {detail}"[:4000],
-            failed_artifact_ids=_projection_failed_artifact_ids(
-                error_payload
-            ),
-        )
-        return False
-    except Exception as exc:
-        STORE.record_projection_outbox_attempt(
-            job_id,
-            generation=generation,
-            ok=False,
-            error=str(exc),
-            failed_artifact_ids=[],
-        )
-        return False
+        code=http_reason(exc.code)
+        retry_delay=retry_after(exc.headers.get("Retry-After")) if exc.headers and exc.code==429 else None
+        exc.close()
+    except URLError as exc:
+        if isinstance(exc.reason,ConnectionRefusedError):
+            code="connect_refused"
+        elif isinstance(exc.reason,socket.gaierror):
+            code="dns_unavailable"
+    except Exception:
+        # Ambiguous network/receipt failure is never an automatic resend.
+        pass
+    result=STORE.record_projection_outbox_attempt(job_id,generation=generation,ok=ok,
+        reason_code=code,lease_token=token,failed_artifact_ids=failed,retry_after_seconds=retry_delay)
+    return ok and not result.get("acknowledgement_ignored")
 
 
 class ProjectionOutboxThread(threading.Thread):
@@ -1970,6 +2083,11 @@ class LegacyWorkflowBootstrapThread(threading.Thread):
         job_cursor = ""
         jobs_complete = False
         workflow_complete = False
+        try:
+            STORE.start_review_reconciliation_pass()
+        except Exception as exc:
+            print("MSC ingest reconciliation checkpoint unavailable: " + type(exc).__name__,flush=True)
+            return
         for batch_no in range(1, LEGACY_BOOTSTRAP_MAX_BATCHES + 1):
             if STOP.is_set():
                 return
@@ -1987,8 +2105,7 @@ class LegacyWorkflowBootstrapThread(threading.Thread):
                     }
 
                 if not jobs_complete:
-                    jobs = STORE.reconcile_jobs_batch(
-                        after_id=job_cursor,
+                    jobs = STORE.reconcile_jobs_checkpointed(
                         limit=LEGACY_RECONCILE_JOB_BATCH_SIZE,
                     )
                     job_cursor = str(jobs.get("last_id") or job_cursor)
@@ -2351,22 +2468,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(HTTPStatus.OK, {"ok": changed, "job": STORE.get_job(job_id)})
                 return
             if action == "projection-retry":
-                try:
-                    item = STORE.projection_outbox_retry(job_id)
-                    self._send(
-                        HTTPStatus.OK,
-                        {
-                            "ok": True,
-                            "schema": "MSC-INGEST-PROJECTION-OUTBOX-1.0",
-                            "outbox": item,
-                            "job": STORE.get_job(job_id),
-                        },
-                    )
-                except KeyError:
-                    self._send(
-                        HTTPStatus.NOT_FOUND,
-                        {"ok": False, "error": "job_not_found"},
-                    )
+                self._send(HTTPStatus.CONFLICT,{"ok":False,"error":"explicit_scoped_replay_preview_and_authorization_required"})
                 return
 
         if len(parts) == 5 and parts[:3] == ["api", "ingest", "artifacts"]:

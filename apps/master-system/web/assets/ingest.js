@@ -267,7 +267,13 @@
 
   function renderCounts() {
     $('jobs-total').textContent = n('jobs_total');
-    $('review-total').textContent = n('artifacts_review_required');
+    // Do not silently substitute historical disposition totals for active work.
+    const count = key => Object.prototype.hasOwnProperty.call(state.summary,key)
+      && typeof state.summary[key] === 'number' && Number.isSafeInteger(state.summary[key])
+      && state.summary[key]>=0 ? String(state.summary[key]) : '—';
+    $('review-total').textContent = count('artifacts_active_review_required');
+    if($('quarantine-total')) $('quarantine-total').textContent = count('artifacts_active_quarantine');
+    if($('historical-review-total')) $('historical-review-total').textContent = count('artifacts_review_required');
     if($('native-total')) $('native-total').textContent = Number(state.nativeSummary?.core_complete || 0);
     $('ready-total').textContent = state.ready.filter(row => row.adapter?.configured).length;
     $('delivered-total').textContent = state.deliveries.filter(d => d.status === 'DELIVERED').length;
@@ -286,7 +292,10 @@
       verified:'Verified · complete',
       recycle_pending:'Reprocessing with new information',
       recycle_limit_reached:'Stopped safely · recycle limit reached',
-      projection_handoff_stopped:'Master handoff stopped · retry available',
+      projection_handoff_stopped:'Master projection stopped · authorized recovery required',
+      projection_cancelled:'Master projection cancelled',
+      operator_recovery_hold:'Operator recovery hold',
+      source_integrity_blocked:'Source integrity blocked',
       retired:'Retired from active work'
     }[String(stage||'')] || String(stage||'working').replaceAll('_',' ');
   }
@@ -399,13 +408,16 @@
       const recycle=['completed','blocked'].includes(String(item.work_state||''));
       const retryHandoff=String(item.projection_handoff_status||'')==='dead_letter'
         || String(item.stage||'')==='projection_handoff_stopped';
+      const adapterState={pending:'Adapter pending',in_flight:'Adapter in flight',retry_wait:'Adapter waiting to retry',
+        uncertain:'Adapter outcome uncertain · reconcile',held:'Adapter blocked',exhausted:'Adapter stopped · budget exhausted',
+        delivered:'Adapter receipt recorded',cancelled:'Adapter cancelled',superseded:'Adapter superseded'}[item.adapter_handoff_state]||'Adapter state unavailable';
       const handoffAttempts=item.projection_handoff_attempts
         ? ' · Master handoff '+item.projection_handoff_attempts+'/'+(item.projection_handoff_max_attempts||'—')
         : '';
       return `<div class="workflow-row ${esc(item.work_state||'active')}">
         <div><strong>${esc(item.relative_path||item.artifact_id)}</strong><span>${esc(item.source_name||item.job_id)} · ${esc(item.domain||'unclassified')} · ${esc(item.artifact_type||'artifact')}</span><small>${esc(item.person_ref||'person unresolved')} · ${esc(item.proposed_route||'route pending')}</small></div>
-        <div><span class="workflow-stage ${stateClass}">${esc(workflowLabel(item.stage))}</span><small>${esc(pass+handoffAttempts)}${reason?' · '+esc(reason):''}</small></div>
-        <div class="actions"><button class="btn" data-work-open="${esc(item.job_id)}" data-work-artifact="${esc(item.artifact_id)}">Open</button>${retryHandoff?`<button class="btn primary" data-work-handoff-retry="${esc(item.job_id)}">Retry Master handoff</button>`:''}${recycle&&!retryHandoff?`<button class="btn" data-work-recycle="${esc(item.artifact_id)}">Recycle</button>`:''}</div>
+        <div><span class="workflow-stage ${stateClass}">${esc(workflowLabel(item.stage))}</span><small>${esc(pass+handoffAttempts)}${reason?' · '+esc(reason):''}</small><small>${esc(adapterState)}</small></div>
+        <div class="actions"><button class="btn" data-work-open="${esc(item.job_id)}" data-work-artifact="${esc(item.artifact_id)}">Open</button>${retryHandoff?`<small>Scoped recovery required</small>`:''}${recycle&&!retryHandoff?`<button class="btn" data-work-recycle="${esc(item.artifact_id)}">Recycle</button>`:''}</div>
       </div>`;
     }).join('');
     root.querySelectorAll('[data-work-open]').forEach(button=>{

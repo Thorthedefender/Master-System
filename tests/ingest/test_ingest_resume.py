@@ -55,7 +55,7 @@ class IngestResumeTests(unittest.TestCase):
                     source_project=None,
                 )
 
-                work = job_root / ".work" / "notes" / "one.txt"
+                work = n.new_work(n.STORE, job_id, job_root)
                 digest, size, sample = n._stream_to_work(io.BytesIO(b"first artifact"), work)
                 first = n._record_staged_artifact(
                     job_id=job_id,
@@ -154,14 +154,29 @@ class IngestResumeTests(unittest.TestCase):
                     reason="exercise terminal projection state",
                     max_attempts=1,
                 )
-                stopped = n.STORE.record_projection_outbox_attempt(
-                    first_job["id"],
-                    generation=queued["generation"],
-                    ok=False,
-                    error="persistent projection failure",
-                    failed_artifact_ids=[artifact_id],
-                )
+                # Requeueing pending work must not shrink its existing retry budget.
+                assert queued["max_attempts"] == 12, queued
+                for attempt in range(queued["attempts"] + 1, queued["max_attempts"] + 1):
+                    # Advance only the synthetic fixture's due timestamp; all
+                    # reservations and acknowledgements use the actual lease path.
+                    with n.STORE.connect() as c:
+                        c.execute("UPDATE projection_outbox SET next_attempt_at=? WHERE job_id=? AND generation=? AND status='pending'",
+                                  ("2000-01-01T00:00:00+00:00", first_job["id"], queued["generation"]))
+                    claim = n.STORE.claim_projection(first_job["id"])
+                    assert claim and claim["attempts"] == attempt, claim
+                    assert n.STORE.begin_projection_dispatch(first_job["id"], claim["generation"], claim["lease_token"]), claim
+                    stopped = n.STORE.record_projection_outbox_attempt(
+                        first_job["id"],
+                        lease_token=claim["lease_token"], reason_code="http_429",
+                        generation=queued["generation"],
+                        ok=False,
+                        error="persistent projection failure",
+                        failed_artifact_ids=[artifact_id],
+                    )
+                    expected = "dead_letter" if attempt == queued["max_attempts"] else "pending"
+                    assert stopped["status"] == expected, stopped
                 assert stopped["status"] == "dead_letter", stopped
+                assert stopped["attempts"] == queued["max_attempts"], stopped
                 terminal_generation = stopped["generation"]
                 terminal_attempts = stopped["attempts"]
 

@@ -18,6 +18,12 @@ from msc_ingest_package_repair import (
     repair_learning_thor_split,
 )
 from msc_ingest_review import IngestReview, routing_options
+from msc_ingest_review_control import authorize_job
+from msc_ingest_projection_retry import fingerprint
+from msc_ingest_block_recovery import probe_dependency
+from msc_ingest_recovery_control import authorize_action
+import os
+from msc_ingest_integrity import inspect_source, SourceIntegrityError
 from msc_ingest_upload import (
     UploadError,
     UploadStorageInsufficient,
@@ -25,6 +31,7 @@ from msc_ingest_upload import (
     abort_folder_batch,
     finalize_folder_batch,
     receive_upload,
+    receive_resumable_chunk,
     start_folder_batch,
 )
 
@@ -45,20 +52,14 @@ def _reanalyze_artifact(artifact_id: str, *, queue_projection: bool = True) -> d
     if str(artifact.get("status") or "").upper() == "SUPERSEDED":
         raise ValueError("superseded artifacts are immutable")
     staged_raw = str(artifact.get("staged_path") or "").strip()
-    if not staged_raw:
-        raise ValueError("staged artifact is unavailable")
     try:
-        stage_root = runtime.STAGE_DIR.resolve()
-        staged_path = Path(staged_raw).resolve()
-        staged_path.relative_to(stage_root)
-    except (OSError, ValueError):
-        raise ValueError("unsafe staged artifact path")
-    if not staged_path.is_file():
-        raise ValueError("staged artifact is unavailable")
-    actual_sha = runtime.sha256_file(staged_path)
-    expected_sha = str(artifact.get("sha256") or "").strip().lower()
-    if actual_sha.lower() != expected_sha:
-        raise ValueError("staged artifact SHA-256 no longer matches ingest evidence")
+        if not staged_raw:
+            raise SourceIntegrityError("staged_file_missing")
+        staged_path = Path(staged_raw)
+        inspect_source(staged_path,artifact.get("sha256"),expected_size=artifact.get("size_bytes"),root=runtime.STAGE_DIR)
+    except SourceIntegrityError as exc:
+        runtime.STORE.hold_source_integrity(artifact["id"],expected_sha256=artifact.get("sha256"),code=exc.code,expected_staged_path=artifact.get("staged_path"))
+        raise
 
     metadata = (
         dict(artifact.get("metadata"))
@@ -75,6 +76,12 @@ def _reanalyze_artifact(artifact_id: str, *, queue_projection: bool = True) -> d
         relative_path=str(artifact.get("relative_path") or staged_path.name),
         media_type=str(artifact.get("media_type") or "application/octet-stream"),
     )
+    # Verify again before accepting derived metadata.
+    try:
+        inspect_source(staged_path,artifact.get("sha256"),expected_size=artifact.get("size_bytes"),root=runtime.STAGE_DIR)
+    except SourceIntegrityError as exc:
+        runtime.STORE.hold_source_integrity(artifact["id"],expected_sha256=artifact.get("sha256"),code=exc.code,expected_staged_path=artifact.get("staged_path"))
+        raise
     metadata["content_analysis"] = analysis
     updated = runtime.STORE.replace_artifact_metadata(
         artifact["id"],
@@ -651,6 +658,124 @@ class Handler(runtime.Handler):
             )
             return
 
+        if path in {"/api/ingest/handoff/evidence","/api/ingest/handoff/export"}:
+            try:
+                allowed={"job_id","after","limit"} if path.endswith("/evidence") else {"job_id"}
+                if set(query)-allowed or any(len(x)!=1 for x in query.values()):
+                    raise ValueError("invalid_query")
+                job_id=query.get("job_id",[""])[0]
+                authorize_job(self.headers.get("Authorization"),job_id)
+                if path.endswith("/export"):
+                    result=DELIVERY.handoff_export(job_id)
+                else:
+                    result=DELIVERY.receipt_page(job_id,after=query.get("after",[""])[0],limit=int(query.get("limit",["100"])[0]))
+                self._send(HTTPStatus.OK,{"ok":True,**result})
+            except PermissionError:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":"not_authorized"})
+            except (ValueError,TypeError):
+                self._send(HTTPStatus.BAD_REQUEST,{"ok":False,"error":"invalid_evidence_query"})
+            return
+
+        if path == "/api/ingest/handoff/stopped":
+            try:
+                if set(query)-{"job_id","state","reason","limit","after","eligibility"} or any(len(x)!=1 for x in query.values()):
+                    raise ValueError("invalid_query")
+                job_id=query.get("job_id",[""])[0]
+                authorize_job(self.headers.get("Authorization"),job_id)
+                filters={k:query[k][0] for k in ("state","reason","after","eligibility") if k in query}
+                result=DELIVERY.stopped_queue(job_id,limit=int(query.get("limit",["50"])[0]),**filters)
+                self._send(HTTPStatus.OK,{"ok":True,**result})
+            except PermissionError:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":"not_authorized"})
+            except (ValueError,TypeError,KeyError):
+                self._send(HTTPStatus.BAD_REQUEST,{"ok":False,"error":"invalid_handoff_query"})
+            return
+
+        if path == "/api/ingest/handoff/census":
+            try:
+                job_id=query.get("job_id",[""])[0]
+                authorize_job(self.headers.get("Authorization"),job_id)
+                self._send(HTTPStatus.OK,{"ok":True,**DELIVERY.handoff_census(job_id)})
+            except PermissionError:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":"not_authorized"})
+            return
+
+        if path == "/api/ingest/recovery/telemetry":
+            try:
+                job_id=query.get("job_id",[""])[0]
+                authorize_job(self.headers.get("Authorization"),job_id)
+                self._send(HTTPStatus.OK,{"ok":True,**runtime.STORE.recovery_telemetry(job_id)})
+            except PermissionError:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":"not_authorized"})
+            return
+
+        if path == "/api/ingest/projection-retry/dead-letters":
+            try:
+                job_id=query.get("job_id",[""])[0]
+                authorize_job(self.headers.get("Authorization"),job_id)
+                result=runtime.STORE.projection_dead_letters(job_id,limit=int(query.get("limit",["50"])[0]),
+                    before_generation=int(query["before_generation"][0]) if "before_generation" in query else None)
+                self._send(HTTPStatus.OK,{"ok":True,**result})
+            except PermissionError:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":"not_authorized"})
+            except (ValueError,TypeError,KeyError):
+                self._send(HTTPStatus.BAD_REQUEST,{"ok":False,"error":"invalid_dead_letter_query"})
+            return
+
+        if path in {"/api/ingest/blocked-inventory","/api/ingest/dependency-probe"}:
+            try:
+                job_id=query.get("job_id",[""])[0]
+                authorize_job(self.headers.get("Authorization"),job_id)
+                if path.endswith("dependency-probe"):
+                    # Never accept a client-supplied URL or credential.
+                    result=probe_dependency(runtime.MASTER_CALLBACK_URL,token=runtime.MASTER_CALLBACK_TOKEN)
+                else:
+                    result=runtime.STORE.blocked_inventory(job_id,limit=int(query.get("limit",["100"])[0]),
+                        after_id=query.get("after_id",[""])[0],overdue_seconds=int(query.get("overdue_seconds",["86400"])[0]))
+                self._send(HTTPStatus.OK,{"ok":True,"result":result})
+            except PermissionError as exc:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":str(exc)})
+            except (ValueError,TypeError) as exc:
+                self._send(HTTPStatus.BAD_REQUEST,{"ok":False,"error":str(exc)})
+            return
+
+        if path == "/api/ingest/review-queue/export":
+            try:
+                if set(query) != {"job_id"} or len(query["job_id"]) != 1:
+                    raise ValueError("one job_id required")
+                job_id = query["job_id"][0]
+                authorize_job(self.headers.get("Authorization"),job_id)
+                self._send(HTTPStatus.OK,{"ok":True,**REVIEW.export_review_queue(job_id)})
+            except PermissionError as exc:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":str(exc)})
+            except (ValueError,TypeError) as exc:
+                self._send(HTTPStatus.BAD_REQUEST,{"ok":False,"error":str(exc)})
+            return
+
+        if path == "/api/ingest/review-queue":
+            try:
+                job_id = query.get("job_id", [""])[0]
+                authorize_job(self.headers.get("Authorization"), job_id)
+                allowed = {"job_id","limit","cursor","detail","status","domain","reason","min_age_seconds","max_age_seconds","q","sort"}
+                if set(query) - allowed or any(len(values) != 1 for values in query.values()):
+                    raise ValueError("unknown or repeated review query parameter")
+                filters = {key: values[0] for key,values in query.items()
+                           if key in {"status","domain","reason","min_age_seconds","max_age_seconds","q","sort"}}
+                for key in ("min_age_seconds","max_age_seconds"):
+                    if key in filters:
+                        filters[key] = int(filters[key])
+                detail = query.get("detail",["false"])[0]
+                if detail not in {"true","false"}:
+                    raise ValueError("invalid detail option")
+                result = REVIEW.review_queue(job_id, limit=int(query.get("limit", ["50"])[0]),
+                                             cursor=query.get("cursor", [None])[0],filters=filters,detail=detail=="true")
+                self._send(HTTPStatus.OK, {"ok": True, **result})
+            except PermissionError as exc:
+                self._send(HTTPStatus.FORBIDDEN, {"ok": False, "error": str(exc)})
+            except (ValueError, TypeError) as exc:
+                self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+            return
+
         if path == "/api/ingest/routing-options":
             destinations = list(routing_options())
             for adapter in DELIVERY.adapter_status():
@@ -954,13 +1079,19 @@ class Handler(runtime.Handler):
     def _review_decision(self, artifact_id: str, action: str, body: dict[str, Any]) -> None:
         try:
             destination = str(body.get("destination") or "").strip().lower()
+            actor = str(body.get("actor", "control-center")).strip()
+            if actor in {AUTO_ACTOR, "owner-batch-review", "owner-scoped-review"}:
+                raise ValueError("reserved review actor")
+            review_controls = {"expected_revision": body.get("expected_revision"),
+                               "idempotency_key": body.get("idempotency_key")}
             if action == "reroute" and destination:
                 decision = REVIEW.decide_destination(
                     artifact_id,
                     destination=destination,
                     person_ref=body.get("person_ref"),
-                    actor=str(body.get("actor", "control-center")),
+                    actor=actor,
                     note=str(body.get("note", "")),
+                    **review_controls,
                 )
             else:
                 decision = REVIEW.decide(
@@ -968,8 +1099,9 @@ class Handler(runtime.Handler):
                     action=action,
                     route=body.get("route"),
                     person_ref=body.get("person_ref"),
-                    actor=str(body.get("actor", "control-center")),
+                    actor=actor,
                     note=str(body.get("note", "")),
+                    **review_controls,
                 )
         except KeyError:
             self._send(
@@ -987,7 +1119,7 @@ class Handler(runtime.Handler):
         promotion = _promotion_envelope(artifact_id)
         handoff = (
             _automatic_handoff_after_approval(promotion)
-            if action == "approve"
+            if action == "approve" and not decision.get("idempotent_replay")
             else None
         )
         self._send(
@@ -1010,7 +1142,9 @@ class Handler(runtime.Handler):
             artifact = REVIEW.get_artifact(artifact_id)
             if not artifact:
                 raise KeyError(artifact_id)
-            actor = str(body.get("actor") or "control-center")
+            actor = str(body.get("actor") or "control-center").strip()
+            if actor in {AUTO_ACTOR, "owner-batch-review", "owner-scoped-review"}:
+                raise ValueError("reserved review actor")
             note = str(body.get("note") or "owner corrected ingest review metadata")
             destination = str(body.get("destination") or "").strip().lower()
             person_ref = body.get("person_ref")
@@ -1289,6 +1423,303 @@ class Handler(runtime.Handler):
         query = parse_qs(parsed.query)
         parts = [p for p in path.split("/") if p]
 
+        if path in {"/api/ingest/recovery/retry","/api/ingest/recovery/hold","/api/ingest/recovery/release","/api/ingest/recovery/dismiss"}:
+            try:
+                body=runtime._json_body(self)
+                if not isinstance(body,dict):
+                    raise ValueError("invalid_recovery_request")
+                job_id,artifact_id=body.get("job_id"),body.get("artifact_id")
+                action=path.rsplit("/",1)[-1]
+                authorize_action(self.headers.get("Authorization"),job_id,action,authorize_job)
+                if body.get("confirm") is not True:
+                    raise ValueError("confirmation_required")
+                if not isinstance(artifact_id,str) or not 1<=len(artifact_id)<=128:
+                    raise ValueError("invalid_artifact_id")
+                if action=="retry":
+                    result=DELIVERY.partial_recover(job_id,[artifact_id],REVIEW)
+                elif action=="dismiss":
+                    result=REVIEW.decide(artifact_id,action="REJECT",actor="owner-scoped-review",
+                        note="owner dismissed blocked recovery",expected_revision=body.get("expected_revision"),
+                        idempotency_key=body.get("operation_key"),scoped_job_id=job_id,recovery_dismiss=True)
+                else:
+                    verified_sha=verified_path=None
+                    if action=="release":
+                        artifact=REVIEW.get_artifact(artifact_id)
+                        if not artifact or artifact["job_id"]!=job_id:
+                            raise KeyError("artifact_not_found")
+                        verified_path=artifact.get("staged_path")
+                        if not verified_path:
+                            raise ValueError("staged_file_missing")
+                        receipt,_=inspect_source(Path(verified_path),artifact["sha256"],
+                            expected_size=artifact["size_bytes"],root=runtime.STAGE_DIR)
+                        verified_sha=receipt["sha256"]
+                    result=runtime.STORE.recovery_transition(job_id,artifact_id,action=action,
+                        expected_revision=body.get("expected_revision"),operation_key=body.get("operation_key"),
+                        verified_sha=verified_sha,verified_path=verified_path)
+                self._send(HTTPStatus.OK,{"ok":True,"result":result})
+            except PermissionError:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":"not_authorized"})
+            except KeyError:
+                self._send(HTTPStatus.NOT_FOUND,{"ok":False,"error":"artifact_not_found"})
+            except (ValueError,TypeError,OSError):
+                self._send(HTTPStatus.CONFLICT,{"ok":False,"error":"recovery_request_rejected"})
+            return
+
+        if path == "/api/ingest/handoff/credential-retry":
+            try:
+                body=runtime._json_body(self)
+                if not isinstance(body,dict) or set(body)!={"job_id","artifact_id","expected_revision","operation_key","confirm"} or body["confirm"] is not True:
+                    raise ValueError("invalid_request")
+                authorize_action(self.headers.get("Authorization"),body["job_id"],"retry",authorize_job)
+                result=DELIVERY.credential_recovery(body["job_id"],body["artifact_id"],body["operation_key"],body["expected_revision"])
+                self._send(HTTPStatus.OK,{"ok":True,"result":result})
+            except PermissionError:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":"not_authorized"})
+            except Exception:
+                self._send(HTTPStatus.CONFLICT,{"ok":False,"error":"credential_recovery_rejected"})
+            return
+
+        if path in {"/api/ingest/handoff/cancel","/api/ingest/handoff/replay/preview","/api/ingest/handoff/replay/commit"}:
+            try:
+                body=runtime._json_body(self)
+                if not isinstance(body,dict):
+                    raise ValueError("invalid_request")
+                job_id,artifact_id=body.get("job_id"),body.get("artifact_id")
+                action="hold" if path.endswith("/cancel") else "retry"
+                authorize_action(self.headers.get("Authorization"),job_id,action,authorize_job)
+                common={"job_id","artifact_id"}
+                fields=common|({"decision_id","expected_revision","operation_key","confirm"} if action=="hold" else
+                    set() if path.endswith("/preview") else {"operation_key","preview_token","confirm"})
+                if set(body)!=fields or not isinstance(artifact_id,str) or not 1<=len(artifact_id)<=128:
+                    raise ValueError("invalid_request")
+                if not path.endswith("/preview") and body.get("confirm") is not True:
+                    raise ValueError("confirmation_required")
+                if action=="hold":
+                    result=DELIVERY.cancel_handoff(job_id,artifact_id,body["decision_id"],body["expected_revision"],body["operation_key"])
+                elif path.endswith("/preview"):
+                    result=DELIVERY.replay_preview(job_id,artifact_id)
+                else:
+                    result=DELIVERY.replay_authorize(job_id,artifact_id,body["operation_key"],body["preview_token"])
+                self._send(HTTPStatus.OK,{"ok":True,"result":result})
+            except PermissionError:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":"not_authorized"})
+            except KeyError:
+                self._send(HTTPStatus.NOT_FOUND,{"ok":False,"error":"operation_not_found"})
+            except (ValueError,TypeError):
+                self._send(HTTPStatus.CONFLICT,{"ok":False,"error":"handoff_transition_rejected"})
+            return
+
+        if path in {"/api/ingest/delivery-recovery/reconcile","/api/ingest/delivery-recovery/partial",
+                    "/api/ingest/delivery-recovery/reroute/preview","/api/ingest/delivery-recovery/reroute/commit"}:
+            try:
+                body=runtime._json_body(self)
+                job_id=body.get("job_id")
+                authorize_job(self.headers.get("Authorization"),job_id)
+                if not path.endswith("/preview") and body.get("confirm") is not True:
+                    raise ValueError("confirmation_required")
+                if path.endswith("/partial"):
+                    authorize_action(self.headers.get("Authorization"),job_id,"retry",authorize_job)
+                    result=DELIVERY.partial_recover(job_id,body.get("artifact_ids"),REVIEW)
+                else:
+                    artifact_id=body.get("artifact_id")
+                    artifact=REVIEW.get_artifact(artifact_id)
+                    if not artifact or artifact["job_id"]!=job_id:
+                        raise KeyError("artifact_not_found")
+                    if path.endswith("/reconcile"):
+                        envelope=REVIEW.promotion_for_artifact(artifact_id)
+                        if not envelope:
+                            raise ValueError("active_approval_required")
+                        result=DELIVERY.recover_receipt(envelope)
+                    elif path.endswith("/preview"):
+                        result=REVIEW.guided_reroute_preview(job_id,artifact_id,body.get("destination"),body.get("person_ref"),recovery=True)
+                    else:
+                        authorize_action(self.headers.get("Authorization"),job_id,"release",authorize_job)
+                        result=REVIEW.guided_reroute(job_id,artifact_id,body.get("destination"),body.get("person_ref"),
+                            expected_revision=body.get("expected_revision"),idempotency_key=body.get("idempotency_key"),
+                            note=body.get("note","owner delivery recovery reroute"),recovery=True)
+                self._send(HTTPStatus.OK,{"ok":True,"result":result})
+            except PermissionError:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":"not_authorized"})
+            except KeyError:
+                self._send(HTTPStatus.NOT_FOUND,{"ok":False,"error":"artifact_not_found"})
+            except Exception as exc:
+                self._send(HTTPStatus.CONFLICT,{"ok":False,"error":str(exc) if isinstance(exc,ValueError) else "delivery_recovery_unavailable"})
+            return
+
+        if path in {"/api/ingest/projection-retry/cancel","/api/ingest/projection-retry/preview","/api/ingest/projection-retry/replay"}:
+            try:
+                body=runtime._json_body(self)
+                job_id,generation=body.get("job_id"),body.get("generation")
+                authorize_job(self.headers.get("Authorization"),job_id)
+                if type(generation) is not int or generation<1:
+                    raise ValueError("invalid_generation")
+                if path.endswith("/cancel"):
+                    authorize_action(self.headers.get("Authorization"),job_id,"hold",authorize_job)
+                    if body.get("confirm") is not True:
+                        raise ValueError("confirmation_required")
+                    result=runtime.STORE.cancel_projection(job_id,generation,body.get("operation_key"))
+                else:
+                    if path.endswith("/replay"):
+                        authorize_action(self.headers.get("Authorization"),job_id,"retry",authorize_job)
+                        if body.get("confirm") is not True:
+                            raise ValueError("confirmation_required")
+                        prior=runtime.STORE.projection_replay_receipt(job_id,generation,body.get("operation_key"),body.get("preview_token"))
+                        if prior is not None:
+                            self._send(HTTPStatus.OK,{"ok":True,**prior})
+                            return
+                    snapshot=runtime.STORE.projection_replay_snapshot(job_id,generation)
+                    if not runtime.MASTER_CALLBACK_URL or not runtime.MASTER_CALLBACK_TOKEN:
+                        raise ValueError("projection_dependency_not_configured")
+                    for artifact in snapshot["artifacts"]:
+                        inspect_source(Path(artifact["staged_path"]),artifact["sha256"],
+                                       expected_size=artifact["size_bytes"],root=runtime.STAGE_DIR)
+                    token=fingerprint(snapshot)
+                    if path.endswith("/preview"):
+                        result={"schema":"MSC-INGEST-PROJECTION-REPLAY-PREVIEW-1.0","job_id":job_id,"generation":generation,
+                            "eligible":True,"preview_token":token,"artifact_ids":[x["id"] for x in snapshot["artifacts"]],
+                            "failure_code":snapshot["failure_code"],"checksums_verified":True,
+                            "scope":"job projection","writes_performed":False,"authorization_granted":False}
+                    else:
+                        if body.get("preview_token")!=token:
+                            raise ValueError("stale_replay_preview")
+                        result=runtime.STORE.authorize_projection_replay(job_id,generation,body.get("operation_key"),token)
+                self._send(HTTPStatus.OK,{"ok":True,**result})
+            except PermissionError:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":"not_authorized"})
+            except KeyError:
+                self._send(HTTPStatus.NOT_FOUND,{"ok":False,"error":"projection_not_found"})
+            except (ValueError,TypeError,OSError) as exc:
+                self._send(HTTPStatus.CONFLICT,{"ok":False,"error":str(exc) if isinstance(exc,ValueError) else "recovery_check_failed"})
+            return
+
+        if path == "/api/ingest/source-recovery/encoding":
+            try:
+                body=runtime._json_body(self)
+                job_id,artifact_id=body.get("job_id"),body.get("artifact_id")
+                authorize_job(self.headers.get("Authorization"),job_id)
+                if body.get("confirm") is not True:
+                    raise ValueError("confirmation_required")
+                artifact=REVIEW.get_artifact(artifact_id)
+                if not artifact or artifact["job_id"]!=job_id or artifact["status"]!="STAGED" or artifact["disposition"] not in {"REVIEW_REQUIRED","QUARANTINE"}:
+                    raise ValueError("active_review_required")
+                prior=artifact.get("metadata",{}).get("content_analysis",{})
+                if prior.get("status")!="decode_failed":
+                    raise ValueError("decode_failure_required")
+                path=Path(artifact["staged_path"])
+                inspect_source(path,artifact["sha256"],expected_size=artifact["size_bytes"],root=runtime.STAGE_DIR)
+                encoding=body.get("encoding")
+                if not isinstance(encoding,str) or encoding not in {"cp1252","iso-8859-1","utf-16-le","utf-16-be"}:
+                    raise ValueError("unsupported_owner_encoding")
+                analysis=analyze_content(path,relative_path=artifact["relative_path"],media_type=artifact["media_type"],owner_encoding=encoding)
+                inspect_source(path,artifact["sha256"],expected_size=artifact["size_bytes"],root=runtime.STAGE_DIR)
+                runtime.STORE.record_encoding_recovery(artifact_id,job_id,body.get("expected_revision"),analysis,artifact["sha256"],str(path))
+                self._send(HTTPStatus.OK,{"ok":True,"status":analysis.get("status"),"approval_granted":False})
+            except PermissionError:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":"not_authorized"})
+            except (ValueError,TypeError,KeyError,OSError):
+                self._send(HTTPStatus.CONFLICT,{"ok":False,"error":"encoding_retry_rejected"})
+            return
+
+        if path == "/api/ingest/source-recovery/decrypt":
+            try:
+                body=runtime._json_body(self)
+                job_id=body.get("job_id")
+                authorize_job(self.headers.get("Authorization"),job_id)
+                if body.get("confirm") is not True:
+                    raise ValueError("confirmation_required")
+                job=runtime.STORE.get_job(job_id,include_artifacts=False)
+                if not job or job["status"]!="FAILED":
+                    raise ValueError("failed_job_required")
+                sources=runtime._scan_sources(body.get("source"))
+                if len(sources)!=1:
+                    raise ValueError("one_source_required")
+                source=sources[0]
+                inspect_source(source,job["source_sha256"],expected_size=job["size_bytes"],root=runtime.DROP_DIR)
+                if not runtime.preflight_source(source)["decryption"]["required"]:
+                    raise ValueError("encrypted_source_required")
+                with runtime.INTAKE_LOCK:
+                    inspect_source(source,job["source_sha256"],expected_size=job["size_bytes"],root=runtime.DROP_DIR)
+                    runtime.DECRYPTION_SECRETS.put(source.name,body.get("passphrase"),source_signature=runtime._source_signature(source))
+                    try:
+                        result=runtime.process_source(source,assume_settled=True)
+                    finally:
+                        runtime.DECRYPTION_SECRETS.clear(source.name)
+                self._send(HTTPStatus.OK,{"ok":True,"job_id":result["job"]["id"]})
+            except PermissionError:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":"not_authorized"})
+            except Exception:
+                self._send(HTTPStatus.CONFLICT,{"ok":False,"error":"decryption_retry_failed"})
+            return
+
+        if path == "/api/ingest/review-notification":
+            try:
+                body = runtime._json_body(self)
+                if not isinstance(body,dict) or set(body) != {"job_id","artifact_id","confirm"} or body["confirm"] is not True:
+                    raise ValueError("explicit notification confirmation required")
+                authorize_job(self.headers.get("Authorization"),body["job_id"])
+                if not isinstance(body["artifact_id"],str) or not 1 <= len(body["artifact_id"]) <= 128:
+                    raise ValueError("invalid artifact ID")
+                self._send(HTTPStatus.OK,{"ok":True,**REVIEW.notify_review(body["job_id"],body["artifact_id"])})
+            except PermissionError as exc:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":str(exc)})
+            except KeyError:
+                self._send(HTTPStatus.NOT_FOUND,{"ok":False,"error":"artifact_not_found"})
+            except (ValueError,TypeError) as exc:
+                self._send(HTTPStatus.CONFLICT,{"ok":False,"error":str(exc)})
+            return
+
+        if path in {"/api/ingest/review-priority", "/api/ingest/guided-reroute/preview",
+                    "/api/ingest/guided-reroute/commit", "/api/ingest/reconsider"}:
+            try:
+                body = runtime._json_body(self)
+                if not isinstance(body,dict):
+                    raise ValueError("expected object")
+                job_id, artifact_id = body.get("job_id"),body.get("artifact_id")
+                authorize_job(self.headers.get("Authorization"),job_id)
+                if not isinstance(artifact_id,str) or not artifact_id or len(artifact_id)>128:
+                    raise ValueError("invalid artifact ID")
+                if path.endswith("/preview"):
+                    result = REVIEW.guided_reroute_preview(job_id,artifact_id,body.get("destination"),body.get("person_ref"))
+                else:
+                    if body.get("confirm") is not True:
+                        raise ValueError("explicit confirmation required")
+                    if path.endswith("/review-priority"):
+                        result = REVIEW.set_review_priority(job_id,artifact_id,priority=body.get("priority"),
+                                                           expected_revision=body.get("expected_revision"))
+                    elif path.endswith("/reconsider"):
+                        result = REVIEW.reconsider(job_id,artifact_id,expected_revision=body.get("expected_revision"),
+                                                   idempotency_key=body.get("idempotency_key"),note=body.get("note"))
+                    else:
+                        result = REVIEW.guided_reroute(job_id,artifact_id,body.get("destination"),body.get("person_ref"),
+                            expected_revision=body.get("expected_revision"),idempotency_key=body.get("idempotency_key"),
+                            note=body.get("note","owner guided reroute"))
+                self._send(HTTPStatus.OK,{"ok":True,"result":result})
+            except PermissionError as exc:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":str(exc)})
+            except KeyError:
+                self._send(HTTPStatus.NOT_FOUND,{"ok":False,"error":"artifact_not_found"})
+            except (ValueError,TypeError) as exc:
+                self._send(HTTPStatus.CONFLICT,{"ok":False,"error":str(exc)})
+            return
+
+        if path in {"/api/ingest/review-batch/preview", "/api/ingest/review-batch/commit"}:
+            try:
+                body = runtime._json_body(self)
+                if not isinstance(body, dict) or set(body) != {"job_id", "items"}:
+                    raise ValueError("batch requires only job_id and items")
+                job_id = body["job_id"]
+                authorize_job(self.headers.get("Authorization"), job_id)
+                if path.endswith("/preview"):
+                    result = REVIEW.batch_preview(job_id, body["items"])
+                else:
+                    result = REVIEW.batch_commit(job_id, body["items"])
+                self._send(HTTPStatus.OK, {"ok": True, **result})
+            except PermissionError as exc:
+                self._send(HTTPStatus.FORBIDDEN, {"ok": False, "error": str(exc)})
+            except (ValueError, TypeError) as exc:
+                self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+            return
+
         if path == "/api/ingest/reanalyze":
             try:
                 body = runtime._json_body(self)
@@ -1392,6 +1823,22 @@ class Handler(runtime.Handler):
                 )
             return
 
+        if path == "/api/ingest/folder-batches/chunk":
+            # Offset conflicts can return before reading the request body.
+            # Do not parse leftover bytes as a subsequent HTTP request.
+            self.close_connection=True
+            try:
+                result=receive_resumable_chunk(runtime,self.rfile,batch_id=query.get("batch_id",[""])[0],
+                    relative_path=query.get("relative_path",[""])[0],offset=int(query.get("offset",["-1"])[0]),
+                    total_bytes=int(query.get("total_bytes",["0"])[0]),content_length=int(self.headers.get("Content-Length","0")),
+                    expected_sha256=self.headers.get("X-MSC-File-SHA256",""),
+                    prefix_sha256=self.headers.get("X-MSC-Prefix-SHA256",""),
+                    chunk_sha256=self.headers.get("X-MSC-Chunk-SHA256",""))
+                self._send(HTTPStatus.OK if result["received"] else HTTPStatus.CONFLICT,{"ok":result["received"],**result})
+            except (UploadError,ValueError,TypeError) as exc:
+                self._send(HTTPStatus.CONFLICT,{"ok":False,"error":"resumable_chunk_rejected","detail":str(exc)})
+            return
+
         if path == "/api/ingest/folder-batches/start":
             try:
                 body = runtime._json_body(self)
@@ -1466,8 +1913,16 @@ class Handler(runtime.Handler):
                     source,
                     passphrase,
                     ttl_seconds=int(ttl_seconds) if ttl_seconds is not None else None,
+                    source_signature=runtime._source_signature(source_path),
                 )
-                preflight_after = runtime.preflight_source(source_path)
+                try:
+                    preflight_after = runtime.preflight_source(source_path)
+                    if not preflight_after["accepted"]:
+                        runtime.DECRYPTION_SECRETS.clear(source)
+                        secret=runtime.DECRYPTION_SECRETS.status(source)
+                except Exception:
+                    runtime.DECRYPTION_SECRETS.clear(source)
+                    raise
                 self._send(HTTPStatus.OK, {
                     "ok": True,
                     "schema": "MSC-INGEST-DECRYPTION-SECRET-1.0",
@@ -1478,7 +1933,7 @@ class Handler(runtime.Handler):
             except FileNotFoundError:
                 self._send(HTTPStatus.NOT_FOUND, {"ok": False, "error": "source_not_found"})
             except (TypeError, ValueError) as exc:
-                self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "decryption_secret_rejected", "detail": str(exc)})
+                self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "decryption_secret_rejected"})
             return
 
         if path == "/api/ingest/decryption/clear":
@@ -1659,6 +2114,24 @@ class Handler(runtime.Handler):
         )
 
 
+class RecoveryScanner(threading.Thread):
+    def __init__(self):
+        super().__init__(name="msc-ingest-recovery-scanner",daemon=True)
+
+    def run(self):
+        while not runtime.STOP.is_set():
+            try:
+                for item in runtime.STORE.recovery_page(limit=20):
+                    if runtime.STOP.is_set():
+                        break
+                    envelope=REVIEW.promotion_for_artifact(item["artifact_id"])
+                    if envelope and envelope["job_id"]==item["job_id"]:
+                        DELIVERY.dispatch(envelope)
+            except Exception as exc:
+                runtime.STORE.event(event_type="RECOVERY_SCANNER_ERROR",detail={"code":type(exc).__name__})
+            runtime.STOP.wait(10)
+
+
 def main() -> None:
     runtime.signal.signal(runtime.signal.SIGTERM, runtime._stop)
     runtime.signal.signal(runtime.signal.SIGINT, runtime._stop)
@@ -1673,11 +2146,14 @@ def main() -> None:
     scanner = runtime.ScannerThread() if runtime.AUTO_SCAN else None
     projection_outbox = runtime.ProjectionOutboxThread()
     legacy_bootstrap = runtime.LegacyWorkflowBootstrapThread()
+    recovery_scanner=RecoveryScanner() if os.getenv("MSC_INGEST_RECOVERY_SCANNER","false").lower()=="true" else None
 
     if scanner is not None:
         scanner.start()
     projection_outbox.start()
     legacy_bootstrap.start()
+    if recovery_scanner is not None:
+        recovery_scanner.start()
 
     print(
         f"MSC Ingest Node 0.4 listening on http://{runtime.HOST}:{runtime.PORT} "
@@ -1690,6 +2166,7 @@ def main() -> None:
     try:
         while not runtime.STOP.is_set():
             server.handle_request()
+            runtime.DECRYPTION_SECRETS.expire()
     finally:
         server.server_close()
         runtime.STOP.set()
@@ -1697,6 +2174,8 @@ def main() -> None:
             scanner.join(timeout=2)
         projection_outbox.join(timeout=2)
         legacy_bootstrap.join(timeout=2)
+        if recovery_scanner is not None:
+            recovery_scanner.join(timeout=2)
 
 
 if __name__ == "__main__":

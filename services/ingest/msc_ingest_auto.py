@@ -29,6 +29,8 @@ def auto_resolve_job(store: IngestStore, job_id: str) -> dict[str, Any]:
     job = store.get_job(job_id, include_artifacts=True)
     if not job:
         raise KeyError(job_id)
+    if job.get("status") in {"FAILED","PROCESSING"}:
+        return {"job_id":job_id,"handoff_status":"SOURCE_NOT_READY","approved":[],"retried":[],"skipped":[]}
 
     approved: list[str] = []
     retried: list[str] = []
@@ -46,12 +48,19 @@ def auto_resolve_job(store: IngestStore, job_id: str) -> dict[str, Any]:
         latest = artifact.get("latest_decision") or {}
 
         if status == "STAGED" and disposition == "AUTO_STAGE":
-            review.decide(
-                artifact_id,
-                action="approve",
-                actor=AUTO_ACTOR,
-                note="Automatic approval: deterministic classifier produced AUTO_STAGE.",
-            )
+            try:
+                review.decide(
+                    artifact_id,
+                    action="approve",
+                    actor=AUTO_ACTOR,
+                    expected_revision=artifact.get("review_revision"),
+                    note="Automatic approval: deterministic classifier produced AUTO_STAGE.",
+                )
+            except ValueError as exc:
+                if str(exc) not in {"stale_review_revision", "automatic review eligibility changed"}:
+                    raise
+                skipped.append(artifact_id)
+                continue
             approved.append(artifact_id)
             eligible.append(artifact_id)
         elif (

@@ -15,6 +15,13 @@ from pathlib import Path
 from typing import Any
 
 from services.storage.msc_sqlite import durable_connect
+from services.identity.msc_identity_enrollment import Enrollment, install as install_enrollment
+from services.identity.msc_technical_relationships import install as install_technical_relationships
+from services.relational.msc_technical_relational_memory import install as install_technical_memory
+from services.fabric.msc_technical_semantic_memory import install as install_technical_semantic
+from services.fabric.msc_technical_learning_review import install as install_technical_learning
+from services.fabric.msc_technical_event_journal import install as install_technical_events
+from services.fabric.msc_technical_run_coordinator import install as install_technical_runs
 
 
 EVIDENCE_CLASSES = {
@@ -57,6 +64,7 @@ class HumanIdentityStore:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init()
+        self.enrollment = Enrollment(self)
 
     def connect(self) -> sqlite3.Connection:
         return durable_connect(self.db_path)
@@ -191,6 +199,13 @@ class HumanIdentityStore:
             people_columns = {row["name"] for row in c.execute("PRAGMA table_info(people)").fetchall()}
             if "authority_mode" not in people_columns:
                 c.execute("ALTER TABLE people ADD COLUMN authority_mode TEXT NOT NULL DEFAULT 'self_controlled'")
+            install_enrollment(c)
+            install_technical_relationships(c)
+            install_technical_memory(c)
+            install_technical_semantic(c)
+            install_technical_learning(c)
+            install_technical_events(c)
+            install_technical_runs(c)
 
     @staticmethod
     def _json_value(raw: str) -> Any:
@@ -371,19 +386,10 @@ class HumanIdentityStore:
         if confidence < 0 or confidence > 1:
             raise ValueError("confidence must be between 0 and 1")
 
-        resolution = self.resolve_reference(raw_text)
-        resolved_person_id = (
-            resolution.get("person_id")
-            if resolution.get("status") == "resolved"
-            else None
-        )
-        status = "resolved" if resolved_person_id else "unresolved"
-        basis = None
-        if resolved_person_id:
-            match = (resolution.get("matches") or [{}])[0]
-            basis = ",".join(match.get("match_basis") or []) or "exact"
-        elif resolution.get("status") == "ambiguous":
-            basis = "ambiguous_exact_reference"
+        # Historical text and name matches are not consent or identity proof.
+        resolved_person_id = None
+        status = "unresolved"
+        basis = "explicit_authorized_association_required"
 
         ts = now()
         with self.connect() as c:
@@ -492,7 +498,7 @@ class HumanIdentityStore:
                     "",
                     json.dumps(
                         {
-                            "resolution_status": resolution.get("status"),
+                            "resolution_status": status,
                             "resolved_person_id": resolved_person_id,
                         },
                         sort_keys=True,
@@ -506,80 +512,9 @@ class HumanIdentityStore:
             ).fetchone()
         return self._mention_row(row) or {}
 
-    def reconcile_mentions_for_reference(
-        self,
-        reference: str,
-        *,
-        actor: str = "system",
-    ) -> list[dict[str, Any]]:
-        """Re-evaluate unresolved mentions after a person/alias change.
-
-        Only a unique exact person-id/display-name/alias match can resolve
-        automatically. Ambiguous references remain unresolved for owner review.
-        """
-        raw = str(reference or "").strip()
-        normalized = normalize_identity_reference(raw)
-        if not raw or not normalized:
-            return []
-        resolution = self.resolve_reference(raw)
-        if resolution.get("status") != "resolved" or not resolution.get("person_id"):
-            return []
-
-        person_id = str(resolution["person_id"])
-        ts = now()
-        changed: list[dict[str, Any]] = []
-        with self.connect() as c:
-            rows = c.execute(
-                """
-                SELECT * FROM person_mentions
-                WHERE normalized_text=? AND status='unresolved'
-                ORDER BY created_at,mention_id
-                """,
-                (normalized,),
-            ).fetchall()
-            for row in rows:
-                basis = str(row["resolution_basis"] or "")
-                if basis in {"owner_confirmed", "owner_rejected"}:
-                    continue
-                c.execute(
-                    """
-                    UPDATE person_mentions
-                    SET status='resolved',resolved_person_id=?,
-                        resolution_basis='auto_reconcile_exact',
-                        updated_at=?
-                    WHERE mention_id=?
-                    """,
-                    (person_id, ts, row["mention_id"]),
-                )
-                c.execute(
-                    """
-                    INSERT INTO person_mention_events(
-                        event_id,mention_id,event_type,actor,note,payload_json,created_at
-                    ) VALUES(?,?,?,?,?,?,?)
-                    """,
-                    (
-                        f"mention-event-{uuid.uuid4().hex}",
-                        row["mention_id"],
-                        "AUTO_RESOLVE_REFERENCE_UPDATE",
-                        str(actor or "system")[:200],
-                        "",
-                        json.dumps(
-                            {
-                                "person_id": person_id,
-                                "reference": raw,
-                            },
-                            sort_keys=True,
-                        ),
-                        ts,
-                    ),
-                )
-                updated = c.execute(
-                    "SELECT * FROM person_mentions WHERE mention_id=?",
-                    (row["mention_id"],),
-                ).fetchone()
-                if updated is not None:
-                    changed.append(self._mention_row(updated) or {})
-        return changed
+    def reconcile_mentions_for_reference(self, reference: str, *, actor: str = "system") -> list[dict[str, Any]]:
+        """No automatic historical mention attribution from names or aliases."""
+        return []
 
     def resolve_mention(
         self,
@@ -1475,7 +1410,8 @@ class HumanIdentityStore:
                 "cross_person_first_person_claims_forbidden": True,
                 "guardian_managed_profiles_explicit": True,
                 "ingest_mentions_do_not_create_people": True,
-                "exact_alias_or_display_resolution_only": True,
+                "exact_alias_or_display_resolution_only": False,
+                "automatic_historical_mention_resolution": False,
                 "ambiguous_mentions_require_owner_resolution": True,
             },
         }

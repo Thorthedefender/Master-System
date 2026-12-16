@@ -69,7 +69,10 @@ def _probe(base):
 
 class ProbeCache:
     """At most one in-flight daemon per fixed component, even if DNS stalls."""
-    def __init__(self, probe=_probe, clock=time.monotonic):
+    def __init__(self, probe=_probe, clock=time.monotonic, *, evidence_source=None):
+        self.evidence_source = evidence_source or ('native_health_http' if probe is _probe else 'injected_probe')
+        if self.evidence_source not in {'native_health_http', 'injected_probe', 'synthetic_fixture'} or (probe is not _probe and self.evidence_source == 'native_health_http') or (probe is _probe and self.evidence_source != 'native_health_http'):
+            raise ValueError('invalid_probe_evidence_source')
         self.probe = probe
         self.clock = clock
         self.lock = threading.Lock()
@@ -97,7 +100,7 @@ class ProbeCache:
                 age = self.clock() - record[1]
                 if 0 <= age < TTL_SECONDS:
                     return {"reachability": record[2], "health": record[3],
-                            "evidence_age_seconds": round(age, 3), "evidence": "native_health_http",
+                            "evidence_age_seconds": round(age, 3), "evidence": self.evidence_source,
                             "clock_integrity": dict(record[4])}
             if name not in self.pending:
                 self.pending.add(name)

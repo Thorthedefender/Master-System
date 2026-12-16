@@ -68,6 +68,13 @@ class MasterEntrypointTests(unittest.TestCase):
         # endpoint, real corpus, or host monitor is used.
         code = """
 import importlib, json, threading, tempfile, urllib.request, urllib.error
+import socket
+_original_getaddrinfo = socket.getaddrinfo
+def fixture_getaddrinfo(host, *args, **kwargs):
+    if host not in ("127.0.0.1", "::1", "localhost", None):
+        raise OSError("nonfixture_network_denied")
+    return _original_getaddrinfo(host, *args, **kwargs)
+socket.getaddrinfo = fixture_getaddrinfo
 from http.server import ThreadingHTTPServer
 from services.system.msc_master_ownership import ENTRYPOINTS
 out = []
@@ -160,9 +167,10 @@ for mode in ENTRYPOINTS:
 print(json.dumps(out))
 """
         with tempfile.TemporaryDirectory() as tmp:
-            env = os.environ.copy()
+            # Never forward ambient MSC credentials, provider destinations or proxy settings.
+            env = {key: os.environ[key] for key in ("PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "LANG") if key in os.environ}
             env.update(MASTER_DATA_DIR=tmp, MASTER_INGEST_URL="http://127.0.0.1:9",
-                       MASTER_SANDBOX_URL="http://127.0.0.1:9")
+                       MASTER_SANDBOX_URL="http://127.0.0.1:9", MSC_CONNECTOR_INTERNAL_URL="")
             result = subprocess.run([sys.executable, "-c", code], env=env,
                                     capture_output=True, text=True, timeout=120)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

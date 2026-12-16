@@ -41,10 +41,16 @@ def post(handler,store,route):
         project=body.pop("project",None)
         action=route[len(PREFIX):]
         if action.startswith("learning/"):
-            if action!="learning/submit":
+            operations={"learning/submit":technical_learning.submit,"learning/preview":technical_learning.preview,
+                "learning/decide":technical_learning.decide,"learning/batch/preview":technical_learning.batch_preview,
+                "learning/batch/decide":technical_learning.batch_decide,"learning/rollback/preview":technical_learning.rollback_preview,
+                "learning/rollback/commit":technical_learning.rollback_commit,"learning/feedback":technical_learning.feedback,
+                "learning/automation":technical_learning.automation_switch,"learning/retry":technical_learning.retry_submit}
+            operation=operations.get(action)
+            if operation is None:
                 return handler.json(404,{"ok":False,"error":"learning_route_not_found"})
             learning_scope=technical_learning.authorize(handler.headers.get("Authorization"),project)
-            return handler.json(200,{"ok":True,"result":technical_learning.submit(store,learning_scope,body)})
+            return handler.json(200,{"ok":True,"result":operation(store,learning_scope,body)})
         if action.startswith("semantic/"):
             operations={"semantic/stage":technical_semantic.stage,"semantic/preview":technical_semantic.preview,
                 "semantic/review":technical_semantic.review,"semantic/remove":technical_semantic.remove,
@@ -163,12 +169,21 @@ def get(handler,store,route,query_string):
             raise ValueError("invalid_query")
         action=route[len(PREFIX):]
         if action.startswith("learning/"):
-            if action!="learning/inventory":
+            routes={"learning/inventory":{"project","after","limit"},"learning/notifications":{"project","limit"},
+                "learning/retry/inventory":{"project"},"learning/automation":{"project"}}
+            if action not in routes:
                 return handler.json(404,{"ok":False,"error":"learning_route_not_found"})
-            if "project" not in query or set(query)-{"project","after","limit"}:
+            if "project" not in query or set(query)-routes[action]:
                 raise ValueError("invalid_query")
             learning_scope=technical_learning.authorize(handler.headers.get("Authorization"),query["project"][0])
-            result=technical_learning.inventory(store,learning_scope,query.get("after",[""])[0],int(query.get("limit",["50"])[0]))
+            if action=="learning/inventory":
+                result=technical_learning.inventory(store,learning_scope,query.get("after",[""])[0],int(query.get("limit",["50"])[0]))
+            elif action=="learning/notifications":
+                result=technical_learning.notifications(store,learning_scope,int(query.get("limit",["50"])[0]))
+            elif action=="learning/retry/inventory":
+                result=technical_learning.retry_inventory(store,learning_scope)
+            else:
+                result=technical_learning.automation_status(store,learning_scope)
             return handler.json(200,{"ok":True,"result":result})
         if action.startswith("semantic/"):
             routes={"semantic/inventory":({"project"},{"after","limit"}),

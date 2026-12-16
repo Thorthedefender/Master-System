@@ -28,6 +28,7 @@ from services.fabric.msc_cognitive_lifecycle import DDL as STAGE_DDL, StageJourn
 from services.fabric.msc_context_manifest import build_manifest, require_sources
 from services.fabric.msc_identity_grounding import split_identity_claims, identity_key
 from services.fabric.msc_relationship_grounding import split_relationship_claims, relationship_key, hold_legacy_edges
+from services.fabric.msc_context_budget import ContextBudget, allocate_memory, allocate_world, allocate_associations
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
@@ -200,17 +201,18 @@ class CognitiveCycleEngine:
             constraints: list[str] | None = None) -> dict[str, Any]:
         inputs,_ = validate_inputs(goal,observations,constraints)
         goal,observations,constraints = inputs["goal"],inputs["observations"],inputs["constraints"]
-        observations = self._observation_facts(observations)
+        # validate_inputs already returned a detached, bounded canonical copy.
+        budget=ContextBudget(goal,observations,constraints)
         cycle_id = str(uuid.uuid4())
         journal = StageJournal(self._connect,current_context().run_id,"core")
         journal.advance("context",cycle_id)
         try:
-            return self._run_candidate(goal,observations,constraints,cycle_id,journal)
+            return self._run_candidate(goal,observations,constraints,cycle_id,journal,budget)
         except BaseException:
             journal.fail()
             raise
 
-    def _run_candidate(self,goal,observations,constraints,cycle_id,journal):
+    def _run_candidate(self,goal,observations,constraints,cycle_id,journal,budget):
         require_sources(self.memory,self.world,observations)
         trace: list[dict[str, Any]] = []
         self._phase(trace, "perception", "sensory", "sensor_fusion", 0.74, "Normalized heterogeneous observations into shared evidence.")
@@ -232,6 +234,7 @@ class CognitiveCycleEngine:
                 touch=False,
                 context_goal=goal,
             )
+        memory_recall=allocate_memory(budget,memory_recall)
         self._phase(
             trace,
             "recall",
@@ -241,7 +244,7 @@ class CognitiveCycleEngine:
             f"Returned {memory_recall.get('count', 0)} differentiated Memory Fabric records into active context.",
         )
 
-        world_context = self._world_context(goal, observations)
+        world_context = allocate_world(budget,self._world_context(goal, observations))
         world_summary = world_context["summary"]
         world_error = max(0.0, min(1.0, float(world_summary.get("average_prediction_error") or 0.0)))
         self._phase(
@@ -255,7 +258,8 @@ class CognitiveCycleEngine:
 
         journal.advance("inference",cycle_id)
         associative = self.fabric.reason(goal=goal, premises=premises, limit=10, context_goal=goal)
-        reasoning = associative["reasoning"]
+        reasoning = allocate_associations(budget,associative["reasoning"])
+        budget_receipt=budget.receipt()
         associative_matches = len(reasoning.get("associations") or [])
         differentiated_matches = int(memory_recall.get("count") or 0)
         memory_matches = associative_matches + differentiated_matches
@@ -288,6 +292,10 @@ class CognitiveCycleEngine:
             memory=memory_recall,world=world_context,reasoning=reasoning,logical=logical,
             memory_available=self.memory is not None,world_available=self.world is not None,
             run_id=current_context().run_id)
+        manifest["context_budget"]=budget_receipt
+        if any(sum(v.values()) for v in budget_receipt["omitted"].values()):
+            manifest["gaps"]=sorted(set(manifest["gaps"])|{"optional_context_omitted_by_budget"})
+            manifest["status"]="context_gaps"
         derived = logical["facts"]
         self._phase(trace, "logic", "working_memory", "logic", 0.86, f"Evaluated {logical['fired_rules']} matching data rules over memory, world-state and active facts.")
         self._phase(trace, "causal", "logic", "causal_reasoning", 0.68, "Separated candidate cause/effect structure from simple association.")
@@ -297,6 +305,8 @@ class CognitiveCycleEngine:
         self._phase(trace, "uncertainty", "logic", "uncertainty", 0.66, "Carried confidence, prediction calibration and missing-evidence signals into arbitration.")
 
         risks = []
+        if any(sum(v.values()) for v in budget_receipt["omitted"].values()):
+            risks.append("Optional context was omitted by the bounded allocation; mandatory constraints remain intact.")
         if relationship_grounding["held_claim_count"] or world_context.get("relationship_grounding",{}).get("candidate_edges_held"):
             risks.append("Unreviewed relationship claims are held; scoped declaration review is required.")
         if identity_grounding["held_claim_count"]:
@@ -357,6 +367,7 @@ class CognitiveCycleEngine:
             "logic": logical,
             "evidence": evidence_envelope(observations, runtime_facts, logical),
             "context_manifest": manifest,
+            "context_budget": budget_receipt,
             "identity_grounding": identity_grounding,
             "relationship_grounding": relationship_grounding,
             "candidate_plan": plan,
@@ -480,6 +491,7 @@ class CognitiveCycleEngine:
                     "runtime_context": result.get("runtime_context"),
                     "evidence": result.get("evidence"),
                     "context_manifest": result.get("context_manifest"),
+                    "context_budget": result.get("context_budget"),
                     "identity_grounding": result.get("identity_grounding"),
                     "relationship_grounding": result.get("relationship_grounding"),
                     "causal_order": result.get("causal_order"),

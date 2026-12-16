@@ -338,6 +338,9 @@ class CognitiveFabricStore:
         if len(goal) > 4000:
             raise ValueError("goal exceeds 4000 characters")
         premise_list = [str(x).strip() for x in premises if str(x).strip()][:32]
+        # Strict ranking ignores premises; do not present a truncated list as full context.
+        if context_goal is not None:
+            premise_list=[]
         query_tokens = _tokens(" ".join([goal, *premise_list]))
         limit = max(1, min(25, int(limit)))
         run_id = str(uuid.uuid4())
@@ -406,6 +409,7 @@ class CognitiveFabricStore:
                 "run_id": run_id,
                 "goal": goal,
                 "premises": premise_list,
+                **({"premises_used_for_ranking":False,"premises_recorded_in_core_context":True} if context_goal is not None else {}),
                 "associations": associations,
                 **({"context_relevance":relevance_receipt(scope_excluded,irrelevant_excluded,len(associations))} if context_goal is not None else {}),
                 **({"semantic_selection":selection} if selection is not None else {}),

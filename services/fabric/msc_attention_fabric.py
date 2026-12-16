@@ -267,6 +267,10 @@ class AttentionFabricStore:
     ) -> dict[str, Any]:
         if slot.startswith(RUN_PREFIX) and slot!=_run_slot():
             raise PermissionError("working_context_scope_denied")
+        if slot.startswith(RUN_PREFIX):
+            from services.fabric.msc_reasoning_request import validate_inputs
+            inputs,_=validate_inputs(goal,observations,constraints)
+            goal,observations,constraints=inputs["goal"],inputs["observations"],inputs["constraints"]
         goal = str(goal or "").strip()[:4000]
         if not goal:
             raise ValueError("goal is required")
@@ -303,8 +307,8 @@ class AttentionFabricStore:
                     """UPDATE attention_sessions SET goal=?,cycle_id=?,status='active',confidence=?,load_score=?,
                        observations_json=?,constraints_json=?,unresolved_json=?,outcome_json=NULL,updated_at=? WHERE session_id=?""",
                     (
-                        goal, cycle_id, confidence, load_score, json.dumps(_safe(observations), sort_keys=True),
-                        json.dumps(_safe(constraints)), json.dumps(unresolved), now, session_id,
+                        goal, cycle_id, confidence, load_score, json.dumps(observations if slot.startswith(RUN_PREFIX) else _safe(observations), sort_keys=True),
+                        json.dumps(constraints if slot.startswith(RUN_PREFIX) else _safe(constraints)), json.dumps(unresolved), now, session_id,
                     ),
                 )
                 con.execute("UPDATE attention_items SET status='stale',weight=weight*0.72,updated_at=? WHERE session_id=?", (now, session_id))
@@ -315,7 +319,7 @@ class AttentionFabricStore:
                     "INSERT INTO attention_sessions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (
                         session_id, slot, goal, cycle_id, "active", confidence, load_score,
-                        json.dumps(_safe(observations), sort_keys=True), json.dumps(_safe(constraints)),
+                        json.dumps(observations if slot.startswith(RUN_PREFIX) else _safe(observations), sort_keys=True), json.dumps(constraints if slot.startswith(RUN_PREFIX) else _safe(constraints)),
                         json.dumps(unresolved), None, now, now,
                     ),
                 )
@@ -325,7 +329,7 @@ class AttentionFabricStore:
                 detail="Current desired outcome / problem under active consideration.", weight=1.0,
                 payload={"cycle_id": cycle_id},
             )
-            for index, constraint in enumerate(constraints[:16]):
+            for index, constraint in enumerate(constraints if slot.startswith(RUN_PREFIX) else constraints[:16]):
                 self._upsert_item(
                     con, session_id=session_id, item_type="constraint", ref_id=f"constraint:{index}",
                     label=str(constraint)[:300], detail="Active planning constraint.", weight=0.88,
@@ -439,7 +443,7 @@ class AttentionFabricStore:
 
     def _read_session(self,con,row):
             session = self._session(row)
-            items = [self._item(x) for x in con.execute("SELECT * FROM attention_items WHERE session_id=? ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END,weight DESC,updated_at DESC LIMIT 100", (row["session_id"],)).fetchall()]
+            items = [self._item(x) for x in con.execute("SELECT * FROM attention_items WHERE session_id=? ORDER BY CASE item_type WHEN 'goal' THEN 0 WHEN 'constraint' THEN 1 ELSE 2 END,CASE status WHEN 'active' THEN 0 ELSE 1 END,weight DESC,updated_at DESC LIMIT 100", (row["session_id"],)).fetchall()]
             meta = [self._meta(x) for x in con.execute("SELECT * FROM meta_observations WHERE session_id=? ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END,updated_at DESC LIMIT 60", (row["session_id"],)).fetchall()]
             return {**session, "items": items, "metacognition": meta}
 

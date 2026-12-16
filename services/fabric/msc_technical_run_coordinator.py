@@ -134,6 +134,12 @@ def install(c):
             created_at TEXT NOT NULL, PRIMARY KEY(run_id,alert_id),
             FOREIGN KEY(run_id) REFERENCES technical_run(run_id)
         );
+        CREATE TABLE IF NOT EXISTS technical_run_outcome_ref(
+            run_id TEXT NOT NULL, item_id TEXT NOT NULL, ordinal INTEGER NOT NULL,
+            revision INTEGER NOT NULL, ref_kind TEXT NOT NULL, ref_value TEXT NOT NULL,
+            PRIMARY KEY(run_id,item_id,ordinal,revision,ref_kind,ref_value),
+            FOREIGN KEY(run_id,item_id,ordinal,revision) REFERENCES technical_run_event(run_id,item_id,ordinal,revision)
+        );
         COMMIT;
     """)
 
@@ -386,7 +392,7 @@ def start(store,scope,body,header):
         return {"schema":SCHEMA,"run_id":rid,"state":"active","idempotent_replay":False}
 
 
-def _transition(c,row,state,reason,*,claim=None,retry_at=None,outcome=None,increment=False):
+def _transition(c,row,state,reason,*,claim=None,retry_at=None,outcome=None,increment=False,refs=()):
     now=stamp()
     rev=row["revision"]+1
     args=(row["run_id"],row["item_id"],row["ordinal"])
@@ -395,6 +401,8 @@ def _transition(c,row,state,reason,*,claim=None,retry_at=None,outcome=None,incre
         (state,reason,row["attempts"]+int(increment),rev,claim,retry_at,outcome,now,*args))
     c.execute("INSERT INTO technical_run_event VALUES(?,?,?,?,?,?,?,?,?)",
         (*args,rev,state,reason,row["input_digest"],outcome,now))
+    c.executemany("INSERT INTO technical_run_outcome_ref VALUES(?,?,?,?,?,?)",
+        [(*args,rev,kind,value) for kind,value in refs])
     if state in ("held","failed"):
         category=reason
         alert="alert-"+digest([*args,category])
@@ -508,6 +516,7 @@ def _classify(store,scope,header,item,step,*,verify_only=False):
             expected=c.execute("SELECT COUNT(*) FROM technical_semantic_candidate WHERE project=? AND principal=? AND source_id=? AND source_revision=?",
                 (sub.project,sub.principal,*key)).fetchone()[0]
             valid=valid and expected==len(rows)
+        result={**result,"candidate_ids":[r["candidate_id"] for r in rows]}
         return ("completed","semantic_current",result) if valid else ("held","semantic_review_required",result)
     if stage=="learning":
         if verify_only:
@@ -609,7 +618,8 @@ def tick(store,scope,body,header):
             if saved["state"]!="running" or saved["claim_digest"]!=digest(token):
                 raise PermissionError("run_claim_lost")
             retry=(datetime.now(timezone.utc)+timedelta(seconds=5*2**row["attempts"])).isoformat(timespec="microseconds") if state=="retryable" else None
-            _transition(c,saved,state,reason,retry_at=retry,outcome=digest(outcome) if outcome is not None else None)
+            _transition(c,saved,state,reason,retry_at=retry,outcome=digest(outcome) if outcome is not None else None,
+                refs=_outcome_refs(outcome))
             _refresh(c,run)
         results.append({"stage":row["stage"],"state":state,"reason":reason})
     return {"schema":SCHEMA,"run_id":rid,"processed":len(results),"items":results,"native_effect":False}
@@ -723,14 +733,36 @@ def inventory(store,scope,rid):
             "native_effect":False,"host_acceptance":False}
 
 
+def _outcome_refs(outcome):
+    if not isinstance(outcome,dict):
+        return []
+    refs=[]
+    for name in ("sha256","identity_id","assertion_id","edge_id","candidate_id","memory_id","event_id","hold_id"):
+        value=outcome.get(name)
+        if isinstance(value,str):
+            refs.append((name,opaque(value)))
+    for value in outcome.get("candidate_ids",[]):
+        refs.append(("candidate_id",opaque(value)))
+    return sorted(set(refs))
+
+
+
 def audit(store,scope,rid):
     scope.require("view")
     with closing(store.connect()) as c,c:
         c.execute("BEGIN")
         _run(c,scope,rid)
-        rows=c.execute("""SELECT item_id,ordinal,revision,state,reason,input_digest,outcome_digest,recorded_at
-            FROM technical_run_event WHERE run_id=? ORDER BY item_id,ordinal,revision LIMIT 2000""",(rid,)).fetchall()
-        return {"schema":SCHEMA,"run_id":rid,"items":[dict(r) for r in rows],"truncated":len(rows)==2000,
+        rows=c.execute("""SELECT e.item_id,e.ordinal,e.revision,e.state,e.reason,e.input_digest,e.outcome_digest,e.recorded_at,
+            s.source_id,s.source_revision,s.stage FROM technical_run_event e JOIN technical_run_step s
+            ON s.run_id=e.run_id AND s.item_id=e.item_id AND s.ordinal=e.ordinal
+            WHERE e.run_id=? ORDER BY e.item_id,e.ordinal,e.revision LIMIT 2001""",(rid,)).fetchall()
+        items=[]
+        for row in rows[:2000]:
+            refs=[dict(r) for r in c.execute("""SELECT ref_kind,ref_value FROM technical_run_outcome_ref
+                WHERE run_id=? AND item_id=? AND ordinal=? AND revision=? ORDER BY ref_kind,ref_value""",
+                (rid,row["item_id"],row["ordinal"],row["revision"]))]
+            items.append({**dict(row),"outcome_refs":refs})
+        return {"schema":SCHEMA,"run_id":rid,"items":items,"truncated":len(rows)>2000,
             "raw_payloads_included":False,"external_effect_verified":False}
 
 

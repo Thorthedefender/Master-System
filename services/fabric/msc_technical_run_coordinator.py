@@ -387,6 +387,8 @@ def _claim(store,scope,rid,value):
             return None,"running_reservation"
         if not resources(store,value)["ok"]:
             c.execute("UPDATE technical_run SET state='paused',revision=revision+1,changed_at=? WHERE run_id=?",(stamp(),rid))
+            c.execute("INSERT OR IGNORE INTO technical_run_alert VALUES(?,?,?,?)",
+                (rid,"alert-"+digest([rid,"resource_reserve"]),"resource_reserve",stamp()))
             return None,"resource_reserve"
         now=stamp()
         row=c.execute("""SELECT * FROM technical_run_step s WHERE run_id=? AND
@@ -477,6 +479,7 @@ def _classify(store,scope,header,item,step,*,verify_only=False):
                     return "completed","learning_current",result
         return "held","learning_review_required",result
     if stage=="handoff":
+        events._consumer(sub,payload["consumer"],payload["stream"])
         # Internal event checkpoint only, never an external delivery assertion.
         with closing(store.connect()) as c,c:
             c.execute("BEGIN")
@@ -508,6 +511,10 @@ def tick(store,scope,body,header):
     with closing(store.connect()) as c,c:
         c.execute("BEGIN IMMEDIATE")
         run=_run(c,scope,rid)
+        persisted=[tuple(r) for r in c.execute("""SELECT item_id,ordinal,source_id,source_revision,stage,input_digest
+            FROM technical_run_step WHERE run_id=? ORDER BY item_id,ordinal""",(rid,))]
+        if persisted!=sorted(rows):
+            raise ValueError("run_manifest_integrity_hold")
         if run["state"]!="active" or run["next_tick_at"]>stamp():
             return {"schema":SCHEMA,"run_id":rid,"state":run["state"],"processed":0,"reason":"not_due_or_paused"}
         if c.execute("SELECT 1 FROM technical_run_step WHERE run_id=? AND state='running'",(rid,)).fetchone():
@@ -536,7 +543,7 @@ def tick(store,scope,body,header):
             except PermissionError:
                 state,reason,outcome="held","credential_unavailable",None
             except sqlite3.OperationalError as exc:
-                transient=(getattr(exc,"sqlite_errorcode",0)&255) in (sqlite3.SQLITE_BUSY,sqlite3.SQLITE_LOCKED,sqlite3.SQLITE_IOERR)
+                transient=(getattr(exc,"sqlite_errorcode",0)&255) in (sqlite3.SQLITE_BUSY,sqlite3.SQLITE_LOCKED)
                 state="retryable" if transient and row["attempts"]+1<MAX_ATTEMPTS else "held"
                 reason,outcome=("database_busy" if transient else "integrity_hold"),None
             except (ConnectionError,TimeoutError):

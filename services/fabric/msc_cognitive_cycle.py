@@ -111,6 +111,7 @@ from services.fabric import msc_autonomy_dispatch_uncertainty as autonomy_dispat
 from services.fabric import msc_autonomy_attempts as autonomy_attempts
 from services.fabric import msc_autonomy_retry_classification as autonomy_retry_classification
 from services.fabric import msc_autonomy_retry_backoff as autonomy_retry_backoff
+from services.fabric import msc_autonomy_dead_letters as autonomy_dead_letters
 from services.fabric.msc_plan_approval import policy as autonomy_review_policy, expiry as autonomy_expiry
 from services.fabric import msc_decision_feedback as decision_feedback
 from services.fabric import msc_decision_timeline as decision_timeline
@@ -1677,6 +1678,12 @@ class CognitiveCycleEngine:
         with self._lock,self._connect() as con:
             con.execute("BEGIN")
             return autonomy_retry_backoff.inspect(con,schedule_id,datetime.now(timezone.utc))
+
+    def inventory_autonomy_dead_letters(self,*,after="",limit=8):
+        """Internal diagnostic inventory only; no recovery or reopening."""
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN")
+            return autonomy_dead_letters.page(con,datetime.now(timezone.utc),after=after,limit=limit)
 
     def inventory_autonomy_dispatch_holds(self,*,after="",limit=8):
         with self._lock,self._connect() as con:

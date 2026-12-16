@@ -1,0 +1,119 @@
+"""PR37-166: bounded, read-only inventory of stopped and blocked review work."""
+from services.fabric import msc_autonomy_tasks as tasks
+from services.fabric import msc_autonomy_attempts as attempts
+from services.fabric import msc_autonomy_review_leases as leases
+from services.fabric import msc_autonomy_dispatch_uncertainty as uncertainty
+from services.fabric import msc_autonomy_retry_classification as retry
+from services.fabric import msc_autonomy_retry_backoff as backoff
+from services.fabric import msc_autonomy_scheduler as scheduler
+from services.fabric.msc_autonomy_modes import clock
+from services.fabric.msc_plan_approval import expiry
+from services.fabric.msc_goal_normalization import digest
+
+SCHEMA="MSC-AUTONOMY-DEAD-LETTER-1.0"
+STOPPED=frozenset({"HELD","FAILED","CANCELLED","EXPIRED"})
+SCHEDULE_BLOCKERS={
+    "autonomy_dispatch_reconciliation_required":"schedule_dispatch_uncertain",
+    "autonomy_attempt_reconciliation_required":"schedule_attempt_unresolved",
+    "autonomy_retry_classification_hold":"schedule_permanent_failure",
+}
+REQUIREMENTS={
+    "dispatch_uncertain":"independently_reconcile_external_effect",
+    "schedule_dispatch_uncertain":"independently_reconcile_schedule_effect",
+    "attempt_unresolved":"reconcile_interrupted_attempt",
+    "schedule_attempt_unresolved":"reconcile_schedule_attempt",
+    "permanent_failure":"resolve_failure_and_review_authority",
+    "schedule_permanent_failure":"resolve_schedule_failure_and_review_authority",
+    "retry_budget_exhausted":"operator_review_retry_budget_and_prior_failures",
+    "task_window_elapsed":"fresh_authorized_task_window",
+    "lease_window_elapsed":"explicit_lease_recovery",
+    "held":"review_hold_reason_and_current_authority",
+    "failed":"independent_failure_review",
+    "cancelled":"new_explicit_authorization",
+    "expired":"fresh_authorized_task_window",
+}
+
+def inspect_task(con,tid,now,*,schedule_cache=None):
+    current=clock(now);task=tasks.load(con,tid);sid=task["schedule_id"]
+    if current<expiry(task["changed_at"]):
+        raise PermissionError("autonomy_dead_letter_clock_regressed")
+    reasons=set();failure_codes=set();attempt_ids=[];evidence=[]
+    state=task["state"]
+    if state in STOPPED:
+        reasons.add(state.lower())
+    if state not in tasks.TERMINAL and current>=expiry(task["expires_at"]):
+        reasons.add("task_window_elapsed")
+    hold=uncertainty.load(con,tid)
+    if hold is not None:
+        if hold["schedule_id"]!=sid or hold["nomination_sha256"]!=task["nomination_sha256"]:
+            raise ValueError("autonomy_dead_letter_hold_binding_invalid")
+        if current<expiry(hold["reported_at"]):
+            raise PermissionError("autonomy_dead_letter_clock_regressed")
+        reasons.add("dispatch_uncertain");failure_codes.add(hold["reason"]);evidence.append(hold["receipt_sha256"])
+    lease=leases.load(con,tid)
+    if state=="RESERVED" and (lease is None or current>=expiry(lease["expires_at"])):
+        reasons.add("lease_window_elapsed")
+    ids=con.execute("SELECT attempt_id FROM cognitive_autonomy_attempts WHERE task_id=? ORDER BY generation LIMIT ?",(tid,attempts.MAX_ATTEMPTS+1)).fetchall()
+    if len(ids)>attempts.MAX_ATTEMPTS:
+        raise ValueError("autonomy_dead_letter_attempt_limit")
+    for (aid,) in ids:
+        pair=attempts.load(con,aid)
+        start,ack=pair["start"],pair["ack"]
+        if current<expiry(start["recorded_at"]) or (ack and current<expiry(ack["recorded_at"])):
+            raise PermissionError("autonomy_dead_letter_clock_regressed")
+        if ack is None:
+            if (state!="RESERVED" or lease is None or start["generation"]!=lease["generation"]
+                or current>=expiry(lease["expires_at"])):
+                reasons.add("attempt_unresolved");attempt_ids.append(aid);evidence.append(start["receipt_sha256"])
+        elif ack["reason"] in ("dispatch_uncertain","lease_expired"):
+            reasons.add("dispatch_uncertain");failure_codes.add(ack["reason"]);attempt_ids.append(aid);evidence.append(ack["receipt_sha256"])
+        elif ack["reason"]=="local_failure_classified":
+            classification=retry.load(con,start,ack)
+            failure_codes.add(classification["code"]);attempt_ids.append(aid);evidence.append(classification["receipt_sha256"])
+            if classification["disposition"]=="PERMANENT_HOLD":
+                reasons.add("permanent_failure")
+            elif classification["disposition"]=="RECONCILE":
+                reasons.add("dispatch_uncertain")
+    cache={} if schedule_cache is None else schedule_cache
+    if sid not in cache:
+        try:
+            timing=backoff.inspect(con,sid,current)
+            cache[sid]=("retry_budget_exhausted" if timing["budget_exhausted"] else None,timing["budget_head_sha256"])
+        except PermissionError as exc:
+            # A live pending attempt is not a dead letter by itself. Its
+            # individual expiry/state check above determines that condition.
+            if str(exc) not in SCHEDULE_BLOCKERS:
+                raise
+            cache[sid]=(SCHEDULE_BLOCKERS[str(exc)],None)
+    schedule_reason,budget_head=cache[sid]
+    if schedule_reason and schedule_reason!="schedule_attempt_unresolved":
+        reasons.add(schedule_reason)
+    if not reasons:
+        return None
+    prerequisites={REQUIREMENTS[r] for r in reasons}
+    prerequisites.update(("inspect_retained_receipts","verify_current_scope_and_authority","explicit_operator_review"))
+    material={"schema":SCHEMA,"task_id":tid,"schedule_id":sid,"project":task["project"],"action":task["action"],
+        "state":state,"terminal":state in tasks.TERMINAL,"task_revision":task["revision"],"task_sha256":task["task_sha256"],
+        "lifecycle_reason":task["reason"],"changed_at":task["changed_at"],"expires_at":task["expires_at"],
+        "reasons":sorted(reasons),"failure_codes":sorted(failure_codes),"attempt_ids":attempt_ids,
+        "evidence_sha256":sorted(set(evidence)),"budget_head_sha256":budget_head,
+        "recovery_prerequisites":sorted(prerequisites),"effect_status":"NOT_INDEPENDENTLY_VERIFIED",
+        "recovery_available":False,"reopen_allowed":False,"retry_allowed":False,"execution_allowed":False,"grants_authority":False}
+    return {**material,"entry_sha256":digest(material)}
+
+def page(con,now,*,after="",limit=8):
+    """Page by scanned task ID; empty pages may still have a continuation.
+    Each page is a fresh transaction snapshot, not a frozen whole-registry view.
+    """
+    scheduler.tx(con);current=clock(now)
+    if type(after) is not str or (after and (len(after)!=64 or any(c not in "0123456789abcdef" for c in after))) or type(limit) is not int or not 1<=limit<=32:
+        raise ValueError("autonomy_dead_letter_page_invalid")
+    ids=con.execute("SELECT task_id FROM cognitive_autonomy_tasks WHERE task_id>? ORDER BY task_id LIMIT ?",(after,limit+1)).fetchall()
+    cache={};entries=[]
+    for (tid,) in ids[:limit]:
+        entry=inspect_task(con,tid,current,schedule_cache=cache)
+        if entry is not None:
+            entries.append(entry)
+    return {"schema":SCHEMA,"observed_at":scheduler.stamp(current),"entries":entries,
+        "scanned_count":min(limit,len(ids)),"next_after":ids[limit-1][0] if len(ids)>limit else None,
+        "snapshot_stable_across_pages":False,"reopen_allowed":False,"execution_allowed":False,"grants_authority":False}

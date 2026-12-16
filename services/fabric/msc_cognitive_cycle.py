@@ -101,6 +101,12 @@ class CognitiveCycleEngine:
                     feedback_id TEXT PRIMARY KEY REFERENCES cognitive_feedback(feedback_id),
                     context_json TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS cognitive_causal_sequence (
+                    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+                    operation_id TEXT NOT NULL UNIQUE,
+                    operation TEXT NOT NULL,
+                    parent_cycle_id TEXT
+                );
                 CREATE INDEX IF NOT EXISTS idx_cycles_created ON cognitive_cycles(created_at DESC);
                 CREATE INDEX IF NOT EXISTS idx_feedback_cycle ON cognitive_feedback(cycle_id, created_at DESC);
                 """
@@ -112,9 +118,10 @@ class CognitiveCycleEngine:
 
     def _phase(self, trace: list[dict[str, Any]], name: str, source: str, target: str,
                strength: float, detail: str) -> None:
-        signal = self.fabric.pulse(source, target, strength=strength, kind=f"cycle:{name}", payload={"detail": detail, "runtime_run_id": current_context().run_id})
+        phase_sequence = len(trace) + 1
+        signal = self.fabric.pulse(source, target, strength=strength, kind=f"cycle:{name}", payload={"detail": detail, "runtime_run_id": current_context().run_id, "phase_sequence": phase_sequence})
         trace.append({"phase": name, "source": source, "target": target, "strength": strength,
-                      "detail": detail, "event_id": signal["event_id"]})
+                      "detail": detail, "event_id": signal["event_id"], "phase_sequence": phase_sequence})
 
     def _world_context(self, goal: str, observations: dict[str, Any]) -> dict[str, Any]:
         """Return relevant World Model evidence without mutating world state."""
@@ -338,6 +345,8 @@ class CognitiveCycleEngine:
         }
         now = _now()
         with self._lock, self._connect() as con:
+            sequence = con.execute("INSERT INTO cognitive_causal_sequence(operation_id,operation,parent_cycle_id) VALUES(?,'cycle',NULL)", (cycle_id,)).lastrowid
+            result["causal_order"] = {"sequence": sequence, "scope": "native_cycle_store", "wall_time_is_order": False}
             con.execute(
                 "INSERT INTO cognitive_cycles VALUES(?,?,?,?,?,?)",
                 (cycle_id, goal, json.dumps(observations, sort_keys=True), json.dumps(constraints), json.dumps(result, sort_keys=True), now),
@@ -361,6 +370,7 @@ class CognitiveCycleEngine:
                 raise ValueError("cycle not found")
             feedback_id = str(uuid.uuid4())
             now = _now()
+            sequence = con.execute("INSERT INTO cognitive_causal_sequence(operation_id,operation,parent_cycle_id) VALUES(?,'feedback',?)", (feedback_id, cycle_id)).lastrowid
             con.execute("INSERT INTO cognitive_feedback VALUES(?,?,?,?,?,?)", (feedback_id, cycle_id, outcome, score, notes, now))
             con.execute("INSERT INTO cognitive_feedback_context(feedback_id,context_json) VALUES(?,?)",
                         (feedback_id, json.dumps(current_context().receipt(), sort_keys=True)))
@@ -397,6 +407,7 @@ class CognitiveCycleEngine:
         return {
             "ok": True,
             "feedback_id": feedback_id,
+            "causal_order": {"sequence": sequence, "scope": "native_cycle_store", "parent_cycle_id": cycle_id, "wall_time_is_order": False},
             "runtime_context": current_context().receipt(),
             "cycle_id": cycle_id,
             "score": score,
@@ -408,7 +419,7 @@ class CognitiveCycleEngine:
     def recent(self, limit: int = 20) -> list[dict[str, Any]]:
         limit = max(1, min(100, int(limit)))
         with self._lock, self._connect() as con:
-            rows = con.execute("SELECT * FROM cognitive_cycles ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
+            rows = con.execute("SELECT c.*, s.sequence AS causal_sequence FROM cognitive_cycles c LEFT JOIN cognitive_causal_sequence s ON s.operation_id=c.cycle_id AND s.operation='cycle' ORDER BY (s.sequence IS NULL), s.sequence DESC, c.created_at DESC, c.cycle_id LIMIT ?", (limit,)).fetchall()
             output = []
             for row in rows:
                 result = json.loads(row["result_json"])
@@ -422,6 +433,8 @@ class CognitiveCycleEngine:
                     "world_context": result.get("world_context", {}),
                     "action": result.get("action", {}),
                     "runtime_context": result.get("runtime_context"),
+                    "evidence": result.get("evidence"),
+                    "causal_order": result.get("causal_order"),
                     "trace": result.get("trace", []),
                 })
             return output

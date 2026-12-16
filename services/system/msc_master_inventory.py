@@ -10,6 +10,8 @@ import json
 import os
 import threading
 import time
+from datetime import datetime, timezone
+from services.system.msc_clock_integrity import peer_clock_report
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -43,16 +45,19 @@ def _probe(base):
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
         req = urllib.request.Request(base.rstrip("/") + "/health",
                                      headers={"Accept": "application/json"})
+        start_wall, start_mono = datetime.now(timezone.utc), time.monotonic()
         with opener.open(req, timeout=2) as response:
+            clock = peer_clock_report(response.headers.get("Date"), start_wall,
+                                      datetime.now(timezone.utc), time.monotonic() - start_mono)
             raw = response.read(MAX_RESPONSE + 1)
             if len(raw) > MAX_RESPONSE:
-                return "reachable", "unknown"
+                return "reachable", "unknown", clock
             try:
                 body = json.loads(raw)
             except (ValueError, UnicodeError):
-                return "reachable", "unknown"
+                return "reachable", "unknown", clock
             health = body.get("ok") if isinstance(body, dict) else None
-            return "reachable", "healthy" if health is True else "unhealthy" if health is False else "unknown"
+            return "reachable", "healthy" if health is True else "unhealthy" if health is False else "unknown", clock
     except urllib.error.HTTPError as exc:
         code = exc.code
         exc.close()
@@ -72,11 +77,14 @@ class ProbeCache:
 
     def _run(self, name, base):
         try:
-            reachability, health = self.probe(base)
+            observed = self.probe(base)
+            reachability, health = observed[:2]
+            clock = observed[2] if len(observed) == 3 else {"status": "unknown"}
         except Exception:
             reachability, health = "unknown", "unknown"
+            clock = {"status": "unknown"}
         with self.lock:
-            self.results[name] = (base, self.clock(), reachability, health)
+            self.results[name] = (base, self.clock(), reachability, health, clock)
             self.pending.discard(name)
 
     def observe(self, name, base):
@@ -85,10 +93,11 @@ class ProbeCache:
         with self.lock:
             record = self.results.get(name)
             if record is not None and record[0] == base:
-                age = max(0, self.clock() - record[1])
-                if age < TTL_SECONDS:
+                age = self.clock() - record[1]
+                if 0 <= age < TTL_SECONDS:
                     return {"reachability": record[2], "health": record[3],
-                            "evidence_age_seconds": round(age, 3), "evidence": "native_health_http"}
+                            "evidence_age_seconds": round(age, 3), "evidence": "native_health_http",
+                            "clock_integrity": dict(record[4])}
             if name not in self.pending:
                 self.pending.add(name)
                 try:

@@ -8,6 +8,8 @@ import json
 import threading
 import time
 
+from services.system.msc_clock_integrity import utc_timestamp, clock_discontinuity
+
 SCHEMA = "MSC-WORLD-FRESHNESS-1.0"
 MAX_RECEIPTS = 2048
 TTL = {"service": 60, "probe": 60, "relationship": 120, "default": 300}
@@ -27,7 +29,7 @@ class ObservationFreshness:
 
     def record(self, key, row, *, complete=True):
         with self.lock:
-            self.receipts[key] = (_digest(row), self.monotonic(), complete)
+            self.receipts[key] = (_digest(row), self.monotonic(), complete, self.wall())
             self.receipts.move_to_end(key)
             while len(self.receipts) > MAX_RECEIPTS:
                 self.receipts.popitem(last=False)
@@ -40,9 +42,7 @@ class ObservationFreshness:
                     "refresh_required": status != "recent_local_receipt",
                     "source_time_verified": False}
         try:
-            observed = datetime.fromisoformat(row["updated_at"])
-            if observed.tzinfo is None or observed.utcoffset() is None:
-                return result("invalid_timestamp")
+            observed = utc_timestamp(row["updated_at"])
             if observed > self.wall():
                 return result("future_timestamp")
         except (ValueError, TypeError, KeyError, OverflowError):
@@ -56,6 +56,8 @@ class ObservationFreshness:
                 return result("clock_discontinuity")
             if age >= ttl:
                 return result("expired", round(age, 3))
+            if clock_discontinuity(receipt[3], self.wall(), age):
+                return result("clock_discontinuity", round(age, 3))
             if not receipt[2]:
                 return result("partial_update", round(age, 3))
             return result("recent_local_receipt", round(age, 3))

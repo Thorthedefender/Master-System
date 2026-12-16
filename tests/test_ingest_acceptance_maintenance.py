@@ -786,7 +786,11 @@ class IngestAcceptanceMaintenanceTests(unittest.TestCase):
             with sqlite3.connect(ingest_db) as con:
                 con.execute("ALTER TABLE delivery_attempts DROP COLUMN receipt_id")
             optional = inspect_latest_project(root, project="Generic Import")
-            self.assertTrue(optional["ok"], optional)
+            self.assertFalse(optional["ok"], optional)
+            self.assertIn(
+                "2 delivered external handoff(s) have no receipt id",
+                optional["failures"],
+            )
             self.assertFalse(
                 optional["counts"]["external_receipt_identity_columns_available"]
             )

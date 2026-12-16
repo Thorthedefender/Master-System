@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–086 implementation submitted, validation pending; 087–500 remain OPEN. No transaction formally accepted.
+Transactions 001–087 implementation submitted, validation pending; 088 partially implemented, validation pending; 089–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -123,8 +123,8 @@ Transactions 001–086 implementation submitted, validation pending; 087–500 r
 | PR37-084 | IMPLEMENTED_VALIDATION_PENDING | Model capability negotiation |
 | PR37-085 | IMPLEMENTED_VALIDATION_PENDING | Inference fallback hierarchy |
 | PR37-086 | IMPLEMENTED_VALIDATION_PENDING | Reasoning timeout |
-| PR37-087 | OPEN | Reasoning loop termination |
-| PR37-088 | OPEN | Reasoning deduplication |
+| PR37-087 | IMPLEMENTED_VALIDATION_PENDING | Reasoning loop termination |
+| PR37-088 | PARTIAL_VALIDATION_PENDING | Reasoning deduplication |
 | PR37-089 | OPEN | Conclusion revision comparison |
 | PR37-090 | OPEN | Evidence rationale summary |
 | PR37-091 | OPEN | Domain reasoning adapters |
@@ -784,3 +784,10 @@ Next transaction: PR37-085 (Inference fallback hierarchy).
 PR37-085 `e624727`: explicit owner-configured pre-inference fallback to the only wired native symbolic adapter; preserve exact request/constraints, scope admission, source lanes, required capabilities and budget; no fallback on policy denial or after inference starts. PR37-086 `f8e06f8`: shared monotonic total and per-stage deadline, isolated pure rule compute/replay subprocess with kill/reap timeout, cooperative checks in core/executive and before commit, incomplete timeout receipt with manual fresh-run option. Twelve regression methods added, unexecuted; fresh git ls-remote DNS failure exit 128. No hard end-to-end bound on SQLite locks, blocking system calls or arbitrary adapter code; no live slow-worker acceptance, persisted partial internal effects possible, no partial-state resume. No external reasoning adapter, schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE retained.
 
 Next transaction: PR37-087 (Reasoning loop termination).
+
+
+## PR37 implementation batch 087–088
+
+PR37-087 `24a569e`: versioned bounded progress fingerprints and stop reason; hold all rule derivations at cap or conflict; historical v1 pinned snapshot semantics preserved. PR37-088 `9779bb7`: bounded run-local verified replay cache keyed to exact request/runtime/scope and complete pinned snapshot; first verification independently computes, repeated comparisons reuse detached outcome; changes invalidate reuse, failures not cached. PARTIAL: equivalent cross-request full-cycle reuse held pending native source/grant isolation and revision equivalence. Thirteen regression methods added, unexecuted; fresh local git ls-remote failed DNS exit 128. No scheduler suppression or cross-run reuse, no performance acceptance. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE retained.
+
+Next scoped transaction: PR37-089 (Conclusion revision comparison); PR37-088 cross-request portion remains open for later repair.

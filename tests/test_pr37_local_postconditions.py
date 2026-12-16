@@ -1,0 +1,41 @@
+import sqlite3
+import unittest
+from unittest.mock import patch
+from datetime import datetime,timezone
+from services.fabric.msc_local_postconditions import DDL,check,transport_status,no_op
+from services.fabric.msc_decision_idempotency import DDL as OPS,bind,record
+NOW=datetime(2026,1,1,tzinfo=timezone.utc)
+class PostconditionTests(unittest.TestCase):
+    def setUp(self):
+        self.con=sqlite3.connect(":memory:");self.addCleanup(self.con.close)
+        self.con.execute("CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY)")
+        self.con.executescript(OPS);self.con.execute(DDL);self.con.execute("BEGIN IMMEDIATE")
+        self.review={"cycle_id":"c","scope_sha256":"s","revision_sha256":"r","receipt_sha256":"review","operator_review_attested":True,"execution_approval":False}
+        self.c={"cycle_id":"c"}
+        self.b=bind("operation-key-0001","record_plan_review",self.review,{})
+        for name,value in (("verify_cycle_plan_revision",{"scope_sha256":"s","revision_sha256":"r"}),("store_or_check",self.review)):
+            p=patch("services.fabric.msc_local_postconditions."+name,return_value=value);p.start();self.addCleanup(p.stop)
+    def check(self):return check(self.con,self.b,self.c,self.review,NOW)
+    def test_missing_receipt_not_success(self):
+        self.assertFalse(self.check()["local_postcondition_verified"])
+    def test_verified_local_record_not_step_completion(self):
+        record(self.con,self.b,self.review,NOW);r=self.check()
+        self.assertTrue(r["local_postcondition_verified"])
+        self.assertFalse(r["plan_step_completed"]);self.assertFalse(r["external_effect_verified"])
+        self.assertEqual(self.check(),r)
+    def test_wrong_result_denied(self):
+        record(self.con,self.b,{},NOW)
+        with self.assertRaises(ValueError):self.check()
+    def test_tampered_postcondition_denied(self):
+        record(self.con,self.b,self.review,NOW);self.check()
+        self.con.execute("UPDATE cognitive_local_postconditions SET receipt_json='{}'")
+        with self.assertRaises(ValueError):self.check()
+    def test_http_success_not_verified(self):
+        for status in (200,201,204,500):
+            self.assertFalse(transport_status(status)["external_effect_verified"])
+    def test_noop_match_not_verified(self):
+        self.assertFalse(no_op("a","a")["native_no_op_verified"])
+        self.assertEqual(no_op(None,None)["status"],"unverified_no_op")
+    def test_scope_mismatch(self):
+        self.b["scope_sha256"]="other"
+        with self.assertRaises(PermissionError):self.check()

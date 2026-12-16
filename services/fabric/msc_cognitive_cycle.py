@@ -92,6 +92,7 @@ from services.fabric.msc_planning_horizon import assess as assess_horizon, verif
 from services.fabric import msc_selective_replanning as replanning
 from services.fabric import msc_effect_divergence as divergence
 from services.fabric import msc_decision_idempotency as decision_operations
+from services.fabric import msc_local_postconditions as local_postconditions
 from services.fabric.msc_plan_approval import DDL as PLAN_REVIEW_DDL, authorize as authorize_plan_review, review_receipt as plan_review_receipt, store_or_check as store_or_check_plan_review
 from services.fabric.msc_source_dependencies import index as source_index, validate_current, verify_current_cycle
 from services.fabric.msc_replay_cache import bind_dependencies
@@ -206,6 +207,7 @@ class CognitiveCycleEngine:
             con.executescript(reservations.DDL)
             con.execute(divergence.DDL)
             con.executescript(decision_operations.DDL)
+            con.execute(local_postconditions.DDL)
 
     @staticmethod
     def _observation_facts(observations: dict[str, Any]) -> dict[str, Any]:
@@ -966,9 +968,12 @@ class CognitiveCycleEngine:
                 current_receipt=store_or_check_plan_review(con,receipt,record=False,now=now)
                 if saved["result"]!=current_receipt:
                     raise ValueError("decision_operation_native_receipt_mismatch")
+                local_postconditions.check(con,binding,stored,receipt,now)
                 return saved
             result=store_or_check_plan_review(con,receipt,record=True,now=now)
-            return decision_operations.record(con,binding,result,now)
+            operation=decision_operations.record(con,binding,result,now)
+            local_postconditions.check(con,binding,stored,receipt,now)
+            return operation
 
     def record_plan_review(self, headers, body, *, operation_key=None):
         return self._plan_review(headers,body,record=True,operation_key=operation_key)
@@ -1067,8 +1072,10 @@ class CognitiveCycleEngine:
             if operation_key is None:
                 return apply()
             binding=decision_operations.bind(operation_key,"plan_checkpoint_review",review,{"uncertain_step_id":uncertain_step_id})
-            return decision_operations.atomic_local(con,binding,apply,
+            operation=decision_operations.atomic_local(con,binding,apply,
                 lambda result:decision_operations.reconcile_checkpoints(con,stored,result,uncertain_step_id),now)
+            local_postconditions.check(con,binding,stored,review,now)
+            return operation
 
     @contextual("cycle")
     @arbitrate_cognitive_write
@@ -1211,8 +1218,10 @@ class CognitiveCycleEngine:
             if operation_key is None:
                 return deferred.enqueue(con,stored,review,now)
             binding=decision_operations.bind(operation_key,"defer_decision",review,{})
-            return decision_operations.atomic_local(con,binding,lambda:deferred.enqueue(con,stored,review,now),
+            operation=decision_operations.atomic_local(con,binding,lambda:deferred.enqueue(con,stored,review,now),
                 lambda result:decision_operations.reconcile_deferred(con,stored["cycle_id"],result),now)
+            local_postconditions.check(con,binding,stored,review,now)
+            return operation
 
     @contextual("cycle")
     @arbitrate_cognitive_write

@@ -1,3 +1,4 @@
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -45,6 +46,24 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
             coverage={"message_visible": True, "read_state_visible": True},
             source_cursor={"artifact_id": f"artifact-{suffix}"},
         )
+
+    def test_legacy_action_schema_upgrades_before_creating_source_key_index(self):
+        # Emulate the pre-source_action_key schema with a persisted relation.
+        path = self.store.db_path
+        with sqlite3.connect(path) as conn:
+            conn.execute("DROP INDEX idx_rel_action_source_key")
+            conn.execute("ALTER TABLE action_observations DROP COLUMN source_action_key")
+            before = conn.execute("SELECT * FROM relations").fetchall()
+        for _ in range(2):
+            RelationalCalibrationStore(path)
+            with sqlite3.connect(path) as conn:
+                columns = {row[1] for row in conn.execute("PRAGMA table_info(action_observations)")}
+                self.assertIn("source_action_key", columns)
+                index = conn.execute("SELECT sql FROM sqlite_master WHERE type='index' AND name='idx_rel_action_source_key'").fetchone()
+                self.assertIsNotNone(index)
+                self.assertIn("WHERE source_action_key IS NOT NULL", index[0])
+                self.assertEqual(before, conn.execute("SELECT * FROM relations").fetchall())
+                self.assertEqual(conn.execute("PRAGMA quick_check").fetchone()[0], "ok")
 
     def test_event_is_bitemporal_immutable_and_idempotent(self):
         first = self.event()

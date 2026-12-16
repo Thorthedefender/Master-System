@@ -892,11 +892,7 @@ class RelationalCalibrationStore:
                     ON action_observations(event_id,created_at);
                 CREATE INDEX IF NOT EXISTS idx_rel_action_domain
                     ON action_observations(relation_id,domain,created_at DESC);
-                CREATE UNIQUE INDEX IF NOT EXISTS idx_rel_action_source_key
-                    ON action_observations(
-                        relation_id,event_id,source_action_key
-                    )
-                    WHERE source_action_key IS NOT NULL;
+                -- The source-key index is created after the legacy column migration below.
 
 
                 CREATE TABLE IF NOT EXISTS r_action_ladder_assessments (

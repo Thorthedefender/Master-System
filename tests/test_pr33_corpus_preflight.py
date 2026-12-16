@@ -46,6 +46,28 @@ class CorpusPreflightTests(unittest.TestCase):
         self.assertEqual(result["unexpected_file_count"], 1)
         self.assertFalse(result["all_supplied_hashes_match_exact_inventory"])
 
+    def test_untracked_empty_directory_blocks_exact_staging(self):
+        (self.root / "untracked-empty").mkdir()
+        result = self.check(self.hashes)
+        self.assertEqual(result["unexpected_file_count"], 0)
+        self.assertEqual(result["unexpected_directory_count"], 1)
+        self.assertFalse(result["all_supplied_hashes_match_exact_inventory"])
+
+    def test_declared_parent_directories_are_allowed(self):
+        (self.root / "a.txt").unlink()
+        (self.root / "nested").mkdir()
+        (self.root / "nested" / "a.txt").write_bytes(b"abc")
+        self.inventory["records"][0]["path"] = "/Learning Thor/nested/a.txt"
+        hashes = {"nested/a.txt": self.hashes["a.txt"]}
+        result = self.check(hashes)
+        self.assertEqual(result["unexpected_directory_count"], 0)
+        self.assertTrue(result["all_supplied_hashes_match_exact_inventory"])
+
+    def test_malformed_inventory_record_is_rejected(self):
+        self.inventory["records"][0] = None
+        with self.assertRaises(ValueError):
+            self.check(self.hashes)
+
     def test_symlink_blocks(self):
         outside = Path(self.tmp.name) / "other.txt"
         outside.write_bytes(b"abc")

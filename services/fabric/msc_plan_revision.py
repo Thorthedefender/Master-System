@@ -5,10 +5,10 @@ from services.fabric.msc_goal_normalization import digest
 SCHEMA = "MSC-PLAN-REVISION-1.0"
 IMPACT_SCHEMA = "MSC-PLAN-REVISION-2.0"
 REASONS = frozenset({"goal_contract_changed", "constraint_changed", "graph_changed",
-                     "evidence_changed", "candidate_changed", "impact_changed"})
+                     "evidence_changed", "candidate_changed", "impact_changed", "resources_changed", "timing_changed"})
 MATERIAL = {"goal_contract_changed":"goal_contract_sha256", "constraint_changed":"constraints_sha256",
             "graph_changed":"graph_sha256", "evidence_changed":"preflight_sha256",
-            "candidate_changed":"candidate_plan_sha256","impact_changed":"impact_sha256"}
+            "candidate_changed":"candidate_plan_sha256","impact_changed":"impact_sha256","resources_changed":"resources_material_sha256","timing_changed":"timing_material_sha256"}
 
 def snapshot(cycle):
     ev = cycle["evidence"]
@@ -37,6 +37,12 @@ def snapshot(cycle):
         result["impact_receipt_sha256"]=digest(ev["plan_impact"])
     if "plan_timing" in ev:
         result["timing_receipt_sha256"]=digest(ev["plan_timing"])
+        if "plan_resources" in ev and ev["plan_timing"].get("declared"):
+            result["timing_material_sha256"]=digest({k:v for k,v in ev["plan_timing"].items() if k not in ("request_sha256","timing_sha256","as_of")})
+    if "plan_resources" in ev:
+        result["resources_receipt_sha256"]=digest(ev["plan_resources"])
+        if ev["plan_resources"].get("declared"):
+            result["resources_material_sha256"]=digest({k:v for k,v in ev["plan_resources"].items() if k not in ("request_sha256","resource_sha256")})
     return {**result, "revision_sha256":digest(result)}
 
 def verify_cycle_plan_revision(cycle):

@@ -102,6 +102,7 @@ from services.fabric import msc_autonomy_modes as autonomy_modes
 from services.fabric import msc_autonomy_allowlist as autonomy_allowlist
 from services.fabric import msc_autonomy_budget as autonomy_budget
 from services.fabric import msc_autonomy_runs as autonomy_runs
+from services.fabric import msc_autonomy_scheduler as autonomy_scheduler
 from services.fabric.msc_plan_approval import policy as autonomy_review_policy, expiry as autonomy_expiry
 from services.fabric import msc_decision_feedback as decision_feedback
 from services.fabric import msc_decision_timeline as decision_timeline
@@ -230,6 +231,7 @@ class CognitiveCycleEngine:
             con.execute(autonomy_modes.DDL)
             con.executescript(autonomy_budget.DDL)
             con.execute(autonomy_runs.DDL)
+            con.executescript(autonomy_scheduler.DDL)
 
     @staticmethod
     def _observation_facts(observations: dict[str, Any]) -> dict[str, Any]:
@@ -1557,6 +1559,22 @@ class CognitiveCycleEngine:
                 if reason is not None:
                     autonomy_runs.close(con,run_id,reason,now)
             return autonomy_runs.recover(con,run_id,now)
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def reconcile_autonomy_schedules(self,expected_revision):
+        """Trusted internal configuration reconciliation; no caller-supplied schedule."""
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            return autonomy_scheduler.reconcile(con,expected_revision,datetime.now(timezone.utc))
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def nominate_autonomy_schedule(self,schedule_id,expected_config_revision,expected_schedule_sha256):
+        """Consume one logical schedule slot without creating a worker."""
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            return autonomy_scheduler.nominate(con,schedule_id,expected_config_revision,expected_schedule_sha256,datetime.now(timezone.utc))
 
     def autonomy_status(self):
         with self._lock,self._connect() as con:

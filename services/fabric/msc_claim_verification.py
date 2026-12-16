@@ -69,7 +69,7 @@ def verify_claims(*,manifest,observations,runtime_facts,seed,logical,graph):
         if type(round_no) is not int or not 1<=round_no<=16 or round_no<previous_round:
             raise ValueError("invalid_claim_round")
         if round_no!=previous_round:
-            sources.update(pending)
+            sources.update({key:value for key,value in pending.items() if key not in unsupported})
             pending={}
             previous_round=round_no
         checks=row.get("checks")

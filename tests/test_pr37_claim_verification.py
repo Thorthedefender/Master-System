@@ -69,3 +69,11 @@ class ClaimVerificationTests(unittest.TestCase):
         altered["facts"]["first"]=False
         with self.assertRaisesRegex(ValueError,"receipt_mismatch"):
             candidate_facts(altered,r)
+
+    def test_shared_output_with_unlinked_coderivation_blocks_descendant(self):
+        x=fixture()
+        extra=copy.deepcopy(x["logical"]["trace"][0])
+        extra["rule_id"]="r3"
+        extra["checks"]=[{"fact":"absent","op":"exists","value":False,"actual":None,"passed":True}]
+        x["logical"]["trace"].insert(1,extra)
+        self.assertEqual(verify_claims(**x)["unsupported_applied_keys"],["first","second"])

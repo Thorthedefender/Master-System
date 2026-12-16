@@ -1,0 +1,85 @@
+"""PR37-122: fail-closed, non-dispatching native execution preflight."""
+from contextlib import closing
+import sqlite3
+from pathlib import Path
+from services.fabric.msc_goal_normalization import digest
+from services.fabric.msc_plan_revision import require_pinned_revision
+from services.fabric.msc_decision_scope import verify_cycle_scope
+from services.fabric.msc_source_dependencies import verify_current_cycle
+from services.fabric.msc_context_manifest import ContextHold
+from services.system.msc_master_capabilities import REGISTRY
+from services.system.msc_cross_store_snapshot import store_available
+
+SCHEMA="MSC-EXECUTION-PRECONDITIONS-1.0"
+CORE=(("brain",None),("memory_v2","memory"),("world_model","world"),("logic","logic"),("fabric","fabric"))
+HOLDS=("constraint_verification","plan_feasibility","plan_impact","plan_risk","plan_rollback",
+       "decision_scope","evidence_sufficiency","plan_resources","plan_optimization","plan_timing","goal_arbitration")
+
+def core_health(engine):
+    """Read-only bounded connectivity probes, not a claim of full host health."""
+    result={}
+    for name,attr in CORE:
+        obj=engine if attr is None else getattr(engine,attr,None)
+        path=getattr(obj,"db_path",None)
+        try:
+            if not store_available(name) or path is None:
+                raise OSError("store unavailable")
+            uri=Path(path).resolve().as_uri()+"?mode=ro"
+            with closing(sqlite3.connect(uri,uri=True,timeout=.25)) as con:
+                con.execute("PRAGMA query_only=ON")
+                con.execute("SELECT name FROM sqlite_master WHERE type='table' LIMIT 1").fetchone()
+            result[name]=True
+        except (OSError,sqlite3.Error,ValueError):
+            result[name]=False
+    return result
+
+def assess(engine,cycle,expected_revision,review,*,superseded):
+    # This entrypoint has no executor, token issuance, or operation callback.
+    pin=require_pinned_revision(cycle,expected_revision)
+    ev=cycle["evidence"]
+    blockers={"execution_grant_missing","atomic_native_dispatch_adapter_missing"}
+    if superseded is not False:
+        blockers.add("revision_superseded_or_unknown")
+    if (type(review) is not dict or review.get("cycle_id")!=cycle["cycle_id"]
+        or review.get("revision_sha256")!=expected_revision
+        or review.get("operator_review_attested") is not True
+        or review.get("execution_approval") is not False):
+        blockers.add("current_review_attestation_missing")
+    for name in HOLDS:
+        value=ev.get(name)
+        if type(value) is not dict or value.get("review_hold") is not False:
+            blockers.add(name+"_held")
+    if ev.get("missing_information",{}).get("prerequisites_unresolved") is not False:
+        blockers.add("prerequisites_unresolved")
+    if ev.get("abstention",{}).get("candidate_review_permitted") is not True:
+        blockers.add("abstention_held")
+    health=core_health(engine)
+    if not all(health.values()):
+        blockers.add("core_store_probe_failed")
+    source_current=False
+    try:
+        verify_current_cycle(engine,cycle)
+        source_current=True
+    except (ContextHold,ValueError,KeyError,TypeError,OSError,sqlite3.Error):
+        blockers.add("retained_source_revalidation_failed")
+    scope=verify_cycle_scope(cycle) if "decision_scope" in ev else None
+    if scope is None or scope.get("complete_inventory_verified") is not True:
+        blockers.add("affected_set_not_verified")
+    graph=ev["plan_graph"]
+    capabilities=[]
+    for step in graph["steps"]:
+        cap=REGISTRY.by_id.get(step["capability_id"])
+        matched=cap is not None and cap.lifecycle=="active" and cap.revision==step["capability_revision"]
+        capabilities.append({"step_id":step["id"],"catalog_revision_matched":matched})
+        if not matched:
+            blockers.add("capability_binding_changed_or_unknown")
+    if not graph["declared"]:
+        blockers.add("explicit_plan_missing")
+    result={"schema":SCHEMA,"cycle_id":cycle["cycle_id"],"revision_sha256":pin["revision_sha256"],
+        "review_receipt_sha256":review.get("receipt_sha256") if type(review) is dict else None,
+        "superseded":superseded,"retained_sources_current_at_check":source_current,
+        "core_read_probes":health,"capability_checks":capabilities,"blockers":sorted(blockers),
+        "disposition":"held","actual_execution_grant_verified":False,
+        "cross_store_atomic":False,"host_health_verified":False,"dispatch_performed":False,
+        "execution_allowed":False,"grants_authority":False}
+    return {**result,"precondition_sha256":digest(result)}

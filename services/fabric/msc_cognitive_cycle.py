@@ -77,6 +77,7 @@ from services.fabric.msc_plan_optimization import assess as assess_optimization,
 from services.fabric.msc_plan_risk import assess as assess_risk, parse as validate_risk, verify_cycle_risk
 from services.fabric.msc_plan_rollback import assess as assess_rollback, parse as validate_rollback, verify_cycle_rollback
 from services.fabric.msc_decision_scope import assess as assess_targets, parse as validate_targets, verify_cycle_scope
+from services.fabric.msc_execution_preconditions import assess as assess_execution_preconditions
 from services.fabric.msc_plan_approval import DDL as PLAN_REVIEW_DDL, authorize as authorize_plan_review, review_receipt as plan_review_receipt, store_or_check as store_or_check_plan_review
 from services.fabric.msc_source_dependencies import index as source_index, validate_current, verify_current_cycle
 from services.fabric.msc_replay_cache import bind_dependencies
@@ -761,6 +762,7 @@ class CognitiveCycleEngine:
                 (comparison["comparison_sha256"],comparison["previous_cycle_id"],comparison["current_cycle_id"],json.dumps(comparison,sort_keys=True),_now()))
         return comparison
 
+    @contextual("cycle")
     @arbitrate_cognitive_write
     def record_plan_supersession(self, previous, current, reason):
         """Internal review-only linkage of completed, explicitly supplied cycles."""
@@ -822,6 +824,7 @@ class CognitiveCycleEngine:
                 (receipt["previous_cycle_id"],receipt["current_cycle_id"],receipt["supersession_sha256"],json.dumps(receipt,sort_keys=True),_now()))
         return receipt
 
+    @contextual("cycle")
     @arbitrate_cognitive_write
     def _plan_review(self, headers, body, *, record):
         """Internal only: bind review to a stored completed candidate, never dispatch."""
@@ -879,6 +882,28 @@ class CognitiveCycleEngine:
 
     def recheck_plan_review(self, headers, body):
         return self._plan_review(headers,body,record=False)
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def execution_preflight(self, headers, body):
+        """Internal non-dispatching preflight; review authentication is not execution authority."""
+        review=self.recheck_plan_review(headers,body)
+        with self._lock, self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            row=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",
+                            (review["cycle_id"],)).fetchone()
+            if row is None:
+                raise PermissionError("plan_review_revision_unavailable")
+            stored=json.loads(row["result_json"])
+            verify_context(stored,stored["context_compression"])
+            superseded=con.execute("SELECT 1 FROM cognitive_plan_supersessions WHERE previous_cycle_id=?",
+                                   (review["cycle_id"],)).fetchone() is not None
+            receipt=assess_execution_preconditions(self,stored,review["revision_sha256"],review,superseded=superseded)
+            current=authorize_plan_review(headers,body)
+            if plan_review_receipt(stored,current)!=review:
+                raise PermissionError("plan_review_grant_changed")
+            store_or_check_plan_review(con,review,record=False,now=datetime.now(timezone.utc))
+            return receipt
 
     def recent(self, limit: int = 20) -> list[dict[str, Any]]:
         limit = max(1, min(100, int(limit)))

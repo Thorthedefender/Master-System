@@ -1,4 +1,5 @@
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -84,9 +85,10 @@ class QueueMetricsTests(unittest.TestCase):
         self.assertIn("other_or_legacy", {row["category"] for row in report["reason_counts"]})
 
     def test_direct_cli_from_outside_checkout(self):
-        result = subprocess.run([sys.executable, str(ROOT / "ops/maintenance/msc_ingest_review_audit.py"), str(self.db)],
+        as_of = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        result = subprocess.run([sys.executable, str(ROOT / "ops/maintenance/msc_ingest_review_audit.py"), str(self.db), "--as-of", as_of.isoformat()],
                                 cwd=self.temp.name, capture_output=True, text=True, check=True)
-        self.assertEqual(json.loads(result.stdout), audit(self.db))
+        self.assertEqual(json.loads(result.stdout), audit(self.db, as_of=as_of))
 
     def test_missing_db_and_wrong_schema_fail_closed(self):
         missing = Path(self.temp.name) / "missing.sqlite3"

@@ -38,6 +38,8 @@ def inspect(con,now,*,environ=None):
         if task["revision"]>tasks.MAX_EVENTS-3:
             held+=1;continue
         try:
+            from services.fabric import msc_autonomy_pause as admission
+            admission.require_open(con)
             tasks.require_no_pending_attempt(con,task["schedule_id"])
             tasks.require_current(con,task,current,environ)
             tasks.require_retry_admission(con,task["schedule_id"],current)

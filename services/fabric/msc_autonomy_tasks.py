@@ -148,6 +148,8 @@ def materialize(con,nomination,now):
         if saved["nomination_sha256"]!=nomination["nomination_sha256"]:
             raise ValueError("autonomy_task_nomination_changed")
         return saved
+    from services.fabric import msc_autonomy_pause as admission
+    admission.require_open(con)
     require_no_dispatch_hold(con,sid)
     require_no_pending_attempt(con,sid)
     require_retry_admission(con,sid,current)
@@ -262,6 +264,9 @@ def transition(con,task_id,expected_revision,expected_task_sha256,target,reason,
                 raise PermissionError("autonomy_dispatch_reconciliation_required")
         require_no_pending_attempt(con,task["schedule_id"])
         require_current(con,task,current,environ)
+        if target=="RESERVED" or reason=="review_revalidated":
+            from services.fabric import msc_autonomy_pause as admission
+            admission.require_open(con)
         if target=="RESERVED":
             require_retry_admission(con,task["schedule_id"],current)
     rev=task["revision"]+1

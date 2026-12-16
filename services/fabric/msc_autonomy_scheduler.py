@@ -11,6 +11,7 @@ from services.fabric.msc_plan_approval import unique,ID,expiry
 from services.fabric.msc_autonomy_modes import clock,status as mode_status
 from services.fabric.msc_autonomy_allowlist import ACTIONS,ALLOW
 from services.fabric import msc_autonomy_cadence as cadence
+from services.fabric import msc_autonomy_pause as admission
 
 SCHEMA="MSC-AUTONOMY-SCHEDULER-1.0"
 ENV="MSC_MASTER_AUTONOMY_SCHEDULES"
@@ -27,7 +28,7 @@ CREATE TABLE IF NOT EXISTS cognitive_autonomy_schedules(
     config_revision INTEGER NOT NULL REFERENCES cognitive_autonomy_schedule_config(revision),
     next_due TEXT NOT NULL, last_nomination_json TEXT, receipt_json TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_autonomy_schedule_due
-    ON cognitive_autonomy_schedules(next_due,schedule_id);"""
+    ON cognitive_autonomy_schedules(next_due,schedule_id);""" + admission.DDL
 
 def stamp(now):
     return clock(now).isoformat(timespec="microseconds")
@@ -205,7 +206,7 @@ def reconcile(con,expected_revision,now,*,environ=None,expected_preview_sha256=N
 
 def nominate(con,schedule_id,expected_config_revision,expected_schedule_sha256,now,*,environ=None):
     """CAS consumes one due slot, never creates/claims a worker. No catch-up burst."""
-    tx(con);current=clock(now);cfg=config(con)
+    tx(con);current=clock(now);admission.require_open(con);cfg=config(con)
     desired=policy(environ)
     if cfg["revision"]!=expected_config_revision or cfg.get("policy_sha256")!=digest(desired):
         raise PermissionError("scheduler_config_stale")

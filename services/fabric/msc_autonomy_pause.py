@@ -1,0 +1,96 @@
+"""PR37-169: persistent pause and bounded, nonblocking local drain observation."""
+import json
+from datetime import timedelta
+from services.fabric.msc_autonomy_modes import clock
+from services.fabric.msc_plan_approval import expiry
+from services.fabric.msc_goal_normalization import digest
+
+SCHEMA="MSC-AUTONOMY-ADMISSION-CONTROL-1.0"
+MAX_DRAIN_SECONDS=60
+MAX_HISTORY=256
+DDL="""CREATE TABLE IF NOT EXISTS cognitive_autonomy_admission_controls(
+    revision INTEGER PRIMARY KEY CHECK(revision BETWEEN 1 AND 256),
+    receipt_json TEXT NOT NULL);"""
+
+def genesis():
+    return {"schema":SCHEMA,"revision":0,"state":"OPEN","control_sha256":digest([SCHEMA,"genesis"])}
+
+def load(con):
+    previous=genesis()
+    rows=con.execute("SELECT revision,receipt_json FROM cognitive_autonomy_admission_controls ORDER BY revision LIMIT ?",(MAX_HISTORY+1,)).fetchall()
+    if len(rows)>MAX_HISTORY:
+        raise ValueError("autonomy_control_history_limit")
+    for seq,raw in rows:
+        r=json.loads(raw)
+        if (type(r) is not dict or r.get("schema")!=SCHEMA or seq!=previous["revision"]+1
+            or r.get("revision")!=seq or r.get("previous_sha256")!=previous["control_sha256"]
+            or (previous["state"],r.get("state"))!=("OPEN","PAUSED")
+            or r.get("control_sha256")!=digest({k:v for k,v in r.items() if k!="control_sha256"})
+            or r.get("execution_allowed") is not False or r.get("grants_authority") is not False
+            or r.get("automatic_resume") is not False):
+            raise ValueError("autonomy_control_history_invalid")
+        changed=expiry(r["changed_at"]);deadline=expiry(r["drain_deadline"])
+        if not changed<=deadline<=changed+timedelta(seconds=MAX_DRAIN_SECONDS):
+            raise ValueError("autonomy_control_deadline_invalid")
+        previous=r
+    return previous
+
+def require_open(con):
+    if load(con)["state"]!="OPEN":
+        raise PermissionError("autonomy_admission_paused")
+
+def pause(con,expected_revision,seconds,now):
+    """Trusted internal stop-only operation. No resume or execution capability."""
+    from services.fabric import msc_autonomy_scheduler as scheduler
+    scheduler.tx(con);current=clock(now)
+    if type(expected_revision) is not int or type(seconds) is not int or not 0<=seconds<=MAX_DRAIN_SECONDS:
+        raise ValueError("autonomy_pause_request_invalid")
+    old=load(con)
+    if old["revision"]!=expected_revision or old["state"]!="OPEN":
+        raise PermissionError("autonomy_pause_revision_or_state_changed")
+    material={"schema":SCHEMA,"revision":old["revision"]+1,"state":"PAUSED","previous_sha256":old["control_sha256"],
+        "changed_at":scheduler.stamp(current),"drain_deadline":scheduler.stamp(current+timedelta(seconds=seconds)),
+        "automatic_resume":False,"execution_allowed":False,"grants_authority":False}
+    r={**material,"control_sha256":digest(material)}
+    con.execute("INSERT INTO cognitive_autonomy_admission_controls VALUES(?,?)",(r["revision"],json.dumps(r,sort_keys=True)))
+    return r
+
+def drain(con,now,*,after="",limit=8):
+    """Report unresolved local reservations, attempts and effect holds; never wait."""
+    from services.fabric import msc_autonomy_scheduler as scheduler
+    from services.fabric import msc_autonomy_tasks as tasks
+    from services.fabric import msc_autonomy_attempts as attempts
+    from services.fabric import msc_autonomy_dispatch_uncertainty as uncertainty
+    scheduler.tx(con);current=clock(now);control=load(con)
+    if type(after) is not str or (after and (len(after)!=64 or any(c not in "0123456789abcdef" for c in after))) or type(limit) is not int or not 1<=limit<=32:
+        raise ValueError("autonomy_drain_page_invalid")
+    if control["state"]!="OPEN" and current<expiry(control["changed_at"]):
+        raise PermissionError("autonomy_drain_clock_regressed")
+    ids=con.execute("SELECT task_id FROM cognitive_autonomy_tasks ORDER BY task_id LIMIT ?",(tasks.MAX_TASKS+1,)).fetchall()
+    if len(ids)>tasks.MAX_TASKS:
+        raise ValueError("autonomy_drain_registry_limit")
+    unresolved=[]
+    for (tid,) in ids:
+        task=tasks.load(con,tid)
+        hold=uncertainty.load(con,tid)
+        rows=con.execute("SELECT attempt_id FROM cognitive_autonomy_attempts WHERE task_id=? ORDER BY generation LIMIT ?",(tid,attempts.MAX_ATTEMPTS+1)).fetchall()
+        if len(rows)>attempts.MAX_ATTEMPTS:
+            raise ValueError("autonomy_drain_attempt_limit")
+        pending=[]
+        for (aid,) in rows:
+            pair=attempts.load(con,aid)
+            if current<expiry(pair["start"]["recorded_at"]) or (pair["ack"] and current<expiry(pair["ack"]["recorded_at"])):
+                raise PermissionError("autonomy_drain_clock_regressed")
+            if pair["ack"] is None:
+                pending.append(aid)
+        if current<expiry(task["changed_at"]) or (hold and current<expiry(hold["reported_at"])):
+            raise PermissionError("autonomy_drain_clock_regressed")
+        if task["state"]=="RESERVED" or pending or hold:
+            unresolved.append({"task_id":tid,"state":task["state"],"task_sha256":task["task_sha256"],
+                "pending_attempt_ids":pending,"hold_sha256":hold["receipt_sha256"] if hold else None})
+    timed_out=control["state"]!="OPEN" and current>=expiry(control["drain_deadline"])
+    state="OPEN" if control["state"]=="OPEN" else ("DRAINED_LOCAL" if not unresolved else ("HELD_UNRESOLVED" if timed_out else "DRAINING"))
+    page=[r for r in unresolved if r["task_id"]>after][:limit+1]
+    return {"control":control,"drain_state":state,"unresolved_count":len(unresolved),"entries":page[:limit],
+        "next_after":page[limit-1]["task_id"] if len(page)>limit else None,"deadline_elapsed":timed_out,
+        "native_worker_quiescence_verified":False,"automatic_resume":False,"execution_allowed":False,"grants_authority":False}

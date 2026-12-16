@@ -15,6 +15,7 @@ import threading
 import time
 
 from services.system.msc_master_ownership import ENTRYPOINTS, owned_path
+from services.system.msc_master_startup_migrations import LIFECYCLE, apply_startup_migrations
 
 SCHEMA = "MSC-MASTER-LIFECYCLE-1.0"
 JOURNAL_LIMIT = 256
@@ -63,19 +64,9 @@ class LifecycleCoordinator:
         self.stage = "booting"
         self._drain_fault = None
         self._admission_held = False
+        apply_startup_migrations(self.path, (LIFECYCLE,))
         with closing(self._connect()) as con, con:
             con.execute("BEGIN IMMEDIATE")
-            con.execute("""CREATE TABLE IF NOT EXISTS master_lifecycle (
-                singleton INTEGER PRIMARY KEY CHECK(singleton=1),
-                generation INTEGER NOT NULL, entrypoint TEXT NOT NULL,
-                stage TEXT NOT NULL, recovered_stage TEXT)""")
-            con.execute("""CREATE TABLE IF NOT EXISTS master_lifecycle_journal (
-                receipt_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                generation INTEGER NOT NULL, entrypoint TEXT NOT NULL,
-                stage TEXT NOT NULL, reason TEXT NOT NULL,
-                recorded_ms INTEGER NOT NULL, active_requests INTEGER NOT NULL,
-                recovered_stage TEXT,
-                UNIQUE(generation, stage))""")
             previous = con.execute("SELECT generation,entrypoint,stage,recovered_stage FROM master_lifecycle WHERE singleton=1").fetchone()
             _validate_previous(previous)
             self.generation = previous[0] + 1 if previous else 1

@@ -16,6 +16,7 @@ from types import MappingProxyType
 from services.system.msc_config_rollout_preview import (
     KEYS, RolloutConflict, validated_limits, prepare_preview, revalidate_preview)
 from services.system.msc_master_ownership import owned_path
+from services.system.msc_master_startup_migrations import PROXY, apply_startup_migrations
 
 SCHEMA = "MSC-CONFIG-ROLLOUT-1.0"
 ROLLOUT_PATH = "/api/master/configuration-rollout"
@@ -30,16 +31,9 @@ class ConfigRolloutStore:
             {k: config.values[k] for k in KEYS}, config.values))
         self.dependencies = dependencies
         self.clock = clock
+        apply_startup_migrations(self.path, (PROXY,))
         with closing(self._connect()) as con, con:
             con.execute("BEGIN IMMEDIATE")
-            con.execute("""CREATE TABLE IF NOT EXISTS master_proxy_config_revision (
-                profile TEXT NOT NULL, revision INTEGER NOT NULL,
-                limits_json TEXT NOT NULL, parent_revision INTEGER,
-                action TEXT NOT NULL, rollback_target INTEGER,
-                PRIMARY KEY(profile,revision))""")
-            con.execute("""CREATE TABLE IF NOT EXISTS master_proxy_config_active (
-                profile TEXT PRIMARY KEY, revision INTEGER NOT NULL,
-                FOREIGN KEY(profile,revision) REFERENCES master_proxy_config_revision(profile,revision))""")
             if not con.execute("SELECT 1 FROM master_proxy_config_active WHERE profile=?",
                                (self.profile,)).fetchone():
                 if con.execute("SELECT 1 FROM master_proxy_config_revision WHERE profile=? LIMIT 1",

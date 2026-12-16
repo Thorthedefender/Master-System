@@ -19,6 +19,8 @@ COPY services/ingest/msc_ingest_classifier.py ./msc_ingest_classifier.py
 COPY services/ingest/msc_ingest_threshold_policy.py ./msc_ingest_threshold_policy.py
 COPY services/ingest/msc_ingest_route_contract.py ./msc_ingest_route_contract.py
 COPY services/ingest/msc_ingest_extraction_coverage.py ./msc_ingest_extraction_coverage.py
+COPY services/ingest/msc_ingest_structural_safety.py ./msc_ingest_structural_safety.py
+COPY services/ingest/msc_ingest_duplicate_review.py ./msc_ingest_duplicate_review.py
 COPY services/ingest/msc_ingest_source_safety.py ./msc_ingest_source_safety.py
 COPY services/ingest/msc_ingest_content_analysis.py ./msc_ingest_content_analysis.py
 COPY services/ingest/msc_ingest_package.py ./msc_ingest_package.py

@@ -1667,7 +1667,7 @@ class IngestStore:
                 current_metadata = {}
             # Original staging receipts are write-once, including unknown future versions.
             replacement = dict(metadata or {})
-            for receipt_key in ("classification_receipt", "route_trace", "extraction_coverage"):
+            for receipt_key in ("classification_receipt", "route_trace", "extraction_coverage", "binary_metadata"):
                 replacement.pop(receipt_key, None)
                 if isinstance(current_metadata, dict) and receipt_key in current_metadata:
                     replacement[receipt_key] = current_metadata[receipt_key]

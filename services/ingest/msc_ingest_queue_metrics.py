@@ -14,6 +14,7 @@ REASON_MARKERS = (
     ("classifier score below automatic staging threshold", "below_auto_stage_threshold"),
     ("person attribution unresolved", "unresolved_attribution"),
     ("manifest requested review", "explicit_review_request"),
+    ("neutral staging requires owner review", "neutral_staging_review"),
     ("untrusted manifest routing requires owner review", "untrusted_manifest_route"),
     ("no confident route marker", "unclassified"),
 )

@@ -22,8 +22,8 @@ else:
 
 _SCHEMA = "MSC-INGEST-CLASSIFICATION-1.1"
 _LEGACY_SCHEMA = "MSC-INGEST-CLASSIFICATION-1.0"
-_REASON_SCHEMA = "MSC-INGEST-REVIEW-REASON-1.4"
-_LEGACY_REASON_SCHEMAS = ("MSC-INGEST-REVIEW-REASON-1.0", "MSC-INGEST-REVIEW-REASON-1.1", "MSC-INGEST-REVIEW-REASON-1.2", "MSC-INGEST-REVIEW-REASON-1.3")
+_REASON_SCHEMA = "MSC-INGEST-REVIEW-REASON-1.5"
+_LEGACY_REASON_SCHEMAS = ("MSC-INGEST-REVIEW-REASON-1.0", "MSC-INGEST-REVIEW-REASON-1.1", "MSC-INGEST-REVIEW-REASON-1.2", "MSC-INGEST-REVIEW-REASON-1.3", "MSC-INGEST-REVIEW-REASON-1.4")
 
 
 def read_classification_receipt(metadata):
@@ -45,7 +45,7 @@ def classification_reason_fields(metadata, reason, disposition):
         valid_codes = {"protected_calibration", "protected_native_domain", "protected_multimodal",
                        "unresolved_attribution", "explicit_review_request", "unclassified",
                        "other_or_legacy", "auto_stage", "unknown_format", "mime_signature_mismatch", "untrusted_manifest_route",
-                       "routing_conflict", "below_auto_stage_threshold", "unsupported_destination"}
+                       "routing_conflict", "below_auto_stage_threshold", "unsupported_destination", "neutral_staging_review"}
         if receipt.get("reason_schema") in (*_LEGACY_REASON_SCHEMAS, _REASON_SCHEMA) and isinstance(code, str) and code in valid_codes:
             return {"classification_schema": _SCHEMA, "reason_code": code,
                     "reason_schema": receipt["reason_schema"], "reason_code_source": "recorded_classification"}
@@ -432,6 +432,17 @@ def classify_artifact(
         route = "review/unsupported-destination"
         routing_status = "unresolved_unsupported_destination"
         reason += "; unsupported destination requires owner review"
+
+    # Explicitly non-person-scoped archive proposals can be retained without
+    # inventing an identity. This lane is review-only, never a delivery target.
+    if (domain == "archive" and not observed and not conflict and not unsupported
+            and not person_ref and not hints.get("related_person_refs")
+            and not hints.get("trusted_package_manifest")
+            and (not supplied_routes or builtin_destination(route) == "archive")):
+        route = "review/neutral"
+        disposition = "REVIEW_REQUIRED"
+        routing_status = "neutral_unassigned"
+        reason += "; neutral staging requires owner review"
 
     disposition, below_floor = apply_threshold(disposition, confidence)
     if below_floor:

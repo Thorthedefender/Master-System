@@ -6,7 +6,7 @@ registry. A recognized staging route never confers permission to deliver.
 from types import MappingProxyType
 import re
 
-REGISTRY_VERSION = "MSC-INGEST-ROUTE-CONTRACT-1.0"
+REGISTRY_VERSION = "MSC-INGEST-ROUTE-CONTRACT-1.1"
 
 _DESTINATIONS = {
     "knowledge": {"label": "Knowledge", "person_scoped": True},
@@ -41,7 +41,7 @@ ROUTING_DESTINATIONS = MappingProxyType({
     for key, value in _DESTINATIONS.items()
 })
 
-_REVIEW_LANES = frozenset({"unclassified", "format", "routing-conflict", "unsupported-destination"})
+_REVIEW_LANES = frozenset({"unclassified", "format", "routing-conflict", "unsupported-destination", "neutral"})
 
 
 def route_parts(route):

@@ -26,6 +26,7 @@ from msc_ingest_classifier import (classify_artifact, parse_manifest_bytes, appl
 from msc_ingest_source_safety import PREFIX_BYTES, inspect_zip_members, safe_relative
 from msc_ingest_route_contract import route_trace
 from msc_ingest_extraction_coverage import extraction_coverage
+from msc_ingest_structural_safety import binary_metadata
 from msc_ingest_content_analysis import analyze_content
 from msc_ingest_package import parse_learning_thor_package, verify_manifest_artifact
 from msc_ingest_store import IngestStore
@@ -954,6 +955,10 @@ def _record_staged_artifact(
             contextual_telemetry_governance
         )
     artifact_metadata["multimodal"] = multimodal
+    binary_receipt = binary_metadata(relative_path, classification.media_type, size_bytes,
+                                     format_evidence, multimodal["modality"])
+    if binary_receipt is not None:
+        artifact_metadata["binary_metadata"] = binary_receipt
     try:
         artifact_metadata["content_analysis"] = analyze_content(
             target,

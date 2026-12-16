@@ -5,13 +5,13 @@ SCHEMA = "MSC-INGEST-EXTRACTION-COVERAGE-1.0"
 PARSER_VERSION = "MSC-INGEST-CONTENT-ANALYSIS-1.0"
 _FULL = {".json": "json", ".toml": "tomllib", ".ini": "configparser",
          ".cfg": "configparser", ".conf": "configparser", ".properties": "properties",
-         ".py": "python-ast"}
+         ".py": "python-ast", ".csv": "csv-structure", ".tsv": "csv-structure"}
 _PROFILE = {".yaml": "yaml-structure-profile", ".yml": "yaml-structure-profile",
             **{ext: "lexical-symbol-profile" for ext in (".js", ".jsx", ".ts", ".tsx",
                 ".java", ".kt", ".kts", ".gradle")}}
 _TEXT = frozenset({".txt", ".md", ".markdown", ".xml", ".html", ".css", ".sh", ".ps1", ".sql", ".csv"})
 COVERAGE_STATES = frozenset({"structured_parsed", "sampled", "profile_only", "unsupported",
-                             "deferred", "parse_failed", "analysis_failed", "unknown_legacy"})
+                             "deferred", "parse_failed", "decode_failed", "analysis_failed", "unknown_legacy"})
 
 
 def extraction_coverage(relative_path, media_type, analysis):
@@ -31,6 +31,8 @@ def extraction_coverage(relative_path, media_type, analysis):
         capability, expected_parser = "unsupported", None
     if status == "analysis_failed":
         coverage = "analysis_failed"
+    elif status == "decode_failed":
+        coverage = "decode_failed"
     elif status == "parse_failed_profiled":
         coverage = "parse_failed"
     elif status == "deferred_too_large":
@@ -39,7 +41,7 @@ def extraction_coverage(relative_path, media_type, analysis):
         coverage = "unsupported"
     elif status == "parsed" and capability == "structured" and analysis.get("parser") == expected_parser:
         coverage = "structured_parsed"
-    elif status == "parsed_sample" and capability == "sampled":
+    elif status == "parsed_sample" and capability in {"sampled", "structured"}:
         coverage = "sampled"
     elif status in {"profiled", "structure_profiled"}:
         coverage = "profile_only"

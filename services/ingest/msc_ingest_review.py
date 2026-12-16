@@ -6,6 +6,7 @@ from pathlib import PurePosixPath
 from typing import Any, Optional
 
 from msc_ingest_store import IngestStore, utc_now
+from msc_ingest_duplicate_review import duplicate_review_context
 
 
 _ALLOWED_ACTIONS = {"APPROVE", "REROUTE", "REJECT"}
@@ -226,6 +227,7 @@ class IngestReview:
                 return None
             artifact = self.store._row(row)
             latest = self._latest_decision(c, artifact_id)
+            artifact["duplicate_review_context"] = duplicate_review_context(c, artifact_id)
         people = self.store.artifact_people(artifact_id)
         artifact["latest_decision"] = latest
         artifact["people"] = people

@@ -56,7 +56,7 @@ def gate_category(reason, disposition, domain=None):
         return "source_format_review"
     if code == "unresolved_attribution":
         return "attribution_review"
-    if code in {"untrusted_manifest_route", "routing_conflict", "below_auto_stage_threshold", "unsupported_destination"}:
+    if code in {"untrusted_manifest_route", "routing_conflict", "below_auto_stage_threshold", "unsupported_destination", "neutral_staging_review"}:
         return "routing_uncertainty"
     if code == "unclassified":
         return "routing_uncertainty"

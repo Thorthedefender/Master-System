@@ -154,7 +154,8 @@ class IdentityRuntimeApiTests(unittest.TestCase):
         self.assertEqual(created["error"], "scoped_enrollment_and_consent_required")
         self.assertEqual(artifact_scheduled, [])
         self.assertEqual(reference_scheduled, [])
-        self.assertFalse(server_runtime.IDENTITY_STORE.get_person("person-jamie-runtime"))
+        with self.assertRaises(KeyError):
+            server_runtime.IDENTITY_STORE.get_person("person-jamie-runtime")
 
     def test_identity_resolution_schedules_exact_ingest_reprojection(self):
         status, _created = self.request("POST", "/api/identity/people", {

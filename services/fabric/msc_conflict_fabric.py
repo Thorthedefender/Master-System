@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from services.storage.msc_sqlite import durable_connect
+from services.fabric.msc_source_authority import source_descriptor, candidate_identity, review_order, authority_report
 from typing import Any
 
 
@@ -94,25 +95,31 @@ class ConflictResolutionStore:
 
     @staticmethod
     def _claim(claims: dict[str, list[dict[str, Any]]], key: str, value: Any,
-               source: str, confidence: float | None = None) -> None:
+               source: str, confidence: float | None = None, *, lane="legacy_unknown", identity=None) -> None:
         key = str(key or "").strip()[:240]
         if not key:
             return
         claims.setdefault(key, []).append({
             "value": value,
             "source": str(source)[:300],
+            "authority": source_descriptor(lane, identity if identity is not None else source),
             "confidence": None if confidence is None else max(0.0, min(1.0, float(confidence))),
         })
 
     def _extract_claims(self, cycle: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
         claims: dict[str, list[dict[str, Any]]] = {}
         for key, value in (cycle.get("observations") or {}).items():
-            self._claim(claims, key, value, "observation", 0.9)
+            self._claim(claims, key, value, "observation", None, lane="reported_observation", identity="cycle_input")
+
+        for declaration in (cycle.get("evidence") or {}).get("declarations", []):
+            self._claim(claims, declaration["key"], declaration["value"], "runtime", None,
+                        lane="runtime_declaration", identity="native_cycle")
 
         for row in (cycle.get("logic") or {}).get("trace") or []:
             rule = str(row.get("name") or row.get("rule_id") or "logic-rule")
             for key, value in (row.get("proposed", row.get("derived")) or {}).items():
-                self._claim(claims, key, value, f"logic:{rule}", 0.8)
+                self._claim(claims, key, value, f"logic:{rule}", None,
+                            lane="rule_hypothesis", identity=row.get("rule_id") or rule)
 
         world = cycle.get("world_context") or {}
         entities = world.get("relevant_entities") or []
@@ -123,9 +130,13 @@ class ConflictResolutionStore:
             name = str(entity.get("name") or entity.get("entity_id") or "entity")
             confidence = float(entity.get("confidence") or 0.0)
             for key, value in (entity.get("state") or {}).items():
-                self._claim(claims, f"{name}.{key}", value, f"world:{name}", confidence)
+                self._claim(claims, f"{name}.{key}", value, f"world:{name}", confidence,
+                            lane="world_receipt" if (entity.get("freshness") or {}).get("current_evidence_eligible") is True else "legacy_unknown",
+                            identity=entity.get("entity_id") or name)
                 if single:
-                    self._claim(claims, key, value, f"world:{name}", confidence)
+                    self._claim(claims, key, value, f"world:{name}", confidence,
+                                lane="world_receipt" if (entity.get("freshness") or {}).get("current_evidence_eligible") is True else "legacy_unknown",
+                                identity=entity.get("entity_id") or name)
         return claims
 
     def analyze(self, cycle: dict[str, Any]) -> dict[str, Any]:
@@ -140,22 +151,20 @@ class ConflictResolutionStore:
                 distinct = {_canon(item["value"]) for item in candidates}
                 if len(distinct) < 2:
                     continue
-                # Keep one representative per source/value pair.
-                unique: list[dict[str, Any]] = []
-                seen: set[tuple[str, str]] = set()
-                for item in candidates:
-                    marker = (item["source"], _canon(item["value"]))
-                    if marker not in seen:
-                        seen.add(marker)
-                        unique.append(item)
+                unique = review_order(candidates)
                 fp = _fingerprint(key, [item["value"] for item in unique])
                 row = con.execute("SELECT * FROM cognitive_conflicts WHERE fingerprint=?", (fp,)).fetchone()
                 severity = self._severity(key)
                 if row:
                     conflict_id = row["conflict_id"]
+                    previous = json.loads(row["candidates_json"] or "[]")
+                    changed = {candidate_identity(x) for x in unique} - {candidate_identity(x) for x in previous}
+                    unique = review_order([*unique, *previous])
+                    reopen = row["status"] == "resolved" and bool(changed)
                     con.execute(
-                        "UPDATE cognitive_conflicts SET cycle_id=?,severity=?,candidates_json=?,last_seen_at=? WHERE conflict_id=?",
-                        (cycle_id, severity, json.dumps(unique, sort_keys=True, default=str), now, conflict_id),
+                        "UPDATE cognitive_conflicts SET cycle_id=?,severity=?,candidates_json=?,last_seen_at=?,status=?,resolution_json=? WHERE conflict_id=?",
+                        (cycle_id, severity, json.dumps(unique, sort_keys=True, default=str), now,
+                         "open" if reopen else row["status"], None if reopen else row["resolution_json"], conflict_id),
                     )
                 else:
                     conflict_id = str(uuid.uuid4())
@@ -183,6 +192,9 @@ class ConflictResolutionStore:
             row = con.execute("SELECT * FROM cognitive_conflicts WHERE conflict_id=?", (conflict_id,)).fetchone()
             if not row:
                 raise ValueError("conflict not found")
+            candidates = json.loads(row["candidates_json"] or "[]")
+            if not any(_canon(item["value"]) == _canon(selected_value) for item in candidates):
+                raise ValueError("selected_value_not_in_conflict")
             resolution = {
                 "selected_value": selected_value,
                 "notes": str(notes or "")[:4000],
@@ -202,7 +214,8 @@ class ConflictResolutionStore:
             if not row:
                 return None
             item = dict(row)
-            item["candidates"] = json.loads(item.pop("candidates_json") or "[]")
+            item["candidates"] = review_order(json.loads(item.pop("candidates_json") or "[]"))
+            item["authority_review"] = authority_report(item["candidates"])
             raw_resolution = item.pop("resolution_json")
             item["resolution"] = json.loads(raw_resolution) if raw_resolution else None
             return item

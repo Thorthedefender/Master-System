@@ -1,9 +1,12 @@
 import tempfile
+import sqlite3
+import hashlib
 import threading
 import unittest
 from pathlib import Path
 
 from services.ingest.msc_ingest_store import IngestStore
+from services.ingest.msc_ingest_projection_retry import fingerprint
 
 
 class IngestWorkflowLifecycleTests(unittest.TestCase):
@@ -30,13 +33,16 @@ class IngestWorkflowLifecycleTests(unittest.TestCase):
         disposition="REVIEW_REQUIRED",
         status="STAGED",
     ):
+        staged = Path(self.temp.name) / (artifact_id + ".json")
+        staged.write_bytes(b"fixture" * 7 + b"!")
         self.store.add_artifact(
             {
                 "id": artifact_id,
                 "job_id": "job-workflow",
                 "relative_path": artifact_id + ".json",
-                "sha256": "b" * 64,
-                "size_bytes": 50,
+                "sha256": hashlib.sha256(staged.read_bytes()).hexdigest(),
+                "size_bytes": staged.stat().st_size,
+                "staged_path": str(staged),
                 "media_type": "application/json",
                 "artifact_type": "document",
                 "domain": "knowledge",
@@ -49,6 +55,27 @@ class IngestWorkflowLifecycleTests(unittest.TestCase):
                 "metadata": {},
             }
         )
+
+    def leased_attempt(self, job_id, *, generation, ok, error="", failed_artifact_ids=None):
+        # Advance the synthetic clock/due row without waiting for real backoff.
+        with self.store.connect() as c:
+            c.execute("UPDATE projection_outbox SET next_attempt_at='2000-01-01T00:00:00+00:00' WHERE job_id=? AND generation=? AND status='pending'", (job_id,generation))
+        lease = self.store.claim_projection(job_id)
+        self.assertIsNotNone(lease)
+        self.assertEqual(lease["generation"], generation)
+        self.assertTrue(self.store.begin_projection_dispatch(job_id,generation,lease["lease_token"]))
+        return self.store.record_projection_outbox_attempt(job_id,generation=generation,ok=ok,
+            lease_token=lease["lease_token"],reason_code="http_429",failed_artifact_ids=failed_artifact_ids)
+
+    def stopped_generation(self):
+        queued=self.store.queue_projection_job("job-workflow",reason="fixture",max_attempts=1)
+        stopped=self.leased_attempt("job-workflow",generation=queued["generation"],ok=False)
+        self.assertEqual(stopped["status"],"dead_letter")
+        return stopped["generation"]
+
+    def authorized_replay(self,generation,key="fixture-replay"):
+        snapshot=self.store.projection_replay_snapshot("job-workflow",generation)
+        return self.store.authorize_projection_replay("job-workflow",generation,key,fingerprint(snapshot))
 
     def test_inventory_distinguishes_review_from_projectable_and_project_is_editable(self):
         self.add_artifact(
@@ -214,12 +241,8 @@ class IngestWorkflowLifecycleTests(unittest.TestCase):
             disposition="APPROVED_FOR_DOWNSTREAM_IMPORT",
             status="APPROVED",
         )
-        stopped = self.store.transition_artifact_workflow(
-            "artifact-workflow",
-            stage="projection_handoff_stopped",
-            work_state="dead_letter",
-            reason="retry budget exhausted",
-        )
+        generation = self.stopped_generation()
+        stopped = self.store.workflow_for_artifact("artifact-workflow")
         self.assertEqual(stopped["work_state"], "dead_letter")
 
         stale = self.store.transition_artifact_workflow(
@@ -232,7 +255,9 @@ class IngestWorkflowLifecycleTests(unittest.TestCase):
         self.assertEqual(stale["work_state"], "dead_letter")
         self.assertEqual(stale["stage"], "projection_handoff_stopped")
 
-        self.store.projection_outbox_retry("job-workflow")
+        with self.assertRaisesRegex(ValueError,"explicit_scoped_replay"):
+            self.store.projection_outbox_retry("job-workflow")
+        self.authorized_replay(generation)
         reopened = self.store.workflow_for_artifact("artifact-workflow")
         self.assertEqual(reopened["work_state"], "active")
 
@@ -347,7 +372,7 @@ class IngestWorkflowLifecycleTests(unittest.TestCase):
             1,
         )
 
-        first = self.store.record_projection_outbox_attempt(
+        first = self.leased_attempt(
             "job-workflow",
             generation=queued["generation"],
             ok=False,
@@ -356,7 +381,7 @@ class IngestWorkflowLifecycleTests(unittest.TestCase):
         self.assertEqual(first["status"], "pending")
         self.assertEqual(first["attempts"], 1)
 
-        stopped = self.store.record_projection_outbox_attempt(
+        stopped = self.leased_attempt(
             "job-workflow",
             generation=queued["generation"],
             ok=False,
@@ -382,18 +407,16 @@ class IngestWorkflowLifecycleTests(unittest.TestCase):
             "job-workflow",
         )
 
-        retried = self.store.projection_outbox_retry(
-            "job-workflow"
-        )
+        retried = self.authorized_replay(stopped["generation"])
         self.assertEqual(retried["status"], "pending")
         self.assertEqual(retried["attempts"], 0)
         workflow = self.store.workflow_for_artifact(
             "artifact-workflow"
         )
-        self.assertEqual(workflow["stage"], "staged")
+        self.assertEqual(workflow["stage"], "ready_for_projection")
         self.assertEqual(workflow["work_state"], "active")
 
-        delivered = self.store.record_projection_outbox_attempt(
+        delivered = self.leased_attempt(
             "job-workflow",
             generation=retried["generation"],
             ok=True,
@@ -403,88 +426,39 @@ class IngestWorkflowLifecycleTests(unittest.TestCase):
 
     def test_projection_retry_reopens_workflows_before_queueing_generation(self):
         self.add_artifact(disposition="AUTO_STAGE", status="STAGED")
-        self.store.transition_artifact_workflow(
-            "artifact-workflow",
-            stage="projection_handoff_stopped",
-            work_state="dead_letter",
-            reason="automatic handoff exhausted",
-        )
-
-        observed = {}
-        original_queue = self.store.queue_projection_job
-
-        def queue_after_reopen(job_id, **kwargs):
-            observed["workflow"] = self.store.workflow_for_artifact(
-                "artifact-workflow"
-            )
-            return original_queue(job_id, **kwargs)
-
-        self.store.queue_projection_job = queue_after_reopen
-        try:
-            retried = self.store.projection_outbox_retry("job-workflow")
-        finally:
-            self.store.queue_projection_job = original_queue
-
-        self.assertEqual(observed["workflow"]["work_state"], "active")
-        self.assertEqual(observed["workflow"]["stage"], "staged")
-        self.assertEqual(retried["status"], "pending")
+        generation=self.stopped_generation()
+        receipt=self.authorized_replay(generation)
+        self.assertEqual(receipt["generation"],generation+1)
+        self.assertEqual(receipt["status"],"pending")
+        workflow=self.store.workflow_for_artifact("artifact-workflow")
+        self.assertEqual((workflow["stage"],workflow["work_state"]),("ready_for_projection","active"))
+        self.assertTrue(receipt["prior_failure_preserved"])
 
     def test_projection_retry_queue_failure_restores_stopped_workflow(self):
         self.add_artifact(disposition="AUTO_STAGE", status="STAGED")
-        self.store.transition_artifact_workflow(
-            "artifact-workflow",
-            stage="projection_handoff_stopped",
-            work_state="dead_letter",
-            reason="automatic handoff exhausted",
-        )
-
-        original_queue = self.store.queue_projection_job
-
-        def fail_queue(*_args, **_kwargs):
-            raise RuntimeError("outbox unavailable")
-
-        self.store.queue_projection_job = fail_queue
-        try:
-            with self.assertRaisesRegex(RuntimeError, "outbox unavailable"):
-                self.store.projection_outbox_retry("job-workflow")
-        finally:
-            self.store.queue_projection_job = original_queue
-
-        workflow = self.store.workflow_for_artifact("artifact-workflow")
-        self.assertEqual(workflow["work_state"], "dead_letter")
-        self.assertEqual(workflow["stage"], "projection_handoff_stopped")
-        self.assertIn("retry could not be queued", workflow["blocked_reason"])
-        self.assertIn("outbox unavailable", workflow["last_error"])
+        generation=self.stopped_generation()
+        snapshot=self.store.projection_replay_snapshot("job-workflow",generation)
+        with self.store.connect() as c:
+            c.execute("""CREATE TRIGGER fixture_fault BEFORE UPDATE ON artifact_workflow
+                WHEN NEW.work_state='active' BEGIN SELECT RAISE(ABORT,'fixture fault'); END""")
+        with self.assertRaisesRegex(sqlite3.IntegrityError,"fixture fault"):
+            self.store.authorize_projection_replay("job-workflow",generation,"fixture-fault",fingerprint(snapshot))
+        self.assertEqual(self.store.projection_replay_snapshot("job-workflow",generation),snapshot)
+        with self.store.connect() as c:
+            c.execute("DROP TRIGGER fixture_fault")
+        self.assertEqual(self.authorized_replay(generation)["status"],"pending")
 
     def test_projection_retry_queue_failure_does_not_clobber_concurrent_transition(self):
         self.add_artifact(disposition="AUTO_STAGE", status="STAGED")
-        self.store.transition_artifact_workflow(
-            "artifact-workflow",
-            stage="projection_handoff_stopped",
-            work_state="dead_letter",
-            reason="automatic handoff exhausted",
-        )
-
-        original_queue = self.store.queue_projection_job
-
-        def fail_after_concurrent_completion(*_args, **_kwargs):
-            self.store.transition_artifact_workflow(
-                "artifact-workflow",
-                stage="verified",
-                work_state="completed",
-            )
-            raise RuntimeError("outbox unavailable")
-
-        self.store.queue_projection_job = fail_after_concurrent_completion
-        try:
-            with self.assertRaisesRegex(RuntimeError, "outbox unavailable"):
-                self.store.projection_outbox_retry("job-workflow")
-        finally:
-            self.store.queue_projection_job = original_queue
-
-        workflow = self.store.workflow_for_artifact("artifact-workflow")
-        self.assertEqual(workflow["work_state"], "completed")
-        self.assertEqual(workflow["stage"], "verified")
+        generation=self.stopped_generation()
+        snapshot=self.store.projection_replay_snapshot("job-workflow",generation)
+        # An independently changed source revision invalidates the old preview.
+        with self.store.connect() as c:
+            c.execute("UPDATE artifacts SET sha256=? WHERE id='artifact-workflow'",("c"*64,))
+        with self.assertRaisesRegex(ValueError,"stale_replay_preview"):
+            self.store.authorize_projection_replay("job-workflow",generation,"stale-fixture",fingerprint(snapshot))
+        self.assertEqual(self.store.workflow_for_artifact("artifact-workflow")["work_state"],"dead_letter")
+        self.assertEqual(self.store.projection_outbox_inventory(status="dead_letter")["total"],1)
 
     def test_projection_dead_letter_targets_only_failed_artifacts(self):
         self.add_artifact(
@@ -507,7 +481,7 @@ class IngestWorkflowLifecycleTests(unittest.TestCase):
             reason="mixed job projection",
             max_attempts=1,
         )
-        stopped = self.store.record_projection_outbox_attempt(
+        stopped = self.leased_attempt(
             "job-workflow",
             generation=queued["generation"],
             ok=False,
@@ -552,7 +526,7 @@ class IngestWorkflowLifecycleTests(unittest.TestCase):
             reason="transport failure",
             max_attempts=1,
         )
-        self.store.record_projection_outbox_attempt(
+        self.leased_attempt(
             "job-workflow",
             generation=queued["generation"],
             ok=False,
@@ -592,7 +566,7 @@ class IngestWorkflowLifecycleTests(unittest.TestCase):
         self.assertNotEqual(workflow["work_state"], "dead_letter")
         self.assertNotEqual(workflow["stage"], "projection_handoff_stopped")
 
-        delivered = self.store.record_projection_outbox_attempt(
+        delivered = self.leased_attempt(
             "job-workflow",
             generation=second["generation"],
             ok=True,

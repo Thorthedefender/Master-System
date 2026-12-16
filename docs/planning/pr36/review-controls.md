@@ -19,3 +19,7 @@ POST /api/ingest/review-priority with job_id, artifact_id, priority (0–3), exp
 ## 041–045 additions
 
 GET /api/ingest/review-queue/export?job_id=... returns aggregate counts only. POST /api/ingest/review-notification with job_id, artifact_id, confirm:true creates or retrieves a durable in-app notice once per unresolved state/UTC day. Both use existing scoped owner credential. No outbound transport. Successful decision, priority and notification audit entries include version, actor, outcome and revision. Legacy audit rows remain unchanged.
+
+## 046–050 additions
+
+Startup legacy reconciliation now uses a durable checkpoint that advances only after a job's reconciliation completes. A new pass starts only after the previous pass completed; incomplete passes resume. Replay never invokes a review decision. The dashboard separates active and historical counters. Audit 1.6 adds an observed active-review resolution approval rate; old audit entries without prior state remain unknown. See workstream-01-acceptance.md for unexecuted load harness and acceptance gates.

@@ -63,7 +63,7 @@ class ReviewEvidenceTests(unittest.TestCase):
             # Emulate pre-control additive schema; decisions remain in old ledger.
             for name in ("artifact","decision","people"):
                 c.execute("DROP TRIGGER IF EXISTS ingest_review_"+name+"_revision")
-            for name in ("revision","request","priority","notification"):
+            for name in ("revision","request","priority","notification","reconcile_checkpoint"):
                 c.execute("DROP TABLE IF EXISTS ingest_review_"+name)
         for _ in range(2):
             store=IngestStore(self.db)

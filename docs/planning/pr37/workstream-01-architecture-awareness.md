@@ -51,8 +51,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-039 | Topology Control Center | Real health, last observation and gaps visible. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-040 | Cross-version compatibility | Old/new supported APIs interoperate or stop safely. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-041 | Environment separation | Production, synthetic and Lab roots cannot share writable state accidentally. | IMPLEMENTED_VALIDATION_PENDING |
-| PR37-042 | Lab interface registry | Master discovers approved capabilities only, no sandbox control. | OPEN |
-| PR37-043 | Master-to-Lab request schema | Exact scope, data permissions, budget and result expectation. | OPEN |
+| PR37-042 | Lab interface registry | Master discovers approved capabilities only, no sandbox control. | IMPLEMENTED_VALIDATION_PENDING |
+| PR37-043 | Master-to-Lab request schema | Exact scope, data permissions, budget and result expectation. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-044 | Lab result trust boundary | Treat results as evidence, never auto-apply code or configuration. | OPEN |
 | PR37-045 | Operational coverage audit | Map active components to awareness, invocation and recovery owners. | OPEN |
 | PR37-046 | PR36 native integration map | Distinguish actual coordinator/journal/memory call paths from harnesses. | OPEN |
@@ -314,3 +314,12 @@ Next transaction: PR37-040 (Cross-version compatibility).
 - Static GitHub commit and ledger read-back; local git ls-remote failed DNS (exit 128), executable/browser verification pending. No manual Actions dispatch, merge/deployment or host acceptance.
 
 Next transaction: PR37-042 (Lab interface registry).
+
+
+## PR37 implementation batch 042–043
+
+- **PR37-042** — `b0e534bc014be257a7c2ed3800fb1d6d1cdcb787`. Audited Lab architecture/isolation policy and placeholder route contracts; actual services/ai-lab-future contains only .gitkeep. Added immutable Master-side catalog of two proposed synthetic-only planning descriptors and exact, default-deny operator allowlist (MSC_MASTER_LAB_PLANNING_APPROVALS); malformed or duplicate approval policy fails closed as a whole. GET /api/master/lab-interface-registry exposes only explicitly approved descriptors and deterministic registry revision. Shared runtime contract, component inventory and native capability registry disclose actual unavailability; no invented Lab endpoint, network discovery, sandbox control, approval or dispatch. Four regression methods cover default deny, approved-only visibility, invalid policy and placeholder truthfulness. Descriptor identities, proposed scenario choices and ceilings are conservative implementation choices, not confirmed Lab capabilities or owner grants.
+- **PR37-043** — `0f07a43528ebad21bc579f0102f177975f6ff375`. Added Master-side POST /api/master/lab-request-preview with separate default-deny bearer digest (MSC_MASTER_LAB_PREVIEW_TOKEN_SHA256) and descriptor approval/revision fence. Strict exact JSON envelope and bounded wire size (4096 bytes), authorization before body read, duplicate field and transfer coding rejection, exact data scope and permission, fixed synthetic scenarios, uint32 seed, bounded case/step/time budgets, expected review-only result revision, deterministic request digest. Unknown fields, stale registry, raw production data fields, commands, paths and URLs cannot pass the validator. No runtime dispatch, persistence, result ingestion, promotion, or production mutation. Synthetic Master startup rejects new Lab integration configuration while preserving optional protected Lab-root declaration. Six regression methods cover valid deterministic preview, default denial, unapproved fields, budget/revision limits, malformed input and HTTP pre-read authorization. Preview only; actual execution budget enforcement and transport/replay/abuse controls not implemented; token authorizes preview of all currently approved descriptors, not execution.
+- Follow-up `658ad69ed7fc91c7d827dbb91c74b29a5d96b152`: centralized scenario allowlist in immutable descriptor with discoverable result/data contract, normalized malformed JSON failure and added docs/architecture/master-lab-planning-interface.md. No owner approval or credential provisioned; Lab remains unavailable. Static commit read-back verified; local git ls-remote failed DNS (exit 128); executable/HTTP verification pending. No manual Actions dispatch, merge, deployment or live acceptance.
+
+Next transaction: PR37-044 (Lab result trust boundary).

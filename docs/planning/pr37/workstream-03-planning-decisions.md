@@ -46,8 +46,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-134 | Planning horizon budget | Bound recursive planning; checkpoint before scope expansion. | PARTIAL_VALIDATION_PENDING |
 | PR37-135 | Replanning on state change | Only unfinished affected steps revised; completed effects retained. | PARTIAL_VALIDATION_PENDING |
 | PR37-136 | Divergence detection | Unexpected observed effect pauses plan and records discrepancy. | PARTIAL_VALIDATION_PENDING |
-| PR37-137 | Decision deduplication | Same operation key returns same receipt; altered payload conflicts. | OPEN |
-| PR37-138 | Restart idempotency | Already committed plan effects not repeated. | OPEN |
+| PR37-137 | Decision deduplication | Same operation key returns same receipt; altered payload conflicts. | IMPLEMENTED_VALIDATION_PENDING |
+| PR37-138 | Restart idempotency | Already committed plan effects not repeated. | PARTIAL_VALIDATION_PENDING |
 | PR37-139 | Outcome postconditions | HTTP success alone insufficient for verified effect. | OPEN |
 | PR37-140 | Completion aggregation | Mandatory children verified and exceptions documented. | OPEN |
 | PR37-141 | Plan cancellation | Future work stopped; dispatched effects explicitly unresolved if needed. | OPEN |
@@ -247,3 +247,10 @@ Next scoped transaction: PR37-135 (Replanning on state change).
 PR37-135 `bd4777e`: exact graph delta, added/removed/modified and downstream affected steps, independent retained step identities, conservative whole-plan invalidation on native source or non-graph input change, prior checkpoint digest, current native source/validity checks and uncertainty gate for supersession/correction. PARTIAL: no authenticated completed native effects or executable selective replanning; uncertainty cannot be silently carried as completed. PR37-136 `8f24f31`: exact intended target projection declaration, bounded comparison with retained and currently admitted native World Model records, missing/changed state receipts, atomic checkpoint uncertainty and dependent review holds, idempotent observation journal. PARTIAL: no independent native effect adapter, verified postcondition, automatic runtime dispatch pause or cross-store atomicity. Fourteen regression methods added, unexecuted; full checkout/runtime verification not performed. Additive divergence table requires migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127 and 129–136 remain partial.
 
 Next scoped transaction: PR37-137 (Decision deduplication).
+
+
+## PR37 implementation batch 137–138
+
+PR37-137 `6230876`: persistent canonical operation-key binding for authenticated native review registration, exact receipt replay and changed action/payload/scope/grant conflicts, atomic approval and operation journal insertion. IMPLEMENTED_VALIDATION_PENDING for the review operation; no external effect adapter. PR37-138 `d0e5a3d`: extended keyed receipt replay to deferred enqueue and checkpoint review, same-database atomic savepoint, backing dependency and checkpoint integrity reconciliation, historical receipt replay without repeating local writes, connection restart and rollback regression cases. PARTIAL: no external committed-effect evidence, native dispatch claim/reconciliation, or cross-store atomicity. Fourteen regression methods added, unexecuted; full checkout/runtime verification not performed. Additive operation registry table/index requires migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136 and 138 remain partial.
+
+Next scoped transaction: PR37-139 (Outcome postconditions).

@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123 and 128 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127 and 129–136 partially implemented, validation pending; 137–500 remain OPEN. No transaction formally accepted.
+Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128 and 137 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136 and 138 partially implemented, validation pending; 139–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -173,8 +173,8 @@ Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 11
 | PR37-134 | PARTIAL_VALIDATION_PENDING | Planning horizon budget |
 | PR37-135 | PARTIAL_VALIDATION_PENDING | Replanning on state change |
 | PR37-136 | PARTIAL_VALIDATION_PENDING | Divergence detection |
-| PR37-137 | OPEN | Decision deduplication |
-| PR37-138 | OPEN | Restart idempotency |
+| PR37-137 | IMPLEMENTED_VALIDATION_PENDING | Decision deduplication |
+| PR37-138 | PARTIAL_VALIDATION_PENDING | Restart idempotency |
 | PR37-139 | OPEN | Outcome postconditions |
 | PR37-140 | OPEN | Completion aggregation |
 | PR37-141 | OPEN | Plan cancellation |
@@ -959,3 +959,10 @@ Next scoped transaction: PR37-135 (Replanning on state change).
 PR37-135 `bd4777e`: exact graph delta, added/removed/modified and downstream affected steps, independent retained step identities, conservative whole-plan invalidation on native source or non-graph input change, prior checkpoint digest, current native source/validity checks and uncertainty gate for supersession/correction. PARTIAL: no authenticated completed native effects or executable selective replanning; uncertainty cannot be silently carried as completed. PR37-136 `8f24f31`: exact intended target projection declaration, bounded comparison with retained and currently admitted native World Model records, missing/changed state receipts, atomic checkpoint uncertainty and dependent review holds, idempotent observation journal. PARTIAL: no independent native effect adapter, verified postcondition, automatic runtime dispatch pause or cross-store atomicity. Fourteen regression methods added, unexecuted; full checkout/runtime verification not performed. Additive divergence table requires migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127 and 129–136 remain partial.
 
 Next scoped transaction: PR37-137 (Decision deduplication).
+
+
+## PR37 implementation batch 137–138
+
+PR37-137 `6230876`: persistent canonical operation-key binding for authenticated native review registration, exact receipt replay and changed action/payload/scope/grant conflicts, atomic approval and operation journal insertion. IMPLEMENTED_VALIDATION_PENDING for the review operation; no external effect adapter. PR37-138 `d0e5a3d`: extended keyed receipt replay to deferred enqueue and checkpoint review, same-database atomic savepoint, backing dependency and checkpoint integrity reconciliation, historical receipt replay without repeating local writes, connection restart and rollback regression cases. PARTIAL: no external committed-effect evidence, native dispatch claim/reconciliation, or cross-store atomicity. Fourteen regression methods added, unexecuted; full checkout/runtime verification not performed. Additive operation registry table/index requires migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136 and 138 remain partial.
+
+Next scoped transaction: PR37-139 (Outcome postconditions).

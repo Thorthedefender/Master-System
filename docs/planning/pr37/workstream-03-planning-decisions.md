@@ -56,8 +56,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-144 | Planning fairness | Bound starvation across permitted projects. | PARTIAL_VALIDATION_PENDING |
 | PR37-145 | Decision feedback | Compare expected versus verified effect without automatic policy change. | PARTIAL_VALIDATION_PENDING |
 | PR37-146 | Deterministic planning replay | Fixed goal and environment revision reproduce graph and policy result. | IMPLEMENTED_VALIDATION_PENDING |
-| PR37-147 | Adversarial plan tests | Cycles, stale approval, fabricated capabilities and conflicts denied. | OPEN |
-| PR37-148 | Decision performance profile | Measure plan and validator cost under declared workload. | OPEN |
+| PR37-147 | Adversarial plan tests | Cycles, stale approval, fabricated capabilities and conflicts denied. | IMPLEMENTED_VALIDATION_PENDING |
+| PR37-148 | Decision performance profile | Measure plan and validator cost under declared workload. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-149 | Decision timeline UI | Show revision, approval, dependency and actual verified outcomes. | OPEN |
 | PR37-150 | Planning acceptance | Synthetic completion, pause, cancellation, replan and recovery all evidenced. | OPEN |
 
@@ -282,3 +282,10 @@ Next scoped transaction: PR37-145 (Decision feedback).
 PR37-145 `5072c23`: durable declared-plan feedback receipts, unverified caller reports quarantined from learning, memory and reinforcement, native projection comparison counts and review-only adjustment proposals. PR37-146 `070b3b8`: pinned source dependency, historical timestamp, runtime revision, Python version, capability catalog and selected policy source hashes; repeated exact and permuted graph replay for five native planning stages; immutable revision and executive/stored review verification. Also closes declared-plan executive attention/curiosity feedback bypass. PARTIAL 145: independently verified native effects and approved policy-adjustment adapters unavailable; actual prediction error remains null. 146 implementation submitted, validation pending: bounded historical planning-stage replay, not full inference/runtime replay or complete environment capture. Legacy non-plan feedback behavior unchanged. Fourteen regression methods added, unexecuted; full checkout/runtime verification not performed. Additive feedback table/index requires migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142 and 144–145 remain partial.
 
 Next scoped transaction: PR37-147 (Adversarial plan tests).
+
+
+## PR37 implementation batch 147–148
+
+PR37-147 `8c3ac37`: adversarial graph, capability, condition, priority, grant, clock and deferred replay regressions; repaired malformed reasoning outcome allowlist syntax, exact indexed approval binding and receipt integrity, ambiguous bearer headers and deferred wake replay integrity. PR37-148 `2812989`: bounded synthetic planning profiler across 15 graph workloads, measured stage latency reporting harness, deterministic output checks, early closure-search pruning at existing candidate cap, one capability reason calculation per step and cooperative replay deadlines. IMPLEMENTED_VALIDATION_PENDING for both scoped transactions; actual test execution, measured profiler output and production performance verification remain pending. Twenty-five new test methods submitted (18 adversarial, 7 profiling). No new database schema, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142 and 144–145 remain partial.
+
+Next scoped transaction: PR37-149 (Decision timeline UI).

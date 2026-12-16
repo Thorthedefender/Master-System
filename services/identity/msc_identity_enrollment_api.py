@@ -8,6 +8,7 @@ from .msc_technical_relationships import (authorize_technical, declare, ontology
     correction_preview, correction_commit, audit_export, legacy_page)
 from services.relational import msc_technical_relational_memory as technical_memory
 from services.fabric import msc_technical_semantic_memory as technical_semantic
+from services.fabric import msc_technical_learning_review as technical_learning
 
 PREFIX="/api/identity/enrollment/"
 MAX_BODY=256*1024
@@ -39,6 +40,11 @@ def post(handler,store,route):
             raise ValueError("invalid_request")
         project=body.pop("project",None)
         action=route[len(PREFIX):]
+        if action.startswith("learning/"):
+            if action!="learning/submit":
+                return handler.json(404,{"ok":False,"error":"learning_route_not_found"})
+            learning_scope=technical_learning.authorize(handler.headers.get("Authorization"),project)
+            return handler.json(200,{"ok":True,"result":technical_learning.submit(store,learning_scope,body)})
         if action.startswith("semantic/"):
             operations={"semantic/stage":technical_semantic.stage,"semantic/preview":technical_semantic.preview,
                 "semantic/review":technical_semantic.review,"semantic/remove":technical_semantic.remove,
@@ -156,6 +162,14 @@ def get(handler,store,route,query_string):
         if any(len(x)!=1 for x in query.values()):
             raise ValueError("invalid_query")
         action=route[len(PREFIX):]
+        if action.startswith("learning/"):
+            if action!="learning/inventory":
+                return handler.json(404,{"ok":False,"error":"learning_route_not_found"})
+            if "project" not in query or set(query)-{"project","after","limit"}:
+                raise ValueError("invalid_query")
+            learning_scope=technical_learning.authorize(handler.headers.get("Authorization"),query["project"][0])
+            result=technical_learning.inventory(store,learning_scope,query.get("after",[""])[0],int(query.get("limit",["50"])[0]))
+            return handler.json(200,{"ok":True,"result":result})
         if action.startswith("semantic/"):
             routes={"semantic/inventory":({"project"},{"after","limit"}),
                 "semantic/accepted":({"project"},{"after","limit"}),

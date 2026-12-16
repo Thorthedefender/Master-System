@@ -57,8 +57,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-045 | Operational coverage audit | Map active components to awareness, invocation and recovery owners. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-046 | PR36 native integration map | Distinguish actual coordinator/journal/memory call paths from harnesses. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-047 | Runtime convergence | Repeated isolated boot from same state yields equivalent stable snapshot. | IMPLEMENTED_VALIDATION_PENDING |
-| PR37-048 | System invariants fault suite | Stale, missing and conflicting dependency state produces conservative outcomes. | OPEN |
-| PR37-049 | Historical architecture migration | Candidate and old runtime start against isolated persisted fixture. | OPEN |
+| PR37-048 | System invariants fault suite | Stale, missing and conflicting dependency state produces conservative outcomes. | IMPLEMENTED_VALIDATION_PENDING |
+| PR37-049 | Historical architecture migration | Candidate and old runtime start against isolated persisted fixture. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-050 | Architecture acceptance | Publish traced ownership, tested contracts, native gaps and actual evidence. | OPEN |
 
 ## Evidence
@@ -341,3 +341,12 @@ Next transaction: PR37-046 (PR36 native integration map).
 - GitHub source and commits read back; local git ls-remote actually failed DNS (exit 128, Could not resolve host: github.com). All nine new regression methods remain unexecuted. No manual Actions dispatch, merge/deployment, actual production restore or live acceptance.
 
 Next transaction: PR37-048 (System invariants fault suite).
+
+
+## PR37 implementation batch 048–049
+
+- **PR37-048** — `a4e688326cc02b48d8c45ad29ef35fc7222f997c`; follow-up `f74b5d4b1c8ea6a55ce2a85acfe8ff33299ed169`. Audited native proxy mutation path, peer cache, boot readiness, principal and writer guards. Replaced permissive missing-evidence fallback with explicit hold for missing, duplicate/conflicting, unconfigured, unhealthy, unknown, expired or nonnative observations. Existing integrated proxy POST/DELETE guard now requires unique current native health evidence with bounded age and source metadata. Reads remain subject to existing degraded boot policy; fresh health is necessary, not authority. Boot dependency reporting shares this check, including entirely absent required peers. Five new composite regression methods and adjusted existing degraded-policy fixture cover missing/conflicting evidence, expiry/synthetic/invalid metadata, simultaneous stale state and denied principal scope, failed writer revision and missing peer readiness. Composite grant fixture composes existing guards without claiming actual proxy authentication or network effects. Conservative choice: cold/stale cache writes return 503 until later fresh observation; no automatic retry or fallback, no live peer validation. Does not add new authorization or enforce all cross-service mutations; existing native endpoints and probe semantics require live compatibility testing.
+- **PR37-049** — `5046a26948ba2dcb71f8366c56e2ad4811c6d4b0`. Retained exact PR36 deployed-main base server.py from commit 59ccc9bd2dc95b047fd9920a02eaf55dd5d77861 as non-imported test fixture; GitHub read-back confirmed matching blob b0ab3cfe293783d744b3573aa2b85bad5581e3eb. Added two separate-process synthetic regression methods: old startup, seed each of 13 legacy tables, candidate startup, historical rollback startup and candidate restart, compare all legacy column definitions and fixture rows; incompatible schema must fail closed with row retention. Actual base scripts run under isolated environment and temporary state with no-socket server double. Historical schema is source-derived, not actual host data. Scope base master.db only; full canonical runtime, native relational/subsystem migrations, deployed volume provenance, actual image rollback and host acceptance remain unverified. No actual restore or deployment performed.
+- Local git ls-remote executed and failed with Could not resolve host: github.com (exit 128). Seven new test methods plus updated existing fixture not executed. GitHub source/commit read-back completed; no manual Actions dispatch or merge.
+
+Next transaction: PR37-050 (Architecture acceptance).

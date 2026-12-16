@@ -634,6 +634,21 @@ class H(master.H):
             if not item:
                 return self.json(404, {"ok": False, "error": "memory_not_found"})
             return self.json(200, {"ok": True, "memory": item, "links": MEMORY_STORE.links_for(memory_id)})
+        if parsed.path == "/api/world/reconciliation":
+            query = parse_qs(parsed.query, keep_blank_values=True)
+            try:
+                if set(query) - {"lane", "after", "upper", "limit"} or any(len(v) != 1 for v in query.values()):
+                    raise ValueError("invalid_reconciliation_query")
+                args = {"lane": query.get("lane", ["feed"])[0],
+                        "after": int(query.get("after", ["0"])[0]),
+                        "limit": int(query.get("limit", ["50"])[0])}
+                if "upper" in query:
+                    args["upper"] = int(query["upper"][0])
+                return self.json(200, WORLD_STORE.reconciliation_preview(**args))
+            except ValueError:
+                return self.json(400, {"ok": False, "error": "invalid_reconciliation_query"})
+            except (sqlite3.Error, SubscriptionIntegrityError):
+                return self.json(503, {"ok": False, "error": "reconciliation_unavailable"})
         if parsed.path == "/api/world/subscription":
             try:
                 return self.json(200, WORLD_STORE.subscription_status())

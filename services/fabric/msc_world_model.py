@@ -22,6 +22,7 @@ from pathlib import Path
 from services.storage.msc_sqlite import durable_connect
 from services.fabric.msc_observation_freshness import ObservationFreshness
 from services.fabric import msc_world_subscription as subscription
+from services.fabric import msc_world_reconciliation as reconciliation
 from typing import Any, Iterable
 
 
@@ -171,6 +172,15 @@ class WorldModelStore:
                         END""")
 
             subscription.install(con)
+
+    def reconciliation_preview(self, **kwargs):
+        return reconciliation.read_preview(self.db_path, **kwargs)
+
+    def repair_subscription_receipts(self, *, expected_cursor, candidates):
+        # Native maintenance only: no public correction route or automatic repair.
+        with self._lock, closing(self._connect()) as con, con:
+            con.execute('BEGIN IMMEDIATE')
+            return reconciliation.repair_missing_receipts(con, expected_cursor=expected_cursor, candidates=candidates)
 
     def subscription_status(self):
         return subscription.read_status(self.db_path)

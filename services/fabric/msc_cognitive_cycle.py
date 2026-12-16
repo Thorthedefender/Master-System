@@ -98,6 +98,7 @@ from services.fabric import msc_plan_pause as pause_control
 from services.fabric.msc_completion_aggregation import from_evidence as aggregate_completion, verify_cycle_completion
 from services.fabric.msc_manual_handoff import assess as assess_handoff, verify_cycle_handoff
 from services.fabric import msc_planning_fairness as fairness
+from services.fabric import msc_autonomy_modes as autonomy_modes
 from services.fabric import msc_decision_feedback as decision_feedback
 from services.fabric import msc_decision_timeline as decision_timeline
 import os
@@ -222,6 +223,7 @@ class CognitiveCycleEngine:
             con.execute(pause_control.DDL)
             con.executescript(fairness.DDL)
             con.executescript(decision_feedback.DDL)
+            con.execute(autonomy_modes.DDL)
 
     @staticmethod
     def _observation_facts(observations: dict[str, Any]) -> dict[str, Any]:
@@ -1424,6 +1426,18 @@ class CognitiveCycleEngine:
                 output.append(preview)
             return output
 
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def change_autonomy_mode(self,headers,body):
+        """Internal exact operator mode transition; not a plan grant."""
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            return autonomy_modes.transition(con,headers,body)
+
+    def autonomy_status(self):
+        with self._lock,self._connect() as con:
+            return autonomy_modes.status(con)
+
     def state(self) -> dict[str, Any]:
         if not store_available("brain"):
             return {"ok": False, "summary": {}, "error": "core_read_unavailable",
@@ -1432,6 +1446,7 @@ class CognitiveCycleEngine:
             cycles = con.execute("SELECT COUNT(*) FROM cognitive_cycles").fetchone()[0]
             feedback = con.execute("SELECT COUNT(*) FROM cognitive_feedback").fetchone()[0]
             lifecycle_receipts = recent_receipts(con)
+            autonomy_status = autonomy_modes.status(con)
         failures = []
         memory_summary = None
         if self.memory is not None:
@@ -1448,6 +1463,7 @@ class CognitiveCycleEngine:
             "recent": self.recent(20),
             "cognitive_stage_receipts": lifecycle_receipts,
             "reasoning_telemetry": telemetry_summary(),
+            "autonomy": autonomy_status,
             "_snapshot_read_failures": failures,
             "safety": {
                 "external_execution": False,

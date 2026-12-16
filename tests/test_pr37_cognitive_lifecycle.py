@@ -42,6 +42,9 @@ class CognitiveLifecycleTests(unittest.TestCase):
         self.assertEqual(row["cognitive_lifecycle"]["core"]["status"],"candidate_complete")
         self.assertEqual(row["cognitive_lifecycle"]["executive"]["status"],"incomplete")
         self.assertFalse(row["final_conclusion_verified"])
+        with self.assertRaisesRegex(ValueError,"cognitive_cycle_incomplete"):
+            self.engine.feedback(cycle_id=row["cycle_id"],outcome="fixture",score=1.0)
+        self.assertEqual(self.engine.state()["summary"]["feedback"],0)
 
     def test_success_and_illegal_transition(self):
         cycle=self.runtime.run(goal="fixture")["cycle"]

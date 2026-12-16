@@ -387,6 +387,14 @@ class CognitiveCycleEngine:
             row = con.execute("SELECT goal,result_json FROM cognitive_cycles WHERE cycle_id=?", (cycle_id,)).fetchone()
             if not row:
                 raise ValueError("cycle not found")
+            stored = json.loads(row["result_json"])
+            run_id = (stored.get("runtime_context") or {}).get("run_id")
+            stages = read_receipts(con,run_id)
+            if (stored.get("cognitive_lifecycle") is not None or stages) and (
+                stages.get("core",{}).get("status")!="candidate_complete" or
+                ("executive" in stages and stages["executive"].get("status")!="candidate_complete")
+            ):
+                raise ValueError("cognitive_cycle_incomplete")
             feedback_id = str(uuid.uuid4())
             now = _now()
             sequence = con.execute("INSERT INTO cognitive_causal_sequence(operation_id,operation,parent_cycle_id) VALUES(?,'feedback',?)", (feedback_id, cycle_id)).lastrowid

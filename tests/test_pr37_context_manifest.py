@@ -29,6 +29,7 @@ class ContextManifestTests(unittest.TestCase):
         entity=next(r for r in result["items"] if r["lane"]=="world_entity")
         self.assertEqual(entity["revision"]["value"],2)
         self.assertEqual(len(entity["observed_projection_sha256"]),64)
+        self.assertEqual(len(entity["source_reference_sha256"]),64)
         self.assertNotIn("reported",repr(result))
 
     def test_missing_required_source_holds_explicit_only(self):

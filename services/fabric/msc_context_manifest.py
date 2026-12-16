@@ -66,6 +66,13 @@ def _label(value):
     return value if type(value) is str and 0<len(value)<=256 else None
 
 
+def _score(value):
+    try:
+        return value if type(value) in (int,float) and math.isfinite(value) else None
+    except OverflowError:
+        return None
+
+
 def _tokens(value):
     return set(m.group(0).lower() for m in _TOKEN.finditer(value))
 
@@ -79,7 +86,7 @@ def build_manifest(*,goal,constraints,observations,memory,world,reasoning,logica
     grant={"scope_admission_checked":explicit,"source_grant_verified":False,
            "project_isolation_verified":False,"scope":"legacy-shared"}
 
-    def add(lane,ref,value,origin=None,revision=None,freshness="unknown",relevance=None):
+    def add(lane,ref,value,origin=None,revision=None,freshness="unknown",relevance=None,source_ref=None):
         if len(rows)>=_MAX_ROWS:
             raise ContextHold(["context_manifest_row_budget"])
         try:
@@ -91,7 +98,8 @@ def build_manifest(*,goal,constraints,observations,memory,world,reasoning,logica
         if origin is None: gaps.add(lane+"_origin_missing")
         if revision is None: gaps.add(lane+"_revision_unverified")
         rows.append({"lane":lane,"reference":ref,"origin":origin,"revision":revision,
-                     "observed_projection_sha256":fingerprint,"freshness":freshness,
+                     "observed_projection_sha256":fingerprint,"source_reference_sha256":digest(source_ref) if source_ref is not None else None,
+                     "freshness":freshness,
                      "relevance":relevance or {"kind":"unverified"},
                      "authorization":dict(grant)})
 
@@ -117,8 +125,7 @@ def build_manifest(*,goal,constraints,observations,memory,world,reasoning,logica
             gaps.add("memory_origin_missing")
         # updated_at changes during recall; it is not a content revision.
         add("memory",_label(item.get("memory_id")),item,origin if ref else None,None,"unknown",
-            {"kind":"native_retrieval_score","score":item.get("retrieval_score")
-             if type(item.get("retrieval_score")) in (int,float) and math.isfinite(item["retrieval_score"]) else None})
+            {"kind":"native_retrieval_score","score":_score(item.get("retrieval_score"))},source_ref=ref)
     snapshot=world.get("snapshot")
     rev=snapshot.get("revision") if type(snapshot) is dict else None
     revision={"kind":"world_snapshot","value":rev} if type(rev) is int and rev>=0 else None
@@ -138,7 +145,8 @@ def build_manifest(*,goal,constraints,observations,memory,world,reasoning,logica
         origin=_label(item.get("source_kind")) if _label(item.get("source_ref")) else None
         add("world_entity",_label(item.get("entity_id")),item,origin,revision,
             "current_eligible" if fresh else "stale_or_unknown",
-            {"kind":"lexical_overlap","count":len(query & _tokens(str(item.get("name",""))))})
+            {"kind":"lexical_overlap","count":len(query & _tokens(str(item.get("name",""))))},
+            source_ref=_label(item.get("source_ref")))
     for item in relations:
         if type(item) is not dict: raise ContextHold(["world_projection_invalid"])
         fresh=(item.get("freshness") or {}).get("current_evidence_eligible") is True
@@ -156,17 +164,20 @@ def build_manifest(*,goal,constraints,observations,memory,world,reasoning,logica
             {"kind":"native_overlap","count":item.get("overlap") if type(item.get("overlap")) is int else None})
     evaluation=_label(logical.get("evaluation_id"))
     ruleset=logical.get("rule_set_projection")
-    if evaluation is None or type(ruleset) is not dict or ruleset.get("complete") is not True:
+    rule_digest_ok=(type(ruleset) is dict and ruleset.get("complete") is True
+                    and type(ruleset.get("sha256")) is str and re.fullmatch(r"[0-9a-f]{64}",ruleset["sha256"]) is not None)
+    if evaluation is None or not rule_digest_ok:
         gaps.add("logic_source_unavailable")
     add("logic_evaluation",evaluation,ruleset,"logic_fabric" if evaluation else None,
         {"kind":"observed_rule_set_digest","value":ruleset.get("sha256")}
-        if type(ruleset) is dict and ruleset.get("complete") is True else None,
+        if rule_digest_ok else None,
         "evaluated_this_run",{"kind":"rule_evaluation"})
     # All declared source lanes are required for explicit scoped requests.
     # A source-level grant is still unverified even when admission succeeded.
     required={"memory_source_unavailable","memory_evidence_missing","memory_origin_missing",
               "world_source_unavailable","world_evidence_missing","world_evidence_stale",
               "world_entity_origin_missing","logic_source_unavailable","caller_observations_missing"}
+    required |= {g for g in gaps if g.endswith("_projection_unavailable") or g.endswith("_reference_missing")}
     if explicit and (required & gaps):
         raise ContextHold(required & gaps)
     return {"schema":SCHEMA,"run_id":run_id,"scope":"legacy-shared","items":rows,

@@ -16,8 +16,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-154 | Durable run record | Objective, policy, plan digest and terminal reason survive restart. | PARTIAL_VALIDATION_PENDING |
 | PR37-155 | Scheduler registry | Bounded cadence and ownership; unknown schedules disabled. | PARTIAL_VALIDATION_PENDING |
 | PR37-156 | Cadence validation | Reject excessive, zero or conflicting intervals. | IMPLEMENTED_VALIDATION_PENDING |
-| PR37-157 | Due-task inventory | Checkpointed paged selection, no full-store scan per tick. | OPEN |
-| PR37-158 | Task lifecycle | Only legal queued/reserved/running/held/terminal transitions. | OPEN |
+| PR37-157 | Due-task inventory | Checkpointed paged selection, no full-store scan per tick. | IMPLEMENTED_VALIDATION_PENDING |
+| PR37-158 | Task lifecycle | Only legal queued/reserved/running/held/terminal transitions. | PARTIAL_VALIDATION_PENDING |
 | PR37-159 | Task fairness | Measure bounded progress for lower-priority authorized work. | OPEN |
 | PR37-160 | Worker lease fencing | One claim owner; expired worker cannot commit. | OPEN |
 | PR37-161 | Dispatch uncertainty | Ambiguous external effect held for reconciliation, never blindly resent. | OPEN |
@@ -142,3 +142,10 @@ Next scoped transaction: PR37-155 (Scheduler registry).
 PR37-155 `700a80d`: durable server-configured scheduler registry, exact schedule/job ownership, disabled tombstones, indexed due times and atomic compare-and-set local nomination with stale-pin rejection and no catch-up bursts. PARTIAL: no scheduler process, worker claims or task dispatch. PR37-156 `86d793d`: typed 60–86400 second metadata and 300–86400 second proposal cadence, exact aggregate nominal rate limits (three/minute overall, two/minute/owner), read-only configuration impact preview pinned before core reconciliation, unchanged due-time preservation and non-accelerating interval changes. Implementation submitted, validation pending; cadence is nominal, not instantaneous concurrency or host capacity enforcement. Twenty regression methods added, unexecuted. Additive registry tables/index require migration/rollback verification. Bounded history and latest-nomination-only retention require later archival policy. Prior validation 001–150 passed at dde5094, not new revisions. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
 
 Next scoped transaction: PR37-157 (Due-task inventory).
+
+
+## PR37 implementation batch 157–158
+
+PR37-157 `61fdb5e`: bounded indexed due inventory with eight-row pages plus lookahead, durable CAS checkpoint, fixed sweep cutoff and config/mode pin invalidation. Completed sweeps revisit unconsumed or repositioned entries; nomination remains separately fenced. Implementation submitted, validation pending. PR37-158 `1017c98`: atomic local task materialization from persisted nomination, unique schedule/sequence identity, typed state machine and chained transition receipts, stale revision rejection, current-mode/config and expiry checks, terminal-state fencing. PARTIAL: native worker RUNNING/SUCCEEDED/FAILED transitions intentionally unavailable; local reservation is not a worker claim. Nineteen regression methods added, unexecuted. Additive tables/index require migration/rollback verification; no automatic tick, dispatch, worker authorization or effect verification. Lifetime registry 1024 tasks and 64 events/task require reviewed archival policy. Previous validation 001–150 passed at dde5094, not new revisions. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+Next scoped transaction: PR37-159 (Task fairness).

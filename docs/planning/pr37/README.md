@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128, 137, 143, 146–148 and 156 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–155 partially implemented, validation pending; 157–500 remain OPEN. No transaction formally accepted.
+Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128, 137, 143, 146–148 and 156–157 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–155 and 158 partially implemented, validation pending; 159–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -193,8 +193,8 @@ Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 11
 | PR37-154 | PARTIAL_VALIDATION_PENDING | Durable run record |
 | PR37-155 | PARTIAL_VALIDATION_PENDING | Scheduler registry |
 | PR37-156 | IMPLEMENTED_VALIDATION_PENDING | Cadence validation |
-| PR37-157 | OPEN | Due-task inventory |
-| PR37-158 | OPEN | Task lifecycle |
+| PR37-157 | IMPLEMENTED_VALIDATION_PENDING | Due-task inventory |
+| PR37-158 | PARTIAL_VALIDATION_PENDING | Task lifecycle |
 | PR37-159 | OPEN | Task fairness |
 | PR37-160 | OPEN | Worker lease fencing |
 | PR37-161 | OPEN | Dispatch uncertainty |
@@ -1029,3 +1029,10 @@ Next scoped transaction: PR37-155 (Scheduler registry).
 PR37-155 `700a80d`: durable server-configured scheduler registry, exact schedule/job ownership, disabled tombstones, indexed due times and atomic compare-and-set local nomination with stale-pin rejection and no catch-up bursts. PARTIAL: no scheduler process, worker claims or task dispatch. PR37-156 `86d793d`: typed 60–86400 second metadata and 300–86400 second proposal cadence, exact aggregate nominal rate limits (three/minute overall, two/minute/owner), read-only configuration impact preview pinned before core reconciliation, unchanged due-time preservation and non-accelerating interval changes. Implementation submitted, validation pending; cadence is nominal, not instantaneous concurrency or host capacity enforcement. Twenty regression methods added, unexecuted. Additive registry tables/index require migration/rollback verification. Bounded history and latest-nomination-only retention require later archival policy. Prior validation 001–150 passed at dde5094, not new revisions. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
 
 Next scoped transaction: PR37-157 (Due-task inventory).
+
+
+## PR37 implementation batch 157–158
+
+PR37-157 `61fdb5e`: bounded indexed due inventory with eight-row pages plus lookahead, durable CAS checkpoint, fixed sweep cutoff and config/mode pin invalidation. Completed sweeps revisit unconsumed or repositioned entries; nomination remains separately fenced. Implementation submitted, validation pending. PR37-158 `1017c98`: atomic local task materialization from persisted nomination, unique schedule/sequence identity, typed state machine and chained transition receipts, stale revision rejection, current-mode/config and expiry checks, terminal-state fencing. PARTIAL: native worker RUNNING/SUCCEEDED/FAILED transitions intentionally unavailable; local reservation is not a worker claim. Nineteen regression methods added, unexecuted. Additive tables/index require migration/rollback verification; no automatic tick, dispatch, worker authorization or effect verification. Lifetime registry 1024 tasks and 64 events/task require reviewed archival policy. Previous validation 001–150 passed at dde5094, not new revisions. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+Next scoped transaction: PR37-159 (Task fairness).

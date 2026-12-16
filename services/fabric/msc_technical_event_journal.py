@@ -274,6 +274,18 @@ def append(store,scope,body):
             worker=body.get("worker")
             _consumer(scope,worker,stream)
             _lease_guard(c,scope,worker,stream,body.get("lease_token"),required=True)
+            # An explicitly identified derivative publisher must prove that it
+            # consumed an authorized useful parent. Observations/telemetry are
+            # not a license to schedule another mutation.
+            if parent is None:
+                raise ValueError("fabric_derivative_parent_required")
+            parent_event=_event(c,scope,parent)
+            _consumer(scope,worker,parent_event["stream"])
+            if parent_event["event_type"]!="state_transition" or not c.execute(
+                """SELECT 1 FROM technical_fabric_consumer_receipt WHERE project=? AND principal=?
+                AND consumer=? AND event_id=? AND stream=? AND version=?""",
+                (*args[:2],worker,parent,parent_event["stream"],parent_event["version"])).fetchone():
+                raise PermissionError("fabric_derivative_parent_not_consumed")
         old=c.execute("""SELECT request_digest,receipt_json FROM technical_fabric_occurrence
             WHERE project=? AND principal=? AND stream=? AND occurrence_key=?
             UNION ALL SELECT request_digest,receipt_json FROM technical_fabric_occurrence_archive

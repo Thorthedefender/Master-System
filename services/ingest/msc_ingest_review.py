@@ -14,7 +14,7 @@ from msc_ingest_review_control import (revision_for, check_revision, validate_re
 _ALLOWED_ACTIONS = {"APPROVE", "REROUTE", "REJECT"}
 
 from msc_ingest_route_contract import (ROUTING_DESTINATIONS as _ROUTING_DESTINATIONS,
-    validate_owner_route, route_parts)
+    validate_owner_route, route_parts, builtin_destination)
 
 
 def routing_options() -> list[dict[str, Any]]:
@@ -357,9 +357,74 @@ class IngestReview:
                 "failed": sum(not item["ok"] for item in results),
                 "atomic_per_item": True, "direct_handoff_performed": False}
 
-    def review_queue(self, job_id, *, limit=50, cursor=None):
+    def review_queue(self, job_id, *, limit=50, cursor=None, filters=None, detail=False):
         with self.store.connect() as c:
-            return queue_page(c, job_id, limit=limit, cursor=cursor)
+            c.execute("BEGIN")
+            return queue_page(c, job_id, limit=limit, cursor=cursor, filters=filters, detail=detail)
+
+    def set_review_priority(self, job_id, artifact_id, *, priority, expected_revision):
+        if type(priority) is not int or not 0 <= priority <= 3:
+            raise ValueError("priority must be an integer 0–3")
+        with self.store.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            row = c.execute("SELECT status,disposition FROM artifacts WHERE id=? AND job_id=?", (artifact_id,job_id)).fetchone()
+            if row is None:
+                raise KeyError("artifact_not_found")
+            check_revision(expected_revision, revision_for(c, artifact_id))
+            if row["status"] != "STAGED" or row["disposition"] not in {"REVIEW_REQUIRED", "QUARANTINE"}:
+                raise ValueError("not_active_review")
+            prior = c.execute("SELECT priority FROM ingest_review_priority WHERE artifact_id=?", (artifact_id,)).fetchone()
+            if (prior[0] if prior else 0) != priority:
+                now = utc_now()
+                c.execute("""INSERT INTO ingest_review_priority VALUES(?,?,?)
+                    ON CONFLICT(artifact_id) DO UPDATE SET priority=excluded.priority,updated_at=excluded.updated_at""",
+                    (artifact_id,priority,now))
+                c.execute("""INSERT INTO ingest_review_revision VALUES(?,1)
+                    ON CONFLICT(artifact_id) DO UPDATE SET revision=revision+1""", (artifact_id,))
+                c.execute("INSERT INTO audit_events(job_id,artifact_id,event_type,detail_json,created_at) VALUES(?,?,?,?,?)",
+                    (job_id,artifact_id,"ARTIFACT_REVIEW_PRIORITY",json.dumps({"actor":"owner-scoped-review","priority":priority}),now))
+            return {"artifact_id":artifact_id,"priority":priority,"review_revision":revision_for(c,artifact_id),
+                    "disposition":row["disposition"],"authorization_changed":False}
+
+    def _guided_route(self, c, row, destination, person_ref):
+        destination = str(destination or "").strip().lower()
+        route = route_for_destination(destination, person_ref)
+        self._validate_owner_route(c, route)
+        contract = _ROUTING_DESTINATIONS[destination]
+        if person_ref and not contract["person_scoped"]:
+            raise ValueError("destination is not person scoped")
+        # Calibration cannot escape its candidate lane. Other detected
+        # protected evidence requires the owner's individual decision.
+        if row["domain"] == "calibration" and destination != "calibration":
+            raise ValueError("calibration candidates must remain in calibration review")
+        if row["status"] != "STAGED" or row["disposition"] not in {"REVIEW_REQUIRED","QUARANTINE"}:
+            raise ValueError("not_active_review")
+        return route, contract
+
+    def guided_reroute_preview(self, job_id, artifact_id, destination, person_ref=None):
+        with self.store.connect() as c:
+            c.execute("BEGIN")
+            row = c.execute("SELECT * FROM artifacts WHERE id=? AND job_id=?", (artifact_id,job_id)).fetchone()
+            if row is None:
+                raise KeyError("artifact_not_found")
+            route, contract = self._guided_route(c,row,destination,person_ref)
+            return {"schema":"MSC-INGEST-GUIDED-REROUTE-1.0","artifact_id":artifact_id,
+                    "destination":destination,"proposed_route":route,"constraints":dict(contract),
+                    "expected_revision":revision_for(c,artifact_id),"person_assignment_required":bool(contract["person_scoped"] and not person_ref),
+                    "resulting_disposition": "QUARANTINE" if row["disposition"] == "QUARANTINE" else "REVIEW_REQUIRED",
+                    "writes_performed":False,"approval_granted":False}
+
+    def guided_reroute(self, job_id, artifact_id, destination, person_ref, *, expected_revision, idempotency_key, note):
+        return self.decide(artifact_id,action="REROUTE",route=route_for_destination(destination,person_ref),
+            person_ref=person_ref,actor="owner-scoped-review",note=note,
+            expected_revision=expected_revision,idempotency_key=idempotency_key,
+            scoped_job_id=job_id,guided_destination=destination)
+
+    def reconsider(self, job_id, artifact_id, *, expected_revision, idempotency_key, note):
+        if not isinstance(note,str) or not note.strip():
+            raise ValueError("reconsideration reason required")
+        return self.decide(artifact_id,action="RECONSIDER",actor="owner-scoped-review",note=note,
+            expected_revision=expected_revision,idempotency_key=idempotency_key,scoped_job_id=job_id)
 
     def list_decisions(self, artifact_id: str, *, limit: int = 100) -> list[dict[str, Any]]:
         limit = max(1, min(int(limit), 500))
@@ -387,9 +452,11 @@ class IngestReview:
         expected_revision=None,
         idempotency_key=None,
         batch_job_id=None,
+        scoped_job_id=None,
+        guided_destination=None,
     ) -> dict[str, Any]:
         action = str(action or "").strip().upper()
-        if action not in _ALLOWED_ACTIONS:
+        if action not in _ALLOWED_ACTIONS and not (action == "RECONSIDER" and scoped_job_id is not None):
             raise ValueError(f"unsupported action: {action}")
 
         actor = str(actor or "operator").strip()[:128] or "operator"
@@ -403,9 +470,10 @@ class IngestReview:
             fingerprint = request_fingerprint({"action": action, "route": route,
                 "person_ref": requested_person, "person_ref_supplied": person_ref is not None,
                 "actor": actor, "note": note,
-                "expected_revision": expected_revision, "batch_job_id": batch_job_id})
-        if batch_job_id is not None and (idempotency_key is None or expected_revision is None):
-            raise ValueError("batch decision requires revision and idempotency key")
+                "expected_revision": expected_revision, "batch_job_id": batch_job_id,
+                "scoped_job_id": scoped_job_id, "guided_destination": guided_destination})
+        if (batch_job_id is not None or scoped_job_id is not None) and (idempotency_key is None or expected_revision is None):
+            raise ValueError("scoped decision requires revision and idempotency key")
 
         with self.store.connect() as c:
             # Acquire the write lock before reading revision, state or request receipt.
@@ -417,7 +485,8 @@ class IngestReview:
                 raise KeyError("artifact_not_found")
 
             artifact = self.store._row(artifact_row)
-            if batch_job_id is not None and artifact["job_id"] != batch_job_id:
+            if ((batch_job_id is not None and artifact["job_id"] != batch_job_id)
+                    or (scoped_job_id is not None and artifact["job_id"] != scoped_job_id)):
                 raise KeyError("artifact_not_found")
             if idempotency_key is not None:
                 prior = c.execute("SELECT payload_sha256,result_json FROM ingest_review_request WHERE artifact_id=? AND request_key=?",
@@ -453,13 +522,25 @@ class IngestReview:
                     or self._primary_person(current_people)
                 )
 
-            if artifact["status"] == "REJECTED":
-                raise ValueError("rejected artifacts are terminal; re-ingest to reconsider")
+            if artifact["status"] == "REJECTED" and action != "RECONSIDER":
+                raise ValueError("rejected artifacts require explicit authorized reconsideration")
+            if guided_destination is not None:
+                checked_route, _ = self._guided_route(c, artifact_row, guided_destination, person_ref)
+                if checked_route != route:
+                    raise ValueError("guided route changed")
             if artifact["status"] == "SUPERSEDED":
                 raise ValueError(
                     "superseded artifacts are terminal; review the trusted replacement artifact instead"
                 )
-            if action == "REROUTE":
+            if action == "RECONSIDER":
+                if artifact["status"] != "REJECTED" or not latest or latest["action"] != "REJECT":
+                    raise ValueError("only a rejected artifact with recorded rejection can be reconsidered")
+                effective_route = normalize_route(current_route)
+                effective_person = current_person
+                # Conservatively recover to quarantine. No former decision or
+                # historical classification can grant automatic eligibility.
+                new_status, new_disposition = "STAGED", "QUARANTINE"
+            elif action == "REROUTE":
                 effective_route = normalize_route(route or "")
                 self._validate_owner_route(c, effective_route)
                 effective_person = (
@@ -470,7 +551,8 @@ class IngestReview:
                     else current_person
                 )
                 new_status = "STAGED"
-                new_disposition = "REVIEW_REQUIRED"
+                new_disposition = ("QUARANTINE" if guided_destination is not None and artifact["disposition"] == "QUARANTINE"
+                                   else "REVIEW_REQUIRED")
             elif action == "APPROVE":
                 effective_route = normalize_route(route or current_route)
                 self._validate_owner_route(c, effective_route)
@@ -535,6 +617,8 @@ class IngestReview:
                 "effective_route": effective_route, "effective_person_ref": effective_person,
                 "actor": actor, "note": note, "authoritative_write_performed": False,
             }
+            if action == "RECONSIDER":
+                detail["prior_rejection_decision_id"] = latest["decision_id"]
             result = {**detail, "artifact_id": artifact_id, "job_id": artifact["job_id"],
                       "status": new_status, "disposition": new_disposition, "created_at": now,
                       "review_revision": revision_for(c, artifact_id), "idempotent_replay": False}

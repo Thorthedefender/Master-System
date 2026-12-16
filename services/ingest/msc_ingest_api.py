@@ -656,8 +656,19 @@ class Handler(runtime.Handler):
             try:
                 job_id = query.get("job_id", [""])[0]
                 authorize_job(self.headers.get("Authorization"), job_id)
+                allowed = {"job_id","limit","cursor","detail","status","domain","reason","min_age_seconds","max_age_seconds","q","sort"}
+                if set(query) - allowed or any(len(values) != 1 for values in query.values()):
+                    raise ValueError("unknown or repeated review query parameter")
+                filters = {key: values[0] for key,values in query.items()
+                           if key in {"status","domain","reason","min_age_seconds","max_age_seconds","q","sort"}}
+                for key in ("min_age_seconds","max_age_seconds"):
+                    if key in filters:
+                        filters[key] = int(filters[key])
+                detail = query.get("detail",["false"])[0]
+                if detail not in {"true","false"}:
+                    raise ValueError("invalid detail option")
                 result = REVIEW.review_queue(job_id, limit=int(query.get("limit", ["50"])[0]),
-                                             cursor=query.get("cursor", [None])[0])
+                                             cursor=query.get("cursor", [None])[0],filters=filters,detail=detail=="true")
                 self._send(HTTPStatus.OK, {"ok": True, **result})
             except PermissionError as exc:
                 self._send(HTTPStatus.FORBIDDEN, {"ok": False, "error": str(exc)})
@@ -969,7 +980,7 @@ class Handler(runtime.Handler):
         try:
             destination = str(body.get("destination") or "").strip().lower()
             actor = str(body.get("actor", "control-center")).strip()
-            if actor in {AUTO_ACTOR, "owner-batch-review"}:
+            if actor in {AUTO_ACTOR, "owner-batch-review", "owner-scoped-review"}:
                 raise ValueError("reserved review actor")
             review_controls = {"expected_revision": body.get("expected_revision"),
                                "idempotency_key": body.get("idempotency_key")}
@@ -1032,7 +1043,7 @@ class Handler(runtime.Handler):
             if not artifact:
                 raise KeyError(artifact_id)
             actor = str(body.get("actor") or "control-center").strip()
-            if actor in {AUTO_ACTOR, "owner-batch-review"}:
+            if actor in {AUTO_ACTOR, "owner-batch-review", "owner-scoped-review"}:
                 raise ValueError("reserved review actor")
             note = str(body.get("note") or "owner corrected ingest review metadata")
             destination = str(body.get("destination") or "").strip().lower()
@@ -1311,6 +1322,40 @@ class Handler(runtime.Handler):
         path = parsed.path.rstrip("/") or "/"
         query = parse_qs(parsed.query)
         parts = [p for p in path.split("/") if p]
+
+        if path in {"/api/ingest/review-priority", "/api/ingest/guided-reroute/preview",
+                    "/api/ingest/guided-reroute/commit", "/api/ingest/reconsider"}:
+            try:
+                body = runtime._json_body(self)
+                if not isinstance(body,dict):
+                    raise ValueError("expected object")
+                job_id, artifact_id = body.get("job_id"),body.get("artifact_id")
+                authorize_job(self.headers.get("Authorization"),job_id)
+                if not isinstance(artifact_id,str) or not artifact_id or len(artifact_id)>128:
+                    raise ValueError("invalid artifact ID")
+                if path.endswith("/preview"):
+                    result = REVIEW.guided_reroute_preview(job_id,artifact_id,body.get("destination"),body.get("person_ref"))
+                else:
+                    if body.get("confirm") is not True:
+                        raise ValueError("explicit confirmation required")
+                    if path.endswith("/review-priority"):
+                        result = REVIEW.set_review_priority(job_id,artifact_id,priority=body.get("priority"),
+                                                           expected_revision=body.get("expected_revision"))
+                    elif path.endswith("/reconsider"):
+                        result = REVIEW.reconsider(job_id,artifact_id,expected_revision=body.get("expected_revision"),
+                                                   idempotency_key=body.get("idempotency_key"),note=body.get("note"))
+                    else:
+                        result = REVIEW.guided_reroute(job_id,artifact_id,body.get("destination"),body.get("person_ref"),
+                            expected_revision=body.get("expected_revision"),idempotency_key=body.get("idempotency_key"),
+                            note=body.get("note","owner guided reroute"))
+                self._send(HTTPStatus.OK,{"ok":True,"result":result})
+            except PermissionError as exc:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":str(exc)})
+            except KeyError:
+                self._send(HTTPStatus.NOT_FOUND,{"ok":False,"error":"artifact_not_found"})
+            except (ValueError,TypeError) as exc:
+                self._send(HTTPStatus.CONFLICT,{"ok":False,"error":str(exc)})
+            return
 
         if path in {"/api/ingest/review-batch/preview", "/api/ingest/review-batch/commit"}:
             try:

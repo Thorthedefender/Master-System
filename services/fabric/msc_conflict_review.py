@@ -80,6 +80,8 @@ def review(row,candidates,body,grant):
         raise ValueError("invalid_conflict_review")
     if body["conflict_id"]!=grant["conflict_id"] or row["conflict_id"]!=grant["conflict_id"] or row["cycle_id"]!=grant["cycle_id"]:
         raise PermissionError("conflict_review_scope_denied")
+    if datetime.fromisoformat(grant["expires_at"])<=datetime.now(timezone.utc):
+        raise PermissionError("conflict_review_grant_expired")
     current=snapshot(row["conflict_id"],row["cycle_id"],row["claim_key"],candidates)
     if body["snapshot_sha256"]!=current or grant["snapshot_sha256"]!=current:
         raise ValueError("conflict_review_snapshot_changed")
@@ -94,10 +96,10 @@ def review(row,candidates,body,grant):
     if (type(evidence) is not dict or set(evidence)!={"reference","claim_key","candidate_sha256","statement"}
             or evidence["reference"]!=grant["evidence_ref"] or evidence["claim_key"]!=row["claim_key"]
             or evidence["candidate_sha256"]!=grant["candidate_sha256"]
-            or type(evidence["statement"]) is not str or not 1<=len(evidence["statement"].strip())<=4000
+            or type(evidence["statement"]) is not str or not 1<=len(evidence["statement"].strip())<=4000 or len(evidence["statement"])>4000
             or sha(evidence)!=grant["evidence_sha256"]):
         raise ValueError("conflict_review_evidence_not_attested")
-    if type(body["notes"]) is not str or not 1<=len(body["notes"].strip())<=4000:
+    if type(body["notes"]) is not str or not 1<=len(body["notes"].strip())<=4000 or len(body["notes"])>4000:
         raise ValueError("conflict_review_rationale_required")
     return {"schema":SCHEMA,"reviewer":grant["reviewer"],"snapshot_sha256":current,
             "candidate_sha256":grant["candidate_sha256"],"evidence_sha256":grant["evidence_sha256"],

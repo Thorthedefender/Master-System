@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from services.fabric.msc_reasoning_uncertainty import initial_support,propagate,decision_bound
-from services.fabric.msc_decision_matrix import DecisionMatrixStore
+from services.fabric.msc_decision_matrix import DecisionEvidenceStore
 
 def memory(*scores):
     return {"items":[{"retrieval_score":x,"confidence":x,"source_ref":"same-source"} for x in scores]}
@@ -37,7 +37,7 @@ class UncertaintyTests(unittest.TestCase):
 
     def test_native_decision_count_boost_held(self):
         with tempfile.TemporaryDirectory() as tmp:
-            store=DecisionMatrixStore(Path(tmp)/"decision.sqlite3")
+            store=DecisionEvidenceStore(Path(tmp)/"decision.sqlite3")
             receipt=propagate(initial_support(memory(.9),{},0),gaps=["missing"],conflict_count=0,derivations_held=False)
             cycle={"cycle_id":"one","goal":"fixture","confidence":receipt["planning_score_ceiling"],"uncertainty":receipt,
                    "candidate_plan":["review"],"memory_recall":{"count":1}}

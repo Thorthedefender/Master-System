@@ -237,6 +237,12 @@ class ConflictResolutionStore:
             item["review_grant_required"]=True
             raw_resolution = item.pop("resolution_json")
             item["resolution"] = json.loads(raw_resolution) if raw_resolution else None
+            receipt=item["resolution"]
+            valid_review=(type(receipt) is dict and receipt.get("schema")==review_policy.SCHEMA
+                          and receipt.get("snapshot_sha256")==item["review_snapshot_sha256"]
+                          and receipt.get("correction_receipt_sha256")==review_policy.sha({k:v for k,v in receipt.items() if k!="correction_receipt_sha256"}))
+            item["review_status"]="attested_receipt_integrity_matches" if item["status"]=="resolved" and valid_review else ("legacy_or_invalid_resolution_unverified" if item["status"]=="resolved" else "unresolved")
+            item["source_truth_verified"]=False
             return item
         finally:
             if own:

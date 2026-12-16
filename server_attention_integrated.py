@@ -109,10 +109,19 @@ class H(integrated.H):
 
     def _conflict_post(self, route: str) -> None:
         try:
-            body = self._body_json()
+            from services.fabric.msc_conflict_review import authorize
+            from services.fabric.msc_reasoning_request import read_cycle_body
+            authorize(self.headers)
+            try:
+                body=read_cycle_body(self.headers,self.rfile)
+            except (ValueError,OSError):
+                self.close_connection=True
+                raise ValueError("invalid_conflict_review_body") from None
             if route != "/api/conflicts/resolve": return self.json(404, {"ok": False, "error": "conflict_route_not_found"})
             return self.json(200, CONFLICT_STORE.resolve(body.get("conflict_id"),review=body,headers=self.headers))
-        except PermissionError: return self.json(403, {"ok":False,"error":"conflict_review_denied"})
+        except PermissionError:
+            self.close_connection=True
+            return self.json(403, {"ok":False,"error":"conflict_review_denied"})
         except (TypeError, ValueError) as exc: return self.json(400, {"ok": False, "error": "invalid_conflict_request", "detail": str(exc)})
         except Exception as exc: return self.json(500, {"ok": False, "error": "conflict_runtime_error", "detail": str(exc)})
 

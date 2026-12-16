@@ -6,6 +6,7 @@ incompatible contracts never fall back. Negotiation is not authorization.
 from __future__ import annotations
 
 from services.system.msc_master_capabilities import REGISTRY
+from services.system.msc_component_contracts import validate_explicit_request
 
 SCHEMA = "MSC-MASTER-COMPATIBILITY-1.0"
 COMPATIBILITY_PATH = "/api/master/compatibility"
@@ -53,6 +54,7 @@ def negotiate(route, entrypoint, body):
     adapter = ADAPTERS[descriptor.capability_id]
     if "adapter_revision" in body and body["adapter_revision"] != adapter:
         raise CompatibilityError("unsupported_adapter_revision")
+    validate_explicit_request(descriptor.capability_id, body)
     return {"schema": SCHEMA, "capability_id": descriptor.capability_id,
             "contract_revision": revision, "adapter_revision": adapter,
             "mode": "explicit" if explicit else "legacy_unversioned",

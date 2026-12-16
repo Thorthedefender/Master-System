@@ -100,6 +100,7 @@ for mode in ENTRYPOINTS:
         topology = get("/api/master/topology")
         catalog = get("/api/master/capability-catalog")
         compatibility = get("/api/master/compatibility")
+        assert get("/api/master/component-contracts")["entrypoint"] == mode
         assert catalog["entrypoint"] == compatibility["entrypoint"] == mode
         assert not catalog["grants_authority"] and not compatibility["grants_authority"]
         assert inventory["entrypoint"] == topology["entrypoint"] == mode
@@ -115,6 +116,14 @@ for mode in ENTRYPOINTS:
                     return json.load(response)
             before = get("/api/brain/state")
             try:
+                post("/api/brain/cycle", {"goal": "fixture", "contract_revision": 1, "observations": []})
+            except urllib.error.HTTPError as exc:
+                assert exc.code == 400, exc.code
+                exc.close()
+            else:
+                raise AssertionError("invalid explicit request accepted")
+            assert get("/api/brain/state").get("summary") == before.get("summary")
+            try:
                 post("/api/brain/cycle", {"goal": "Must not dispatch", "contract_revision": 99})
             except urllib.error.HTTPError as exc:
                 assert exc.code == 409, exc.code
@@ -126,6 +135,8 @@ for mode in ENTRYPOINTS:
             assert before.get("summary") == after.get("summary"), (before, after)
             result = post("/api/brain/cycle", {"goal": "Synthetic entrypoint parity", "contract_revision": 1})
             assert result["compatibility"]["mode"] == "explicit"
+            from services.system.msc_component_contracts import validate_success
+            validate_success("brain.cycle", result)
             cycle = result["cycle"]
             assert cycle["action"]["may_execute"] is False, cycle["action"]
             assert cycle["runtime_context"]["grants_authority"] is False

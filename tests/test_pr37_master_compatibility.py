@@ -8,7 +8,7 @@ class MasterCompatibilityTests(unittest.TestCase):
     def test_legacy_and_explicit_adapters(self):
         route = "/api/brain/cycle"
         legacy = negotiate(route, "server_integrated", {})
-        explicit = negotiate(route, "server_runtime", {"contract_revision": 1,
+        explicit = negotiate(route, "server_runtime", {"contract_revision": 1, "goal": "fixture",
                              "capability_id": "brain.cycle", "adapter_revision": "native-brain-cycle-v1"})
         self.assertEqual(legacy["mode"], "legacy_unversioned")
         self.assertEqual(explicit["mode"], "explicit")

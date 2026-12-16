@@ -28,6 +28,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from services.storage.msc_sqlite import durable_connect
+from services.fabric.msc_context_relevance import scope_allowed, overlap as objective_overlap, receipt as relevance_receipt
 from typing import Any, Iterable
 
 
@@ -322,7 +323,7 @@ class CognitiveFabricStore:
             },
         }
 
-    def reason(self, *, goal: str, premises: Iterable[str] = (), limit: int = 8) -> dict[str, Any]:
+    def reason(self, *, goal: str, premises: Iterable[str] = (), limit: int = 8, context_goal: str | None = None) -> dict[str, Any]:
         """Run a deterministic associative retrieval pass over learned memories.
 
         This is intentionally transparent: it scores overlap between the goal,
@@ -344,8 +345,17 @@ class CognitiveFabricStore:
         with self._lock, self._connect() as con:
             rows = con.execute("SELECT * FROM fabric_memories ORDER BY created_at DESC LIMIT 500").fetchall()
             scored: list[dict[str, Any]] = []
+            scope_excluded = irrelevant_excluded = 0
             for row in rows:
                 tags = json.loads(row["tags_json"] or "[]")
+                if context_goal is not None:
+                    record={"subject":row["subject"],"content":row["content"],"tags":tags}
+                    if not scope_allowed(record):
+                        scope_excluded += 1
+                        continue
+                    if not objective_overlap(context_goal,record):
+                        irrelevant_excluded += 1
+                        continue
                 mem_tokens = _tokens(f"{row['subject']} {row['content']} {' '.join(tags)}")
                 overlap = len(query_tokens & mem_tokens)
                 if query_tokens:
@@ -380,6 +390,7 @@ class CognitiveFabricStore:
                 "goal": goal,
                 "premises": premise_list,
                 "associations": associations,
+                **({"context_relevance":relevance_receipt(scope_excluded,irrelevant_excluded,len(associations))} if context_goal is not None else {}),
                 "confidence": confidence,
                 "steps": [
                     "Loaded active goal and premises into working memory.",

@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from services.storage.msc_sqlite import durable_connect
+from services.fabric.msc_context_relevance import scope_allowed, overlap as objective_overlap, receipt as relevance_receipt
 from typing import Any
 from services.system.msc_master_runtime_context import contextual, current_context
 from services.system.msc_cross_store_snapshot import partial_read, store_available
@@ -149,7 +150,7 @@ class CognitiveCycleEngine:
         if self.world is None:
             return empty
         state = self.world.state(limit=100)
-        query_tokens = _tokens(goal + " " + json.dumps(observations, sort_keys=True, default=str))
+        scope_excluded = irrelevant_excluded = 0
         ranked: list[tuple[int, float, dict[str, Any]]] = []
         entities = state.get("entities") or []
         all_relations = state.get("relations") or []
@@ -161,27 +162,28 @@ class CognitiveCycleEngine:
         for entity in entities:
             if entity.get("entity_id") not in fresh_ids:
                 continue
-            haystack = " ".join([
-                str(entity.get("kind") or ""),
-                str(entity.get("name") or ""),
-                json.dumps(entity.get("state") or {}, sort_keys=True, default=str),
-            ])
-            overlap = len(query_tokens & _tokens(haystack)) if query_tokens else 0
+            if not scope_allowed(entity):
+                scope_excluded += 1
+                continue
+            overlap = objective_overlap(goal,entity)
+            if not overlap:
+                irrelevant_excluded += 1
+                continue
             ranked.append((overlap, float(entity.get("salience") or 0.0), entity))
         ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
         relevant = [item[2] for item in ranked if item[0] > 0][:10]
-        if not relevant:
-            relevant = [item[2] for item in ranked[:3]]
         ids = {x.get("entity_id") for x in relevant}
         relations = [
             relation for relation in current_relations
-            if relation.get("source_id") in ids or relation.get("target_id") in ids
+            if relation.get("source_id") in ids and relation.get("target_id") in ids
         ][:24]
         return {
             "summary": state.get("summary") or empty["summary"],
             "relevant_entities": relevant,
             "relevant_relations": relations,
             "snapshot": state.get("snapshot"),
+            "context_relevance": relevance_receipt(scope_excluded,irrelevant_excluded,len(relevant)),
+            "relations_omitted_outside_selected_context": len(current_relations)-len(relations),
             "freshness": {"excluded_entities": len(entities) - len(fresh_ids),
                           "excluded_relations": len(all_relations) - len(current_relations),
                           "refresh_requested": len(entities) != len(fresh_ids) or len(all_relations) != len(current_relations),
@@ -222,7 +224,8 @@ class CognitiveCycleEngine:
                 query=recall_query,
                 kinds=["semantic", "episodic", "procedural", "relational", "provenance"],
                 limit=10,
-                touch=True,
+                touch=False,
+                context_goal=goal,
             )
         self._phase(
             trace,
@@ -246,7 +249,7 @@ class CognitiveCycleEngine:
         )
 
         journal.advance("inference",cycle_id)
-        associative = self.fabric.reason(goal=goal, premises=premises, limit=10)
+        associative = self.fabric.reason(goal=goal, premises=premises, limit=10, context_goal=goal)
         reasoning = associative["reasoning"]
         associative_matches = len(reasoning.get("associations") or [])
         differentiated_matches = int(memory_recall.get("count") or 0)

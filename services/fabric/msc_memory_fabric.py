@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from services.storage.msc_sqlite import durable_connect
+from services.fabric.msc_context_relevance import scope_allowed, overlap as objective_overlap, receipt as relevance_receipt
 from typing import Any, Iterable
 
 
@@ -475,6 +476,7 @@ class MemoryFabricStore:
         session_ref: str | None = None,
         min_confidence: float = 0.0,
         touch: bool = True,
+        context_goal: str | None = None,
     ) -> dict[str, Any]:
         query = str(query or "").strip()[:8000]
         wanted = {str(x).strip().lower() for x in (kinds or MEMORY_KINDS)}
@@ -487,6 +489,9 @@ class MemoryFabricStore:
 
         sql = "SELECT * FROM memories WHERE status='active' AND confidence>=?"
         params: list[Any] = [min_confidence]
+        if context_goal is not None:
+            # A legacy cycle has no authorized person/session scope.
+            sql += " AND person_ref IS NULL AND session_ref IS NULL"
         if person_ref:
             sql += " AND (person_ref=? OR person_ref IS NULL)"
             params.append(str(person_ref))
@@ -498,10 +503,18 @@ class MemoryFabricStore:
             rows = con.execute(sql, params).fetchall()
 
         ranked: list[tuple[float, dict[str, Any]]] = []
+        scope_excluded = irrelevant_excluded = 0
         for row in rows:
             rec = self._record(row)
             if rec["kind"] not in wanted:
                 continue
+            if context_goal is not None:
+                if not scope_allowed(rec):
+                    scope_excluded += 1
+                    continue
+                if not objective_overlap(context_goal,rec):
+                    irrelevant_excluded += 1
+                    continue
             text_tokens = _tokens(rec["subject"] + " " + rec["content"] + " " + " ".join(rec["tags"]))
             if q_tokens:
                 overlap = len(q_tokens & text_tokens)
@@ -552,6 +565,7 @@ class MemoryFabricStore:
             "count": len(items),
             "retrieval_confidence": round(_clamp(confidence), 6),
             "kinds": sorted(wanted),
+            **({"context_relevance":relevance_receipt(scope_excluded,irrelevant_excluded,len(items))} if context_goal is not None else {}),
         }
 
     def relate(self, *, source_id: str, target_id: str, relation: str, weight: float = 0.7, evidence: str = "") -> dict[str, Any]:

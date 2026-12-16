@@ -514,13 +514,6 @@ class IngestReview:
                 raise KeyError("artifact_not_found")
 
             artifact = self.store._row(artifact_row)
-            if action=="APPROVE":
-                integrity=c.execute("SELECT stage FROM artifact_workflow WHERE artifact_id=?",(artifact_id,)).fetchone()
-                if integrity and integrity[0]=="source_integrity_blocked":
-                    raise ValueError("source_integrity_recovery_required")
-                parent=c.execute("SELECT status FROM jobs WHERE id=?",(artifact["job_id"],)).fetchone()
-                if parent and parent[0]=="FAILED":
-                    raise ValueError("failed_source_recovery_required")
             if ((batch_job_id is not None and artifact["job_id"] != batch_job_id)
                     or (scoped_job_id is not None and artifact["job_id"] != scoped_job_id)):
                 raise KeyError("artifact_not_found")
@@ -533,6 +526,13 @@ class IngestReview:
                     return {**json.loads(prior[1]), "idempotent_replay": True}
             if expected_revision is not None:
                 check_revision(expected_revision, revision_for(c, artifact_id))
+            if action in {"APPROVE","REROUTE"}:
+                integrity=c.execute("SELECT 1 FROM ingest_source_integrity_hold WHERE artifact_id=?",(artifact_id,)).fetchone()
+                if integrity:
+                    raise ValueError("source_integrity_recovery_required")
+                parent=c.execute("SELECT status FROM jobs WHERE id=?",(artifact["job_id"],)).fetchone()
+                if parent and parent[0]=="FAILED":
+                    raise ValueError("failed_source_recovery_required")
             if batch_job_id is not None:
                 excluded = batch_exclusion(c, artifact_row, action, batch_job_id)
                 if excluded:
@@ -771,7 +771,8 @@ class IngestReview:
                     j.source_project
                 FROM artifacts a
                 JOIN jobs j ON j.id = a.job_id
-                WHERE a.id=? AND a.status='APPROVED'
+                WHERE a.id=? AND a.status='APPROVED' AND j.status!='FAILED'
+                  AND NOT EXISTS (SELECT 1 FROM ingest_source_integrity_hold h WHERE h.artifact_id=a.id)
                 """,
                 (artifact_id,),
             ).fetchone()
@@ -798,7 +799,8 @@ class IngestReview:
                     j.source_project
                 FROM artifacts a
                 JOIN jobs j ON j.id = a.job_id
-                WHERE a.status='APPROVED'
+                WHERE a.status='APPROVED' AND j.status!='FAILED'
+                  AND NOT EXISTS (SELECT 1 FROM ingest_source_integrity_hold h WHERE h.artifact_id=a.id)
                   AND (
                       SELECT d.action
                       FROM artifact_decisions d

@@ -25,6 +25,10 @@ def install_block_receipts(conn):
     """Additive and lazy: no historical scan or invented block timestamps."""
     conn.executescript("""
         BEGIN IMMEDIATE;
+        CREATE TABLE IF NOT EXISTS ingest_source_integrity_hold (
+            artifact_id TEXT PRIMARY KEY REFERENCES artifacts(id) ON DELETE CASCADE,
+            code TEXT NOT NULL, expected_sha256 TEXT, entered_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS ingest_block_receipt (
             artifact_id TEXT PRIMARY KEY REFERENCES artifacts(id) ON DELETE CASCADE,
             code TEXT NOT NULL, category TEXT NOT NULL, stage TEXT NOT NULL,
@@ -37,7 +41,8 @@ def install_block_receipts(conn):
     # technical causes are visible, but not granted automatic retry permission.
     select = """
         SELECT a.id,
-            CASE WHEN a.status='STAGED' AND a.disposition='QUARANTINE' THEN 'policy_quarantine'
+            CASE WHEN w.stage='source_integrity_blocked' THEN 'source_integrity_failed'
+                 WHEN a.status='STAGED' AND a.disposition='QUARANTINE' THEN 'policy_quarantine'
                  WHEN a.status='STAGED' AND a.disposition='REVIEW_REQUIRED' THEN 'policy_review'
                  WHEN j.status='FAILED' THEN 'source_job_failed'
                  WHEN w.stage='recycle_failed' THEN 'reanalysis_failed'
@@ -48,7 +53,8 @@ def install_block_receipts(conn):
                  WHEN w.stage='source_integrity_blocked' THEN 'source_integrity_failed'
                  WHEN w.stage='storage_blocked' THEN 'storage_unavailable'
                  ELSE 'unknown_block' END,
-            CASE WHEN a.status='STAGED' AND a.disposition IN ('QUARANTINE','REVIEW_REQUIRED') THEN 'policy'
+            CASE WHEN w.stage='source_integrity_blocked' THEN 'technical_or_unresolved'
+                 WHEN a.status='STAGED' AND a.disposition IN ('QUARANTINE','REVIEW_REQUIRED') THEN 'policy'
                  ELSE 'technical_or_unresolved' END,
             COALESCE(w.stage,'blocked'),0,
             strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now')
@@ -102,7 +108,9 @@ def block_inventory(conn, job_id, *, now=None, overdue_seconds=86400, limit=100,
     for row in conn.execute("""SELECT a.id,a.status,a.disposition,j.status,
         w.stage,w.work_state,b.code,b.category,b.entered_at """+base+" ORDER BY a.id",(job_id,)):
         ident,status,disposition,job_status,stage,state,code,category,entered=row
-        if status=="STAGED" and disposition in {"QUARANTINE","REVIEW_REQUIRED"}:
+        if stage=="source_integrity_blocked":
+            code,category="source_integrity_failed","technical_or_unresolved"
+        elif status=="STAGED" and disposition in {"QUARANTINE","REVIEW_REQUIRED"}:
             code,category=("policy_quarantine" if disposition=="QUARANTINE" else "policy_review"),"policy"
         elif job_status=="FAILED":
             code,category="source_job_failed","technical_or_unresolved"

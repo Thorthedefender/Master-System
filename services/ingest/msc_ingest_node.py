@@ -1642,6 +1642,9 @@ def process_source(
             )
             if exact is None:
                 _assert_source_unchanged(source, source_signature, "duplicate source preflight")
+                fresh = preflight_source(source, assume_settled=assume_settled)
+                if not fresh["accepted"]:
+                    raise ValueError("materialization_preflight_failed")
                 job_id = existing["id"]
                 job_root = STAGE_DIR / job_id
                 job_root.mkdir(parents=True, exist_ok=True)

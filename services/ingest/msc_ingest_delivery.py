@@ -1024,7 +1024,7 @@ class IngestDelivery:
         except SourceIntegrityError as exc:
             error=exc.code
             if error!="inline_size_limit" and envelope.get("artifact_id"):
-                self.store.hold_source_integrity(envelope["artifact_id"],expected_sha256=artifact.get("sha256"),code=error)
+                self.store.hold_source_integrity(envelope["artifact_id"],expected_sha256=artifact.get("sha256"),code=error,expected_staged_path=artifact.get("staged_path"))
             attempt=self._insert_attempt(envelope,adapter_id=adapter.adapter_id,endpoint=endpoint,status="FAILED",error=error)
             return {"ok":False,"delivery":attempt,"error":error}
 

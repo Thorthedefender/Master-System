@@ -498,6 +498,12 @@ class IngestStore:
                 artifact["disposition"],
             )
             artifact_status = str(artifact["status"] or "").upper()
+            hold = c.execute("SELECT code FROM ingest_source_integrity_hold WHERE artifact_id=?",(artifact_id,)).fetchone()
+            if hold and artifact_status not in {"REJECTED","SUPERSEDED"} and current is not None:
+                c.execute("""UPDATE artifact_workflow SET stage='source_integrity_blocked',work_state='blocked',
+                    blocked_reason=?,last_error=?,completed_at=NULL,retired_at=NULL
+                    WHERE artifact_id=?""",(hold[0],hold[0],artifact_id))
+                return dict(c.execute("SELECT * FROM artifact_workflow WHERE artifact_id=?",(artifact_id,)).fetchone())
             artifact_disposition = str(
                 artifact["disposition"] or ""
             ).upper()
@@ -825,7 +831,7 @@ class IngestStore:
         result["recycle_reason"] = outcome
         return result
 
-    def hold_source_integrity(self, artifact_id, *, expected_sha256, code):
+    def hold_source_integrity(self, artifact_id, *, expected_sha256, code, expected_staged_path=None):
         """Revoke automatic eligibility; retain original approval/receipt history."""
         now=utc_now()
         allowed={"staged_file_missing","staged_file_unreadable","staged_file_unavailable",
@@ -833,9 +839,14 @@ class IngestStore:
         code=code if code in allowed else "source_integrity_failed"
         with self.connect() as c:
             c.execute("BEGIN IMMEDIATE")
-            row=c.execute("SELECT id,job_id,status,sha256 FROM artifacts WHERE id=?",(artifact_id,)).fetchone()
+            row=c.execute("SELECT id,job_id,status,sha256,staged_path FROM artifacts WHERE id=?",(artifact_id,)).fetchone()
             if row is None or row["sha256"]!=expected_sha256 or row["status"] in {"REJECTED","SUPERSEDED"}:
                 return False
+            if expected_staged_path is not None and row["staged_path"]!=expected_staged_path:
+                return False
+            c.execute("""INSERT INTO ingest_source_integrity_hold VALUES(?,?,?,?)
+                ON CONFLICT(artifact_id) DO UPDATE SET code=excluded.code""",
+                (artifact_id,code,expected_sha256,now))
             c.execute("UPDATE artifacts SET status='STAGED',disposition='QUARANTINE',updated_at=? WHERE id=?",(now,artifact_id))
             c.execute("""UPDATE artifact_workflow SET stage='source_integrity_blocked',work_state='blocked',
                 blocked_reason=?,last_error=?,updated_at=?,completed_at=NULL,retired_at=NULL WHERE artifact_id=?""",(code,code,now,artifact_id))
@@ -2205,6 +2216,7 @@ class IngestStore:
                 """
                 SELECT * FROM projection_outbox
                 WHERE status='pending' AND next_attempt_at<=?
+                  AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.id=projection_outbox.job_id AND j.status='FAILED')
                 ORDER BY next_attempt_at,updated_at,job_id
                 LIMIT ?
                 """,

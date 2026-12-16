@@ -54,7 +54,7 @@ def _reanalyze_artifact(artifact_id: str, *, queue_projection: bool = True) -> d
         staged_path = Path(staged_raw)
         inspect_source(staged_path,artifact.get("sha256"),expected_size=artifact.get("size_bytes"),root=runtime.STAGE_DIR)
     except SourceIntegrityError as exc:
-        runtime.STORE.hold_source_integrity(artifact["id"],expected_sha256=artifact.get("sha256"),code=exc.code)
+        runtime.STORE.hold_source_integrity(artifact["id"],expected_sha256=artifact.get("sha256"),code=exc.code,expected_staged_path=artifact.get("staged_path"))
         raise
 
     metadata = (
@@ -76,7 +76,7 @@ def _reanalyze_artifact(artifact_id: str, *, queue_projection: bool = True) -> d
     try:
         inspect_source(staged_path,artifact.get("sha256"),expected_size=artifact.get("size_bytes"),root=runtime.STAGE_DIR)
     except SourceIntegrityError as exc:
-        runtime.STORE.hold_source_integrity(artifact["id"],expected_sha256=artifact.get("sha256"),code=exc.code)
+        runtime.STORE.hold_source_integrity(artifact["id"],expected_sha256=artifact.get("sha256"),code=exc.code,expected_staged_path=artifact.get("staged_path"))
         raise
     metadata["content_analysis"] = analysis
     updated = runtime.STORE.replace_artifact_metadata(

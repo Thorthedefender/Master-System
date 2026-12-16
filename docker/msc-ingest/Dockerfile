@@ -22,6 +22,7 @@ COPY services/ingest/msc_ingest_extraction_coverage.py ./msc_ingest_extraction_c
 COPY services/ingest/msc_ingest_structural_safety.py ./msc_ingest_structural_safety.py
 COPY services/ingest/msc_ingest_duplicate_review.py ./msc_ingest_duplicate_review.py
 COPY services/ingest/msc_ingest_review_control.py ./msc_ingest_review_control.py
+COPY services/ingest/msc_ingest_review_evidence.py ./msc_ingest_review_evidence.py
 COPY services/ingest/msc_ingest_source_safety.py ./msc_ingest_source_safety.py
 COPY services/ingest/msc_ingest_content_analysis.py ./msc_ingest_content_analysis.py
 COPY services/ingest/msc_ingest_package.py ./msc_ingest_package.py

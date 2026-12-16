@@ -13,6 +13,11 @@ if __package__:
 else:
     from msc_ingest_classifier import classification_reason_fields
 
+if __package__:
+    from .msc_ingest_review_evidence import install_notification_receipts
+else:
+    from msc_ingest_review_evidence import install_notification_receipts
+
 MAX_BATCH = 100
 MAX_PAGE = 100
 PROTECTED = frozenset({"calibration", "financial", "medical", "calendar", "relational", "multimodal"})
@@ -58,6 +63,7 @@ def install_review_controls(conn):
         END;
         COMMIT;
     """)
+    install_notification_receipts(conn)
 
 
 def revision_for(conn, artifact_id):

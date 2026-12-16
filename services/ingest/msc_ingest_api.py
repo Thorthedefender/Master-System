@@ -652,6 +652,19 @@ class Handler(runtime.Handler):
             )
             return
 
+        if path == "/api/ingest/review-queue/export":
+            try:
+                if set(query) != {"job_id"} or len(query["job_id"]) != 1:
+                    raise ValueError("one job_id required")
+                job_id = query["job_id"][0]
+                authorize_job(self.headers.get("Authorization"),job_id)
+                self._send(HTTPStatus.OK,{"ok":True,**REVIEW.export_review_queue(job_id)})
+            except PermissionError as exc:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":str(exc)})
+            except (ValueError,TypeError) as exc:
+                self._send(HTTPStatus.BAD_REQUEST,{"ok":False,"error":str(exc)})
+            return
+
         if path == "/api/ingest/review-queue":
             try:
                 job_id = query.get("job_id", [""])[0]
@@ -1322,6 +1335,23 @@ class Handler(runtime.Handler):
         path = parsed.path.rstrip("/") or "/"
         query = parse_qs(parsed.query)
         parts = [p for p in path.split("/") if p]
+
+        if path == "/api/ingest/review-notification":
+            try:
+                body = runtime._json_body(self)
+                if not isinstance(body,dict) or set(body) != {"job_id","artifact_id","confirm"} or body["confirm"] is not True:
+                    raise ValueError("explicit notification confirmation required")
+                authorize_job(self.headers.get("Authorization"),body["job_id"])
+                if not isinstance(body["artifact_id"],str) or not 1 <= len(body["artifact_id"]) <= 128:
+                    raise ValueError("invalid artifact ID")
+                self._send(HTTPStatus.OK,{"ok":True,**REVIEW.notify_review(body["job_id"],body["artifact_id"])})
+            except PermissionError as exc:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":str(exc)})
+            except KeyError:
+                self._send(HTTPStatus.NOT_FOUND,{"ok":False,"error":"artifact_not_found"})
+            except (ValueError,TypeError) as exc:
+                self._send(HTTPStatus.CONFLICT,{"ok":False,"error":str(exc)})
+            return
 
         if path in {"/api/ingest/review-priority", "/api/ingest/guided-reroute/preview",
                     "/api/ingest/guided-reroute/commit", "/api/ingest/reconsider"}:

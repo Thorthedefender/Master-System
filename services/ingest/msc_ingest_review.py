@@ -7,6 +7,7 @@ from typing import Any, Optional
 
 from msc_ingest_store import IngestStore, utc_now
 from msc_ingest_duplicate_review import duplicate_review_context
+from msc_ingest_review_evidence import AUDIT_SCHEMA, aggregate_export, record_notification
 from msc_ingest_review_control import (revision_for, check_revision, validate_request_key,
     request_fingerprint, batch_exclusion, batch_items, preview, queue_page)
 
@@ -362,6 +363,23 @@ class IngestReview:
             c.execute("BEGIN")
             return queue_page(c, job_id, limit=limit, cursor=cursor, filters=filters, detail=detail)
 
+    def export_review_queue(self, job_id):
+        with self.store.connect() as c:
+            c.execute("BEGIN")
+            return aggregate_export(c, job_id)
+
+    def notify_review(self, job_id, artifact_id):
+        with self.store.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            result = record_notification(c, job_id, artifact_id)
+            if result["created"]:
+                c.execute("INSERT INTO audit_events(job_id,artifact_id,event_type,detail_json,created_at) VALUES(?,?,?,?,?)",
+                    (job_id,artifact_id,"ARTIFACT_REVIEW_NOTIFICATION",json.dumps({
+                        "schema":AUDIT_SCHEMA,"actor":"owner-scoped-review","action":"NOTIFY",
+                        "outcome":"recorded","review_revision":revision_for(c,artifact_id),
+                        "notification_id":result["notification_id"]}),utc_now()))
+            return result
+
     def set_review_priority(self, job_id, artifact_id, *, priority, expected_revision):
         if type(priority) is not int or not 0 <= priority <= 3:
             raise ValueError("priority must be an integer 0–3")
@@ -382,7 +400,7 @@ class IngestReview:
                 c.execute("""INSERT INTO ingest_review_revision VALUES(?,1)
                     ON CONFLICT(artifact_id) DO UPDATE SET revision=revision+1""", (artifact_id,))
                 c.execute("INSERT INTO audit_events(job_id,artifact_id,event_type,detail_json,created_at) VALUES(?,?,?,?,?)",
-                    (job_id,artifact_id,"ARTIFACT_REVIEW_PRIORITY",json.dumps({"actor":"owner-scoped-review","priority":priority}),now))
+                    (job_id,artifact_id,"ARTIFACT_REVIEW_PRIORITY",json.dumps({"schema":AUDIT_SCHEMA,"actor":"owner-scoped-review","action":"PRIORITY","outcome":"committed","priority":priority,"review_revision":revision_for(c,artifact_id)}),now))
             return {"artifact_id":artifact_id,"priority":priority,"review_revision":revision_for(c,artifact_id),
                     "disposition":row["disposition"],"authorization_changed":False}
 
@@ -627,6 +645,8 @@ class IngestReview:
                 "decision_id": decision_id, "action": action,
                 "effective_route": effective_route, "effective_person_ref": effective_person,
                 "actor": actor, "note": note, "authoritative_write_performed": False,
+                "schema": AUDIT_SCHEMA, "outcome": "committed",
+                "review_revision": revision_for(c, artifact_id),
             }
             if action == "RECONSIDER":
                 detail["prior_rejection_decision_id"] = latest["decision_id"]

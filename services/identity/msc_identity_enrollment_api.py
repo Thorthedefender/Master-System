@@ -10,6 +10,7 @@ from services.relational import msc_technical_relational_memory as technical_mem
 from services.fabric import msc_technical_semantic_memory as technical_semantic
 from services.fabric import msc_technical_learning_review as technical_learning
 from services.fabric import msc_technical_event_journal as technical_events
+from services.fabric import msc_technical_run_coordinator as technical_runs
 
 PREFIX="/api/identity/enrollment/"
 MAX_BODY=256*1024
@@ -41,6 +42,17 @@ def post(handler,store,route):
             raise ValueError("invalid_request")
         project=body.pop("project",None)
         action=route[len(PREFIX):]
+        if action.startswith("runs/"):
+            operations={"runs/plan":technical_runs.plan,"runs/start":technical_runs.start,"runs/tick":technical_runs.tick,
+                "runs/control":technical_runs.control,"runs/recover/preview":technical_runs.recover_preview,
+                "runs/recover":technical_runs.recover}
+            operation=operations.get(action)
+            if operation is None:
+                return handler.json(404,{"ok":False,"error":"run_route_not_found"})
+            header=handler.headers.get("Authorization")
+            run_scope=technical_runs.authorize(header,project)
+            result=operation(store,run_scope,body,header) if action in ("runs/plan","runs/start","runs/tick") else operation(store,run_scope,body)
+            return handler.json(200,{"ok":True,"result":result})
         if action.startswith("events/"):
             operations={"events/append":technical_events.append,"events/consume":technical_events.consume,
                 "events/batch":technical_events.consume_batch,"events/lease":technical_events.acquire_lease,
@@ -181,6 +193,15 @@ def get(handler,store,route,query_string):
         if any(len(x)!=1 for x in query.values()):
             raise ValueError("invalid_query")
         action=route[len(PREFIX):]
+        if action.startswith("runs/"):
+            operations={"runs/inventory":technical_runs.inventory,"runs/audit":technical_runs.audit,"runs/alerts":technical_runs.alerts}
+            operation=operations.get(action)
+            if operation is None:
+                return handler.json(404,{"ok":False,"error":"run_route_not_found"})
+            if set(query)!={"project","run_id"}:
+                raise ValueError("invalid_query")
+            run_scope=technical_runs.authorize(handler.headers.get("Authorization"),query["project"][0])
+            return handler.json(200,{"ok":True,"result":operation(store,run_scope,query["run_id"][0])})
         if action.startswith("events/"):
             routes={"events/census":({"project"},set()),"events/pending":({"project","consumer","stream"},{"limit"}),
                 "events/metrics":({"project"},set()),"events/audit":({"project"},set()),"events/index/audit":({"project"},set())}

@@ -76,7 +76,8 @@ def _snapshot(root):
         if len(schema)>=512:
             raise ConvergenceHeld("snapshot_schema_budget")
         tables={name for kind,name,_,_ in schema if kind=="table"}
-        if not {"master_startup_migration","master_lifecycle","master_lifecycle_journal"}<=tables:
+        base_tables={_table_name(statement) for step in _STEPS if step.migration_id=="master.base.v1" for statement in step.statements}
+        if not (base_tables|{"master_startup_migration","master_lifecycle","master_lifecycle_journal"})<=tables:
             raise ConvergenceHeld("bootstrap_schema_missing")
         if tables-(_TABLES|{"sqlite_sequence"}):
             raise ConvergenceHeld("unmapped_table")
@@ -111,7 +112,9 @@ def _snapshot(root):
 
 def compare_isolated_boots(left,right):
     """Compare two distinct quiesced copies. Never creates or modifies either."""
-    left,right=Path(left).resolve(),Path(right).resolve()
+    left,right=Path(left).absolute(),Path(right).absolute()
+    if left!=left.resolve() or right!=right.resolve():
+        raise ValueError("aliased_isolated_root")
     if left==right or left in right.parents or right in left.parents:
         raise ValueError("isolated_roots_required")
     try:

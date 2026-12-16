@@ -56,7 +56,7 @@ class IntegrationMapTests(unittest.TestCase):
             h.headers[key]="chunked" if key=="Transfer-Encoding" else h.headers[key]
             with patch.object(adapter.technical_runs,"plan") as op:
                 status,_=adapter.post(h,object(),adapter.PREFIX+"runs/plan")
-                self.assertIn(status,(400,403))
+                self.assertIn(status,(403,409))
                 self.assertEqual(h.rfile.tell(),0)
                 op.assert_not_called()
 

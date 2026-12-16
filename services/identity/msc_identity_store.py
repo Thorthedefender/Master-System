@@ -498,7 +498,7 @@ class HumanIdentityStore:
                     "",
                     json.dumps(
                         {
-                            "resolution_status": resolution.get("status"),
+                            "resolution_status": status,
                             "resolved_person_id": resolved_person_id,
                         },
                         sort_keys=True,

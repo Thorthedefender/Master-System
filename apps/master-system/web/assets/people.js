@@ -97,6 +97,36 @@
   function add(parent,tag,value){
     const el=document.createElement(tag);el.textContent=value;parent.append(el);return el;
   }
+  async function correction(source){
+    if(!session||busy)return;
+    const replacement=window.prompt('Enter the independently authorized replacement source revision.');
+    if(!replacement)return;
+    const g=generation,active=session;busy=true;
+    const request=async (route,body)=>{
+      const response=await fetch('/api/identity/enrollment/technical/correction/'+route,{
+        method:'POST',cache:'no-store',credentials:'same-origin',
+        headers:{Authorization:'Bearer '+active.token,'Content-Type':'application/json'},
+        body:JSON.stringify({project:active.project,...body})});
+      const payload=await response.json();
+      if(!response.ok||payload.ok!==true)throw new Error('correction_denied');
+      return payload.result;
+    };
+    try{
+      const preview=await request('preview',{source_id:source.source_id,occurrence_id:source.occurrence_id,
+        source_revision:source.source_revision,replacement_revision:replacement});
+      if(g!==generation)return;
+      const d=preview.replacement;
+      if(!window.confirm('Confirm authorized revision '+d.source_revision+': '+d.from_id+' '+d.predicate+' '+d.to_id+
+        '? The previous assertion remains in history.'))return;
+      const result=await request('commit',{declaration:d,preview_token:preview.preview_token,confirm:true});
+      if(g!==generation)return;
+      busy=false;
+      await load();
+      if(g===generation&&result.status!=='active')status.textContent='Correction held or rejected. No automatic resolution performed.';
+    }catch(_){
+      if(g===generation)status.textContent='Correction unavailable or authorization changed. Refresh before retrying.';
+    }finally{if(g===generation)busy=false;}
+  }
   function render(edge){
     const card=document.createElement('article');card.className='assertion';
     add(card,'strong',edge.predicate+' · '+edge.from_kind+' → '+edge.to_kind);
@@ -107,6 +137,8 @@
       add(details,'span','Source: '+source.source_id+' · occurrence: '+source.occurrence_id);
       add(details,'small','Revision: '+source.source_revision+' · effective from: '+(source.valid_from??'not declared')+
         ' · effective until (exclusive): '+(source.valid_to??'not declared')+' · retention until (exclusive): '+(source.retain_until??'not declared'));
+      const button=add(details,'button','Preview authorized correction');
+      button.type='button';button.className='btn';button.onclick=()=>correction(source);
     }
     card.append(details);root.append(card);
   }

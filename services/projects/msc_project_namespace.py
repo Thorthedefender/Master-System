@@ -17,6 +17,8 @@ import sqlite3
 
 from services.identity.msc_identity_enrollment import opaque, stamp
 from services.system.msc_project_principal import bind_authorized_scope, current_principal, delegated_action
+from services.projects import msc_project_operation_lineage as lineage
+from urllib.parse import urlsplit, parse_qs
 
 SCHEMA = "MSC-PROJECT-NAMESPACE-1.0"
 PREFIX = "/api/projects/scoped/"
@@ -79,6 +81,7 @@ def install(con):
         PRIMARY KEY(project_id,component_id),
         FOREIGN KEY(project_id,component_id)
           REFERENCES project_component_bindings(project_id,component_id) ON DELETE CASCADE)""")
+    lineage.install(con)
 
 
 def _row(con, project, component):
@@ -125,14 +128,19 @@ def annotate_component(registry, header, project, component, body, *, environ=No
 def _annotate_component(registry,component,body):
     context = current_principal("annotate_component")
     component = opaque(component)
-    if type(body) is not dict or set(body)!={"expected_revision","note"}:
+    if type(body) is not dict or not {"expected_revision","note"} <= set(body) or set(body)-{"expected_revision","note","request_key"}:
         raise ValueError("invalid_project_annotation")
     expected, note = body["expected_revision"],body["note"]
     if (type(expected) is not int or not 0 <= expected < 9223372036854775807
             or type(note) is not str or not note.strip() or len(note)>2000 or "\x00" in note):
         raise ValueError("invalid_project_annotation")
+    key = opaque(body["request_key"]) if "request_key" in body else None
+    digest = lineage.request_digest(expected,note)
     with closing(registry.connect()) as con, con:
         con.execute("BEGIN IMMEDIATE")
+        prior = lineage.find_retry(con,context,component,key,digest)
+        if prior is not None:
+            return prior
         row = _row(con,context.project,component)
         if row is None:
             raise KeyError("project_component_not_found")
@@ -145,21 +153,43 @@ def _annotate_component(registry,component,body):
             updated_at=excluded.updated_at""",
             (context.project,component,expected+1,note,context.principal,stamp()))
         # Mutation-only grants do not implicitly grant read access.
-        return {"schema":SCHEMA,"project_id":context.project,"component_id":component,
+        receipt = {"schema":SCHEMA,"project_id":context.project,"component_id":component,
                 "revision":expected+1,"annotation_recorded":True,
                 "principal_context":context.receipt(),
-                "activation_performed":False,"grants_authority":False}
+                "lineage":lineage.lineage_receipt(context,component,expected+1),
+                "replayed":False,"activation_performed":False,"grants_authority":False}
+        lineage.record(con,context,component,key,digest,expected+1,receipt)
+        return receipt
+
+
+def read_lineage(registry,header,project,component,*,after=0,limit=50,environ=None):
+    scope = authorize(header,project,environ=environ)
+    with bind_authorized_scope(scope,"read_component"), delegated_action("read_component"):
+        context = current_principal("read_component")
+        component = opaque(component)
+        with closing(sqlite3.connect(registry.db_path.resolve().as_uri()+"?mode=ro",uri=True,timeout=1)) as con, con:
+            con.row_factory = sqlite3.Row
+            con.execute("BEGIN")
+            if _row(con,context.project,component) is None:
+                raise KeyError("project_component_not_found")
+            return lineage.page(con,context,component,after=after,limit=limit)
 
 
 def scoped_http(handler, registry, route, method):
     # Exact identifiers only; never decode a path into additional segments.
     parts = route[len(PREFIX):].split("/")
-    if len(parts)!=3 or parts[1]!="components":
+    trace_route = len(parts)==4 and parts[3]=="lineage" and method=="GET"
+    if (len(parts)!=3 and not trace_route) or parts[1]!="components":
         return handler.json(404,{"ok":False,"error":"project_scope_route_not_found"})
-    project, _, component = parts
+    project, _, component = parts[:3]
     try:
         header = handler.headers.get("Authorization")
-        if method=="GET":
+        if trace_route:
+            query = parse_qs(urlsplit(handler.path).query,keep_blank_values=True)
+            if set(query)-{"after","limit"} or any(len(v)!=1 for v in query.values()):
+                raise ValueError("invalid_lineage_page")
+            result = read_lineage(registry,header,project,component,after=int(query.get("after",["0"])[0]),limit=int(query.get("limit",["50"])[0]))
+        elif method=="GET":
             result = read_component(registry,header,project,component)
         elif method=="POST":
             # Authorize before accepting body and recheck inside mutation.
@@ -174,6 +204,8 @@ def scoped_http(handler, registry, route, method):
         return handler.json(403,{"ok":False,"error":"project_scope_denied"})
     except KeyError:
         return handler.json(404,{"ok":False,"error":"project_component_not_found"})
+    except lineage.RetryConflict:
+        return handler.json(409,{"ok":False,"error":"annotation_idempotency_conflict"})
     except NamespaceConflict:
         return handler.json(409,{"ok":False,"error":"project_annotation_revision_changed"})
     except (ValueError,TypeError):

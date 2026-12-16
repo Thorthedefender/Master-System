@@ -119,9 +119,12 @@ class CognitiveCycleEngine:
     def _phase(self, trace: list[dict[str, Any]], name: str, source: str, target: str,
                strength: float, detail: str) -> None:
         phase_sequence = len(trace) + 1
-        signal = self.fabric.pulse(source, target, strength=strength, kind=f"cycle:{name}", payload={"detail": detail, "runtime_run_id": current_context().run_id, "phase_sequence": phase_sequence})
+        correlation = current_context().run_id
+        parent = trace[-1]["effect_id"] if trace else None
+        signal = self.fabric.pulse(source, target, strength=strength, kind=f"cycle:{name}", payload={"detail": detail, "runtime_run_id": correlation, "phase_sequence": phase_sequence, "parent_effect_id": parent})
         trace.append({"phase": name, "source": source, "target": target, "strength": strength,
-                      "detail": detail, "event_id": signal["event_id"], "phase_sequence": phase_sequence})
+                      "detail": detail, "event_id": signal["event_id"], "phase_sequence": phase_sequence,
+                      "correlation_id": correlation, "effect_id": signal["event_id"], "parent_effect_id": parent})
 
     def _world_context(self, goal: str, observations: dict[str, Any]) -> dict[str, Any]:
         """Return relevant World Model evidence without mutating world state."""
@@ -322,6 +325,8 @@ class CognitiveCycleEngine:
             "schema": SCHEMA,
             "cycle_id": cycle_id,
             "runtime_context": current_context().receipt(),
+            "lineage": {"correlation_id": current_context().run_id, "operation_id": cycle_id,
+                        "parent_operation_id": None, "external_dispatch_performed": False},
             "goal": goal,
             "observations": observations,
             "constraints": constraints,
@@ -407,6 +412,10 @@ class CognitiveCycleEngine:
         return {
             "ok": True,
             "feedback_id": feedback_id,
+            "lineage": {"correlation_id": current_context().run_id, "operation_id": feedback_id,
+                        "parent_operation_id": cycle_id,
+                        "parent_correlation_id": (json.loads(row["result_json"]).get("runtime_context") or {}).get("run_id"),
+                        "external_dispatch_performed": False},
             "causal_order": {"sequence": sequence, "scope": "native_cycle_store", "parent_cycle_id": cycle_id, "wall_time_is_order": False},
             "runtime_context": current_context().receipt(),
             "cycle_id": cycle_id,
@@ -435,6 +444,7 @@ class CognitiveCycleEngine:
                     "runtime_context": result.get("runtime_context"),
                     "evidence": result.get("evidence"),
                     "causal_order": result.get("causal_order"),
+                    "lineage": result.get("lineage"),
                     "trace": result.get("trace", []),
                 })
             return output

@@ -139,6 +139,9 @@ for mode in ENTRYPOINTS:
             validate_success("brain.cycle", result)
             cycle = result["cycle"]
             assert cycle["action"]["may_execute"] is False, cycle["action"]
+            assert cycle["lineage"]["correlation_id"] == cycle["runtime_context"]["run_id"]
+            assert all(row["correlation_id"] == cycle["lineage"]["correlation_id"] for row in cycle["trace"])
+            assert [row["parent_effect_id"] for row in cycle["trace"]] == [None] + [row["effect_id"] for row in cycle["trace"][:-1]]
             assert cycle["runtime_context"]["grants_authority"] is False
             try:
                 post("/api/brain/cycle", {"goal": "forged", "runtime_context": {"principal": "owner"}})

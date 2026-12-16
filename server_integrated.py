@@ -33,6 +33,7 @@ from services.system.msc_master_write_arbitration import WriteConflict
 from services.system.msc_master_compatibility import CompatibilityError, ROUTES, negotiate
 from services.fabric.msc_reasoning_request import preflight_http, read_cycle_body
 from services.fabric.msc_context_manifest import bind_preflight, ContextHold
+from services.fabric.msc_reasoning_outcome import failure as reasoning_failure, success as reasoning_success
 from services.fabric.msc_temporal_context import TemporalHold
 from services.system.msc_master_entrypoint import CONTRACT_PATH, runtime_contract, serve_master
 from services.system.msc_cross_store_snapshot import capture
@@ -284,15 +285,17 @@ class H(master.H):
             return self.json(500, {"ok": False, "error": "fabric_runtime_error", "detail": str(exc)})
 
     def _brain_post(self, route: str) -> None:
+        phase="request"
         try:
             body = self._body_json()
             reject_body_context(body)
             negotiation = negotiate(route, self.runtime_entrypoint, body) if route in ROUTES else None
             if route == "/api/brain/cycle":
                 inputs,preflight = preflight_http(body,self.headers)
+                phase="runtime"
                 with bind_preflight(preflight):
                     result = CYCLE_ENGINE.run(**inputs)
-                result = {**result,"reasoning_preflight":preflight}
+                result = {**result,"reasoning_preflight":preflight,"reasoning_outcome":reasoning_success(result)}
             elif route == "/api/brain/feedback":
                 result = CYCLE_ENGINE.feedback(
                     cycle_id=body.get("cycle_id"), outcome=body.get("outcome"),
@@ -311,16 +314,34 @@ class H(master.H):
                 result = {**result, "compatibility": negotiation}
             return self.json(200, result)
         except ContextHold as exc:
+            if route == "/api/brain/cycle":
+                status,payload=reasoning_failure(exc,phase)
+                return self.json(status,payload)
             return self.json(409, exc.receipt())
-        except PermissionError:
+        except PermissionError as exc:
+            if route == "/api/brain/cycle":
+                status,payload=reasoning_failure(exc,phase)
+                return self.json(status,payload)
             return self.json(403, {"ok":False,"error":"reasoning_scope_denied","dispatch_performed":False})
         except CompatibilityError as exc:
+            if route == "/api/brain/cycle":
+                status,payload=reasoning_failure(exc,phase)
+                return self.json(status,payload)
             return self.json(409, exc.receipt())
         except WriteConflict as exc:
+            if route == "/api/brain/cycle":
+                status,payload=reasoning_failure(exc,phase)
+                return self.json(status,payload)
             return self.json(409, exc.receipt())
         except (TypeError, ValueError) as exc:
+            if route == "/api/brain/cycle":
+                status,payload=reasoning_failure(exc,phase)
+                return self.json(status,payload)
             return self.json(400, {"ok": False, "error": "invalid_brain_request", "detail": str(exc)})
         except Exception as exc:
+            if route == "/api/brain/cycle":
+                status,payload=reasoning_failure(exc,phase)
+                return self.json(status,payload)
             return self.json(500, {"ok": False, "error": "brain_runtime_error", "detail": str(exc)})
 
     def _memory_post(self, route: str) -> None:

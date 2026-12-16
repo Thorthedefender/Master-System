@@ -23,6 +23,29 @@ from services.ingest.msc_ingest_backlog_profile import (
 )
 
 
+def baseline_comparison(totals, *, captured_at):
+    """Compare available review metrics without assuming equivalent counting rules."""
+    return {
+        "historical": {
+            "period": "September 2026",
+            "exact_timestamp_available": False,
+            "source": "PR36 overnight planning baseline",
+            "reported_review_required": 1493,
+            "counting_definition_verified": False,
+        },
+        "fresh": {
+            "captured_at_utc": captured_at.astimezone(timezone.utc).isoformat(),
+            "active_staged_review_required_artifacts": totals["REVIEW_REQUIRED"]["artifacts"],
+            "active_staged_review_required_distinct_jobs": totals["REVIEW_REQUIRED"]["distinct_jobs"],
+            "active_staged_quarantine_artifacts": totals["QUARANTINE"]["artifacts"],
+        },
+        "comparable": False,
+        "delta": None,
+        "reason": "historical counting definition and exact timestamp are unverified; quarantine is not equivalent to blocked workflow",
+        "other_baseline_metrics": "not measured by this ingest review audit",
+    }
+
+
 def audit(db: Path, *, as_of=None, hours=24) -> dict:
     uri = db.resolve(strict=True).as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as conn:
@@ -35,9 +58,11 @@ def audit(db: Path, *, as_of=None, hours=24) -> dict:
             "SELECT disposition, count(*) FROM artifacts GROUP BY disposition"
         ))
         totals, combined = active_backlog(conn)
-        snapshot_time = as_of or datetime.now(timezone.utc)
+        captured_at = datetime.now(timezone.utc)
+        snapshot_time = as_of or captured_at
         return {
-            "schema": "MSC-PR36-REVIEW-AUDIT-1.3",
+            "schema": "MSC-PR36-REVIEW-AUDIT-1.4",
+            "baseline_comparison": baseline_comparison(totals, captured_at=captured_at),
             "historical_disposition_counts": historical,
             "current_staged_totals": totals,
             "current_staged_combined": combined,

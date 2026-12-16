@@ -28,6 +28,13 @@ class ReviewAuditTests(unittest.TestCase):
             self.assertIn("other_or_legacy", json.dumps(result))
             self.assertNotIn("private arbitrary note", json.dumps(result))
             self.assertEqual(before, db.read_bytes())
+            comparison = result["baseline_comparison"]
+            self.assertEqual(comparison["historical"]["reported_review_required"], 1493)
+            self.assertEqual(comparison["fresh"]["active_staged_review_required_artifacts"], 3)
+            self.assertEqual(comparison["fresh"]["active_staged_review_required_distinct_jobs"], 2)
+            self.assertFalse(comparison["comparable"])
+            self.assertIsNone(comparison["delta"])
+            self.assertTrue(comparison["fresh"]["captured_at_utc"].endswith("+00:00"))
 
     def test_missing_database_is_not_created(self):
         with tempfile.TemporaryDirectory() as tmp:

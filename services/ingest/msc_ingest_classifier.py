@@ -8,7 +8,42 @@ from pathlib import PurePosixPath
 from typing import Any, Mapping, Optional
 
 
-_SCHEMA = "MSC-INGEST-CLASSIFICATION-1.0"
+if __package__:
+    from .msc_ingest_queue_metrics import classify_reason
+else:
+    from msc_ingest_queue_metrics import classify_reason
+
+
+_SCHEMA = "MSC-INGEST-CLASSIFICATION-1.1"
+_LEGACY_SCHEMA = "MSC-INGEST-CLASSIFICATION-1.0"
+_REASON_SCHEMA = "MSC-INGEST-REVIEW-REASON-1.0"
+
+
+def read_classification_receipt(metadata):
+    """Read recorded versions without rewriting or silently upgrading old receipts."""
+    if not isinstance(metadata, Mapping):
+        return None
+    receipt = metadata.get("classification_receipt")
+    if not isinstance(receipt, Mapping):
+        return None
+    if receipt.get("schema") not in {_LEGACY_SCHEMA, _SCHEMA}:
+        return None
+    return dict(receipt)
+
+
+def classification_reason_fields(metadata, reason, disposition):
+    receipt = read_classification_receipt(metadata)
+    if receipt and receipt.get("schema") == _SCHEMA:
+        code = receipt.get("reason_code")
+        valid_codes = {"protected_calibration", "protected_native_domain", "protected_multimodal",
+                       "unresolved_attribution", "explicit_review_request", "unclassified",
+                       "other_or_legacy", "auto_stage"}
+        if receipt.get("reason_schema") == _REASON_SCHEMA and isinstance(code, str) and code in valid_codes:
+            return {"classification_schema": _SCHEMA, "reason_code": code,
+                    "reason_schema": _REASON_SCHEMA, "reason_code_source": "recorded_classification"}
+    return {"classification_schema": receipt.get("schema") if receipt else None,
+            "reason_code": classify_reason(reason, disposition),
+            "reason_schema": _REASON_SCHEMA, "reason_code_source": "derived_current_row"}
 _PERSON_SEGMENT = re.compile(r"^(?:person|people)[-_]?([a-z0-9][a-z0-9_-]{0,63})$", re.I)
 _PERSON_FILENAME = re.compile(r"(?:^|[_-])person[_-]{1,2}([a-z0-9][a-z0-9_-]{0,63})(?:[_-]|$)", re.I)
 
@@ -145,6 +180,12 @@ class Classification:
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+    def receipt(self) -> dict[str, Any]:
+        # Original classification, independent of later owner decisions.
+        return {**self.to_dict(), "reason_schema": _REASON_SCHEMA,
+                "reason_code": "auto_stage" if self.disposition == "AUTO_STAGE"
+                else classify_reason(self.reason, self.disposition)}
 
 
 def classify_artifact(

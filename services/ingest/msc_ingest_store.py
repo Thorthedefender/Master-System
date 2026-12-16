@@ -9,9 +9,11 @@ from pathlib import Path
 from typing import Any, Optional
 
 if __package__:
+    from .msc_ingest_classifier import classification_reason_fields
     from .msc_ingest_queue_metrics import active_queue_fields
     from .msc_ingest_backlog_detail import install_transition_journal
 else:
+    from msc_ingest_classifier import classification_reason_fields
     from msc_ingest_queue_metrics import active_queue_fields
     from msc_ingest_backlog_detail import install_transition_journal
 
@@ -356,6 +358,10 @@ class IngestStore:
                     result[key.removesuffix("_json")] = json.loads(raw or "{}")
                 except json.JSONDecodeError:
                     result[key.removesuffix("_json")] = {"_raw": raw}
+        if {"relative_path", "reason", "disposition", "artifact_type"} <= result.keys():
+            result.update(classification_reason_fields(
+                result.get("metadata"), result["reason"], result["disposition"]
+            ))
         return result
 
     @staticmethod
@@ -1645,7 +1651,6 @@ class IngestStore:
         queue_projection: bool = True,
     ) -> dict[str, Any]:
         now = utc_now()
-        normalized_json = json.dumps(metadata or {}, sort_keys=True)
         with self.connect() as c:
             current_row = c.execute(
                 "SELECT * FROM artifacts WHERE id=?",
@@ -1660,6 +1665,12 @@ class IngestStore:
                 )
             except json.JSONDecodeError:
                 current_metadata = {}
+            # Classification receipts are write-once, including unknown future versions.
+            replacement = dict(metadata or {})
+            replacement.pop("classification_receipt", None)
+            if isinstance(current_metadata, dict) and "classification_receipt" in current_metadata:
+                replacement["classification_receipt"] = current_metadata["classification_receipt"]
+            normalized_json = json.dumps(replacement, sort_keys=True)
             current_json = json.dumps(
                 current_metadata
                 if isinstance(current_metadata, dict)

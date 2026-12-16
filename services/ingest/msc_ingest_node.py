@@ -912,6 +912,7 @@ def _record_staged_artifact(
         sample_text=sample_text,
     )
     artifact_metadata = dict(metadata or {})
+    artifact_metadata["classification_receipt"] = classification.receipt()
     artifact_metadata["raw_source_archive"] = archive_descriptor
     artifact_metadata["source_identity"] = source_identity
     artifact_metadata["source_tier_assignment"] = source_tier_assignment

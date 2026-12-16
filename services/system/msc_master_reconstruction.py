@@ -61,7 +61,8 @@ def preview(path, header, query, *, environ=None):
             continue
         counts[{"pass":"passed","warn":"warnings","fail":"failures"}[result["status"]]]+=1
         sources.append({"reference":_digest(raw["id"]),"state":result["status"],
-                        "record_digest":_digest(raw)})
+                        "record_digest":_digest({key:raw[key] for key in
+                            ("id","run_id","status","name","target","message","evidence")})})
     observed=sum(counts.values())
     parent_state="missing"
     expected=None

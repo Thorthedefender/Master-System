@@ -107,6 +107,8 @@ def topology_report(entrypoint, root, *, environ=None, cache=None):
         row["health_current"] = bool(current and row.get("health") in {"healthy","unhealthy"})
         if not current:
             row["health"] = "unknown"
+            if row.get("freshness") in {"stale","pending"}:
+                row["reachability"] = "unknown"
             if row.get("kind") == "native_service" and row.get("configured") and source in {"injected_probe","synthetic_fixture"}:
                 row["reachability"] = "unknown"
         if row.get("kind") == "native_store" and row.get("configured"):

@@ -1490,9 +1490,10 @@ class LearningRuntimeApiTests(unittest.TestCase):
         )
         self.assertEqual(
             set(identity["detail"]["person_refs"]),
-            set(),
+            {"thor", "els"},
         )
 
+        self.assertEqual(identity["detail"]["resolved_person_ids"], [])
         self.assertEqual(identity["status"], "needs_identity_review")
         recalled = server_runtime.cognitive.integrated.MEMORY_STORE.recall(
             query="art-people-refresh els thor",

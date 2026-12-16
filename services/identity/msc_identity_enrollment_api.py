@@ -41,7 +41,8 @@ def post(handler,store,route):
         action=route[len(PREFIX):]
         if action.startswith("semantic/"):
             operations={"semantic/stage":technical_semantic.stage,"semantic/preview":technical_semantic.preview,
-                "semantic/review":technical_semantic.review,"semantic/remove":technical_semantic.remove}
+                "semantic/review":technical_semantic.review,"semantic/remove":technical_semantic.remove,
+                "semantic/expire":technical_semantic.expire}
             operation=operations.get(action)
             if operation is None:
                 return handler.json(404,{"ok":False,"error":"semantic_route_not_found"})

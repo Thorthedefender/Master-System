@@ -24,23 +24,23 @@ web=s.get("Web",{})
 if len(web)!=1: sys.exit("Expected one private HTTPS endpoint")
 host,conf=next(iter(web.items()))
 if not re.fullmatch(r"[a-z0-9.-]+\.ts\.net:443",host): sys.exit("Unexpected HTTPS hostname")
-if s.get("TCP")!={"443":{"HTTPS":True}} or conf.get("Handlers")!={"/":{"Proxy":"http://msc-private-edge:8080"}}:
+if s.get("TCP")!={"443":{"HTTPS":True}} or conf.get("Handlers")!={"/":{"Proxy":"http://127.0.0.1:8080"}}:
     sys.exit("Unexpected Serve route")
 print("Private MSC URL: https://"+host[:-4]+"/msc")
 '
-"${compose[@]}" exec -T msc-secure-connector python -c '
-import json,urllib.request,urllib.error
-base="http://msc-private-edge:8080"
-with urllib.request.urlopen(base+"/api/connector/meta",timeout=5) as response:
-    m=json.load(response)
-assert m["remote_edge"] is True and m["remote_transport"]=="private-overlay"
-assert m["device_authentication"]=="required" and m["remote_enrollment_allowed"] is False
-for path,expected in (("/internal/status",404),("/api/connector/me",401)):
-    try:
-        urllib.request.urlopen(base+path,timeout=5)
-    except urllib.error.HTTPError as e:
-        if e.code!=expected: raise
-    else: raise RuntimeError("Unexpected unauthenticated response")
-print("Private gateway and connector boundary checks passed.")
+"${compose[@]}" exec -T msc-remote-access wget -qO- http://127.0.0.1:8080/api/connector/meta | "${compose[@]}" exec -T msc-secure-connector python -c '
+import json,sys
+m=json.load(sys.stdin)
+if not (m.get("remote_edge") is True and m.get("remote_transport")=="private-overlay" and
+        m.get("device_authentication")=="required" and m.get("remote_enrollment_allowed") is False):
+    sys.exit("Private gateway boundary invalid")
 '
+for spec in "/internal/status:404" "/api/connector/me:401"; do
+  path="${spec%:*}"; expected="${spec##*:}"
+  if response=$("${compose[@]}" exec -T msc-remote-access wget -S -O /dev/null "http://127.0.0.1:8080$path" 2>&1); then
+    echo "Unexpected unauthenticated success: $path" >&2; exit 1
+  fi
+  grep -Eq "HTTP/[0-9.]+ $expected([[:space:]]|$)" <<< "$response" || { echo "Unexpected boundary response: $path" >&2; exit 1; }
+done
+echo "Private gateway and connector boundary checks passed."
 echo "Local checks only. Verify the HTTPS URL on an enrolled phone with Wi-Fi OFF."

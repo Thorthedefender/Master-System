@@ -3,7 +3,7 @@
     admin off
 }
 
-:8080 {
+http://127.0.0.1:8080 {
     @internal path /internal /internal/*
     respond @internal 404
     reverse_proxy msc-secure-connector:8443 {

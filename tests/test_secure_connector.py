@@ -242,6 +242,27 @@ class SecureConnectorTests(unittest.TestCase):
             server.server_close()
             thread.join(timeout=3)
 
+    def test_private_overlay_marker_and_internal_admin_are_fail_closed(self):
+        server = ConnectorServer(("127.0.0.1",0),H,self.store)
+        server.edge_token="e"*64
+        thread=threading.Thread(target=server.serve_forever,daemon=True)
+        thread.start()
+        try:
+            for path,token,expected in (("/api/connector/meta","wrong","untrusted_remote_edge"),
+                                        ("/internal/status","e"*64,"remote_internal_denied")):
+                conn=http.client.HTTPConnection(*server.server_address,timeout=5)
+                try:
+                    conn.request("GET",path,headers={"X-MSC-Remote-Edge":"private-overlay","X-MSC-Edge-Token":token})
+                    response=conn.getresponse()
+                    self.assertEqual(response.status,403)
+                    self.assertEqual(json.loads(response.read())["error"],expected)
+                finally:
+                    conn.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=3)
+
     def test_public_edge_cookie_and_proxy_identity_are_fail_closed(self):
         captured = {}
 

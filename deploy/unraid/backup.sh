@@ -37,7 +37,7 @@ manifest="$MSC_BACKUP_ROOT/msc-state-$stamp.sha256"
 restore_stack() {
   "${compose[@]}" up -d >/dev/null 2>&1 || true
   if $remote_was_running; then
-    "${compose[@]}" --profile remote up -d msc-remote-access >/dev/null 2>&1 || true
+    "${compose[@]}" --profile remote up -d msc-remote-access msc-private-edge >/dev/null 2>&1 || true
   fi
   if $public_edge_was_running; then
     "${compose[@]}" --profile public-edge up -d msc-public-edge >/dev/null 2>&1 || true

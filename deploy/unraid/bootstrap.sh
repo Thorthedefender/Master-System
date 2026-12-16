@@ -181,7 +181,7 @@ if $ENABLE_TAILSCALE; then
     echo "Tailscale profile needs a first-join TS_AUTHKEY or existing persisted state." >&2
     exit 1
   fi
-  "${compose[@]}" --profile remote up -d msc-remote-access
+  "${compose[@]}" --profile remote up -d msc-remote-access msc-private-edge
   echo "Private overlay containers started; run bash remote-check.sh to verify the local route and discover its HTTPS URL."
 fi
 

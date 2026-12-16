@@ -281,7 +281,7 @@ on the LAN. Tailnet membership is not MSC enrollment.
    page loading and permitted operations. The existing LAN URL remains valid.
    No automatic fallback to an insecure or alternate server is added.
 
-No host port is published by the private gateway or Tailscale service.
+The private gateway shares the Tailscale container network namespace and listens only on loopback. Docker DNS remains enabled for Connector discovery; custom TS_EXTRA_ARGS are not passed to this private profile. No host port is published by either service.
 No Funnel, exit node or subnet router is configured. Do not forward 8010,
 8000, 8443, 8085 or 8090 from the internet. Tailscale coordination and
 relay connectivity are external dependencies; a working LAN is not proof
@@ -289,7 +289,7 @@ of remote connectivity. The local diagnostic does not prove cellular reachabilit
 To disable the private route, run
 `docker compose --profile remote stop msc-remote-access msc-private-edge`
 from this directory. Keep persistent node state for later use.
-The public edge is separate; if previously running, explicitly stop it
+If upgrading an already-enabled older remote profile, make sure the configured Caddy image is available locally before the updater runs (it uses --pull never); otherwise use the normal manual bootstrap after the approved update. The public edge is separate; if previously running, explicitly stop it
 before relying on private-only access and remove its router forwarding.
 
 ## Public HTTPS edge

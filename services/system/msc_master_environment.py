@@ -20,7 +20,7 @@ _MODES = {"production", "synthetic"}
 # integration credentials, endpoints and grant policies even if unused.
 _FORBIDDEN_PREFIXES = ("MSC_CONNECTOR_", "MSC_INGEST_", "MSC_REMOTE_",
                        "MSC_PROJECT_NAMESPACE_", "MSC_MASTER_STATE_EXPORT_",
-                       "MSC_MASTER_RECONSTRUCTION_", "MASTER_INGEST_",
+                       "MSC_MASTER_RECONSTRUCTION_", "MSC_MASTER_LAB_", "MASTER_INGEST_",
                        "MASTER_SANDBOX_", "MASTER_UPDATE_")
 _FORBIDDEN_KEYS = {"MSC_REQUIRE_CONNECTOR_ADMIN_ROLE", "MSC_REQUIRE_PERSON_AUTH",
                    "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GITHUB_TOKEN",
@@ -116,7 +116,7 @@ def preflight(config, repository_root, *, environ=None):
             raise OwnershipError("synthetic_legacy_root_overlap")
         if values["MASTER_HOST"] != "127.0.0.1":
             raise OwnershipError("synthetic_loopback_required")
-        if any(value and (key in _FORBIDDEN_KEYS or key.startswith(_FORBIDDEN_PREFIXES))
+        if any(value and key != "MSC_MASTER_LAB_ROOT" and (key in _FORBIDDEN_KEYS or key.startswith(_FORBIDDEN_PREFIXES))
                for key,value in env.items()):
             raise OwnershipError("synthetic_integration_configuration_present")
     marker = _check_markers(root, mode)

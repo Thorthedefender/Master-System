@@ -16,6 +16,7 @@ from services.system.msc_master_state_export import EXPORT_PATH, export_http
 from services.system.msc_master_record_integrity import inspect_record, repair_preview, INTEGRITY_PATH
 from services.system.msc_master_reconstruction import RECONSTRUCTION_PATH, reconstruction_http
 from services.system.msc_master_lab_registry import LAB_REGISTRY_PATH, registry_report
+from services.system.msc_master_lab_request import LAB_REQUEST_PATH, request_http
 
 from services.system.msc_master_ownership import claim_entrypoint, owned_path, state_root, OwnershipError
 from services.system.msc_master_startup_migrations import BASE, apply_startup_migrations
@@ -386,6 +387,8 @@ def safe_path(rel):
     return p if p==ROOT or ROOT in p.parents else None
 
 def api(method,path,body,query=""):
+    if path == LAB_REQUEST_PATH:
+        return (403 if method == 'POST' else 405), {'ok':False,'error':'lab_request_preview_http_only'}
     if path == LAB_REGISTRY_PATH:
         if method != 'GET': return 405, {'ok':False,'error':'lab_registry_read_only'}
         if query: return 400, {'ok':False,'error':'invalid_lab_registry_query'}
@@ -660,7 +663,10 @@ class H(BaseHTTPRequestHandler):
         self.send_error(404)
     def do_POST(self):
         if self._boot_write_held(): return
-        u=urlparse(self.path); n=int(self.headers.get('Content-Length','0'))
+        u=urlparse(self.path)
+        if u.path == LAB_REQUEST_PATH:
+            return request_http(self, u.query)
+        n=int(self.headers.get('Content-Length','0'))
         if n>MAX_BODY:return self.json(413,{'error':'payload too large'})
         try: body=json.loads(self.rfile.read(n) or b'{}')
         except Exception:return self.json(400,{'error':'invalid JSON'})

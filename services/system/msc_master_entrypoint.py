@@ -38,6 +38,7 @@ def runtime_contract(entrypoint: str) -> dict:
         "lab_runtime_available": False,
         "lab_interface_registry_route": "/api/master/lab-interface-registry",
         "lab_dispatch_allowed": False,
+        "lab_request_preview_route": "/api/master/lab-request-preview",
         "entrypoint": entrypoint,
         "profile": "canonical" if entrypoint == "server_runtime" else "compatibility",
         "health_route": "/api/health",

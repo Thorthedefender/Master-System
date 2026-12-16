@@ -38,6 +38,7 @@ from services.fabric.msc_abstention import native_disposition
 from services.fabric.msc_assumption_ledger import build_ledger, verify_cycle_ledger
 from services.fabric.msc_counterexample_search import disposition as counterexample_disposition
 from services.fabric.msc_alternative_hypotheses import compare as compare_alternatives, verify_cycle_alternatives
+from services.fabric.msc_causal_guard import strip_claims, causal_key, assess as assess_causality, verify_cycle_causality
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
@@ -231,6 +232,7 @@ class CognitiveCycleEngine:
 
         grounded_observations,identity_grounding = split_identity_claims(observations)
         grounded_observations,relationship_grounding = split_relationship_claims(grounded_observations)
+        grounded_observations,_ = strip_claims(grounded_observations)
         premises = [*constraints]
         premises.extend(f"{key}={value}" for key, value in grounded_observations.items())
         recall_query = "\n".join([goal, *premises])
@@ -291,7 +293,7 @@ class CognitiveCycleEngine:
             "may_execute": False,
         }
         facts = {**grounded_observations, **runtime_facts}
-        logical = self.logic.evaluate(facts, protected_keys=set(facts) | SAFETY_KEYS, blocked_key=lambda key: identity_key(key) or relationship_key(key),preserve_conflicts=True)
+        logical = self.logic.evaluate(facts, protected_keys=set(facts) | SAFETY_KEYS, blocked_key=lambda key: identity_key(key) or relationship_key(key) or causal_key(key),preserve_conflicts=True)
         manifest = build_manifest(goal=goal,constraints=constraints,observations=observations,
             memory=memory_recall,world=world_context,reasoning=reasoning,logical=logical,
             memory_available=self.memory is not None,world_available=self.world is not None,
@@ -316,8 +318,10 @@ class CognitiveCycleEngine:
         alternatives=compare_alternatives(manifest=manifest,constraints=constraints,claims=claim_receipt,
             graph=contradiction_graph,counterexamples=counterexamples)
         evidence["alternative_hypotheses"]=alternatives
+        causal_guard=assess_causality(observations,logical,world_context)
+        evidence["causal_guard"]=causal_guard
         # Preserve the manifest already bound to the claim receipt; use a derived checklist view.
-        review_manifest={**manifest,"gaps":sorted(set(manifest["gaps"])|({"opposing_evidence_review_required"} if counterexamples["review_hold"] else set())|({"alternative_hypotheses_review_required"} if alternatives["review_hold"] else set()))}
+        review_manifest={**manifest,"gaps":sorted(set(manifest["gaps"])|({"opposing_evidence_review_required"} if counterexamples["review_hold"] else set())|({"alternative_hypotheses_review_required"} if alternatives["review_hold"] else set())|({"causal_evidence_review_required"} if causal_guard["review_hold"] else set()))}
         information=missing_information(manifest=review_manifest,observations=observations,claim_receipt=claim_receipt,
                                         identity=identity_grounding,relationship=relationship_grounding)
         evidence["missing_information"]=information
@@ -332,15 +336,17 @@ class CognitiveCycleEngine:
         confidence=uncertainty["planning_score_ceiling"]
         abstention=native_disposition(information,uncertainty,contradiction_graph,claim_receipt)
         evidence["abstention"]=abstention
-        derived = candidate_facts(logical,claim_receipt)
+        derived,_ = strip_claims(candidate_facts(logical,claim_receipt),lane="candidate_facts")
         self._phase(trace, "logic", "working_memory", "logic", 0.86, f"Evaluated {logical['fired_rules']} matching data rules over memory, world-state and active facts.")
-        self._phase(trace, "causal", "logic", "causal_reasoning", 0.68, "Separated candidate cause/effect structure from simple association.")
+        self._phase(trace, "causal", "logic", "causal_reasoning", 0.68, "Inspected structured causal claims; association and precedence do not establish causation.")
         self._phase(trace, "world_model", "causal_reasoning", "world_model", 0.67, "Used explicit World Model state as read-only evidence for consequence reasoning.")
         self._phase(trace, "prediction", "world_model", "prediction", 0.72, "Produced an expectation lane while preserving explicit prediction records for later outcome comparison.")
         self._phase(trace, "simulation", "prediction", "simulation", 0.74, "Forwarded predictions into non-executing scenario simulation.")
         self._phase(trace, "uncertainty", "logic", "uncertainty", 0.66, "Carried confidence, prediction calibration and missing-evidence signals into arbitration.")
 
         risks = ["Planning support is an uncalibrated policy bound; no independent factual confidence is established."]
+        if causal_guard["review_hold"]:
+            risks.append("Structured causal claims require independent evidence and confounder review; no cause verified.")
         if counterexamples["review_hold"]:
             risks.append("Opposing evidence or incomplete counterexample review requires an explicit hold.")
         if claim_receipt["unsupported_applied_keys"]:
@@ -441,6 +447,7 @@ class CognitiveCycleEngine:
         journal.advance("verification",cycle_id)
         verify_cycle_ledger(result)
         verify_cycle_alternatives(result)
+        verify_cycle_causality(result)
         result["context_compression"]=compress_context(result)
         verify_context(result,result["context_compression"])
         verify_candidate(result,current_context().run_id)

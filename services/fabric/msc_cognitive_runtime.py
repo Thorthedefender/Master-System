@@ -22,6 +22,7 @@ from services.fabric.msc_context_compression import verify_context
 from services.fabric.msc_claim_verification import candidate_facts
 from services.fabric.msc_assumption_ledger import verify_cycle_ledger
 from services.fabric.msc_alternative_hypotheses import verify_cycle_alternatives
+from services.fabric.msc_causal_guard import verify_cycle_causality, strip_claims
 
 SCHEMA = "MSC-COGNITIVE-RUNTIME-1.5"
 
@@ -61,6 +62,7 @@ class CognitiveRuntimeCoordinator:
         retained=verify_context(cycle,cycle["context_compression"])
         verify_cycle_ledger(cycle)
         verify_cycle_alternatives(cycle)
+        verify_cycle_causality(cycle)
         memory=retained["memory_recall"]
         world=retained["world_context"]
 
@@ -91,7 +93,7 @@ class CognitiveRuntimeCoordinator:
                 and retained["evidence"]["abstention"]["candidate_review_permitted"]):
             decision_titles = [x.get("title", "") for x in (decision or {}).get("candidates", [])[:3]]
             skill_query = "\n".join([cycle.get("goal") or "", *(cycle.get("candidate_plan") or []), *decision_titles])
-            facts = candidate_facts(cycle["logic"],retained["evidence"]["claim_verification"])
+            facts,_ = strip_claims(candidate_facts(cycle["logic"],retained["evidence"]["claim_verification"]),lane="candidate_facts")
             # Later uncertainty cannot be overwritten by the earlier logic seed.
             facts["confidence"]=cycle["confidence"]
             skills = self.skill_store.match(query=skill_query, facts=facts, limit=8)
@@ -111,6 +113,7 @@ class CognitiveRuntimeCoordinator:
         journal.advance("verification",cycle["cycle_id"])
         verify_cycle_ledger(cycle)
         verify_cycle_alternatives(cycle)
+        verify_cycle_causality(cycle)
         verify_context(cycle,cycle["context_compression"])
         verify_candidate(cycle,current_context().run_id)
         cycle["executive_lifecycle"]=journal.advance("disposition",cycle["cycle_id"])

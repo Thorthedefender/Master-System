@@ -1,0 +1,3 @@
+# PR37-072 Causal reasoning safeguards
+
+Structured causal-key detection and nested caller/candidate projection filtering, top-level causal rule conclusion hold, retained rule/world causal claim receipt, association and temporal precedence distinct from verified causation, explicit mechanism/intervention/confounder evidence requirements, missing-information/abstention review hold and core/executive receipt replay. All causal claims remain unverified; no causal estimator, semantic/free-text detection, intervention execution or source authentication. Six regression methods. Native structured candidate lane only.

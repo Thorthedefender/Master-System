@@ -1,0 +1,182 @@
+"""PR37-158: durable local task lifecycle, not an execution engine.
+
+Schedule nominations materialize exactly one queued review task. A local
+reservation is bookkeeping only. RUNNING/SUCCEEDED are defined but cannot
+be reached by the native review-only lane until an independently authorized
+worker and verified completion adapter exist.
+"""
+import json
+from types import MappingProxyType
+from services.fabric.msc_goal_normalization import digest
+from services.fabric.msc_plan_approval import ID,expiry
+from services.fabric.msc_autonomy_modes import clock,status
+from services.fabric.msc_autonomy_allowlist import ALLOW
+from services.fabric import msc_autonomy_scheduler as scheduler
+
+SCHEMA="MSC-AUTONOMY-TASK-1.0"
+MAX_TASKS=1024
+MAX_EVENTS=64
+TERMINAL=frozenset({"SUCCEEDED","FAILED","CANCELLED","EXPIRED"})
+LEGAL=MappingProxyType({
+    "QUEUED":frozenset({"RESERVED","HELD","CANCELLED","EXPIRED"}),
+    "RESERVED":frozenset({"QUEUED","RUNNING","HELD","CANCELLED","EXPIRED"}),
+    "RUNNING":frozenset({"HELD","SUCCEEDED","FAILED","CANCELLED","EXPIRED"}),
+    "HELD":frozenset({"QUEUED","CANCELLED","EXPIRED"}),
+    **{k:frozenset() for k in TERMINAL},
+})
+NATIVE_REASONS=MappingProxyType({
+    ("QUEUED","RESERVED"):frozenset({"review_reservation"}),
+    ("QUEUED","HELD"):frozenset({"review_hold","mode_changed","schedule_changed"}),
+    ("RESERVED","HELD"):frozenset({"review_hold","mode_changed","schedule_changed"}),
+    ("RESERVED","QUEUED"):frozenset({"reservation_released"}),
+    ("HELD","QUEUED"):frozenset({"review_revalidated"}),
+    **{(k,"CANCELLED"):frozenset({"operator_cancelled"}) for k in ("QUEUED","RESERVED","HELD")},
+    **{(k,"EXPIRED"):frozenset({"schedule_window_expired"}) for k in ("QUEUED","RESERVED","HELD")},
+})
+DDL="""CREATE TABLE IF NOT EXISTS cognitive_autonomy_tasks(
+    task_id TEXT PRIMARY KEY, schedule_id TEXT NOT NULL REFERENCES cognitive_autonomy_schedules(schedule_id),
+    nomination_sequence INTEGER NOT NULL, revision INTEGER NOT NULL,
+    state TEXT NOT NULL, receipt_json TEXT NOT NULL,
+    UNIQUE(schedule_id,nomination_sequence));
+CREATE TABLE IF NOT EXISTS cognitive_autonomy_task_events(
+    task_id TEXT NOT NULL REFERENCES cognitive_autonomy_tasks(task_id),
+    revision INTEGER NOT NULL CHECK(revision BETWEEN 1 AND 64),
+    receipt_json TEXT NOT NULL,PRIMARY KEY(task_id,revision));
+CREATE INDEX IF NOT EXISTS idx_autonomy_tasks_state ON cognitive_autonomy_tasks(state,task_id);"""
+
+def seal(value,key):
+    return {**value,key:digest(value)}
+
+def verify(raw,key):
+    r=json.loads(raw)
+    if (type(r) is not dict or r.get("schema")!=SCHEMA
+        or r.get(key)!=digest({k:v for k,v in r.items() if k!=key})
+        or r.get("execution_allowed") is not False or r.get("grants_authority") is not False):
+        raise ValueError("autonomy_task_receipt_invalid")
+    return r
+
+def identity(nomination):
+    return digest([SCHEMA,nomination["schedule_id"],nomination["sequence"]])
+
+def load(con,task_id):
+    row=con.execute("SELECT schedule_id,nomination_sequence,revision,state,receipt_json FROM cognitive_autonomy_tasks WHERE task_id=?",(task_id,)).fetchone()
+    if row is None:
+        raise PermissionError("autonomy_task_unknown")
+    sid,seq,revision,state,raw=row
+    task=verify(raw,"task_sha256")
+    if (task["task_id"]!=task_id or task_id!=digest([SCHEMA,sid,seq])
+        or (task["schedule_id"],task["nomination_sequence"],task["revision"],task["state"])!=(sid,seq,revision,state)
+        or state not in LEGAL or type(revision) is not int or not 1<=revision<=MAX_EVENTS
+        or task["native_worker_claimed"] is not False or task["actual_outcome_verified"] is not False):
+        raise ValueError("autonomy_task_binding_invalid")
+    expiry(task["expires_at"])
+    events=con.execute("SELECT revision,receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? ORDER BY revision LIMIT 65",(task_id,)).fetchall()
+    if len(events)!=revision:
+        raise ValueError("autonomy_task_event_count_invalid")
+    prior=None;prev_state=None;at=None
+    for expected,(rev,event_raw) in enumerate(events,1):
+        e=verify(event_raw,"event_sha256")
+        event_at=expiry(e["changed_at"])
+        if (rev!=expected or e["revision"]!=rev or e["task_id"]!=task_id
+            or e["nomination_sha256"]!=task["nomination_sha256"]
+            or e["previous_event_sha256"]!=prior or e["from_state"]!=prev_state
+            or (at is not None and event_at<at)):
+            raise ValueError("autonomy_task_event_chain_invalid")
+        if rev==1:
+            if e["to_state"]!="QUEUED" or e["reason"]!="schedule_nominated" or event_at!=expiry(task["created_at"]):
+                raise ValueError("autonomy_task_genesis_invalid")
+        elif e["reason"] not in NATIVE_REASONS.get((prev_state,e["to_state"]),()):
+            raise ValueError("autonomy_task_transition_invalid")
+        prior=e["event_sha256"];prev_state=e["to_state"];at=event_at
+    if (prior!=task["last_event_sha256"] or prev_state!=state or e["changed_at"]!=task["changed_at"]
+        or e["reason"]!=task["reason"]):
+        raise ValueError("autonomy_task_head_invalid")
+    return task
+
+def event(task,revision,target,reason,now,previous):
+    return seal({"schema":SCHEMA,"task_id":task["task_id"],"nomination_sha256":task["nomination_sha256"],
+        "revision":revision,"from_state":task["state"] if previous else None,"to_state":target,
+        "reason":reason,"changed_at":scheduler.stamp(now),"previous_event_sha256":previous,
+        "execution_allowed":False,"grants_authority":False},"event_sha256")
+
+def persist_event(con,e):
+    con.execute("INSERT INTO cognitive_autonomy_task_events VALUES(?,?,?)",
+                (e["task_id"],e["revision"],json.dumps(e,sort_keys=True)))
+
+def materialize(con,nomination,now):
+    """Use the current persisted nomination, never caller-invented task work."""
+    scheduler.tx(con);current=clock(now)
+    sid=nomination["schedule_id"]
+    row=scheduler.schedule_row(con,sid)
+    if (row is None or row[1]!=nomination or nomination.get("schema")!=scheduler.SCHEMA
+        or nomination.get("nomination_sha256")!=digest({k:v for k,v in nomination.items() if k!="nomination_sha256"})
+        or nomination.get("worker_claimed") is not False or nomination.get("dispatch_performed") is not False):
+        raise PermissionError("autonomy_task_nomination_invalid")
+    r,_=row;tid=identity(nomination)
+    existing=con.execute("SELECT 1 FROM cognitive_autonomy_tasks WHERE task_id=?",(tid,)).fetchone()
+    if existing:
+        saved=load(con,tid)
+        if saved["nomination_sha256"]!=nomination["nomination_sha256"]:
+            raise ValueError("autonomy_task_nomination_changed")
+        return saved
+    if con.execute("SELECT COUNT(*) FROM cognitive_autonomy_tasks").fetchone()[0]>=MAX_TASKS:
+        raise PermissionError("autonomy_task_registry_capacity")
+    if not expiry(nomination["nominated_at"])<=current<expiry(r["next_due"]):
+        raise PermissionError("autonomy_task_nomination_window_invalid")
+    definition=r["definition"]
+    task={"schema":SCHEMA,"task_id":tid,"schedule_id":sid,"nomination_sequence":nomination["sequence"],
+        "nomination_sha256":nomination["nomination_sha256"],"owner":definition["owner"],
+        "project":definition["project"],"action":definition["action"],
+        "config_revision":r["config_revision"],"config_sha256":r["config_sha256"],
+        "mode_sha256":nomination["mode_sha256"],"created_at":scheduler.stamp(current),
+        "expires_at":r["next_due"],"native_worker_claimed":False,"actual_outcome_verified":False,
+        "execution_allowed":False,"grants_authority":False}
+    e=event(task,1,"QUEUED","schedule_nominated",current,None)
+    task=seal({**task,"revision":1,"state":"QUEUED","reason":e["reason"],"changed_at":e["changed_at"],
+        "last_event_sha256":e["event_sha256"]},"task_sha256")
+    con.execute("INSERT INTO cognitive_autonomy_tasks VALUES(?,?,?,?,?,?)",
+        (tid,sid,nomination["sequence"],1,"QUEUED",json.dumps(task,sort_keys=True)))
+    persist_event(con,e)
+    return task
+
+def require_current(con,task,now,environ):
+    cfg=scheduler.config(con)
+    desired=scheduler.policy(environ)
+    mode=status(con,environ=environ,now=now)
+    if (cfg.get("policy_sha256")!=digest(desired) or cfg["revision"]!=task["config_revision"]
+        or cfg["config_sha256"]!=task["config_sha256"] or mode.get("mode_sha256")!=task["mode_sha256"]
+        or task["action"] not in ALLOW[mode["effective_mode"]]):
+        raise PermissionError("autonomy_task_policy_changed")
+    match=[r for r in desired if r["schedule_id"]==task["schedule_id"] and r["owner"]==task["owner"]
+        and r["project"]==task["project"] and r["action"]==task["action"] and r["enabled"]]
+    if len(match)!=1 or now>=expiry(task["expires_at"]):
+        raise PermissionError("autonomy_task_schedule_expired_or_disabled")
+
+def transition(con,task_id,expected_revision,expected_task_sha256,target,reason,now,*,environ=None):
+    scheduler.tx(con);current=clock(now);task=load(con,task_id)
+    if (type(expected_revision) is not int or expected_revision!=task["revision"]
+        or expected_task_sha256!=task["task_sha256"]):
+        raise PermissionError("autonomy_task_revision_changed")
+    state=task["state"]
+    if type(target) is not str or target not in LEGAL[state]:
+        raise PermissionError("autonomy_task_illegal_transition")
+    if type(reason) is not str or reason not in NATIVE_REASONS.get((state,target),()):
+        raise PermissionError("autonomy_task_native_transition_unavailable")
+    if current<expiry(task["changed_at"]):
+        raise PermissionError("autonomy_task_clock_regressed")
+    if target=="EXPIRED" and current<expiry(task["expires_at"]):
+        raise PermissionError("autonomy_task_not_expired")
+    if target in ("RESERVED","QUEUED"):
+        require_current(con,task,current,environ)
+    rev=task["revision"]+1
+    # Preserve one final transition slot even if a local reservation oscillates.
+    if rev>MAX_EVENTS or (rev==MAX_EVENTS and target not in TERMINAL):
+        raise PermissionError("autonomy_task_event_budget")
+    e=event(task,rev,target,reason,current,task["last_event_sha256"])
+    new=seal({**{k:v for k,v in task.items() if k!="task_sha256"},"revision":rev,"state":target,
+        "reason":reason,"changed_at":e["changed_at"],"last_event_sha256":e["event_sha256"]},"task_sha256")
+    if con.execute("UPDATE cognitive_autonomy_tasks SET revision=?,state=?,receipt_json=? WHERE task_id=? AND revision=? AND receipt_json=?",
+        (rev,target,json.dumps(new,sort_keys=True),task_id,expected_revision,json.dumps(task,sort_keys=True))).rowcount!=1:
+        raise PermissionError("autonomy_task_revision_changed")
+    persist_event(con,e)
+    return new

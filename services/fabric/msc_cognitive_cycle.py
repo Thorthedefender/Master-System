@@ -104,6 +104,7 @@ from services.fabric import msc_autonomy_budget as autonomy_budget
 from services.fabric import msc_autonomy_runs as autonomy_runs
 from services.fabric import msc_autonomy_scheduler as autonomy_scheduler
 from services.fabric import msc_autonomy_due_inventory as autonomy_due_inventory
+from services.fabric import msc_autonomy_tasks as autonomy_tasks
 from services.fabric.msc_plan_approval import policy as autonomy_review_policy, expiry as autonomy_expiry
 from services.fabric import msc_decision_feedback as decision_feedback
 from services.fabric import msc_decision_timeline as decision_timeline
@@ -234,6 +235,7 @@ class CognitiveCycleEngine:
             con.execute(autonomy_runs.DDL)
             con.executescript(autonomy_scheduler.DDL)
             con.execute(autonomy_due_inventory.DDL)
+            con.executescript(autonomy_tasks.DDL)
 
     @staticmethod
     def _observation_facts(observations: dict[str, Any]) -> dict[str, Any]:
@@ -1591,7 +1593,18 @@ class CognitiveCycleEngine:
         """Consume one logical schedule slot without creating a worker."""
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
-            return autonomy_scheduler.nominate(con,schedule_id,expected_config_revision,expected_schedule_sha256,datetime.now(timezone.utc))
+            now=datetime.now(timezone.utc)
+            nomination=autonomy_scheduler.nominate(con,schedule_id,expected_config_revision,expected_schedule_sha256,now)
+            task=autonomy_tasks.materialize(con,nomination,now)
+            return {"nomination":nomination,"task":task,"execution_allowed":False}
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def transition_autonomy_review_task(self,task_id,expected_revision,expected_task_sha256,target,reason):
+        """Trusted internal lifecycle bookkeeping; no worker dispatch."""
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            return autonomy_tasks.transition(con,task_id,expected_revision,expected_task_sha256,target,reason,datetime.now(timezone.utc))
 
     def autonomy_status(self):
         with self._lock,self._connect() as con:

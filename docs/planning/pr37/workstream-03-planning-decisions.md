@@ -54,8 +54,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-142 | Pause/resume verification | Preserve checkpoint and recheck permission before resume. | PARTIAL_VALIDATION_PENDING |
 | PR37-143 | Manual handoff | Exact blocker and safe recovery alternatives shown. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-144 | Planning fairness | Bound starvation across permitted projects. | PARTIAL_VALIDATION_PENDING |
-| PR37-145 | Decision feedback | Compare expected versus verified effect without automatic policy change. | OPEN |
-| PR37-146 | Deterministic planning replay | Fixed goal and environment revision reproduce graph and policy result. | OPEN |
+| PR37-145 | Decision feedback | Compare expected versus verified effect without automatic policy change. | PARTIAL_VALIDATION_PENDING |
+| PR37-146 | Deterministic planning replay | Fixed goal and environment revision reproduce graph and policy result. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-147 | Adversarial plan tests | Cycles, stale approval, fabricated capabilities and conflicts denied. | OPEN |
 | PR37-148 | Decision performance profile | Measure plan and validator cost under declared workload. | OPEN |
 | PR37-149 | Decision timeline UI | Show revision, approval, dependency and actual verified outcomes. | OPEN |
@@ -275,3 +275,10 @@ Next scoped transaction: PR37-143 (Manual handoff).
 PR37-143 `7afe23c`: fixed structured prerequisite checklist, exact native step-blocker recovery codes, non-executing recovery choices, scoped target-count preview and immutable core/executive verification. No raw credentials requested or arbitrary blocker text echoed; no new owner authentication or intervention endpoint. PR37-144 `71c0870`: bounded explicit current-grant review nominations, strict safety-remediation priority, 60-second ordinary-work aging, least-recently-nominated project ordering, native sequence tie break, durable single nomination per cycle. PARTIAL: live runtime admits legacy-shared only; multi-project fairness is a synthetic policy model, not verified isolation or guaranteed service. Continuous safety work may delay ordinary work. No autonomous worker/queue discovery. Fourteen regression methods added, unexecuted; full checkout/runtime verification not performed. Additive nomination table/index requires migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142 and 144 remain partial.
 
 Next scoped transaction: PR37-145 (Decision feedback).
+
+
+## PR37 implementation batch 145–146
+
+PR37-145 `5072c23`: durable declared-plan feedback receipts, unverified caller reports quarantined from learning, memory and reinforcement, native projection comparison counts and review-only adjustment proposals. PR37-146 `070b3b8`: pinned source dependency, historical timestamp, runtime revision, Python version, capability catalog and selected policy source hashes; repeated exact and permuted graph replay for five native planning stages; immutable revision and executive/stored review verification. Also closes declared-plan executive attention/curiosity feedback bypass. PARTIAL 145: independently verified native effects and approved policy-adjustment adapters unavailable; actual prediction error remains null. 146 implementation submitted, validation pending: bounded historical planning-stage replay, not full inference/runtime replay or complete environment capture. Legacy non-plan feedback behavior unchanged. Fourteen regression methods added, unexecuted; full checkout/runtime verification not performed. Additive feedback table/index requires migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142 and 144–145 remain partial.
+
+Next scoped transaction: PR37-147 (Adversarial plan tests).

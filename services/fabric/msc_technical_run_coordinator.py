@@ -265,6 +265,44 @@ def _stage_scope(scope,header,stage):
     return sub
 
 
+def _check_input_grant(store,scope,header,item,step):
+    stage,payload=step["stage"],step["input"]
+    sub=_stage_scope(scope,header,stage)
+    if stage=="artifact":
+        _bytes(payload["content_base64"],item["source_sha256"])
+    elif stage=="entity":
+        source=sub.source(payload["source_id"])
+        if source["identity_kind"]!="entity" or source["registration_key"]!=payload["registration_key"]:
+            raise PermissionError("entity_grant_mismatch")
+    elif stage in ("link","relational"):
+        key=tuple(payload[k] for k in ("source_id","occurrence_id","source_revision"))
+        grant=sub.declarations.get(key)
+        if grant is None:
+            raise PermissionError("link_grant_missing")
+        if stage=="relational":
+            if relational._grant(sub,key,payload["destination"]) is None:
+                raise PermissionError("destination_grant_missing")
+        pair=grant[0]
+        if (payload["from_id"],payload["to_id"])!=(pair[1],pair[3]):
+            raise PermissionError("link_endpoints_mismatch")
+    elif stage=="semantic":
+        key=(payload["source_id"],payload["source_revision"])
+        grant=semantic._grant(sub,key)
+        if grant["sha256"]!=item["source_sha256"] or stamp()[:10]>=grant["retain_until"]:
+            raise PermissionError("semantic_grant_mismatch")
+    elif stage=="learning":
+        key=learning._key(payload)
+        grant=learning._grant(sub,key)
+        if learning.lesson(payload["lesson"])!=grant["lesson"] or digest(opaque(payload["evidence_receipt"]))!=grant["evidence_digest"] or stamp()[:10]>=grant["retain_until"]:
+            raise PermissionError("learning_grant_mismatch")
+    elif stage=="handoff":
+        events._consumer(sub,payload["consumer"],payload["stream"])
+        with closing(store.connect()) as c:
+            row=events._event(c,sub,payload["event_id"])
+            if row["correlation"]!=item["item_id"] or row["stream"]!=payload["stream"]:
+                raise PermissionError("handoff_grant_mismatch")
+
+
 def _readiness(store,scope,value,header):
     checks={}
     for stage in sorted({s["stage"] for i in value["items"] for s in i["steps"]}):
@@ -280,6 +318,15 @@ def _readiness(store,scope,value,header):
         for stage in checks:
             if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(required[stage],)).fetchone():
                 checks[stage]="dependency_unavailable"
+    for item in value["items"]:
+        for step in item["steps"]:
+            stage=step["stage"]
+            if checks[stage]!="grant_present":
+                continue
+            try:
+                _check_input_grant(store,scope,header,item,step)
+            except (ValueError,KeyError,PermissionError,sqlite3.Error):
+                checks[stage]="input_grant_or_dependency_hold"
     return checks
 
 
@@ -296,6 +343,7 @@ def plan(store,scope,body,header):
     component_current=os.getenv("MSC_TECHNICAL_RUN_COMPONENT_REVISION")==value["component_revision"]
     return {"schema":SCHEMA,"manifest_digest":fp,"run_id":_run_id(scope,fp),"preview_token":digest([SCHEMA,fp,scope.project,scope.principal]),
         "items":len(value["items"]),"steps":len(rows),"stage_counts":counts,"readiness":readiness,
+        "manifest_encoded_bytes":len(json.dumps(value,ensure_ascii=False).encode()),"max_steps_per_tick":MAX_TICK,
         "resources":resource,"protected_review_steps":sum(counts.get(s,0) for s in ("entity","relational","semantic","learning")),
         "ready":component_current and resource["ok"] and all(v=="grant_present" for v in readiness.values()),
         "component_revision_attested":component_current,

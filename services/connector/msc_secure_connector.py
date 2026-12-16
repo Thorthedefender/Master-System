@@ -656,6 +656,12 @@ class H(BaseHTTPRequestHandler):
     server: ConnectorServer
     server_version = "MSCSecureConnector/1.0"
 
+    def log_request(self, code="-", size="-") -> None:
+        # Session bootstrap codes are bearer-like secrets in the query string.
+        # Avoid recording them (or any other query) in request access logs.
+        path = self.path.split("?", 1)[0]
+        self.log_message("%r %r %s %s", self.command, path, str(code), str(size))
+
     def log_message(self, fmt: str, *args: Any) -> None:
         print("[connector]", fmt % args)
 

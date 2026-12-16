@@ -22685,6 +22685,8 @@ class H(cognitive.H):
         return super().do_GET()
 
     def do_POST(self) -> None:
+        if self._boot_write_held():
+            return
         parsed = urllib.parse.urlparse(self.path)
         route = parsed.path.rstrip("/") or "/"
         if route.startswith("/api/connector-admin/"):
@@ -22841,6 +22843,8 @@ class H(cognitive.H):
         return super().do_POST()
 
     def do_DELETE(self) -> None:
+        if self._boot_write_held():
+            return
         parsed = urllib.parse.urlparse(self.path)
         route = parsed.path.rstrip("/") or "/"
         if route.startswith("/api/ingest"):
@@ -22864,4 +22868,4 @@ if __name__ == "__main__":
     print(f"Remote access: http://{host}:{port}/master/remote")
     print(f"Secure Connector admin: http://{host}:{port}/master/connector")
     print(f"Notifications: http://{host}:{port}/master/notifications")
-    serve_master(host, port, H, server_factory=ThreadingHTTPServer, monitor=_host_notification_monitor)
+    serve_master(host, port, H, server_factory=ThreadingHTTPServer, monitor=_host_notification_monitor, state_dir=cognitive.integrated.master.STATE_DIR)

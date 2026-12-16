@@ -11,6 +11,7 @@ import threading
 from http.server import ThreadingHTTPServer
 
 from services.system.msc_master_ownership import ENTRYPOINTS, STORES
+from services.system.msc_master_readiness import BootReadiness
 
 SCHEMA = "MSC-MASTER-ENTRYPOINT-1.0"
 CONTRACT_PATH = "/api/master/runtime-contract"
@@ -39,20 +40,27 @@ def runtime_contract(entrypoint: str) -> dict:
     }
 
 
-def serve_master(host, port, handler, *, server_factory=ThreadingHTTPServer, monitor=None):
+def serve_master(host, port, handler, *, server_factory=ThreadingHTTPServer, monitor=None, state_dir=None):
     """Bind before starting optional background monitor; close on every exit."""
     runtime_contract(handler.runtime_entrypoint)
     stop = threading.Event()
     worker = None
     # Binding failures must not leave a monitor running.
     with server_factory((host, port), handler) as server:
+        readiness = None
         try:
-            if monitor is not None:
+            if state_dir is not None:
+                readiness = BootReadiness(handler.runtime_entrypoint, state_dir)
+                server.master_readiness = readiness
+                readiness.start()
+            if monitor is not None and (readiness is None or readiness.allows_local_mutation()):
                 worker = threading.Thread(target=monitor, args=(stop,),
                                           name="msc-host-notification-monitor", daemon=True)
                 worker.start()
             server.serve_forever()
         finally:
+            if readiness is not None:
+                readiness.stop()
             stop.set()
             if worker is not None and worker.ident is not None:
                 worker.join(timeout=2.0)

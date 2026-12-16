@@ -67,7 +67,7 @@ class MasterEntrypointTests(unittest.TestCase):
         # actual handler sequentially on an ephemeral local port. No live
         # endpoint, real corpus, or host monitor is used.
         code = """
-import importlib, json, threading, urllib.request, urllib.error
+import importlib, json, threading, tempfile, urllib.request, urllib.error
 from http.server import ThreadingHTTPServer
 from services.system.msc_master_ownership import ENTRYPOINTS
 out = []
@@ -86,6 +86,8 @@ for mode in ENTRYPOINTS:
         assert health["ok"] and health["service"] == "master-system", health
         assert health["runtime_contract"] == contract, (health, contract)
         assert contract["entrypoint"] == mode, contract
+        assert get("/api/master/boot-readiness")["stage"] == "unmanaged"
+        assert health["boot_readiness"]["boot_managed"] is False
         inventory = get("/api/master/component-inventory")
         topology = get("/api/master/topology")
         catalog = get("/api/master/capability-catalog")
@@ -126,6 +128,20 @@ for mode in ENTRYPOINTS:
                 exc.close()
             else:
                 raise AssertionError("client-supplied context was accepted")
+        # Attach an actual failed barrier to the same handler and ensure POST is held.
+        from services.system.msc_master_readiness import BootReadiness
+        failed = BootReadiness(mode, tempfile.gettempdir(), checker=lambda *_: [])
+        failed.start()
+        server.master_readiness = failed
+        request = urllib.request.Request(base + '/api/master/tasks', data=b'{"title":"held fixture"}', headers={'Content-Type':'application/json'})
+        try:
+            urllib.request.urlopen(request, timeout=5)
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 503, exc.code
+            assert json.load(exc)['error'] == 'boot_write_unavailable'
+            exc.close()
+        else:
+            raise AssertionError('degraded boot admitted mutation')
         out.append(mode)
     finally:
         server.shutdown()

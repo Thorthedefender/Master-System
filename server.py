@@ -16,6 +16,7 @@ from services.system.msc_master_inventory import INVENTORY_PATH, component_inven
 from services.system.msc_master_topology import TOPOLOGY_PATH, topology_report
 from services.system.msc_master_capabilities import CATALOG_PATH, REGISTRY
 from services.system.msc_master_compatibility import COMPATIBILITY_PATH, compatibility_report
+from services.system.msc_master_readiness import READINESS_PATH, unmanaged_snapshot
 
 ROOT = Path(__file__).resolve().parent
 if __name__ == "__main__":
@@ -527,8 +528,22 @@ class H(BaseHTTPRequestHandler):
         raw=json.dumps(obj,indent=2,default=str).encode(); self.send_response(status); self.send_header('Content-Type','application/json'); self.send_header('Cache-Control','no-store'); self.send_header('Content-Length',str(len(raw))); self.end_headers(); self.wfile.write(raw)
     def page(self):
         raw=HTML.encode(); self.send_response(200); self.send_header('Content-Type','text/html; charset=utf-8'); self.send_header('Content-Length',str(len(raw))); self.end_headers(); self.wfile.write(raw)
+    def _boot_snapshot(self):
+        readiness = getattr(self.server, 'master_readiness', None)
+        return readiness.snapshot() if readiness is not None else unmanaged_snapshot(self.runtime_entrypoint)
+    def _boot_write_held(self):
+        readiness = getattr(self.server, 'master_readiness', None)
+        if readiness is not None and not readiness.allows_local_mutation():
+            self.close_connection = True
+            self.json(503, {'ok': False, 'error': 'boot_write_unavailable', 'readiness': readiness.snapshot()})
+            return True
+        return False
     def do_GET(self):
         u=urlparse(self.path)
+        if u.path == READINESS_PATH:
+            readiness = getattr(self.server, 'master_readiness', None)
+            result = readiness.report() if readiness is not None else unmanaged_snapshot(self.runtime_entrypoint)
+            return self.json(200, result)
         if u.path == COMPATIBILITY_PATH:
             return self.json(200, compatibility_report(self.runtime_entrypoint))
         if u.path == CATALOG_PATH:
@@ -541,7 +556,7 @@ class H(BaseHTTPRequestHandler):
             return self.json(200, runtime_contract(self.runtime_entrypoint))
         if u.path == '/api/health':
             status, payload = api('GET', u.path, {})
-            return self.json(status, {**payload, 'runtime_contract': runtime_contract(self.runtime_entrypoint)})
+            return self.json(status, {**payload, 'runtime_contract': runtime_contract(self.runtime_entrypoint), 'boot_readiness': self._boot_snapshot()})
         if u.path.startswith('/api/'):
             status,p=api('GET',u.path,{}); return self.json(status,p)
         if u.path.startswith('/assets/'):
@@ -560,6 +575,7 @@ class H(BaseHTTPRequestHandler):
         if u.path=='/' or u.path.startswith('/master'): return self.page()
         self.send_error(404)
     def do_POST(self):
+        if self._boot_write_held(): return
         u=urlparse(self.path); n=int(self.headers.get('Content-Length','0'))
         if n>MAX_BODY:return self.json(413,{'error':'payload too large'})
         try: body=json.loads(self.rfile.read(n) or b'{}')
@@ -567,4 +583,4 @@ class H(BaseHTTPRequestHandler):
         status,p=api('POST',u.path,body); self.json(status,p)
 
 if __name__=='__main__':
-    host=os.environ.get('MASTER_HOST','0.0.0.0'); port=int(os.environ.get('MASTER_PORT','8000')); print(f'Master System: http://{host}:{port}/master'); serve_master(host, port, H, server_factory=ThreadingHTTPServer)
+    host=os.environ.get('MASTER_HOST','0.0.0.0'); port=int(os.environ.get('MASTER_PORT','8000')); print(f'Master System: http://{host}:{port}/master'); serve_master(host, port, H, server_factory=ThreadingHTTPServer, state_dir=STATE_DIR)

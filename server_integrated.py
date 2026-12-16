@@ -631,6 +631,8 @@ class H(master.H):
         return super().do_GET()
 
     def do_POST(self) -> None:
+        if self._boot_write_held():
+            return
         parsed = urlparse(self.path)
         route = parsed.path.rstrip("/")
         if parsed.path.startswith("/api/fabric/"):
@@ -663,4 +665,4 @@ if __name__ == "__main__":
     print(f"People UI: http://{host}:{port}/master/people")
     print(f"Handoff Lab: http://{host}:{port}/master/handoff-lab -> {SANDBOX_UPSTREAM}")
     print(f"Update Center: http://{host}:{port}/master/updates")
-    serve_master(host, port, H, server_factory=ThreadingHTTPServer)
+    serve_master(host, port, H, server_factory=ThreadingHTTPServer, state_dir=master.STATE_DIR)

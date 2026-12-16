@@ -144,6 +144,8 @@ class H(integrated.H):
         return super().do_GET()
 
     def do_POST(self) -> None:
+        if self._boot_write_held():
+            return
         parsed = urlparse(self.path); route = parsed.path.rstrip("/")
         if parsed.path.startswith("/api/curiosity/"): return self._curiosity_post(route)
         if parsed.path.startswith("/api/conflicts/"): return self._conflict_post(route)
@@ -157,4 +159,4 @@ if __name__ == "__main__":
     print(f"Master System: http://{host}:{port}/master"); print(f"Brain Center: http://{host}:{port}/master/brain")
     print(f"Attention Center: http://{host}:{port}/master/attention"); print(f"Decision Center: http://{host}:{port}/master/decision")
     print(f"Homeostasis: http://{host}:{port}/master/homeostasis"); print(f"Skills: http://{host}:{port}/master/skills")
-    serve_master(host, port, H, server_factory=ThreadingHTTPServer)
+    serve_master(host, port, H, server_factory=ThreadingHTTPServer, state_dir=integrated.master.STATE_DIR)

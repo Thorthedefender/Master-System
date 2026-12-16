@@ -35,6 +35,8 @@ def snapshot(cycle):
         material={k:v for k,v in ev["plan_impact"].items() if k not in ("request_sha256","preview_sha256")}
         result["impact_sha256"]=digest(material)
         result["impact_receipt_sha256"]=digest(ev["plan_impact"])
+    if "plan_timing" in ev:
+        result["timing_receipt_sha256"]=digest(ev["plan_timing"])
     return {**result, "revision_sha256":digest(result)}
 
 def verify_cycle_plan_revision(cycle):

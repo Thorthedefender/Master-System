@@ -27,6 +27,7 @@ HOLDS={
     "plan_alternatives":"plan_alternatives_review_required",
     "plan_feasibility":"plan_feasibility_review_required",
     "plan_impact":"plan_impact_review_required",
+    "plan_timing":"plan_timing_review_required",
 }
 
 def digest(v):

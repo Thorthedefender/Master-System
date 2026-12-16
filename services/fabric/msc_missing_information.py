@@ -3,6 +3,7 @@ SCHEMA="MSC-MISSING-INFORMATION-1.0"
 
 # Fixed messages only; untrusted observation text cannot become a lookup request.
 ACTIONS={
+    "plan_timing":("owner","Review deadline pressure and unresolved mandatory prerequisites; urgency does not authorize execution."),
     "plan_impact":("owner","Review unresolved affected records, scope, actual effects and resource demand; the preview does not authorize activation."),
     "plan_feasibility":("owner","Review native operation grants, required inputs, current capacity and held prerequisites before any activation."),
     "plan_alternatives":("owner","Review excluded plan branches, missing cost/risk evidence, capability availability and hard constraints before considering alternatives."),
@@ -42,6 +43,8 @@ def missing_information(*,manifest,observations,claim_receipt,identity,relations
             groups.add("caller_input")
         elif gap in {"unresolved_competing_claims","opposing_evidence_review_required","alternative_hypotheses_review_required"}:
             groups.add("conflict")
+        elif gap=="plan_timing_review_required":
+            groups.add("plan_timing")
         elif gap=="plan_impact_review_required":
             groups.add("plan_impact")
         elif gap=="plan_feasibility_review_required":

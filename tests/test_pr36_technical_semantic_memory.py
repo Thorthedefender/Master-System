@@ -96,6 +96,9 @@ class TechnicalSemanticTests(unittest.TestCase):
         self.assertEqual(result["accepted_eligible_units"],3)
         self.assertEqual(result["accepted_unique_records"],1)
         self.assertEqual(result["unique_yield"],1/3)
+        page=sem.accepted_page(self.store,self.scope)
+        self.assertEqual(page["visible_unique_records"],result["retrievable_unique_records"])
+        self.assertEqual(len(page["items"][0]["provenance"]),3)
         self.assertEqual(result["automatic_accepted"],0)
         self.assertEqual(result["automatic_yield"],0)
 
@@ -186,6 +189,7 @@ class TechnicalSemanticTests(unittest.TestCase):
         removed=sem.remove(self.store,self.scope,{**self.key(b),"confirm":True})
         self.assertEqual(removed["removed_candidate_rows"],1)
         self.assertEqual(self.inventory()["accepted_unique_records"],0)
+        self.assertEqual(sem.accepted_page(self.store,self.scope)["items"],[])
         with self.store.connect() as c:
             self.assertIsNone(c.execute("SELECT raw FROM technical_semantic_source WHERE source_revision='v2'").fetchone()[0])
             self.assertEqual(c.execute("SELECT disposition FROM technical_semantic_source WHERE source_revision='v1'").fetchone()[0],"superseded")

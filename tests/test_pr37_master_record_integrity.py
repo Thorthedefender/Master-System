@@ -69,3 +69,55 @@ class RecordIntegrityTests(unittest.TestCase):
             with self.assertRaises(sqlite3.OperationalError):
                 repair_preview(path)
             self.assertFalse(path.exists())
+
+    def test_native_sync_ignores_held_capability_and_health_rows(self):
+        import os
+        import importlib
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.dict(os.environ,{"MASTER_DATA_DIR":tmp}):
+                server=importlib.import_module("server")
+            path=Path(tmp)/"master.db"
+            apply_startup_migrations(path,(BASE,),allow_create=True)
+            with closing(sqlite3.connect(path)) as con,con:
+                for table in ("capabilities","health_runs","health_checks","issues","tasks","proposals"):
+                    con.execute("DELETE FROM "+table)
+                for route,evidence in (("/master/valid-gap",GOOD),("/master/held-gap","malformed")):
+                    con.execute("INSERT INTO capabilities VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                                (route,"title","implemented",None,None,"role","placeholder","unknown",None,None,evidence,"date"))
+                con.execute("INSERT INTO health_runs VALUES ('r','date','failed',?,1)",
+                            (json.dumps({"checks":2,"passed":0,"warnings":0,"failures":2}),))
+                for key,evidence in (("valid","{}"),("held","[]")):
+                    con.execute("INSERT INTO health_checks VALUES (?,?,?,?,?,?,?,?,?)",
+                                (key,"r","date",key,"fail","critical",key,"message",evidence))
+            with patch.object(server,"DB",path):
+                self.assertEqual(server.api("GET","/api/master/record-integrity",{})[0],200)
+                self.assertEqual(server.api("POST","/api/master/record-integrity",{})[0],405)
+                server.sync_work()
+            with closing(sqlite3.connect(path)) as con:
+                self.assertEqual({row[0] for row in con.execute("SELECT target FROM issues")},
+                                 {"/master/valid-gap","valid"})
+                self.assertEqual(con.execute("SELECT count(*) FROM capabilities").fetchone()[0],2)
+                self.assertEqual(con.execute("SELECT count(*) FROM health_checks").fetchone()[0],2)
+
+    def test_proxy_persisted_json_and_revision_metadata_fail_closed(self):
+        from services.system.msc_master_config_rollout import ConfigRolloutStore
+        from services.system.msc_config_rollout_preview import RolloutConflict, KEYS
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            path=root/"master.db"
+            apply_startup_migrations(path,(BASE,),allow_create=True)
+            values={key:100 for key in KEYS}
+            store=ConfigRolloutStore(root,SimpleNamespace(entrypoint="server_integrated",values=values),
+                                     "startup",lambda:{})
+            original=store.snapshot()["limits"]
+            with closing(sqlite3.connect(path)) as con,con:
+                con.execute("UPDATE master_proxy_config_revision SET limits_json=?",('{"x":1,"x":2}',))
+            with self.assertRaises(RolloutConflict):
+                store.snapshot()
+            with closing(sqlite3.connect(path)) as con,con:
+                con.execute("UPDATE master_proxy_config_revision SET limits_json=?,action='unknown'",
+                            (json.dumps(original),))
+            with self.assertRaises(RolloutConflict):
+                store.snapshot()

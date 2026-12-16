@@ -447,12 +447,12 @@ def _api(method,path,body):
         return 200,{'scan':scan,'categories':cats,'extensions':exts,'issues':issues}
     if path=='/api/master/capabilities':
         if method=='GET':
-            rows=latest_capabilities(limit=200); total=one('SELECT COUNT(*) n FROM capabilities')['n']; return 200,{'items':rows,'count':len(rows),'total_count':total,'truncated':total>len(rows),'refresh_requires_post':True,'summary':{r['implementation_status']:r['count'] for r in q('SELECT implementation_status,COUNT(*) count FROM capabilities GROUP BY implementation_status')}}
+            rows=latest_capabilities(limit=200); total=one('SELECT COUNT(*) n FROM capabilities')['n']; return 200,{'items':rows,'count':len(rows),'total_count':total,'truncated':total>len(rows),'refresh_requires_post':True,'summary_integrity_verified':False,'summary':{r['implementation_status']:r['count'] for r in q('SELECT implementation_status,COUNT(*) count FROM capabilities GROUP BY implementation_status')}}
         if method=='POST':
             rows=scan_capabilities(); return 201,{'items':rows,'count':len(rows)}
         return 405,{'error':'GET or POST required'}
     if path=='/api/master/capabilities/summary':
-        return 200,{'count':one('SELECT COUNT(*) n FROM capabilities')['n'],'implementation':q('SELECT implementation_status,COUNT(*) count FROM capabilities GROUP BY implementation_status ORDER BY implementation_status'),'contracts':q('SELECT contract_status,COUNT(*) count FROM capabilities GROUP BY contract_status ORDER BY contract_status'),'health':q('SELECT health_status,COUNT(*) count FROM capabilities GROUP BY health_status ORDER BY health_status')}
+        return 200,{'summary_integrity_verified':False,'count':one('SELECT COUNT(*) n FROM capabilities')['n'],'implementation':q('SELECT implementation_status,COUNT(*) count FROM capabilities GROUP BY implementation_status ORDER BY implementation_status'),'contracts':q('SELECT contract_status,COUNT(*) count FROM capabilities GROUP BY contract_status ORDER BY contract_status'),'health':q('SELECT health_status,COUNT(*) count FROM capabilities GROUP BY health_status ORDER BY health_status')}
     if path=='/api/master/work':
         if method=='POST':
             return 201,{'ok':True,'summary':sync_work()}

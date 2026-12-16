@@ -17,6 +17,7 @@ from services.system.msc_config_rollout_preview import (
     KEYS, RolloutConflict, validated_limits, prepare_preview, revalidate_preview)
 from services.system.msc_master_ownership import owned_path
 from services.system.msc_master_startup_migrations import PROXY, apply_startup_migrations
+from services.system.msc_master_record_integrity import strict_object
 
 SCHEMA = "MSC-CONFIG-ROLLOUT-1.0"
 ROLLOUT_PATH = "/api/master/configuration-rollout"
@@ -62,12 +63,27 @@ class ConfigRolloutStore:
             (self.profile,)).fetchone()
         if row is None:
             raise RolloutConflict("rollout_active_revision_missing")
+        revision, _, parent, action, target = row
+        if (type(revision) is not int or revision < 1
+                or (revision == 1 and (parent is not None or action != "baseline" or target is not None))
+                or (revision > 1 and (type(parent) is not int or parent != revision-1
+                    or action not in {"activate","rollback"}
+                    or (action == "activate" and target is not None)
+                    or (action == "rollback" and (type(target) is not int or not 1 <= target < revision))))):
+            raise RolloutConflict("rollout_revision_integrity_held")
+        self._decode_limits(row[1])
         return row
+
+    def _decode_limits(self, raw):
+        try:
+            return validated_limits(strict_object(raw), self.ceilings)
+        except (ValueError, TypeError, UnicodeError, RecursionError, OverflowError):
+            raise RolloutConflict("rollout_limits_integrity_held") from None
 
     def snapshot(self):
         with closing(self._connect(readonly=True)) as con, con:
             row = self._read(con)
-            limits = validated_limits(json.loads(row[1]), self.ceilings)
+            limits = self._decode_limits(row[1])
         return {"schema": SCHEMA, "revision": row[0], "limits": limits,
                 "previous_committed_revision": row[2], "action": row[3], "rollback_target": row[4],
                 "durable": True, "applies_to_new_proxy_requests": True,
@@ -78,7 +94,7 @@ class ConfigRolloutStore:
             row = self._read(con)
             if type(expected_revision) is not int or expected_revision != row[0]:
                 raise RolloutConflict("rollout_revision_changed")
-            return prepare_preview(json.loads(row[1]), row[0], patch, self.ceilings,
+            return prepare_preview(self._decode_limits(row[1]), row[0], patch, self.ceilings,
                                    self.dependencies(), self.startup_identity, now=self.clock)
 
     def preview_rollback(self, *, expected_revision, target_revision):
@@ -92,7 +108,7 @@ class ConfigRolloutStore:
                                  (self.profile,target_revision)).fetchone()
             if target is None:
                 raise RolloutConflict("rollback_target_missing")
-            return prepare_preview(json.loads(row[1]), row[0], json.loads(target[0]), self.ceilings,
+            return prepare_preview(self._decode_limits(row[1]), row[0], self._decode_limits(target[0]), self.ceilings,
                                    self.dependencies(), self.startup_identity, now=self.clock,
                                    action="rollback", rollback_target=target_revision)
 
@@ -106,7 +122,7 @@ class ConfigRolloutStore:
                 target = con.execute("SELECT limits_json FROM master_proxy_config_revision WHERE profile=? AND revision=?",
                                      (self.profile,preview.rollback_target)).fetchone()
                 if (type(preview.rollback_target) is not int or not 1 <= preview.rollback_target < row[0]
-                        or target is None or validated_limits(json.loads(target[0]),self.ceilings) != limits):
+                        or target is None or self._decode_limits(target[0]) != limits):
                     raise RolloutConflict("rollback_target_changed")
             elif preview.action != "activate" or preview.rollback_target is not None:
                 raise ValueError("invalid_rollout_action")

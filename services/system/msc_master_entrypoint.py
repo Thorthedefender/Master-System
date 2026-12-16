@@ -29,8 +29,13 @@ def runtime_contract(entrypoint: str) -> dict:
         raise ValueError("unknown_master_entrypoint")
     layer = ENTRYPOINTS.index(entrypoint)
     active = ENTRYPOINTS[:layer + 1]
+    config, _ = startup_snapshot()
+    managed = config is not None and config.entrypoint == entrypoint
     return {
         "schema": SCHEMA,
+        "environment": config.values.get("MSC_MASTER_ENVIRONMENT", "production") if managed else "unmanaged",
+        "environment_root_bound": managed,
+        "lab_runtime_available": False,
         "entrypoint": entrypoint,
         "profile": "canonical" if entrypoint == "server_runtime" else "compatibility",
         "health_route": "/api/health",

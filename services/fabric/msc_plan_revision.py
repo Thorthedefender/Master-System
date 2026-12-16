@@ -3,11 +3,12 @@ from services.fabric.msc_context_budget import canonical
 from services.fabric.msc_goal_normalization import digest
 
 SCHEMA = "MSC-PLAN-REVISION-1.0"
+IMPACT_SCHEMA = "MSC-PLAN-REVISION-2.0"
 REASONS = frozenset({"goal_contract_changed", "constraint_changed", "graph_changed",
-                     "evidence_changed", "candidate_changed"})
+                     "evidence_changed", "candidate_changed", "impact_changed"})
 MATERIAL = {"goal_contract_changed":"goal_contract_sha256", "constraint_changed":"constraints_sha256",
             "graph_changed":"graph_sha256", "evidence_changed":"preflight_sha256",
-            "candidate_changed":"candidate_plan_sha256"}
+            "candidate_changed":"candidate_plan_sha256","impact_changed":"impact_sha256"}
 
 def snapshot(cycle):
     ev = cycle["evidence"]
@@ -28,6 +29,12 @@ def snapshot(cycle):
               "preflight_sha256":digest(preflight),
               "candidate_plan_sha256":digest(cycle["candidate_plan"]),
               "revision_kind":"candidate_only", "execution_allowed":False, "grants_authority":False}
+    if "plan_impact" in ev:
+        result["schema"]=IMPACT_SCHEMA
+        # Exclude the full request hash from material preview comparison only.
+        material={k:v for k,v in ev["plan_impact"].items() if k not in ("request_sha256","preview_sha256")}
+        result["impact_sha256"]=digest(material)
+        result["impact_receipt_sha256"]=digest(ev["plan_impact"])
     return {**result, "revision_sha256":digest(result)}
 
 def verify_cycle_plan_revision(cycle):
@@ -44,7 +51,7 @@ def supersede(previous, current, reason):
         or b["scope_admitted"] is not True or a["cycle_id"] == b["cycle_id"]
         or a["scope_sha256"] != b["scope_sha256"] or a["objective_sha256"] != b["objective_sha256"]):
         raise ValueError("incompatible_plan_revisions")
-    changed = sorted(key for key in MATERIAL.values() if a[key] != b[key])
+    changed = sorted(key for key in MATERIAL.values() if a.get(key) != b.get(key))
     if MATERIAL[reason] not in changed:
         raise ValueError("plan_change_reason_not_supported")
     result = {"schema":"MSC-PLAN-SUPERSESSION-1.0", "previous_cycle_id":a["cycle_id"],

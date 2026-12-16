@@ -1,0 +1,101 @@
+"""PR37-121: bounded retained-world target inventory; no actual effect certification."""
+import re
+from services.fabric.msc_context_budget import canonical
+from services.fabric.msc_goal_normalization import digest
+from services.fabric.msc_plan_graph import validate
+from services.fabric.msc_context_relevance import scope_allowed,overlap
+
+SCHEMA="MSC-DECISION-SCOPE-1.0"
+FIELD="plan_targets"
+MAX_TARGETS=10
+ID=re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}\Z")
+
+def parse(observations,graph):
+    if FIELD not in observations:
+        return {}
+    raw=observations[FIELD]
+    if not graph["declared"] or type(raw) is not dict or set(raw)!={"schema","maximum_records","steps"} or raw["schema"]!=SCHEMA:
+        raise ValueError("invalid_plan_targets")
+    cap,rows=raw["maximum_records"],raw["steps"]
+    if type(cap) is not int or not 1<=cap<=MAX_TARGETS or type(rows) is not list or not 1<=len(rows)<=32:
+        raise ValueError("invalid_plan_target_budget")
+    valid={s["id"] for s in graph["steps"]}
+    result={}
+    for row in rows:
+        if type(row) is not dict or set(row)!={"step_id","entity_ids"}:
+            raise ValueError("invalid_plan_target_step")
+        key,ids=row["step_id"],row["entity_ids"]
+        if (type(key) is not str or key not in valid or key in result or type(ids) is not list
+            or not 1<=len(ids)<=MAX_TARGETS or any(type(i) is not str or not ID.fullmatch(i) for i in ids)
+            or len(set(ids))!=len(ids)):
+            raise ValueError("invalid_plan_target_step")
+        result[key]=sorted(ids)
+    return {"maximum_records":cap,"steps":result}
+
+def inventory(goal,world):
+    records=world["relevant_entities"]
+    if type(records) is not list or len(records)>MAX_TARGETS:
+        raise ValueError("plan_target_inventory_budget")
+    seen=set()
+    result={}
+    for row in records:
+        key=row["entity_id"]
+        if type(key) is not str or key in seen:
+            raise ValueError("invalid_plan_target_inventory")
+        seen.add(key)
+        if (scope_allowed(row) and overlap(goal,row)
+            and row.get("freshness",{}).get("current_evidence_eligible") is True
+            and row.get("temporal",{}).get("current_context_eligible") is not False):
+            result[key]=digest({k:v for k,v in row.items() if k not in ("freshness","temporal")})
+    return result
+
+def assess(goal,observations,constraints,scoped,world):
+    graph=validate(goal,observations,constraints,scoped)
+    contract=parse(observations,graph)
+    records=inventory(goal,world) if graph["declared"] else {}
+    snapshot=world.get("snapshot")
+    revision=snapshot.get("revision") if type(snapshot) is dict else None
+    stable=type(revision) is int and revision>=0
+    rows=[]
+    requested=set()
+    missing_steps=[]
+    for key in graph["order"]:
+        ids=contract["steps"].get(key,[]) if contract else []
+        requested.update(ids)
+        if not ids:
+            missing_steps.append(key)
+        matched=[i for i in ids if i in records and scoped is True and stable]
+        rows.append({"step_id":key,"requested_count":len(ids) if ids else None,
+            "matched_retained_count":len(matched),"matched_record_digests":[digest([i,records[i]]) for i in matched],
+            "missing_or_unadmitted_count":len(ids)-len(matched),
+            "actual_affected_record_count":None,"effect_verified":False,"review_hold":True})
+    blockers=[]
+    if graph["declared"]:
+        blockers.extend(("native_effect_adapter_missing","actual_affected_set_unverified"))
+        if not contract or missing_steps: blockers.append("unbounded_or_missing_step_targets")
+        if contract and len(requested)>contract["maximum_records"]: blockers.append("declared_record_cap_exceeded")
+        if not stable: blockers.append("native_snapshot_revision_missing")
+        if scoped is not True: blockers.append("scope_not_admitted")
+        if any(r["missing_or_unadmitted_count"] for r in rows): blockers.append("requested_records_not_retained_or_admitted")
+    result={"schema":SCHEMA,"declared":graph["declared"],"graph_sha256":graph.get("graph_sha256"),
+        "world_revision":revision if stable else None,"retained_inventory_sha256":digest(records),
+        "requested_distinct_count":len(requested) if contract else None,"maximum_records":contract["maximum_records"] if contract else None,
+        "steps":rows,"blockers":sorted(blockers),"review_hold":bool(blockers),
+        "complete_inventory_verified":False,"actual_effect_verified":False,"project_isolation_verified":False,
+        "execution_allowed":False,"grants_authority":False}
+    return {**result,"scope_preview_sha256":digest(result)}
+
+def verify_cycle_scope(cycle):
+    expected=assess(cycle["goal"],cycle["observations"],cycle["constraints"],
+        cycle["context_manifest"]["scope_admission_checked"],cycle["world_context"])
+    if canonical(expected)!=canonical(cycle["evidence"]["decision_scope"]):
+        raise ValueError("decision_scope_receipt_mismatch")
+    return expected
+
+def recheck_snapshot(receipt,current_world,goal):
+    snap=current_world.get("snapshot")
+    if (receipt["world_revision"] is None or type(snap) is not dict
+        or snap.get("revision")!=receipt["world_revision"]
+        or digest(inventory(goal,current_world))!=receipt["retained_inventory_sha256"]):
+        raise ValueError("decision_scope_snapshot_changed")
+    return {"snapshot_matched":True,"actual_effect_verified":False,"execution_allowed":False}

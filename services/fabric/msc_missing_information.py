@@ -3,6 +3,7 @@ SCHEMA="MSC-MISSING-INFORMATION-1.0"
 
 # Fixed messages only; untrusted observation text cannot become a lookup request.
 ACTIONS={
+    "plan_rollback":("owner","Review irreversible effects, validate native compensation semantics and exact target snapshots; isolated model tests do not certify rollback."),
     "plan_risk":("owner","Review unknown or severe effects, affected scope and reversibility using authenticated native evidence before any escalation."),
     "plan_optimization":("owner","Review rejected alternatives and unresolved hard limits before comparing soft preferences; do not relax mandatory constraints."),
     "plan_preferences":("owner","Review unverified historical preferences, scope and mandatory dependency conflicts; preferences cannot remove mandatory requirements."),
@@ -67,6 +68,8 @@ def missing_information(*,manifest,observations,claim_receipt,identity,relations
             groups.add("goal_decomposition")
         elif gap=="goal_normalization_review_required":
             groups.add("goal_normalization")
+        elif gap=="plan_rollback_review_required":
+            groups.add("plan_rollback")
         elif gap=="plan_risk_review_required":
             groups.add("plan_risk")
         elif gap=="plan_optimization_review_required":

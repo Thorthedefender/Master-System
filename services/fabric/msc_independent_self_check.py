@@ -25,6 +25,7 @@ HOLDS={
     "plan_preferences":"plan_preferences_review_required",
     "plan_optimization":"plan_optimization_review_required",
     "plan_risk":"plan_risk_review_required",
+    "plan_rollback":"plan_rollback_review_required",
     "normalized_goal":"goal_normalization_review_required",
     "goal_decomposition":"goal_decomposition_review_required",
     "plan_graph":"plan_graph_review_required",

@@ -10,8 +10,8 @@ from services.fabric.msc_context_authority_boundary import strip_controls
 SCHEMA="MSC-MULTI-GOAL-CONTEXT-1.0"
 FIELD="goal_requests"
 ID=re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}")
-RESERVED=frozenset({FIELD,"domain_request","intent_request","goal_contract","goal_decomposition","plan_graph","plan_timing","plan_resources","goal_resource_claims","plan_preferences","plan_limits","plan_risk"})
-GOAL_METADATA=frozenset({FIELD,"goal_contract","goal_decomposition","plan_graph","plan_timing","plan_resources","goal_resource_claims","plan_preferences","plan_limits","plan_risk"})
+RESERVED=frozenset({FIELD,"domain_request","intent_request","goal_contract","goal_decomposition","plan_graph","plan_timing","plan_resources","goal_resource_claims","plan_preferences","plan_limits","plan_risk","plan_rollback"})
+GOAL_METADATA=frozenset({FIELD,"goal_contract","goal_decomposition","plan_graph","plan_timing","plan_resources","goal_resource_claims","plan_preferences","plan_limits","plan_risk","plan_rollback"})
 
 def digest(value):
     return hashlib.sha256(canonical(value)).hexdigest()

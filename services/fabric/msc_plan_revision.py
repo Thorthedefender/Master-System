@@ -5,10 +5,10 @@ from services.fabric.msc_goal_normalization import digest
 SCHEMA = "MSC-PLAN-REVISION-1.0"
 IMPACT_SCHEMA = "MSC-PLAN-REVISION-2.0"
 REASONS = frozenset({"goal_contract_changed", "constraint_changed", "graph_changed",
-                     "evidence_changed", "candidate_changed", "impact_changed", "resources_changed", "timing_changed", "preferences_changed", "optimization_changed", "risk_changed"})
+                     "evidence_changed", "candidate_changed", "impact_changed", "resources_changed", "timing_changed", "preferences_changed", "optimization_changed", "risk_changed", "rollback_changed"})
 MATERIAL = {"goal_contract_changed":"goal_contract_sha256", "constraint_changed":"constraints_sha256",
             "graph_changed":"graph_sha256", "evidence_changed":"preflight_sha256",
-            "candidate_changed":"candidate_plan_sha256","impact_changed":"impact_sha256","resources_changed":"resources_material_sha256","timing_changed":"timing_material_sha256","preferences_changed":"preferences_material_sha256","optimization_changed":"optimization_material_sha256","risk_changed":"risk_material_sha256"}
+            "candidate_changed":"candidate_plan_sha256","impact_changed":"impact_sha256","resources_changed":"resources_material_sha256","timing_changed":"timing_material_sha256","preferences_changed":"preferences_material_sha256","optimization_changed":"optimization_material_sha256","risk_changed":"risk_material_sha256","rollback_changed":"rollback_material_sha256"}
 
 def snapshot(cycle):
     ev = cycle["evidence"]
@@ -59,6 +59,10 @@ def snapshot(cycle):
         result["risk_receipt_sha256"]=digest(ev["plan_risk"])
         if ev["plan_risk"].get("declared"):
             result["risk_material_sha256"]=digest({k:v for k,v in ev["plan_risk"].items() if k not in ("impact_sha256","risk_sha256")})
+    if "plan_rollback" in ev:
+        result["rollback_receipt_sha256"]=digest(ev["plan_rollback"])
+        if ev["plan_rollback"].get("declared"):
+            result["rollback_material_sha256"]=digest({k:v for k,v in ev["plan_rollback"].items() if k not in ("risk_sha256","rollback_sha256")})
     return {**result, "revision_sha256":digest(result)}
 
 def verify_cycle_plan_revision(cycle):

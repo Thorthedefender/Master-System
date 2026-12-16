@@ -1,0 +1,132 @@
+"""PR37-172: immutable, scope-bound prerequisites for local review tasks.
+
+A local acknowledgment can satisfy only a LOCAL_REVIEW_RECORDED dependency.
+VERIFIED_OUTCOME remains held until an independent native verifier exists.
+"""
+import json
+from services.fabric import msc_autonomy_tasks as tasks
+from services.fabric import msc_autonomy_attempts as attempts
+from services.fabric import msc_autonomy_dispatch_uncertainty as uncertainty
+from services.fabric import msc_autonomy_scheduler as scheduler
+from services.fabric import msc_autonomy_pause as admission
+from services.fabric.msc_autonomy_modes import clock
+from services.fabric.msc_plan_approval import expiry,HEX
+from services.fabric.msc_goal_normalization import digest
+
+SCHEMA="MSC-AUTONOMY-DEPENDENCIES-1.0"
+KINDS=frozenset({"LOCAL_REVIEW_RECORDED","VERIFIED_OUTCOME"})
+MAX_PARENTS=8
+
+def normalize(specs):
+    if type(specs) is not list or not 1<=len(specs)<=MAX_PARENTS:
+        raise ValueError("autonomy_dependency_count_invalid")
+    seen=set();out=[]
+    for s in specs:
+        if (type(s) is not dict or set(s)!={"parent_task_id","required_outcome"}
+            or type(s["parent_task_id"]) is not str or not HEX.fullmatch(s["parent_task_id"])
+            or type(s["required_outcome"]) is not str or s["required_outcome"] not in KINDS
+            or s["parent_task_id"] in seen):
+            raise ValueError("autonomy_dependency_spec_invalid")
+        seen.add(s["parent_task_id"]);out.append(dict(s))
+    return sorted(out,key=lambda s:s["parent_task_id"])
+
+def bind_parent(con,child,tid):
+    parent=tasks.load(con,tid)
+    if (parent["project"],parent["owner"])!=(child["project"],child["owner"]):
+        raise PermissionError("autonomy_dependency_scope_denied")
+    # Strict immutable creation ordering makes cycles impossible, including
+    # when two schedules nominate at the same timestamp.
+    if (expiry(parent["created_at"]),tid)>=(expiry(child["created_at"]),child["task_id"]):
+        raise PermissionError("autonomy_dependency_order_denied")
+    return parent
+
+def load(con,child):
+    tid=child["task_id"]
+    pin=child.get("dependency_sha256")
+    row=con.execute("SELECT receipt_json FROM cognitive_autonomy_dependencies WHERE child_task_id=?",(tid,)).fetchone()
+    if pin is None:
+        if row is not None:
+            raise ValueError("autonomy_dependency_unbound_manifest")
+        return None
+    if row is None:
+        raise ValueError("autonomy_dependency_manifest_missing")
+    r=json.loads(row[0])
+    if (type(r) is not dict or r.get("schema")!=SCHEMA or r.get("child_task_id")!=tid
+        or r.get("nomination_sha256")!=child["nomination_sha256"]
+        or (r.get("project"),r.get("owner"))!=(child["project"],child["owner"])
+        or r.get("dependency_sha256")!=pin
+        or pin!=digest({k:v for k,v in r.items() if k!="dependency_sha256"})
+        or r.get("execution_allowed") is not False or r.get("grants_authority") is not False):
+        raise ValueError("autonomy_dependency_manifest_invalid")
+    specs=[{"parent_task_id":s["parent_task_id"],"required_outcome":s["required_outcome"]} for s in r["parents"]]
+    if normalize(specs)!=specs:
+        raise ValueError("autonomy_dependency_manifest_order")
+    if not expiry(child["created_at"])<=expiry(r["recorded_at"])<=expiry(child["changed_at"]):
+        raise ValueError("autonomy_dependency_manifest_clock")
+    return r
+
+def declare(con,tid,revision,task_sha,specs,now,*,environ=None):
+    scheduler.tx(con);current=clock(now);admission.require_open(con)
+    child=tasks.load(con,tid);specs=normalize(specs)
+    if (type(revision) is not int or (child["revision"],child["task_sha256"])!=(revision,task_sha)
+        or child["state"]!="QUEUED" or child["revision"]!=1 or load(con,child) is not None):
+        raise PermissionError("autonomy_dependency_declaration_stale")
+    tasks.require_current(con,child,current,environ)
+    parents=[]
+    for s in specs:
+        parent=bind_parent(con,child,s["parent_task_id"])
+        if current<expiry(parent["changed_at"]):
+            raise PermissionError("autonomy_dependency_clock_regressed")
+        parents.append({**s,"nomination_sha256":parent["nomination_sha256"]})
+    material={"schema":SCHEMA,"child_task_id":tid,"nomination_sha256":child["nomination_sha256"],
+        "project":child["project"],"owner":child["owner"],"parents":parents,
+        "recorded_at":scheduler.stamp(current),"execution_allowed":False,"grants_authority":False}
+    r={**material,"dependency_sha256":digest(material)}
+    con.execute("INSERT INTO cognitive_autonomy_dependencies VALUES(?,?)",(tid,json.dumps(r,sort_keys=True)))
+    held=tasks.transition(con,tid,revision,task_sha,"HELD","dependency_declared",current,
+                          environ=environ,dependency_sha256=r["dependency_sha256"])
+    load(con,held)
+    return {"task":held,"manifest":r,"execution_allowed":False}
+
+def outcome(con,parent,kind,now):
+    if parent["state"] in ("FAILED","CANCELLED","EXPIRED"):
+        return "PARENT_TERMINAL_FAILURE",None
+    if uncertainty.load(con,parent["task_id"]) is not None:
+        return "PARENT_EFFECT_UNCERTAIN",None
+    if kind=="VERIFIED_OUTCOME":
+        return "INDEPENDENT_VERIFIER_UNAVAILABLE",None
+    # No native success assertion. Only a validated, completed local review
+    # acknowledgment counts, and only while the parent remains nonfailed.
+    rows=con.execute("SELECT attempt_id FROM cognitive_autonomy_attempts WHERE task_id=? ORDER BY generation DESC LIMIT ?",
+                     (parent["task_id"],attempts.MAX_ATTEMPTS+1)).fetchall()
+    if len(rows)>attempts.MAX_ATTEMPTS:
+        raise ValueError("autonomy_dependency_attempt_limit")
+    if not rows:
+        return "PARENT_REVIEW_PENDING",None
+    pair=attempts.load(con,rows[0][0]);ack=pair["ack"]
+    if expiry(pair["start"]["recorded_at"])>now or (ack and expiry(ack["recorded_at"])>now):
+        raise PermissionError("autonomy_dependency_clock_regressed")
+    if ack is not None and ack["reason"]=="review_recorded":
+        return "LOCAL_REVIEW_RECORDED",ack["receipt_sha256"]
+    return "PARENT_REVIEW_PENDING",None
+
+def inspect(con,child,now):
+    scheduler.tx(con);current=clock(now);r=load(con,child);results=[]
+    if r:
+        for s in r["parents"]:
+            parent=bind_parent(con,child,s["parent_task_id"])
+            if parent["nomination_sha256"]!=s["nomination_sha256"]:
+                raise ValueError("autonomy_dependency_parent_binding")
+            if current<expiry(parent["changed_at"]):
+                raise PermissionError("autonomy_dependency_clock_regressed")
+            state,proof=outcome(con,parent,s["required_outcome"],current)
+            results.append({"parent_task_id":parent["task_id"],"required_outcome":s["required_outcome"],
+                "parent_state":parent["state"],"status":state,"evidence_sha256":proof,
+                "satisfied":state=="LOCAL_REVIEW_RECORDED"})
+    return {"task_id":child["task_id"],"dependency_sha256":child.get("dependency_sha256"),
+        "prerequisites":results,"all_satisfied":all(r["satisfied"] for r in results),
+        "external_outcome_verified":False,"execution_allowed":False,"grants_authority":False}
+
+def require_satisfied(con,child,now):
+    if not inspect(con,child,now)["all_satisfied"]:
+        raise PermissionError("autonomy_dependency_unresolved")

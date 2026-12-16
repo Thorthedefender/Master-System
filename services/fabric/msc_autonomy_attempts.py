@@ -76,6 +76,8 @@ def start(con,tid,generation,holder,token,now,*,environ=None):
             raise PermissionError("autonomy_attempt_lease_changed")
         return prior["start"]
     task=leases.current_lease(con,tid,generation,holder,token,current,environ=environ)
+    from services.fabric import msc_autonomy_dependencies as dependencies
+    dependencies.require_satisfied(con,task,current)
     tasks.require_no_pending_attempt(con,task["schedule_id"])
     tasks.require_retry_admission(con,task["schedule_id"],current)
     if con.execute("SELECT COUNT(*) FROM cognitive_autonomy_attempts WHERE task_id=?",(tid,)).fetchone()[0]>=MAX_ATTEMPTS:

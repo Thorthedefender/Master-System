@@ -26,7 +26,7 @@ LEGAL=MappingProxyType({
 })
 NATIVE_REASONS=MappingProxyType({
     ("QUEUED","RESERVED"):frozenset({"review_reservation"}),
-    ("QUEUED","HELD"):frozenset({"review_hold","mode_changed","schedule_changed","dispatch_uncertain","retry_classification_hold"}),
+    ("QUEUED","HELD"):frozenset({"review_hold","mode_changed","schedule_changed","dispatch_uncertain","retry_classification_hold","dependency_declared"}),
     ("RESERVED","HELD"):frozenset({"review_hold","mode_changed","schedule_changed","dispatch_uncertain","retry_classification_hold"}),
     ("RESERVED","QUEUED"):frozenset({"reservation_released"}),
     ("HELD","QUEUED"):frozenset({"review_revalidated"}),
@@ -71,6 +71,9 @@ CREATE TABLE IF NOT EXISTS cognitive_autonomy_replay_reviews(
     receipt_json TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS cognitive_autonomy_cancellations(
     task_id TEXT PRIMARY KEY REFERENCES cognitive_autonomy_tasks(task_id),
+    receipt_json TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS cognitive_autonomy_dependencies(
+    child_task_id TEXT PRIMARY KEY REFERENCES cognitive_autonomy_tasks(task_id),
     receipt_json TEXT NOT NULL);"""
 
 def seal(value,key):
@@ -102,7 +105,7 @@ def load(con,task_id):
     events=con.execute("SELECT revision,receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? ORDER BY revision LIMIT 65",(task_id,)).fetchall()
     if len(events)!=revision:
         raise ValueError("autonomy_task_event_count_invalid")
-    prior=None;prev_state=None;at=None
+    prior=None;prev_state=None;at=None;dependency_pin=None
     for expected,(rev,event_raw) in enumerate(events,1):
         e=verify(event_raw,"event_sha256")
         event_at=expiry(e["changed_at"])
@@ -116,17 +119,29 @@ def load(con,task_id):
                 raise ValueError("autonomy_task_genesis_invalid")
         elif e["reason"] not in NATIVE_REASONS.get((prev_state,e["to_state"]),()):
             raise ValueError("autonomy_task_transition_invalid")
+        if e["reason"]=="dependency_declared":
+            from services.fabric.msc_plan_approval import HEX
+            if rev!=2 or dependency_pin is not None or type(e.get("dependency_sha256")) is not str or not HEX.fullmatch(e["dependency_sha256"]):
+                raise ValueError("autonomy_dependency_event_invalid")
+            dependency_pin=e["dependency_sha256"]
+        elif "dependency_sha256" in e:
+            raise ValueError("autonomy_dependency_event_unexpected")
         prior=e["event_sha256"];prev_state=e["to_state"];at=event_at
     if (prior!=task["last_event_sha256"] or prev_state!=state or e["changed_at"]!=task["changed_at"]
         or e["reason"]!=task["reason"]):
         raise ValueError("autonomy_task_head_invalid")
+    if task.get("dependency_sha256")!=dependency_pin:
+        raise ValueError("autonomy_dependency_task_pin_invalid")
     return task
 
-def event(task,revision,target,reason,now,previous):
-    return seal({"schema":SCHEMA,"task_id":task["task_id"],"nomination_sha256":task["nomination_sha256"],
+def event(task,revision,target,reason,now,previous,*,dependency_sha256=None):
+    material={"schema":SCHEMA,"task_id":task["task_id"],"nomination_sha256":task["nomination_sha256"],
         "revision":revision,"from_state":task["state"] if previous else None,"to_state":target,
         "reason":reason,"changed_at":scheduler.stamp(now),"previous_event_sha256":previous,
-        "execution_allowed":False,"grants_authority":False},"event_sha256")
+        "execution_allowed":False,"grants_authority":False}
+    if dependency_sha256 is not None:
+        material["dependency_sha256"]=dependency_sha256
+    return seal(material,"event_sha256")
 
 def persist_event(con,e):
     con.execute("INSERT INTO cognitive_autonomy_task_events VALUES(?,?,?)",
@@ -240,7 +255,7 @@ def require_current(con,task,now,environ):
     if len(match)!=1 or now>=expiry(task["expires_at"]):
         raise PermissionError("autonomy_task_schedule_expired_or_disabled")
 
-def transition(con,task_id,expected_revision,expected_task_sha256,target,reason,now,*,environ=None):
+def transition(con,task_id,expected_revision,expected_task_sha256,target,reason,now,*,environ=None,dependency_sha256=None):
     scheduler.tx(con);current=clock(now);task=load(con,task_id)
     if (type(expected_revision) is not int or expected_revision!=task["revision"]
         or expected_task_sha256!=task["task_sha256"]):
@@ -253,6 +268,10 @@ def transition(con,task_id,expected_revision,expected_task_sha256,target,reason,
         raise PermissionError("autonomy_task_illegal_transition")
     if type(reason) is not str or reason not in NATIVE_REASONS.get((state,target),()):
         raise PermissionError("autonomy_task_native_transition_unavailable")
+    if (reason=="dependency_declared")!=(dependency_sha256 is not None):
+        raise PermissionError("autonomy_dependency_declaration_required")
+    if reason=="dependency_declared" and (task["revision"]!=1 or task.get("dependency_sha256") is not None):
+        raise PermissionError("autonomy_dependency_declaration_stale")
     if current<expiry(task["changed_at"]):
         raise PermissionError("autonomy_task_clock_regressed")
     if target=="EXPIRED" and current<expiry(task["expires_at"]):
@@ -267,14 +286,16 @@ def transition(con,task_id,expected_revision,expected_task_sha256,target,reason,
         if target=="RESERVED" or reason=="review_revalidated":
             from services.fabric import msc_autonomy_pause as admission
             admission.require_open(con)
+            from services.fabric import msc_autonomy_dependencies as dependencies
+            dependencies.require_satisfied(con,task,current)
         if target=="RESERVED":
             require_retry_admission(con,task["schedule_id"],current)
     rev=task["revision"]+1
     # Preserve one final transition slot even if a local reservation oscillates.
     if rev>MAX_EVENTS or (rev==MAX_EVENTS and target not in TERMINAL):
         raise PermissionError("autonomy_task_event_budget")
-    e=event(task,rev,target,reason,current,task["last_event_sha256"])
-    new=seal({**{k:v for k,v in task.items() if k!="task_sha256"},"revision":rev,"state":target,
+    e=event(task,rev,target,reason,current,task["last_event_sha256"],dependency_sha256=dependency_sha256)
+    new=seal({**{k:v for k,v in task.items() if k!="task_sha256"},**({"dependency_sha256":dependency_sha256} if dependency_sha256 is not None else {}),"revision":rev,"state":target,
         "reason":reason,"changed_at":e["changed_at"],"last_event_sha256":e["event_sha256"]},"task_sha256")
     if con.execute("UPDATE cognitive_autonomy_tasks SET revision=?,state=?,receipt_json=? WHERE task_id=? AND revision=? AND receipt_json=?",
         (rev,target,json.dumps(new,sort_keys=True),task_id,expected_revision,json.dumps(task,sort_keys=True))).rowcount!=1:

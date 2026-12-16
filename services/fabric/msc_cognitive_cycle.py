@@ -117,6 +117,7 @@ from services.fabric import msc_autonomy_cancellation as autonomy_cancellation
 from services.fabric import msc_autonomy_pause as autonomy_pause
 from services.fabric import msc_autonomy_emergency_stop as autonomy_emergency_stop
 from services.fabric import msc_autonomy_resume as autonomy_resume
+from services.fabric import msc_autonomy_dependencies as autonomy_dependencies
 from services.fabric.msc_plan_approval import policy as autonomy_review_policy, expiry as autonomy_expiry
 from services.fabric import msc_decision_feedback as decision_feedback
 from services.fabric import msc_decision_timeline as decision_timeline
@@ -1621,7 +1622,7 @@ class CognitiveCycleEngine:
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             now=datetime.now(timezone.utc)
-            if reason in ("dispatch_uncertain","retry_classification_hold"):
+            if reason in ("dispatch_uncertain","retry_classification_hold","dependency_declared"):
                 raise PermissionError("autonomy_dispatch_report_required")
             if target=="RESERVED" or reason=="reservation_released":
                 raise PermissionError("autonomy_review_lease_required")
@@ -1699,6 +1700,19 @@ class CognitiveCycleEngine:
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             return autonomy_emergency_stop.engage(con,expected_revision,expected_control_sha256,token,datetime.now(timezone.utc))
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def declare_autonomy_task_dependencies(self,task_id,expected_revision,expected_task_sha256,parents):
+        """Internal immutable prerequisite declaration before the first claim."""
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            return autonomy_dependencies.declare(con,task_id,expected_revision,expected_task_sha256,parents,datetime.now(timezone.utc))
+
+    def autonomy_task_dependency_status(self,task_id):
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN")
+            return autonomy_dependencies.inspect(con,autonomy_tasks.load(con,task_id),datetime.now(timezone.utc))
 
     def preview_autonomy_resume(self):
         with self._lock,self._connect() as con:

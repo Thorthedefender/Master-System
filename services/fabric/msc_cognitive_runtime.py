@@ -74,6 +74,8 @@ class CognitiveRuntimeCoordinator:
             world_entities=world.get("relevant_entities") or [],
             risks=[*(cycle.get("risks") or []), *conflict_risks], world_summary=world.get("summary") or {},
         )
+        if not attention or attention.get("cycle_id")!=cycle["cycle_id"] or attention.get("slot")!="run:"+current_context().run_id:
+            raise ValueError("working_context_missing_or_expired")
         curiosity = self.curiosity_store.refresh(attention) if self.curiosity_store is not None else None
         decision = self.decision_store.build(cycle, attention=attention, curiosity=curiosity, conflicts=conflicts) if self.decision_store is not None else None
 

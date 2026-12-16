@@ -18,8 +18,9 @@ def canonical(value):
 class ContextBudget:
     def __init__(self,goal,observations,constraints,*,limit=MAX_CONTEXT_BYTES):
         self.limit=limit
-        self.mandatory={"goal":goal,"observations":observations,"constraints":constraints}
-        self.payload={**self.mandatory,**{lane:[] for lane in LANES}}
+        self._mandatory_raw=canonical({"goal":goal,"observations":observations,"constraints":constraints})
+        self.mandatory=json.loads(self._mandatory_raw)
+        self.payload={**json.loads(self._mandatory_raw),**{lane:[] for lane in LANES}}
         self.mandatory_bytes=len(canonical(self.payload))
         if self.mandatory_bytes>limit:
             raise ValueError("mandatory_context_budget_exceeded")
@@ -58,11 +59,11 @@ class ContextBudget:
         if self._next!=len(LANES):
             raise ValueError("context_budget_incomplete")
         used=len(canonical(self.payload))
-        if used>self.limit or canonical(self.mandatory)!=canonical({k:self.payload[k] for k in self.mandatory}):
+        if used>self.limit or self._mandatory_raw!=canonical({k:self.payload[k] for k in self.mandatory}):
             raise ValueError("mandatory_context_budget_violation")
         return {"schema":SCHEMA,"limit_bytes":self.limit,"mandatory_reserved_bytes":self.mandatory_bytes,
             "allocated_bytes":used,"remaining_bytes":self.limit-used,
-            "mandatory_sha256":hashlib.sha256(canonical(self.mandatory)).hexdigest(),
+            "mandatory_sha256":hashlib.sha256(self._mandatory_raw).hexdigest(),
             "constraint_count":len(self.mandatory["constraints"]),"all_mandatory_retained":True,
             "selected":dict(self.accepted),"omitted":self.omitted,"lane_order":list(LANES),
             "partial_records_permitted":False,"hard_runtime_budget_enforced":False,

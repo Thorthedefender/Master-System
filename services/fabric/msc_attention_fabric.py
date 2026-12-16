@@ -30,7 +30,10 @@ from services.system.msc_master_runtime_context import current_context
 
 
 def _run_slot():
-    return RUN_PREFIX+current_context().validate('cycle').run_id
+    try:
+        return RUN_PREFIX+current_context().validate('cycle').run_id
+    except ValueError:
+        raise PermissionError("working_context_scope_denied") from None
 
 
 def _unexpired(row,now):

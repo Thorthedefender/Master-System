@@ -54,3 +54,11 @@ class ContextBudgetTests(unittest.TestCase):
             self.assertEqual(result["constraints"],constraints)
             self.assertEqual(result["observations"],observations)
             self.assertEqual(len([x for x in result["items"] if x["item_type"]=="constraint"]),32)
+
+    def test_mutated_mandatory_projection_is_held(self):
+        budget=ContextBudget("goal",{},["must retain"])
+        budget.payload["constraints"].clear()
+        for lane in ("memory","world","association"):
+            budget.select(lane,[])
+        with self.assertRaisesRegex(ValueError,"mandatory_context_budget_violation"):
+            budget.receipt()

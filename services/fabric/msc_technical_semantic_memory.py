@@ -6,7 +6,7 @@ subjects. The original authorized technical bytes are preserved until deletion.
 """
 from contextlib import closing
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date
 import base64
 import binascii
 import csv
@@ -20,8 +20,8 @@ import time
 from services.identity.msc_identity_enrollment import opaque, fields, digest, stamp
 
 SCHEMA="MSC-TECHNICAL-SEMANTIC-1.0"
-CONFIG="technical-lines-v1"
 NORMALIZATION="utf8-lf-view-v1"
+CONFIG="technical-lines-v1/"+NORMALIZATION
 MAX_BYTES=65536
 MAX_LINES=256
 MAX_LINE=1024
@@ -206,6 +206,7 @@ def extract(raw,grant,*,clock=time.monotonic):
     if fmt not in FORMATS:
         raise Abstain("parser_unsupported")
     started=clock()
+    # Only CR/LF line separators are supported. Source bytes are not rewritten.
     lines=raw.splitlines(keepends=True)
     if len(lines)>MAX_LINES:
         raise Abstain("source_line_limit")
@@ -238,9 +239,12 @@ def extract(raw,grant,*,clock=time.monotonic):
     chunks=[]
     # Overlapping deterministic 16-line windows, stride 14. Units are extracted
     # once from original offsets, never once per overlapping chunk.
+    source_hash=_sha(raw)
     for i in range(0,len(bounds),14):
+        if clock()-started>TIME_BUDGET:
+            raise Abstain("extraction_time_budget")
         start,end=bounds[i][0],bounds[min(i+15,len(bounds)-1)][1]
-        chunks.append({"start":start,"end":end,"chunk_id":digest([CONFIG,_sha(raw),start,end])})
+        chunks.append({"start":start,"end":end,"chunk_id":digest([CONFIG,source_hash,start,end])})
         if i+16>=len(bounds):
             break
     return units,chunks
@@ -313,6 +317,8 @@ def stage(store,scope,body):
         c.execute("BEGIN IMMEDIATE")
         previous=_source(c,scope,key)
         if previous:
+            if previous["disposition"]=="staged" and (type(previous["raw"]) is not bytes or _sha(previous["raw"])!=grant["sha256"]):
+                raise ValueError("semantic_source_integrity_hold")
             return {"schema":SCHEMA,"disposition":previous["disposition"],"reason":previous["reason"],"replay":True}
         prior=grant["supersedes_revision"]
         if prior is not None:
@@ -347,9 +353,9 @@ def stage(store,scope,body):
             "automatic_accepted":0,"raw_preserved":disposition=="staged"}
 
 
-def _supported(scope,key,grant,source,row):
+def _supported(scope,key,grant,source,row,*,verified_raw=False):
     raw=source["raw"]
-    if type(raw) is not bytes or _sha(raw)!=grant["sha256"]:
+    if type(raw) is not bytes or (not verified_raw and _sha(raw)!=grant["sha256"]):
         return False
     start,end=row["start_byte"],row["end_byte"]
     if type(start) is not int or type(end) is not int or not 0<=start<end<=len(raw):
@@ -379,14 +385,14 @@ def _rows(c,scope,today):
             source=_source(c,scope,key)
         except PermissionError:
             continue
-        if not _current(source,today):
+        if not _current(source,today) or type(source["raw"]) is not bytes or _sha(source["raw"])!=grant["sha256"]:
             continue
         for row in c.execute("""SELECT * FROM technical_semantic_candidate WHERE project=? AND principal=?
             AND source_id=? AND source_revision=? ORDER BY candidate_id""",(scope.project,scope.principal,*key)):
             row=dict(row)
             event=c.execute("SELECT outcome,reason,recorded_at FROM technical_semantic_review WHERE candidate_id=? AND revision=?",
                 (row["candidate_id"],row["revision"])).fetchone()
-            if event and tuple(event)==(row["status"],row["reason"],row["changed_at"]) and _supported(scope,key,grant,source,row):
+            if event and tuple(event)==(row["status"],row["reason"],row["changed_at"]) and _supported(scope,key,grant,source,row,verified_raw=True):
                 yield key,source,row
 
 
@@ -471,6 +477,16 @@ def review(store,scope,body):
         return {**_public(key,{**row,"status":status,"reason":reason,"revision":rev}),"automatic_accepted":False}
 
 
+def _purge(c,scope,key,reason):
+    args=(scope.project,scope.principal,*key)
+    c.execute("""DELETE FROM technical_semantic_review WHERE candidate_id IN (SELECT candidate_id
+        FROM technical_semantic_candidate WHERE project=? AND principal=? AND source_id=? AND source_revision=?)""",args)
+    count=c.execute("DELETE FROM technical_semantic_candidate WHERE project=? AND principal=? AND source_id=? AND source_revision=?",args).rowcount
+    c.execute("""UPDATE technical_semantic_source SET raw=NULL,chunk_json='[]',disposition='deleted',
+        reason=?,changed_at=? WHERE project=? AND principal=? AND source_id=? AND source_revision=?""",(reason,stamp(),*args))
+    return count
+
+
 def remove(store,scope,body):
     scope.require("remove")
     fields(body,KEY_FIELDS|{"confirm"})
@@ -482,14 +498,28 @@ def remove(store,scope,body):
         source=_source(c,scope,key)
         if source is None:
             raise KeyError("semantic_source_not_found")
-        args=(scope.project,scope.principal,*key)
-        c.execute("""DELETE FROM technical_semantic_review WHERE candidate_id IN (SELECT candidate_id
-            FROM technical_semantic_candidate WHERE project=? AND principal=? AND source_id=? AND source_revision=?)""",args)
-        count=c.execute("DELETE FROM technical_semantic_candidate WHERE project=? AND principal=? AND source_id=? AND source_revision=?",args).rowcount
-        c.execute("""UPDATE technical_semantic_source SET raw=NULL,chunk_json='[]',disposition='deleted',
-            reason='explicit_removal',changed_at=? WHERE project=? AND principal=? AND source_id=? AND source_revision=?""",(stamp(),*args))
+        count=_purge(c,scope,key,"explicit_removal")
         return {"schema":SCHEMA,"removed_candidate_rows":count,"raw_removed":True,
             "tombstone_retained":True,"physical_erasure_verified":False}
+
+
+def expire(store,scope,body):
+    scope.require("remove")
+    fields(body,{"confirm","limit"})
+    if body["confirm"] is not True or type(body["limit"]) is not int or not 1<=body["limit"]<=100:
+        raise ValueError("invalid_expiration_request")
+    today=stamp()[:10]
+    with closing(store.connect()) as c,c:
+        c.execute("BEGIN IMMEDIATE")
+        due=[]
+        for key in sorted(scope.sources):
+            row=_source(c,scope,key)
+            if row and row["disposition"]!="deleted" and row["retain_until"]<=today:
+                due.append(key)
+        removed=sum(_purge(c,scope,key,"retention_expired") for key in due[:body["limit"]])
+        return {"schema":SCHEMA,"expired_sources":min(len(due),body["limit"]),
+            "removed_candidate_rows":removed,"more":len(due)>body["limit"],
+            "physical_erasure_verified":False}
 
 
 def inventory(store,scope,after="",limit=50):
@@ -503,6 +533,8 @@ def inventory(store,scope,after="",limit=50):
         c.execute("BEGIN")
         states={}
         reasons={}
+        integrity_holds=0
+        expected_current_units=0
         for key in scope.sources:
             try:
                 source=_source(c,scope,key)
@@ -515,6 +547,13 @@ def inventory(store,scope,after="",limit=50):
                     state,reason="expired","retention_expired"
                 else:
                     state,reason=source["disposition"],source["reason"]
+                    if _current(source,today):
+                        expected_current_units+=c.execute("""SELECT COUNT(*) FROM technical_semantic_candidate
+                            WHERE project=? AND principal=? AND source_id=? AND source_revision=?""",
+                            (scope.project,scope.principal,*key)).fetchone()[0]
+                        if type(source["raw"]) is not bytes or _sha(source["raw"])!=source["source_sha256"]:
+                            state,reason="held","source_integrity_hold"
+                            integrity_holds+=1
             states[state]=states.get(state,0)+1
             reasons[reason]=reasons.get(reason,0)+1
         candidates=[]
@@ -540,6 +579,7 @@ def inventory(store,scope,after="",limit=50):
         # occurrences remain separately counted in the funnel.
         return {"schema":SCHEMA,"source_states":states,"source_reasons":reasons,"candidate_states":counts,
             "granted_sources":len(scope.sources),"supported_extracted_units":extracted,
+            "source_integrity_holds":integrity_holds,"candidate_integrity_holds":max(0,expected_current_units-extracted),
             "eligible_source_units":eligible,"accepted_eligible_units":accepted,
             "accepted_unique_records":len(facts),"retrievable_unique_records":len(facts),
             "unique_yield":len(facts)/eligible if eligible else None,

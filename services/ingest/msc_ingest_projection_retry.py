@@ -5,8 +5,10 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 SCHEMA = "MSC-INGEST-PROJECTION-RETRY-1.0"
-TRANSIENT = frozenset({"http_429","http_502","http_503","http_504","connect_refused","dns_unavailable"})
-REASONS = TRANSIENT | frozenset({"delivered","unauthorized","invalid_request","unknown_delivery_outcome",
+TRANSIENT = frozenset({"http_429","connect_refused","dns_unavailable"})
+# Gateway responses can follow a successful upstream mutation. Until remote
+# receipt reconciliation exists, keep their distinct codes but stop them.
+REASONS = TRANSIENT | frozenset({"http_502","http_503","http_504","delivered","unauthorized","invalid_request","unknown_delivery_outcome",
     "application_rejected","not_configured","lease_expired_unsent","budget_exhausted","cancelled","legacy_unknown"})
 
 
@@ -126,7 +128,7 @@ def acknowledge(conn, job_id, generation, token, *, ok, reason_code, failed_ids=
         raise KeyError(job_id)
     lease=conn.execute("SELECT * FROM ingest_projection_lease WHERE job_id=? AND token=? AND generation=?",
                        (job_id,token,generation)).fetchone()
-    if lease is None or lease["expires_at"]<=stamp:
+    if lease is None or lease["expires_at"]<=stamp or lease["phase"]!="dispatched":
         return {**dict(row),"acknowledgement_ignored":True}
     code="delivered" if ok else reason_code if reason_code in REASONS else "legacy_unknown"
     conn.execute("UPDATE ingest_projection_attempt SET finished_at=?,outcome=?,reason_code=? WHERE token=? AND finished_at IS NULL",
@@ -195,6 +197,10 @@ def cancel(conn,job_id,generation,key,*,now=None):
     in_flight=bool(lease and lease["phase"]=="dispatched")
     conn.execute("""UPDATE projection_outbox SET status='cancelled',last_error='cancelled',updated_at=?
         WHERE job_id=? AND generation=?""",(stamp,job_id,generation))
+    # A cancellation receipt does not rewrite completed or policy-held work.
+    conn.execute("""UPDATE artifact_workflow SET stage='projection_cancelled',work_state='blocked',
+        blocked_reason='owner cancelled future projection attempts',last_error='cancelled',updated_at=?
+        WHERE job_id=? AND work_state='active'""",(stamp,job_id))
     if lease and not in_flight:
         conn.execute("UPDATE ingest_projection_attempt SET finished_at=?,outcome='cancelled',reason_code='cancelled' WHERE token=? AND finished_at IS NULL",
                      (stamp,lease["token"]))
@@ -212,15 +218,17 @@ def dead_letter_inventory(conn,job_id,*,limit=50,before_generation=None):
     if before_generation is not None and (type(before_generation) is not int or before_generation<1):
         raise ValueError("invalid_generation")
     # Include pre-upgrade stopped rows without pretending a historical typed receipt existed.
-    rows=conn.execute("""SELECT job_id,generation,attempts,reason_code,stopped_at
+    rows=conn.execute("""SELECT * FROM (
+        SELECT job_id,generation,attempts,reason_code,stopped_at
         FROM ingest_projection_dead_letter WHERE job_id=?
         UNION ALL
         SELECT p.job_id,p.generation,p.attempts,'legacy_unknown',p.updated_at
         FROM projection_outbox p WHERE p.job_id=? AND p.status='dead_letter'
           AND NOT EXISTS(SELECT 1 FROM ingest_projection_dead_letter d
               WHERE d.job_id=p.job_id AND d.generation=p.generation)
-        ORDER BY generation DESC""",(job_id,job_id)).fetchall()
-    selected=[dict(row) for row in rows if before_generation is None or row["generation"]<before_generation]
+        ) WHERE (? IS NULL OR generation<?)
+        ORDER BY generation DESC LIMIT ?""",(job_id,job_id,before_generation,before_generation,limit+1)).fetchall()
+    selected=[dict(row) for row in rows]
     return {"schema":SCHEMA,"job_id":job_id,"items":selected[:limit],
             "next_before_generation":selected[limit-1]["generation"] if len(selected)>limit else None,
             "historical_failures_preserved":True}

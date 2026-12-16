@@ -42,6 +42,7 @@ from services.fabric.msc_causal_guard import strip_claims, causal_key, assess as
 from services.fabric.msc_step_consistency import assess as assess_steps, verify_cycle_steps, filter_facts
 from services.fabric.msc_rule_revision_replay import verify as verify_replay, verify_cycle_replay
 from services.fabric.msc_constraint_verification import check as check_constraints, projection as constraint_projection, verify_cycle_constraints
+from services.fabric.msc_numerical_verification import check as check_numerics, verify_cycle_numerics
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
@@ -321,6 +322,8 @@ class CognitiveCycleEngine:
         evidence["step_consistency"]=consistency
         constraint_receipt=check_constraints(constraints,constraint_projection(logical,evidence,contradiction_graph,observations))
         evidence["constraint_verification"]=constraint_receipt
+        numerical_receipt=check_numerics(observations,constraint_projection(logical,evidence,contradiction_graph,observations))
+        evidence["numerical_verification"]=numerical_receipt
         counterexamples=counterexample_disposition(logical.get("counterexample_search"),contradiction_graph,logical)
         evidence["counterexample_search"]=counterexamples
         alternatives=compare_alternatives(manifest=manifest,constraints=constraints,claims=claim_receipt,
@@ -329,7 +332,7 @@ class CognitiveCycleEngine:
         causal_guard=assess_causality(observations,logical,world_context)
         evidence["causal_guard"]=causal_guard
         # Preserve the manifest already bound to the claim receipt; use a derived checklist view.
-        review_manifest={**manifest,"gaps":sorted(set(manifest["gaps"])|({"opposing_evidence_review_required"} if counterexamples["review_hold"] else set())|({"alternative_hypotheses_review_required"} if alternatives["review_hold"] else set())|({"causal_evidence_review_required"} if causal_guard["review_hold"] else set())|({"step_dependency_review_required"} if consistency["review_hold"] else set())|({"hard_constraint_review_required"} if constraint_receipt["review_hold"] else set()))}
+        review_manifest={**manifest,"gaps":sorted(set(manifest["gaps"])|({"opposing_evidence_review_required"} if counterexamples["review_hold"] else set())|({"alternative_hypotheses_review_required"} if alternatives["review_hold"] else set())|({"causal_evidence_review_required"} if causal_guard["review_hold"] else set())|({"step_dependency_review_required"} if consistency["review_hold"] else set())|({"hard_constraint_review_required"} if constraint_receipt["review_hold"] else set())|({"numerical_review_required"} if numerical_receipt["review_hold"] else set()))}
         information=missing_information(manifest=review_manifest,observations=observations,claim_receipt=claim_receipt,
                                         identity=identity_grounding,relationship=relationship_grounding)
         evidence["missing_information"]=information
@@ -461,6 +464,7 @@ class CognitiveCycleEngine:
         verify_cycle_steps(result)
         verify_cycle_replay(result)
         verify_cycle_constraints(result)
+        verify_cycle_numerics(result)
         result["context_compression"]=compress_context(result)
         verify_context(result,result["context_compression"])
         verify_candidate(result,current_context().run_id)

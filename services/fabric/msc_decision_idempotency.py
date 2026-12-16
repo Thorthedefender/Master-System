@@ -10,7 +10,7 @@ from services.fabric.msc_context_budget import canonical
 
 SCHEMA="MSC-DECISION-IDEMPOTENCY-1.0"
 KEY=re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{15,127}\Z")
-ACTIONS=frozenset({"record_plan_review"})
+ACTIONS=frozenset({"record_plan_review","defer_decision","plan_checkpoint_review"})
 DDL="""CREATE TABLE IF NOT EXISTS cognitive_decision_operations(
     key_sha256 TEXT PRIMARY KEY, action TEXT NOT NULL, scope_sha256 TEXT NOT NULL,
     payload_sha256 TEXT NOT NULL, cycle_id TEXT NOT NULL REFERENCES cognitive_cycles(cycle_id),
@@ -61,3 +61,55 @@ def record(con,binding,result,now):
         (binding["key_sha256"],binding["action"],binding["scope_sha256"],binding["payload_sha256"],
          binding["cycle_id"],json.dumps(receipt,sort_keys=True),now.isoformat()))
     return receipt
+
+def atomic_local(con,binding,apply,reconcile,now):
+    """Internal same-database operation. Caller owns BEGIN IMMEDIATE.
+
+    Never use for external effects or callbacks that commit/open other stores.
+    A missing receipt means no committed write from this operation, provided
+    the caller obeys the same-database transaction contract.
+    """
+    if not con.in_transaction:
+        raise RuntimeError("decision_operation_transaction_required")
+    saved=lookup(con,binding)
+    if saved is not None:
+        reconcile(saved["result"])
+        return saved
+    # Roll back native local writes if receipt creation or reconciliation fails,
+    # even when a caller catches the error before the outer transaction exits.
+    con.execute("SAVEPOINT decision_local_operation")
+    try:
+        result=apply()
+        reconcile(result)
+        receipt=record(con,binding,result,now)
+    except BaseException:
+        con.execute("ROLLBACK TO decision_local_operation")
+        con.execute("RELEASE decision_local_operation")
+        raise
+    con.execute("RELEASE decision_local_operation")
+    return receipt
+
+def reconcile_deferred(con,cycle_id,result):
+    row=con.execute("SELECT receipt_json,status FROM cognitive_deferred_decisions WHERE cycle_id=?",(cycle_id,)).fetchone()
+    if row is None or row[1] not in ("waiting","expired","review_requested","superseded"):
+        raise ValueError("decision_operation_native_receipt_missing")
+    receipt=json.loads(row[0])
+    if (receipt!=result.get("receipt") or receipt.get("cycle_id")!=cycle_id
+        or receipt.get("receipt_sha256")!=digest({k:v for k,v in receipt.items() if k!="receipt_sha256"})):
+        raise ValueError("decision_operation_native_receipt_mismatch")
+    deps=dict(con.execute("SELECT dependency_sha256,projection_sha256 FROM cognitive_deferred_dependencies WHERE cycle_id=? LIMIT 33",(cycle_id,)).fetchall())
+    if len(deps)!=receipt["dependency_count"] or digest(deps)!=receipt["dependency_index_sha256"]:
+        raise ValueError("decision_operation_native_dependency_mismatch")
+    # A historical enqueue receipt is not a current queue-status assertion.
+
+def reconcile_checkpoints(con,cycle,result,uncertain_step_id=None):
+    from services.fabric.msc_plan_checkpoints import recovery
+    current=recovery(con,cycle)
+    if (current["cycle_id"]!=result.get("cycle_id") or current["revision_sha256"]!=result.get("revision_sha256")
+        or current["checkpoints"]!=result.get("checkpoints")):
+        raise ValueError("decision_operation_checkpoint_mismatch")
+    prior={r["step_id"]:r for r in result["uncertainties"]}
+    actual={r["step_id"]:r for r in current["uncertainties"]}
+    if any(actual.get(k)!=v for k,v in prior.items()) or (uncertain_step_id is not None and uncertain_step_id not in prior):
+        raise ValueError("decision_operation_uncertainty_missing")
+    # Later uncertainty reports remain authoritative; replay never erases them.

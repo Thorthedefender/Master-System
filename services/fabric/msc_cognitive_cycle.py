@@ -1040,7 +1040,7 @@ class CognitiveCycleEngine:
 
     @contextual("cycle")
     @arbitrate_cognitive_write
-    def plan_checkpoint_review(self, headers, body, *, uncertain_step_id=None):
+    def plan_checkpoint_review(self, headers, body, *, uncertain_step_id=None, operation_key=None):
         """Initialize or inspect candidate checkpoints, optionally record uncertainty."""
         review=self.recheck_plan_review(headers,body)
         with self._lock,self._connect() as con:
@@ -1058,11 +1058,17 @@ class CognitiveCycleEngine:
             store_or_check_plan_review(con,review,record=False,now=now)
             rejections.require_not_rejected(con,stored)
             corrections.require_not_corrected(con,stored["cycle_id"])
-            result=checkpoints.initialize(con,stored,now)
-            if uncertain_step_id is not None:
-                checkpoints.report_uncertain(con,stored,uncertain_step_id,now)
-                result=checkpoints.recovery(con,stored)
-            return result
+            def apply():
+                result=checkpoints.initialize(con,stored,now)
+                if uncertain_step_id is not None:
+                    checkpoints.report_uncertain(con,stored,uncertain_step_id,now)
+                    result=checkpoints.recovery(con,stored)
+                return result
+            if operation_key is None:
+                return apply()
+            binding=decision_operations.bind(operation_key,"plan_checkpoint_review",review,{"uncertain_step_id":uncertain_step_id})
+            return decision_operations.atomic_local(con,binding,apply,
+                lambda result:decision_operations.reconcile_checkpoints(con,stored,result,uncertain_step_id),now)
 
     @contextual("cycle")
     @arbitrate_cognitive_write
@@ -1184,7 +1190,7 @@ class CognitiveCycleEngine:
 
     @contextual("cycle")
     @arbitrate_cognitive_write
-    def defer_decision(self, headers, body):
+    def defer_decision(self, headers, body, *, operation_key=None):
         review=self.recheck_plan_review(headers,body)
         with self._lock, self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
@@ -1199,7 +1205,14 @@ class CognitiveCycleEngine:
                 raise PermissionError("plan_review_grant_changed")
             now=datetime.now(timezone.utc)
             store_or_check_plan_review(con,review,record=False,now=now)
-            return deferred.enqueue(con,stored,review,now)
+            rejections.require_not_rejected(con,stored)
+            corrections.require_not_corrected(con,stored["cycle_id"])
+            require_current_validity(stored,now)
+            if operation_key is None:
+                return deferred.enqueue(con,stored,review,now)
+            binding=decision_operations.bind(operation_key,"defer_decision",review,{})
+            return decision_operations.atomic_local(con,binding,lambda:deferred.enqueue(con,stored,review,now),
+                lambda result:decision_operations.reconcile_deferred(con,stored["cycle_id"],result),now)
 
     @contextual("cycle")
     @arbitrate_cognitive_write

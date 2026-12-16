@@ -130,6 +130,8 @@ class DecisionEvidenceStore:
         fired_rules = int(logic.get("fired_rules") or 0)
         information=(cycle.get("evidence") or {}).get("missing_information") or {}
         information_hold=information.get("prerequisites_unresolved") is True
+        abstention=(cycle.get("evidence") or {}).get("abstention")
+        abstention_hold=abstention is not None and (type(abstention) is not dict or abstention.get("candidate_review_permitted") is not True)
 
         candidates = [
             self._candidate(
@@ -139,7 +141,7 @@ class DecisionEvidenceStore:
                 base_plan,
             )
         ]
-        if information_hold or unresolved or open_questions or confidence < 0.55:
+        if abstention_hold or information_hold or unresolved or open_questions or confidence < 0.55:
             questions = [str(x.get("question") or "") for x in open_questions[:6] if x.get("question")]
             candidates.append(self._candidate(
                 "evidence_first",
@@ -209,6 +211,8 @@ class DecisionEvidenceStore:
                         blockers.append("Unresolved competing claims require explicit adjudication.")
                     if (cycle.get("evidence") or {}).get("claim_verification",{}).get("unsupported_applied_keys"):
                         blockers.append("Unsupported material derivations require evidence review.")
+                    if abstention_hold:
+                        blockers.append("Abstention policy withheld substantive candidate review.")
                     if information_hold:
                         blockers.append("Required evidence checklist remains unresolved.")
                     if high_conflicts:
@@ -266,7 +270,7 @@ class DecisionEvidenceStore:
                 })
 
             stored.sort(key=lambda x: x["review_score"], reverse=True)
-            status = "blocked_by_conflict" if high_conflicts else ("evidence_needed" if information_hold or confidence < 0.35 else "reviewable")
+            status = "blocked_by_conflict" if high_conflicts else ("evidence_needed" if abstention_hold or information_hold or confidence < 0.35 else "reviewable")
             summary = {
                 "candidate_count": len(stored),
                 "open_conflicts": len(open_conflicts),

@@ -34,6 +34,7 @@ from services.fabric.msc_contradiction_graph import build_graph
 from services.fabric.msc_reasoning_uncertainty import initial_support, propagate
 from services.fabric.msc_claim_verification import verify_claims, candidate_facts
 from services.fabric.msc_missing_information import missing_information, information_steps
+from services.fabric.msc_abstention import native_disposition
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
@@ -317,6 +318,8 @@ class CognitiveCycleEngine:
                               derivations_held=logical["contradiction_guard"]["all_rule_derivations_held"])
         # Logic saw the pre-inference ceiling. Later evidence can only lower it.
         confidence=uncertainty["planning_score_ceiling"]
+        abstention=native_disposition(information,uncertainty,contradiction_graph,claim_receipt)
+        evidence["abstention"]=abstention
         derived = candidate_facts(logical,claim_receipt)
         self._phase(trace, "logic", "working_memory", "logic", 0.86, f"Evaluated {logical['fired_rules']} matching data rules over memory, world-state and active facts.")
         self._phase(trace, "causal", "logic", "causal_reasoning", 0.68, "Separated candidate cause/effect structure from simple association.")
@@ -376,6 +379,10 @@ class CognitiveCycleEngine:
         if conditional is not None:
             plan=conditional
             risks.append("Prerequisites are unresolved; only a conditional evidence-review plan is available.")
+        elif not abstention["candidate_review_permitted"]:
+            plan=["Abstain from a substantive conclusion; review the available evidence and its limitations.",
+                  "Keep the result conditional and request authorized evidence before reconsidering."]
+            risks.append("Abstention policy withheld substantive candidate review.")
         self._phase(trace, "planning", "simulation", "planning", 0.70, f"Built {len(plan)} candidate planning steps.")
         self._phase(trace, "decision", "planning", "decision", 0.70, "Arbitrated candidate plan state using goal, memory, world evidence, uncertainty and constraints.")
         self._phase(trace, "safety", "decision", "safety", 0.94, "Applied the explicit non-execution and owner-approval boundary.")

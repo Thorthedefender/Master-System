@@ -83,7 +83,8 @@ class CognitiveRuntimeCoordinator:
         decision = self.decision_store.build(cycle, attention=attention, curiosity=curiosity, conflicts=conflicts) if self.decision_store is not None else None
 
         skills = None
-        if self.skill_store is not None and not retained["evidence"]["missing_information"]["prerequisites_unresolved"]:
+        if (self.skill_store is not None and not retained["evidence"]["missing_information"]["prerequisites_unresolved"]
+                and retained["evidence"]["abstention"]["candidate_review_permitted"]):
             decision_titles = [x.get("title", "") for x in (decision or {}).get("candidates", [])[:3]]
             skill_query = "\n".join([cycle.get("goal") or "", *(cycle.get("candidate_plan") or []), *decision_titles])
             facts = candidate_facts(cycle["logic"],retained["evidence"]["claim_verification"])

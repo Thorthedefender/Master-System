@@ -14,6 +14,7 @@ from contextvars import ContextVar
 from services.system.msc_master_inspection import INSPECTION_PATH, inspect_status
 from services.system.msc_master_state_export import EXPORT_PATH, export_http
 from services.system.msc_master_record_integrity import inspect_record, repair_preview, INTEGRITY_PATH
+from services.system.msc_master_reconstruction import RECONSTRUCTION_PATH, reconstruction_http
 
 from services.system.msc_master_ownership import claim_entrypoint, owned_path, state_root, OwnershipError
 from services.system.msc_master_startup_migrations import BASE, apply_startup_migrations
@@ -386,6 +387,8 @@ def safe_path(rel):
 def api(method,path,body,query=""):
     if path == INTEGRITY_PATH and method != 'GET':
         return 405, {'ok':False,'error':'integrity_preview_read_only'}
+    if path == RECONSTRUCTION_PATH:
+        return (403 if method == 'GET' else 405), {'ok':False,'error':'reconstruction_preview_only'}
     if path == EXPORT_PATH:
         return 403 if method == 'GET' else 405, {'ok':False,'error':'export_http_authorization_required' if method == 'GET' else 'export_read_only'}
     if method != 'GET':
@@ -586,6 +589,8 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         if self._boot_read_held(): return
         u=urlparse(self.path)
+        if u.path == RECONSTRUCTION_PATH:
+            return reconstruction_http(self, DB, u.query)
         if u.path == EXPORT_PATH:
             return export_http(self, DB, u.query)
         if u.path == COMPONENT_CONTRACT_PATH:

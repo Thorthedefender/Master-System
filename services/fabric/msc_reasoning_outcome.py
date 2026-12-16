@@ -86,5 +86,9 @@ def success(result):
         code="review_held"
     else:
         code="candidate_review_only"
-    return {"schema":SCHEMA,"outcome_code":code,"candidate_completed":True,
+    result={"schema":SCHEMA,"outcome_code":code,"candidate_completed":True,
         "final_conclusion_verified":False,"external_execution_allowed":False,"grants_authority":False}
+    if "decision_outcome" in ev:
+        from services.fabric.msc_decision_outcomes import verify_cycle_outcome
+        result["decision_outcome"]=verify_cycle_outcome(cycle)["outcome"]
+    return result

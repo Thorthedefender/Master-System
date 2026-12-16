@@ -20,6 +20,7 @@ from services.storage.msc_sqlite import durable_connect
 from services.fabric.msc_reasoning_uncertainty import decision_bound
 from services.fabric.msc_priority_policy import priority, ordered, SCHEMA as PRIORITY_SCHEMA
 from services.fabric.msc_decision_scoring import score as score_candidate, verify_row as verify_scoring_row, SCHEMA as SCORING_SCHEMA
+from services.fabric.msc_decision_outcomes import review_outcome, verify_review_row, SCHEMA as OUTCOME_SCHEMA
 from typing import Any
 
 
@@ -257,6 +258,7 @@ class DecisionEvidenceStore:
                     review_state = "review_ready"
 
                 metrics = {
+                    "decision_outcome": review_outcome({"candidate_type":ctype,"review_state":review_state,"blockers":blockers}),
                     "decision_scoring": scoring,
                     "review_priority": priority(ctype,review_state,safety_hold=safety_hold,explicit_objective=explicit_objective),
                     "evidence_strength": evidence_strength,
@@ -296,6 +298,7 @@ class DecisionEvidenceStore:
 
             for row in stored:
                 verify_scoring_row(row)
+                verify_review_row(row)
             stored=ordered(stored)
             status = "blocked_by_conflict" if high_conflicts else ("evidence_needed" if sufficiency_hold or temporal_hold or numerical_hold or constraint_hold or abstention_hold or information_hold or confidence < 0.35 else "reviewable")
             summary = {
@@ -307,6 +310,7 @@ class DecisionEvidenceStore:
                 "automatic_authorization": False,
                 "priority_policy": PRIORITY_SCHEMA,
                 "scoring_policy": SCORING_SCHEMA,
+                "outcome_policy": OUTCOME_SCHEMA,
                 "top_review_candidate_id": next((x["candidate_id"] for x in stored if x["review_state"]!="blocked"),None),
             }
             con.execute(
@@ -366,6 +370,7 @@ class DecisionEvidenceStore:
             for matrix in matrices:
                 for candidate in matrix["candidates"]:
                     verify_scoring_row(candidate)
+                    verify_review_row(candidate)
             total = con.execute("SELECT COUNT(*) n FROM decision_matrices").fetchone()["n"]
             blocked = con.execute("SELECT COUNT(*) n FROM decision_matrices WHERE status='blocked_by_conflict'").fetchone()["n"]
         return {

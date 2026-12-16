@@ -70,6 +70,7 @@ from services.fabric.msc_plan_impact import preview as preview_impact, verify_cy
 from services.fabric.msc_plan_timing import preview as preview_timing, deadlines as validate_deadlines, verify_cycle_timing
 from services.fabric.msc_plan_resources import assess as assess_resources, parse as validate_resources, verify_cycle_resources
 from services.fabric.msc_evidence_sufficiency import assess as assess_sufficiency, verify_cycle_sufficiency
+from services.fabric.msc_decision_outcomes import cycle_outcome, verify_cycle_outcome
 from services.fabric.msc_plan_approval import DDL as PLAN_REVIEW_DDL, authorize as authorize_plan_review, review_receipt as plan_review_receipt, store_or_check as store_or_check_plan_review
 from services.fabric.msc_source_dependencies import index as source_index, validate_current, verify_current_cycle
 from services.fabric.msc_replay_cache import bind_dependencies
@@ -599,6 +600,8 @@ class CognitiveCycleEngine:
         verify_cycle_timing(result)
         verify_cycle_resources(result)
         verify_cycle_sufficiency(result)
+        evidence["decision_outcome"]=cycle_outcome(result)
+        verify_cycle_outcome(result)
         evidence["plan_revision"]=plan_revision_snapshot(result)
         verify_cycle_plan_revision(result)
         verify_cycle_self_check(result)
@@ -760,6 +763,8 @@ class CognitiveCycleEngine:
                     verify_cycle_resources(stored)
                 if "evidence_sufficiency" in stored["evidence"]:
                     verify_cycle_sufficiency(stored)
+                if "decision_outcome" in stored["evidence"]:
+                    verify_cycle_outcome(stored)
                 stages=read_receipts(con,stored["runtime_context"]["run_id"])
                 if stages.get("core",{}).get("status")!="candidate_complete" or ("executive" in stages and stages["executive"]["status"]!="candidate_complete"):
                     raise ValueError("plan_revision_incomplete")
@@ -803,6 +808,8 @@ class CognitiveCycleEngine:
                 verify_cycle_resources(stored)
             if "evidence_sufficiency" in stored["evidence"]:
                 verify_cycle_sufficiency(stored)
+            if "decision_outcome" in stored["evidence"]:
+                verify_cycle_outcome(stored)
             verify_cycle_plan_revision(stored)
             stages=read_receipts(con,stored["runtime_context"]["run_id"])
             if stages.get("core",{}).get("status")!="candidate_complete" or ("executive" in stages and stages["executive"]["status"]!="candidate_complete"):

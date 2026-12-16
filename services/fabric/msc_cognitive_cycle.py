@@ -48,7 +48,8 @@ from services.fabric.msc_structured_inference import build as build_inference, v
 from services.fabric.msc_confidence_calibration import native_receipt as calibration_receipt, verify_cycle_calibration
 from services.fabric.msc_context_authority_boundary import assess as assess_boundary, strip_controls, control_key, verify_cycle_boundary
 from services.fabric.msc_model_response_validation import assess_cycle as assess_model_response, verify_cycle_model_response
-from services.fabric.msc_reasoning_model_registry import configured_selection, bind as bind_model_selection, verify_cycle_selection
+from services.fabric.msc_reasoning_model_registry import verify_cycle_selection
+from services.fabric.msc_inference_fallback import configured_fallback, verify_cycle_fallback
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
@@ -234,7 +235,7 @@ class CognitiveCycleEngine:
 
     def _run_candidate(self,goal,observations,constraints,cycle_id,journal,budget):
         require_sources(self.memory,self.world,observations)
-        model_selection=bind_model_selection(configured_selection(self.logic),goal=goal,observations=observations,constraints=constraints,run_id=current_context().run_id)
+        model_selection,fallback_receipt=configured_fallback(self.logic,goal=goal,observations=observations,constraints=constraints,run_id=current_context().run_id)
         trace: list[dict[str, Any]] = []
         self._phase(trace, "perception", "sensory", "sensor_fusion", 0.74, "Normalized heterogeneous observations into shared evidence.")
         self._phase(trace, "attention", "sensor_fusion", "attention", 0.80, "Moved fused evidence into the attention lane.")
@@ -316,6 +317,7 @@ class CognitiveCycleEngine:
             manifest["status"]="context_gaps"
         evidence=evidence_envelope(observations,runtime_facts,logical)
         evidence["model_selection"]=model_selection
+        evidence["inference_fallback"]=fallback_receipt
         evidence["rule_revision_replay"]=verify_replay(logical,facts)
         contradiction_graph=build_graph(evidence,world_context)
         if contradiction_graph["count"]:
@@ -484,6 +486,7 @@ class CognitiveCycleEngine:
         verify_cycle_calibration(result)
         verify_cycle_boundary(result)
         verify_cycle_selection(result)
+        verify_cycle_fallback(result)
         evidence["model_response_validation"]=assess_model_response(result)
         verify_cycle_model_response(result)
         evidence["structured_inference"]=build_inference(result)

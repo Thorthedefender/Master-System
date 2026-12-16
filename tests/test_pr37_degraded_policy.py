@@ -25,9 +25,11 @@ class DegradedPolicyTests(unittest.TestCase):
     def test_failed_peer_does_not_block_other_peer_or_read(self):
         evidence = {"components": [
             {"id": "msc-ingest-node", "reachability": "unreachable", "health": "unknown"},
-            {"id": "msc-receipt-sandbox", "reachability": "reachable", "health": "healthy"}]}
+            {"id": "msc-receipt-sandbox", "configured":True,"reachability": "reachable", "health": "healthy",
+             "evidence":"native_health_http","freshness":"current","evidence_age_seconds":1,
+             "freshness_ttl_seconds":30,"source_revision":"fixture:1","last_observation_at":"fixture"}]}
         self.assertTrue(proxy_write_held("POST", "ingest", evidence))
         self.assertTrue(proxy_write_held("DELETE", "ingest", evidence))
         self.assertFalse(proxy_write_held("GET", "ingest", evidence))
         self.assertFalse(proxy_write_held("POST", "sandbox", evidence))
-        self.assertFalse(proxy_write_held("POST", "ingest", {"components": []}))
+        self.assertTrue(proxy_write_held("POST", "ingest", {"components": []}))

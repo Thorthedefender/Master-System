@@ -49,13 +49,12 @@ Working code already exists for:
 
 The remaining job is to turn the Learning Thor source architecture into **executable adapters feeding those engines**, not merely describe bindings.
 
-## Current verification checkpoint — run #20 (2026-12-15)
+## Current verification checkpoint — run #21 (2026-12-15 Central / 2026-12-16 UTC)
 
-- Scope 00–543; tested commit `a10a65c577b76f1f053febe41e3d3ecd9197dc13` on PR #43 (`learning-thor-migration-v2`). [Run #20](https://github.com/Thorthedefender/Master-System/actions/runs/49666271208).
-- **Executable suites PASS / full acceptance FAIL (OPEN 297–316).** 5,978 changed top-level regressions and 162 Learning Thor regressions passed; ingest/migration tests, static checks before ledger gate, and container build/runtime smoke passed. Suite totals overlap; not unique counts. 524/544 ledger rows checked; 442 recognized required closeout receipts; no unexpected open rows, missing rows, duplicates, or missing checked-row receipts reported.
-- Run #19 failures are superseded for the tested executable suites, not erased. The workflow's full-scope gate and historical receipts remain unchanged. No blanket source parity, native parity, release readiness or acceptance certification.
-- Durable verification receipt: `docs/migrations/source-audit/PR33-VALIDATION-RUN-20-00-543-RECEIPT.md`.
-- **Next transaction: 297**, source/artifact/capability coverage closure, followed by 298–316 in order. Do not mark them checked from this CI result. Current source bytes, source-specific parity and live deployment acceptance remain required where applicable.
+- Scope 00–543; tested commit `ed8b99f2dd8d5552f1b24bd8a1fb51b04bb14415` on PR #43. [Run #21](https://github.com/Thorthedefender/Master-System/actions/runs/49684339825).
+- **Executable suites PASS / full acceptance FAIL (OPEN 297–316).** 6,061 top-level tests passed, 162 Learning Thor tests passed, ingest suite 199 tests (one skipped), 2 migration and 6 runtime/project tests passed; Docker build/smoke and pre-ledger static checks passed. Counts overlap; not unique executions across suites.
+- 524/544 checked; 442 recognized closeout receipts. No unexpected open rows, missing rows, duplicate rows or missing checked-row receipts reported. Six new acceptance repair tests explicitly passed. No executable failure to repair was reported.
+- Durable verification receipt: `docs/migrations/source-audit/PR33-VALIDATION-RUN-21-00-543-RECEIPT.md`. Run #20 and its receipt remain historical evidence. Current run does not establish source parity or live acceptance. Next acceptance transaction: 297; do not close rows from synthetic CI.
 
 ## Acceptance work checkpoint — 297–316
 

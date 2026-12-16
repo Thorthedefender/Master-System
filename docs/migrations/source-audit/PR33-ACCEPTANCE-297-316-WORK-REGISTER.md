@@ -89,3 +89,8 @@ Evidence: `docs/migrations/source-audit/PR33-TXN-297-COVERAGE-AUDIT.json`, `docs
 ## Follow-up — original PAT criticality integrity (297–309/316)
 
 - Coverage audit now verifies each of the original 120 PAT risk assignments against the indexed source specification, not only the allowed labels: G, H and J are REQUIRED; the remaining domains are BLOCKING. Swapping criticalities while retaining the same totals is a structural defect. Unexpected gap identifiers are also reported. Updated synthetic fixtures and added a regression for risk-label swapping. Tests authored, not executed in this change. No acceptance closure or Actions dispatch.
+
+## Run #21 verification follow-up
+
+- All executable jobs passed on `ed8b99f2dd8d5552f1b24bd8a1fb51b04bb14415`; 6,061 top-level tests, including the six new receipt, corpus-directory and PAT risk-label regression tests, were explicitly observed as passing. Ingest shard had one skip. Static validation failed only on open acceptance transactions 297–316. See `docs/migrations/source-audit/PR33-VALIDATION-RUN-21-00-543-RECEIPT.md`.
+- No newly reported executable defect. Source-byte authority, real host/native acceptance, behavioral parity and owner-reviewed dispositions remain missing. No gate weakened, no acceptance row closed and no new workflow requested in this documentation checkpoint.

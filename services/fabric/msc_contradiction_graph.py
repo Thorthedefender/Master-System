@@ -8,6 +8,7 @@ import hashlib
 import json
 from services.fabric.msc_context_budget import canonical
 from services.fabric.msc_rule_applicability import check_condition, applicable
+from services.fabric.msc_rule_precedence import ordered_rules
 from services.fabric.msc_source_authority import source_descriptor
 
 SCHEMA="MSC-COGNITIVE-CONTRADICTION-GRAPH-1.0"
@@ -86,6 +87,7 @@ def guarded_rounds(facts,rules,max_rounds,protected,blocked_key,compare):
     Even earlier derived facts are withheld if a later round conflicts. The
     original seed remains unchanged, with all attempted proposals in trace.
     """
+    rules=ordered_rules(rules)
     seed=json.loads(canonical(facts))
     current=json.loads(canonical(facts))
     trace=[]

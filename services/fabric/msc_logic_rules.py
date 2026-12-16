@@ -19,6 +19,7 @@ from services.storage.msc_sqlite import durable_connect
 from services.fabric.msc_contradiction_graph import guarded_rounds
 from services.fabric.msc_counterexample_search import search as search_counterexamples
 from services.fabric.msc_rule_applicability import check_condition, applicable, KINDS
+from services.fabric.msc_rule_precedence import ordered_rules, receipt as precedence_receipt
 from typing import Any
 
 
@@ -221,7 +222,7 @@ class LogicRuleStore:
         protected = frozenset(protected_keys)
         trace: list[dict[str, Any]] = []
         fired: set[str] = set()
-        rules = self.rules()
+        rules = ordered_rules(self.rules())
         # Hash the actual evaluated rule projection, not a separate later read.
         rule_projection = {"complete":False,"sha256":None,"count":len(rules)}
         if len(rules)<=1000:
@@ -232,45 +233,12 @@ class LogicRuleStore:
             except (TypeError,ValueError,RecursionError,OverflowError):
                 pass
 
-        contested_keys=[]
-        derivations_held=False
-        if preserve_conflicts:
-            if len(facts)>300 or len(rules)>1000 or not rule_projection["complete"]:
-                raise ValueError("native_rule_input_budget_exceeded")
-            current,trace,contested_keys,derivations_held=guarded_rounds(facts,rules,max_rounds,protected,blocked_key,_compare)
-        else:
-            for round_no in range(1, max_rounds + 1):
-                changed = False
-                for rule in rules:
-                    if not rule["enabled"] or rule["rule_id"] in fired:
-                        continue
-                    checks = [check_condition(current,condition) for condition in rule["when"]]
-                    if not applicable(checks):
-                        continue
-                    derived, held = {}, {}
-                    proposed = dict(rule["then"])
-                    for key, value in proposed.items():
-                        if (blocked_key is not None and blocked_key(key)) or key in protected:
-                            if key not in current or current[key] != value:
-                                held[key] = value
-                            continue
-                        if key not in current or current[key] != value:
-                            current[key] = value
-                            derived[key] = value
-                            changed = True
-                    fired.add(rule["rule_id"])
-                    trace.append({
-                        "round": round_no,
-                        "rule_id": rule["rule_id"],
-                        "name": rule["name"],
-                        "priority": rule["priority"],
-                        "checks": checks,
-                        "derived": derived,
-                        "proposed": proposed,
-                        "held": held,
-                    })
-                if not changed:
-                    break
+        # The legacy flag is retained for API compatibility, not permission
+        # to overwrite competing facts. All evaluations use frozen rounds.
+        if len(facts)>300 or not rule_projection["complete"]:
+            raise ValueError("native_rule_input_budget_exceeded")
+        seed=facts if preserve_conflicts else current
+        current,trace,contested_keys,derivations_held=guarded_rounds(seed,rules,max_rounds,protected,blocked_key,_compare)
 
         evaluation_id = str(uuid.uuid4())
         result = {
@@ -280,8 +248,9 @@ class LogicRuleStore:
             "facts": current,
             "trace": trace,
             "fired_rules": len(trace),
-            "contradiction_guard": {"enabled":preserve_conflicts,"contested_keys":contested_keys,
+            "contradiction_guard": {"enabled":True,"contested_keys":contested_keys,
                 "all_rule_derivations_held":derivations_held,"automatic_winner":None},
+            "rule_precedence":precedence_receipt(trace,contested_keys,derivations_held),
             **({"counterexample_search":search_counterexamples(rules,current,_compare)} if preserve_conflicts else {}),
             "bounded": True,
             "external_execution": False,

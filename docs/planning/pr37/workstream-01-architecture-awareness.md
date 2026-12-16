@@ -1,6 +1,6 @@
 # Workstream 1 — Architecture and system awareness
 
-**PR37-001–PR37-050 · 50 major targets · OPEN**
+**PR37-001–PR37-050 · 50 major targets · IMPLEMENTATION STARTED**
 
 Original scope trace: Core reasoning/orchestration; reliability.
 
@@ -13,9 +13,9 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-001 | Runtime ownership map | Trace deployed entrypoints to authoritative owners; no overlapping write authority. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-002 | Canonical runtime context | Version project, principal, run, policy and component revision; reject incomplete context. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-003 | Entrypoint consistency | Supported entrypoints expose equivalent health and decision contracts. | IMPLEMENTED_VALIDATION_PENDING |
-| PR37-004 | Actual component inventory | Distinguish configured, implemented, reachable and placeholder capabilities. | OPEN |
-| PR37-005 | Write ownership arbitration | Conflicting owners hold mutation and produce typed conflict. | OPEN |
-| PR37-006 | Topology discovery | Map configured dependencies and missing, disabled or unhealthy nodes. | OPEN |
+| PR37-004 | Actual component inventory | Distinguish configured, implemented, reachable and placeholder capabilities. | IMPLEMENTED_VALIDATION_PENDING |
+| PR37-005 | Write ownership arbitration | Conflicting owners hold mutation and produce typed conflict. | IMPLEMENTED_VALIDATION_PENDING |
+| PR37-006 | Topology discovery | Map configured dependencies and missing, disabled or unhealthy nodes. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-007 | Capability registry | Revisioned capabilities and permission requirements; unknown capability cannot schedule. | OPEN |
 | PR37-008 | Compatibility negotiation | Reject incompatible schemas before dispatch. | OPEN |
 | PR37-009 | Boot readiness state machine | Required stores and dependencies verified before ready; degraded paths identified. | OPEN |
@@ -132,3 +132,14 @@ Owner directed implementation of first three transactions. Source changes and re
 - **PR37-003** — `3ee3214c42d95efdf44410150622de12c5853d51`. Confirmed duplicated HTTP startup paths and portable host monitor starting before successful socket bind. Shared serve_master bootstrap binds before monitor, stops it on exit and closes server. All four actual handler classes expose additive common health/runtime-contract metadata and preserve distinct wired profile capabilities; candidate decision routes remain non-executing. Tests cover monitor cleanup/bind failure and disposable local HTTP health, runtime-contract, supported brain cycle and forged-context parity. Limits: compatibility profiles intentionally retain different capabilities; full route parity, actual script startup/migration smoke and Windows host verification require executable evidence. No change to Docker CMD or existing host deployment scripts.
 
 Follow-up test hardening in this batch adds actual script ownership contention and native HTTP candidate-route/injection parity fixtures. Next transaction: PR37-004.
+
+
+## PR37 implementation batch 004–006
+
+Source changes and targeted regression fixtures submitted in three separate commits. The current implementation covers the existing native Master runtime profiles, declared SQLite resources, three external service health interfaces, and the native cognitive cycle/feedback writer lane. No new service, permission grant, Lab internal behavior, schema migration, deployment or formal acceptance. Local repository access failed DNS resolution; executable repository tests, live metrics and fault proof remain pending. No Actions intentionally dispatched; commit messages request CI skip.
+
+- **PR37-004** — `96c976110d9fcfde1daf99f7e5fcaa6d8d558b47`. Existing runtime contract only described declared routes/store counts, and remote status distinguishes configuration without proof of reachability. Added `services/system/msc_master_inventory.py` and additive `GET /api/master/component-inventory` through the common handler. Distinct declared implementation, profile configuration, present/missing/invalid local storage, disabled/unreachable/unknown/healthy external evidence, and explicitly non-operational future placeholders. Fixed native /health probes use no redirect, proxy, credentials, raw response or returned URL; max 16 KiB body, 2s socket timeout, one worker per fixed component, 30s evidence TTL. Fixture coverage: missing/disabled/placeholder/present distinction, single-flight and stale invalidation; native HTTP route parity fixture. Limits: file presence is not database integrity, network health is not capability or authorization proof, DNS may stall a worker while request threads remain nonblocking, not an exhaustive inventory of all subsystem adapters or live topology.
+- **PR37-005** — `7759108b2872f7bd063ebf100bf67af5046547fb`. The existing cooperative process lease did not serialize competing in-process cycle/feedback writers. Added `services/system/msc_master_write_arbitration.py`, canonical cognitive database path scope, process-local revision/holder, same-thread/run nested delegation, nonblocking conflict hold, revision invalidation on successful or failed exit, and typed HTTP 409 receipts. Wired both core engine and executive coordinator, preserving candidate-only execution and existing context. Fixture coverage: stale revision, nested delegation, exception release, same-path competing claims and one admitted fixture effect. Limits: other direct fabric/domain mutations and maintenance writers are not fenced by this lane; no cross-store atomicity, durable revision, cross-process idempotency, distributed locking, or new authorization; native race and broader writer integration evidence remain pending.
+- **PR37-006** — `bc98de902581b21609d8ee30298a0e400fe87208`. Runtime, Docker and Unraid dependencies were declared in separate places. Added `services/system/msc_master_topology.py` and additive `GET /api/master/topology` using the component inventory, active store relationships, native proxy and optional connector configuration, and explicitly labeled checked-in deployment default edges. Bounded graph (128 nodes/256 edges), cycle detection, missing dependencies, health/disabled concerns and reverse potential-impact traversal. Fixtures cover cycles, absent nodes, unhealthy/disabled effects, node bounds and actual handler profile parity. Limits: graph is a partial declaration and observation projection, not live network discovery; other containers' effective configurations and additional adapters remain unknown, no repair dispatch or readiness grant.
+
+Next transaction: PR37-007 (Capability registry).

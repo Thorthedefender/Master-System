@@ -141,7 +141,9 @@ class DecisionEvidenceStore:
         abstention=(cycle.get("evidence") or {}).get("abstention")
         abstention_hold=abstention is not None and (type(abstention) is not dict or abstention.get("candidate_review_permitted") is not True)
 
-        safety_hold=bool(high_conflicts or information_hold or constraint_hold or numerical_hold or temporal_hold or abstention_hold)
+        sufficiency=(cycle.get("evidence") or {}).get("evidence_sufficiency")
+        sufficiency_hold=(sufficiency is not None and (type(sufficiency) is not dict or sufficiency.get("review_hold") is not False)) or (native_bound is not None and sufficiency is None)
+        safety_hold=bool(sufficiency_hold or high_conflicts or information_hold or constraint_hold or numerical_hold or temporal_hold or abstention_hold)
         normalized=(cycle.get("evidence") or {}).get("normalized_goal") or {}
         explicit_objective=normalized.get("explicit") is True and normalized.get("scope_admission_checked") is True
         candidates = [
@@ -152,7 +154,7 @@ class DecisionEvidenceStore:
                 base_plan,
             )
         ]
-        if temporal_hold or numerical_hold or constraint_hold or abstention_hold or information_hold or unresolved or open_questions or confidence < 0.55:
+        if sufficiency_hold or temporal_hold or numerical_hold or constraint_hold or abstention_hold or information_hold or unresolved or open_questions or confidence < 0.55:
             questions = [str(x.get("question") or "") for x in open_questions[:6] if x.get("question")]
             candidates.append(self._candidate(
                 "evidence_first",
@@ -221,6 +223,8 @@ class DecisionEvidenceStore:
                         blockers.append("Unresolved competing claims require explicit adjudication.")
                     if (cycle.get("evidence") or {}).get("claim_verification",{}).get("unsupported_applied_keys"):
                         blockers.append("Unsupported material derivations require evidence review.")
+                    if sufficiency_hold:
+                        blockers.append("Independent evidence sufficiency gate withheld escalation.")
                     if abstention_hold:
                         blockers.append("Abstention policy withheld substantive candidate review.")
                     if temporal_hold:
@@ -293,7 +297,7 @@ class DecisionEvidenceStore:
             for row in stored:
                 verify_scoring_row(row)
             stored=ordered(stored)
-            status = "blocked_by_conflict" if high_conflicts else ("evidence_needed" if temporal_hold or numerical_hold or constraint_hold or abstention_hold or information_hold or confidence < 0.35 else "reviewable")
+            status = "blocked_by_conflict" if high_conflicts else ("evidence_needed" if sufficiency_hold or temporal_hold or numerical_hold or constraint_hold or abstention_hold or information_hold or confidence < 0.35 else "reviewable")
             summary = {
                 "candidate_count": len(stored),
                 "open_conflicts": len(open_conflicts),

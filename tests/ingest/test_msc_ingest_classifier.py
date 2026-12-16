@@ -10,6 +10,7 @@ sys.path.insert(0, str(INGEST_DIR))
 from msc_ingest_classifier import (classify_artifact, parse_manifest_bytes,
     read_classification_receipt, classification_reason_fields)  # noqa: E402
 from msc_ingest_store import IngestStore
+from msc_ingest_review import IngestReview
 import tempfile
 
 
@@ -105,6 +106,8 @@ class IngestClassifierTests(unittest.TestCase):
         self.assertEqual(fields["reason_code_source"], "derived_current_row")
         self.assertEqual(fields["reason_code"], "unresolved_attribution")
         self.assertIsNone(read_classification_receipt({"classification_receipt": {"schema": "future"}}))
+        self.assertIsNone(read_classification_receipt({"classification_receipt": {"schema": []}}))
+        self.assertEqual(classification_reason_fields({}, "unknown", "QUARANTINE")["reason_code_source"], "derived_current_row")
 
     def test_reason_receipt_survives_store_and_job_serialization(self):
         classification = classify_artifact("calibration.json")
@@ -120,7 +123,9 @@ class IngestClassifierTests(unittest.TestCase):
                 "metadata": {"classification_receipt": receipt}})
             store.replace_artifact_metadata("a", {"classification_receipt": {"schema": "forged"},
                 "new": True}, queue_projection=False)
-            row = IngestStore(path).get_job("j")["artifacts"][0]
+            reopened = IngestStore(path)
+            row = IngestReview(reopened, reconcile_existing=False).enrich_job(
+                reopened.get_job("j"))["artifacts"][0]
             self.assertEqual(row["metadata"]["classification_receipt"], receipt)
             self.assertEqual(row["classification_schema"], "MSC-INGEST-CLASSIFICATION-1.1")
             self.assertEqual(row["reason_code"], "protected_calibration")

@@ -26,7 +26,7 @@ def read_classification_receipt(metadata):
     receipt = metadata.get("classification_receipt")
     if not isinstance(receipt, Mapping):
         return None
-    if receipt.get("schema") not in {_LEGACY_SCHEMA, _SCHEMA}:
+    if receipt.get("schema") not in (_LEGACY_SCHEMA, _SCHEMA):
         return None
     return dict(receipt)
 

@@ -63,3 +63,7 @@ class CancellationTests(unittest.TestCase):
         task=self.cancel();self.con.execute("DELETE FROM cognitive_autonomy_cancellations")
         self.assertTrue(c.status(self.con,task["task_id"])["legacy_cancellation"])
         with self.assertRaises(PermissionError):self.claim(task)
+    def test_missing_cancelled_attempt_evidence_blocks_schedule(self):
+        l=self.claim();p=self.start(l);task=self.cancel(l["task"])
+        self.con.execute("DELETE FROM cognitive_autonomy_attempts WHERE attempt_id=?",(p["attempt_id"],))
+        with self.assertRaises(ValueError):t.require_no_pending_attempt(self.con,task["schedule_id"])

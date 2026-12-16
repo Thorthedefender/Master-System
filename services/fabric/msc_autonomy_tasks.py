@@ -184,6 +184,17 @@ def require_no_pending_attempt(con,sid):
         (sid,MAX_TASKS*attempts.MAX_ATTEMPTS+1)).fetchall()
     if len(rows)>MAX_TASKS*attempts.MAX_ATTEMPTS:
         raise ValueError("autonomy_attempt_registry_limit")
+    # A cancelled attempt cannot disappear from admission checks merely
+    # because its pending row was removed. Legacy terminal states stay fenced.
+    from services.fabric import msc_autonomy_cancellation as cancellation
+    cancelled=con.execute("""SELECT task_id FROM cognitive_autonomy_tasks
+        WHERE schedule_id=? AND state='CANCELLED' ORDER BY task_id LIMIT ?""",(sid,MAX_TASKS+1)).fetchall()
+    if len(cancelled)>MAX_TASKS:
+        raise ValueError("autonomy_cancellation_registry_limit")
+    for (tid,) in cancelled:
+        fence=cancellation.status(con,tid)
+        if fence["reconciliation_required"]:
+            raise PermissionError("autonomy_attempt_reconciliation_required")
     transient=[]
     for aid,tid,generation,raw,ack_raw in rows:
         start=attempts.verify(raw)

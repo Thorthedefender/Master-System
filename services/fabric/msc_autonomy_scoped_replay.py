@@ -11,6 +11,7 @@ from services.fabric import msc_autonomy_tasks as tasks
 from services.fabric import msc_autonomy_dead_letters as dead
 from services.fabric import msc_autonomy_scheduler as scheduler
 from services.fabric.msc_autonomy_modes import clock,status
+from services.fabric.msc_autonomy_allowlist import ALLOW
 from services.fabric.msc_plan_approval import expiry,unique,ID,HEX
 from services.fabric.msc_goal_normalization import digest
 
@@ -27,7 +28,7 @@ def preview(con,tid,now,*,environ=None):
     desired=scheduler.policy(environ)
     definition={"schedule_id":task["schedule_id"],"owner":task["owner"],"project":task["project"],"action":task["action"]}
     matching=[d for d in desired if all(d[k]==v for k,v in definition.items()) and d["enabled"]]
-    if len(matching)!=1 or cfg.get("policy_sha256")!=digest(desired) or mode["effective_mode"]=="OFF":
+    if len(matching)!=1 or cfg.get("policy_sha256")!=digest(desired) or task["action"] not in ALLOW[mode["effective_mode"]]:
         raise PermissionError("autonomy_replay_current_review_scope_denied")
     material={"schema":SCHEMA,"task_id":tid,"task_revision":task["revision"],"task_sha256":task["task_sha256"],
         "scope":definition,"original_mode_sha256":task["mode_sha256"],"original_config_sha256":task["config_sha256"],

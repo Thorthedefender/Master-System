@@ -26,8 +26,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-164 | Backoff and jitter | Capped delay and retry budget prevent storm. | PARTIAL_VALIDATION_PENDING |
 | PR37-165 | Retry budget preservation | Requeue cannot reset attempts or extend authority. | PARTIAL_VALIDATION_PENDING |
 | PR37-166 | Dead-letter inventory | Paged reasons and recovery prerequisites; no silent reopen. | PARTIAL_VALIDATION_PENDING |
-| PR37-167 | Scoped replay | Exact revision, preview digest and grant; prior failure retained. | OPEN |
-| PR37-168 | Cancellation fence | Stop future dispatch while tracking in-flight effect. | OPEN |
+| PR37-167 | Scoped replay | Exact revision, preview digest and grant; prior failure retained. | PARTIAL_VALIDATION_PENDING |
+| PR37-168 | Cancellation fence | Stop future dispatch while tracking in-flight effect. | PARTIAL_VALIDATION_PENDING |
 | PR37-169 | Pause and drain | Bound drain time and expose unresolved work. | OPEN |
 | PR37-170 | Emergency stop | Authenticated stop persists across restart. | OPEN |
 | PR37-171 | Emergency resume | Explicit authority, readiness and unresolved-effect checks. | OPEN |
@@ -164,4 +164,8 @@ PR37-163 `d302bca`: closed typed local-failure taxonomy, exact lease/start bindi
 
 PR37-165 `588bb2a`: independent chained retry debit journal, one charge per classified transient attempt, immutable schedule owner/project/action and task grant-mode/config/expiry pins, validated receipt-to-debit correspondence at review admission and attempt start, atomic debit/classification/ack transaction, no refund or reset. PARTIAL: current authority checks remain review-only; no actual retry adapter or operator reset/migration reconciliation workflow. Existing transient histories without matching debits fail closed rather than silently replenishing the budget. PR37-166 `141a571`: bounded read-only task-ID keyset inventory of terminal, held, elapsed, uncertain, permanent-failure and budget-exhausted review work, typed failure reasons, evidence digests and explicit recovery prerequisites. PARTIAL: no native failed-effect adapter, external reconciliation or scoped replay; inventory covers retained local tasks, not a distributed dead-letter broker. Sixteen new regression methods submitted but unexecuted. Additive debit table requires migration/rollback verification; retained history integrity checks are not deletion-proof, and pagination is not a frozen multi-page snapshot. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
 
-Next scoped transaction: PR37-167 (Scoped replay).
+## PR37 implementation batch 167–168
+
+PR37-167 `668c009`: exact revision/scope/dead-letter/current-mode/config preview, separate revocable operator replay-review grant, expiry and token checks, one-use grant and idempotent request receipt, retained original authority and failure context. PARTIAL: review receipt only, no replay dispatcher, new execution authority, budget reset or terminal reopening; no authenticated external effect reconciliation. PR37-168 `5670f62`: atomic terminal cancellation and task-scoped fence, claim/start/requeue denial, immutable pending-at-cancellation evidence and current unresolved status, late uncertainty evidence remains admissible without restoring work. PARTIAL: no real worker stop/signal or cancel-versus-external-send race adapter; independent schedule nominations are not cancelled unless existing uncertainty/attempt fences apply. Sixteen new regression methods submitted but unexecuted. Additive replay/cancellation tables require migration/rollback verification; prior terminal cancellations without fence receipt remain terminal but historical in-flight snapshot cannot be reconstructed. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+Next scoped transaction: PR37-169 (Pause and drain).

@@ -13,7 +13,7 @@ from contextlib import closing
 from contextvars import ContextVar
 from services.system.msc_master_inspection import INSPECTION_PATH, inspect_status
 
-from services.system.msc_master_ownership import claim_entrypoint, owned_path, state_root
+from services.system.msc_master_ownership import claim_entrypoint, owned_path, state_root, OwnershipError
 from services.system.msc_master_startup_migrations import BASE, apply_startup_migrations
 from services.system.msc_master_config import startup_value, startup_snapshot
 from services.system.msc_master_feature_matrix import FEATURE_PATH, MATRIX, enabled_features
@@ -68,7 +68,8 @@ def q(sql,args=()):
 def one(sql,args=()):
     r=q(sql,args); return r[0] if r else None
 def write(sql,args=()):
-    c=db(); c.execute(sql,args); c.commit(); c.close()
+    with closing(db()) as c, c:
+        c.execute(sql,args)
 
 # The first scan is created lazily after the DB helpers are defined.
 def load_json(p, default=None):
@@ -388,12 +389,14 @@ def api(method,path,body,query=""):
         return _api(method,path,body)
     except ValueError:
         return 400, {'ok':False,'error':'invalid_inspection_query'}
-    except (sqlite3.Error, OSError):
+    except (sqlite3.Error, OSError, OwnershipError):
         return 503, {'ok':False,'error':'inspection_unavailable'}
     finally:
         _INSPECTION_READ.reset(token)
 
 def _api(method,path,body):
+    if method not in {'GET','POST'}:
+        return 405,{'error':'GET or POST required'}
     if path=='/api/health': return 200, {'ok':True,'service':'master-system','time':now(),'safe_mode':True,'storage':'sqlite'}
     if path=='/api/master/status': return 200,snapshot()
     if path=='/api/master/routes': return 200,{'items':route_registry(),'count':len(route_registry())}
@@ -416,13 +419,13 @@ def _api(method,path,body):
         return 405,{'error':'GET or POST required'}
     if path=='/api/master/operations':
         h=latest_health(limit=200) or {'run':None,'checks':[],'status':'not_observed','refresh_required':True}; issues=q("SELECT * FROM issues WHERE status='open' ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'error' THEN 1 ELSE 2 END, updated_at DESC,id LIMIT 200"); tasks=q("SELECT * FROM tasks WHERE status!='done' ORDER BY created_at DESC LIMIT 20"); proposals=q('SELECT * FROM proposals ORDER BY created_at DESC LIMIT 10'); decisions=q('SELECT * FROM decisions ORDER BY created_at DESC LIMIT 10');
-        return 200,{'health':h,'issues':issues,'tasks':tasks,'proposals':proposals,'decisions':decisions,'status':snapshot()}
+        return 200,{'issue_limit':200,'health':h,'issues':issues,'tasks':tasks,'proposals':proposals,'decisions':decisions,'status':snapshot()}
     if path=='/api/master/state/scan':
         if method=='GET': return 200,{'scan':latest_scan(),'issues':q('SELECT * FROM scan_issues ORDER BY severity, path,id LIMIT 200')}
         if method=='POST': return 201,{'scan':scan_project()}
         return 405,{'error':'GET or POST required'}
     if path=='/api/master/state/files':
-        rows=q('SELECT * FROM project_items ORDER BY path LIMIT 200')
+        rows=q('SELECT * FROM project_items ORDER BY path')
         return 200,{'items':rows,'count':len(rows)}
     if path=='/api/master/state/summary':
         scan=latest_scan()
@@ -441,18 +444,18 @@ def _api(method,path,body):
     if path=='/api/master/work':
         if method=='POST':
             return 201,{'ok':True,'summary':sync_work()}
-        return 200,{'refresh_requires_post':True,'summary':work_summary(),'issues':q("SELECT * FROM issues WHERE status='open' ORDER BY updated_at DESC,id LIMIT 200"),
+        return 200,{'refresh_requires_post':True,'list_limit':200,'summary':work_summary(),'issues':q("SELECT * FROM issues WHERE status='open' ORDER BY updated_at DESC,id LIMIT 200"),
                      'tasks':q("SELECT * FROM tasks WHERE status NOT IN ('done','cancelled') AND source LIKE 'issue:%' ORDER BY created_at DESC,id LIMIT 200"),
                      'proposals':q("SELECT * FROM proposals WHERE target LIKE 'task:%' ORDER BY created_at DESC,id LIMIT 200")}
     if path=='/api/master/work/issues':
         if method!='GET': return 405,{'error':'GET required; POST /api/master/work to synchronize'}
-        return 200,{'items':q("SELECT * FROM issues WHERE status='open' ORDER BY updated_at DESC,id LIMIT 200")}
+        return 200,{'limit':200,'items':q("SELECT * FROM issues WHERE status='open' ORDER BY updated_at DESC,id LIMIT 200")}
     if path=='/api/master/work/tasks':
         if method!='GET': return 405,{'error':'GET required; POST /api/master/work to synchronize'}
-        return 200,{'items':q("SELECT * FROM tasks WHERE status NOT IN ('done','cancelled') AND source LIKE 'issue:%' ORDER BY created_at DESC,id LIMIT 200")}
+        return 200,{'limit':200,'items':q("SELECT * FROM tasks WHERE status NOT IN ('done','cancelled') AND source LIKE 'issue:%' ORDER BY created_at DESC,id LIMIT 200")}
     if path=='/api/master/work/proposals':
         if method!='GET': return 405,{'error':'GET required; POST /api/master/work to synchronize'}
-        return 200,{'items':q("SELECT * FROM proposals WHERE target LIKE 'task:%' ORDER BY created_at DESC,id LIMIT 200")}
+        return 200,{'limit':200,'items':q("SELECT * FROM proposals WHERE target LIKE 'task:%' ORDER BY created_at DESC,id LIMIT 200")}
     if path=='/api/master/work/summary':
         if method!='GET': return 405,{'error':'GET required; POST /api/master/work to synchronize'}
         return 200,work_summary()
@@ -501,14 +504,14 @@ def _api(method,path,body):
         if not title:return 400,{'error':'title required'}
         i=str(uuid.uuid4()); write('INSERT INTO tasks VALUES (?,?,?,?,?,?,?)',(i,now(),title[:240],str(body.get('area','general'))[:80],str(body.get('status','todo'))[:40],str(body.get('priority','normal'))[:30],str(body.get('source','manual'))[:80])); return 201,{'ok':True,'item':one('SELECT * FROM tasks WHERE id=?',(i,))}
     if path=='/api/master/notes':
-        if method=='GET': return 200,{'items':q('SELECT * FROM notes ORDER BY created_at DESC,id LIMIT 200')}
+        if method=='GET': return 200,{'items':q('SELECT * FROM notes ORDER BY created_at DESC,id')}
         if not body.get('title') or not body.get('body'):return 400,{'error':'title and body required'}
         i=str(uuid.uuid4()); write('INSERT INTO notes VALUES (?,?,?,?,?)',(i,now(),str(body.get('area','general'))[:80],str(body['title'])[:200],str(body['body'])[:10000])); return 201,{'ok':True,'item':one('SELECT * FROM notes WHERE id=?',(i,))}
     if path=='/api/master/runs':
-        if method=='GET': return 200,{'items':q('SELECT * FROM runs ORDER BY created_at DESC,id LIMIT 200')}
+        if method=='GET': return 200,{'items':q('SELECT * FROM runs ORDER BY created_at DESC,id')}
         return 403,{'ok':False,'error':'execution is disabled; use proposals and owner decisions'}
     if path=='/api/master/settings':
-        if method=='GET': return 200,{'items':q('SELECT * FROM settings ORDER BY key LIMIT 200')}
+        if method=='GET': return 200,{'items':q('SELECT * FROM settings ORDER BY key')}
         for k,v in (body or {}).items(): write('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(str(k),json.dumps(v)))
         return 200,{'ok':True}
     if path=='/api/master/backup':
@@ -558,8 +561,7 @@ class H(BaseHTTPRequestHandler):
         readiness = getattr(self.server, 'master_readiness', None)
         if readiness is None or readiness.allows_local_mutation():
             return False
-        # Only approved inspection surfaces are available during degraded boot.
-        # Only explicitly read-only diagnostics remain available in degraded boot.
+        # Only explicitly approved read-only diagnostics remain available in degraded boot.
         safe = {'/api/health', CONTRACT_PATH, INVENTORY_PATH, TOPOLOGY_PATH,
                 CATALOG_PATH, COMPATIBILITY_PATH, READINESS_PATH, LIFECYCLE_PATH, HEALTH_MATRIX_PATH, POLICY_PATH, PROVENANCE_PATH, ROLLOUT_PATH, FEATURE_PATH, COMPONENT_CONTRACT_PATH, INSPECTION_PATH}
         route = urlparse(self.path).path

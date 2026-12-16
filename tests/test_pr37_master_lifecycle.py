@@ -111,3 +111,38 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(rows[0]["active_requests"], 1)
             self.assertEqual(rows[2]["reason"], "local_store_check_timeout")
             lifecycle.release()
+
+    def test_native_bootstrap_bind_and_serve_faults(self):
+        from unittest.mock import patch
+        from services.system.msc_master_entrypoint import serve_master
+
+        class Handler:
+            runtime_entrypoint = "server"
+
+        class BrokenServer:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def serve_forever(self):
+                raise RuntimeError("private fault detail")
+
+        def bind_failure(*args):
+            raise OSError("private bind detail")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "master.db"
+            sqlite3.connect(path).close()
+            with self.assertRaises(OSError):
+                serve_master("localhost", 0, Handler, state_dir=tmp, server_factory=bind_failure)
+            with patch("services.system.msc_master_entrypoint.startup_snapshot", return_value=(None, None)):
+                with self.assertRaises(RuntimeError):
+                    serve_master("localhost", 0, Handler, state_dir=tmp,
+                                 server_factory=lambda *args: BrokenServer())
+            with sqlite3.connect(path) as con:
+                rows = con.execute("SELECT stage,reason FROM master_lifecycle_journal ORDER BY receipt_id").fetchall()
+            self.assertIn(("interrupted", "bind_failed"), rows)
+            self.assertEqual(rows[-1], ("interrupted", "serve_failed"))
+            self.assertNotIn("private", repr(rows))

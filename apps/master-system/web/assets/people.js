@@ -82,3 +82,65 @@
   $('enrollment-more').onclick=()=>load(true);
   window.addEventListener('pagehide',close);
 })();
+
+(() => {
+  const $=id=>document.getElementById(id);
+  if(!$('technical-open'))return;
+  const root=$('technical-edges'),status=$('technical-status');
+  let session=null,cursor=null,generation=0,busy=false;
+  function clear(){
+    generation++;session=null;cursor=null;busy=false;
+    $('technical-token').value='';root.replaceChildren();
+    $('technical-more').hidden=true;$('technical-refresh').disabled=true;
+    status.textContent='No authorized graph session opened. Graph count is unknown.';
+  }
+  function add(parent,tag,value){
+    const el=document.createElement(tag);el.textContent=value;parent.append(el);return el;
+  }
+  function render(edge){
+    const card=document.createElement('article');card.className='assertion';
+    add(card,'strong',edge.predicate+' · '+edge.from_kind+' → '+edge.to_kind);
+    add(card,'small',edge.from_id+' → '+edge.to_id).className='mono';
+    const details=document.createElement('details');
+    add(details,'summary','Authorized source provenance ('+edge.provenance.length+')');
+    for(const source of edge.provenance){
+      add(details,'span','Source: '+source.source_id+' · occurrence: '+source.occurrence_id);
+      add(details,'small','Revision: '+source.source_revision+' · effective from: '+(source.valid_from??'not declared')+
+        ' · effective until (exclusive): '+(source.valid_to??'not declared')+' · retention until (exclusive): '+(source.retain_until??'not declared'));
+    }
+    card.append(details);root.append(card);
+  }
+  async function load(more=false){
+    if(!session||busy)return;
+    const g=generation,active=session;busy=true;
+    if(!more){cursor=null;root.replaceChildren();}
+    $('technical-more').hidden=true;
+    status.textContent='Loading authorized technical evidence.';
+    try{
+      const q=new URLSearchParams({project:active.project,limit:'25',...(cursor?{after:cursor}:{})});
+      const response=await fetch('/api/identity/enrollment/technical/page?'+q,{cache:'no-store',credentials:'same-origin',
+        headers:{Authorization:'Bearer '+active.token}});
+      const payload=await response.json();
+      if(g!==generation)return;
+      if(!response.ok||payload.ok!==true||!Array.isArray(payload.result?.items))throw new Error('scope_or_graph_unavailable');
+      const page=payload.result;
+      for(const edge of page.items)render(edge);
+      cursor=page.next;
+      $('technical-more').hidden=!cursor;$('technical-refresh').disabled=false;
+      status.textContent=root.children.length?root.children.length+' authorized active edge(s) displayed.':'No currently visible active edges for this credential.';
+    }catch(_){
+      if(g!==generation)return;
+      root.replaceChildren();cursor=null;status.textContent='Graph access denied or unavailable. Graph count is unknown.';
+    }finally{if(g===generation)busy=false}
+  }
+  $('technical-open').onclick=()=>{
+    const project=$('technical-project').value.trim(),token=$('technical-token').value;
+    clear();
+    if(!project||token.length<32){status.textContent='Enter an authorized project and technical credential.';return}
+    session={project,token};$('technical-refresh').disabled=false;load();
+  };
+  $('technical-clear').onclick=clear;
+  $('technical-refresh').onclick=()=>load();
+  $('technical-more').onclick=()=>load(true);
+  window.addEventListener('pagehide',clear);
+})();

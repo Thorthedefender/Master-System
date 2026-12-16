@@ -3,7 +3,8 @@ import json
 import sqlite3
 from urllib.parse import parse_qs
 from .msc_identity_enrollment import authorize, fields
-from .msc_technical_relationships import authorize_technical, declare, ontology
+from .msc_technical_relationships import (authorize_technical, declare, ontology, retire,
+    structured_reference, graph_page, graph_walk, graph_metrics, integrity_scan, orphan_preview)
 
 PREFIX="/api/identity/enrollment/"
 MAX_BODY=256*1024
@@ -35,9 +36,14 @@ def post(handler,store,route):
             raise ValueError("invalid_request")
         project=body.pop("project",None)
         action=route[len(PREFIX):]
-        if action=="technical/declare":
+        technical_posts={"technical/declare":declare,"technical/retire":retire,
+            "technical/reference":structured_reference,"technical/orphan/preview":orphan_preview}
+        if action.startswith("technical/"):
+            operation=technical_posts.get(action)
+            if operation is None:
+                return handler.json(404,{"ok":False,"error":"technical_route_not_found"})
             technical_scope=authorize_technical(handler.headers.get("Authorization"),project)
-            return handler.json(200,{"ok":True,"result":declare(store,technical_scope,body)})
+            return handler.json(200,{"ok":True,"result":operation(store,technical_scope,body)})
         scope=authorize(handler.headers.get("Authorization"),project)
         e=store.enrollment
         if action=="register":
@@ -132,11 +138,29 @@ def get(handler,store,route,query_string):
         if any(len(x)!=1 for x in query.values()):
             raise ValueError("invalid_query")
         action=route[len(PREFIX):]
-        if action=="technical/ontology":
-            if set(query)!={"project"}:
+        if action.startswith("technical/"):
+            route_fields={"technical/ontology":({"project"},set()),
+                "technical/page":({"project"},{"after","limit"}),
+                "technical/walk":({"project","start"},{"depth","limit"}),
+                "technical/metrics":({"project"},set()),"technical/integrity":({"project"},set())}
+            if action not in route_fields:
+                return handler.json(404,{"ok":False,"error":"technical_route_not_found"})
+            required,optional=route_fields[action]
+            if required-set(query) or set(query)-required-optional:
                 raise ValueError("invalid_query")
             technical_scope=authorize_technical(handler.headers.get("Authorization"),query["project"][0])
-            return handler.json(200,{"ok":True,"result":ontology(technical_scope)})
+            if action=="technical/ontology":
+                result=ontology(technical_scope)
+            elif action=="technical/page":
+                result=graph_page(store,technical_scope,query.get("after",[""])[0],int(query.get("limit",["50"])[0]))
+            elif action=="technical/walk":
+                result=graph_walk(store,technical_scope,query["start"][0],
+                    int(query.get("depth",["3"])[0]),int(query.get("limit",["100"])[0]))
+            elif action=="technical/metrics":
+                result=graph_metrics(store,technical_scope)
+            else:
+                result=integrity_scan(store,technical_scope)
+            return handler.json(200,{"ok":True,"result":result})
         if action in {"inventory","reconciliation"}:
             required={"project"}
             optional=set()

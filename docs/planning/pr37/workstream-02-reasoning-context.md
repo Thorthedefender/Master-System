@@ -26,8 +26,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-064 | Uncertainty propagation | Repeated source cannot increase independent confidence. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-065 | Evidence independence | Copied lineage does not count as corroboration. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-066 | Claim verification | Material claim links to admissible evidence or is marked hypothesis. | IMPLEMENTED_VALIDATION_PENDING |
-| PR37-067 | Missing-information strategy | Clarification or safe conditional outcome when prerequisite absent. | OPEN |
-| PR37-068 | Abstention calibration | Measure unsupported conclusions on labeled unknown cases. | OPEN |
+| PR37-067 | Missing-information strategy | Clarification or safe conditional outcome when prerequisite absent. | IMPLEMENTED_VALIDATION_PENDING |
+| PR37-068 | Abstention calibration | Measure unsupported conclusions on labeled unknown cases. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-069 | Assumption ledger | Changed assumptions invalidate dependent outcomes. | OPEN |
 | PR37-070 | Counterexample search | Bounded opposing evidence check retains material disconfirmers. | OPEN |
 | PR37-071 | Alternative hypotheses | Compare plausible explanations on same evidence. | OPEN |
@@ -214,3 +214,10 @@ Next transaction: PR37-066 (Claim verification).
 Native structured rule hypotheses now carry exact typed premise links to manifest-bound reported observations, native declarations or an earlier provenance-linked hypothesis. Rule-set projection, evaluation, run and raw logic digests bind local receipts; absent/null, mismatched, same-round, contested, held or untraced applied outputs are not admitted. Preserve original hypotheses/raw trace, filter unsupported applied values in core and executive skill candidate facts, add uncertainty gap and plan escalation blocker. Receipt is persisted within evidence and lossless compressed context. Seven adversarial regression methods added, including conservative hold propagation when multiple rules propose the same output (`79263c2`). Provenance links are not proof of rule correctness, external truth, source authorization, free-text entailment or independent evidence. No new access, no autonomous execution. Local git ls-remote failed DNS (exit 128); tests unexecuted. No manual Actions, merge or deployment.
 
 Next transaction: PR37-067 (Missing-information strategy).
+
+
+## PR37 implementation batch 067–068
+
+Transactions 067–068: `346a8c3` adds fixed-category missing-information checklists, conditional planning, source-scope preservation and downstream hold; `f2860d1` adds provisional 0.35 ordinal abstention threshold, hard evidence-gap overrides, decision/skill holds and synthetic labeled tradeoff evaluator. Twelve regression methods added, not executed. Git checkout DNS failed (exit 128). Synthetic cases deliberately include indistinguishable hidden unknown; no production calibration or factual verification claimed. Conservative policy treats all manifest gaps as unresolved, including legacy provenance gaps. No manual Actions dispatch, merge or deployment.
+
+Next transaction: PR37-069 (Assumption ledger).

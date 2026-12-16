@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–066 implementation submitted, validation pending; 067–500 remain OPEN. No transaction formally accepted.
+Transactions 001–068 implementation submitted, validation pending; 069–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -103,8 +103,8 @@ Transactions 001–066 implementation submitted, validation pending; 067–500 r
 | PR37-064 | IMPLEMENTED_VALIDATION_PENDING | Uncertainty propagation |
 | PR37-065 | IMPLEMENTED_VALIDATION_PENDING | Evidence independence |
 | PR37-066 | IMPLEMENTED_VALIDATION_PENDING | Claim verification |
-| PR37-067 | OPEN | Missing-information strategy |
-| PR37-068 | OPEN | Abstention calibration |
+| PR37-067 | IMPLEMENTED_VALIDATION_PENDING | Missing-information strategy |
+| PR37-068 | IMPLEMENTED_VALIDATION_PENDING | Abstention calibration |
 | PR37-069 | OPEN | Assumption ledger |
 | PR37-070 | OPEN | Counterexample search |
 | PR37-071 | OPEN | Alternative hypotheses |
@@ -701,3 +701,10 @@ Next transaction: PR37-066 (Claim verification).
 - **PR37-066 — Claim verification.** Native structured rule hypotheses now carry exact typed premise links to manifest-bound reported observations, native declarations or an earlier provenance-linked hypothesis. Rule-set projection, evaluation, run and raw logic digests bind local receipts; absent/null, mismatched, same-round, contested, held or untraced applied outputs are not admitted. Preserve original hypotheses/raw trace, filter unsupported applied values in core and executive skill candidate facts, add uncertainty gap and plan escalation blocker. Receipt is persisted within evidence and lossless compressed context. Seven adversarial regression methods added, including conservative hold propagation when multiple rules propose the same output (`79263c2`). Provenance links are not proof of rule correctness, external truth, source authorization, free-text entailment or independent evidence. No new access, no autonomous execution. Local git ls-remote failed DNS (exit 128); tests unexecuted. No manual Actions, merge or deployment.
 
 Next transaction: PR37-067 (Missing-information strategy).
+
+
+## PR37 implementation batch 067–068
+
+Transactions 067–068: `346a8c3` adds fixed-category missing-information checklists, conditional planning, source-scope preservation and downstream hold; `f2860d1` adds provisional 0.35 ordinal abstention threshold, hard evidence-gap overrides, decision/skill holds and synthetic labeled tradeoff evaluator. Twelve regression methods added, not executed. Git checkout DNS failed (exit 128). Synthetic cases deliberately include indistinguishable hidden unknown; no production calibration or factual verification claimed. Conservative policy treats all manifest gaps as unresolved, including legacy provenance gaps. No manual Actions dispatch, merge or deployment.
+
+Next transaction: PR37-069 (Assumption ledger).

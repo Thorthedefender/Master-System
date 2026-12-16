@@ -222,6 +222,14 @@ def _authorized_row(c,scope,key):
     row=_record(c,scope,key)
     if grant is None or row is None or row["assertion_digest"]!=assertion_digest(key,*grant):
         return None
+    # A corrupted row cannot acquire authority merely by retaining its digest.
+    pair,permission,options=grant
+    try:
+        if (tuple(json.loads(row["pair_json"]))!=pair or row["permission_digest"]!=permission
+                or any(row[k]!=options[k] for k in ("polarity","valid_from","valid_to","retain_until","supersedes_revision"))):
+            return None
+    except (ValueError,TypeError):
+        return None
     return row
 
 
@@ -230,11 +238,14 @@ def _event(c,assertion_id,action,now):
         (digest([assertion_id,action]),assertion_id,action,now))
 
 
-def _effective(row,today):
-    return (row["status"] in ("active","negative") and
-        (not row["valid_from"] or row["valid_from"]<=today) and
+def _in_window(row,today):
+    return ((not row["valid_from"] or row["valid_from"]<=today) and
         (not row["valid_to"] or today<row["valid_to"]) and
         (not row["retain_until"] or today<row["retain_until"]))
+
+
+def _effective(row,today):
+    return row["status"] in ("active","negative") and _in_window(row,today)
 
 
 def _visible_rows(c,scope):
@@ -280,7 +291,7 @@ def declare(store,scope,body):
                     (now,previous["assertion_id"]))
                 return {"schema":SCHEMA,"assertion_id":previous["assertion_id"],"status":"held","reason":"revision_conflict",
                     "edge_created":False,"occurrence_created":False,"idempotent_replay":False,"inference_performed":False}
-            return {"schema":SCHEMA,"ontology":ONTOLOGY,"assertion_id":aid,"edge_id":previous["edge_id"],
+            return {"schema":SCHEMA,"ontology":ONTOLOGY,"assertion_id":aid,"edge_id":previous["edge_id"] if previous["status"]=="active" else None,
                 "status":previous["status"],"edge_created":False,"occurrence_created":False,
                 "idempotent_replay":True,"inference_performed":False}
         legacy=c.execute("""SELECT edge_id,declaration_digest FROM technical_relationship_occurrence
@@ -314,9 +325,15 @@ def declare(store,scope,body):
             opposite="negative" if positive else "positive"
             # Hold conflicting evidence rather than choosing a winner. All retained
             # contradictory current grants are excluded from graph reads.
-            for other in _visible_rows(c,scope):
-                if (other["edge_id"]==edge_id and other["polarity"]==opposite
-                        and _effective(other,today) and (prior is None or other["assertion_id"]!=prior["assertion_id"])):
+            # Conflicts are a namespace invariant even across different credentials.
+            # Do not disclose the opposing assertion to a narrower credential.
+            others=c.execute("""SELECT * FROM technical_relationship_assertion WHERE
+                project=? AND principal=? AND edge_id=? AND polarity=?
+                AND status IN ('active','negative','held')""",(scope.project,scope.principal,edge_id,opposite))
+            for candidate in others:
+                other=dict(candidate)
+                if ((other["status"] in ("active","negative") or other["reason"]=="contradictory_assertion")
+                        and _in_window(other,today) and (prior is None or other["assertion_id"]!=prior["assertion_id"])):
                     status,reason="held","contradictory_assertion"
                     break
         created=False
@@ -376,24 +393,31 @@ def graph_snapshot(store,scope):
         c.execute("BEGIN")
         rows=_visible_rows(c,scope)
         today=stamp()[:10]
-        blocked={r["edge_id"] for r in rows if r["polarity"]=="negative" and
-            (r["status"]=="negative" or (r["status"]=="held" and r["reason"]=="contradictory_assertion"))
-            and (not r["valid_from"] or r["valid_from"]<=today)
-            and (not r["valid_to"] or today<r["valid_to"])
-            and (not r["retain_until"] or today<r["retain_until"])}
+        # A narrower credential cannot bypass a recorded contradiction.
+        # Scope filters still govern all disclosed rows and provenance.
+        blocked=set()
+        for edge_id in {r["edge_id"] for r in rows if r["status"]=="active"}:
+            if c.execute("""SELECT 1 FROM technical_relationship_assertion WHERE project=? AND principal=?
+                AND edge_id=? AND polarity='negative' AND (status='negative' OR
+                (status='held' AND reason='contradictory_assertion'))
+                AND (valid_from IS NULL OR valid_from<=?) AND (valid_to IS NULL OR valid_to>?)
+                AND (retain_until IS NULL OR retain_until>?) LIMIT 1""",
+                (scope.project,scope.principal,edge_id,today,today,today)).fetchone():
+                blocked.add(edge_id)
         groups={}
         for r in rows:
             if r["status"]!="active" or not _effective(r,today) or r["edge_id"] in blocked:
                 continue
             e=c.execute("""SELECT * FROM technical_relationship_edge WHERE edge_id=? AND project=? AND principal=?""",
                 (r["edge_id"],scope.project,scope.principal)).fetchone()
-            o=c.execute("""SELECT edge_id,permission_digest FROM technical_relationship_occurrence WHERE project=? AND principal=?
+            o=c.execute("""SELECT edge_id,permission_digest,declaration_digest FROM technical_relationship_occurrence WHERE project=? AND principal=?
                 AND source_id=? AND occurrence_id=? AND source_revision=?""",
                 (scope.project,scope.principal,r["source_id"],r["occurrence_id"],r["source_revision"])).fetchone()
-            if e is None or o is None or tuple(o)!=(r["edge_id"],r["permission_digest"]):
+            pair=tuple(json.loads(r["pair_json"]))
+            key=(r["source_id"],r["occurrence_id"],r["source_revision"])
+            if e is None or o is None or tuple(o)!=(r["edge_id"],r["permission_digest"],digest([ONTOLOGY,*key,*pair,r["permission_digest"]])):
                 continue
             edge=dict(e)
-            pair=tuple(json.loads(r["pair_json"]))
             if pair!=(edge["predicate"],edge["from_id"],edge["from_kind"],edge["to_id"],edge["to_kind"]) or edge["ontology"]!=ONTOLOGY:
                 continue
             if edge["edge_id"]!="tech-"+digest([scope.project,scope.principal,ONTOLOGY,*pair]):
@@ -426,27 +450,31 @@ def graph_walk(store,scope,start,depth=3,limit=100):
         adjacency.setdefault(edge["from_id"],[]).append((edge["to_id"],edge))
         if RULES[edge["predicate"]][0]=="symmetric":
             adjacency.setdefault(edge["to_id"],[]).append((edge["from_id"],edge))
-    queue=[(start,(start,),0)]
-    seen={start}
+    seen=set()
     emitted=set()
     results=[]
     truncated=False
-    while queue:
-        node,path,level=queue.pop(0)
+
+    def visit(node,path,level):
+        nonlocal truncated
+        seen.add(node)
         if level>=depth:
-            truncated=truncated or bool(adjacency.get(node))
-            continue
+            truncated=truncated or any(e["edge_id"] not in emitted for _,e in adjacency.get(node,[]))
+            return
         for target,edge in adjacency.get(node,[]):
+            if edge["edge_id"] in emitted:
+                continue
             if len(results)>=limit:
-                return {"items":results,"truncated":True}
+                truncated=True
+                return
+            emitted.add(edge["edge_id"])
             cycle=target in path
-            if edge["edge_id"] not in emitted:
-                results.append({"edge_id":edge["edge_id"],"from_id":node,"to_id":target,"cycle":cycle,
-                    "revisited":target in seen})
-                emitted.add(edge["edge_id"])
-            if target not in seen:
-                seen.add(target)
-                queue.append((target,(*path,target),level+1))
+            results.append({"edge_id":edge["edge_id"],"from_id":node,"to_id":target,"cycle":cycle,
+                "revisited":target in seen})
+            if not cycle and target not in seen:
+                visit(target,(*path,target),level+1)
+
+    visit(start,(start,),0)
     return {"items":results,"truncated":truncated}
 
 
@@ -484,3 +512,74 @@ def structured_reference(store,scope,body):
         raise PermissionError("reference_endpoint_not_authorized")
     payload={k:v for k,v in body.items() if k not in ("schema","kind")}
     return declare(store,scope,{**payload,"predicate":predicate})
+
+
+def _integrity_findings(c,scope,row):
+    if row["status"]!="active":
+        return []
+    reasons=[]
+    e=c.execute("""SELECT * FROM technical_relationship_edge WHERE edge_id=? AND project=? AND principal=?""",
+        (row["edge_id"],scope.project,scope.principal)).fetchone()
+    key=(row["source_id"],row["occurrence_id"],row["source_revision"])
+    pair=tuple(json.loads(row["pair_json"]))
+    if e is None:
+        reasons.append("missing_edge")
+    elif pair!=(e["predicate"],e["from_id"],e["from_kind"],e["to_id"],e["to_kind"]) or e["ontology"]!=ONTOLOGY or e["edge_id"]!="tech-"+digest([scope.project,scope.principal,ONTOLOGY,*pair]):
+        reasons.append("edge_contract_mismatch")
+    elif scope.endpoints.get(e["from_id"])!=e["from_kind"] or scope.endpoints.get(e["to_id"])!=e["to_kind"]:
+        reasons.append("endpoint_registry_mismatch")
+    occurrence=c.execute("""SELECT edge_id,permission_digest,declaration_digest FROM technical_relationship_occurrence
+        WHERE project=? AND principal=? AND source_id=? AND occurrence_id=? AND source_revision=?""",
+        (scope.project,scope.principal,*key)).fetchone()
+    if occurrence is None:
+        reasons.append("missing_occurrence")
+    elif tuple(occurrence)!=(row["edge_id"],row["permission_digest"],digest([ONTOLOGY,*key,*pair,row["permission_digest"]])):
+        reasons.append("occurrence_contract_mismatch")
+    return reasons
+
+
+def integrity_scan(store,scope):
+    scope.require("view_graph")
+    with closing(store.connect()) as c,c:
+        c.execute("BEGIN")
+        rows=_visible_rows(c,scope)
+        findings={}
+        affected=0
+        unverified=0
+        for key in scope.declarations:
+            raw=_record(c,scope,key)
+            if raw is not None and _authorized_row(c,scope,key) is None:
+                unverified+=1
+        for row in rows:
+            reasons=_integrity_findings(c,scope,row)
+            affected+=bool(reasons)
+            for reason in reasons:
+                findings[reason]=findings.get(reason,0)+1
+        return {"schema":SCHEMA,"checked_assertions":len(rows),"affected_assertions":affected,
+            "unverified_assertions":unverified,"findings":findings,"read_only":True}
+
+
+def orphan_preview(store,scope,body):
+    scope.require("view_graph")
+    scope.require("declare")
+    fields(body,{"source_id","occurrence_id","source_revision","replacement_revision"})
+    key=tuple(opaque(body[k]) for k in ("source_id","occurrence_id","source_revision"))
+    replacement=(*key[:2],opaque(body["replacement_revision"]))
+    grant=scope.declarations.get(replacement)
+    if grant is None or grant[2]["supersedes_revision"]!=key[2] or grant[2]["hold"] is not None or grant[2]["polarity"]!="positive":
+        raise PermissionError("replacement_not_authorized")
+    with closing(store.connect()) as c,c:
+        c.execute("BEGIN")
+        row=_authorized_row(c,scope,key)
+        if row is None:
+            raise PermissionError("declaration_not_authorized")
+        reasons=_integrity_findings(c,scope,row)
+        if not reasons:
+            raise ValueError("orphan_not_detected")
+        if _record(c,scope,replacement) is not None:
+            raise ValueError("replacement_revision_already_recorded")
+        pair,permission,options=grant
+        return {"schema":SCHEMA,"assertion_id":row["assertion_id"],"findings":reasons,
+            "replacement":{"source_revision":replacement[2],"predicate":pair[0],"from_id":pair[1],"to_id":pair[3],
+                "declaration_digest":assertion_digest(replacement,pair,permission,options)},
+            "read_only":True,"automatic_reassignment":False}

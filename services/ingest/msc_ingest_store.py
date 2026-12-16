@@ -1665,11 +1665,12 @@ class IngestStore:
                 )
             except json.JSONDecodeError:
                 current_metadata = {}
-            # Classification receipts are write-once, including unknown future versions.
+            # Original staging receipts are write-once, including unknown future versions.
             replacement = dict(metadata or {})
-            replacement.pop("classification_receipt", None)
-            if isinstance(current_metadata, dict) and "classification_receipt" in current_metadata:
-                replacement["classification_receipt"] = current_metadata["classification_receipt"]
+            for receipt_key in ("classification_receipt", "route_trace", "extraction_coverage"):
+                replacement.pop(receipt_key, None)
+                if isinstance(current_metadata, dict) and receipt_key in current_metadata:
+                    replacement[receipt_key] = current_metadata[receipt_key]
             normalized_json = json.dumps(replacement, sort_keys=True)
             current_json = json.dumps(
                 current_metadata

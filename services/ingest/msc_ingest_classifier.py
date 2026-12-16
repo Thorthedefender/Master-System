@@ -220,7 +220,9 @@ class Classification:
     explicit_route_hint_present: bool = False
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        result = asdict(self)
+        result["observed_domain_codes"] = list(self.observed_domain_codes)
+        return result
 
     def receipt(self) -> dict[str, Any]:
         # Original classification, independent of later owner decisions.

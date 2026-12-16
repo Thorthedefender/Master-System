@@ -45,6 +45,8 @@ class RouteCoverageTests(unittest.TestCase):
         self.assertNotIn("secretfixture", json.dumps(trace))
         self.assertNotIn("private fixture payload", json.dumps(trace))
         self.assertFalse(trace["authorization_granted"])
+        receipt = result.receipt()
+        self.assertEqual(json.loads(json.dumps(receipt)), receipt)
 
     def test_extraction_coverage_and_review_are_independent(self):
         cases = [

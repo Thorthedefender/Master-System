@@ -778,6 +778,27 @@ class IngestAcceptanceMaintenanceTests(unittest.TestCase):
                 result["failures"],
             )
 
+    def test_legacy_delivery_table_without_receipt_identity_is_explicitly_blocked(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            self._seed(root, external_delivered=2, receipts=2)
+            ingest_db = root / "ingest" / "data" / "ingest.sqlite3"
+            with sqlite3.connect(ingest_db) as con:
+                con.execute("ALTER TABLE delivery_attempts DROP COLUMN receipt_id")
+            optional = inspect_latest_project(root, project="Generic Import")
+            self.assertTrue(optional["ok"], optional)
+            self.assertFalse(
+                optional["counts"]["external_receipt_identity_columns_available"]
+            )
+            required = inspect_latest_project(
+                root, project="Generic Import", require_receipts=True
+            )
+            self.assertFalse(required["ok"], required)
+            self.assertIn(
+                "external delivery receipt identity column is unavailable",
+                required["failures"],
+            )
+
     def test_missing_receipt_identity_column_blocks_required_receipts(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)

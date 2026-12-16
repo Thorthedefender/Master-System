@@ -7,7 +7,8 @@ from services.fabric.msc_counterexample_search import search
 from services.fabric.msc_rule_precedence import ordered_rules, receipt as precedence_receipt
 
 SCHEMA="MSC-RULE-REVISION-REPLAY-1.0"
-ENGINE="guarded-rounds-075-typed-applicability-074-v1"
+LEGACY_ENGINE="guarded-rounds-075-typed-applicability-074-v1"
+ENGINE="guarded-rounds-087-termination-v2"
 MAX_BYTES=1310720
 
 def digest(value):
@@ -27,7 +28,7 @@ def pin(seed,rules,max_rounds,protected,blocked_key,native):
     return data
 
 def _compute(snapshot):
-    if (type(snapshot) is not dict or snapshot.get("schema")!=SCHEMA or snapshot.get("engine")!=ENGINE
+    if (type(snapshot) is not dict or snapshot.get("schema")!=SCHEMA or snapshot.get("engine") not in (ENGINE,LEGACY_ENGINE)
             or len(canonical(snapshot))>MAX_BYTES+128
             or snapshot.get("snapshot_sha256")!=digest({k:v for k,v in snapshot.items() if k!="snapshot_sha256"})):
         raise ValueError("rule_replay_snapshot_invalid")
@@ -44,13 +45,15 @@ def _compute(snapshot):
             raise ValueError("rule_replay_key_policy_invalid")
     if not set(snapshot["blocked_keys"])<=keys:
         raise ValueError("rule_replay_blocked_keys_invalid")
+    termination={} if snapshot["engine"]==ENGINE else None
     facts,trace,contested,held=guarded_rounds(snapshot["seed"],rules,snapshot["max_rounds"],
-        set(snapshot["protected_keys"]),set(snapshot["blocked_keys"]).__contains__,None)
+        set(snapshot["protected_keys"]),set(snapshot["blocked_keys"]).__contains__,None,termination=termination)
     return {"rule_set_projection":{"complete":True,"sha256":digest(rules),"count":len(rules)},
         "facts":facts,"trace":trace,"fired_rules":len(trace),
         "contradiction_guard":{"enabled":True,"contested_keys":contested,
             "all_rule_derivations_held":held,"automatic_winner":None},
         "rule_precedence":precedence_receipt(trace,contested,held),
+        **({"reasoning_termination":termination} if termination is not None else {}),
         **({"counterexample_search":search(rules,facts,None)} if snapshot["native"] else {})}
 
 def compute(snapshot):
@@ -72,7 +75,7 @@ def verify(logical,expected_seed=None):
     outcome=compute(snapshot)
     if any(k not in logical or canonical(logical[k])!=canonical(v) for k,v in outcome.items()):
         raise ValueError("rule_replay_outcome_mismatch")
-    return {"schema":SCHEMA,"engine":ENGINE,"snapshot_sha256":snapshot["snapshot_sha256"],
+    return {"schema":SCHEMA,"engine":snapshot["engine"],"snapshot_sha256":snapshot["snapshot_sha256"],
             "seed_sha256":digest(snapshot["seed"]),"rule_revision_sha256":digest(snapshot["rules"]),
             "outcome_sha256":digest(outcome),"reproduced":True,"current_rule_store_read":False,
             "external_truth_verified":False,"grants_authority":False}

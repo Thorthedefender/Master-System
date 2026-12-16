@@ -35,6 +35,7 @@ from services.fabric.msc_model_response_validation import verify_cycle_model_res
 from services.fabric.msc_reasoning_model_registry import verify_cycle_selection
 from services.fabric.msc_inference_fallback import verify_cycle_fallback
 from services.fabric.msc_reasoning_deadline import deadline_scope, enter_stage, checkpoint, policy_receipt
+from services.fabric.msc_reasoning_termination import verify_cycle_termination
 
 SCHEMA = "MSC-COGNITIVE-RUNTIME-1.5"
 
@@ -88,6 +89,7 @@ class CognitiveRuntimeCoordinator:
         verify_cycle_steps(cycle)
         checkpoint()
         verify_cycle_replay(cycle)
+        verify_cycle_termination(cycle)
         checkpoint()
         verify_cycle_constraints(cycle)
         checkpoint()
@@ -167,6 +169,7 @@ class CognitiveRuntimeCoordinator:
         verify_cycle_steps(cycle)
         checkpoint()
         verify_cycle_replay(cycle)
+        verify_cycle_termination(cycle)
         checkpoint()
         verify_cycle_constraints(cycle)
         checkpoint()

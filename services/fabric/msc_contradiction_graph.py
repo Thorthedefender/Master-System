@@ -9,6 +9,7 @@ import json
 from services.fabric.msc_context_budget import canonical
 from services.fabric.msc_rule_applicability import check_condition, applicable
 from services.fabric.msc_rule_precedence import ordered_rules
+from services.fabric.msc_reasoning_termination import Progress
 from services.fabric.msc_source_authority import source_descriptor
 
 SCHEMA="MSC-COGNITIVE-CONTRADICTION-GRAPH-1.0"
@@ -81,7 +82,7 @@ def build_graph(evidence,world):
     return result
 
 
-def guarded_rounds(facts,rules,max_rounds,protected,blocked_key,compare):
+def guarded_rounds(facts,rules,max_rounds,protected,blocked_key,compare,*,termination=None):
     """Collect proposals against a frozen round; on disagreement hold derivations.
 
     Even earlier derived facts are withheld if a later round conflicts. The
@@ -95,6 +96,8 @@ def guarded_rounds(facts,rules,max_rounds,protected,blocked_key,compare):
     contested=set()
     proposed_count=0
     trace_bytes=0
+    progress=Progress(seed,max_rounds) if termination is not None else None
+    reason="round_limit"
     for round_no in range(1,max_rounds+1):
         proposals={}
         new_rows=[]
@@ -134,8 +137,12 @@ def guarded_rounds(facts,rules,max_rounds,protected,blocked_key,compare):
                 row["derived"]={}
             if len(canonical(trace))>MAX_BYTES:
                 raise ValueError("native_rule_trace_budget_exceeded")
+            if progress is not None:
+                progress.observe(round_no,current,0)
+                termination.update(progress.finish("conflict",seed))
             return seed,trace,sorted(contested),True
         changed=False
+        new_keys=0
         for key,items in proposals.items():
             if key in current or key in protected:
                 continue
@@ -144,9 +151,26 @@ def guarded_rounds(facts,rules,max_rounds,protected,blocked_key,compare):
             for row,_ in items:
                 row["derived"][key]=value
             changed=True
+            new_keys+=1
         trace.extend(new_rows)
+        repeated=progress.observe(round_no,current,new_keys) if progress is not None else False
         if not changed:
+            reason="fixed_point"
+            break
+        if repeated:
+            reason="repeated_state"
             break
     if len(canonical(trace))>MAX_BYTES:
         raise ValueError("native_rule_trace_budget_exceeded")
+    if progress is not None:
+        held=reason!="fixed_point"
+        if held:
+            for row in trace:
+                row["held"]={**row["held"],**row["proposed"]}
+                row["derived"]={}
+            current=seed
+            if len(canonical(trace))>MAX_BYTES:
+                raise ValueError("native_rule_trace_budget_exceeded")
+        termination.update(progress.finish(reason,current))
+        return current,trace,[],held
     return current,trace,[],False

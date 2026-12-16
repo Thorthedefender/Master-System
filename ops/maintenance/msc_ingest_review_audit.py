@@ -63,7 +63,7 @@ def audit(db: Path, *, as_of=None, hours=24) -> dict:
         snapshot_time = as_of or captured_at
         return {
             "schema": "MSC-PR36-REVIEW-AUDIT-1.6",
-            "baseline_comparison": baseline_comparison(totals, captured_at=snapshot_time),
+            "baseline_comparison": baseline_comparison(totals, captured_at=captured_at),
             "historical_disposition_counts": historical,
             "current_staged_totals": totals,
             "current_staged_combined": combined,

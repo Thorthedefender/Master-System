@@ -712,3 +712,16 @@ Repair submissions:
 - Fetch full history on isolated legacy job checkout and verify pinned historical commit exists before archive; no actual migration/rollback result yet.
 
 Local checkout DNS still fails. An isolated in-memory SQLite test of INSERT SELECT ... ON CONFLICT in a trigger passed; this does not execute the full repository trigger or suite. All repair outcomes require a fresh full verification run on the new head. No status promoted to formal acceptance, no manual workflow rerun in this repair pass, no merge or deployment. Additional failures may surface after startup blockers are removed.
+
+## Verification rounds 2–3 — remaining regression repairs
+
+Round 2 [49728767432](https://github.com/Thorthedefender/Master-System/actions/runs/49728767432) at `02407c0`: scope/static, PR36 root, synthetic benchmark smoke and isolated legacy upgrade/rollback startup passed. Ingest ran 278 tests (27 failures, 9 errors, one skip); existing root ran 6242 (13 failures). Subsequent 24 commits through `458f1c8` amended fixtures and routing precedence to match explicit consent, scoped recovery, leased delivery and protected source contracts.
+
+Round 3 [49816762510](https://github.com/Thorthedefender/Master-System/actions/runs/49816762510) at `1b977981ac8d33cb730b5ae666b134c7bfd8d426`: same four jobs passed; all 124 PR36 root tests passed. Ingest: 278 tests, 2 failures, one skip. Existing root: 6242 tests, 25 failures, 2 errors, attributable to three changed catalog fixture pins blocking the focused/cross runners. Ingest Node Tests also failed at the ingest suite. Total failures/errors: 29, not 49.
+
+Round 3 repair submissions:
+- `1fd4def`: check retained finalized batch receipt, removal of payload and assembled temporary archive, durable source archive and idempotent repeat finalization rather than requiring receipt deletion.
+- `03af052`: exercise the full preserved twelve-attempt transient projection budget using actual claim/begin/acknowledge with synthetic due timestamps; assert all intermediate retry states, final dead-letter and dedupe preservation. No production retry limit changed.
+- `dc0a898`: explicit CAP-239 fixture re-pin after reviewing previous test changes. INGEST old `b8a2d2bc7d8ab0301692a752684be2f649db3748` -> `f50261d1c14de3730b775b63970e707a492ee539`; IDENTITY old `21ed52b51b65738b598db8da7fe2cf90d6ea83b8` -> `cab7d0b1b08d8fd0fb31c3e8524c3848634a1ac7`; LEARNING old `cf8ddfa93e2a8e8e7ce0529f8a1c5d651a95d7b3` -> `a71fc4a931c9e902a3b36551640d93d59f292307`. Verified all eight static pins against the GitHub blob identities after update. Reviewed lifecycle changes replace legacy unleased retry with real reservations/atomic replay/stale-preview rejection; identity and learning tests no longer require automatic historical name attribution. No pin enforcement, owner approval, or private-source parity gates removed. Static hash comparison is not test execution or acceptance.
+
+Fresh full verification still required. No formal transaction acceptance promoted; host measurement, integration completion, capacity/soak, owner acceptance and live deployment remain open. No manual rerun or deployment in this repair pass.

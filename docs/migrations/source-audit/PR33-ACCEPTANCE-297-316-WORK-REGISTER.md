@@ -68,3 +68,8 @@ Evidence: `docs/migrations/source-audit/PR33-TXN-297-COVERAGE-AUDIT.json`, `docs
 
 - Fixed missing environment pass-through in the development and Unraid Compose models; `.env.example` retains serial/disabled defaults and documents the opt-in JSON policy. No host configuration or container was changed.
 - Executed all seven `test_migration_resource_policy.py` tests in an isolated local Python directory; 7/7 PASS. Git blob IDs of the exact policy module, read-worker dependency and test module matched PR43 head `59b53f2`: `9a43efee05b10381bb514014646b2ec632d6ad43`, `e0c26fdd7d40ddb7cc0f25192cd04ce81ad9a888`, `8a8d6cb1b08e1fb2e6dfcabd67b9ef117573581d`. These verify only the isolated worker policy, not Compose interpolation, the native GPU scheduler, or live host acceptance. No full repository checkout or Actions run.
+
+## Verification follow-up — native bootstrap failure and retry UI
+
+- Confirmed the native receipt table carries BOOT/WRITEBACK identity and PASS status. Readback now requires both receipt rows to be PASS and converts SQLite read errors into explicit unverified results. Migration Center no longer colors a saved runtime attempt as verified or disables all failed-run retries; only explicit failure statuses permit retry, with existing binding/source prerequisites and owner confirmation. API failure/unverified responses remain visibly distinct from success.
+- Nine isolated bootstrap readback unit cases executed locally, including SQLite lock and non-PASS receipt regressions. Browser asset syntax checked; live browser/server integration and full native cold-start tests remain outstanding. No Actions or acceptance closure.

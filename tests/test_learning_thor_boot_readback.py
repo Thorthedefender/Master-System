@@ -1,4 +1,4 @@
-import copy
+import sqlite3
 import unittest
 
 from services.migrations.msc_learning_thor_boot_readback import verify_migration_bootstrap
@@ -12,8 +12,8 @@ class StubController:
             "metadata": {"migration_plan_id": "plan"},
             "boot_receipt_id": "boot", "writeback_receipt_id": "write",
         }, "receipts": [
-            {"receipt_id": "boot", "receipt_kind": "BOOT", "run_id": "run", "relation_id": "relation"},
-            {"receipt_id": "write", "receipt_kind": "WRITEBACK", "run_id": "run", "relation_id": "relation"},
+            {"receipt_id": "boot", "receipt_kind": "BOOT", "run_id": "run", "relation_id": "relation", "status": "PASS"},
+            {"receipt_id": "write", "receipt_kind": "WRITEBACK", "run_id": "run", "relation_id": "relation", "status": "PASS"},
         ]}
         self.audit = {"ok": True, "errors": [], "run_id": "run", "relation_id": "relation",
             "checks": {"boot_receipt_match": True, "boot_receipt_readback_verified": True,
@@ -75,6 +75,17 @@ class BootReadbackTests(unittest.TestCase):
             raise KeyError("run")
         self.controller.run_state = missing
         self.assertEqual(self.verify()["issues"], ["native_readback_unavailable"])
+
+    def test_sqlite_error_is_unverified(self):
+        def locked(*args, **kwargs):
+            raise sqlite3.OperationalError("database is locked")
+        self.controller.verify_consistency = locked
+        self.assertEqual(self.verify()["issues"], ["native_readback_unavailable"])
+
+    def test_nonpass_receipt_cannot_satisfy_bootstrap(self):
+        self.controller.state["receipts"][1]["status"] = "PENDING_COHERENCE"
+        self.assertEqual(self.verify()["issues"], ["missing_or_mismatched_writeback_receipt"])
+        self.assertEqual(self.controller.calls, 0)
 
 
 if __name__ == "__main__":

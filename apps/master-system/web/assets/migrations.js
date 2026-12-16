@@ -149,10 +149,13 @@
       $('lt-bind-project').disabled=!canBind;
       $('lt-bind-project').textContent=bound?'Project already bound':canBind?'Bind Learning Thor project':'Start migration before binding project';
       const runtime=(p.targets||[]).filter(x=>x.target_kind==='relational_runtime_run').slice(-1)[0];
-      $('lt-start-runtime').disabled=!bound||!!runtime||gaps.length>0;
-      $('lt-start-runtime').textContent=runtime?'Native runtime bootstrapped':'Start native V2.2 runtime';
+      const recordedStatus=String(runtime?.metadata?.status||'UNKNOWN').toUpperCase();
+      const failed=['FAIL','FAILED','ERROR','BLOCKED'].includes(recordedStatus);
+      const mayStart=['running','applied'].includes(p.status)&&bound&&gaps.length===0&&(!runtime||failed);
+      $('lt-start-runtime').disabled=!mayStart;
+      $('lt-start-runtime').textContent=failed?'Retry failed native runtime':runtime?'Recorded attempt — reconcile to verify':'Start native V2.2 runtime';
       $('lt-runtime-status').innerHTML=runtime
-        ? '<span class="good">V2.2 runtime bootstrap recorded · '+esc(runtime.target_ref)+' · '+esc((runtime.metadata||{}).status||'unknown')+'</span>'
+        ? '<span class="'+(failed?'bad':'warn')+'">Recorded runtime attempt · '+esc(runtime.target_ref)+' · '+esc(recordedStatus)+'</span> · '+(failed?'Explicit retry available when prerequisites are ready.':'Saved status is not current readback verification; reconcile migration.')
         : gaps.length
           ? '<span class="bad">Runtime bootstrap blocked by '+esc(gaps.length)+' required project source gap(s).</span>'
           : bound
@@ -216,9 +219,11 @@
       const x=await post('/api/migrations/plans/'+encodeURIComponent(p.plan_id)+'/runtime-start',{actor:'owner-admin'});
       const run=x.runtime?.run||{};
       await selectPlan(p.plan_id);
-      $('status').textContent=x.deduplicated
-        ? 'Learning Thor native runtime was already bootstrapped · '+(x.run_id||'recorded run')
-        : 'Learning Thor native V2.2 runtime '+(run.status||x.status||'started')+' · '+(run.run_id||x.run_id||'run recorded');
+      $('status').textContent=x.ok!==true
+        ? 'Runtime bootstrap not verified · '+(x.status||run.status||'UNKNOWN')+' · '+(x.detail||x.error||'Review reconciliation before retrying.')
+        : x.deduplicated
+          ? 'Learning Thor native runtime readback verified · '+(x.run_id||'recorded run')
+          : 'Learning Thor native V2.2 runtime '+(x.status||run.status||'UNKNOWN')+' · '+(run.run_id||x.run_id||'run recorded');
     }catch(e){
       $('lt-runtime-status').textContent='Runtime bootstrap blocked: '+e.message;
       $('status').textContent='Learning Thor runtime bootstrap blocked: '+e.message;

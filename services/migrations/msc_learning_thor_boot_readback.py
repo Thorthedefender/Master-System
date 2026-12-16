@@ -1,6 +1,8 @@
 """Read-only migration bootstrap acceptance check against native runtime readback."""
 from __future__ import annotations
 
+import sqlite3
+
 
 def verify_migration_bootstrap(controller, *, plan_id, relation_id, run_id):
     """A saved PASS is only a claim; verify its identity and current native state.
@@ -36,6 +38,7 @@ def verify_migration_bootstrap(controller, *, plan_id, relation_id, run_id):
                 and row.get("receipt_kind") == kind
                 and row.get("run_id") == run_id
                 and row.get("relation_id") == relation_id
+                and row.get("status") == "PASS"
                 for row in receipts
             ) != 1:
                 return result(["missing_or_mismatched_" + kind.lower() + "_receipt"])
@@ -62,5 +65,5 @@ def verify_migration_bootstrap(controller, *, plan_id, relation_id, run_id):
                 or features != checks.get("expected_feature_count")):
             issues.append("feature_contract_incomplete")
         return result(issues)
-    except (KeyError, ValueError, RuntimeError, TypeError, AttributeError, OSError):
+    except (KeyError, ValueError, RuntimeError, TypeError, AttributeError, OSError, sqlite3.Error):
         return result(["native_readback_unavailable"])

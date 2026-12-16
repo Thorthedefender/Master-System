@@ -74,7 +74,10 @@ CREATE TABLE IF NOT EXISTS cognitive_autonomy_cancellations(
     receipt_json TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS cognitive_autonomy_dependencies(
     child_task_id TEXT PRIMARY KEY REFERENCES cognitive_autonomy_tasks(task_id),
-    receipt_json TEXT NOT NULL);"""
+    receipt_json TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS cognitive_autonomy_conflict_locks(
+    task_id TEXT PRIMARY KEY REFERENCES cognitive_autonomy_tasks(task_id),
+    resource_key TEXT NOT NULL UNIQUE,receipt_json TEXT NOT NULL);"""
 
 def seal(value,key):
     return {**value,key:digest(value)}
@@ -290,6 +293,8 @@ def transition(con,task_id,expected_revision,expected_task_sha256,target,reason,
             dependencies.require_satisfied(con,task,current)
         if target=="RESERVED":
             require_retry_admission(con,task["schedule_id"],current)
+            from services.fabric import msc_autonomy_conflict_locks as conflicts
+            conflicts.require_available(con,task)
     rev=task["revision"]+1
     # Preserve one final transition slot even if a local reservation oscillates.
     if rev>MAX_EVENTS or (rev==MAX_EVENTS and target not in TERMINAL):
@@ -301,6 +306,11 @@ def transition(con,task_id,expected_revision,expected_task_sha256,target,reason,
         (rev,target,json.dumps(new,sort_keys=True),task_id,expected_revision,json.dumps(task,sort_keys=True))).rowcount!=1:
         raise PermissionError("autonomy_task_revision_changed")
     persist_event(con,e)
+    from services.fabric import msc_autonomy_conflict_locks as conflicts
+    if target=="RESERVED":
+        conflicts.acquire(con,new,current)
+    elif state=="RESERVED":
+        conflicts.settle(con,task,new,reason)
     if target=="CANCELLED":
         from services.fabric import msc_autonomy_cancellation as cancellation
         cancellation.record_transition(con,task,new,current)

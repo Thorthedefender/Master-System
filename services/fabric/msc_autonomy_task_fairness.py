@@ -45,6 +45,8 @@ def inspect(con,now,*,environ=None):
             tasks.require_retry_admission(con,task["schedule_id"],current)
             from services.fabric import msc_autonomy_dependencies as dependencies
             dependencies.require_satisfied(con,task,current)
+            from services.fabric import msc_autonomy_conflict_locks as conflicts
+            conflicts.require_available(con,task)
         except PermissionError:
             held+=1;continue
         eligible.append(task)

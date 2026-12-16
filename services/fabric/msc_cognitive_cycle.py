@@ -83,6 +83,7 @@ from services.fabric import msc_deferred_decisions as deferred
 from services.fabric import msc_decision_rejections as rejections
 from services.fabric import msc_decision_corrections as corrections
 from services.fabric import msc_plan_checkpoints as checkpoints
+from services.fabric import msc_compensation_registry as compensation_registry
 from services.fabric.msc_plan_branches import assess as assess_branches, parse as validate_branches, verify_cycle_branches
 from services.fabric.msc_plan_approval import DDL as PLAN_REVIEW_DDL, authorize as authorize_plan_review, review_receipt as plan_review_receipt, store_or_check as store_or_check_plan_review
 from services.fabric.msc_source_dependencies import index as source_index, validate_current, verify_current_cycle
@@ -194,6 +195,7 @@ class CognitiveCycleEngine:
             con.executescript(rejections.DDL)
             con.executescript(corrections.DDL)
             con.executescript(checkpoints.DDL)
+            con.execute(compensation_registry.DDL)
 
     @staticmethod
     def _observation_facts(observations: dict[str, Any]) -> dict[str, Any]:
@@ -998,6 +1000,29 @@ class CognitiveCycleEngine:
                 checkpoints.report_uncertain(con,stored,uncertain_step_id,now)
                 result=checkpoints.recovery(con,stored)
             return result
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def compensation_review(self, headers, body, step_id):
+        """Register a non-executable compensation review for a stored step."""
+        review=self.recheck_plan_review(headers,body)
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            row=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(review["cycle_id"],)).fetchone()
+            if row is None:
+                raise PermissionError("compensation_candidate_unavailable")
+            stored=json.loads(row[0])
+            verify_context(stored,stored["context_compression"])
+            verify_current_cycle(self,stored)
+            current=authorize_plan_review(headers,body)
+            if plan_review_receipt(stored,current)!=review:
+                raise PermissionError("plan_review_grant_changed")
+            now=datetime.now(timezone.utc)
+            require_current_validity(stored,now)
+            store_or_check_plan_review(con,review,record=False,now=now)
+            rejections.require_not_rejected(con,stored)
+            corrections.require_not_corrected(con,stored["cycle_id"])
+            return compensation_registry.register(con,stored,step_id,review,now)
 
     @contextual("cycle")
     @arbitrate_cognitive_write

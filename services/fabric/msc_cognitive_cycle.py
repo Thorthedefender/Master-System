@@ -44,6 +44,7 @@ from services.fabric.msc_rule_revision_replay import verify as verify_replay, ve
 from services.fabric.msc_constraint_verification import check as check_constraints, projection as constraint_projection, verify_cycle_constraints
 from services.fabric.msc_numerical_verification import check as check_numerics, verify_cycle_numerics
 from services.fabric.msc_temporal_verification import check as check_temporal, verify_cycle_temporal
+from services.fabric.msc_structured_inference import build as build_inference, verify_cycle_inference
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
@@ -469,6 +470,8 @@ class CognitiveCycleEngine:
         verify_cycle_constraints(result)
         verify_cycle_numerics(result)
         verify_cycle_temporal(result)
+        evidence["structured_inference"]=build_inference(result)
+        verify_cycle_inference(result)
         result["context_compression"]=compress_context(result)
         verify_context(result,result["context_compression"])
         verify_candidate(result,current_context().run_id)

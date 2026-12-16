@@ -22,8 +22,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-110 | Urgency versus importance | Urgency never bypasses authorization. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-111 | Resource-aware scoring | Estimate CPU, disk, time and effect limits; infeasible plan rejected. | PARTIAL_VALIDATION_PENDING |
 | PR37-112 | Decision matrix modernization | Explicit versioned factors and sensitivity tests. | IMPLEMENTED_VALIDATION_PENDING |
-| PR37-113 | Evidence sufficiency gate | Low-confidence high-impact decisions held separately from preference. | OPEN |
-| PR37-114 | Outcome taxonomy | Proposed, denied, authorized, deferred, executed, uncertain and verified distinct. | OPEN |
+| PR37-113 | Evidence sufficiency gate | Low-confidence high-impact decisions held separately from preference. | PARTIAL_VALIDATION_PENDING |
+| PR37-114 | Outcome taxonomy | Proposed, denied, authorized, deferred, executed, uncertain and verified distinct. | PARTIAL_VALIDATION_PENDING |
 | PR37-115 | Decision evidence registry | Inputs, policy, alternative and outcome linked without secrets. | OPEN |
 | PR37-116 | Goal conflict arbitration | Shared resource conflicts explicitly resolved rather than racing. | OPEN |
 | PR37-117 | Owner preference precedence | Current explicit instruction overrides stale preference within scope. | OPEN |
@@ -163,3 +163,10 @@ Next scoped transaction: PR37-111 (Resource-aware scoring).
 PR37-111 `e51a5aa`: typed cumulative CPU, disk, elapsed time and effect-count demand/limit envelopes for mandatory closure and full graph, exact integer aggregation, unknown-demand and over-limit holds, native core/executive verification and revision binding. PARTIAL: declared estimates only; authenticated live capacity, conservative reservation and measured estimate-error feedback remain outstanding. PR37-112 `0a08735`: versioned four-candidate score policy, named factors, weights and contributions, bounded one-factor sensitivity, native score ceilings, unchanged hard gates and priority tiers, persisted scoring receipt validation and historical compatibility. Sixteen synthetic regression methods added, unexecuted; full local checkout and runtime verification not performed. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109 and 111 remain partial.
 
 Next scoped transaction: PR37-113 (Evidence sufficiency gate).
+
+
+## PR37 implementation batch 113–114
+
+PR37-113 `09fb628`: independent impact-sensitive evidence gate using native pre-inference bound, zero authenticated independent sources, declared risk/effect tier, conflict and constraint blockers; core/executive verification, missing-information checklist, decision matrix hold and revision binding. PARTIAL: actual authenticated independent source intake and empirically calibrated impact thresholds remain absent; all current native substantive candidates held, including unspecified goals. PR37-114 `e08c8b5`: seven-state typed outcome taxonomy, candidate-only proposed/deferred receipts, persistent matrix verification, HTTP diagnostic integration and transition evidence requirements; transport acknowledgment remains uncertain, not success or retry permission. PARTIAL: transition requirements are descriptive, not a live state machine; actual authenticated operation grants, dispatch/postcondition evidence and durable transition journal remain outstanding. Sixteen synthetic regression methods added, unexecuted; full local checkout/runtime verification not performed. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114 remain partial.
+
+Next scoped transaction: PR37-115 (Decision evidence registry).

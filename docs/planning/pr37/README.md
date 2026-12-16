@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–064 implementation submitted, validation pending; 065–500 remain OPEN. No transaction formally accepted.
+Transactions 001–065 implementation submitted, validation pending; 066–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -101,7 +101,7 @@ Transactions 001–064 implementation submitted, validation pending; 065–500 r
 | PR37-062 | IMPLEMENTED_VALIDATION_PENDING | Contradiction detection |
 | PR37-063 | IMPLEMENTED_VALIDATION_PENDING | Contradiction adjudication |
 | PR37-064 | IMPLEMENTED_VALIDATION_PENDING | Uncertainty propagation |
-| PR37-065 | OPEN | Evidence independence |
+| PR37-065 | IMPLEMENTED_VALIDATION_PENDING | Evidence independence |
 | PR37-066 | OPEN | Claim verification |
 | PR37-067 | OPEN | Missing-information strategy |
 | PR37-068 | OPEN | Abstention calibration |
@@ -687,3 +687,10 @@ Next transaction: PR37-032 (Lifecycle evidence).
 ## PR37 interjection — Private off-network access (LTE/5G/other Wi-Fi)
 
 Owner requested this additional deployment capability before PR37-065. It does not change the 500 numbered transaction statuses. Commits `e988a383671cdebac9fcf93caa9587acc211c132`, `3a230f531cc9d89ad58991cf1a5abd8d5c838594` and this follow-up: repair existing optional Tailscale profile with HTTPS Serve, loopback-only private Caddy sidecar, trusted private-overlay marker and existing device-key Secure Connector boundary. Strip internal admin token at both edges; deny remote internal API even with token. Remote enrollment stays disabled by default; bootstrap private mode explicitly requires that setting and public opt-out. Public Funnel disabled; no new host port, public DNS or router forwarding required. Existing LAN, public opt-in path, persisted node state and device enrollment preserved. Separate Tailscale hostname, no arbitrary extra route arguments. Backup restart and existing updater profile selection retained; pre-pull configured Caddy image if upgrading a previously running remote profile with no cached image. Readiness is local-only: `bash remote-check.sh` checks node/Serve config, private gateway metadata and unauthenticated denial, reports actual URL; Android already accepts HTTPS server URL and uses existing device identity. No automatic address selection/failover or mobile enrollment bypass. Aggregate auth throttling may share the sidecar source address. Operator must authorize tailnet/device access, enable MagicDNS/HTTPS, configure host-local first-join credentials, deploy and test with Wi-Fi off; no credential or actual host address supplied. Existing direct-public mode remains separate. Choice: private VPN/overlay rather than public internet exposure. Source read-back; local Git DNS failed, Docker/Caddy not installed here, no native tests/Compose/TLS/cellular test run. Status IMPLEMENTED_VALIDATION_PENDING. No manual Actions, merge or deployment. Next numbered transaction PR37-065, Evidence independence (64/500 implemented, 436 OPEN).
+
+
+## PR37 implementation batch 065
+
+- **PR37-065 — Evidence independence.** Native retained memory/association lineage groups by declared source kind/reference, exact content and bounded consolidation ancestry (64 nodes per selected memory, 24 parents). Connected copies count once; unknown families remain possibly dependent. Scoped or unavailable parents, malformed/cyclic lineage and cap exhaustion are explicit gaps. No confidence uplift or independent source credit; no source authentication, paraphrase detection, global ancestry or cross-store atomicity. Five new regression methods added, execution pending. No manual Actions, merge or deployment.
+
+Next transaction: PR37-066 (Claim verification).

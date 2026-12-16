@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from services.storage.msc_sqlite import durable_connect
+from services.fabric.msc_evidence_lineage import native_lineage
 from services.fabric.msc_context_relevance import scope_allowed, overlap as objective_overlap, receipt as relevance_receipt
 from services.fabric.msc_semantic_selection import Selector, SCAN_LIMIT, ROW_BYTES
 from typing import Any, Iterable
@@ -523,6 +524,10 @@ class MemoryFabricStore:
                 selector.offer(rec)
             chosen,selection=selector.finish(limit)
             items=[{**rec,"retrieval_score":match["score"],"semantic_selection":match} for match,rec in chosen]
+            # Native ancestry is observational, bounded, and never grants source access.
+            with self._lock, self._connect() as con:
+                for item in items:
+                    item["native_lineage"]=native_lineage(con,item)
             confidence=sum(x["confidence"]*x["retrieval_score"] for x in items)/max(0.0001,sum(x["retrieval_score"] for x in items))
             return {"ok":True,"query":query,"items":items,"count":len(items),
                     "retrieval_confidence":round(_clamp(confidence),6),"kinds":sorted(wanted),

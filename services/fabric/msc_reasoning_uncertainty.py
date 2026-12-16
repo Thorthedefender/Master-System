@@ -4,6 +4,7 @@ All legacy shared records may depend on one another. Never sum source credit,
 infer statistical independence, or interpret missing evidence as disproof.
 """
 import math
+from services.fabric.msc_evidence_lineage import group_evidence
 
 SCHEMA="MSC-COGNITIVE-UNCERTAINTY-1.0"
 MAX_RECORDS=20
@@ -39,7 +40,7 @@ def initial_support(memory,reasoning,world_error):
     base=min(records,default=0.0)
     upper=floor_band(min(.35,base)*(1-.25*unit(world_error)))
     return {"schema":SCHEMA,"initial_planning_score_ceiling":upper,
-            "retained_record_count":len(records),"possible_dependency_groups":1 if records else 0,
+            "retained_record_count":len(records),"evidence_lineage":group_evidence(memory,reasoning),"possible_dependency_groups":1 if records else 0,
             "independent_authenticated_sources":0,"independence_verified":False,
             "source_repetition_credit":False,"statistical_probability":False,
             "calibrated_probability_interval":None,"world_error_factor":1-.25*unit(world_error),

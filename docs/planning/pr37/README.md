@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–015 implementation submitted, validation pending; 016–500 remain OPEN. No transaction formally accepted.
+Transactions 001–018 implementation submitted, validation pending; 019–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -52,9 +52,9 @@ Transactions 001–015 implementation submitted, validation pending; 016–500 r
 | PR37-013 | IMPLEMENTED_VALIDATION_PENDING | Fact versus inference |
 | PR37-014 | IMPLEMENTED_VALIDATION_PENDING | Source authority hierarchy |
 | PR37-015 | IMPLEMENTED_VALIDATION_PENDING | Cross-service clock integrity |
-| PR37-016 | OPEN | State revision fences |
-| PR37-017 | OPEN | Capability health matrix |
-| PR37-018 | OPEN | Degraded-mode mapping |
+| PR37-016 | IMPLEMENTED_VALIDATION_PENDING | State revision fences |
+| PR37-017 | IMPLEMENTED_VALIDATION_PENDING | Capability health matrix |
+| PR37-018 | IMPLEMENTED_VALIDATION_PENDING | Degraded-mode mapping |
 | PR37-019 | OPEN | State subscription checkpoints |
 | PR37-020 | OPEN | Reconciliation sweep |
 | PR37-021 | OPEN | Configuration schema |
@@ -604,3 +604,14 @@ Three native implementation commits and targeted regression fixtures submitted. 
 - **PR37-015** — `401213c56197b3a9f9d0f4c2deec615910325234`. Native cycle history used wall timestamps; health cache clamped negative elapsed time and world receipts lacked wall/monotonic drift comparison. Added strict aware UTC normalization, local discontinuity detection, approximate peer HTTP Date offset with RTT/second-resolution uncertainty, fixed native probe cache reporting and negative age rejection, world receipt clock holds, per-phase sequence and durable SQLite causal sequence for cycle/feedback with parent cycle link and commit-ordered recent cycles. Fixtures cover naive/offset timestamps, remote skew estimate, backward wall clock and equal/backward cycle timestamps. Limits: HTTP Date can originate at proxy and is unauthenticated, 5s tolerance is provisional, not distributed clock synchronization or globally causal order; historical cycles without sequence remain wall-time fallback explicitly null, other domain/service stores not migrated, feedback downstream effects are not atomic with its receipt, no live peer measurements.
 
 Next transaction: PR37-016 (State revision fences).
+
+
+## PR37 implementation batch 016–018
+
+Three native implementation commits and targeted regression fixtures submitted. Repository read-back confirms code wiring. Executable tests not run in this batch; previous local GitHub DNS failure remains a known validation blocker. No intentional Actions dispatch, merge, deployment, host acceptance, or Lab internal development.
+
+- **PR37-016** — `9423cf550c78a680a0385dd50c927742a4ba9130`. Native world writes previously read state before obtaining the SQLite write reservation. Added BEGIN IMMEDIATE and optional expected_revision comparison before entity/relation/prediction mutations; atomic native before/after revision receipts; typed stale conflict mapped to HTTP 409; strict explicit revision validation and simulation fence rejection. Added independent-instance concurrent writer and stale prediction resolution fixtures. Limits: optional legacy unconditional writes remain supported; native world store only, not a global state token or cross-store fence; subsequent fabric/memory effects are not atomic; restored database identity not encoded in revision.
+- **PR37-017** — `a8474eb1fabb5f67027f67b3179594de3c9581cf`. Added native world capability descriptors and GET /api/master/capability-health. Separates route availability, permission requirements and evaluation, dependency path evidence, boot schema evidence, readiness and live-operation verification. Disabled execution remains denied even when process is running. Includes existing bounded external probe evidence without treating it as authority. Fixture covers wired reads, held writes and retired execution. Limits: partial catalog; no authenticated permission evaluation or live capability invocation; dependencies are declared; no independent continuous store health check.
+- **PR37-018** — `9120622ec559d1e8afd3475896452fc2273c668e`. Added GET /api/master/degraded-policy, explicit independent world state read eligibility when boot is degraded but its native store was verified readable and remains present, native SQLite mode=ro snapshot reads, typed unavailable-world response, and known-failed ingest/sandbox proxy write hold with no fallback write or automatic retry. Preserves global local-write hold during degraded boot and holds unclassified GET routes. Fixtures cover missing/readable world store, stopped profile, peer-specific outage and unaffected read/other peer. Limits: independent read limited to world state; local writes still held globally when boot fails; proxy hold only for explicit observed failure, unknown peer health retains existing transport boundary; not a full dependency graph dispatch fence, no automatic recovery, and no live acceptance.
+
+Next transaction: PR37-019.

@@ -25,9 +25,9 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-013 | Fact versus inference | Store observations, hypotheses and declarations separately. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-014 | Source authority hierarchy | Preserve conflicting evidence and apply documented authority. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-015 | Cross-service clock integrity | Detect skew; causal order independent of wall time alone. | IMPLEMENTED_VALIDATION_PENDING |
-| PR37-016 | State revision fences | Concurrent change invalidates stale decision or write. | OPEN |
-| PR37-017 | Capability health matrix | Report availability, permission, readiness and evidence separately. | OPEN |
-| PR37-018 | Degraded-mode mapping | Safe permitted read work continues when write dependencies fail. | OPEN |
+| PR37-016 | State revision fences | Concurrent change invalidates stale decision or write. | IMPLEMENTED_VALIDATION_PENDING |
+| PR37-017 | Capability health matrix | Report availability, permission, readiness and evidence separately. | IMPLEMENTED_VALIDATION_PENDING |
+| PR37-018 | Degraded-mode mapping | Safe permitted read work continues when write dependencies fail. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-019 | State subscription checkpoints | Resume from durable cursor; duplicates have no repeated effect. | OPEN |
 | PR37-020 | Reconciliation sweep | Bound paged orphan/missing-state detection; scoped repair only. | OPEN |
 | PR37-021 | Configuration schema | Reject unknown critical keys and conflicting limits. | OPEN |
@@ -176,3 +176,14 @@ Three native implementation commits and targeted regression fixtures submitted. 
 - **PR37-015** — `401213c56197b3a9f9d0f4c2deec615910325234`. Native cycle history used wall timestamps; health cache clamped negative elapsed time and world receipts lacked wall/monotonic drift comparison. Added strict aware UTC normalization, local discontinuity detection, approximate peer HTTP Date offset with RTT/second-resolution uncertainty, fixed native probe cache reporting and negative age rejection, world receipt clock holds, per-phase sequence and durable SQLite causal sequence for cycle/feedback with parent cycle link and commit-ordered recent cycles. Fixtures cover naive/offset timestamps, remote skew estimate, backward wall clock and equal/backward cycle timestamps. Limits: HTTP Date can originate at proxy and is unauthenticated, 5s tolerance is provisional, not distributed clock synchronization or globally causal order; historical cycles without sequence remain wall-time fallback explicitly null, other domain/service stores not migrated, feedback downstream effects are not atomic with its receipt, no live peer measurements.
 
 Next transaction: PR37-016 (State revision fences).
+
+
+## PR37 implementation batch 016–018
+
+Three native implementation commits and targeted regression fixtures submitted. Repository read-back confirms code wiring. Executable tests not run in this batch; previous local GitHub DNS failure remains a known validation blocker. No intentional Actions dispatch, merge, deployment, host acceptance, or Lab internal development.
+
+- **PR37-016** — `9423cf550c78a680a0385dd50c927742a4ba9130`. Native world writes previously read state before obtaining the SQLite write reservation. Added BEGIN IMMEDIATE and optional expected_revision comparison before entity/relation/prediction mutations; atomic native before/after revision receipts; typed stale conflict mapped to HTTP 409; strict explicit revision validation and simulation fence rejection. Added independent-instance concurrent writer and stale prediction resolution fixtures. Limits: optional legacy unconditional writes remain supported; native world store only, not a global state token or cross-store fence; subsequent fabric/memory effects are not atomic; restored database identity not encoded in revision.
+- **PR37-017** — `a8474eb1fabb5f67027f67b3179594de3c9581cf`. Added native world capability descriptors and GET /api/master/capability-health. Separates route availability, permission requirements and evaluation, dependency path evidence, boot schema evidence, readiness and live-operation verification. Disabled execution remains denied even when process is running. Includes existing bounded external probe evidence without treating it as authority. Fixture covers wired reads, held writes and retired execution. Limits: partial catalog; no authenticated permission evaluation or live capability invocation; dependencies are declared; no independent continuous store health check.
+- **PR37-018** — `9120622ec559d1e8afd3475896452fc2273c668e`. Added GET /api/master/degraded-policy, explicit independent world state read eligibility when boot is degraded but its native store was verified readable and remains present, native SQLite mode=ro snapshot reads, typed unavailable-world response, and known-failed ingest/sandbox proxy write hold with no fallback write or automatic retry. Preserves global local-write hold during degraded boot and holds unclassified GET routes. Fixtures cover missing/readable world store, stopped profile, peer-specific outage and unaffected read/other peer. Limits: independent read limited to world state; local writes still held globally when boot fails; proxy hold only for explicit observed failure, unknown peer health retains existing transport boundary; not a full dependency graph dispatch fence, no automatic recovery, and no live acceptance.
+
+Next transaction: PR37-019.

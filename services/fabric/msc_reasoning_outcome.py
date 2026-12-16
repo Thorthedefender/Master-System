@@ -34,7 +34,10 @@ MALFORMED_CODES=frozenset({"invalid_reasoning_intent_request","invalid_multi_goa
     "invalid_domain_request","unsupported_reasoning_domain","invalid_domain_input_fields","invalid_domain_input_value",
     "self_referential_domain_edge","invalid_goal_contract","invalid_goal_completion_checks","invalid_goal_completion_check",
     "duplicate_goal_completion_check","goal_decomposition_requires_explicit_root","invalid_goal_decomposition",
-    "invalid_goal_node_count","invalid_goal_node","orphan_goal_node","cyclic_goal_hierarchy","goal_hierarchy_depth_budget"})
+    "invalid_goal_node_count","invalid_goal_node","orphan_goal_node","cyclic_goal_hierarchy","goal_hierarchy_depth_budget","plan_graph_requires_goal_contract","invalid_plan_graph","plan_graph_step_budget",
+    "invalid_plan_entry_steps","invalid_plan_step","invalid_plan_step_reference","invalid_plan_capability_reference",
+    "invalid_plan_estimate_reference","plan_graph_edge_budget","missing_plan_prerequisite","plan_entry_has_prerequisites",
+    "cyclic_plan_graph","unreachable_plan_step","plan_required_step_missing","required_goal_plan_step_missing"})
 SAFE_STAGES=frozenset({"context","inference","verification","disposition","total"})
 
 def classify(exc,phase):

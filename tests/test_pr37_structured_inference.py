@@ -16,7 +16,7 @@ def fixture():
     ev["claim_verification"]=receipt
     ev["step_consistency"]={"invalidated_keys":[],"review_hold":False}
     ev["numerical_verification"]={"invalidated_target_keys":[],"review_hold":False}
-    for k in ("constraint_verification","temporal_verification","counterexample_search","alternative_hypotheses","causal_guard","context_authority_boundary","reasoning_termination","domain_adapter","intent_boundary","multi_goal_context","normalized_goal","goal_decomposition"):
+    for k in ("constraint_verification","temporal_verification","counterexample_search","alternative_hypotheses","causal_guard","context_authority_boundary","reasoning_termination","domain_adapter","intent_boundary","multi_goal_context","normalized_goal","goal_decomposition","plan_graph"):
         ev[k]={"review_hold":False}
     uncertainty={"planning_score_ceiling":.35,"statistical_probability":False,"grants_authority":False,"status":"insufficient_verified_evidence","reasons":[]}
     graph={"count":0}

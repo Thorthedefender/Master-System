@@ -3,6 +3,7 @@ SCHEMA="MSC-MISSING-INFORMATION-1.0"
 
 # Fixed messages only; untrusted observation text cannot become a lookup request.
 ACTIONS={
+    "plan_graph":("owner","Review declared plan dependencies, goal coverage and scope before considering candidate steps."),
     "goal_decomposition":("owner","Review unresolved required subgoals and their completion evidence before considering the parent goal complete."),
     "goal_normalization":("caller","Specify the intended outcome, allowed effect, existing scope and verifiable completion conditions; review unresolved checks without approving execution."),
     "multi_goal":("owner","Review each declared objective separately and arbitrate incompatible targets; do not merge goals or authorize combined execution."),
@@ -38,6 +39,8 @@ def missing_information(*,manifest,observations,claim_receipt,identity,relations
             groups.add("caller_input")
         elif gap in {"unresolved_competing_claims","opposing_evidence_review_required","alternative_hypotheses_review_required"}:
             groups.add("conflict")
+        elif gap=="plan_graph_review_required":
+            groups.add("plan_graph")
         elif gap=="goal_decomposition_review_required":
             groups.add("goal_decomposition")
         elif gap=="goal_normalization_review_required":

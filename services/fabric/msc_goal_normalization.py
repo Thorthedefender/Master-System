@@ -8,7 +8,7 @@ from services.fabric.msc_reasoning_intent import inspect as inspect_intent
 SCHEMA="MSC-NORMALIZED-GOAL-1.0"
 FIELD="goal_contract"
 MAX_CHECKS=16
-RESERVED={"goal_contract","goal_decomposition","goal_requests","intent_request","domain_request","numerical_checks","temporal_checks",
+RESERVED={"plan_graph","goal_contract","goal_decomposition","goal_requests","intent_request","domain_request","numerical_checks","temporal_checks",
           "confidence","goal","memory_matches","differentiated_memory_matches","associative_memory_matches","world_entities","world_relations",
           "world_relevant_entities","world_open_predictions","world_resolved_predictions","world_average_prediction_error","requires_human_approval"}
 

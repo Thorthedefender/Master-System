@@ -3,20 +3,23 @@ from __future__ import annotations
 import json
 import mimetypes
 import re
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, asdict, replace
 from pathlib import PurePosixPath
 from typing import Any, Mapping, Optional
 
 
 if __package__:
     from .msc_ingest_queue_metrics import classify_reason
+    from .msc_ingest_source_safety import inspect_format
 else:
     from msc_ingest_queue_metrics import classify_reason
+    from msc_ingest_source_safety import inspect_format
 
 
 _SCHEMA = "MSC-INGEST-CLASSIFICATION-1.1"
 _LEGACY_SCHEMA = "MSC-INGEST-CLASSIFICATION-1.0"
-_REASON_SCHEMA = "MSC-INGEST-REVIEW-REASON-1.0"
+_REASON_SCHEMA = "MSC-INGEST-REVIEW-REASON-1.1"
+_LEGACY_REASON_SCHEMA = "MSC-INGEST-REVIEW-REASON-1.0"
 
 
 def read_classification_receipt(metadata):
@@ -37,10 +40,10 @@ def classification_reason_fields(metadata, reason, disposition):
         code = receipt.get("reason_code")
         valid_codes = {"protected_calibration", "protected_native_domain", "protected_multimodal",
                        "unresolved_attribution", "explicit_review_request", "unclassified",
-                       "other_or_legacy", "auto_stage"}
-        if receipt.get("reason_schema") == _REASON_SCHEMA and isinstance(code, str) and code in valid_codes:
+                       "other_or_legacy", "auto_stage", "unknown_format", "mime_signature_mismatch"}
+        if receipt.get("reason_schema") in (_LEGACY_REASON_SCHEMA, _REASON_SCHEMA) and isinstance(code, str) and code in valid_codes:
             return {"classification_schema": _SCHEMA, "reason_code": code,
-                    "reason_schema": _REASON_SCHEMA, "reason_code_source": "recorded_classification"}
+                    "reason_schema": receipt["reason_schema"], "reason_code_source": "recorded_classification"}
     return {"classification_schema": receipt.get("schema") if receipt else None,
             "reason_code": classify_reason(reason, disposition),
             "reason_schema": _REASON_SCHEMA, "reason_code_source": "derived_current_row"}
@@ -342,6 +345,23 @@ def classify_artifact(
         reason=reason,
         media_type=media_type,
     )
+
+
+def apply_format_guard(classification: Classification, relative_path: str, prefix: bytes):
+    """Only tighten staging decisions; never infer a new route from a signature."""
+    evidence = inspect_format(relative_path, classification.media_type, prefix)
+    condition = evidence["condition"]
+    if condition not in {"unknown_format", "signature_mismatch"}:
+        return classification, evidence
+    reason = ("unknown source format requires owner review" if condition == "unknown_format"
+              else "MIME signature mismatch requires owner review")
+    disposition = classification.disposition
+    route = classification.proposed_route
+    if disposition == "AUTO_STAGE":
+        disposition = "REVIEW_REQUIRED"
+        route = "review/format"
+    return replace(classification, disposition=disposition, proposed_route=route,
+                   reason=classification.reason + "; " + reason), evidence
 
 
 def parse_manifest_bytes(data: bytes) -> dict[str, Any]:

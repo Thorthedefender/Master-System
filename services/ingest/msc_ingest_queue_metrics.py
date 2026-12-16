@@ -7,6 +7,8 @@ REASON_MARKERS = (
     ("calibration always requires review", "protected_calibration"),
     ("native domain intake is candidate-only and owner-reviewed", "protected_native_domain"),
     ("multimodal semantic extraction and identity attribution remain review-gated", "protected_multimodal"),
+    ("MIME signature mismatch requires owner review".casefold(), "mime_signature_mismatch"),
+    ("unknown source format requires owner review", "unknown_format"),
     ("person attribution unresolved", "unresolved_attribution"),
     ("manifest requested review", "explicit_review_request"),
     ("no confident route marker", "unclassified"),

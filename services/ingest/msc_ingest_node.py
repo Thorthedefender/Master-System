@@ -21,7 +21,8 @@ from urllib.parse import parse_qs, urlparse
 from urllib.request import Request, urlopen
 
 from msc_ingest_auto import auto_resolve_job
-from msc_ingest_classifier import classify_artifact, parse_manifest_bytes
+from msc_ingest_classifier import classify_artifact, parse_manifest_bytes, apply_format_guard
+from msc_ingest_source_safety import PREFIX_BYTES, inspect_zip_members, safe_relative
 from msc_ingest_content_analysis import analyze_content
 from msc_ingest_package import parse_learning_thor_package, verify_manifest_artifact
 from msc_ingest_store import IngestStore
@@ -186,6 +187,8 @@ def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str,
         secret = _zip_secret(source)
         with _open_zip(source, secret) as zf:
             infos = zf.infolist()
+            safety = _zip_safety(infos)
+            blockers.extend(safety["blockers"])
             files = [info for info in infos if not info.is_dir()]
             total_unpacked = sum(max(0, int(info.file_size)) for info in files)
             largest = max((int(info.file_size) for info in files), default=0)
@@ -216,7 +219,9 @@ def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str,
                             "location": rel,
                             "size_bytes": int(info.file_size),
                         })
-                        if int(info.file_size) <= 2 * 1024 * 1024:
+                        if safety["blockers"]:
+                            manifest["parseable"] = None
+                        elif int(info.file_size) <= 2 * 1024 * 1024:
                             if (info.flag_bits & 0x1) and not secret:
                                 manifest["parseable"] = None
                             else:
@@ -233,12 +238,6 @@ def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str,
                 modality = modality_for("", rel)
                 modality_counts[modality] = modality_counts.get(modality, 0) + 1
 
-            if len(infos) > MAX_ARCHIVE_MEMBERS:
-                blockers.append(f"archive member count {len(infos)} exceeds limit {MAX_ARCHIVE_MEMBERS}")
-            if total_unpacked > MAX_UNPACKED_BYTES:
-                blockers.append(f"archive unpacked size {total_unpacked} exceeds limit {MAX_UNPACKED_BYTES}")
-            if oversized_members:
-                blockers.append(f"{oversized_members} archive member(s) exceed per-file limit {MAX_FILE_BYTES}")
             if encrypted:
                 decryption.update({
                     "required": True,
@@ -255,10 +254,6 @@ def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str,
                     blockers.append(
                         f"{encrypted} encrypted archive member(s) require a temporary decryption passphrase"
                     )
-            if unsafe_paths:
-                blockers.append(f"{unsafe_paths} archive member path(s) are unsafe")
-            if symlinks:
-                warnings.append(f"{symlinks} archive symlink member(s) will be skipped")
             if manifest_candidates > 1:
                 warnings.append(f"{manifest_candidates} ingest manifest candidates found; first matching manifest is used")
             if manifest["present"] and manifest["parseable"] is False:
@@ -271,9 +266,12 @@ def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str,
                 "total_unpacked_bytes": total_unpacked,
                 "largest_member_bytes": largest,
                 "encrypted_members": encrypted,
-                "symlink_members": symlinks,
-                "unsafe_path_members": unsafe_paths,
-                "oversized_members": oversized_members,
+                "symlink_members": safety["symlink_members"],
+                "unsafe_path_members": safety["unsafe_path_members"],
+                "oversized_members": safety["oversized_members"],
+                "special_members": safety["special_members"],
+                "path_collisions": safety["path_collisions"],
+                "invalid_size_members": safety["invalid_size_members"],
                 "compression_ratio": round(ratio, 3) if ratio is not None else None,
                 "decryption_protocol": decryption["protocol"],
                 "decryption_secret_loaded": decryption["secret_loaded"],
@@ -547,22 +545,18 @@ def _evidence_governor_metadata(decision: dict[str, Any]) -> dict[str, Any]:
 
 
 def _safe_relative(name: str) -> str:
-    name = name.replace("\\", "/")
-    path = PurePosixPath(name)
-    if path.is_absolute():
-        raise ValueError(f"absolute path rejected: {name}")
-    parts = []
-    for part in path.parts:
-        if part in ("", "."):
-            continue
-        if part == "..":
-            raise ValueError(f"path traversal rejected: {name}")
-        if "\x00" in part:
-            raise ValueError("NUL byte in path")
-        parts.append(part)
-    if not parts:
-        raise ValueError("empty artifact path")
-    return "/".join(parts)
+    return safe_relative(name)
+
+
+def _zip_safety(infos):
+    return inspect_zip_members(infos, max_members=MAX_ARCHIVE_MEMBERS,
+        max_file_bytes=MAX_FILE_BYTES, max_unpacked_bytes=MAX_UNPACKED_BYTES)
+
+
+def _require_safe_zip(infos):
+    safety = _zip_safety(infos)
+    if safety["blockers"]:
+        raise ValueError("archive safety preflight blocked: " + "; ".join(safety["blockers"]))
 
 
 def _is_zip_symlink(info: zipfile.ZipInfo) -> bool:
@@ -684,11 +678,7 @@ def _read_zip_manifest(source: Path) -> Optional[dict[str, Any]]:
     secret = _zip_secret(source)
     with _open_zip(source, secret) as zf:
         infos = zf.infolist()
-        if len(infos) > MAX_ARCHIVE_MEMBERS:
-            raise ValueError(f"archive has too many members: {len(infos)} > {MAX_ARCHIVE_MEMBERS}")
-        total = sum(max(0, int(i.file_size)) for i in infos if not i.is_dir())
-        if total > MAX_UNPACKED_BYTES:
-            raise ValueError(f"archive expands beyond limit: {total} > {MAX_UNPACKED_BYTES}")
+        _require_safe_zip(infos)
         for info in infos:
             if info.is_dir():
                 continue
@@ -782,6 +772,9 @@ def _record_staged_artifact(
     hints = _manifest_hints(manifest, relative_path)
     verify_manifest_artifact(hints, sha256=sha256, size_bytes=size_bytes)
     classification = classify_artifact(relative_path, hints=hints, sample_text=sample_text)
+    with work_path.open("rb") as source_prefix:
+        classification, format_evidence = apply_format_guard(
+            classification, relative_path, source_prefix.read(PREFIX_BYTES))
     source_tier_assignment = assign_source_tier(
         declared_source_tier=hints.get("source_tier"),
         artifact_class=hints.get("artifact_class"),
@@ -913,6 +906,7 @@ def _record_staged_artifact(
     )
     artifact_metadata = dict(metadata or {})
     artifact_metadata["classification_receipt"] = classification.receipt()
+    artifact_metadata["source_format_evidence"] = format_evidence
     artifact_metadata["raw_source_archive"] = archive_descriptor
     artifact_metadata["source_identity"] = source_identity
     artifact_metadata["source_tier_assignment"] = source_tier_assignment
@@ -1381,23 +1375,13 @@ def _process_zip(
     encrypted_count = 0
     with _open_zip(source, secret) as zf:
         infos = zf.infolist()
-        if len(infos) > MAX_ARCHIVE_MEMBERS:
-            raise ValueError(f"archive has too many members: {len(infos)}")
-        total = sum(max(0, int(i.file_size)) for i in infos if not i.is_dir())
-        if total > MAX_UNPACKED_BYTES:
-            raise ValueError(f"archive expands beyond limit: {total}")
+        _require_safe_zip(infos)
+        if not secret and any(info.flag_bits & 0x1 for info in infos if not info.is_dir()):
+            raise ValueError("encrypted archive members require a temporary decryption passphrase")
 
         for info in infos:
             if info.is_dir():
                 continue
-            if _is_zip_symlink(info):
-                STORE.event(
-                    job_id=job_id,
-                    event_type="ARCHIVE_MEMBER_REJECTED",
-                    detail={"path": info.filename, "reason": "symlink"},
-                )
-                continue
-
             rel = _safe_relative(info.filename)
             if rel.lower() in MANIFEST_NAMES:
                 continue
@@ -1419,9 +1403,16 @@ def _process_zip(
             work = job_root / ".work" / rel
             try:
                 with zf.open(info, "r") as stream:
-                    digest, size, sample = _stream_to_work(stream, work)
+                    digest, size, sample = _stream_to_work(
+                        stream, work, size_limit=min(MAX_FILE_BYTES, int(info.file_size)))
+                if size != int(info.file_size):
+                    raise ValueError("archive member actual size differs from declared size")
             except (RuntimeError, pyzipper.BadZipFile) as exc:
+                work.unlink(missing_ok=True)
                 raise ValueError(f"archive member decryption failed: {rel}") from exc
+            except (ValueError, OSError):
+                work.unlink(missing_ok=True)
+                raise
             results.append(
                 _record_staged_artifact(
                     job_id=job_id,

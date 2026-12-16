@@ -66,7 +66,7 @@ def audit(db: Path, *, as_of=None, hours=24) -> dict:
             "historical_disposition_counts": historical,
             "current_staged_totals": totals,
             "current_staged_combined": combined,
-            "reason_taxonomy": "MSC-INGEST-REVIEW-REASON-1.0",
+            "reason_taxonomy": "MSC-INGEST-REVIEW-REASON-1.1",
             "reason_counts": active_reason_counts(conn),
             "queue_age": age_distribution(conn, as_of=snapshot_time),
             "hourly_flow": hourly_flow(conn, as_of=snapshot_time, hours=hours),

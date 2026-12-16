@@ -138,7 +138,7 @@ class IngestPreflightTests(unittest.TestCase):
                 assert any("unpacked size" in x for x in too_big["blockers"])
                 assert too_big["archive"]["compression_ratio"] is not None
 
-                # ZIP symlinks are visible but follow current ingest behavior: skip + warn.
+                # ZIP symlinks now block the complete archive before any extraction.
                 expanded.unlink()
                 symlink_zip = drop / "symlink.zip"
                 info = zipfile.ZipInfo("linked.txt")
@@ -149,8 +149,15 @@ class IngestPreflightTests(unittest.TestCase):
                     zf.writestr("real.txt", "safe")
                 symlink = n.preflight_drop("symlink.zip")["sources"][0]
                 assert symlink["archive"]["symlink_members"] == 1
-                assert any("symlink" in x for x in symlink["warnings"])
-                assert symlink["accepted"] is True
+                assert any("symlink" in x for x in symlink["blockers"])
+                assert symlink["accepted"] is False
+                try:
+                    n.process_source(symlink_zip)
+                    raise AssertionError("symlink archive unexpectedly processed")
+                except ValueError as exc:
+                    assert "preflight blocked" in str(exc)
+                assert n.STORE.queue_counts()["jobs_total"] == 0
+                assert not list(n.STAGE_DIR.glob("ing_*"))
 
                 # A source-targeted async scan returns immediately and completes in
                 # the ingest worker without requiring a long-lived HTTP request.

@@ -293,10 +293,12 @@ def plan(store,scope,body,header):
     counts={}
     for row in rows:
         counts[row[4]]=counts.get(row[4],0)+1
+    component_current=os.getenv("MSC_TECHNICAL_RUN_COMPONENT_REVISION")==value["component_revision"]
     return {"schema":SCHEMA,"manifest_digest":fp,"run_id":_run_id(scope,fp),"preview_token":digest([SCHEMA,fp,scope.project,scope.principal]),
         "items":len(value["items"]),"steps":len(rows),"stage_counts":counts,"readiness":readiness,
         "resources":resource,"protected_review_steps":sum(counts.get(s,0) for s in ("entity","relational","semantic","learning")),
-        "ready":resource["ok"] and all(v=="grant_present" for v in readiness.values()),
+        "ready":component_current and resource["ok"] and all(v=="grant_present" for v in readiness.values()),
+        "component_revision_attested":component_current,
         "read_only":True,"native_deploy_ready":False}
 
 
@@ -319,9 +321,11 @@ def start(store,scope,body,header):
         if c.execute("SELECT 1 FROM technical_run WHERE project=? AND principal=? AND state IN ('active','paused','held','cancelling')",
             (scope.project,scope.principal)).fetchone():
             raise ValueError("run_overlap")
+        if os.getenv("MSC_TECHNICAL_RUN_COMPONENT_REVISION")!=value["component_revision"]:
+            raise ValueError("run_component_revision_unverified")
         if not resources(store,value)["ok"]:
             raise ValueError("run_resource_reserve")
-        if c.execute("PRAGMA quick_check").fetchall()[0][0]!="ok":
+        if [r[0] for r in c.execute("PRAGMA quick_check")]!=["ok"]:
             raise ValueError("run_database_integrity_hold")
         now=stamp()
         c.execute("INSERT INTO technical_run VALUES(?,?,?,?,?,?,?,?,?,?)",
@@ -376,6 +380,9 @@ def _claim(store,scope,rid,value):
         run=_run(c,scope,rid)
         if run["state"]!="active":
             return None,None
+        if os.getenv("MSC_TECHNICAL_RUN_COMPONENT_REVISION")!=value["component_revision"]:
+            c.execute("UPDATE technical_run SET state='paused',revision=revision+1,changed_at=? WHERE run_id=?",(stamp(),rid))
+            return None,"component_revision_changed"
         if c.execute("SELECT 1 FROM technical_run_step WHERE run_id=? AND state='running'",(rid,)).fetchone():
             return None,"running_reservation"
         if not resources(store,value)["ok"]:
@@ -391,12 +398,17 @@ def _claim(store,scope,rid,value):
             _refresh(c,run)
             return None,None
         row=dict(row)
+        current_event=c.execute("""SELECT state,reason,input_digest,outcome_digest FROM technical_run_event
+            WHERE run_id=? AND item_id=? AND ordinal=? AND revision=?""",
+            (rid,row["item_id"],row["ordinal"],row["revision"])).fetchone()
+        if current_event is None or tuple(current_event)!=(row["state"],row["reason"],row["input_digest"],row["outcome_digest"]):
+            raise ValueError("run_step_integrity_hold")
         token=secrets.token_hex(32)
         _transition(c,row,"running","reserved",claim=digest(token),increment=True)
         return row,token
 
 
-def _classify(store,scope,header,item,step):
+def _classify(store,scope,header,item,step,*,verify_only=False):
     stage=step["stage"]
     payload=step["input"]
     sub=_stage_scope(scope,header,stage)
@@ -404,10 +416,22 @@ def _classify(store,scope,header,item,step):
         raw=_bytes(payload["content_base64"],item["source_sha256"])
         return "completed","checksum_verified",{"sha256":hashlib.sha256(raw).hexdigest(),"bytes":len(raw)}
     if stage=="entity":
-        result=store.enrollment.register(sub,payload)
-        return ("completed","entity_confirmed",result) if result["state"]=="confirmed" else ("held","identity_review_required",result)
+        result={} if verify_only else store.enrollment.register(sub,payload)
+        with closing(store.connect()) as c,c:
+            c.execute("BEGIN")
+            row=c.execute("""SELECT s.identity_id,s.registration_digest FROM identity_enrollment_source s
+                WHERE s.project=? AND s.principal=? AND s.source_id=? AND s.registration_key=?""",
+                (sub.project,sub.principal,payload["source_id"],payload["registration_key"])).fetchone()
+            if row and row["registration_digest"]==digest(payload):
+                try:
+                    valid=store.enrollment._confirmed(c,sub,row["identity_id"],person=False)["kind"]=="entity"
+                except (PermissionError,KeyError):
+                    valid=False
+            else:
+                valid=False
+        return ("completed","entity_confirmed",result) if valid else ("held","identity_review_required",result)
     if stage=="link":
-        result=links.structured_reference(store,sub,payload)
+        result={} if verify_only else links.structured_reference(store,sub,payload)
         key=tuple(payload[k] for k in ("source_id","occurrence_id","source_revision"))
         with closing(store.connect()) as c,c:
             c.execute("BEGIN")
@@ -416,14 +440,14 @@ def _classify(store,scope,header,item,step):
             valid=row and any(any(p["assertion_id"]==row["assertion_id"] for p in e["provenance"]) for e in graph)
         return ("completed","link_visible",result) if valid else ("held","protected_link_hold",result)
     if stage=="relational":
-        result=relational.intake(store,sub,payload)
-        if result.get("status")=="accepted":
+        result={} if verify_only else relational.intake(store,sub,payload)
+        if verify_only or result.get("status")=="accepted":
             view=relational.candidate_status(store,sub,{k:payload[k] for k in relational.KEY_FIELDS})
             if view["active_now"]:
                 return "completed","relational_current",view
         return "held","relational_review_required",result
     if stage=="semantic":
-        result=semantic.stage(store,sub,payload)
+        result={} if verify_only else semantic.stage(store,sub,payload)
         key=(payload["source_id"],payload["source_revision"])
         with closing(store.connect()) as c,c:
             c.execute("BEGIN")
@@ -436,7 +460,15 @@ def _classify(store,scope,header,item,step):
             valid=valid and expected==len(rows)
         return ("completed","semantic_current",result) if valid else ("held","semantic_review_required",result)
     if stage=="learning":
-        result=learning.submit(store,sub,payload)
+        if verify_only:
+            key=learning._key(payload)
+            grant=learning._grant(sub,key)
+            with closing(store.connect()) as c,c:
+                c.execute("BEGIN")
+                row=learning._observation(c,sub,key,grant)
+                result={"candidate_id":row["candidate_id"],"state":row["state"]} if row and not learning._stale(c,sub,key) else {"state":"held"}
+        else:
+            result=learning.submit(store,sub,payload)
         if result["state"]=="accepted":
             with closing(store.connect()) as c,c:
                 c.execute("BEGIN")
@@ -446,7 +478,18 @@ def _classify(store,scope,header,item,step):
         return "held","learning_review_required",result
     if stage=="handoff":
         # Internal event checkpoint only, never an external delivery assertion.
-        result=events.consume(store,sub,payload)
+        with closing(store.connect()) as c,c:
+            c.execute("BEGIN")
+            event=events._event(c,sub,payload["event_id"])
+            if event["correlation"]!=item["item_id"] or event["stream"]!=payload["stream"]:
+                raise PermissionError("run_handoff_correlation_mismatch")
+            if verify_only:
+                receipt=c.execute("""SELECT version FROM technical_fabric_consumer_receipt
+                    WHERE project=? AND principal=? AND consumer=? AND event_id=? AND stream=?""",
+                    (sub.project,sub.principal,payload["consumer"],payload["event_id"],payload["stream"])).fetchone()
+                result={"event_id":payload["event_id"],"checkpoint":receipt[0]} if receipt and receipt[0]==event["version"] else {}
+        if not verify_only:
+            result=events.consume(store,sub,payload)
         if result.get("event_id")==payload["event_id"] and type(result.get("checkpoint")) is int:
             return "completed","internal_checkpoint_committed",result
         return "held","handoff_not_current",result
@@ -482,10 +525,13 @@ def tick(store,scope,body,header):
         if row is None:
             break
         item,step=index[(row["item_id"],row["ordinal"])]
-        if row["input_digest"]!=digest([item["source_sha256"],step["stage"],step["input"]]):
+        if (row["source_id"],row["source_revision"],row["stage"],row["input_digest"])!=(item["source_id"],item["source_revision"],step["stage"],digest([item["source_sha256"],step["stage"],step["input"]])):
             state,reason,outcome="held","integrity_hold",None
         else:
             try:
+                for prior in item["steps"][:row["ordinal"]]:
+                    if _classify(store,current,header,item,prior,verify_only=True)[0]!="completed":
+                        raise PermissionError("run_predecessor_no_longer_current")
                 state,reason,outcome=_classify(store,current,header,item,step)
             except PermissionError:
                 state,reason,outcome="held","credential_unavailable",None
@@ -496,8 +542,10 @@ def tick(store,scope,body,header):
             except (ConnectionError,TimeoutError):
                 state="retryable" if row["attempts"]+1<MAX_ATTEMPTS else "held"
                 reason,outcome="stage_unavailable",None
-            except (ValueError,KeyError,sqlite3.Error):
+            except (ValueError,KeyError):
                 state,reason,outcome="held","stage_validation_hold",None
+            except sqlite3.Error:
+                state,reason,outcome="failed","database_integrity_failure",None
         with closing(store.connect()) as c,c:
             c.execute("BEGIN IMMEDIATE")
             run=_run(c,current,rid)
@@ -561,7 +609,7 @@ def recover_preview(store,scope,body):
 
 
 def _recover_row(c,run,body):
-    if run["state"] not in ("active","held","paused"):
+    if run["state"] not in ("active","held","paused","cancelling"):
         raise ValueError("run_recovery_state")
     if type(body["ordinal"]) is not int:
         raise ValueError("invalid_run_ordinal")
@@ -586,6 +634,10 @@ def recover(store,scope,body):
             raise ValueError("run_recovery_preview_changed")
         # Operator confirms prior process stopped. Never automatically steal
         # a running reservation on a clock deadline.
+        if run["state"]=="cancelling":
+            _transition(c,row,"cancelled","operator_quiesced",outcome=digest(correction))
+            state=_refresh(c,run)
+            return {"schema":SCHEMA,"state":state,"resume_required":False,"native_effect":False}
         _transition(c,row,"pending","operator_revalidated",outcome=digest(correction))
         c.execute("UPDATE technical_run SET state='paused',revision=revision+1,changed_at=? WHERE run_id=?",
             (stamp(),run["run_id"]))

@@ -28,6 +28,7 @@ from msc_ingest_upload import (
     abort_folder_batch,
     finalize_folder_batch,
     receive_upload,
+    receive_resumable_chunk,
     start_folder_batch,
 )
 
@@ -1525,6 +1526,19 @@ class Handler(runtime.Handler):
                         "detail": str(exc),
                     },
                 )
+            return
+
+        if path == "/api/ingest/folder-batches/chunk":
+            try:
+                result=receive_resumable_chunk(runtime,self.rfile,batch_id=query.get("batch_id",[""])[0],
+                    relative_path=query.get("relative_path",[""])[0],offset=int(query.get("offset",["-1"])[0]),
+                    total_bytes=int(query.get("total_bytes",["0"])[0]),content_length=int(self.headers.get("Content-Length","0")),
+                    expected_sha256=self.headers.get("X-MSC-File-SHA256",""),
+                    prefix_sha256=self.headers.get("X-MSC-Prefix-SHA256",""),
+                    chunk_sha256=self.headers.get("X-MSC-Chunk-SHA256",""))
+                self._send(HTTPStatus.OK if result["received"] else HTTPStatus.CONFLICT,{"ok":result["received"],**result})
+            except (UploadError,ValueError,TypeError) as exc:
+                self._send(HTTPStatus.CONFLICT,{"ok":False,"error":"resumable_chunk_rejected","detail":str(exc)})
             return
 
         if path == "/api/ingest/folder-batches/start":

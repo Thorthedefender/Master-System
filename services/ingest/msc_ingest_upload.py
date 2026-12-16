@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import json
+import hashlib
+import threading
+from functools import wraps
 import os
 import re
 import shutil
@@ -25,6 +28,32 @@ class UploadStorageInsufficient(UploadError):
 
 _BATCH_ID_RE = re.compile(r"^fld_[a-f0-9]{32}$")
 _BATCH_META = "batch.json"
+_BATCH_LOCK = threading.RLock()
+_MAX_CHUNK = 8 * 1024 * 1024
+
+
+def _serialized(fn):
+    @wraps(fn)
+    def locked(*args, **kwargs):
+        with _BATCH_LOCK:
+            return fn(*args, **kwargs)
+    return locked
+
+
+def _sync_dir(path):
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _sha_file(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as src:
+        for chunk in iter(lambda: src.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def _safe_filename(value: str) -> str:
@@ -60,10 +89,15 @@ def _write_batch_meta(root: Path, data: dict[str, Any]) -> None:
     data["updated_at_epoch"] = time.time()
     target = root / _BATCH_META
     temp = root / (_BATCH_META + ".tmp")
-    temp.write_text(json.dumps(data, indent=2, sort_keys=True), encoding="utf-8")
+    with temp.open("w", encoding="utf-8") as out:
+        json.dump(data, out, indent=2, sort_keys=True)
+        out.flush()
+        os.fsync(out.fileno())
     os.replace(temp, target)
+    _sync_dir(root)
 
 
+@_serialized
 def cleanup_stale_folder_batches(
     runtime: Any,
     *,
@@ -84,7 +118,7 @@ def cleanup_stale_folder_batches(
     removed: list[str] = []
     kept: list[str] = []
     for root in sorted(batches_root.iterdir(), key=lambda path: path.name):
-        if not root.is_dir() or not _BATCH_ID_RE.fullmatch(root.name):
+        if not root.is_dir() or root.is_symlink() or not _BATCH_ID_RE.fullmatch(root.name):
             continue
         metadata: dict[str, Any] = {}
         try:
@@ -103,9 +137,14 @@ def cleanup_stale_folder_batches(
             last_activity = float(updated if updated is not None else created)
         except (TypeError, ValueError):
             last_activity = fallback_mtime
-        if now_value - last_activity > ttl:
-            shutil.rmtree(root, ignore_errors=True)
-            removed.append(root.name)
+        if now_value - last_activity > ttl and metadata.get("state") in {"RECEIVING", "FINALIZED"}:
+            # FINALIZING/FAILED_FINALIZE may contain the only retryable original.
+            # Never remove an ambiguous or active session automatically.
+            try:
+                shutil.rmtree(root)
+                removed.append(root.name)
+            except OSError:
+                kept.append(root.name)
         else:
             kept.append(root.name)
 
@@ -121,7 +160,7 @@ def cleanup_stale_folder_batches(
 def _read_batch_meta(runtime: Any, batch_id: str) -> tuple[Path, dict[str, Any]]:
     root = _folder_batch_root(runtime, batch_id)
     target = root / _BATCH_META
-    if not target.is_file():
+    if root.is_symlink() or target.is_symlink() or not target.is_file():
         raise UploadError("folder batch not found")
     try:
         data = json.loads(target.read_text(encoding="utf-8"))
@@ -129,9 +168,13 @@ def _read_batch_meta(runtime: Any, batch_id: str) -> tuple[Path, dict[str, Any]]
         raise UploadError("folder batch metadata is invalid") from exc
     if not isinstance(data, dict) or data.get("batch_id") != batch_id:
         raise UploadError("folder batch metadata does not match request")
+    ttl = max(3600, int(os.getenv("MSC_INGEST_FOLDER_BATCH_TTL_SECONDS", "86400")))
+    if data.get("state") == "RECEIVING" and time.time() - float(data.get("updated_at_epoch", data.get("created_at_epoch", 0))) > ttl:
+        raise UploadError("folder_batch_expired")
     return root, data
 
 
+@_serialized
 def start_folder_batch(
     runtime: Any,
     *,
@@ -180,6 +223,7 @@ def start_folder_batch(
     }
 
 
+@_serialized
 def abort_folder_batch(runtime: Any, batch_id: str) -> dict[str, Any]:
     root, metadata = _read_batch_meta(runtime, batch_id)
     shutil.rmtree(root, ignore_errors=True)
@@ -219,12 +263,16 @@ def _write_upload_stream(
                 out.write(chunk)
                 written += len(chunk)
                 remaining -= len(chunk)
+            out.flush()
+            os.fsync(out.fileno())
         os.replace(partial, target)
+        _sync_dir(target.parent)
         return written
     finally:
         partial.unlink(missing_ok=True)
 
 
+@_serialized
 def _receive_folder_batch_file(
     runtime: Any,
     stream: BinaryIO,
@@ -246,6 +294,8 @@ def _receive_folder_batch_file(
     if files_root != target and files_root not in target.parents:
         raise UploadError("folder upload path escaped batch storage")
 
+    if safe_relative_path in metadata.get("resumable", {}):
+        raise UploadError("resumable upload already exists for path")
     written = _write_upload_stream(
         target,
         stream,
@@ -265,6 +315,93 @@ def _receive_folder_batch_file(
     }
 
 
+@_serialized
+def receive_resumable_chunk(runtime, stream, *, batch_id, relative_path, offset, total_bytes,
+                            content_length, expected_sha256, prefix_sha256, chunk_sha256):
+    """Explicit chunk protocol; immutable digest/size and verified committed prefix."""
+    root, metadata = _read_batch_meta(runtime, batch_id)
+    if metadata.get("state") != "RECEIVING":
+        raise UploadError("folder batch is not accepting files")
+    rel = _safe_relative_upload_path(relative_path, "")
+    if not rel or rel != relative_path:
+        raise UploadError("resumable path must be canonical")
+    if any(type(x) is not int for x in (offset,total_bytes,content_length)) or not 0 <= offset <= total_bytes:
+        raise UploadError("invalid upload offset")
+    if not 0 < content_length <= _MAX_CHUNK or offset+content_length > total_bytes:
+        raise UploadError("invalid chunk length")
+    if not 0 < total_bytes <= min(int(runtime.MAX_FILE_BYTES), int(metadata["expected_bytes"])):
+        raise UploadTooLarge("resumable file exceeds declared limit")
+    for digest in (expected_sha256,prefix_sha256,chunk_sha256):
+        if not isinstance(digest,str) or not re.fullmatch(r"[a-f0-9]{64}",digest):
+            raise UploadError("invalid upload digest")
+    sessions = metadata.setdefault("resumable",{})
+    target = root / "files" / rel
+    work = root / "resume" / hashlib.sha256(rel.encode()).hexdigest()
+    work.parent.mkdir(parents=True,exist_ok=True)
+    entry = sessions.get(rel)
+    if entry is None:
+        if offset != 0 or target.exists() or len(sessions) >= int(metadata["expected_files"]):
+            raise UploadError("resume session conflict")
+        if sum(int(x["total_bytes"]) for x in sessions.values()) + total_bytes > int(metadata["expected_bytes"]):
+            raise UploadTooLarge("resumable batch byte budget exceeded")
+        entry = {"offset":0,"total_bytes":total_bytes,"sha256":expected_sha256,
+                 "prefix_sha256":hashlib.sha256(b"").hexdigest(),"complete":False}
+        sessions[rel] = entry
+        _write_batch_meta(root,metadata)
+    if entry["sha256"] != expected_sha256 or entry["total_bytes"] != total_bytes:
+        raise UploadError("resume identity conflict")
+    # A crash after publication but before metadata completion is recoverable.
+    if target.is_file() and not target.is_symlink() and target.stat().st_size==total_bytes and _sha_file(target)==expected_sha256:
+        entry.update(offset=total_bytes,prefix_sha256=expected_sha256,complete=True)
+        _write_batch_meta(root,metadata)
+        return {"received":True,"offset":total_bytes,"prefix_sha256":expected_sha256,"complete":True,"replayed":True}
+    if entry["complete"]:
+        raise UploadError("completed upload failed integrity check")
+    if offset != entry["offset"] or prefix_sha256 != entry["prefix_sha256"]:
+        return {"received":False,"offset":entry["offset"],"prefix_sha256":entry["prefix_sha256"],"complete":False,"error":"resume_offset_or_prefix_conflict"}
+    if shutil.disk_usage(work.parent).free < content_length:
+        raise UploadStorageInsufficient("insufficient chunk storage")
+    with work.open("a+b") as file:
+        file.seek(0,os.SEEK_END)
+        if file.tell() < offset:
+            raise UploadError("committed prefix missing")
+        file.truncate(offset)
+        file.seek(0)
+        digest=hashlib.sha256()
+        for part in iter(lambda:file.read(1024*1024),b""):
+            digest.update(part)
+        if digest.hexdigest()!=prefix_sha256:
+            raise UploadError("committed prefix checksum mismatch")
+        chunk=bytearray()
+        while len(chunk)<content_length:
+            part=stream.read(content_length-len(chunk))
+            if not part:
+                raise UploadError("interrupted chunk")
+            chunk.extend(part)
+        if hashlib.sha256(chunk).hexdigest()!=chunk_sha256:
+            raise UploadError("chunk checksum mismatch")
+        file.seek(offset)
+        file.write(chunk)
+        file.flush()
+        os.fsync(file.fileno())
+        digest.update(chunk)
+    new_offset=offset+content_length
+    actual=digest.hexdigest()
+    if new_offset==total_bytes:
+        if actual!=expected_sha256:
+            with work.open("r+b") as file:
+                file.truncate(offset)
+                file.flush()
+                os.fsync(file.fileno())
+            raise UploadError("full upload checksum mismatch")
+        target.parent.mkdir(parents=True,exist_ok=True)
+        os.replace(work,target)
+        _sync_dir(target.parent)
+    entry.update(offset=new_offset,prefix_sha256=actual,complete=new_offset==total_bytes)
+    _write_batch_meta(root,metadata)
+    return {"received":True,"offset":new_offset,"prefix_sha256":actual,"complete":entry["complete"],"replayed":False}
+
+
 def _folder_finalize_storage_state(
     runtime: Any,
     root: Path,
@@ -278,7 +415,7 @@ def _folder_finalize_storage_state(
     zip_overhead = max(1024 * 1024, members * 512)
     archive_estimate = unpacked + zip_overhead
     margin = float(getattr(runtime, "PREFLIGHT_STORAGE_MARGIN", 1.1))
-    downstream_required = int((archive_estimate + unpacked) * max(1.0, margin))
+    downstream_required = int((archive_estimate + 2 * unpacked) * max(1.0, margin))
     required_free = archive_estimate + downstream_required
     usage = shutil.disk_usage(root)
     free = int(usage.free)
@@ -318,9 +455,16 @@ def _deterministic_folder_archive(
     return archive
 
 
+@_serialized
 def finalize_folder_batch(runtime: Any, batch_id: str) -> dict[str, Any]:
     root, metadata = _read_batch_meta(runtime, batch_id)
+    if metadata.get("state") == "FINALIZED":
+        return {"ok":True,"batch_id":batch_id,"job":runtime.STORE.get_job(metadata["job_id"]),"deduplicated":True}
     files_root = root / "files"
+    for rel, entry in metadata.get("resumable",{}).items():
+        path=files_root/rel
+        if not entry.get("complete") or not path.is_file() or path.is_symlink() or _sha_file(path)!=entry["sha256"]:
+            raise UploadError("resumable file incomplete or changed")
     files = sorted(
         (path for path in files_root.rglob("*") if path.is_file()),
         key=lambda path: path.relative_to(files_root).as_posix().lower(),
@@ -385,7 +529,11 @@ def finalize_folder_batch(runtime: Any, batch_id: str) -> dict[str, Any]:
         _write_batch_meta(root, metadata)
         raise
 
-    shutil.rmtree(root, ignore_errors=True)
+    metadata.update(state="FINALIZED",job_id=job["id"])
+    _write_batch_meta(root,metadata)
+    # Retain a small durable completion receipt; accepted source lives in ingest storage.
+    shutil.rmtree(files_root, ignore_errors=True)
+    archive.unlink(missing_ok=True)
     return {
         "ok": True,
         "batch_id": batch_id,

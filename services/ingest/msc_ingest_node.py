@@ -199,6 +199,11 @@ def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str,
             infos = zf.infolist()
             safety = _zip_safety(infos)
             blockers.extend(safety["blockers"])
+            if not safety.get("inspection_complete",True):
+                # No manifest/member reads after the entry ceiling is exceeded.
+                return {"ok":True,"schema":"MSC-INGEST-PREFLIGHT-1.0","source":{"name":source.name,"size_bytes":int(stat_result.st_size),"settled":settled,"container":"zip"},
+                        "accepted":False,"blockers":blockers,"warnings":[],"archive":{"member_count":len(infos),"inspection_complete":False,"remediation":safety["remediation"]},
+                        "decryption":decryption,"storage":{},"limits":ingest_limits(),"side_effects":{"staging_written":False,"database_written":False}}
             files = [info for info in infos if not info.is_dir()]
             total_unpacked = sum(max(0, int(info.file_size)) for info in files)
             largest = max((int(info.file_size) for info in files), default=0)
@@ -995,6 +1000,9 @@ def _record_staged_artifact(
             "owner_review_required_for_learning": True,
         }
     classification = apply_analysis_guard(classification, artifact_metadata["content_analysis"])
+    if artifact_metadata.get("nested_archive_status") == "nested_archive_depth_exceeded":
+        from dataclasses import replace
+        classification = replace(classification, disposition="QUARANTINE", reason=classification.reason+"; nested archive depth exceeded")
     artifact_metadata["classification_receipt"] = classification.receipt()
     artifact_metadata["route_trace"] = route_trace(classification,
         observed=classification.observed_domain_codes,
@@ -1492,6 +1500,10 @@ def _process_zip(
             except Exception:
                 work.unlink(missing_ok=True)
                 raise
+            # Nested archives are opaque evidence, never recursively expanded.
+            with work.open("rb") as nested_stream:
+                nested_prefix=nested_stream.read(8)
+            nested_archive = rel.lower().endswith((".zip",".tar",".tgz",".tar.gz",".7z",".rar")) or nested_prefix.startswith((b"PK\x03\x04",b"PK\x05\x06",b"7z\xbc\xaf\x27\x1c",b"Rar!"))
             results.append(
                 _record_staged_artifact(
                     job_id=job_id,
@@ -1509,6 +1521,8 @@ def _process_zip(
                         "encrypted_container_member": encrypted_member,
                         "decryption_protocol": "zip-password" if encrypted_member else None,
                         "decryption_secret_persisted": False,
+                        "nested_archive_depth_limit": 1 if nested_archive else None,
+                        "nested_archive_status": "nested_archive_depth_exceeded" if nested_archive else None,
                     },
                 )
             )

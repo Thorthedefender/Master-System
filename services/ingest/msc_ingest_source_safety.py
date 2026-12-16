@@ -82,7 +82,10 @@ def inspect_zip_members(infos, *, max_members, max_file_bytes, max_unpacked_byte
     unsafe = symlinks = special = oversized = collisions = invalid_sizes = 0
     total = 0
     if len(infos) > max_members:
-        blockers.append(f"archive member count {len(infos)} exceeds limit {max_members}")
+        return {"blockers":["archive_member_limit"],"unsafe_path_members":0,"symlink_members":0,
+                "special_members":0,"oversized_members":0,"path_collisions":0,"invalid_size_members":0,
+                "total_unpacked_bytes":0,"inspection_complete":False,
+                "remediation":"Owner may split original archive into separately verified packages within configured limits."}
     for info in infos:
         size = int(info.file_size)
         if size < 0 or (info.is_dir() and size != 0):
@@ -123,7 +126,7 @@ def inspect_zip_members(infos, *, max_members, max_file_bytes, max_unpacked_byte
                          (collisions, "path collision"), (invalid_sizes, "invalid size")):
         if count:
             blockers.append(f"{count} archive member(s): {label}")
-    return {"blockers": blockers, "unsafe_path_members": unsafe,
+    return {"blockers": blockers, "inspection_complete": True, "unsafe_path_members": unsafe,
             "symlink_members": symlinks, "special_members": special,
             "oversized_members": oversized, "path_collisions": collisions,
             "invalid_size_members": invalid_sizes, "total_unpacked_bytes": total}

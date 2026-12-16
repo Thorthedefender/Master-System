@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–012 implementation submitted, validation pending; 013–500 remain OPEN. No transaction formally accepted.
+Transactions 001–015 implementation submitted, validation pending; 016–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -49,9 +49,9 @@ Transactions 001–012 implementation submitted, validation pending; 013–500 r
 | PR37-010 | IMPLEMENTED_VALIDATION_PENDING | Lifecycle coordinator |
 | PR37-011 | IMPLEMENTED_VALIDATION_PENDING | Persistent world model |
 | PR37-012 | IMPLEMENTED_VALIDATION_PENDING | Observation freshness |
-| PR37-013 | OPEN | Fact versus inference |
-| PR37-014 | OPEN | Source authority hierarchy |
-| PR37-015 | OPEN | Cross-service clock integrity |
+| PR37-013 | IMPLEMENTED_VALIDATION_PENDING | Fact versus inference |
+| PR37-014 | IMPLEMENTED_VALIDATION_PENDING | Source authority hierarchy |
+| PR37-015 | IMPLEMENTED_VALIDATION_PENDING | Cross-service clock integrity |
 | PR37-016 | OPEN | State revision fences |
 | PR37-017 | OPEN | Capability health matrix |
 | PR37-018 | OPEN | Degraded-mode mapping |
@@ -593,3 +593,14 @@ Three native implementations and targeted fixtures committed. Local GitHub DNS l
 - **PR37-012** — `a9652566e123702be7a59391033855a300650d15`. Native cognitive context previously ranked persisted observations without age checks; merged patches could refresh old fields implicitly. Added `msc_observation_freshness.py`: capped 2,048 process-local receipt digests, monotonic TTL (60s service/probe, 120s relationship, 300s default), strict timestamp/future checks, partial merge held, restored/untracked data historical. Native world state annotates freshness and native cognitive context excludes ineligible entities/relations (both endpoints must be eligible), emits explicit refresh-needed candidate plan and keeps historical totals labeled. Fixtures cover monotonic expiry, invalid/future timestamps, partial merge, full re-observation, restart and current-context exclusion. Limits: freshness is local receipt age not verified external observation time, policies are conservative engineering defaults pending owner/host calibration; receipt loss on restart or eviction deliberately requires re-observation, partial merged entities are held in full rather than per-field refresh, other memory/logic/domain/health evidence lanes and simulations not comprehensively freshness-gated. No automatic refresh dispatch or execution authority added.
 
 Next transaction: PR37-013 (Fact versus inference).
+
+
+## PR37 implementation batch 013–015
+
+Three native implementation commits and targeted regression fixtures submitted. Repository read-back verifies native cycle, logic, conflict, inventory and freshness wiring; local git ls-remote failed with DNS resolution for github.com (exit 128). No executable repository tests, manual Actions dispatch, merge, deployment, live-state access, Lab internal development or expanded authority. Additive causal sequence table requires historical migration/rollback testing.
+
+- **PR37-013** — `950e13c505acbf7a84871642422ff08b6f803489`. Native cycle previously merged caller observations after runtime declarations, and logic could replace initial facts. Added typed evidence envelope persisted in existing cycle result JSON, reported observations separate from runtime declarations and rule hypotheses, protected initial facts, preserved proposed/held rule conclusions, server safety declarations override conflicting caller fields, action always requires owner approval and never executes. Conflict extraction retains held proposals. Fixture covers contradictory rule, forged safety fields and persisted envelope. Readback exposure in recent cycles included in 015. Limits: legacy standalone logic evaluation remains compatible, hypotheses can still forward-chain on derived candidate fields; caller reports are not verified measurements, historical cycles have null evidence, no independent hypothesis promotion lifecycle or comprehensive domain evidence migration.
+- **PR37-014** — `680a87c07eb91eee15a4236d8f35b2ed09abbcb6`. Existing conflict store used display source strings and fixed confidence for reports/rules, replaced candidate list on recurrent detection and accepted arbitrary resolution values. Added documented native lane precedence (runtime declaration 40, current world receipt 30, reported observation 20, rule hypothesis 10, unknown 0), stable lane/source/value deduplication, no fabricated report/rule confidence, ordered review-only candidates, preserved prior candidates for same conflict fingerprint, reopened resolved conflict when newly distinct claim identity arrives, rejected choices outside candidates. Fixture covers duplicate source, later lower-rank report, novel-source reopening and invalid adjudication. Limits: lane rank is provisional and not authenticated source authority; conflict grouping remains legacy key/value fingerprint, historic candidates not evidence of current truth, candidate accumulation not yet retention-bounded, same-source renewed evidence may require further revision handling. Existing adjudication endpoint authorization not independently certified; no automatic winner or native state mutation.
+- **PR37-015** — `401213c56197b3a9f9d0f4c2deec615910325234`. Native cycle history used wall timestamps; health cache clamped negative elapsed time and world receipts lacked wall/monotonic drift comparison. Added strict aware UTC normalization, local discontinuity detection, approximate peer HTTP Date offset with RTT/second-resolution uncertainty, fixed native probe cache reporting and negative age rejection, world receipt clock holds, per-phase sequence and durable SQLite causal sequence for cycle/feedback with parent cycle link and commit-ordered recent cycles. Fixtures cover naive/offset timestamps, remote skew estimate, backward wall clock and equal/backward cycle timestamps. Limits: HTTP Date can originate at proxy and is unauthenticated, 5s tolerance is provisional, not distributed clock synchronization or globally causal order; historical cycles without sequence remain wall-time fallback explicitly null, other domain/service stores not migrated, feedback downstream effects are not atomic with its receipt, no live peer measurements.
+
+Next transaction: PR37-016 (State revision fences).

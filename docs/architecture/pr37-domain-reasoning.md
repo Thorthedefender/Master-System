@@ -1,0 +1,3 @@
+# PR37-091 Domain reasoning adapters
+
+Optional observations.domain_request contains schema MSC-DOMAIN-REASONING-1.0, domain and exact typed input. Existing explicit legacy-shared scope preflight required. Operational status, identity report, relational edge report and learning outcome report validated before source reads. No domain source lookup, identity resolution, accepted edge or learning write; nonoperational reports force review hold. Scope is still legacy shared, not domain-isolated. Generic compatibility remains and cannot certify domain claims. Seven regression methods. Full domain-specific native store adapters and authenticated per-domain grants remain outstanding; partial scope.

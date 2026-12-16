@@ -30,6 +30,7 @@ from services.fabric.msc_numerical_verification import verify_cycle_numerics
 from services.fabric.msc_temporal_verification import verify_cycle_temporal
 from services.fabric.msc_structured_inference import verify_cycle_inference
 from services.fabric.msc_confidence_calibration import verify_cycle_calibration
+from services.fabric.msc_context_authority_boundary import verify_cycle_boundary, strip_controls
 
 SCHEMA = "MSC-COGNITIVE-RUNTIME-1.5"
 
@@ -76,6 +77,7 @@ class CognitiveRuntimeCoordinator:
         verify_cycle_numerics(cycle)
         verify_cycle_temporal(cycle)
         verify_cycle_calibration(cycle)
+        verify_cycle_boundary(cycle)
         verify_cycle_inference(cycle)
         memory=retained["memory_recall"]
         world=retained["world_context"]
@@ -108,6 +110,7 @@ class CognitiveRuntimeCoordinator:
             decision_titles = [x.get("title", "") for x in (decision or {}).get("candidates", [])[:3]]
             skill_query = "\n".join([cycle.get("goal") or "", *(cycle.get("candidate_plan") or []), *decision_titles])
             facts,_ = strip_claims(filter_facts(candidate_facts(cycle["logic"],retained["evidence"]["claim_verification"]),retained["evidence"]["step_consistency"]),lane="candidate_facts")
+            facts=strip_controls(facts)
             # Later uncertainty cannot be overwritten by the earlier logic seed.
             facts["confidence"]=cycle["confidence"]
             skills = self.skill_store.match(query=skill_query, facts=facts, limit=8)
@@ -134,6 +137,7 @@ class CognitiveRuntimeCoordinator:
         verify_cycle_numerics(cycle)
         verify_cycle_temporal(cycle)
         verify_cycle_calibration(cycle)
+        verify_cycle_boundary(cycle)
         verify_cycle_inference(cycle)
         verify_context(cycle,cycle["context_compression"])
         verify_candidate(cycle,current_context().run_id)

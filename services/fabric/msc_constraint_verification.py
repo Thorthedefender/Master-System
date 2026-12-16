@@ -9,6 +9,7 @@ from services.fabric.msc_causal_guard import strip_claims
 from services.fabric.msc_identity_grounding import split_identity_claims
 from services.fabric.msc_relationship_grounding import split_relationship_claims
 from services.fabric.msc_rule_applicability import truth
+from services.fabric.msc_context_authority_boundary import strip_controls
 
 SCHEMA="MSC-HARD-CONSTRAINT-CHECK-1.0"
 PREFIX="hard:"
@@ -64,9 +65,11 @@ def check(constraints,facts):
 def projection(logical,evidence,graph,observations):
     values=filter_facts(candidate_facts(logical,evidence["claim_verification"]),evidence["step_consistency"])
     values,_=strip_claims(values)
+    values=strip_controls(values)
     grounded,_=split_identity_claims(observations)
     grounded,_=split_relationship_claims(grounded)
     grounded,_=strip_claims(grounded)
+    grounded=strip_controls(grounded)
     conflicts={g["address"][1] for g in graph["disagreements"] if len(g["address"])==2 and g["address"][0]=="cycle"}
     return {k:v for k,v in values.items() if k not in conflicts and (k not in observations or k in grounded)
             and re.sub(r"[^a-z0-9]","",k.lower()) not in DENIED}

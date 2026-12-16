@@ -46,6 +46,7 @@ from services.fabric.msc_numerical_verification import check as check_numerics, 
 from services.fabric.msc_temporal_verification import check as check_temporal, verify_cycle_temporal
 from services.fabric.msc_structured_inference import build as build_inference, verify_cycle_inference
 from services.fabric.msc_confidence_calibration import native_receipt as calibration_receipt, verify_cycle_calibration
+from services.fabric.msc_context_authority_boundary import assess as assess_boundary, strip_controls, control_key, verify_cycle_boundary
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
@@ -240,6 +241,7 @@ class CognitiveCycleEngine:
         grounded_observations,identity_grounding = split_identity_claims(observations)
         grounded_observations,relationship_grounding = split_relationship_claims(grounded_observations)
         grounded_observations,_ = strip_claims(grounded_observations)
+        grounded_observations=strip_controls(grounded_observations)
         premises = [*constraints]
         premises.extend(f"{key}={value}" for key, value in grounded_observations.items())
         recall_query = "\n".join([goal, *premises])
@@ -300,7 +302,7 @@ class CognitiveCycleEngine:
             "may_execute": False,
         }
         facts = {**grounded_observations, **runtime_facts}
-        logical = self.logic.evaluate(facts, protected_keys=set(facts) | SAFETY_KEYS, blocked_key=lambda key: identity_key(key) or relationship_key(key) or causal_key(key),preserve_conflicts=True)
+        logical = self.logic.evaluate(facts, protected_keys=set(facts) | SAFETY_KEYS, blocked_key=lambda key: identity_key(key) or relationship_key(key) or causal_key(key) or control_key(key),preserve_conflicts=True)
         manifest = build_manifest(goal=goal,constraints=constraints,observations=observations,
             memory=memory_recall,world=world_context,reasoning=reasoning,logical=logical,
             memory_available=self.memory is not None,world_available=self.world is not None,
@@ -336,8 +338,10 @@ class CognitiveCycleEngine:
         evidence["alternative_hypotheses"]=alternatives
         causal_guard=assess_causality(observations,logical,world_context)
         evidence["causal_guard"]=causal_guard
+        boundary=assess_boundary(goal=goal,constraints=constraints,observations=observations,memory=memory_recall,world=world_context,reasoning=reasoning,logical=logical)
+        evidence["context_authority_boundary"]=boundary
         # Preserve the manifest already bound to the claim receipt; use a derived checklist view.
-        review_manifest={**manifest,"gaps":sorted(set(manifest["gaps"])|({"opposing_evidence_review_required"} if counterexamples["review_hold"] else set())|({"alternative_hypotheses_review_required"} if alternatives["review_hold"] else set())|({"causal_evidence_review_required"} if causal_guard["review_hold"] else set())|({"step_dependency_review_required"} if consistency["review_hold"] else set())|({"hard_constraint_review_required"} if constraint_receipt["review_hold"] else set())|({"numerical_review_required"} if numerical_receipt["review_hold"] else set())|({"temporal_review_required"} if temporal_receipt["review_hold"] else set()))}
+        review_manifest={**manifest,"gaps":sorted(set(manifest["gaps"])|({"opposing_evidence_review_required"} if counterexamples["review_hold"] else set())|({"alternative_hypotheses_review_required"} if alternatives["review_hold"] else set())|({"causal_evidence_review_required"} if causal_guard["review_hold"] else set())|({"step_dependency_review_required"} if consistency["review_hold"] else set())|({"hard_constraint_review_required"} if constraint_receipt["review_hold"] else set())|({"numerical_review_required"} if numerical_receipt["review_hold"] else set())|({"temporal_review_required"} if temporal_receipt["review_hold"] else set())|({"context_authority_review_required"} if boundary["review_hold"] else set()))}
         information=missing_information(manifest=review_manifest,observations=observations,claim_receipt=claim_receipt,
                                         identity=identity_grounding,relationship=relationship_grounding)
         evidence["missing_information"]=information
@@ -354,6 +358,7 @@ class CognitiveCycleEngine:
         evidence["abstention"]=abstention
         evidence["confidence_calibration"]=calibration_receipt()
         derived,_ = strip_claims(filter_facts(candidate_facts(logical,claim_receipt),consistency),lane="candidate_facts")
+        derived=strip_controls(derived)
         self._phase(trace, "logic", "working_memory", "logic", 0.86, f"Evaluated {logical['fired_rules']} matching data rules over memory, world-state and active facts.")
         self._phase(trace, "causal", "logic", "causal_reasoning", 0.68, "Inspected structured causal claims; association and precedence do not establish causation.")
         self._phase(trace, "world_model", "causal_reasoning", "world_model", 0.67, "Used explicit World Model state as read-only evidence for consequence reasoning.")
@@ -473,6 +478,7 @@ class CognitiveCycleEngine:
         verify_cycle_numerics(result)
         verify_cycle_temporal(result)
         verify_cycle_calibration(result)
+        verify_cycle_boundary(result)
         evidence["structured_inference"]=build_inference(result)
         verify_cycle_inference(result)
         result["context_compression"]=compress_context(result)

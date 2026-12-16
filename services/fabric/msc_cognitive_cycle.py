@@ -57,6 +57,7 @@ from services.fabric.msc_conclusion_revision import snapshot as conclusion_snaps
 from services.fabric.msc_evidence_rationale import build as build_rationale, verify_cycle_rationale, history_preview
 from services.fabric.msc_domain_reasoning import inspect as inspect_domain, verify_cycle_domain
 from services.fabric.msc_long_context_preservation import check as check_long_context, verify_cycle_long_context
+from services.fabric.msc_reasoning_intent import inspect as inspect_intent, verify_cycle_intent
 from services.fabric.msc_context_manifest import explicit_scope
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
@@ -248,6 +249,7 @@ class CognitiveCycleEngine:
 
     def _run_candidate(self,goal,observations,constraints,cycle_id,journal,budget):
         domain_receipt=inspect_domain(observations,explicit_scope())
+        intent_receipt=inspect_intent(goal,observations,constraints)
         require_sources(self.memory,self.world,observations)
         model_selection,fallback_receipt=configured_fallback(self.logic,goal=goal,observations=observations,constraints=constraints,run_id=current_context().run_id)
         trace: list[dict[str, Any]] = []
@@ -333,6 +335,7 @@ class CognitiveCycleEngine:
             manifest["status"]="context_gaps"
         evidence=evidence_envelope(observations,runtime_facts,logical)
         evidence["domain_adapter"]=domain_receipt
+        evidence["intent_boundary"]=intent_receipt
         evidence["model_selection"]=model_selection
         evidence["inference_fallback"]=fallback_receipt
         evidence["reasoning_deadline_policy"]=policy_receipt()
@@ -367,7 +370,7 @@ class CognitiveCycleEngine:
         boundary=assess_boundary(goal=goal,constraints=constraints,observations=observations,memory=memory_recall,world=world_context,reasoning=reasoning,logical=logical)
         evidence["context_authority_boundary"]=boundary
         # Preserve the manifest already bound to the claim receipt; use a derived checklist view.
-        review_manifest={**manifest,"gaps":sorted(set(manifest["gaps"])|({"opposing_evidence_review_required"} if counterexamples["review_hold"] else set())|({"alternative_hypotheses_review_required"} if alternatives["review_hold"] else set())|({"causal_evidence_review_required"} if causal_guard["review_hold"] else set())|({"step_dependency_review_required"} if consistency["review_hold"] else set())|({"hard_constraint_review_required"} if constraint_receipt["review_hold"] else set())|({"numerical_review_required"} if numerical_receipt["review_hold"] else set())|({"temporal_review_required"} if temporal_receipt["review_hold"] else set())|({"context_authority_review_required"} if boundary["review_hold"] else set())|({"reasoning_termination_review_required"} if logical["reasoning_termination"]["review_hold"] else set())|({"domain_review_required"} if domain_receipt["review_hold"] else set()))}
+        review_manifest={**manifest,"gaps":sorted(set(manifest["gaps"])|({"opposing_evidence_review_required"} if counterexamples["review_hold"] else set())|({"alternative_hypotheses_review_required"} if alternatives["review_hold"] else set())|({"causal_evidence_review_required"} if causal_guard["review_hold"] else set())|({"step_dependency_review_required"} if consistency["review_hold"] else set())|({"hard_constraint_review_required"} if constraint_receipt["review_hold"] else set())|({"numerical_review_required"} if numerical_receipt["review_hold"] else set())|({"temporal_review_required"} if temporal_receipt["review_hold"] else set())|({"context_authority_review_required"} if boundary["review_hold"] else set())|({"reasoning_termination_review_required"} if logical["reasoning_termination"]["review_hold"] else set())|({"domain_review_required"} if domain_receipt["review_hold"] else set())|({"intent_review_required"} if intent_receipt["review_hold"] else set()))}
         information=missing_information(manifest=review_manifest,observations=observations,claim_receipt=claim_receipt,
                                         identity=identity_grounding,relationship=relationship_grounding)
         evidence["missing_information"]=information
@@ -533,6 +536,7 @@ class CognitiveCycleEngine:
         evidence["evidence_rationale"]=build_rationale(result)
         verify_cycle_rationale(result)
         verify_cycle_domain(result)
+        verify_cycle_intent(result)
         evidence["structured_inference"]=build_inference(result)
         verify_cycle_inference(result)
         checkpoint()

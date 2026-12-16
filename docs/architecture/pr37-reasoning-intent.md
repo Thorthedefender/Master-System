@@ -1,0 +1,3 @@
+# PR37-093 Ambiguous intent handling
+
+Optional typed observations.intent_request declaration plus conservative normalized goal-text signals for hypothetical, quoted, apparent approval and action-request intent. Declaration cannot override contrary signals; hold these cases for clarification/review. All intents remain candidate-only; no text supplies native execution approval. Request-bound receipt and independent action invariant checks in core and executive. Seven regression methods. Heuristic classification does not establish semantic intent, can over-hold ordinary analysis, and is not a substitute for native authorization. No dispatcher or approval mechanism added.

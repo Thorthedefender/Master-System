@@ -67,7 +67,7 @@ def build(cycle):
     abstention=ev["abstention"]
     require(canonical(abstention)==canonical(native_disposition(info,uncertainty,cycle["contradiction_graph"],receipt)))
     holds=("constraint_verification","numerical_verification","temporal_verification","step_consistency",
-           "counterexample_search","alternative_hypotheses","causal_guard","context_authority_boundary","reasoning_termination","domain_adapter")
+           "counterexample_search","alternative_hypotheses","causal_guard","context_authority_boundary","reasoning_termination","domain_adapter","intent_boundary")
     held=any(ev[k]["review_hold"] is not False for k in holds)
     require(not held or (info["prerequisites_unresolved"] is True and abstention["candidate_review_permitted"] is False))
     action=cycle["action"]

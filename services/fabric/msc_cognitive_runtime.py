@@ -41,6 +41,7 @@ from services.fabric.msc_conclusion_revision import verify_cycle_revision
 from services.fabric.msc_evidence_rationale import verify_cycle_rationale
 from services.fabric.msc_domain_reasoning import verify_cycle_domain
 from services.fabric.msc_long_context_preservation import verify_cycle_long_context
+from services.fabric.msc_reasoning_intent import verify_cycle_intent
 from services.fabric.msc_context_manifest import explicit_scope
 
 SCHEMA = "MSC-COGNITIVE-RUNTIME-1.5"
@@ -117,6 +118,7 @@ class CognitiveRuntimeCoordinator:
         verify_cycle_revision(cycle)
         verify_cycle_rationale(cycle)
         verify_cycle_domain(cycle)
+        verify_cycle_intent(cycle)
         verify_cycle_long_context(cycle)
         verify_cycle_inference(cycle)
         checkpoint()
@@ -202,6 +204,7 @@ class CognitiveRuntimeCoordinator:
         verify_cycle_revision(cycle)
         verify_cycle_rationale(cycle)
         verify_cycle_domain(cycle)
+        verify_cycle_intent(cycle)
         verify_cycle_long_context(cycle)
         verify_cycle_inference(cycle)
         checkpoint()

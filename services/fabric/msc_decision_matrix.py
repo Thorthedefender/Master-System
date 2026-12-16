@@ -21,6 +21,8 @@ from services.fabric.msc_reasoning_uncertainty import decision_bound
 from services.fabric.msc_priority_policy import priority, ordered, SCHEMA as PRIORITY_SCHEMA
 from services.fabric.msc_decision_scoring import score as score_candidate, verify_row as verify_scoring_row, SCHEMA as SCORING_SCHEMA
 from services.fabric.msc_decision_outcomes import review_outcome, verify_review_row, SCHEMA as OUTCOME_SCHEMA
+from services.fabric import msc_decision_registry as registry
+from services.fabric.msc_context_manifest import explicit_scope
 from typing import Any
 
 
@@ -85,6 +87,9 @@ class DecisionEvidenceStore:
                 CREATE INDEX IF NOT EXISTS idx_decision_events_created ON decision_events(created_at DESC);
                 """
             )
+
+            con.execute(registry.DDL)
+            con.execute(registry.INDEX)
 
     def _pulse(self, strength: float, payload: dict[str, Any]) -> None:
         if self.fabric is None:
@@ -313,6 +318,11 @@ class DecisionEvidenceStore:
                 "outcome_policy": OUTCOME_SCHEMA,
                 "top_review_candidate_id": next((x["candidate_id"] for x in stored if x["review_state"]!="blocked"),None),
             }
+            native_evidence=cycle.get("evidence") or {}
+            if "plan_revision" in native_evidence and "decision_outcome" in native_evidence:
+                journal_receipt=registry.build(cycle,matrix_id,stored)
+                registry.append(con,journal_receipt,now)
+                summary["decision_registry_sha256"]=journal_receipt["registry_sha256"]
             con.execute(
                 "UPDATE decision_matrices SET status=?,summary_json=? WHERE matrix_id=?",
                 (status, json.dumps(summary, sort_keys=True), matrix_id),
@@ -338,6 +348,15 @@ class DecisionEvidenceStore:
                 "high_conflict_can_be_bypassed": False,
             },
         }
+
+    def registry_page(self, cycle_id, *, after=0, limit=20):
+        """Internal legacy-scoped inspection; no new public endpoint."""
+        if not explicit_scope():
+            raise PermissionError("explicit_reasoning_scope_required")
+        from contextlib import closing
+        with closing(sqlite3.connect(self.db_path.resolve().as_uri()+"?mode=ro",uri=True,timeout=1)) as con:
+            con.execute("BEGIN")
+            return registry.page(con,cycle_id,after,limit)
 
     def state(self, limit: int = 20) -> dict[str, Any]:
         limit = max(1, min(100, int(limit)))
@@ -371,6 +390,15 @@ class DecisionEvidenceStore:
                 for candidate in matrix["candidates"]:
                     verify_scoring_row(candidate)
                     verify_review_row(candidate)
+                if "decision_registry_sha256" in matrix["summary"]:
+                    saved=con.execute("SELECT receipt_json FROM decision_evidence_registry WHERE matrix_id=?",
+                                      (matrix["matrix_id"],)).fetchone()
+                    if saved is None:
+                        raise ValueError("decision_registry_receipt_missing")
+                    receipt=registry.verify_record(json.loads(saved[0]),matrix["candidates"],
+                        matrix_id=matrix["matrix_id"],cycle_id=matrix["cycle_id"])
+                    if receipt["registry_sha256"]!=matrix["summary"]["decision_registry_sha256"]:
+                        raise ValueError("decision_registry_summary_mismatch")
             total = con.execute("SELECT COUNT(*) n FROM decision_matrices").fetchone()["n"]
             blocked = con.execute("SELECT COUNT(*) n FROM decision_matrices WHERE status='blocked_by_conflict'").fetchone()["n"]
         return {

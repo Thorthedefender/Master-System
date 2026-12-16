@@ -79,6 +79,7 @@ from services.fabric.msc_plan_rollback import assess as assess_rollback, parse a
 from services.fabric.msc_decision_scope import assess as assess_targets, parse as validate_targets, verify_cycle_scope
 from services.fabric.msc_execution_preconditions import assess as assess_execution_preconditions
 from services.fabric.msc_decision_validity import assess as assess_validity, parse as validate_validity, verify_cycle_validity, require_current as require_current_validity
+from services.fabric import msc_deferred_decisions as deferred
 from services.fabric.msc_plan_approval import DDL as PLAN_REVIEW_DDL, authorize as authorize_plan_review, review_receipt as plan_review_receipt, store_or_check as store_or_check_plan_review
 from services.fabric.msc_source_dependencies import index as source_index, validate_current, verify_current_cycle
 from services.fabric.msc_replay_cache import bind_dependencies
@@ -185,6 +186,7 @@ class CognitiveCycleEngine:
                 created_at TEXT NOT NULL)""")
 
             con.execute(PLAN_REVIEW_DDL)
+            con.executescript(deferred.DDL)
 
     @staticmethod
     def _observation_facts(observations: dict[str, Any]) -> dict[str, Any]:
@@ -915,6 +917,54 @@ class CognitiveCycleEngine:
             require_current_validity(stored,datetime.now(timezone.utc))
             store_or_check_plan_review(con,review,record=False,now=datetime.now(timezone.utc))
             return receipt
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def defer_decision(self, headers, body):
+        review=self.recheck_plan_review(headers,body)
+        with self._lock, self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            row=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(review["cycle_id"],)).fetchone()
+            if row is None:
+                raise PermissionError("deferred_candidate_unavailable")
+            stored=json.loads(row[0])
+            verify_context(stored,stored["context_compression"])
+            verify_cycle_outcome(stored)
+            current=authorize_plan_review(headers,body)
+            if plan_review_receipt(stored,current)!=review:
+                raise PermissionError("plan_review_grant_changed")
+            now=datetime.now(timezone.utc)
+            store_or_check_plan_review(con,review,record=False,now=now)
+            return deferred.enqueue(con,stored,review,now)
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def wake_deferred_decision(self, old_cycle_id, headers, body):
+        review=self.recheck_plan_review(headers,body)
+        with self._lock, self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            row=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(review["cycle_id"],)).fetchone()
+            if row is None:
+                raise PermissionError("deferred_candidate_unavailable")
+            stored=json.loads(row[0])
+            verify_context(stored,stored["context_compression"])
+            verify_current_cycle(self,stored)
+            current=authorize_plan_review(headers,body)
+            if plan_review_receipt(stored,current)!=review:
+                raise PermissionError("plan_review_grant_changed")
+            now=datetime.now(timezone.utc)
+            store_or_check_plan_review(con,review,record=False,now=now)
+            return deferred.wake(con,old_cycle_id,stored,review,now)
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def expire_deferred_decisions(self, limit=50):
+        """Internal maintenance only; no public route or recurring poll."""
+        if not explicit_scope():
+            raise PermissionError("explicit_reasoning_scope_required")
+        with self._lock, self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            return {"expired_count":deferred.expire(con,datetime.now(timezone.utc),limit),"execution_allowed":False}
 
     def recent(self, limit: int = 20) -> list[dict[str, Any]]:
         limit = max(1, min(100, int(limit)))

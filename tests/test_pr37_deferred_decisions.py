@@ -1,0 +1,59 @@
+import unittest
+import sqlite3
+from datetime import datetime,timezone,timedelta
+from unittest.mock import patch
+from services.fabric.msc_deferred_decisions import DDL,enqueue,wake,expire
+from services.fabric.msc_goal_normalization import digest
+from services.fabric.msc_decision_validity import SCHEMA
+
+NOW=datetime(2026,1,1,12,tzinfo=timezone.utc)
+def fixture(key,projection="a"):
+    v={"schema":SCHEMA,"declared":True,"observed_at":NOW.isoformat(),"expires_at":(NOW+timedelta(seconds=60)).isoformat()}
+    v["validity_sha256"]=digest(v)
+    r={"cycle_id":key,"revision_sha256":digest(key),"scope_sha256":"scope","objective_sha256":"goal"}
+    c={"cycle_id":key,"evidence":{"plan_revision":r,"decision_validity":v,"decision_outcome":{"outcome":"deferred"},
+        "source_dependencies":{"dependencies":[{"lane":"world","reference":"id","projection_sha256":projection}]}}}
+    review={"cycle_id":key,"revision_sha256":r["revision_sha256"],"operator_review_attested":True,"execution_approval":False,"receipt_sha256":digest([key,"review"])}
+    return c,review
+class QueueTests(unittest.TestCase):
+    def setUp(self):
+        self.con=sqlite3.connect(":memory:")
+        self.con.execute("CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY)")
+        self.con.execute("CREATE TABLE cognitive_plan_supersessions(previous_cycle_id TEXT PRIMARY KEY)")
+        self.con.executescript(DDL)
+        self.addCleanup(self.con.close)
+        for name,field in (("verify_cycle_plan_revision","plan_revision"),("verify_cycle_validity","decision_validity")):
+            p=patch("services.fabric.msc_deferred_decisions."+name,side_effect=lambda c,f=field:c["evidence"][f])
+            p.start();self.addCleanup(p.stop)
+        self.old,self.review=fixture("old")
+        self.new,self.new_review=fixture("new","b")
+        self.con.executemany("INSERT INTO cognitive_cycles VALUES(?)",[("old",),("new",)])
+    def test_enqueue_idempotent(self):
+        self.assertTrue(enqueue(self.con,self.old,self.review,NOW)["created"])
+        self.assertFalse(enqueue(self.con,self.old,self.review,NOW)["created"])
+    def test_changed_dependency_one_wake_only(self):
+        enqueue(self.con,self.old,self.review,NOW)
+        r=wake(self.con,"old",self.new,self.new_review,NOW)
+        self.assertEqual(r["status"],"review_requested")
+        self.assertFalse(r["execution_allowed"])
+        self.assertTrue(wake(self.con,"old",self.new,self.new_review,NOW)["duplicate"])
+    def test_same_dependency_stays_waiting(self):
+        enqueue(self.con,self.old,self.review,NOW)
+        c,r=fixture("new")
+        self.assertEqual(wake(self.con,"old",c,r,NOW)["status"],"waiting")
+    def test_expiry_sweep(self):
+        enqueue(self.con,self.old,self.review,NOW)
+        self.assertEqual(expire(self.con,NOW+timedelta(seconds=60)),1)
+        self.assertEqual(self.con.execute("SELECT status FROM cognitive_deferred_decisions").fetchone()[0],"expired")
+    def test_wrong_scope_denied(self):
+        enqueue(self.con,self.old,self.review,NOW)
+        self.new["evidence"]["plan_revision"]["scope_sha256"]="other"
+        with self.assertRaises(PermissionError):wake(self.con,"old",self.new,self.new_review,NOW)
+    def test_superseded_old_never_wakes(self):
+        enqueue(self.con,self.old,self.review,NOW)
+        self.con.execute("INSERT INTO cognitive_plan_supersessions VALUES('old')")
+        self.assertEqual(wake(self.con,"old",self.new,self.new_review,NOW)["status"],"superseded")
+    def test_index_tampering_rejected(self):
+        enqueue(self.con,self.old,self.review,NOW)
+        self.con.execute("UPDATE cognitive_deferred_dependencies SET projection_sha256='bad'")
+        with self.assertRaises(ValueError):wake(self.con,"old",self.new,self.new_review,NOW)

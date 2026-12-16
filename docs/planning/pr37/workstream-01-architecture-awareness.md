@@ -59,7 +59,7 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-047 | Runtime convergence | Repeated isolated boot from same state yields equivalent stable snapshot. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-048 | System invariants fault suite | Stale, missing and conflicting dependency state produces conservative outcomes. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-049 | Historical architecture migration | Candidate and old runtime start against isolated persisted fixture. | IMPLEMENTED_VALIDATION_PENDING |
-| PR37-050 | Architecture acceptance | Publish traced ownership, tested contracts, native gaps and actual evidence. | OPEN |
+| PR37-050 | Architecture acceptance | Publish traced ownership, tested contracts, native gaps and actual evidence. | IMPLEMENTED_VALIDATION_PENDING |
 
 ## Evidence
 
@@ -350,3 +350,8 @@ Next transaction: PR37-048 (System invariants fault suite).
 - Local git ls-remote executed and failed with Could not resolve host: github.com (exit 128). Seven new test methods plus updated existing fixture not executed. GitHub source/commit read-back completed; no manual Actions dispatch or merge.
 
 Next transaction: PR37-050 (Architecture acceptance).
+
+
+## PR37-050 — Architecture acceptance register
+
+- `575eb8c9b95ba10ac758347eb912e145ee32f28b`: published GET /api/master/architecture-acceptance and docs/architecture/pr37-architecture-acceptance.md. Refactored bounded source coverage to expose full audit to evidence matrix rather than only a paged sample. Every active catalog descriptor in a profile has source-domain candidate owner or explicit unresolved-owner gap, declared store ownership, contract status and native execution/recovery gaps. Three regression methods cover active catalog completeness, missing source and conflicting candidate owners. Seven explicit release blockers A01–A07, including executable validation, actual invocation/recovery ownership, historical volume/rollback, namespace/cross-store gaps, PR36 native bridges, live health and owner approval. No functional acceptance, full project catalog, grant or owner approval is claimed. All 50 architecture transactions have implementation submissions; 0 accepted. Acceptance endpoint is an inspection register, not a production dispatch switch. Static source references are not executed contracts or verified owners. Next workstream may proceed while release remains blocked.

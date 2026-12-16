@@ -1,6 +1,6 @@
 # Workstream 2 — Advanced reasoning and contextual intelligence
 
-**PR37-051–PR37-100 · 50 major targets · OPEN**
+**PR37-051–PR37-100 · 50 major targets · IMPLEMENTATION STARTED**
 
 Original scope trace: Core reasoning/orchestration; decision flow; guardrails.
 
@@ -10,7 +10,7 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 
 | Transaction | Major fix / upgrade | Proposed minimum acceptance criterion | Status |
 |---|---|---|---|
-| PR37-051 | Reasoning request contract | Validate objective, constraints, evidence scope, output schema and budget. | OPEN |
+| PR37-051 | Reasoning request contract | Validate objective, constraints, evidence scope, output schema and budget. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-052 | Cognitive lifecycle | Durable context, inference, verification and disposition stages; no partial-as-final. | OPEN |
 | PR37-053 | Context manifest | Every input has origin, revision, grant and relevance; flag missing evidence. | OPEN |
 | PR37-054 | Context retrieval relevance | Labeled fixtures exclude irrelevant and cross-project distractors. | OPEN |
@@ -121,3 +121,11 @@ Each package extends, rather than replaces, its original acceptance criterion. I
 | PR37-098 | Find generic errors masking missing context or verifier failure | Typed failure taxonomy, safe diagnostics and recovery guidance | Each injected error maps to distinct code |
 | PR37-099 | Audit telemetry logging raw context or sensitive reasoning | Minimized stage metrics, redaction and bounded retention | Synthetic secret marker absent from all outputs |
 | PR37-100 | Find quality acceptance based only on happy paths | Baseline-relative correctness, abstention, constraints and latency report | All mandatory negative tests pass; regressions explicit |
+
+
+## PR37-051 — Reasoning request contract
+
+- `fc228a2710119c490fdcd11107be37efa86ea1f1`, follow-up `ae252c727296411b1e71484ae3d14a21d968eaba`: audited both native brain-cycle HTTP adapters and core/executive cognitive engines. Removed objective coercion, constraint truncation and permissive malformed observation normalization; bounded typed input before fabric phases (64 KiB canonical input, 4000-character goal, 32 constraints each <=1000 characters, 200 observation keys, depth 8, 4096 nodes, finite numbers and signed 64-bit integers). Native cycle HTTP parser requires unique framing, JSON type, no duplicate fields or transfer coding, 128 KiB wire limit. Optional explicit v1 reasoning_request envelope validates actual legacy-shared source scope, output schema and fixed existing native retrieval/logic ceilings; independent default-deny bearer digest MSC_MASTER_REASONING_SCOPE_TOKEN_SHA256 required before native dispatch. No grant provisioned, synthetic startup rejects new grant configuration. Legacy requests remain supported within stricter input bounds; they are not authenticated scoped reasoning. New scope grants describe the existing shared-fabric scope only, do not verify source-level rights or tenant isolation, and cannot expand or narrow native source access. Preflight receipt is HTTP response metadata, not durable stage receipt. Fixed native budget declarations do not enforce time, CPU, output length or all actual retrieval work; these require subsequent transactions. Seven new regression methods cover missing/duplicate grant, valid explicit preview receipt, incompatible budget/scope/schema, malformed or oversized input, direct engine no-effect rejection, legacy compatibility and ambiguous wire framing. No actual effect dispatch or external execution authorized. Scope and budget are conservative implementation choices preserving native behavior.
+- Local git ls-remote executed and failed (Could not resolve host: github.com, exit 128). All ten new regression methods from 050–051 remain unexecuted; GitHub source/commit read-back completed. No manual Actions dispatch, merge, deployment or host acceptance.
+
+Next transaction: PR37-052 (Cognitive lifecycle).

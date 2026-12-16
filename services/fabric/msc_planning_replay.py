@@ -14,6 +14,7 @@ from services.fabric import msc_numerical_verification as numerical_policy
 from services.fabric import msc_rule_applicability as rule_policy
 from services.fabric.msc_goal_normalization import digest
 from services.fabric.msc_context_budget import canonical
+from services.fabric.msc_reasoning_deadline import checkpoint
 from services.system.msc_master_capabilities import REGISTRY
 
 SCHEMA="MSC-PLANNING-REPLAY-1.0"
@@ -40,11 +41,18 @@ def environment(cycle):
 
 def evaluate(goal,observations,constraints,scoped,facts):
     args=(goal,observations,constraints,scoped)
+    checkpoint()
     graph=graph_policy.validate(*args)
-    return {"plan_graph":graph,"constraint_verification":constraint_policy.check(constraints,facts),
-        "plan_branches":branch_policy.assess_graph(graph,observations,facts,scoped),
-        "plan_alternatives":alternatives_policy.generate(*args,facts),
-        "plan_feasibility":feasibility_policy.assess(*args,facts)}
+    result={"plan_graph":graph}
+    for key,calculate in (
+        ("constraint_verification",lambda:constraint_policy.check(constraints,facts)),
+        ("plan_branches",lambda:branch_policy.assess_graph(graph,observations,facts,scoped)),
+        ("plan_alternatives",lambda:alternatives_policy.generate(*args,facts)),
+        ("plan_feasibility",lambda:feasibility_policy.assess(*args,facts))):
+        checkpoint()
+        result[key]=calculate()
+    checkpoint()
+    return result
 
 def stage_digests(stages):
     return {k:digest(stages[k]) for k in STAGES}

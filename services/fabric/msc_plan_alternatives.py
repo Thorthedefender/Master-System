@@ -79,10 +79,14 @@ def generate(goal,observations,constraints,scoped,facts):
     options=[closure([*mandatory,*selected],steps,order)] if branches["declared"] else [mandatory]
     # Try each optional branch with its prerequisite closure, then all steps.
     # Reserve the last slot for the complete graph; deduplicate identical sets.
+    seen=set(options)
     for key in optional:
+        if len(options)>=MAX_VARIANTS-1:
+            break
         branch=closure([*mandatory,*selected,key],steps,order)
-        if branch not in options and len(options)<MAX_VARIANTS-1:
+        if branch not in seen:
             options.append(branch)
+            seen.add(branch)
     full=tuple(order)
     if full not in options:
         options.append(full)
@@ -92,6 +96,7 @@ def generate(goal,observations,constraints,scoped,facts):
     constraint_receipt=check(constraints,facts)
     accepted=[]
     excluded=[]
+    capability_reasons={key:capability_reason(steps[key]) for key in order}
     for ids in options:
         aid=digest([graph["graph_sha256"],list(ids)])
         reasons=alternative_reasons(branches,ids) if branches["declared"] else []
@@ -100,7 +105,7 @@ def generate(goal,observations,constraints,scoped,facts):
         if constraint_receipt["review_hold"]:
             reasons.append("constraints_violated_or_unverified")
         for key in ids:
-            reason=capability_reason(steps[key])
+            reason=capability_reasons[key]
             if reason is not None:
                 reasons.append(reason)
         estimate=None

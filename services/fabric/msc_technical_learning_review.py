@@ -240,7 +240,7 @@ def submit(store,scope,body):
                 (scope.project,scope.principal,key[0],key[2],prior,key[1],now))
             _append_event(c,existing[0]["candidate_id"],"evidence_superseded",digest(key),now)
             if existing[0]["candidate_id"]!=cid:
-                c.execute("UPDATE technical_learning_candidate SET state='held',changed_at=? WHERE candidate_id=? AND state='pending'",
+                c.execute("UPDATE technical_learning_candidate SET state='held',changed_at=? WHERE candidate_id=? AND state IN ('pending','accepted')",
                     (now,existing[0]["candidate_id"]))
         elif prior is not None:
             raise ValueError("learning_prior_missing")
@@ -248,7 +248,10 @@ def submit(store,scope,body):
             (cid,scope.project,scope.principal,subject,kind,code,"pending",now,now)).rowcount==1
         c.execute("INSERT INTO technical_learning_observation VALUES(?,?,?,?,?,?,?,?,?,?,?)",
             (scope.project,scope.principal,*key,cid,digest(grant),grant["evidence_digest"],reason,grant["retain_until"],now))
-        # A declined decision is not silently reset by duplicate or revised evidence.
+        # Changed evidence invalidates prior acceptance; decline/retirement
+        # remain terminal. No automatic reapplication or reversal of config.
+        if not created:
+            c.execute("UPDATE technical_learning_candidate SET state='held',changed_at=? WHERE candidate_id=? AND state='accepted'",(now,cid))
         _append_event(c,cid,"observation_added",digest([key,grant]),now)
         if created:
             seq=_sequence(c,cid)
@@ -318,7 +321,12 @@ def inventory(store,scope,after="",limit=50):
             states[state]=states.get(state,0)+1
             if state in ("pending","held"):
                 ages.append(_age(now,item["first_visible_observation_at"]))
-        ids=[k for k in sorted(items) if k>after]
+        ids=sorted(items,key=lambda k:(items[k]["effective_state"] not in ("pending","held"),
+            items[k]["policy"]["urgency"]!="urgent",items[k]["first_visible_observation_at"],k))
+        if after:
+            if after not in ids:
+                raise ValueError("learning_cursor_changed")
+            ids=ids[ids.index(after)+1:]
         return {"schema":SCHEMA,"states":states,"active_review_count":states.get("pending",0)+states.get("held",0),
             "accepted_count":states.get("accepted",0),"retired_count":states.get("retired",0),
             "visible_observation_count":sum(len(x["observations"]) for x in items.values()),
@@ -568,7 +576,7 @@ def batch_decide(store,scope,body):
 
 def _rollback_plan(c,scope,cid,today):
     p=_proposal(c,scope,cid,today)
-    if p["candidate"]["state"]!="accepted" or p["parameter"] is None:
+    if p["candidate"]["state"] not in ("accepted","held") or p["parameter"] is None:
         raise ValueError("learning_rollback_unavailable")
     history=c.execute("""SELECT * FROM technical_learning_config_history WHERE project=? AND principal=?
         AND subject=? AND parameter=? AND version=? AND candidate_id=? AND action='approve'""",
@@ -680,12 +688,19 @@ def retry_submit(store,scope,body):
             AND source_id=? AND source_revision=? AND occurrence_id=? AND grant_digest=?""",args).fetchone()
         attempts=row["attempts"] if row else 0
         if row and row["state"]=="running":
+            # A committed observation is durable proof of completed intake.
+            # Otherwise never steal a possibly active reservation.
+            if _observation(c,scope,key,grant) is not None:
+                c.execute("""UPDATE technical_learning_attempt SET state='completed',reason='observation_committed',
+                    changed_at=? WHERE project=? AND principal=? AND source_id=? AND source_revision=?
+                    AND occurrence_id=? AND grant_digest=?""",(stamp(),*args))
+                return {"schema":SCHEMA,"state":"completed","attempts":attempts,"idempotent_replay":True}
             return {"schema":SCHEMA,"state":"held","reason":"interrupted_or_running_attempt","attempts":attempts}
         if row and row["state"]=="completed":
             previous=_observation(c,scope,key,grant)
             if previous:
                 return {"schema":SCHEMA,"state":"completed","attempts":attempts,"idempotent_replay":True}
-        if row and row["state"]=="rejected":
+        if row and row["state"] in ("rejected","held"):
             return {"schema":SCHEMA,"state":"held","reason":"nonretryable_request","attempts":attempts}
         if attempts>=MAX_ATTEMPTS:
             return {"schema":SCHEMA,"state":"dead_letter","reason":"retry_budget_exhausted","attempts":attempts}
@@ -703,6 +718,8 @@ def retry_submit(store,scope,body):
             state,reason="held","database_fault_requires_review"
     except (ValueError,PermissionError):
         state,reason="rejected","nonretryable_request"
+    except sqlite3.Error:
+        state,reason="held","database_fault_requires_review"
     with closing(store.connect()) as c,c:
         c.execute("BEGIN IMMEDIATE")
         c.execute("""UPDATE technical_learning_attempt SET state=?,reason=?,changed_at=? WHERE project=? AND principal=?
@@ -741,3 +758,37 @@ def calibration(samples):
     return {"fixture":FIXTURE,"invalid":invalid,"bins":[{**b,
         "mean_confidence":b["sum_confidence"]/b["count"] if b["count"] else None,
         "accuracy":b["correct"]/b["count"] if b["count"] else None} for b in bins]}
+
+
+def notifications(store,scope,limit=50):
+    """Stable pending/held notice IDs, no external delivery or fanout."""
+    scope.require("view")
+    if type(limit) is not int or not 1<=limit<=100:
+        raise ValueError("invalid_learning_limit")
+    today=stamp()[:10]
+    with closing(store.connect()) as c,c:
+        c.execute("BEGIN")
+        items=[]
+        ids=sorted({_candidate_id(scope,g) for g in scope.grants.values()})
+        for cid in ids:
+            try:
+                p=_proposal(c,scope,cid,today,require_complete=False)
+            except PermissionError:
+                continue
+            if p["candidate"]["state"] not in ("pending","held"):
+                continue
+            row=c.execute("SELECT notification_id,created_at FROM technical_learning_notification WHERE candidate_id=? ORDER BY sequence LIMIT 1",(cid,)).fetchone()
+            if row:
+                items.append({**dict(row),"candidate_id":cid})
+        items.sort(key=lambda x:(x["created_at"],x["notification_id"]))
+        return {"schema":SCHEMA,"items":items[:limit],"more":len(items)>limit,"external_delivery":False}
+
+
+def automation_status(store,scope):
+    scope.require("automation")
+    with closing(store.connect()) as c,c:
+        row=c.execute("SELECT enabled,revision FROM technical_learning_switch WHERE project=? AND principal=?",
+            (scope.project,scope.principal)).fetchone()
+        return {"schema":SCHEMA,"enabled":bool(row["enabled"]) if row else False,
+            "revision":row["revision"] if row else 0,"automatic_worker_active":False,
+            "protected_approval_required":True}

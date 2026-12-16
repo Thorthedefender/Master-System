@@ -203,6 +203,10 @@ def append(store,scope,body):
     with closing(store.connect()) as c,c:
         c.execute("BEGIN IMMEDIATE")
         current=_state(c,scope,stream)
+        # Bind permission even for a telemetry-only or no-op stream, so a
+        # later credential cannot inherit occurrence receipts by reusing a name.
+        c.execute("INSERT OR IGNORE INTO technical_fabric_stream VALUES(?,?,?,?,?,?,?,?)",
+            (*args,permission,origin,current["version"],current["state"],current["signature"]))
         old=c.execute("""SELECT request_digest,receipt_json FROM technical_fabric_occurrence
             WHERE project=? AND principal=? AND stream=? AND occurrence_key=?""",(*args,occurrence)).fetchone()
         if old:
@@ -281,7 +285,14 @@ def pending(store,scope,consumer,stream,limit=50):
             event=_event(c,scope,row["event_id"])
             if event["version"]!=expected:
                 break
-            items.append({k:event[k] for k in ("event_id","stream","version","event_type","state","correlation","parent_id")})
+            public={k:event[k] for k in ("event_id","stream","version","event_type","state","correlation","parent_id")}
+            if event["parent_id"] is not None:
+                try:
+                    _event(c,scope,event["parent_id"])
+                except PermissionError:
+                    public["parent_id"]=None
+                    public["parent_unavailable"]=True
+            items.append(public)
             expected+=1
         current=_state(c,scope,stream)
         gap=len(items)<len(rows) or (len(rows)<limit and expected<=current["version"])

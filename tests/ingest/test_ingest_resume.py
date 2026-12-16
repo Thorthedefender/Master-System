@@ -55,7 +55,7 @@ class IngestResumeTests(unittest.TestCase):
                     source_project=None,
                 )
 
-                work = job_root / ".work" / "notes" / "one.txt"
+                work = n.new_work(n.STORE, job_id, job_root)
                 digest, size, sample = n._stream_to_work(io.BytesIO(b"first artifact"), work)
                 first = n._record_staged_artifact(
                     job_id=job_id,
@@ -154,8 +154,11 @@ class IngestResumeTests(unittest.TestCase):
                     reason="exercise terminal projection state",
                     max_attempts=1,
                 )
+                claim = n.STORE.claim_projection(first_job["id"])
+                assert claim and n.STORE.begin_projection_dispatch(first_job["id"], claim["generation"], claim["lease_token"]), claim
                 stopped = n.STORE.record_projection_outbox_attempt(
                     first_job["id"],
+                    lease_token=claim["lease_token"], reason_code="http_429",
                     generation=queued["generation"],
                     ok=False,
                     error="persistent projection failure",

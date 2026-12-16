@@ -109,6 +109,7 @@ from services.fabric import msc_autonomy_task_fairness as autonomy_task_fairness
 from services.fabric import msc_autonomy_review_leases as autonomy_review_leases
 from services.fabric import msc_autonomy_dispatch_uncertainty as autonomy_dispatch_uncertainty
 from services.fabric import msc_autonomy_attempts as autonomy_attempts
+from services.fabric import msc_autonomy_retry_classification as autonomy_retry_classification
 from services.fabric.msc_plan_approval import policy as autonomy_review_policy, expiry as autonomy_expiry
 from services.fabric import msc_decision_feedback as decision_feedback
 from services.fabric import msc_decision_timeline as decision_timeline
@@ -1601,6 +1602,7 @@ class CognitiveCycleEngine:
             now=datetime.now(timezone.utc)
             autonomy_tasks.require_no_dispatch_hold(con,schedule_id)
             autonomy_tasks.require_no_pending_attempt(con,schedule_id)
+            autonomy_tasks.require_retry_admission(con,schedule_id,now)
             nomination=autonomy_scheduler.nominate(con,schedule_id,expected_config_revision,expected_schedule_sha256,now)
             task=autonomy_tasks.materialize(con,nomination,now)
             return {"nomination":nomination,"task":task,"execution_allowed":False}
@@ -1612,7 +1614,7 @@ class CognitiveCycleEngine:
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             now=datetime.now(timezone.utc)
-            if reason=="dispatch_uncertain":
+            if reason in ("dispatch_uncertain","retry_classification_hold"):
                 raise PermissionError("autonomy_dispatch_report_required")
             if target=="RESERVED" or reason=="reservation_released":
                 raise PermissionError("autonomy_review_lease_required")
@@ -1661,6 +1663,14 @@ class CognitiveCycleEngine:
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             return autonomy_attempts.acknowledge(con,task_id,generation,holder,token,expected_start_sha256,reason,datetime.now(timezone.utc))
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def classify_autonomy_review_failure(self,task_id,generation,holder,token,expected_start_sha256,code):
+        """Trusted internal local failure intake; never dispatches or retries."""
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            return autonomy_retry_classification.record(con,task_id,generation,holder,token,expected_start_sha256,code,datetime.now(timezone.utc))
 
     def inventory_autonomy_dispatch_holds(self,*,after="",limit=8):
         with self._lock,self._connect() as con:

@@ -13,7 +13,7 @@ from services.fabric.msc_plan_approval import expiry
 from services.fabric.msc_goal_normalization import digest
 
 SCHEMA="MSC-AUTONOMY-REVIEW-ATTEMPT-1.0"
-ACKS=frozenset({"review_recorded","abandoned_before_dispatch","dispatch_uncertain","lease_expired"})
+ACKS=frozenset({"review_recorded","abandoned_before_dispatch","dispatch_uncertain","lease_expired","local_failure_classified"})
 MAX_ATTEMPTS=32
 
 def identity(tid,generation):
@@ -48,7 +48,10 @@ def load(con,aid):
         if (ack["attempt_id"]!=aid or ack["start_sha256"]!=r["receipt_sha256"] or ack["phase"]!="ACKNOWLEDGED"
             or ack["reason"] not in ACKS or expiry(ack["recorded_at"])<expiry(r["recorded_at"])):
             raise ValueError("autonomy_attempt_ack_binding_invalid")
-        if ack["reason"] in ("dispatch_uncertain","lease_expired"):
+        if ack["reason"]=="local_failure_classified":
+            from services.fabric import msc_autonomy_retry_classification as retry
+            retry.load(con,r,ack)
+        elif ack["reason"] in ("dispatch_uncertain","lease_expired"):
             hold=uncertainty.load(con,tid)
             if hold is None or hold["receipt_sha256"]!=ack["hold_sha256"]:
                 raise ValueError("autonomy_attempt_hold_missing")
@@ -81,20 +84,23 @@ def start(con,tid,generation,holder,token,now,*,environ=None):
                 (aid,tid,task["schedule_id"],generation,json.dumps(r,sort_keys=True)))
     return r
 
-def append_ack(con,start,reason,now,hold=None):
+def append_ack(con,start,reason,now,hold=None,*,classification_sha256=None):
     current=clock(now)
     if current<expiry(start["recorded_at"]):
         raise PermissionError("autonomy_attempt_clock_regressed")
-    r=seal({"schema":SCHEMA,"attempt_id":start["attempt_id"],"start_sha256":start["receipt_sha256"],
+    material={"schema":SCHEMA,"attempt_id":start["attempt_id"],"start_sha256":start["receipt_sha256"],
         "phase":"ACKNOWLEDGED","reason":reason,"recorded_at":scheduler.stamp(current),
         "hold_sha256":hold["receipt_sha256"] if hold else None,
-        "execution_allowed":False,"grants_authority":False,"external_effect_verified":False})
+        "execution_allowed":False,"grants_authority":False,"external_effect_verified":False}
+    if classification_sha256 is not None:
+        material["classification_sha256"]=classification_sha256
+    r=seal(material)
     con.execute("INSERT INTO cognitive_autonomy_attempt_acks VALUES(?,?)",(r["attempt_id"],json.dumps(r,sort_keys=True)))
     return r
 
 def acknowledge(con,tid,generation,holder,token,expected_start_sha256,reason,now,*,environ=None):
     scheduler.tx(con);current=clock(now)
-    if type(reason) is not str or reason not in ACKS-{"lease_expired"}:
+    if type(reason) is not str or reason not in ACKS-{"lease_expired","local_failure_classified"}:
         raise ValueError("autonomy_attempt_ack_reason_invalid")
     lease=uncertainty.authenticate(con,tid,generation,holder,token)
     prior=load(con,identity(tid,generation))

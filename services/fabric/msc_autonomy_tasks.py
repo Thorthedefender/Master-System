@@ -26,8 +26,8 @@ LEGAL=MappingProxyType({
 })
 NATIVE_REASONS=MappingProxyType({
     ("QUEUED","RESERVED"):frozenset({"review_reservation"}),
-    ("QUEUED","HELD"):frozenset({"review_hold","mode_changed","schedule_changed","dispatch_uncertain"}),
-    ("RESERVED","HELD"):frozenset({"review_hold","mode_changed","schedule_changed","dispatch_uncertain"}),
+    ("QUEUED","HELD"):frozenset({"review_hold","mode_changed","schedule_changed","dispatch_uncertain","retry_classification_hold"}),
+    ("RESERVED","HELD"):frozenset({"review_hold","mode_changed","schedule_changed","dispatch_uncertain","retry_classification_hold"}),
     ("RESERVED","QUEUED"):frozenset({"reservation_released"}),
     ("HELD","QUEUED"):frozenset({"review_revalidated"}),
     **{(k,"CANCELLED"):frozenset({"operator_cancelled"}) for k in ("QUEUED","RESERVED","HELD")},
@@ -56,7 +56,10 @@ CREATE TABLE IF NOT EXISTS cognitive_autonomy_attempts(
 CREATE TABLE IF NOT EXISTS cognitive_autonomy_attempt_acks(
     attempt_id TEXT PRIMARY KEY REFERENCES cognitive_autonomy_attempts(attempt_id),
     receipt_json TEXT NOT NULL);
-CREATE INDEX IF NOT EXISTS idx_autonomy_attempt_schedule ON cognitive_autonomy_attempts(schedule_id,attempt_id);"""
+CREATE INDEX IF NOT EXISTS idx_autonomy_attempt_schedule ON cognitive_autonomy_attempts(schedule_id,attempt_id);
+CREATE TABLE IF NOT EXISTS cognitive_autonomy_retry_classifications(
+    attempt_id TEXT PRIMARY KEY REFERENCES cognitive_autonomy_attempts(attempt_id),
+    receipt_json TEXT NOT NULL);"""
 
 def seal(value,key):
     return {**value,key:digest(value)}
@@ -135,6 +138,7 @@ def materialize(con,nomination,now):
         return saved
     require_no_dispatch_hold(con,sid)
     require_no_pending_attempt(con,sid)
+    require_retry_admission(con,sid,current)
     if con.execute("SELECT COUNT(*) FROM cognitive_autonomy_tasks").fetchone()[0]>=MAX_TASKS:
         raise PermissionError("autonomy_task_registry_capacity")
     if not expiry(nomination["nominated_at"])<=current<expiry(r["next_due"]):
@@ -179,10 +183,20 @@ def require_no_pending_attempt(con,sid):
             or ack["phase"]!="ACKNOWLEDGED" or ack["reason"] not in attempts.ACKS
             or expiry(ack["recorded_at"])<expiry(start["recorded_at"])):
             raise ValueError("autonomy_attempt_ack_binding_invalid")
+        if ack["reason"]=="local_failure_classified":
+            from services.fabric import msc_autonomy_retry_classification as retry
+            classification=retry.load(con,start,ack)
+            if classification["disposition"]!="LOCAL_TRANSIENT":
+                raise PermissionError("autonomy_retry_classification_hold")
+            continue
         if ack["reason"] in ("dispatch_uncertain","lease_expired"):
             raise PermissionError("autonomy_attempt_reconciliation_required")
         if ack["hold_sha256"] is not None:
             raise ValueError("autonomy_attempt_unexpected_hold")
+
+def require_retry_admission(con,sid,now):
+    from services.fabric import msc_autonomy_retry_classification as retry
+    retry.require_retry_admission(con,sid,now)
 
 def require_current(con,task,now,environ):
     require_no_dispatch_hold(con,task["schedule_id"])
@@ -215,10 +229,12 @@ def transition(con,task_id,expected_revision,expected_task_sha256,target,reason,
     if target in ("RESERVED","QUEUED"):
         # The retained event chain independently fences this task even if its hold row disappears.
         for (raw,) in con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=?",(task_id,)):
-            if verify(raw,"event_sha256")["reason"]=="dispatch_uncertain":
+            if verify(raw,"event_sha256")["reason"] in ("dispatch_uncertain","retry_classification_hold"):
                 raise PermissionError("autonomy_dispatch_reconciliation_required")
         require_no_pending_attempt(con,task["schedule_id"])
         require_current(con,task,current,environ)
+        if target=="RESERVED":
+            require_retry_admission(con,task["schedule_id"],current)
     rev=task["revision"]+1
     # Preserve one final transition slot even if a local reservation oscillates.
     if rev>MAX_EVENTS or (rev==MAX_EVENTS and target not in TERMINAL):

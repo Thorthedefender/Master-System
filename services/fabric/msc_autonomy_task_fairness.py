@@ -40,6 +40,7 @@ def inspect(con,now,*,environ=None):
         try:
             tasks.require_no_pending_attempt(con,task["schedule_id"])
             tasks.require_current(con,task,current,environ)
+            tasks.require_retry_admission(con,task["schedule_id"],current)
         except PermissionError:
             held+=1;continue
         eligible.append(task)

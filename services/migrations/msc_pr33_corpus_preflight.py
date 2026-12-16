@@ -36,6 +36,8 @@ def inspect_staged_corpus(root, inventory, expected_hashes=None, *, prefix="/Lea
         raise ValueError("inventory records required")
     expected = {}
     for index, row in enumerate(records, 1):
+        if not isinstance(row, dict):
+            raise ValueError("inventory record must be an object")
         rel = _relative(row.get("path"), prefix)
         size = row.get("size_bytes")
         if rel in expected or type(size) is not int or size < 0:
@@ -47,8 +49,16 @@ def inspect_staged_corpus(root, inventory, expected_hashes=None, *, prefix="/Lea
         for key, value in hashes.items()
     ):
         raise ValueError("invalid independent hash manifest")
+    # An exact frozen staging tree must not hide untracked empty directories.
+    # Derive the only permitted directory prefixes from locked file paths.
+    expected_dirs = set()
+    for rel in expected:
+        parts = PurePosixPath(rel).parts
+        for length in range(1, len(parts)):
+            expected_dirs.add(PurePosixPath(*parts[:length]).as_posix())
     actual = set()
     unsafe = []
+    unexpected_dirs = []
     scan_errors = []
     for directory, dirs, files in os.walk(root, followlinks=False, onerror=lambda e: scan_errors.append(str(e))):
         base = Path(directory)
@@ -59,6 +69,9 @@ def inspect_staged_corpus(root, inventory, expected_hashes=None, *, prefix="/Lea
                 unsafe.append(rel)
                 if name in dirs:
                     dirs.remove(name)
+            elif name in dirs:
+                if rel not in expected_dirs:
+                    unexpected_dirs.append(rel)
             elif name in files:
                 if path.is_file():
                     actual.add(rel)
@@ -101,13 +114,15 @@ def inspect_staged_corpus(root, inventory, expected_hashes=None, *, prefix="/Lea
     for row in results:
         status = row["status"]
         counts[status] = counts.get(status, 0) + 1
-    passed = counts.get("HASH_MATCH", 0) == len(records) and not extras and not unsafe and not scan_errors
+    passed = (counts.get("HASH_MATCH", 0) == len(records) and not extras
+              and not unexpected_dirs and not unsafe and not scan_errors)
     return {
         "schema": "MSC-STAGED-CORPUS-PREFLIGHT-1.0",
         "inventory_records": len(records),
         "expected_hash_records": len(hashes),
         "counts": counts,
         "unexpected_file_count": len(extras),
+        "unexpected_directory_count": len(unexpected_dirs),
         "unsafe_entry_count": len(unsafe),
         "scan_error_count": len(scan_errors),
         "all_supplied_hashes_match_exact_inventory": passed,

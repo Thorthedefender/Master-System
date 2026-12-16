@@ -30,7 +30,7 @@ MODEL_GAPS=frozenset({"configured_reasoning_model_unavailable","reasoning_model_
     "reasoning_model_capability_mismatch","invalid_reasoning_fallback_configuration","reasoning_fallback_exhausted"})
 # Never copy exception messages or caller-provided gap names to a response.
 MALFORMED_CODES=frozenset({"invalid_reasoning_intent_request","invalid_multi_goal_request","invalid_multi_goal_count",
-    "invalid_goal_context_fields","invalid_goal_context_identity","invalid_goal_context_references","invalid_goal_target_projection",
+    "invalid_goal_resource_claims","invalid_goal_resource_count","invalid_goal_resource","invalid_goal_resource_claim","invalid_goal_context_fields","invalid_goal_context_identity","invalid_goal_context_references","invalid_goal_target_projection",
     "invalid_domain_request","unsupported_reasoning_domain","invalid_domain_input_fields","invalid_domain_input_value",
     "self_referential_domain_edge","invalid_goal_contract","invalid_goal_completion_checks","invalid_goal_completion_check",
     "duplicate_goal_completion_check","goal_decomposition_requires_explicit_root","invalid_goal_decomposition",
@@ -78,7 +78,7 @@ def success(result):
     """Completed candidates can still be held; no raw reasoning in this receipt."""
     cycle=result["cycle"]
     ev=cycle["evidence"]
-    if cycle["contradiction_graph"]["count"] or ev["multi_goal_context"]["conflicts"]:
+    if cycle["contradiction_graph"]["count"] or ev["multi_goal_context"]["conflicts"] or ev.get("goal_arbitration",{}).get("conflicts"):
         code="conflicting_evidence"
     elif ev["missing_information"]["prerequisites_unresolved"]:
         code="missing_context"

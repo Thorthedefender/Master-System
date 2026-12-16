@@ -3,6 +3,7 @@ SCHEMA="MSC-MISSING-INFORMATION-1.0"
 
 # Fixed messages only; untrusted observation text cannot become a lookup request.
 ACTIONS={
+    "goal_arbitration":("owner","Review competing target and resource claims, verify native capacity and obtain explicit scoped arbitration; do not combine or activate conflicting goals."),
     "evidence_sufficiency":("owner","Obtain authenticated independent evidence and review actual impact before escalating a substantive plan."),
     "plan_resources":("owner","Review cumulative CPU, storage, time and effect demand against declared limits and verified native capacity."),
     "plan_timing":("owner","Review deadline pressure and unresolved mandatory prerequisites; urgency does not authorize execution."),
@@ -63,6 +64,8 @@ def missing_information(*,manifest,observations,claim_receipt,identity,relations
             groups.add("goal_decomposition")
         elif gap=="goal_normalization_review_required":
             groups.add("goal_normalization")
+        elif gap=="goal_arbitration_review_required":
+            groups.add("goal_arbitration")
         elif gap=="multi_goal_review_required":
             groups.add("multi_goal")
         elif gap=="intent_review_required":

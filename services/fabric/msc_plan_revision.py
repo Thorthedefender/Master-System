@@ -45,6 +45,8 @@ def snapshot(cycle):
             result["resources_material_sha256"]=digest({k:v for k,v in ev["plan_resources"].items() if k not in ("request_sha256","resource_sha256")})
     if "evidence_sufficiency" in ev:
         result["evidence_sufficiency_sha256"]=digest(ev["evidence_sufficiency"])
+    if "goal_arbitration" in ev:
+        result["goal_arbitration_sha256"]=digest(ev["goal_arbitration"])
     return {**result, "revision_sha256":digest(result)}
 
 def verify_cycle_plan_revision(cycle):

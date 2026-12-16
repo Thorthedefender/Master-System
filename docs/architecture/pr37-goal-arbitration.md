@@ -1,0 +1,5 @@
+# PR37-116 — goal contention arbitration
+
+Detect conflicting desired values, repeated target access, aggregate declared resource capacity overruns and exclusive/shared resource contention across a bounded explicit multi-goal request. Optional goal_resource_claims supplies resource IDs, declared capacity and per-goal shared/exclusive integer demands. Unknown resource coverage remains explicit. Receipt retains conflict IDs and participants with no automatic winner. Exact digest-bound preference proposals cannot resolve a conflict or grant authority.
+
+Native core/executive recompute the contention index, retain a review hold, and bind it to candidate revisions. Existing native process-local writer arbitration serializes cognitive cycle/feedback; review and supersession entry points also use that existing fence. The per-request index is not a cross-cycle resource lock, live capacity probe, authenticated owner decision or distributed scheduler. No actual external mutation path is enabled. Partial until native resource identities, cross-cycle locking and authenticated owner resolution are integrated. Eight regression methods added, unexecuted.

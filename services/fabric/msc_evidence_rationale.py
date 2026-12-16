@@ -6,7 +6,7 @@ from services.fabric.msc_missing_information import ACTIONS
 SCHEMA="MSC-EVIDENCE-RATIONALE-1.0"
 LANES=("objective","constraint","observation","memory","world_summary","world_entity","world_relation","association","logic_evaluation")
 CHECKS=("constraint_verification","numerical_verification","temporal_verification","step_consistency",
-        "counterexample_search","alternative_hypotheses","causal_guard","context_authority_boundary","reasoning_termination","domain_adapter","intent_boundary","multi_goal_context","normalized_goal")
+        "counterexample_search","alternative_hypotheses","causal_guard","context_authority_boundary","reasoning_termination","domain_adapter","intent_boundary","multi_goal_context","normalized_goal","goal_decomposition")
 UUID=re.compile(r"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")
 STAMP=re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?(?:Z|\+00:00)")
 

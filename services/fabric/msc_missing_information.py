@@ -9,6 +9,7 @@ ACTIONS={
     "logic":("owner","Review the evaluated rule projection and its premises."),
     "conflict":("owner","Adjudicate competing claims without discarding either source."),
     "claim":("owner","Supply admissible premises for unsupported applied derivations."),
+    "constraint":("owner","Resolve violated or unverified hard constraints; check actual candidate values and preserve all original requirements."),
     "causal":("owner","Review causal mechanism, temporal ordering, independent evidence and confounders before accepting a cause."),
     "identity":("owner","Confirm held identity or relationship claims within the existing scope."),
     "budget":("owner","Narrow the objective or review omitted context within the existing scope."),
@@ -28,6 +29,8 @@ def missing_information(*,manifest,observations,claim_receipt,identity,relations
             groups.add("caller_input")
         elif gap in {"unresolved_competing_claims","opposing_evidence_review_required","alternative_hypotheses_review_required"}:
             groups.add("conflict")
+        elif gap=="hard_constraint_review_required":
+            groups.add("constraint")
         elif gap=="step_dependency_review_required":
             groups.add("claim")
         elif gap=="causal_evidence_review_required":

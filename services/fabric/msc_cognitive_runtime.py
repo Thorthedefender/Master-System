@@ -25,6 +25,7 @@ from services.fabric.msc_alternative_hypotheses import verify_cycle_alternatives
 from services.fabric.msc_causal_guard import verify_cycle_causality, strip_claims
 from services.fabric.msc_step_consistency import verify_cycle_steps, filter_facts
 from services.fabric.msc_rule_revision_replay import verify_cycle_replay
+from services.fabric.msc_constraint_verification import verify_cycle_constraints
 
 SCHEMA = "MSC-COGNITIVE-RUNTIME-1.5"
 
@@ -67,6 +68,7 @@ class CognitiveRuntimeCoordinator:
         verify_cycle_causality(cycle)
         verify_cycle_steps(cycle)
         verify_cycle_replay(cycle)
+        verify_cycle_constraints(cycle)
         memory=retained["memory_recall"]
         world=retained["world_context"]
 
@@ -120,6 +122,7 @@ class CognitiveRuntimeCoordinator:
         verify_cycle_causality(cycle)
         verify_cycle_steps(cycle)
         verify_cycle_replay(cycle)
+        verify_cycle_constraints(cycle)
         verify_context(cycle,cycle["context_compression"])
         verify_candidate(cycle,current_context().run_id)
         cycle["executive_lifecycle"]=journal.advance("disposition",cycle["cycle_id"])

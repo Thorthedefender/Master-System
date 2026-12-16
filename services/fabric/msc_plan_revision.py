@@ -79,6 +79,8 @@ def snapshot(cycle):
             result["horizon_material_sha256"]=digest({k:v for k,v in ev["planning_horizon"].items() if k!="horizon_sha256"})
     if "plan_expected_effects" in cycle["observations"]:
         result["expected_effects_sha256"]=digest(cycle["observations"]["plan_expected_effects"])
+    if "completion_aggregation" in ev:
+        result["completion_aggregation_sha256"]=digest(ev["completion_aggregation"])
     return {**result, "revision_sha256":digest(result)}
 
 def verify_cycle_plan_revision(cycle):

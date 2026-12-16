@@ -8,6 +8,7 @@ import json
 from services.fabric.msc_goal_normalization import digest
 from services.fabric.msc_plan_revision import verify_cycle_plan_revision
 from services.fabric.msc_branch_failure_isolation import from_recovery as isolate_failures
+from services.fabric.msc_completion_aggregation import from_evidence as aggregate_completion
 
 SCHEMA="MSC-PLAN-CHECKPOINT-1.0"
 DDL="""
@@ -111,7 +112,9 @@ def recovery(con,cycle):
         if affected.intersection(row["depends_on"]):
             affected.add(row["step_id"])
     isolation=isolate_failures(cycle,[held[key] for key in sorted(held)])
+    completion=aggregate_completion(cycle["evidence"],uncertainties=held) if "completion_aggregation" in cycle["evidence"] else None
     return {"schema":SCHEMA,"cycle_id":cycle["cycle_id"],"revision_sha256":rows[0]["revision_sha256"],
+        **({"completion_aggregation":completion} if completion is not None else {}),
         "branch_failure_isolation":isolation,
         "checkpoints":rows,"uncertainties":[held[key] for key in sorted(held)],
         "reconciliation_held_steps":sorted(affected),"verified_completed_steps":[],

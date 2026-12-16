@@ -46,6 +46,7 @@ from services.fabric.msc_multi_goal_context import verify_cycle_goals
 from services.fabric.msc_independent_self_check import verify_cycle_self_check
 from services.fabric.msc_goal_normalization import verify_cycle_goal
 from services.fabric.msc_goal_decomposition import verify_cycle_decomposition
+from services.fabric.msc_completion_aggregation import verify_cycle_completion
 from services.fabric.msc_plan_graph import verify_cycle_plan_graph
 from services.fabric.msc_plan_alternatives import verify_cycle_plan_alternatives
 from services.fabric.msc_plan_feasibility import verify_cycle_feasibility
@@ -150,6 +151,7 @@ class CognitiveRuntimeCoordinator:
         verify_cycle_long_context(cycle)
         verify_cycle_goal(cycle)
         verify_cycle_decomposition(cycle)
+        verify_cycle_completion(cycle)
         verify_cycle_plan_graph(cycle)
         verify_cycle_branches(cycle)
         verify_cycle_parallel(cycle)
@@ -261,6 +263,7 @@ class CognitiveRuntimeCoordinator:
         verify_cycle_long_context(cycle)
         verify_cycle_goal(cycle)
         verify_cycle_decomposition(cycle)
+        verify_cycle_completion(cycle)
         verify_cycle_plan_graph(cycle)
         verify_cycle_branches(cycle)
         verify_cycle_parallel(cycle)

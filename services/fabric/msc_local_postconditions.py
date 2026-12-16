@@ -67,3 +67,10 @@ def no_op(expected,observed,*,native_effect_receipt_available=False):
         raise ValueError("native_no_op_adapter_unavailable")
     return {"schema":SCHEMA,"status":"matching_projection_only" if expected is not None and expected==observed else "unverified_no_op",
             "native_no_op_verified":False,"plan_step_completed":False,"execution_allowed":False}
+
+
+def require_verified(con,binding,cycle,review,now):
+    receipt=check(con,binding,cycle,review,now)
+    if receipt.get("local_postcondition_verified") is not True:
+        raise ValueError("local_postcondition_unverified")
+    return receipt

@@ -1,0 +1,109 @@
+"""PR37-140: mandatory completion rollup; projection is not execution proof."""
+from services.fabric.msc_goal_normalization import digest
+from services.fabric.msc_context_budget import canonical
+
+SCHEMA="MSC-COMPLETION-AGGREGATION-1.0"
+
+def aggregate(graph,decomposition,goal,branches,*,uncertainties=(),model_completed=(),isolated_model=False):
+    if type(isolated_model) is not bool:
+        raise ValueError("invalid_completion_model")
+    steps={r["id"]:r for r in graph["steps"]}
+    order=graph["order"]
+    required=set(graph["required_closure"])
+    completed=set(model_completed)
+    uncertain=set(uncertainties)
+    excluded=set(branches.get("excluded_steps",[]))
+    held=set(branches.get("held_steps",[]))
+    if (len(steps)>32 or len(steps)!=len(graph["steps"]) or len(order)!=len(steps)
+        or set(order)!=set(steps) or not (required|completed|uncertain|excluded|held)<=set(steps)
+        or (graph["declared"] and not required)):
+        raise ValueError("invalid_completion_graph")
+    if completed and not isolated_model:
+        raise PermissionError("native_completion_evidence_unavailable")
+    if completed & (uncertain|excluded|held) or required & excluded:
+        raise ValueError("completion_disposition_conflict")
+    states={}
+    for key in order:
+        deps=set(steps[key]["depends_on"])
+        if not deps<=set(states) or (key in required and not deps<=required):
+            raise ValueError("completion_dependency_invalid")
+        if key in completed and not deps<=completed:
+            raise ValueError("completion_prerequisites_unverified")
+        if key in uncertain or key in held:
+            status="uncertain"
+        elif key in excluded:
+            status="conditionally_excluded"
+        elif key in completed:
+            status="model_completed"
+        elif any(states[d] in ("uncertain","dependency_held","conditionally_excluded") for d in deps):
+            status="dependency_held"
+        else:
+            status="unverified"
+        states[key]=status
+    nodes={r["id"]:r for r in decomposition["nodes"]} if decomposition["declared"] else {}
+    if len(nodes)>32 or "root" in nodes or len(nodes)!=len(decomposition["nodes"]):
+        raise ValueError("completion_goal_tree_invalid")
+    children={k:[] for k in ["root",*nodes]}
+    assigned={k:[] for k in children}
+    for key,node in nodes.items():
+        if node["parent"] not in children:
+            raise ValueError("completion_goal_parent_missing")
+        children[node["parent"]].append(key)
+    for key in order:
+        ref=steps[key]["goal_ref"]
+        if ref not in assigned:
+            raise ValueError("completion_goal_step_unbound")
+        assigned[ref].append(key)
+    visiting=set()
+    rollups={}
+    def rollup(key,depth=0):
+        if depth>8 or key in visiting:
+            raise ValueError("completion_goal_tree_invalid")
+        visiting.add(key)
+        for child in sorted(children[key]):
+            rollup(child,depth+1)
+        visiting.remove(key)
+        mandatory_children=sorted(c for c in children[key] if nodes[c]["required"])
+        blocked_children=[c for c in mandatory_children if not rollups[c]["model_completion_matched"]]
+        mandatory_steps=[s for s in assigned[key] if s in required]
+        blocked_steps=[s for s in mandatory_steps if states[s]!="model_completed"]
+        own=(decomposition["root"]["own_conditions_matched"] if decomposition["declared"]
+             else goal.get("completion_receipt",{}).get("review_hold") is False and goal.get("review_hold") is False) if key=="root" else nodes[key]["own_conditions_matched"]
+        projected=own is True
+        model_matched=bool(isolated_model and projected and mandatory_steps and not blocked_steps and not blocked_children)
+        rollups[key]={"goal_id":key,"projected_conditions_matched":projected,
+            "mandatory_children":mandatory_children,"unverified_mandatory_children":blocked_children,
+            "mandatory_steps":mandatory_steps,"unverified_mandatory_steps":blocked_steps,
+            "model_completion_matched":model_matched,"actual_completion_verified":False}
+    rollup("root")
+    if set(rollups)!=set(children):
+        raise ValueError("completion_goal_tree_disconnected")
+    exceptions=[{"step_id":k,"mandatory":k in required,"reason":states[k],"waives_requirement":False}
+                for k in order if states[k]!="model_completed"]
+    missing=sorted(required-completed)
+    root=rollups["root"]
+    declared=bool(graph["declared"] or decomposition["declared"] or goal.get("explicit"))
+    model_done=bool(isolated_model and graph["declared"] and not missing and root["model_completion_matched"])
+    result={"schema":SCHEMA,"declared":declared,"graph_sha256":graph.get("graph_sha256"),
+        "goals":[rollups[k] for k in sorted(nodes)],"root":root,
+        "mandatory_step_count":len(required),"unverified_mandatory_steps":missing,
+        "verified_native_step_count":0,"model_completed_steps":sorted(completed),
+        "exceptions":exceptions,"model_parent_complete":model_done,
+        "model_partial_completion":bool(isolated_model and completed and not model_done),
+        "isolated_model":isolated_model,"review_hold":declared,
+        "parent_completion_verified":False,"native_completion_adapter_available":False,
+        "execution_allowed":False,"grants_authority":False}
+    return {**result,"completion_sha256":digest(result)}
+
+def from_evidence(ev,uncertainties=()):
+    return aggregate(ev["plan_graph"],ev["goal_decomposition"],ev["normalized_goal"],
+        ev.get("plan_branches",{}),uncertainties=uncertainties)
+
+def verify_cycle_completion(cycle):
+    ev=cycle["evidence"]
+    expected=from_evidence(ev)
+    if canonical(expected)!=canonical(ev["completion_aggregation"]):
+        raise ValueError("completion_aggregation_receipt_mismatch")
+    if expected["review_hold"] and ev["missing_information"]["prerequisites_unresolved"] is not True:
+        raise ValueError("completion_aggregation_hold_missing")
+    return expected

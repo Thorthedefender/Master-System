@@ -1,6 +1,6 @@
 {
-  "schema_version": "3.0.0",
-  "slice": "msc-human-identity-mentions-v1",
+  "schema_version": "3.1.0",
+  "slice": "msc-consent-scoped-enrollment",
   "route": "/master/people",
   "title": "Human Identity + Self-Validation",
   "status": "implemented",
@@ -8,13 +8,13 @@
   "scope": "platform_level",
   "parent_route": "/master",
   "classification": "MY_EYES_ONLY",
-  "page_role": "authoritative Human Identity registry with aliases, provenance-first ingest mentions, cautious resolution, self-validation, and typed artifact-person relationships",
+  "page_role": "Scoped enrollment review; legacy profile UI held pending authorization migration",
   "public_facing": false,
   "runtime": {
     "ui": "apps/master-system/web/routes/master/people/index.html",
     "client": "apps/master-system/web/assets/people.js",
     "identity_api_prefix": "/api/identity",
-    "routing_overlay_api": "/api/ingest/people",
+    "routing_overlay_api": "GET /api/ingest/people?person_ref=<id>&limit=<n>&offset=<n>",
     "server": "server_runtime.py",
     "store": "services/identity/msc_identity_store.py",
     "profile_api": "/api/identity/profile?person_id=<id>",
@@ -22,41 +22,32 @@
     "mention_resolve_api": "POST /api/identity/mentions/<mention_id>/resolve",
     "mention_reject_api": "POST /api/identity/mentions/<mention_id>/reject",
     "mention_inventory_api": "GET /api/identity/mentions?status=<state>&source_kind=<kind>&limit=<n>&offset=<n>",
-    "routing_overlay_api": "GET /api/ingest/people?person_ref=<id>&limit=<n>&offset=<n>",
     "mention_review_pageable": true,
     "selected_person_routing_pageable": true,
     "exact_global_routing_counts": true,
     "routing_overlay_uses_effective_person": true,
     "routing_overlay_uses_effective_destination": true,
     "classification_provenance_preserved_separately": true,
-    "manual_assertion_schema_fields_advanced_only": true
+    "manual_assertion_schema_fields_advanced_only": true,
+    "enrollment_api_prefix": "/api/identity/enrollment/",
+    "legacy_ui_enabled": false
   },
   "interactions": [
-    "create authoritative person identity records",
-    "add exact owner-declared aliases and handles to canonical people",
-    "inspect names/roles discovered from ingest as source-linked person mentions",
-    "resolve or reject ambiguous/unknown ingest mentions without deleting source evidence",
-    "record and review identity assertions with append-only correction history",
-    "declare person-to-person roles with explicit granular rights",
-    "inspect typed multi-person artifact relationships from ingest",
-    "inspect effective post-review destination/person routing while retaining the original classifier provenance"
+    "open authorized project",
+    "review candidate with revision and confirmation",
+    "withdraw subject-scoped records after preview",
+    "page authorized enrollment records"
   ],
   "data_boundary": [
-    "Human Identity database is authoritative for canonical people, aliases, mentions, assertions, and relationship provenance",
-    "Ingest-discovered mentions never silently create people",
-    "Automatic mention resolution is limited to a unique exact person ID, display name, or owner-declared alias",
-    "Ambiguous references remain unresolved until owner action",
-    "Uploader, author, sender, recipient, participant, subject, mentioned, and depicted relationships are distinct",
-    "Routing approval never freezes later identity corrections",
-    "Raw source references remain preserved even when current canonical relationships are corrected",
-    "Corrections append evidence and do not destructively rewrite history"
+    "Explicit source and subject authorization; no historical name matching",
+    "Bearer token kept only in page memory; no local or session storage",
+    "No automatic downstream projection",
+    "Legacy APIs remain separate and are not called by this UI"
   ],
   "connector_dependency": false,
   "known_gap": [
-    "Per-person authentication and granular relationship permission enforcement are not implemented yet",
-    "Probabilistic cross-source identity matching beyond exact aliases is not enabled yet",
-    "Indirect role references such as 'my brother' or 'the electrician' are not yet automatically resolved",
-    "Family-history relevance propagation remains future work"
+    "Legacy profile/API access and downstream reference migration remain pending",
+    "Actual consent and production configuration not verified"
   ],
-  "current_mutation_gate": "owner-admin when connector role enforcement is enabled; per-person login authorization is deferred to the next identity slice"
+  "current_mutation_gate": "Independently provisioned enrollment bearer grant, explicit action and project scope"
 }

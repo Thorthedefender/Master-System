@@ -759,8 +759,11 @@ class Enrollment:
             ts=stamp()
             c.execute("UPDATE identity_enrollment SET display_label=?,normalized_label=?,revision=revision+1,updated_at=? WHERE identity_id=?",
                 (original,normalized,ts,identity_id))
+            prior_event=c.execute("SELECT seq FROM identity_enrollment_event WHERE identity_id=? AND revision=? ORDER BY seq DESC LIMIT 1",
+                (identity_id,revision)).fetchone()
             self._event(c,identity_id,"display_label_corrected",revision+1,ts)
-            return self._save(c,scope,key,fp,self._minimal(self._row(c,scope,identity_id)))
+            return self._save(c,scope,key,fp,{**self._minimal(self._row(c,scope,identity_id)),
+                "previous_audit_event":prior_event[0] if prior_event else None})
 
 
     def import_checkpoint(self,scope,bundle,preview_token,batch_key,expected_index,limit=20):
@@ -816,7 +819,7 @@ class Enrollment:
 
     def page(self,scope,*,after="",limit=50,state=None,export=False):
         scope.require("view")
-        if type(limit) is not int or not 1<=limit<=100 or (after and not KEY.fullmatch(after)):
+        if type(limit) is not int or not 1<=limit<=100 or not isinstance(after,str) or (after and not KEY.fullmatch(after)):
             raise ValueError("invalid_page")
         if state is not None and state not in STATES:
             raise ValueError("invalid_state")

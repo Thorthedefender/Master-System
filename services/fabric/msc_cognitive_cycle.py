@@ -99,6 +99,8 @@ from services.fabric.msc_completion_aggregation import from_evidence as aggregat
 from services.fabric.msc_manual_handoff import assess as assess_handoff, verify_cycle_handoff
 from services.fabric import msc_planning_fairness as fairness
 from services.fabric import msc_decision_feedback as decision_feedback
+from services.fabric import msc_decision_timeline as decision_timeline
+import os
 from services.fabric.msc_planning_replay import capture as capture_planning_replay, verify_cycle_planning_replay
 import math
 from services.fabric.msc_plan_approval import DDL as PLAN_REVIEW_DDL, authorize as authorize_plan_review, review_receipt as plan_review_receipt, store_or_check as store_or_check_plan_review
@@ -1411,11 +1413,15 @@ class CognitiveCycleEngine:
     def recent(self, limit: int = 20) -> list[dict[str, Any]]:
         limit = max(1, min(100, int(limit)))
         with self._lock, self._connect() as con:
+            con.execute("BEGIN")
             rows = con.execute("SELECT c.*, s.sequence AS causal_sequence FROM cognitive_cycles c LEFT JOIN cognitive_causal_sequence s ON s.operation_id=c.cycle_id AND s.operation='cycle' ORDER BY (s.sequence IS NULL), s.sequence DESC, c.created_at DESC, c.cycle_id LIMIT ?", (limit,)).fetchall()
             output = []
             for row in rows:
                 result = json.loads(row["result_json"])
-                output.append(history_preview(result,row["created_at"],read_receipts(con,(result.get("runtime_context") or {}).get("run_id"))))
+                preview=history_preview(result,row["created_at"],read_receipts(con,(result.get("runtime_context") or {}).get("run_id")))
+                # Existing redacted history only; do not expose raw grants, target IDs or step names.
+                preview["decision_timeline"]=decision_timeline.project(con,result,datetime.now(timezone.utc),environ=os.environ)
+                output.append(preview)
             return output
 
     def state(self) -> dict[str, Any]:

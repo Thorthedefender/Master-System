@@ -1,6 +1,6 @@
 """Composite fault tests; no actual network or production grants."""
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from services.system.msc_master_degraded_policy import proxy_write_held, peer_health_hold
 from services.system.msc_master_write_arbitration import WriterArbiter, WriteConflict
 from services.system.msc_project_principal import bind_authorized_scope
@@ -53,3 +53,12 @@ class SystemInvariantFaults(unittest.TestCase):
             with arbiter.claim("fixture","next",expected_revision=old):
                 effect()
         effect.assert_not_called()
+
+    def test_readiness_reports_absent_required_peers(self):
+        from services.system.msc_master_readiness import BootReadiness
+        gate=BootReadiness("server_integrated",".")
+        with patch("services.system.msc_master_readiness.component_inventory",return_value={"components":[]}):
+            report=gate.report()
+        self.assertFalse(report["required_dependencies_healthy"])
+        self.assertEqual({row["id"] for row in report["dependency_concerns"]},
+                         {"msc-ingest-node","msc-receipt-sandbox"})

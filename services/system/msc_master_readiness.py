@@ -120,11 +120,12 @@ class BootReadiness:
         # is optional. Unknown evidence must never imply global readiness.
         required = {"msc-ingest-node", "msc-receipt-sandbox"} if ENTRYPOINTS.index(self.entrypoint) >= 1 else set()
         from services.system.msc_master_degraded_policy import peer_health_hold
-        concerns = [{"id": row["id"], "required": row["id"] in required,
-                     "reason": peer_health_hold(row["id"], inventory)}
-                    for row in dependencies
-                    if (row["id"] in required or row["configured"]) and
-                    peer_health_hold(row["id"], inventory) is not None]
+        relevant = required | {row["id"] for row in dependencies if row.get("configured") is True}
+        concerns = []
+        for name in sorted(relevant):
+            reason = peer_health_hold(name, inventory)
+            if reason is not None:
+                concerns.append({"id": name, "required": name in required, "reason": reason})
         required_healthy = not any(row["required"] for row in concerns)
         operational_stage = ("degraded_local" if not result["local_mutation_boot_gate_open"]
                              else "local_ready_dependency_unverified" if not required_healthy

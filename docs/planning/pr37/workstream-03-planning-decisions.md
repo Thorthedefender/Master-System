@@ -42,8 +42,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-130 | Optional branch failure isolation | Independent required branches proceed; mandatory failure propagates. | PARTIAL_VALIDATION_PENDING |
 | PR37-131 | Parallel plan safety | Concurrent steps have no conflicting read/write dependencies. | PARTIAL_VALIDATION_PENDING |
 | PR37-132 | Resource reservations | Bound reservations released on terminal outcome. | PARTIAL_VALIDATION_PENDING |
-| PR37-133 | Deadline feasibility | Report missed deadline risk instead of promising completion. | OPEN |
-| PR37-134 | Planning horizon budget | Bound recursive planning; checkpoint before scope expansion. | OPEN |
+| PR37-133 | Deadline feasibility | Report missed deadline risk instead of promising completion. | PARTIAL_VALIDATION_PENDING |
+| PR37-134 | Planning horizon budget | Bound recursive planning; checkpoint before scope expansion. | PARTIAL_VALIDATION_PENDING |
 | PR37-135 | Replanning on state change | Only unfinished affected steps revised; completed effects retained. | OPEN |
 | PR37-136 | Divergence detection | Unexpected observed effect pauses plan and records discrepancy. | OPEN |
 | PR37-137 | Decision deduplication | Same operation key returns same receipt; altered payload conflicts. | OPEN |
@@ -233,3 +233,10 @@ Next scoped transaction: PR37-131 (Parallel plan safety).
 PR37-131 `71103fd`: bounded conflict-aware DAG review waves with exact declared read/write keys, serialization of reader/writer and writer/writer conflicts, dependency ordering, conditional branch holds, reported resource-envelope checks and revision-bound native verification. PARTIAL: declared keys are not verified native access sets; no cross-cycle locks or executable scheduler. PR37-132 `6abc6ff`: atomic logical reservation accounting with explicitly configured operator capacity, full-plan demand binding, bounded active pool, proposal/grant expiration, idempotent release and rejection/correction/supersession cleanup. PARTIAL: accounting units only; actual CPU/disk allocation, worker death detection and terminal execution adapters remain absent. Fifteen regression methods added, unexecuted; full checkout/runtime verification not performed. Additive reservation table/index requires historical-volume migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127 and 129–132 remain partial.
 
 Next scoped transaction: PR37-133 (Deadline feasibility).
+
+
+## PR37 implementation batch 133–134
+
+PR37-133 `3d4253d`: deterministic mandatory critical path and projected review-wave deadline calculation, explicit elapsed/overrun/unknown/miss-risk statuses, server timestamp and immutable revision binding. PARTIAL: no measured historical execution durations, live capacity, or verified remaining work. PR37-134 `ba13c3a`: bounded goal depth/node count, dependency depth/step/edge count and declared elapsed horizon; tighter caps gate review without truncating required steps, pre-inference assessment, persisted horizon receipt and supersession continuation comparison. PARTIAL: actual recursive expansion and executable continuation adapters are absent; elapsed estimate is reported rather than measured. Sixteen regression methods added, unexecuted; full checkout/runtime verification not performed. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127 and 129–134 remain partial.
+
+Next scoped transaction: PR37-135 (Replanning on state change).

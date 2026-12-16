@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123 and 128 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127 and 129–132 partially implemented, validation pending; 133–500 remain OPEN. No transaction formally accepted.
+Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123 and 128 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127 and 129–134 partially implemented, validation pending; 135–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -169,8 +169,8 @@ Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 11
 | PR37-130 | PARTIAL_VALIDATION_PENDING | Optional branch failure isolation |
 | PR37-131 | PARTIAL_VALIDATION_PENDING | Parallel plan safety |
 | PR37-132 | PARTIAL_VALIDATION_PENDING | Resource reservations |
-| PR37-133 | OPEN | Deadline feasibility |
-| PR37-134 | OPEN | Planning horizon budget |
+| PR37-133 | PARTIAL_VALIDATION_PENDING | Deadline feasibility |
+| PR37-134 | PARTIAL_VALIDATION_PENDING | Planning horizon budget |
 | PR37-135 | OPEN | Replanning on state change |
 | PR37-136 | OPEN | Divergence detection |
 | PR37-137 | OPEN | Decision deduplication |
@@ -945,3 +945,10 @@ Next scoped transaction: PR37-131 (Parallel plan safety).
 PR37-131 `71103fd`: bounded conflict-aware DAG review waves with exact declared read/write keys, serialization of reader/writer and writer/writer conflicts, dependency ordering, conditional branch holds, reported resource-envelope checks and revision-bound native verification. PARTIAL: declared keys are not verified native access sets; no cross-cycle locks or executable scheduler. PR37-132 `6abc6ff`: atomic logical reservation accounting with explicitly configured operator capacity, full-plan demand binding, bounded active pool, proposal/grant expiration, idempotent release and rejection/correction/supersession cleanup. PARTIAL: accounting units only; actual CPU/disk allocation, worker death detection and terminal execution adapters remain absent. Fifteen regression methods added, unexecuted; full checkout/runtime verification not performed. Additive reservation table/index requires historical-volume migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127 and 129–132 remain partial.
 
 Next scoped transaction: PR37-133 (Deadline feasibility).
+
+
+## PR37 implementation batch 133–134
+
+PR37-133 `3d4253d`: deterministic mandatory critical path and projected review-wave deadline calculation, explicit elapsed/overrun/unknown/miss-risk statuses, server timestamp and immutable revision binding. PARTIAL: no measured historical execution durations, live capacity, or verified remaining work. PR37-134 `ba13c3a`: bounded goal depth/node count, dependency depth/step/edge count and declared elapsed horizon; tighter caps gate review without truncating required steps, pre-inference assessment, persisted horizon receipt and supersession continuation comparison. PARTIAL: actual recursive expansion and executable continuation adapters are absent; elapsed estimate is reported rather than measured. Sixteen regression methods added, unexecuted; full checkout/runtime verification not performed. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127 and 129–134 remain partial.
+
+Next scoped transaction: PR37-135 (Replanning on state change).

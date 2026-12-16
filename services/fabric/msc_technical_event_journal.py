@@ -9,6 +9,9 @@ import hashlib
 import hmac
 import json
 import os
+import math
+import secrets
+from datetime import datetime, timezone, timedelta
 from services.identity.msc_identity_enrollment import opaque, fields, digest, stamp
 
 SCHEMA="MSC-FABRIC-EVENT-1.0"
@@ -16,8 +19,15 @@ SIGNATURE="technical-state-v1"
 ORIGINS={"ingest","memory","learning","orchestration","maintenance"}
 TYPES={"state_transition","observation","retry","health"}
 STATES={"pending","running","completed","held","failed","retired"}
-ACTIONS={"append","consume","view"}
+ACTIONS={"append","consume","view","recover","archive","lease"}
 MAX_CHAIN=64
+LOOP_LIMIT=16
+PENDING_LIMIT=1000
+FAILURE_LIMIT=3
+MAX_BATCH=100
+RETENTION_DAYS=30
+ALERT_WINDOW_HOURS=24
+DUPLICATE_THRESHOLD=0.5
 
 
 @dataclass(frozen=True)
@@ -121,6 +131,48 @@ def install(c):
             PRIMARY KEY(project,principal,consumer,event_id),
             FOREIGN KEY(event_id) REFERENCES technical_fabric_event(event_id)
         );
+        CREATE TABLE IF NOT EXISTS technical_fabric_loop(
+            project TEXT NOT NULL, principal TEXT NOT NULL, stream TEXT NOT NULL,
+            correlation TEXT NOT NULL, epoch INTEGER NOT NULL, iterations INTEGER NOT NULL,
+            held INTEGER NOT NULL, changed_at TEXT NOT NULL,
+            PRIMARY KEY(project,principal,stream,correlation)
+        );
+        CREATE TABLE IF NOT EXISTS technical_fabric_recovery(
+            recovery_id TEXT PRIMARY KEY, project TEXT NOT NULL, principal TEXT NOT NULL,
+            stream TEXT NOT NULL, kind TEXT NOT NULL, request_digest TEXT NOT NULL, created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS technical_fabric_subscription(
+            project TEXT NOT NULL, principal TEXT NOT NULL, stream TEXT NOT NULL,
+            consumer TEXT NOT NULL, created_at TEXT NOT NULL,
+            PRIMARY KEY(project,principal,stream,consumer)
+        );
+        CREATE TABLE IF NOT EXISTS technical_fabric_lease(
+            project TEXT NOT NULL, principal TEXT NOT NULL, stream TEXT NOT NULL,
+            consumer TEXT NOT NULL, generation INTEGER NOT NULL, token_digest TEXT NOT NULL,
+            expires_at TEXT NOT NULL, PRIMARY KEY(project,principal,stream,consumer)
+        );
+        CREATE TABLE IF NOT EXISTS technical_fabric_failure(
+            project TEXT NOT NULL, principal TEXT NOT NULL, stream TEXT NOT NULL,
+            consumer TEXT NOT NULL, event_id TEXT NOT NULL, attempts INTEGER NOT NULL,
+            state TEXT NOT NULL, reason TEXT NOT NULL, changed_at TEXT NOT NULL,
+            PRIMARY KEY(project,principal,stream,consumer,event_id)
+        );
+        CREATE TABLE IF NOT EXISTS technical_fabric_failure_receipt(
+            project TEXT NOT NULL, principal TEXT NOT NULL, stream TEXT NOT NULL,
+            consumer TEXT NOT NULL, operation_key TEXT NOT NULL, request_digest TEXT NOT NULL,
+            result_json TEXT NOT NULL, PRIMARY KEY(project,principal,stream,consumer,operation_key)
+        );
+        CREATE TABLE IF NOT EXISTS technical_fabric_occurrence_archive(
+            project TEXT NOT NULL, principal TEXT NOT NULL, stream TEXT NOT NULL,
+            occurrence_key TEXT NOT NULL, operation_key TEXT NOT NULL, request_digest TEXT NOT NULL,
+            event_id TEXT, disposition TEXT NOT NULL, receipt_json TEXT NOT NULL, created_at TEXT NOT NULL,
+            PRIMARY KEY(project,principal,stream,occurrence_key)
+        );
+        CREATE INDEX IF NOT EXISTS idx_fabric_event_parent ON technical_fabric_event(parent_id);
+        CREATE INDEX IF NOT EXISTS idx_fabric_occurrence_window ON technical_fabric_occurrence(project,principal,stream,created_at);
+        CREATE INDEX IF NOT EXISTS idx_fabric_archive_window ON technical_fabric_occurrence_archive(project,principal,stream,created_at);
+        CREATE INDEX IF NOT EXISTS idx_fabric_failure_state ON technical_fabric_failure(project,principal,stream,consumer,state);
+        CREATE INDEX IF NOT EXISTS idx_fabric_loop_hold ON technical_fabric_loop(project,principal,stream,held);
         COMMIT;
     """)
 
@@ -156,6 +208,12 @@ def _event(c,scope,eid):
     expected="event-"+digest([SCHEMA,scope.project,scope.principal,row["stream"],row["operation_key"]])
     if eid!=expected:
         raise PermissionError("fabric_event_identity_changed")
+    expected_payload=digest([SCHEMA,scope.project,scope.principal,row["stream"],row["permission_digest"],row["origin"],
+        row["operation_key"],row["event_type"],row["correlation"],row["parent_id"],row["version"]-1,row["state"]])
+    if (row["payload_digest"]!=expected_payload or row["event_type"] not in ("observation","state_transition")
+        or (row["event_type"]=="state_transition" and (row["state"] not in STATES or row["signature"]!=digest([SIGNATURE,row["state"]])))
+        or (row["event_type"]=="observation" and (row["state"] is not None or row["signature"] is not None))):
+        raise ValueError("fabric_event_integrity_hold")
     return dict(row)
 
 
@@ -178,7 +236,7 @@ def _causal(c,scope,parent,correlation,new_id):
 def append(store,scope,body):
     scope.require("append")
     fields(body,{"stream","operation_key","occurrence_key","event_type","correlation","expected_version","confirm"},
-        {"parent_id","state","schema_version"})
+        {"parent_id","state","schema_version","worker","lease_token"})
     if body["confirm"] is not True or type(body["expected_version"]) is not int or body["expected_version"]<0:
         raise ValueError("invalid_fabric_append")
     if body.get("schema_version",SCHEMA)!=SCHEMA:
@@ -207,8 +265,15 @@ def append(store,scope,body):
         # later credential cannot inherit occurrence receipts by reusing a name.
         c.execute("INSERT OR IGNORE INTO technical_fabric_stream VALUES(?,?,?,?,?,?,?,?)",
             (*args,permission,origin,current["version"],current["state"],current["signature"]))
+        _register_subscriptions(c,scope,stream)
+        if "worker" in body or "lease_token" in body:
+            worker=body.get("worker")
+            _consumer(scope,worker,stream)
+            _lease_guard(c,scope,worker,stream,body.get("lease_token"),required=True)
         old=c.execute("""SELECT request_digest,receipt_json FROM technical_fabric_occurrence
-            WHERE project=? AND principal=? AND stream=? AND occurrence_key=?""",(*args,occurrence)).fetchone()
+            WHERE project=? AND principal=? AND stream=? AND occurrence_key=?
+            UNION ALL SELECT request_digest,receipt_json FROM technical_fabric_occurrence_archive
+            WHERE project=? AND principal=? AND stream=? AND occurrence_key=?""",(*args,occurrence,*args,occurrence)).fetchone()
         if old:
             if old["request_digest"]!=fingerprint:
                 raise ValueError("fabric_occurrence_collision")
@@ -234,6 +299,14 @@ def append(store,scope,body):
                 disposition="telemetry"
                 receipt={"schema":SCHEMA,"event_id":None,"version":current["version"],"disposition":disposition,
                     "state_changed":False,"scheduled":False}
+            elif _loop_blocked(c,args,correlation,now):
+                disposition="loop_held"
+                receipt={"schema":SCHEMA,"event_id":None,"version":current["version"],"disposition":disposition,
+                    "state_changed":False,"scheduled":False}
+            elif _backlog(c,args,current["version"])>=PENDING_LIMIT:
+                # Do not burn the logical operation key on transient backpressure.
+                return {"schema":SCHEMA,"disposition":"backpressure","reason":"pending_limit",
+                    "version":current["version"],"scheduled":False,"retryable":True}
             else:
                 disposition="appended"
                 version=current["version"]+1
@@ -246,6 +319,7 @@ def append(store,scope,body):
                 c.execute("INSERT INTO technical_fabric_event VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (eid,*args,permission,SCHEMA,typ,origin,operation,correlation,parent,version,fingerprint,state,signature,now))
                 c.execute("INSERT INTO technical_fabric_outbox VALUES(?,?)",(eid,now))
+                _loop_increment(c,args,correlation,now)
                 receipt={"schema":SCHEMA,"event_id":eid,"version":version,"disposition":disposition,
                     "state_changed":typ=="state_transition","scheduled":True}
             c.execute("INSERT INTO technical_fabric_operation VALUES(?,?,?,?,?,?)",
@@ -277,6 +351,10 @@ def pending(store,scope,consumer,stream,limit=50):
         c.execute("BEGIN")
         _state(c,scope,stream)
         cursor=_checkpoint(c,scope,consumer,stream)
+        blocked=_blocked(c,args,consumer)
+        if blocked:
+            return {"schema":SCHEMA,"items":[],"checkpoint":cursor,"gap":False,"blocked":True,"reason":blocked,
+                "delivery":"scoped_pull","external_effect":False}
         rows=c.execute("""SELECT e.event_id FROM technical_fabric_event e JOIN technical_fabric_outbox o ON o.event_id=e.event_id
             WHERE e.project=? AND e.principal=? AND e.stream=? AND e.version>? ORDER BY e.version LIMIT ?""",(*args,cursor,limit)).fetchall()
         items=[]
@@ -301,7 +379,7 @@ def pending(store,scope,consumer,stream,limit=50):
 
 
 def consume(store,scope,body):
-    fields(body,{"consumer","stream","event_id","confirm"})
+    fields(body,{"consumer","stream","event_id","confirm"},{"lease_token"})
     if body["confirm"] is not True:
         raise ValueError("confirmation_required")
     consumer,stream=body["consumer"],body["stream"]
@@ -309,6 +387,8 @@ def consume(store,scope,body):
     with closing(store.connect()) as c,c:
         c.execute("BEGIN IMMEDIATE")
         _state(c,scope,stream)
+        _register_subscriptions(c,scope,stream)
+        _lease_guard(c,scope,consumer,stream,body.get("lease_token"))
         event=_event(c,scope,body["event_id"])
         if event["stream"]!=stream:
             raise PermissionError("fabric_consumer_scope_denied")
@@ -320,11 +400,15 @@ def consume(store,scope,body):
             if receipt["version"]!=event["version"] or cursor<event["version"]:
                 raise ValueError("fabric_checkpoint_integrity_hold")
             return {"schema":SCHEMA,"event_id":event["event_id"],"checkpoint":cursor,"idempotent_replay":True,"external_effect":False}
+        blocked=_blocked(c,args,consumer)
+        if blocked:
+            return {"schema":SCHEMA,"state":"held","reason":blocked,"checkpoint":cursor,"external_effect":False}
         if event["version"]!=cursor+1:
             return {"schema":SCHEMA,"state":"held","reason":"missing_predecessor" if event["version"]>cursor+1 else "stale_event",
                 "checkpoint":cursor,"external_effect":False}
         if not c.execute("SELECT 1 FROM technical_fabric_outbox WHERE event_id=?",(event["event_id"],)).fetchone():
             raise ValueError("fabric_outbox_missing")
+        c.execute("UPDATE technical_fabric_failure SET state='resolved',changed_at=? WHERE project=? AND principal=? AND stream=? AND consumer=? AND event_id=?",(stamp(),*args,consumer,event["event_id"]))
         c.execute("INSERT INTO technical_fabric_consumer_receipt VALUES(?,?,?,?,?,?,?,?)",
             (*args[:2],consumer,event["event_id"],stream,event["version"],event["state"],stamp()))
         c.execute("""INSERT INTO technical_fabric_checkpoint VALUES(?,?,?,?,?)
@@ -352,11 +436,219 @@ def census(store,scope):
                 types[typ]=types.get(typ,0)+r["n"]
                 origins[src]=origins.get(src,0)+r["n"]
                 logical+=r["n"]
-            for r in c.execute("""SELECT disposition,count(*) AS n FROM technical_fabric_occurrence
-                WHERE project=? AND principal=? AND stream=? GROUP BY disposition""",args):
-                label=r["disposition"] if r["disposition"] in ("appended","duplicate","noop","telemetry") else "unknown"
+            for r in c.execute("""SELECT disposition,count(*) AS n FROM (SELECT disposition FROM technical_fabric_occurrence
+                WHERE project=? AND principal=? AND stream=? UNION ALL SELECT disposition FROM technical_fabric_occurrence_archive
+                WHERE project=? AND principal=? AND stream=?) GROUP BY disposition""",(*args,*args)):
+                label=r["disposition"] if r["disposition"] in ("appended","duplicate","noop","telemetry","loop_held") else "unknown"
                 dispositions[label]=dispositions.get(label,0)+r["n"]
                 physical+=r["n"]
         return {"schema":SCHEMA,"logical_events":logical,"physical_occurrence_receipts":physical,
             "event_types":types,"origins":origins,"dispositions":dispositions,
             "legacy_event_count":None,"read_only":True,"scope":"current_stream_grants"}
+
+
+def _register_subscriptions(c,scope,stream):
+    args=_stream(scope,stream)
+    c.executemany("INSERT OR IGNORE INTO technical_fabric_subscription VALUES(?,?,?,?,?)",
+        [(*args,consumer,stamp()) for consumer,streams in scope.consumers.items() if stream in streams])
+
+
+def _backlog(c,args,version):
+    row=c.execute("""SELECT MIN(COALESCE(p.version,0)) FROM technical_fabric_subscription s
+        LEFT JOIN technical_fabric_checkpoint p ON p.project=s.project AND p.principal=s.principal
+        AND p.stream=s.stream AND p.consumer=s.consumer
+        WHERE s.project=? AND s.principal=? AND s.stream=?""",args).fetchone()
+    return max(0,version-(row[0] or 0))
+
+
+def _loop(c,args,correlation):
+    row=c.execute("""SELECT epoch,iterations,held,changed_at FROM technical_fabric_loop
+        WHERE project=? AND principal=? AND stream=? AND correlation=?""",(*args,correlation)).fetchone()
+    return dict(row) if row else {"epoch":0,"iterations":0,"held":0,"changed_at":None}
+
+
+def _loop_blocked(c,args,correlation,now):
+    row=_loop(c,args,correlation)
+    if row["held"] or row["iterations"]>=LOOP_LIMIT:
+        if not row["held"]:
+            c.execute("UPDATE technical_fabric_loop SET held=1,changed_at=? WHERE project=? AND principal=? AND stream=? AND correlation=?",
+                (now,*args,correlation))
+        return True
+    return False
+
+
+def _loop_increment(c,args,correlation,now):
+    c.execute("""INSERT INTO technical_fabric_loop VALUES(?,?,?,?,?,?,?,?)
+        ON CONFLICT(project,principal,stream,correlation) DO UPDATE SET
+        iterations=technical_fabric_loop.iterations+1,changed_at=excluded.changed_at""",
+        (*args,correlation,0,1,0,now))
+
+
+def _recovery_token(scope,kind,key,state):
+    return digest([SCHEMA,scope.project,scope.principal,kind,key,state])
+
+
+def loop_preview(store,scope,body):
+    scope.require("recover")
+    fields(body,{"stream","correlation"})
+    stream,correlation=opaque(body["stream"]),opaque(body["correlation"])
+    args=_stream(scope,stream)
+    with closing(store.connect()) as c,c:
+        c.execute("BEGIN")
+        state=_state(c,scope,stream)
+        row=_loop(c,args,correlation)
+        if not row["held"]:
+            raise ValueError("fabric_loop_not_held")
+        token=_recovery_token(scope,"loop",[stream,correlation],[row,state["version"],state["signature"]])
+        return {"schema":SCHEMA,"preview_token":token,"epoch":row["epoch"],"iterations":row["iterations"],
+            "version":state["version"],"new_operation_required":True}
+
+
+def loop_release(store,scope,body):
+    scope.require("recover")
+    fields(body,{"stream","correlation","preview_token","correction_ref","confirm"})
+    if body["confirm"] is not True:
+        raise ValueError("confirmation_required")
+    stream,correlation=opaque(body["stream"]),opaque(body["correlation"])
+    correction=opaque(body["correction_ref"])
+    args=_stream(scope,stream)
+    with closing(store.connect()) as c,c:
+        c.execute("BEGIN IMMEDIATE")
+        state=_state(c,scope,stream)
+        row=_loop(c,args,correlation)
+        token=_recovery_token(scope,"loop",[stream,correlation],[row,state["version"],state["signature"]])
+        if not row["held"] or token!=opaque(body["preview_token"]):
+            raise ValueError("fabric_loop_preview_changed")
+        now=stamp()
+        c.execute("UPDATE technical_fabric_loop SET epoch=epoch+1,iterations=0,held=0,changed_at=? WHERE project=? AND principal=? AND stream=? AND correlation=?",
+            (now,*args,correlation))
+        rid="recovery-"+digest([token,correction])
+        c.execute("INSERT INTO technical_fabric_recovery VALUES(?,?,?,?,?,?,?)",
+            (rid,*args,"loop_release",digest([token,correction]),now))
+        return {"schema":SCHEMA,"recovery_id":rid,"epoch":row["epoch"]+1,"scheduled":False,
+            "new_operation_required":True}
+
+
+def _lease_guard(c,scope,consumer,stream,token,required=False):
+    args=_stream(scope,stream)
+    row=c.execute("SELECT generation,token_digest,expires_at FROM technical_fabric_lease WHERE project=? AND principal=? AND stream=? AND consumer=?",
+        (*args,consumer)).fetchone()
+    if row is None and token is None and not required:
+        return
+    if row is None or not isinstance(token,str) or row["expires_at"]<=stamp() or not hmac.compare_digest(row["token_digest"],digest(token)):
+        raise PermissionError("fabric_lease_lost")
+
+
+def acquire_lease(store,scope,body):
+    scope.require("lease")
+    fields(body,{"consumer","stream","seconds","confirm"},{"lease_token"})
+    consumer,stream=opaque(body["consumer"]),opaque(body["stream"])
+    args=_consumer(scope,consumer,stream)
+    seconds=body["seconds"]
+    if body["confirm"] is not True or type(seconds) is not int or not 1<=seconds<=300:
+        raise ValueError("invalid_fabric_lease")
+    with closing(store.connect()) as c,c:
+        c.execute("BEGIN IMMEDIATE")
+        _state(c,scope,stream)
+        _register_subscriptions(c,scope,stream)
+        row=c.execute("SELECT * FROM technical_fabric_lease WHERE project=? AND principal=? AND stream=? AND consumer=?",(*args,consumer)).fetchone()
+        now=stamp()
+        if row and row["expires_at"]>now:
+            _lease_guard(c,scope,consumer,stream,body.get("lease_token"),required=True)
+        generation=row["generation"]+1 if row else 1
+        token=secrets.token_hex(32)
+        expiry=(datetime.fromisoformat(now)+timedelta(seconds=seconds)).isoformat(timespec="microseconds")
+        c.execute("""INSERT INTO technical_fabric_lease VALUES(?,?,?,?,?,?,?)
+            ON CONFLICT(project,principal,stream,consumer) DO UPDATE SET generation=excluded.generation,
+            token_digest=excluded.token_digest,expires_at=excluded.expires_at""",
+            (*args,consumer,generation,digest(token),expiry))
+        return {"schema":SCHEMA,"generation":generation,"lease_token":token,"expires_at":expiry}
+
+
+def _blocked(c,args,consumer):
+    row=c.execute("""SELECT state FROM technical_fabric_failure WHERE project=? AND principal=? AND stream=? AND consumer=?
+        AND state IN ('open','dead_letter') ORDER BY CASE state WHEN 'dead_letter' THEN 0 ELSE 1 END LIMIT 1""",(*args,consumer)).fetchone()
+    return row[0] if row else None
+
+
+def report_failure(store,scope,body):
+    fields(body,{"consumer","stream","event_id","operation_key","reason","confirm"},{"lease_token"})
+    if body["confirm"] is not True or body["reason"] not in ("transient","poison"):
+        raise ValueError("invalid_fabric_failure")
+    consumer,stream=opaque(body["consumer"]),opaque(body["stream"])
+    args=_consumer(scope,consumer,stream)
+    operation=opaque(body["operation_key"])
+    request=digest([body["event_id"],body["reason"]])
+    with closing(store.connect()) as c,c:
+        c.execute("BEGIN IMMEDIATE")
+        _state(c,scope,stream)
+        _lease_guard(c,scope,consumer,stream,body.get("lease_token"))
+        event=_event(c,scope,body["event_id"])
+        if event["stream"]!=stream:
+            raise PermissionError("fabric_consumer_scope_denied")
+        previous=c.execute("""SELECT request_digest,result_json FROM technical_fabric_failure_receipt
+            WHERE project=? AND principal=? AND stream=? AND consumer=? AND operation_key=?""",(*args,consumer,operation)).fetchone()
+        if previous:
+            if previous["request_digest"]!=request:
+                raise ValueError("fabric_failure_collision")
+            return {**json.loads(previous["result_json"]),"idempotent_replay":True}
+        if event["version"]!=_checkpoint(c,scope,consumer,stream)+1 or _blocked(c,args,consumer):
+            raise ValueError("fabric_failure_not_current")
+        old=c.execute("""SELECT attempts FROM technical_fabric_failure WHERE project=? AND principal=? AND stream=? AND consumer=? AND event_id=?""",
+            (*args,consumer,event["event_id"])).fetchone()
+        attempts=(old[0] if old else 0)+1
+        state="dead_letter" if body["reason"]=="poison" else "open" if attempts>=FAILURE_LIMIT else "retryable"
+        now=stamp()
+        c.execute("""INSERT INTO technical_fabric_failure VALUES(?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(project,principal,stream,consumer,event_id) DO UPDATE SET
+            attempts=excluded.attempts,state=excluded.state,reason=excluded.reason,changed_at=excluded.changed_at""",
+            (*args,consumer,event["event_id"],attempts,state,body["reason"],now))
+        result={"schema":SCHEMA,"state":state,"attempts":attempts,"checkpoint_advanced":False}
+        c.execute("INSERT INTO technical_fabric_failure_receipt VALUES(?,?,?,?,?,?,?)",
+            (*args,consumer,operation,request,json.dumps(result,sort_keys=True)))
+        return {**result,"idempotent_replay":False}
+
+
+def _failure_plan(c,scope,body):
+    consumer,stream=opaque(body["consumer"]),opaque(body["stream"])
+    args=_consumer(scope,consumer,stream)
+    _state(c,scope,stream)
+    event=_event(c,scope,body["event_id"])
+    if event["stream"]!=stream or event["version"]!=_checkpoint(c,scope,consumer,stream)+1:
+        raise ValueError("fabric_failure_not_current")
+    row=c.execute("""SELECT attempts,state,reason,changed_at FROM technical_fabric_failure
+        WHERE project=? AND principal=? AND stream=? AND consumer=? AND event_id=?""",(*args,consumer,event["event_id"])).fetchone()
+    if not row or row["state"] not in ("open","dead_letter"):
+        raise ValueError("fabric_failure_not_held")
+    token=_recovery_token(scope,"failure",[stream,consumer,event["event_id"]],[dict(row),event["payload_digest"]])
+    return args,consumer,event,dict(row),token
+
+
+def failure_preview(store,scope,body):
+    scope.require("recover")
+    fields(body,{"consumer","stream","event_id"})
+    with closing(store.connect()) as c,c:
+        c.execute("BEGIN")
+        _,_,_,row,token=_failure_plan(c,scope,body)
+        return {"schema":SCHEMA,"preview_token":token,"state":row["state"],"attempts":row["attempts"],
+            "reason":row["reason"],"immutable_event":True}
+
+
+def failure_release(store,scope,body):
+    scope.require("recover")
+    fields(body,{"consumer","stream","event_id","preview_token","correction_ref","confirm"})
+    if body["confirm"] is not True:
+        raise ValueError("confirmation_required")
+    correction=opaque(body["correction_ref"])
+    with closing(store.connect()) as c,c:
+        c.execute("BEGIN IMMEDIATE")
+        args,consumer,event,row,token=_failure_plan(c,scope,body)
+        if token!=opaque(body["preview_token"]):
+            raise ValueError("fabric_failure_preview_changed")
+        now=stamp()
+        c.execute("""UPDATE technical_fabric_failure SET state='retryable',attempts=0,changed_at=?
+            WHERE project=? AND principal=? AND stream=? AND consumer=? AND event_id=?""",(now,*args,consumer,event["event_id"]))
+        rid="recovery-"+digest([token,correction])
+        c.execute("INSERT INTO technical_fabric_recovery VALUES(?,?,?,?,?,?,?)",
+            (rid,*args,"failure_release",digest([token,correction]),now))
+        return {"schema":SCHEMA,"recovery_id":rid,"state":"retryable","checkpoint_advanced":False,"event_rewritten":False}

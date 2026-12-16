@@ -174,3 +174,15 @@ def telemetry(conn,job_id,*,as_of=None):
             "adapter_groups":groups,"projection":None if not projection else
                 {"state":projection[0],"attempts":projection[1],"max_attempts":projection[2]},
             "legacy_delivery_history_inferred":False,"age_basis":"first recorded operation event"}
+
+
+def legacy_block_summary(conn):
+    """Report missing historical receipts without synthesizing timestamps or retry eligibility."""
+    blocked=conn.execute("""SELECT COUNT(*) FROM artifacts a JOIN jobs j ON j.id=a.job_id
+        LEFT JOIN artifact_workflow w ON w.artifact_id=a.id
+        LEFT JOIN ingest_block_receipt b ON b.artifact_id=a.id
+        WHERE a.status NOT IN ('REJECTED','SUPERSEDED')
+        AND ((a.status='STAGED' AND a.disposition IN ('QUARANTINE','REVIEW_REQUIRED'))
+            OR w.work_state IN ('blocked','dead_letter') OR j.status='FAILED')
+        AND b.artifact_id IS NULL""").fetchone()[0]
+    return {"schema":SCHEMA,"unknown_receipt_count":blocked,"legacy_automatic_retry_permitted":False}

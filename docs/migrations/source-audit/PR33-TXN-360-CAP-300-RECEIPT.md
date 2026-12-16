@@ -1,0 +1,7 @@
+# Transaction 360 — LT-FS02-CAP-300
+
+Baseline 04cbe52ea10231fdf7c6870d653abd5c71b8cb89; Relationship State / Action Sensor.
+
+`IMPLEMENTED_DECLARED_PERSONAL_SELECTED_DEPTH_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Locked Daily Growth Tracker 2026-09-12 v2 retrieved by exact version and matching file ID/reported size; line 600 distinguishes demonstrated voluntary selection from selectable and enacted depth. Added exact D_selected provenance exclusion to shared evidence guard, merged-channel decoder, CAP-113 FrontierModel, CAP-115 InspectableDepth and SelectionOrthogonality new-evaluation entry points before store access. No inferred selection, consent, scoring, activity acquisition or state mutation. Eight synthetic regression methods authored, not executed. Decision: exclude personal selected-depth authority rather than reproduce behavioral inference; ordinary explicit selection evidence is not classified by these labels alone. Existing receipt verification unchanged. Unlabeled provenance, direct writes, existing historical records and other downstream paths unaudited; original depth calculation not implemented. Receipt `docs/migrations/source-audit/PR33-TXN-360-CAP-300-RECEIPT.md`. CAP-301 not started; no GitHub Actions.
+
+Locked source: Daily Growth Tracker 2026-09-12.md, file_00000000413481f58cda81fde4503516, v2, 47111 reported bytes, line 600. Exact version retrieval succeeded; no independent byte hash supplied. CAP-297–299 exclusions preserved. Other frontier dimensions not implemented here.

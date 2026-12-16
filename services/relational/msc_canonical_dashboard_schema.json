@@ -1,0 +1,70 @@
+{
+  "schema": "LT-GE-DASHBOARD-SCHEMA-1.2",
+  "source_file": "GE_Dashboard_Schema.json",
+  "audit_unit": "LT-AUDIT-MIG-214",
+  "capability": "CAP-214",
+  "required_sections": [
+    "BOOT_STATUS",
+    "PRE_ANALYTIC_BOOT_RECEIPT",
+    "DAY_ROLLOVER_STATUS",
+    "CURRENT_HEADS",
+    "DATA_HORIZONS",
+    "SYSTEM_HEALTH",
+    "THOR_RUNTIME",
+    "ELLIE_OBSERVABLE_CONTEXT",
+    "SHARED_INTERFACE",
+    "R_S_ACTION_SENSORS",
+    "RELATIONSHIP_WALL",
+    "DC_DIAGNOSTIC_AND_RC_CONTROLLER",
+    "BOUNDARY_AND_GATES",
+    "TEMPORAL_CONTEXT_AND_WINDOWS",
+    "TRAJECTORY_DELTA_VELOCITY_ACCELERATION",
+    "AFF_LOCAL_ESCALATION_AND_CONVERSATION_AFFORDANCE",
+    "R_TRANSMISSION_METRICS",
+    "SENSOR_WALL_COCALIBRATION",
+    "CALIBRATION_LIVE_OVERLAY",
+    "WEEKLY_GROWTH_OBJECTIVE",
+    "SIRIUS_SUSTAINABILITY",
+    "GROWTH_CANDIDATE_COMPETITION",
+    "SELECTED_OBJECTIVE",
+    "UNKNOWNS_AND_CONFIDENCE",
+    "MORNING_OPERATING_BRIEF",
+    "PERSISTENCE_RESULT",
+    "WRITEBACK_VERIFICATION",
+    "FINAL_RUN_RECEIPT"
+  ],
+  "field_contract": {
+    "every_section_required": true,
+    "missing_data_render_as": [
+      "UNKNOWN",
+      "NO_OP",
+      "NOT_APPLICABLE",
+      "PARTIAL"
+    ],
+    "silent_omission": "FAIL_GE2_DASH_CONTRACT_015",
+    "prose_only_substitution": "FAIL",
+    "feature_sections_derived_from_registry": true,
+    "field_by_field_audit_required_before_pass": true
+  },
+  "current_head_fields": [
+    "formal_eod_head",
+    "current_timeline_head",
+    "current_live_wall_head",
+    "master_wall_overlay",
+    "weekly_goals_head",
+    "calibration_state_head",
+    "simulator_head",
+    "action_calibration_head"
+  ],
+  "writeback_fields": [
+    "event_ledger_horizon",
+    "timeline_index_horizon",
+    "temporal_learning_horizon",
+    "daily_state_date",
+    "event_register_horizon",
+    "runtime_state_date",
+    "current_heads_date",
+    "writeback_receipt_id",
+    "repair_report_status"
+  ]
+}

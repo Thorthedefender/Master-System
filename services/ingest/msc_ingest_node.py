@@ -21,12 +21,25 @@ from urllib.parse import parse_qs, urlparse
 from urllib.request import Request, urlopen
 
 from msc_ingest_auto import auto_resolve_job
-from msc_ingest_classifier import classify_artifact, parse_manifest_bytes
+from msc_ingest_classifier import (classify_artifact, parse_manifest_bytes, apply_format_guard,
+    ManifestValidationError, MAX_MANIFEST_BYTES, apply_analysis_guard)
+from msc_ingest_source_safety import PREFIX_BYTES, inspect_zip_members, safe_relative
+from msc_ingest_route_contract import route_trace
+from msc_ingest_extraction_coverage import extraction_coverage
+from msc_ingest_structural_safety import binary_metadata, decode_text
 from msc_ingest_content_analysis import analyze_content
+from msc_ingest_integrity import storage_preflight, inspect_source, SourceIntegrityError
+from msc_ingest_staging import new_work, mark_work_verified, publish_work, discard_work, cleanup_owned_work, fsync_dir
+from msc_ingest_projection_retry import http_reason
+from msc_ingest_delivery_recovery import retry_after
+import socket
+from urllib.error import URLError
+from functools import wraps
 from msc_ingest_package import parse_learning_thor_package, verify_manifest_artifact
 from msc_ingest_store import IngestStore
 from msc_ingest_secrets import IngestSecretVault
 from msc_multimodal_metadata import analyze_artifact, modality_for
+from msc_source_tier import assign_source_tier, govern_contextual_telemetry
 
 
 HOST = os.getenv("MSC_INGEST_HOST", "0.0.0.0")
@@ -79,12 +92,28 @@ LEGACY_RECONCILE_JOB_BATCH_SIZE = max(
 
 MANIFEST_NAMES = {"_msc_ingest.json", "msc_ingest.json"}
 
+SCREENSHOT_ARCHIVE_LINK_SCHEMA = "MSC-SCREENSHOT-ARCHIVE-LINK-1.0"
+SCREENSHOT_ARTIFACT_CLASSES = {
+    "RAW_SCREENSHOT",
+    "RAW_SCREENSHOT_CURRENT_RECOVERED",
+    "RAW_SCREENSHOT_HISTORICAL_RECOVERED",
+}
+
 for directory in (DROP_DIR, DATA_DIR, STAGE_DIR, SOURCE_ARCHIVE_DIR):
     directory.mkdir(parents=True, exist_ok=True)
 
 STORE = IngestStore(DB_PATH)
 DECRYPTION_SECRETS = IngestSecretVault(default_ttl=DECRYPTION_SECRET_TTL)
 SCAN_LOCK = threading.Lock()
+INTAKE_LOCK = threading.RLock()
+
+
+def serialized_intake(fn):
+    @wraps(fn)
+    def run(*args, **kwargs):
+        with INTAKE_LOCK:
+            return fn(*args, **kwargs)
+    return run
 SCAN_TASK_LOCK = threading.Lock()
 SCAN_TASKS: dict[str, dict[str, Any]] = {}
 STOP = threading.Event()
@@ -121,7 +150,7 @@ def _eligible_drop_source(source: Path) -> bool:
 
 def _storage_state(required_bytes: int) -> dict[str, Any]:
     usage = shutil.disk_usage(DATA_DIR)
-    required_with_margin = int(max(0, required_bytes) * PREFLIGHT_STORAGE_MARGIN)
+    required_with_margin = __import__('math').ceil(max(0, required_bytes) * PREFLIGHT_STORAGE_MARGIN)
     return {
         "data_total_bytes": int(usage.total),
         "data_used_bytes": int(usage.used),
@@ -141,7 +170,7 @@ def _open_zip(source: Path, password: bytes | None = None) -> pyzipper.AESZipFil
 
 
 def _zip_secret(source: Path) -> bytes | None:
-    return DECRYPTION_SECRETS.peek(source.name)
+    return DECRYPTION_SECRETS.peek(source.name,source_signature=_source_signature(source))
 
 
 def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str, Any]:
@@ -155,6 +184,11 @@ def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str,
     blockers: list[str] = []
     warnings: list[str] = []
     is_zip = zipfile.is_zipfile(source)
+    with source.open("rb") as prefix_stream:
+        prefix = prefix_stream.read(4)
+    expected_zip = source.suffix.lower() == ".zip" or prefix.startswith(b"PK\x03\x04") or prefix.startswith(b"PK\x05\x06")
+    if expected_zip and not is_zip:
+        blockers.append("corrupt_zip_container")
     manifest = {
         "present": False,
         "location": None,
@@ -178,6 +212,13 @@ def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str,
         secret = _zip_secret(source)
         with _open_zip(source, secret) as zf:
             infos = zf.infolist()
+            safety = _zip_safety(infos)
+            blockers.extend(safety["blockers"])
+            if not safety.get("inspection_complete",True):
+                # No manifest/member reads after the entry ceiling is exceeded.
+                return {"ok":True,"schema":"MSC-INGEST-PREFLIGHT-1.0","source":{"name":source.name,"size_bytes":int(stat_result.st_size),"settled":settled,"container":"zip"},
+                        "accepted":False,"blockers":blockers,"warnings":[],"archive":{"member_count":len(infos),"inspection_complete":False,"remediation":safety["remediation"]},
+                        "decryption":decryption,"storage":{},"limits":ingest_limits(),"side_effects":{"staging_written":False,"database_written":False}}
             files = [info for info in infos if not info.is_dir()]
             total_unpacked = sum(max(0, int(info.file_size)) for info in files)
             largest = max((int(info.file_size) for info in files), default=0)
@@ -208,29 +249,30 @@ def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str,
                             "location": rel,
                             "size_bytes": int(info.file_size),
                         })
-                        if int(info.file_size) <= 2 * 1024 * 1024:
+                        if safety["blockers"]:
+                            manifest["parseable"] = None
+                        elif int(info.file_size) <= 2 * 1024 * 1024:
                             if (info.flag_bits & 0x1) and not secret:
                                 manifest["parseable"] = None
                             else:
                                 try:
-                                    parse_manifest_bytes(zf.read(info))
+                                    _parse_zip_generic_manifest(zf, info)
                                     manifest["parseable"] = True
+                                except ManifestValidationError as exc:
+                                    manifest["parseable"] = False
+                                    manifest["error"] = {"field": exc.field, "code": exc.code}
                                 except Exception:
                                     manifest["parseable"] = False
+                                    manifest["error"] = {"field": "json", "code": "read_or_decryption_failed"}
                         else:
                             manifest["parseable"] = False
+                            manifest["error"] = {"field": "json", "code": "size_limit"}
                     continue
                 suffix = PurePosixPath(rel).suffix.lower() or "(none)"
                 extension_counts[suffix] = extension_counts.get(suffix, 0) + 1
                 modality = modality_for("", rel)
                 modality_counts[modality] = modality_counts.get(modality, 0) + 1
 
-            if len(infos) > MAX_ARCHIVE_MEMBERS:
-                blockers.append(f"archive member count {len(infos)} exceeds limit {MAX_ARCHIVE_MEMBERS}")
-            if total_unpacked > MAX_UNPACKED_BYTES:
-                blockers.append(f"archive unpacked size {total_unpacked} exceeds limit {MAX_UNPACKED_BYTES}")
-            if oversized_members:
-                blockers.append(f"{oversized_members} archive member(s) exceed per-file limit {MAX_FILE_BYTES}")
             if encrypted:
                 decryption.update({
                     "required": True,
@@ -247,14 +289,12 @@ def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str,
                     blockers.append(
                         f"{encrypted} encrypted archive member(s) require a temporary decryption passphrase"
                     )
-            if unsafe_paths:
-                blockers.append(f"{unsafe_paths} archive member path(s) are unsafe")
-            if symlinks:
-                warnings.append(f"{symlinks} archive symlink member(s) will be skipped")
             if manifest_candidates > 1:
-                warnings.append(f"{manifest_candidates} ingest manifest candidates found; first matching manifest is used")
+                blockers.append("multiple ingest manifests are ambiguous")
+                manifest["error"] = {"field": "root", "code": "multiple_manifests"}
             if manifest["present"] and manifest["parseable"] is False:
-                blockers.append("ingest manifest is present but cannot be safely parsed")
+                error = manifest.get("error") or {}
+                blockers.append(f"ingest manifest invalid: {error.get('field', 'json')}: {error.get('code', 'invalid')}")
 
             ratio = (float(total_unpacked) / float(stat_result.st_size)) if stat_result.st_size else None
             archive = {
@@ -263,14 +303,19 @@ def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str,
                 "total_unpacked_bytes": total_unpacked,
                 "largest_member_bytes": largest,
                 "encrypted_members": encrypted,
-                "symlink_members": symlinks,
-                "unsafe_path_members": unsafe_paths,
-                "oversized_members": oversized_members,
+                "symlink_members": safety["symlink_members"],
+                "unsafe_path_members": safety["unsafe_path_members"],
+                "oversized_members": safety["oversized_members"],
+                "special_members": safety["special_members"],
+                "path_collisions": safety["path_collisions"],
+                "invalid_size_members": safety["invalid_size_members"],
                 "compression_ratio": round(ratio, 3) if ratio is not None else None,
                 "decryption_protocol": decryption["protocol"],
                 "decryption_secret_loaded": decryption["secret_loaded"],
             }
-            storage = _storage_state(stat_result.st_size + total_unpacked)
+            storage = _storage_state(stat_result.st_size + 2 * total_unpacked)
+            target_storage = storage_preflight([('staging', STAGE_DIR, total_unpacked),
+                ('source_archive', SOURCE_ARCHIVE_DIR, stat_result.st_size + total_unpacked)],margin=PREFLIGHT_STORAGE_MARGIN)
     else:
         sidecars = [
             source.with_name(source.name + ".ingest.json"),
@@ -288,29 +333,38 @@ def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str,
                     "size_bytes": int(candidate.stat().st_size),
                 })
                 try:
-                    parse_manifest_bytes(candidate.read_bytes())
+                    _parse_sidecar(candidate)
                     manifest["parseable"] = True
-                except Exception:
+                except ManifestValidationError as exc:
                     manifest["parseable"] = False
+                    manifest["error"] = {"field": exc.field, "code": exc.code}
+                except OSError:
+                    manifest["parseable"] = False
+                    manifest["error"] = {"field": "json", "code": "read_failed"}
                 break
         if stat_result.st_size > MAX_FILE_BYTES:
             blockers.append(f"source size {stat_result.st_size} exceeds direct-file limit {MAX_FILE_BYTES}")
         if manifest["present"] and manifest["parseable"] is False:
-            blockers.append("sidecar ingest manifest is present but cannot be parsed")
+            error = manifest.get("error") or {}
+            blockers.append(f"sidecar ingest manifest invalid: {error.get('field', 'json')}: {error.get('code', 'invalid')}")
         suffix = source.suffix.lower() or "(none)"
         extension_counts[suffix] = 1
         modality_counts[modality_for("", source.name)] = 1
         # Regular files are materialized into staging and then source-archived.
-        storage = _storage_state(stat_result.st_size * 2)
+        storage = _storage_state(stat_result.st_size * 3)
+        target_storage = storage_preflight([('staging', STAGE_DIR, stat_result.st_size),
+            ('source_archive', SOURCE_ARCHIVE_DIR, stat_result.st_size * 2)],margin=PREFLIGHT_STORAGE_MARGIN)
 
     if not settled:
         warnings.append(
             f"source is still within the settle window ({age_seconds:.1f}s < {SETTLE_SECONDS:.1f}s)"
         )
-    if not storage["sufficient"]:
-        blockers.append(
-            "insufficient free space in ingest data storage for staged data + source archive + safety margin"
-        )
+    # The compatibility data-root counters are informational; actual
+    # materialization budgets are grouped by target device.
+    storage["sufficient"] = target_storage["sufficient"]
+    storage["target_filesystems"] = target_storage
+    for issue in target_storage["blockers"]:
+        blockers.append(issue["code"])
 
     return {
         "ok": True,
@@ -353,11 +407,18 @@ def preflight_drop(source_name: str | None = None) -> dict[str, Any]:
             raise FileNotFoundError(name)
         items = [preflight_source(source)]
     else:
-        items = [
-            preflight_source(source)
-            for source in sorted(DROP_DIR.iterdir(), key=lambda p: p.name.lower())
-            if _eligible_drop_source(source)
-        ]
+        items = []
+        for source in sorted(DROP_DIR.iterdir(),key=lambda p:p.name.lower()):
+            if not _eligible_drop_source(source):
+                continue
+            try:
+                items.append(preflight_source(source))
+            except Exception as exc:
+                # One malformed archive must not abort unrelated inspections.
+                items.append({"ok":False,"schema":"MSC-INGEST-PREFLIGHT-1.0",
+                    "source":{"name":source.name},"accepted":False,
+                    "blockers":["source_preflight_failed"],"warnings":[],
+                    "error_code":type(exc).__name__,"side_effects":{"staging_written":False,"database_written":False}})
     return {
         "ok": True,
         "schema": "MSC-INGEST-DROP-PREFLIGHT-1.0",
@@ -419,23 +480,138 @@ def _copy_source_archive_verified(source: Path, target: Path, expected_sha256: s
         raise
 
 
+def _preserve_immutable_artifact_source(
+    source: Path,
+    *,
+    job_id: str,
+    relative_path: str,
+    expected_sha256: str,
+    expected_size: int,
+) -> tuple[dict[str, Any], bool]:
+    """Preserve exact artifact bytes outside mutable staging.
+
+    The archive is content-addressed inside the ingest job, never overwritten,
+    and verified both when first written and whenever reused.
+    """
+    digest = str(expected_sha256 or "").strip().lower()
+    if len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
+        raise ValueError("artifact source archive requires a full sha256")
+    if int(expected_size) < 0:
+        raise ValueError("artifact source archive requires a non-negative size")
+
+    archive_root = SOURCE_ARCHIVE_DIR / job_id / "artifacts"
+    target = archive_root / digest[:2] / digest
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    def descriptor() -> dict[str, Any]:
+        return {
+            "schema": "MSC-IMMUTABLE-SOURCE-ARCHIVE-1.0",
+            "archive_path": str(target),
+            "relative_path": str(relative_path),
+            "sha256": digest,
+            "size_bytes": int(expected_size),
+            "immutable": True,
+            "write_once": True,
+            "content_addressed": True,
+            "derived_engines_may_rewrite": False,
+        }
+
+    def verify_existing() -> None:
+        if target.is_symlink() or not target.is_file():
+            raise ValueError("immutable artifact source archive target is not a regular file")
+        if int(target.stat().st_size) != int(expected_size):
+            raise ValueError("immutable artifact source archive size mismatch")
+        if sha256_file(target) != digest:
+            raise ValueError("immutable artifact source archive hash mismatch")
+        # Reassert the intended filesystem guard without changing content.
+        target.chmod(
+            stat.S_IRUSR
+            | stat.S_IRGRP
+            | stat.S_IROTH
+        )
+
+    if target.exists() or target.is_symlink():
+        verify_existing()
+        return descriptor(), True
+
+    temp = target.with_name(
+        "." + target.name + "." + uuid.uuid4().hex + ".tmp"
+    )
+    copied_hash = hashlib.sha256()
+    copied_size = 0
+    try:
+        with source.open("rb") as src, temp.open("xb") as dst:
+            for chunk in iter(lambda: src.read(1024 * 1024), b""):
+                copied_hash.update(chunk)
+                copied_size += len(chunk)
+                dst.write(chunk)
+            dst.flush()
+            os.fsync(dst.fileno())
+        if copied_size != int(expected_size):
+            raise ValueError("artifact source changed while immutable archive copy was written")
+        if copied_hash.hexdigest() != digest:
+            raise ValueError("artifact source hash changed while immutable archive copy was written")
+        temp.chmod(
+            stat.S_IRUSR
+            | stat.S_IRGRP
+            | stat.S_IROTH
+        )
+        try:
+            # Same-directory hard-link creation is atomic and refuses to
+            # overwrite an existing content-addressed archive object.
+            os.link(temp, target)
+        except FileExistsError:
+            verify_existing()
+            return descriptor(), True
+        verify_existing()
+        return descriptor(), False
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def _evidence_governor_metadata(decision: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "schema": str(decision.get("schema") or ""),
+        "evidence_anchor_id": str(decision.get("anchor_id") or ""),
+        "anchor_basis": str(decision.get("anchor_basis") or ""),
+        "canonical_artifact_id": str(
+            decision.get("canonical_artifact_id") or ""
+        ),
+        "canonical_content_sha256": str(
+            decision.get("canonical_content_sha256") or ""
+        ),
+        "duplicate_of_artifact_id": (
+            str(decision.get("duplicate_of_artifact_id") or "") or None
+        ),
+        "credit_status": str(decision.get("credit_status") or ""),
+        "incremental_evidence_credit": float(
+            decision.get("incremental_evidence_credit") or 0.0
+        ),
+        "is_canonical_anchor": bool(decision.get("is_canonical_anchor")),
+        "duplicate_credit_decided": bool(
+            decision.get("duplicate_credit_decided")
+        ),
+        "decision_basis": str(decision.get("decision_basis") or ""),
+        "manifest_declared_credit": (
+            str(decision.get("manifest_declared_credit") or "") or None
+        ),
+        "derived_engines_may_override": False,
+    }
+
+
 def _safe_relative(name: str) -> str:
-    name = name.replace("\\", "/")
-    path = PurePosixPath(name)
-    if path.is_absolute():
-        raise ValueError(f"absolute path rejected: {name}")
-    parts = []
-    for part in path.parts:
-        if part in ("", "."):
-            continue
-        if part == "..":
-            raise ValueError(f"path traversal rejected: {name}")
-        if "\x00" in part:
-            raise ValueError("NUL byte in path")
-        parts.append(part)
-    if not parts:
-        raise ValueError("empty artifact path")
-    return "/".join(parts)
+    return safe_relative(name)
+
+
+def _zip_safety(infos):
+    return inspect_zip_members(infos, max_members=MAX_ARCHIVE_MEMBERS,
+        max_file_bytes=MAX_FILE_BYTES, max_unpacked_bytes=MAX_UNPACKED_BYTES)
+
+
+def _require_safe_zip(infos):
+    safety = _zip_safety(infos)
+    if safety["blockers"]:
+        raise ValueError("archive safety preflight blocked: " + "; ".join(safety["blockers"]))
 
 
 def _is_zip_symlink(info: zipfile.ZipInfo) -> bool:
@@ -454,6 +630,7 @@ def _manifest_hints(manifest: Optional[dict[str, Any]], relative_path: str) -> d
 
     if manifest.get("person_ref") and "person_ref" not in hints:
         hints["person_ref"] = manifest["person_ref"]
+    require_review = manifest.get("require_review") is True or hints.get("require_review") is True
 
     for item in manifest.get("artifacts") or []:
         if not isinstance(item, dict):
@@ -461,8 +638,98 @@ def _manifest_hints(manifest: Optional[dict[str, Any]], relative_path: str) -> d
         item_path = item.get("path")
         if isinstance(item_path, str) and item_path.replace("\\", "/").strip("/") == relative_path:
             hints.update(item)
+            require_review = require_review or item.get("require_review") is True
             break
+    if require_review:
+        hints["require_review"] = True
     return hints
+
+
+def _source_identity_descriptor(
+    *,
+    job_id: str,
+    relative_path: str,
+    sha256: str,
+    size_bytes: int,
+    hints: dict[str, Any],
+) -> dict[str, Any]:
+    """Return immutable byte identity plus deterministic source occurrence identity.
+
+    Content identity is deliberately path-independent. Occurrence identity keeps
+    container + logical path separate so the next Evidence Governor layer can
+    decide duplicate/evidence credit without identity silently making that choice.
+    """
+    digest = str(sha256 or "").strip().lower()
+    if len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
+        raise ValueError("source identity requires a full sha256")
+    if int(size_bytes) < 0:
+        raise ValueError("source identity requires a non-negative size")
+    logical_path = _safe_relative(relative_path)
+
+    job = STORE.get_job(job_id, include_artifacts=False)
+    if not isinstance(job, dict):
+        raise ValueError("source identity requires a persisted ingest job")
+    container_sha256 = str(job.get("source_sha256") or "").strip().lower()
+    if (
+        len(container_sha256) != 64
+        or any(ch not in "0123456789abcdef" for ch in container_sha256)
+    ):
+        raise ValueError("source identity requires the immutable container sha256")
+
+    occurrence_seed = json.dumps(
+        {
+            "container_sha256": container_sha256,
+            "logical_path": logical_path,
+            "content_sha256": digest,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    ).encode("utf-8")
+    occurrence_sha256 = hashlib.sha256(occurrence_seed).hexdigest()
+
+    trusted_manifest = bool(hints.get("trusted_package_manifest"))
+    declared_sha256 = str(hints.get("expected_sha256") or "").strip().lower()
+    manifest_hash_verified = bool(
+        trusted_manifest
+        and declared_sha256
+        and declared_sha256 == digest
+    )
+
+    return {
+        "schema": "MSC-SOURCE-IDENTITY-1.0",
+        "identity_authority": "evidence_engine",
+        "hash_algorithm": "sha256",
+        "content_sha256": digest,
+        "content_identity": "sha256:" + digest,
+        "content_identity_path_independent": True,
+        "size_bytes": int(size_bytes),
+        "occurrence_sha256": occurrence_sha256,
+        "occurrence_identity": "source-occurrence:sha256:" + occurrence_sha256,
+        "container_sha256": container_sha256,
+        "container_identity": "sha256:" + container_sha256,
+        "logical_path": logical_path,
+        "trusted_manifest": trusted_manifest,
+        "manifest_declared_sha256": declared_sha256 or None,
+        "manifest_hash_verified": manifest_hash_verified,
+        "evidence_anchor_decision": "pending_evidence_governor",
+        "duplicate_credit_decided": False,
+        "derived_engines_may_rewrite": False,
+    }
+
+
+def _parse_sidecar(candidate: Path):
+    if candidate.is_symlink():
+        raise ManifestValidationError("json", "symlink_sidecar")
+    with candidate.open("rb") as stream:
+        return parse_manifest_bytes(stream.read(MAX_MANIFEST_BYTES + 1))
+
+
+def _parse_zip_generic_manifest(zf, info):
+    if info.file_size > MAX_MANIFEST_BYTES:
+        raise ManifestValidationError("json", "size_limit")
+    with zf.open(info, "r") as stream:
+        return parse_manifest_bytes(stream.read(MAX_MANIFEST_BYTES + 1))
 
 
 def _read_sidecar_manifest(source: Path) -> Optional[dict[str, Any]]:
@@ -476,7 +743,7 @@ def _read_sidecar_manifest(source: Path) -> Optional[dict[str, Any]]:
             continue
         seen.add(candidate)
         if candidate.is_file():
-            return parse_manifest_bytes(candidate.read_bytes())
+            return _parse_sidecar(candidate)
     return None
 
 
@@ -484,14 +751,12 @@ def _read_zip_manifest(source: Path) -> Optional[dict[str, Any]]:
     secret = _zip_secret(source)
     with _open_zip(source, secret) as zf:
         infos = zf.infolist()
-        if len(infos) > MAX_ARCHIVE_MEMBERS:
-            raise ValueError(f"archive has too many members: {len(infos)} > {MAX_ARCHIVE_MEMBERS}")
-        total = sum(max(0, int(i.file_size)) for i in infos if not i.is_dir())
-        if total > MAX_UNPACKED_BYTES:
-            raise ValueError(f"archive expands beyond limit: {total} > {MAX_UNPACKED_BYTES}")
-        for info in infos:
-            if info.is_dir():
-                continue
+        _require_safe_zip(infos)
+        candidates = [info for info in infos if not info.is_dir()
+                      and _safe_relative(info.filename).lower() in MANIFEST_NAMES]
+        if len(candidates) > 1:
+            raise ManifestValidationError("root", "multiple_manifests")
+        for info in candidates:
             rel = _safe_relative(info.filename)
             if rel.lower() in MANIFEST_NAMES:
                 if info.file_size > 2 * 1024 * 1024:
@@ -499,7 +764,7 @@ def _read_zip_manifest(source: Path) -> Optional[dict[str, Any]]:
                 if (info.flag_bits & 0x1) and not secret:
                     raise ValueError("encrypted ingest manifest requires a temporary decryption passphrase")
                 try:
-                    return parse_manifest_bytes(zf.read(info))
+                    return _parse_zip_generic_manifest(zf, info)
                 except (RuntimeError, pyzipper.BadZipFile) as exc:
                     raise ValueError("encrypted ingest manifest could not be decrypted with the supplied passphrase") from exc
 
@@ -535,13 +800,16 @@ def _stream_to_work(
     work_target: Path,
     *,
     size_limit: int = MAX_FILE_BYTES,
+    lease_check=None,
 ) -> tuple[str, int, str]:
     work_target.parent.mkdir(parents=True, exist_ok=True)
     h = hashlib.sha256()
     size = 0
     sample = bytearray()
-    with work_target.open("wb") as out:
+    with work_target.open("xb") as out:
         while True:
+            if lease_check is not None and not lease_check():
+                raise ValueError("decryption_secret_expired")
             chunk = stream.read(1024 * 1024)
             if not chunk:
                 break
@@ -552,7 +820,11 @@ def _stream_to_work(
             if len(sample) < 32768:
                 sample.extend(chunk[: 32768 - len(sample)])
             out.write(chunk)
-    sample_text = bytes(sample).decode("utf-8", errors="ignore")
+        out.flush()
+        os.fsync(out.fileno())
+    mark_work_verified(STORE,work_target,h.hexdigest(),size)
+    decoded_sample, _ = decode_text(bytes(sample), complete=size <= len(sample))
+    sample_text = decoded_sample or ""
     return h.hexdigest(), size, sample_text
 
 
@@ -582,14 +854,113 @@ def _record_staged_artifact(
     hints = _manifest_hints(manifest, relative_path)
     verify_manifest_artifact(hints, sha256=sha256, size_bytes=size_bytes)
     classification = classify_artifact(relative_path, hints=hints, sample_text=sample_text)
+    with work_path.open("rb") as source_prefix:
+        classification, format_evidence = apply_format_guard(
+            classification, relative_path, source_prefix.read(PREFIX_BYTES))
+    source_tier_assignment = assign_source_tier(
+        declared_source_tier=hints.get("source_tier"),
+        artifact_class=hints.get("artifact_class"),
+        raw_source=bool(hints.get("raw_source")),
+        trusted_manifest=bool(hints.get("trusted_package_manifest")),
+        source_kind=hints.get("source_kind"),
+        content_origin=hints.get("content_origin"),
+    )
+    contextual_telemetry_governance = govern_contextual_telemetry(
+        telemetry_kind=(
+            hints.get("contextual_telemetry_kind")
+            or hints.get("telemetry_kind")
+        ),
+        source_kind=hints.get("source_kind"),
+        content_origin=hints.get("content_origin"),
+        source_tier_assignment=source_tier_assignment,
+    )
+    source_identity = _source_identity_descriptor(
+        job_id=job_id,
+        relative_path=relative_path,
+        sha256=sha256,
+        size_bytes=size_bytes,
+        hints=hints,
+    )
+    archive_descriptor, archive_reused = _preserve_immutable_artifact_source(
+        work_path,
+        job_id=job_id,
+        relative_path=relative_path,
+        expected_sha256=sha256,
+        expected_size=size_bytes,
+    )
 
     # Resume an interrupted job without duplicating already verified artifacts.
     existing = STORE.artifact_by_identity(job_id, relative_path, sha256)
     if existing:
+        governor_decision = STORE.assign_evidence_anchor(
+            existing["id"],
+            content_sha256=sha256,
+            occurrence_identity=source_identity["occurrence_identity"],
+            trusted_manifest=bool(hints.get("trusted_package_manifest")),
+            project_relative_path=str(
+                hints.get("project_relative_path") or relative_path
+            ),
+            duplicate_group_size=int(
+                hints.get("duplicate_group_size") or 1
+            ),
+            duplicate_paths=hints.get("duplicate_paths") or "",
+            manifest_declared_credit=(
+                str(hints.get("evidence_credit") or "") or None
+            ),
+        )
+        governor_metadata = _evidence_governor_metadata(
+            governor_decision
+        )
+        source_identity = {
+            **source_identity,
+            "evidence_anchor_id": governor_metadata["evidence_anchor_id"],
+            "duplicate_credit_decided": True,
+            "credit_status": governor_metadata["credit_status"],
+            "incremental_evidence_credit": governor_metadata[
+                "incremental_evidence_credit"
+            ],
+        }
+        existing_metadata = (
+            dict(existing.get("metadata") or {})
+            if isinstance(existing.get("metadata"), dict)
+            else {}
+        )
+        metadata_changed = False
+        if existing_metadata.get("raw_source_archive") != archive_descriptor:
+            existing_metadata["raw_source_archive"] = archive_descriptor
+            metadata_changed = True
+        if existing_metadata.get("source_identity") != source_identity:
+            existing_metadata["source_identity"] = source_identity
+            metadata_changed = True
+        if existing_metadata.get("evidence_governor") != governor_metadata:
+            existing_metadata["evidence_governor"] = governor_metadata
+            metadata_changed = True
+        if existing_metadata.get("source_tier_assignment") != source_tier_assignment:
+            existing_metadata["source_tier_assignment"] = source_tier_assignment
+            metadata_changed = True
+        if contextual_telemetry_governance.get("status") == "governed":
+            if (
+                existing_metadata.get("contextual_telemetry_governance")
+                != contextual_telemetry_governance
+            ):
+                existing_metadata["contextual_telemetry_governance"] = (
+                    contextual_telemetry_governance
+                )
+                metadata_changed = True
+        if metadata_changed:
+            existing = STORE.replace_artifact_metadata(
+                existing["id"],
+                existing_metadata,
+                note=(
+                    "immutable source archive/source identity linked "
+                    "during ingest resume"
+                ),
+                queue_projection=False,
+            )
         staged_value = existing.get("staged_path")
         staged = Path(staged_value) if staged_value else None
         if staged and staged.is_file() and sha256_file(staged) == sha256:
-            work_path.unlink(missing_ok=True)
+            discard_work(STORE,work_path)
             STORE.event(
                 job_id=job_id,
                 artifact_id=existing["id"],
@@ -597,17 +968,21 @@ def _record_staged_artifact(
                 detail={"relative_path": relative_path, "sha256": sha256},
             )
             return existing
-        target = staged if staged else _stage_target(job_root, classification.proposed_route, relative_path)
+        if existing.get("status") in {"REJECTED","SUPERSEDED"}:
+            discard_work(STORE,work_path)
+            return existing
+        target = _stage_target(job_root, classification.proposed_route, relative_path)
         target.parent.mkdir(parents=True, exist_ok=True)
-        os.replace(work_path, target)
+        target = target.with_name(target.name+".restaged-"+uuid.uuid4().hex)
+        publish_work(STORE,work_path,target,digest=sha256,size=size_bytes,root=job_root,verify=inspect_source)
         return STORE.restage_artifact(existing["id"], str(target), note="verified source bytes restaged after interrupted job")
 
     target = _stage_target(job_root, classification.proposed_route, relative_path)
     target.parent.mkdir(parents=True, exist_ok=True)
 
-    if target.exists():
-        target = target.with_name(f"{target.stem}__{sha256[:10]}{target.suffix}")
-    os.replace(work_path, target)
+    if target.exists() or target.is_symlink():
+        target = target.with_name(f"{target.stem}__{sha256[:10]}_{uuid.uuid4().hex}{target.suffix}")
+    publish_work(STORE,work_path,target,digest=sha256,size=size_bytes,root=job_root,verify=inspect_source)
 
     multimodal = analyze_artifact(
         relative_path,
@@ -616,7 +991,24 @@ def _record_staged_artifact(
         sample_text=sample_text,
     )
     artifact_metadata = dict(metadata or {})
+    artifact_metadata["classification_receipt"] = classification.receipt()
+    artifact_metadata["source_format_evidence"] = format_evidence
+    artifact_metadata["route_trace"] = route_trace(classification,
+        observed=classification.observed_domain_codes,
+        explicit_hint=classification.explicit_route_hint_present,
+        format_condition=format_evidence["condition"])
+    artifact_metadata["raw_source_archive"] = archive_descriptor
+    artifact_metadata["source_identity"] = source_identity
+    artifact_metadata["source_tier_assignment"] = source_tier_assignment
+    if contextual_telemetry_governance.get("status") == "governed":
+        artifact_metadata["contextual_telemetry_governance"] = (
+            contextual_telemetry_governance
+        )
     artifact_metadata["multimodal"] = multimodal
+    binary_receipt = binary_metadata(relative_path, classification.media_type, size_bytes,
+                                     format_evidence, multimodal["modality"])
+    if binary_receipt is not None:
+        artifact_metadata["binary_metadata"] = binary_receipt
     try:
         artifact_metadata["content_analysis"] = analyze_content(
             target,
@@ -627,18 +1019,34 @@ def _record_staged_artifact(
         artifact_metadata["content_analysis"] = {
             "schema": "MSC-INGEST-CONTENT-ANALYSIS-1.0",
             "status": "analysis_failed",
-            "error": f"{type(exc).__name__}: {exc}"[:1000],
+            "error": type(exc).__name__,
             "raw_text_copied_to_metadata": False,
             "semantic_status": "candidate_only",
             "owner_review_required_for_learning": True,
         }
+    classification = apply_analysis_guard(classification, artifact_metadata["content_analysis"])
+    if artifact_metadata.get("nested_archive_status") == "nested_archive_depth_exceeded":
+        from dataclasses import replace
+        classification = replace(classification, disposition="QUARANTINE", reason=classification.reason+"; nested archive depth exceeded")
+    artifact_metadata["classification_receipt"] = classification.receipt()
+    artifact_metadata["route_trace"] = route_trace(classification,
+        observed=classification.observed_domain_codes,
+        explicit_hint=classification.explicit_route_hint_present,
+        format_condition=format_evidence["condition"])
+    artifact_metadata["extraction_coverage"] = extraction_coverage(
+        relative_path, classification.media_type, artifact_metadata["content_analysis"])
     if hints:
         package_keys = (
             "trusted_package_manifest", "package_version", "project_relative_path",
-            "era", "artifact_class", "source_tier", "ellie_side_evidence",
+            "event_date_from_path", "era", "artifact_class", "source_tier", "ellie_side_evidence",
             "thor_growth_evidence", "raw_source", "related_person_refs",
             "evidence_credit", "duplicate_group_size", "duplicate_paths", "notes",
-            "canonical_reference_paths", "canonical_decode_available", "project_scoped",
+            "canonical_reference_paths", "canonical_decode_available",
+            "canonical_interaction_decode",
+            "canonical_interaction_decode_available", "project_scoped",
+            "contextual_telemetry_kind", "telemetry_kind",
+            "source_kind", "content_origin",
+            "conversation_recovery",
         )
         package_metadata = {key: hints.get(key) for key in package_keys if key in hints}
         if package_metadata:
@@ -664,7 +1072,40 @@ def _record_staged_artifact(
         "reason": classification.reason,
         "metadata": artifact_metadata,
     }
+    inspect_source(target,sha256,expected_size=size_bytes,root=job_root)
     STORE.add_artifact(artifact)
+    governor_decision = STORE.assign_evidence_anchor(
+        artifact_id,
+        content_sha256=sha256,
+        occurrence_identity=source_identity["occurrence_identity"],
+        trusted_manifest=bool(hints.get("trusted_package_manifest")),
+        project_relative_path=str(
+            hints.get("project_relative_path") or relative_path
+        ),
+        duplicate_group_size=int(hints.get("duplicate_group_size") or 1),
+        duplicate_paths=hints.get("duplicate_paths") or "",
+        manifest_declared_credit=(
+            str(hints.get("evidence_credit") or "") or None
+        ),
+    )
+    governor_metadata = _evidence_governor_metadata(governor_decision)
+    source_identity = {
+        **source_identity,
+        "evidence_anchor_id": governor_metadata["evidence_anchor_id"],
+        "duplicate_credit_decided": True,
+        "credit_status": governor_metadata["credit_status"],
+        "incremental_evidence_credit": governor_metadata[
+            "incremental_evidence_credit"
+        ],
+    }
+    artifact_metadata["source_identity"] = source_identity
+    artifact_metadata["evidence_governor"] = governor_metadata
+    artifact = STORE.replace_artifact_metadata(
+        artifact_id,
+        artifact_metadata,
+        note="Evidence Governor duplicate decision",
+        queue_projection=False,
+    )
     superseded = []
     if hints.get("trusted_package_manifest"):
         superseded = STORE.supersede_unresolved_by_sha(
@@ -705,9 +1146,300 @@ def _record_staged_artifact(
             "related_person_refs": list(hints.get("related_person_refs") or []),
             "canonical_decode_available": bool(hints.get("canonical_decode_available")),
             "superseded_prior_artifacts": superseded,
+            "raw_source_archive": {
+                "schema": archive_descriptor["schema"],
+                "archive_path": archive_descriptor["archive_path"],
+                "sha256": archive_descriptor["sha256"],
+                "size_bytes": archive_descriptor["size_bytes"],
+                "immutable": True,
+                "reused": archive_reused,
+            },
+            "source_identity": {
+                "schema": source_identity["schema"],
+                "content_identity": source_identity["content_identity"],
+                "occurrence_identity": source_identity["occurrence_identity"],
+                "container_identity": source_identity["container_identity"],
+                "logical_path": source_identity["logical_path"],
+                "duplicate_credit_decided": True,
+                "evidence_anchor_id": source_identity["evidence_anchor_id"],
+                "credit_status": source_identity["credit_status"],
+                "incremental_evidence_credit": source_identity[
+                    "incremental_evidence_credit"
+                ],
+            },
+            "source_tier_assignment": source_tier_assignment,
+            "contextual_telemetry_governance": (
+                contextual_telemetry_governance
+                if contextual_telemetry_governance.get("status") == "governed"
+                else None
+            ),
+            "evidence_governor": governor_metadata,
         },
     )
     return artifact
+
+
+def _screenshot_archive_descriptor(
+    artifact: dict[str, Any],
+) -> dict[str, Any] | None:
+    metadata = (
+        artifact.get("metadata")
+        if isinstance(artifact.get("metadata"), dict)
+        else {}
+    )
+    package = (
+        metadata.get("package")
+        if isinstance(metadata.get("package"), dict)
+        else {}
+    )
+    artifact_class = str(
+        package.get("artifact_class") or ""
+    ).strip().upper()
+    if artifact_class not in SCREENSHOT_ARTIFACT_CLASSES:
+        return None
+
+    source_identity = (
+        metadata.get("source_identity")
+        if isinstance(metadata.get("source_identity"), dict)
+        else {}
+    )
+    archive = (
+        metadata.get("raw_source_archive")
+        if isinstance(metadata.get("raw_source_archive"), dict)
+        else {}
+    )
+    if (
+        source_identity.get("schema") != "MSC-SOURCE-IDENTITY-1.0"
+        or archive.get("schema") != "MSC-IMMUTABLE-SOURCE-ARCHIVE-1.0"
+    ):
+        return None
+
+    governor = (
+        metadata.get("evidence_governor")
+        if isinstance(metadata.get("evidence_governor"), dict)
+        else {}
+    )
+    canonical_sections = (
+        package.get("canonical_interaction_decode")
+        if isinstance(package.get("canonical_interaction_decode"), list)
+        else []
+    )
+    group_ids = sorted({
+        str(section.get("group_id") or "").strip()
+        for section in canonical_sections
+        if isinstance(section, dict)
+        and str(section.get("group_id") or "").strip()
+    })
+    reference_paths = sorted({
+        str(value).strip()
+        for value in (
+            package.get("canonical_reference_paths")
+            if isinstance(package.get("canonical_reference_paths"), list)
+            else []
+        )
+        if str(value).strip()
+    })
+    return {
+        "schema": SCREENSHOT_ARCHIVE_LINK_SCHEMA,
+        "status": (
+            "linked"
+            if reference_paths or group_ids
+            else "archived_unreferenced"
+        ),
+        "artifact_id": str(artifact.get("id") or ""),
+        "job_id": str(artifact.get("job_id") or ""),
+        "relative_path": str(artifact.get("relative_path") or ""),
+        "project_relative_path": str(
+            package.get("project_relative_path")
+            or artifact.get("relative_path")
+            or ""
+        ),
+        "artifact_class": artifact_class,
+        "source_identity": {
+            "schema": source_identity.get("schema"),
+            "identity_authority": source_identity.get("identity_authority"),
+            "content_identity": source_identity.get("content_identity"),
+            "content_sha256": source_identity.get("content_sha256"),
+            "occurrence_identity": source_identity.get("occurrence_identity"),
+            "container_identity": source_identity.get("container_identity"),
+            "evidence_anchor_id": source_identity.get("evidence_anchor_id"),
+            "derived_engines_may_rewrite": source_identity.get(
+                "derived_engines_may_rewrite"
+            ),
+        },
+        "immutable_archive": {
+            "schema": archive.get("schema"),
+            "archive_path": archive.get("archive_path"),
+            "sha256": archive.get("sha256"),
+            "size_bytes": archive.get("size_bytes"),
+            "immutable": archive.get("immutable"),
+            "write_once": archive.get("write_once"),
+            "content_addressed": archive.get("content_addressed"),
+            "derived_engines_may_rewrite": archive.get(
+                "derived_engines_may_rewrite"
+            ),
+        },
+        "evidence_anchor": {
+            "evidence_anchor_id": governor.get("evidence_anchor_id"),
+            "credit_status": governor.get("credit_status"),
+            "incremental_evidence_credit": governor.get(
+                "incremental_evidence_credit"
+            ),
+        },
+        "canonical_reference_paths": reference_paths,
+        "canonical_group_ids": group_ids,
+        "link_authority": "evidence_engine",
+        "exact_source_identity_required": True,
+        "filename_only_link_is_authoritative": False,
+        "derived_engines_may_rewrite": False,
+    }
+
+
+def _resolve_screenshot_archive_refs(
+    linked_names: list[Any],
+    archive_links_by_filename: dict[str, list[dict[str, Any]]],
+) -> list[dict[str, Any]]:
+    resolved: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for raw_name in linked_names[:100]:
+        requested = PurePosixPath(
+            str(raw_name or "").replace("\\", "/")
+        ).name.strip()
+        if not requested:
+            continue
+        key = requested.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        matches = archive_links_by_filename.get(key, [])
+        if len(matches) == 1:
+            resolved.append({
+                **matches[0],
+                "status": "linked",
+                "requested_filename": requested,
+                "link_basis": "unique_job_filename_match",
+            })
+            continue
+        resolved.append({
+            "schema": SCREENSHOT_ARCHIVE_LINK_SCHEMA,
+            "status": (
+                "unresolved_ambiguous_filename"
+                if len(matches) > 1
+                else "unresolved_missing_filename"
+            ),
+            "requested_filename": requested,
+            "candidate_artifact_ids": [
+                str(match.get("artifact_id") or "")
+                for match in matches
+                if str(match.get("artifact_id") or "")
+            ],
+            "link_authority": "evidence_engine",
+            "source_identity_established": False,
+            "filename_only_link_is_authoritative": False,
+            "derived_engines_may_rewrite": False,
+        })
+    return resolved
+
+
+def _link_learning_thor_screenshot_archives(
+    job_id: str,
+    artifacts: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    descriptors_by_artifact: dict[str, dict[str, Any]] = {}
+    by_filename: dict[str, list[dict[str, Any]]] = {}
+
+    for artifact in artifacts:
+        descriptor = _screenshot_archive_descriptor(artifact)
+        if not descriptor:
+            continue
+        artifact_id = str(artifact.get("id") or "")
+        if not artifact_id:
+            continue
+        descriptors_by_artifact[artifact_id] = descriptor
+        filename = PurePosixPath(
+            str(artifact.get("relative_path") or "").replace("\\", "/")
+        ).name.casefold()
+        if filename:
+            by_filename.setdefault(filename, []).append(descriptor)
+
+    if not descriptors_by_artifact:
+        return artifacts
+
+    updated_artifacts: list[dict[str, Any]] = []
+    for artifact in artifacts:
+        metadata = (
+            dict(artifact.get("metadata") or {})
+            if isinstance(artifact.get("metadata"), dict)
+            else {}
+        )
+        package = (
+            dict(metadata.get("package") or {})
+            if isinstance(metadata.get("package"), dict)
+            else {}
+        )
+        changed = False
+        artifact_id = str(artifact.get("id") or "")
+
+        descriptor = descriptors_by_artifact.get(artifact_id)
+        if descriptor and metadata.get("screenshot_archive_link") != descriptor:
+            metadata["screenshot_archive_link"] = descriptor
+            changed = True
+
+        sections = (
+            package.get("canonical_interaction_decode")
+            if isinstance(package.get("canonical_interaction_decode"), list)
+            else []
+        )
+        if sections:
+            rewritten_sections: list[Any] = []
+            section_changed = False
+            for section in sections:
+                if not isinstance(section, dict):
+                    rewritten_sections.append(section)
+                    continue
+                rewritten = dict(section)
+                linked_names = (
+                    list(section.get("linked_screenshot_names") or [])
+                    if isinstance(section.get("linked_screenshot_names"), list)
+                    else []
+                )
+                archive_refs = _resolve_screenshot_archive_refs(
+                    linked_names,
+                    by_filename,
+                )
+                if rewritten.get("linked_screenshot_archive_refs") != archive_refs:
+                    rewritten["linked_screenshot_archive_refs"] = archive_refs
+                    section_changed = True
+                rewritten_sections.append(rewritten)
+            if section_changed:
+                package["canonical_interaction_decode"] = rewritten_sections
+                metadata["package"] = package
+                changed = True
+
+        if changed:
+            updated = STORE.replace_artifact_metadata(
+                artifact_id,
+                metadata,
+                note=(
+                    "Learning Thor screenshot archive linkage resolved after "
+                    "all package members were staged"
+                ),
+                queue_projection=False,
+            )
+            STORE.event(
+                job_id=job_id,
+                artifact_id=artifact_id,
+                event_type="SCREENSHOT_ARCHIVE_LINKAGE_RESOLVED",
+                detail={
+                    "schema": SCREENSHOT_ARCHIVE_LINK_SCHEMA,
+                    "linked": bool(descriptor),
+                    "canonical_sections": len(sections),
+                },
+            )
+            updated_artifacts.append(updated)
+        else:
+            updated_artifacts.append(artifact)
+    return updated_artifacts
 
 
 def _process_regular_file(
@@ -719,9 +1451,13 @@ def _process_regular_file(
     relative_path: Optional[str] = None,
 ) -> list[dict[str, Any]]:
     rel = _safe_relative(relative_path or source.name)
-    work = job_root / ".work" / rel
-    with source.open("rb") as stream:
-        digest, size, sample = _stream_to_work(stream, work)
+    work = new_work(STORE,job_id,job_root)
+    try:
+        with source.open("rb") as stream:
+            digest, size, sample = _stream_to_work(stream, work)
+    except Exception:
+        discard_work(STORE,work)
+        raise
     return [
         _record_staged_artifact(
             job_id=job_id,
@@ -746,26 +1482,18 @@ def _process_zip(
 ) -> list[dict[str, Any]]:
     results: list[dict[str, Any]] = []
     secret = _zip_secret(source)
+    lease_id = DECRYPTION_SECRETS.status(source.name)["secret_id"]
+    lease_check = lambda: DECRYPTION_SECRETS.valid(source.name,lease_id,source_signature=_source_signature(source))
     encrypted_count = 0
     with _open_zip(source, secret) as zf:
         infos = zf.infolist()
-        if len(infos) > MAX_ARCHIVE_MEMBERS:
-            raise ValueError(f"archive has too many members: {len(infos)}")
-        total = sum(max(0, int(i.file_size)) for i in infos if not i.is_dir())
-        if total > MAX_UNPACKED_BYTES:
-            raise ValueError(f"archive expands beyond limit: {total}")
+        _require_safe_zip(infos)
+        if not secret and any(info.flag_bits & 0x1 for info in infos if not info.is_dir()):
+            raise ValueError("encrypted archive members require a temporary decryption passphrase")
 
         for info in infos:
             if info.is_dir():
                 continue
-            if _is_zip_symlink(info):
-                STORE.event(
-                    job_id=job_id,
-                    event_type="ARCHIVE_MEMBER_REJECTED",
-                    detail={"path": info.filename, "reason": "symlink"},
-                )
-                continue
-
             rel = _safe_relative(info.filename)
             if rel.lower() in MANIFEST_NAMES:
                 continue
@@ -779,17 +1507,37 @@ def _process_zip(
             encrypted_member = bool(info.flag_bits & 0x1)
             if encrypted_member:
                 encrypted_count += 1
-                if not secret:
-                    raise ValueError(f"encrypted archive member requires a temporary decryption passphrase: {rel}")
+                if not secret or not lease_check():
+                    raise ValueError("decryption_secret_expired_or_required")
             if info.file_size > MAX_FILE_BYTES:
                 raise ValueError(f"archive member exceeds size limit: {rel}")
 
-            work = job_root / ".work" / rel
+            work = new_work(STORE,job_id,job_root)
             try:
                 with zf.open(info, "r") as stream:
-                    digest, size, sample = _stream_to_work(stream, work)
-            except (RuntimeError, pyzipper.BadZipFile) as exc:
-                raise ValueError(f"archive member decryption failed: {rel}") from exc
+                    digest, size, sample = _stream_to_work(
+                        stream, work, size_limit=min(MAX_FILE_BYTES, int(info.file_size)),
+                        lease_check=lease_check if encrypted_member else None)
+                if encrypted_member and not lease_check():
+                    raise ValueError("decryption_secret_expired")
+                if size != int(info.file_size):
+                    raise ValueError("archive member actual size differs from declared size")
+            except (pyzipper.BadZipFile, zipfile.BadZipFile) as exc:
+                discard_work(STORE,work)
+                raise ValueError("corrupt_archive_member") from exc
+            except RuntimeError as exc:
+                discard_work(STORE,work)
+                raise ValueError("archive_member_read_or_decryption_failed") from exc
+            except Exception:
+                discard_work(STORE,work)
+                raise
+            # Nested archives are opaque evidence, never recursively expanded.
+            with work.open("rb") as nested_stream:
+                nested_prefix=nested_stream.read(8)
+            nested_archive = rel.lower().endswith((".zip",".tar",".tgz",".tar.gz",".7z",".rar")) or nested_prefix.startswith((b"PK\x03\x04",b"PK\x05\x06",b"7z\xbc\xaf\x27\x1c",b"Rar!"))
+            if encrypted_member and not lease_check():
+                discard_work(STORE,work)
+                raise ValueError("decryption_secret_expired")
             results.append(
                 _record_staged_artifact(
                     job_id=job_id,
@@ -807,6 +1555,8 @@ def _process_zip(
                         "encrypted_container_member": encrypted_member,
                         "decryption_protocol": "zip-password" if encrypted_member else None,
                         "decryption_secret_persisted": False,
+                        "nested_archive_depth_limit": 1 if nested_archive else None,
+                        "nested_archive_status": "nested_archive_depth_exceeded" if nested_archive else None,
                     },
                 )
             )
@@ -845,6 +1595,7 @@ def _summarize_artifacts(artifacts: list[dict[str, Any]]) -> tuple[str, dict[str
     return job_disposition, summary
 
 
+@serialized_intake
 def process_source(
     source: Path,
     *,
@@ -906,6 +1657,8 @@ def process_source(
     source_sha = sha256_file(source)
     _assert_source_unchanged(source, source_signature, "source hashing")
     existing = STORE.job_by_sha(source_sha)
+    if existing and existing.get("status")=="FAILED" and not assume_settled:
+        raise ValueError("failed_source_requires_explicit_recovery")
     if existing and existing.get("status") not in {"FAILED", "PROCESSING"}:
         existing_project = str(existing.get("source_project") or "").strip()
         dedupe_project = requested_project or (
@@ -937,6 +1690,10 @@ def process_source(
                 None,
             )
             if exact is None:
+                _assert_source_unchanged(source, source_signature, "duplicate source preflight")
+                fresh = preflight_source(source, assume_settled=assume_settled)
+                if not fresh["accepted"]:
+                    raise ValueError("materialization_preflight_failed")
                 job_id = existing["id"]
                 job_root = STAGE_DIR / job_id
                 job_root.mkdir(parents=True, exist_ok=True)
@@ -944,7 +1701,7 @@ def process_source(
                     source,
                     job_id=job_id,
                     job_root=job_root,
-                    manifest=None,
+                    manifest=_source_manifest(source),
                     relative_path=logical_rel,
                 )
                 refreshed = STORE.get_job(job_id, include_artifacts=True) or existing_job
@@ -1017,6 +1774,10 @@ def process_source(
         )
 
     try:
+        # Recheck storage/permissions immediately before materialization.
+        fresh = preflight_source(source, assume_settled=assume_settled)
+        if not fresh["accepted"]:
+            raise ValueError("materialization_preflight_failed: " + "; ".join(fresh["blockers"]))
         if zipfile.is_zipfile(source):
             artifacts = _process_zip(
                 source, job_id=job_id, job_root=job_root, manifest=manifest
@@ -1033,6 +1794,10 @@ def process_source(
         if not artifacts:
             raise ValueError("source contained no ingestible artifacts")
 
+        artifacts = _link_learning_thor_screenshot_archives(
+            job_id,
+            artifacts,
+        )
         disposition, summary = _summarize_artifacts(artifacts)
 
         _assert_source_unchanged(source, source_signature, "artifact staging")
@@ -1071,6 +1836,12 @@ def process_source(
         )
         return {"deduplicated": False, "job": STORE.get_job(job_id)}
     except Exception as exc:
+        try:
+            cleanup_owned_work(STORE,job_id,job_root)
+        except Exception:
+            # Journal remains available for explicit recovery; never mask the
+            # original source failure or leave a failed job marked processing.
+            pass
         STORE.finish_job(
             job_id,
             status="FAILED",
@@ -1232,73 +2003,50 @@ def _projection_failed_artifact_ids(payload: Any) -> list[str]:
 
 
 def _dispatch_master_projection(item: dict[str, Any]) -> bool:
-    job_id = str(item.get("job_id") or "").strip()
-    generation = int(item.get("generation") or 1)
-    if not job_id:
+    job_id=str(item.get("job_id") or "").strip()
+    if not job_id or not MASTER_CALLBACK_URL or not MASTER_CALLBACK_TOKEN:
         return False
-    if not MASTER_CALLBACK_URL or not MASTER_CALLBACK_TOKEN:
+    leased=STORE.claim_projection(job_id)
+    if not leased:
         return False
-    payload = json.dumps(
-        {
-            "schema": "MSC-INGEST-MASTER-CAPTURE-1.0",
-            "job_ids": [job_id],
-            "reason": str(item.get("reason") or ""),
-        },
-        sort_keys=True,
-    ).encode("utf-8")
-    request = Request(
-        MASTER_CALLBACK_URL,
-        data=payload,
-        method="POST",
-        headers={
-            "Accept": "application/json",
-            "Content-Type": "application/json",
-            "X-MSC-Internal-Token": MASTER_CALLBACK_TOKEN,
-            "User-Agent": "MSC-Ingest/projection-outbox",
-        },
-    )
+    generation=leased["generation"]
+    token=leased["lease_token"]
+    payload=json.dumps({"schema":"MSC-INGEST-MASTER-CAPTURE-1.0","job_ids":[job_id],
+                        "reason":leased["reason"]},sort_keys=True).encode("utf-8")
+    request=Request(MASTER_CALLBACK_URL,data=payload,method="POST",headers={
+        "Accept":"application/json","Content-Type":"application/json",
+        "X-MSC-Internal-Token":MASTER_CALLBACK_TOKEN,"User-Agent":"MSC-Ingest/projection-outbox",
+        "X-MSC-Projection-Operation":f"{job_id}:{generation}"})
+    if not STORE.begin_projection_dispatch(job_id,generation,token):
+        return False
+    ok=False
+    code="unknown_delivery_outcome"
+    retry_delay=None
+    failed=[]
     try:
-        with urlopen(request, timeout=30) as response:
-            body = json.loads(
-                response.read().decode("utf-8") or "{}"
-            )
-            ok = 200 <= int(response.status) < 300 and bool(body.get("ok"))
-            STORE.record_projection_outbox_attempt(
-                job_id,
-                generation=generation,
-                ok=ok,
-                error="" if ok else json.dumps(body, sort_keys=True)[:4000],
-                failed_artifact_ids=_projection_failed_artifact_ids(body),
-            )
-            return ok
+        with urlopen(request,timeout=30) as response:
+            raw=response.read(1024*1024+1)
+            if len(raw)>1024*1024:
+                raise ValueError("receipt_too_large")
+            body=json.loads(raw.decode("utf-8"))
+            ok=200<=int(response.status)<300 and isinstance(body,dict) and body.get("ok") is True
+            code="delivered" if ok else "application_rejected"
+            failed=_projection_failed_artifact_ids(body)
     except HTTPError as exc:
-        try:
-            detail = exc.read().decode("utf-8") or str(exc)
-        except Exception:
-            detail = str(exc)
-        try:
-            error_payload = json.loads(detail)
-        except (TypeError, ValueError, json.JSONDecodeError):
-            error_payload = {}
-        STORE.record_projection_outbox_attempt(
-            job_id,
-            generation=generation,
-            ok=False,
-            error=f"HTTP {exc.code}: {detail}"[:4000],
-            failed_artifact_ids=_projection_failed_artifact_ids(
-                error_payload
-            ),
-        )
-        return False
-    except Exception as exc:
-        STORE.record_projection_outbox_attempt(
-            job_id,
-            generation=generation,
-            ok=False,
-            error=str(exc),
-            failed_artifact_ids=[],
-        )
-        return False
+        code=http_reason(exc.code)
+        retry_delay=retry_after(exc.headers.get("Retry-After")) if exc.headers and exc.code==429 else None
+        exc.close()
+    except URLError as exc:
+        if isinstance(exc.reason,ConnectionRefusedError):
+            code="connect_refused"
+        elif isinstance(exc.reason,socket.gaierror):
+            code="dns_unavailable"
+    except Exception:
+        # Ambiguous network/receipt failure is never an automatic resend.
+        pass
+    result=STORE.record_projection_outbox_attempt(job_id,generation=generation,ok=ok,
+        reason_code=code,lease_token=token,failed_artifact_ids=failed,retry_after_seconds=retry_delay)
+    return ok and not result.get("acknowledgement_ignored")
 
 
 class ProjectionOutboxThread(threading.Thread):
@@ -1335,6 +2083,11 @@ class LegacyWorkflowBootstrapThread(threading.Thread):
         job_cursor = ""
         jobs_complete = False
         workflow_complete = False
+        try:
+            STORE.start_review_reconciliation_pass()
+        except Exception as exc:
+            print("MSC ingest reconciliation checkpoint unavailable: " + type(exc).__name__,flush=True)
+            return
         for batch_no in range(1, LEGACY_BOOTSTRAP_MAX_BATCHES + 1):
             if STOP.is_set():
                 return
@@ -1352,8 +2105,7 @@ class LegacyWorkflowBootstrapThread(threading.Thread):
                     }
 
                 if not jobs_complete:
-                    jobs = STORE.reconcile_jobs_batch(
-                        after_id=job_cursor,
+                    jobs = STORE.reconcile_jobs_checkpointed(
                         limit=LEGACY_RECONCILE_JOB_BATCH_SIZE,
                     )
                     job_cursor = str(jobs.get("last_id") or job_cursor)
@@ -1716,22 +2468,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(HTTPStatus.OK, {"ok": changed, "job": STORE.get_job(job_id)})
                 return
             if action == "projection-retry":
-                try:
-                    item = STORE.projection_outbox_retry(job_id)
-                    self._send(
-                        HTTPStatus.OK,
-                        {
-                            "ok": True,
-                            "schema": "MSC-INGEST-PROJECTION-OUTBOX-1.0",
-                            "outbox": item,
-                            "job": STORE.get_job(job_id),
-                        },
-                    )
-                except KeyError:
-                    self._send(
-                        HTTPStatus.NOT_FOUND,
-                        {"ok": False, "error": "job_not_found"},
-                    )
+                self._send(HTTPStatus.CONFLICT,{"ok":False,"error":"explicit_scoped_replay_preview_and_authorization_required"})
                 return
 
         if len(parts) == 5 and parts[:3] == ["api", "ingest", "artifacts"]:

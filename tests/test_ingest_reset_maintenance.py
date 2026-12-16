@@ -1,10 +1,12 @@
 import json
+import subprocess
+import sys
 import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
 
-from ops.maintenance.msc_ingest_reset import apply_reset, snapshot_state
+from ops.maintenance.msc_ingest_reset import canonical
 
 
 class IngestResetMaintenanceTests(unittest.TestCase):
@@ -114,45 +116,28 @@ class IngestResetMaintenanceTests(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            before = snapshot_state(root)
-            self.assertEqual(before["ingest"]["counts"]["jobs"], 1)
-            self.assertEqual(before["learning"]["ingest_artifact_sources"], 1)
-            self.assertEqual(before["receipt_sandbox"]["counts"]["receipts"], 1)
+            plan = canonical.build_plan(root, root / "backup-under-test", "fixture")
+            self.assertTrue(plan["targets"]["ingest_data"]["exists"])
+            self.assertEqual(plan["learning"]["ingest_derived"]["sources"], 1)
+            self.assertTrue(plan["targets"]["receipt_sandbox"]["exists"])
+            self.assertFalse(plan["drop_directory_touched"])
 
-            backup = root / "backup-under-test"
-            result = apply_reset(root, backup_root=backup)
-
-            self.assertTrue(result["ok"])
+            result = canonical.apply_reset(plan)
+            backup = Path(plan["quarantine_dir"])
+            self.assertTrue(result["applied"])
             self.assertFalse(ingest_db.exists())
-            self.assertTrue((backup / "ingest.sqlite3").is_file())
-            self.assertTrue((backup / "learning-fabric.sqlite3").is_file())
-            self.assertTrue((backup / "receipts.sqlite3").is_file())
-            self.assertTrue((backup / "before.json").is_file())
-            self.assertTrue((backup / "reset-result.json").is_file())
-            self.assertTrue((backup / "notification-fabric.json").is_file())
-            self.assertTrue((backup / "backup-manifest.json").is_file())
-            manifest = json.loads(
-                (backup / "backup-manifest.json").read_text(encoding="utf-8")
-            )
-            manifest_paths = {
-                item["relative_path"] for item in manifest["files"]
-            }
-            self.assertIn("ingest.sqlite3", manifest_paths)
-            self.assertIn("learning-fabric.sqlite3", manifest_paths)
-            self.assertIn("receipts.sqlite3", manifest_paths)
-            self.assertIn("notification-fabric.json", manifest_paths)
-            self.assertIn("reset-result.json", manifest_paths)
-            self.assertTrue(
-                all(len(item["sha256"]) == 64 for item in manifest["files"])
-            )
-
+            self.assertTrue((backup / "ingest_data" / "ingest.sqlite3").is_file())
+            self.assertTrue((backup / "learning-fabric.pre-reset.sqlite3").is_file())
+            self.assertTrue((backup / "receipt_sandbox" / "receipts.sqlite3").is_file())
+            self.assertTrue((backup / "reset-manifest.json").is_file())
             for name in ("staged", "source-archive", "incoming", "incoming-folder-batches"):
-                folder = root / "ingest" / "data" / name
-                self.assertTrue(folder.is_dir())
-                self.assertEqual(list(folder.iterdir()), [])
-            legacy = root / "ingest" / "staging"
-            self.assertTrue(legacy.is_dir())
-            self.assertEqual(list(legacy.iterdir()), [])
+                self.assertTrue((backup / "ingest_data" / name / "payload.bin").is_file())
+            self.assertTrue((backup / "ingest_legacy_staging" / "legacy.bin").is_file())
+            self.assertEqual(list((root / "ingest" / "data").iterdir()), [])
+            self.assertEqual(list((root / "receipt-sandbox").iterdir()), [])
+            self.assertFalse((root / "ingest" / "staging").exists())
+            with sqlite3.connect(backup / "learning-fabric.pre-reset.sqlite3") as con:
+                self.assertEqual(con.execute("SELECT COUNT(*) FROM sources").fetchone()[0], 2)
 
             with sqlite3.connect(learning_db) as con:
                 self.assertEqual(
@@ -178,46 +163,35 @@ class IngestResetMaintenanceTests(unittest.TestCase):
                     1,
                 )
 
-            with sqlite3.connect(receipts_db) as con:
-                self.assertEqual(
-                    con.execute("SELECT COUNT(*) FROM receipts").fetchone()[0],
-                    0,
-                )
-
-            self.assertEqual(
-                (master / "unrelated.sqlite3").read_bytes(),
-                b"do-not-touch",
-            )
+            self.assertFalse(receipts_db.exists())
+            with sqlite3.connect(backup / "receipt_sandbox" / "receipts.sqlite3") as con:
+                self.assertEqual(con.execute("SELECT COUNT(*) FROM receipts").fetchone()[0], 1)
+            self.assertEqual((master / "unrelated.sqlite3").read_bytes(), b"do-not-touch")
+            # Canonical reset quarantines ingest/receipt state and preserves
+            # the notification file. It does not promise the former wrapper's
+            # dedupe-key mutation or manifest-hash layout.
             dedupe = json.loads(notification.read_text(encoding="utf-8"))["dedupe"]
-            self.assertNotIn("ingest.job.job-old", dedupe)
             self.assertEqual(dedupe["runtime.update.problem"], "CURRENT:abc")
+            self.assertEqual(dedupe["ingest.job.job-old"], "REVIEW_REQUIRED")
+            for key in ("sources", "source_people", "observations", "reviews"):
+                self.assertEqual(result["learning_purged"][key], 1)
+            with self.assertRaises(RuntimeError):
+                canonical.apply_reset(plan)
 
-            self.assertEqual(result["learning"]["sources_deleted"], 1)
-            self.assertEqual(result["learning"]["source_people_deleted"], 1)
-            self.assertEqual(result["learning"]["observations_deleted"], 1)
-            self.assertEqual(result["learning"]["reviews_deleted"], 1)
-            self.assertEqual(result["receipt_rows_deleted"], 1)
-            self.assertEqual(result["notification_dedupe_keys_cleared"], 1)
-
-    def test_receipt_sandbox_can_be_preserved(self):
+    def test_compatibility_wrapper_rejects_receipt_sandbox_preservation(self):
         with tempfile.TemporaryDirectory(prefix="msc-ingest-reset-") as td:
             root = Path(td)
-            self._seed_ingest(root)
+            ingest_db = self._seed_ingest(root)
             self._seed_learning(root)
             receipts_db = self._seed_receipts(root)
-
-            result = apply_reset(
-                root,
-                backup_root=root / "backup-under-test",
-                reset_receipt_sandbox=False,
-            )
-            self.assertTrue(result["ok"])
-            self.assertFalse(result["receipt_sandbox_reset"])
+            wrapper = Path(__file__).resolve().parents[1] / "ops/maintenance/msc_ingest_reset.py"
+            result = subprocess.run([sys.executable, str(wrapper), "--data-root", str(root),
+                "--keep-receipt-sandbox"], capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("not supported", result.stderr)
+            self.assertTrue(ingest_db.is_file())
             with sqlite3.connect(receipts_db) as con:
-                self.assertEqual(
-                    con.execute("SELECT COUNT(*) FROM receipts").fetchone()[0],
-                    1,
-                )
+                self.assertEqual(con.execute("SELECT COUNT(*) FROM receipts").fetchone()[0], 1)
 
 
 if __name__ == "__main__":

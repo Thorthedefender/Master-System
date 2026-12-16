@@ -1,0 +1,714 @@
+"""CAP-211 Hydraulic Strength historical sandbox migration adapter.
+
+Recovered source:
+  Learning Thor — Hydraulic 1000 Sandbox Replay — 2026-09-20
+  Build LT-HYD-1000-SBX-0.1
+
+The source defines Strength as rolling lower-envelope durability / settlement support on a provisional
+0..1000 taped sensor (approximately +/-80), and preserves a historical replay
+series. The coefficient formula used to create those strength values is not
+present in the recovered artifact. A later v2 source explicitly requires replay
+calibration before installing coefficients.
+
+CAP-211 therefore migrates the recovered strength replay exactly as historical,
+experimental, read-only Tier3 simulator output. It does not invent a new live
+strength formula and does not claim CAP-209/210 or CAP-212/213 behavior.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import uuid
+from datetime import datetime, timezone
+from typing import Any
+
+
+SCHEMA = "MSC-HYDRAULIC-STRENGTH-1.0"
+ERROR = "MSC-HYDRAULIC-STRENGTH-001"
+OUTPUT_SOURCE_TIER = "TIER3 / MODEL-DERIVED"
+SOURCE_REF = "Hydraulic 1000 Sandbox Replay 2026-09-20"
+SOURCE_BUILD = "LT-HYD-1000-SBX-0.1"
+SOURCE_PROJECT = "Learning Thor"
+SOURCE_STATUS = "HISTORICAL / EXPERIMENTAL / READ-ONLY"
+SENSOR_DEFINITION = (
+    "Strength = rolling lower-envelope durability / settlement support."
+)
+UNCERTAINTY_PLUS_MINUS = 80
+SCALE_MIN = 0
+SCALE_MAX = 1000
+
+# Exact strength columns recovered from the source replay. Pressure, Diameter,
+# Qualified Flow and uncertainty-envelope computation are excluded from CAP-211.
+LEGACY_DAILY_STRENGTH: tuple[tuple[str, int, int], ...] = (
+    ("2026-08-27", 423, 400),
+    ("2026-08-28", 423, 400),
+    ("2026-08-29", 423, 400),
+    ("2026-08-30", 433, 405),
+    ("2026-08-31", 445, 413),
+    ("2026-09-01", 444, 416),
+    ("2026-09-02", 444, 416),
+    ("2026-09-03", 444, 416),
+    ("2026-09-04", 449, 421),
+    ("2026-09-05", 449, 421),
+    ("2026-09-06", 449, 421),
+    ("2026-09-07", 468, 433),
+    ("2026-09-08", 509, 473),
+    ("2026-09-09", 509, 473),
+    ("2026-09-10", 509, 473),
+    ("2026-09-11", 509, 473),
+    ("2026-09-12", 548, 505),
+    ("2026-09-13", 554, 509),
+    ("2026-09-14", 622, 577),
+    ("2026-09-15", 655, 608),
+    ("2026-09-16", 655, 608),
+    ("2026-09-17", 695, 645),
+    ("2026-09-18", 709, 658),
+    ("2026-09-19", 718, 668),
+    ("2026-09-20", 750, 701),
+)
+
+LEGACY_UPPER_BAND_STRENGTH: tuple[tuple[str, int], ...] = (
+    ("DC", 524),
+    ("REL", 374),
+    ("GI", 418),
+    ("CH", 274),
+)
+
+
+def _json(value: Any) -> str:
+    return json.dumps(
+        value,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        default=str,
+    )
+
+
+def _sha(value: Any) -> str:
+    return hashlib.sha256(_json(value).encode("utf-8")).hexdigest()
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _strength_payload() -> dict[str, Any]:
+    daily = [
+        {
+            "date": date,
+            "R_strength": r_strength,
+            "S_strength": s_strength,
+        }
+        for date, r_strength, s_strength in LEGACY_DAILY_STRENGTH
+    ]
+    upper = [
+        {"domain": domain, "strength": strength}
+        for domain, strength in LEGACY_UPPER_BAND_STRENGTH
+    ]
+    return {
+        "source_project": SOURCE_PROJECT,
+        "source_ref": SOURCE_REF,
+        "source_build": SOURCE_BUILD,
+        "source_status": SOURCE_STATUS,
+        "sensor": "Strength",
+        "sensor_definition": SENSOR_DEFINITION,
+        "scale": {"minimum": SCALE_MIN, "maximum": SCALE_MAX},
+        "working_calibration": {
+            "type": "TAPED_SENSOR",
+            "approximate_plus_minus": UNCERTAINTY_PLUS_MINUS,
+            "units": "hydraulic_strength_points",
+        },
+        "coefficient_status": "PROVISIONAL_NOT_RECOVERED",
+        "live_recomputation_status": "NOT_AVAILABLE_FROM_RECOVERED_SOURCE",
+        "daily_replay": daily,
+        "upper_band_replay": upper,
+        "upper_band_strength_is_proxy": True,
+        "historical_lane": True,
+        "read_only": True,
+        "master_wall_authoritative": True,
+        "master_wall_mutated": False,
+        "live_wall_mutated": False,
+        "selection_enactment_gates_separate": True,
+        "strength_can_burst_selection_gate": False,
+        "strength_can_increase_while_center_holds": True,
+        "model_output_is_source_evidence": False,
+    }
+
+
+CANONICAL_STRENGTH_PAYLOAD_SHA256 = _sha(_strength_payload())
+
+
+class HydraulicStrengthEngine:
+    """Persist and verify the recovered CAP-211 hydraulic strength replay."""
+
+    def __init__(self, store: Any) -> None:
+        self.store = store
+        self._init_schema()
+
+    def _init_schema(self) -> None:
+        with self.store.connect() as con:
+            con.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS hydraulic_strength_receipts (
+                    receipt_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    request_id TEXT NOT NULL,
+                    source_project TEXT NOT NULL,
+                    source_ref TEXT NOT NULL,
+                    source_build TEXT NOT NULL,
+                    source_status TEXT NOT NULL,
+                    strength_payload_json TEXT NOT NULL,
+                    strength_payload_sha256 TEXT NOT NULL,
+                    uncertainty_plus_minus INTEGER NOT NULL,
+                    replay_start_date TEXT NOT NULL,
+                    replay_end_date TEXT NOT NULL,
+                    r_start_strength INTEGER NOT NULL,
+                    r_end_strength INTEGER NOT NULL,
+                    s_start_strength INTEGER NOT NULL,
+                    s_end_strength INTEGER NOT NULL,
+                    source_manifest_json TEXT NOT NULL,
+                    source_manifest_sha256 TEXT NOT NULL,
+                    receipt_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(relation_id,request_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_hydraulic_strength_scope
+                    ON hydraulic_strength_receipts(
+                        relation_id,created_at DESC,source_ref
+                    );
+                """
+            )
+
+    @staticmethod
+    def _clean(value: Any, limit: int) -> str:
+        return str(value or "").strip()[:limit]
+
+    @staticmethod
+    def _metadata() -> dict[str, Any]:
+        return {
+            "source_capability": "CAP-211",
+            "audit_unit": "LT-AUDIT-MIG-211",
+            "source_status": "HISTORICAL",
+            "source_discovery_state": "KNOWN",
+            "source_evidence": [SOURCE_REF],
+            "owner": "Simulator/Hydraulic Sandbox",
+            "work_type": "SIMULATOR",
+            "migration_destination": "MSC Simulator Sandbox",
+            "source_project": SOURCE_PROJECT,
+            "source_build": SOURCE_BUILD,
+            "sensor_definition": SENSOR_DEFINITION,
+            "scale": [SCALE_MIN, SCALE_MAX],
+            "working_uncertainty_plus_minus": UNCERTAINTY_PLUS_MINUS,
+            "coefficient_formula_recovered": False,
+            "new_live_coefficient_installed": False,
+            "historical_replay_only": True,
+            "cap_209_pressure_claimed_here": False,
+            "cap_210_diameter_claimed_here": False,
+            "cap_212_qualified_flow_claimed_here": False,
+            "cap_213_uncertainty_envelope_claimed_here": False,
+            "automatic_parent_simulation_materialization": False,
+        }
+
+    @staticmethod
+    def _authority() -> dict[str, Any]:
+        return {
+            "output_source_tier": OUTPUT_SOURCE_TIER,
+            "strength_output_is_source_evidence": False,
+            "strength_moves_formal_state": False,
+            "strength_mutates_source_state": False,
+            "strength_mutates_live_state": False,
+            "strength_mutates_counterpart_state": False,
+            "strength_mutates_relationship_state": False,
+            "strength_mutates_master_wall": False,
+            "strength_mutates_live_wall": False,
+            "strength_mutates_gates": False,
+            "strength_mutates_consent": False,
+            "strength_promotes_profile": False,
+            "strength_executes_behavior": False,
+            "strength_can_override_selection_gate": False,
+            "strength_can_override_enactment_gate": False,
+        }
+
+    @staticmethod
+    def _decode(raw: str | None, default: Any) -> Any:
+        if raw is None:
+            return default
+        try:
+            return json.loads(raw)
+        except Exception:
+            return default
+
+    def _item(self, row: Any) -> dict[str, Any]:
+        item = dict(row)
+        item["strength_payload"] = self._decode(
+            item.pop("strength_payload_json"), {}
+        )
+        item["source_manifest"] = self._decode(
+            item.pop("source_manifest_json"), {}
+        )
+        item["schema"] = SCHEMA
+        item["owner"] = "Simulator/Hydraulic Sandbox"
+        item["output_source_tier"] = OUTPUT_SOURCE_TIER
+        item["metadata"] = self._metadata()
+        item["authority"] = self._authority()
+        item["historical_replay_only"] = True
+        item["live_strength_recomputed"] = False
+        item["formula_status"] = "UNRECOVERED / DO NOT INVENT"
+        item["formal_state_mutated"] = False
+        item["live_state_mutated"] = False
+        item["profile_promoted"] = False
+        item["automatic_behavior_executed"] = False
+        return item
+
+    @staticmethod
+    def _validate_payload(value: Any) -> list[str]:
+        errors: list[str] = []
+        if not isinstance(value, dict):
+            return ["strength_payload_not_object"]
+        if value.get("source_project") != SOURCE_PROJECT:
+            errors.append("source_project_mismatch")
+        if value.get("source_ref") != SOURCE_REF:
+            errors.append("source_ref_mismatch")
+        if value.get("source_build") != SOURCE_BUILD:
+            errors.append("source_build_mismatch")
+        if value.get("source_status") != SOURCE_STATUS:
+            errors.append("source_status_mismatch")
+        if value.get("sensor") != "Strength":
+            errors.append("sensor_name_mismatch")
+        if value.get("sensor_definition") != SENSOR_DEFINITION:
+            errors.append("sensor_definition_mismatch")
+        if value.get("scale") != {
+            "minimum": SCALE_MIN,
+            "maximum": SCALE_MAX,
+        }:
+            errors.append("strength_scale_mismatch")
+        calibration = value.get("working_calibration") or {}
+        if calibration.get("type") != "TAPED_SENSOR":
+            errors.append("working_calibration_type_mismatch")
+        if (
+            calibration.get("approximate_plus_minus")
+            != UNCERTAINTY_PLUS_MINUS
+        ):
+            errors.append("working_uncertainty_mismatch")
+        if value.get("coefficient_status") != "PROVISIONAL_NOT_RECOVERED":
+            errors.append("coefficient_status_mismatch")
+        if (
+            value.get("live_recomputation_status")
+            != "NOT_AVAILABLE_FROM_RECOVERED_SOURCE"
+        ):
+            errors.append("live_recomputation_status_mismatch")
+
+        daily = value.get("daily_replay")
+        expected_daily = _strength_payload()["daily_replay"]
+        if daily != expected_daily:
+            errors.append("daily_strength_replay_mismatch")
+        if isinstance(daily, list):
+            if len(daily) != 25:
+                errors.append("daily_strength_replay_requires_25_rows")
+            for row in daily:
+                if not isinstance(row, dict):
+                    errors.append("daily_strength_row_not_object")
+                    continue
+                for key in ("R_strength", "S_strength"):
+                    raw = row.get(key)
+                    if (
+                        isinstance(raw, bool)
+                        or not isinstance(raw, int)
+                        or not SCALE_MIN <= raw <= SCALE_MAX
+                    ):
+                        errors.append(key + "_out_of_range")
+
+        upper = value.get("upper_band_replay")
+        expected_upper = _strength_payload()["upper_band_replay"]
+        if upper != expected_upper:
+            errors.append("upper_band_strength_replay_mismatch")
+        if isinstance(upper, list):
+            if len(upper) != 4:
+                errors.append("upper_band_strength_requires_4_rows")
+            for row in upper:
+                if not isinstance(row, dict):
+                    errors.append("upper_band_strength_row_not_object")
+                    continue
+                raw = row.get("strength")
+                if (
+                    isinstance(raw, bool)
+                    or not isinstance(raw, int)
+                    or not SCALE_MIN <= raw <= SCALE_MAX
+                ):
+                    errors.append("upper_band_strength_out_of_range")
+
+        required_flags = {
+            "historical_lane": True,
+            "read_only": True,
+            "master_wall_authoritative": True,
+            "master_wall_mutated": False,
+            "live_wall_mutated": False,
+            "selection_enactment_gates_separate": True,
+            "strength_can_burst_selection_gate": False,
+            "strength_can_increase_while_center_holds": True,
+            "model_output_is_source_evidence": False,
+            "upper_band_strength_is_proxy": True,
+        }
+        for key, expected in required_flags.items():
+            if value.get(key) is not expected:
+                errors.append(key + "_contract_mismatch")
+        return errors
+
+    def run(
+        self,
+        *,
+        relation_id: str,
+        request_id: str,
+        source_ref: str = SOURCE_REF,
+        note: str = "",
+        actor: str = "simulator",
+    ) -> dict[str, Any]:
+        relation_id = self._clean(relation_id, 300)
+        request_id = self._clean(request_id, 300)
+        source_ref = self._clean(source_ref, 500)
+        note = self._clean(note, 8000)
+        if not relation_id:
+            raise ValueError(ERROR + ": relation_id is required")
+        if not request_id:
+            raise ValueError(ERROR + ": request_id is required")
+        if source_ref != SOURCE_REF:
+            raise ValueError(
+                ERROR
+                + ": recovered Hydraulic Strength source unavailable; "
+                + "do not fabricate a replacement replay"
+            )
+        self.store.get_relation(relation_id)
+
+        payload = _strength_payload()
+        errors = self._validate_payload(payload)
+        if errors:
+            raise RuntimeError(
+                ERROR + ": recovered strength payload invalid: "
+                + ",".join(errors)
+            )
+        payload_hash = _sha(payload)
+        if payload_hash != CANONICAL_STRENGTH_PAYLOAD_SHA256:
+            raise RuntimeError(ERROR + ": canonical strength payload drift")
+
+        daily = payload["daily_replay"]
+        source_manifest = {
+            "relation_id": relation_id,
+            "request_id": request_id,
+            "source_project": SOURCE_PROJECT,
+            "source_ref": SOURCE_REF,
+            "source_build": SOURCE_BUILD,
+            "source_status": SOURCE_STATUS,
+            "strength_payload_sha256": payload_hash,
+            "uncertainty_plus_minus": UNCERTAINTY_PLUS_MINUS,
+            "replay_start_date": daily[0]["date"],
+            "replay_end_date": daily[-1]["date"],
+            "r_start_strength": daily[0]["R_strength"],
+            "r_end_strength": daily[-1]["R_strength"],
+            "s_start_strength": daily[0]["S_strength"],
+            "s_end_strength": daily[-1]["S_strength"],
+            "execution_contract": {
+                "sensor_definition_preserved": True,
+                "recovered_replay_values_preserved_exactly": True,
+                "scale_0_1000_preserved": True,
+                "working_uncertainty_plus_minus_80_preserved": True,
+                "coefficient_formula_recovered": False,
+                "new_live_coefficient_installed": False,
+                "strength_can_increase_while_center_holds": True,
+                "master_wall_remains_authoritative": True,
+                "master_wall_mutated": False,
+                "live_wall_mutated": False,
+                "selection_enactment_gates_separate": True,
+                "strength_can_burst_selection_gate": False,
+                "model_output_is_source_evidence": False,
+                "historical_lane_only": True,
+                "cap209_pressure_claimed": False,
+                "cap210_diameter_claimed": False,
+                "cap212_qualified_flow_claimed": False,
+                "cap213_uncertainty_envelope_claimed": False,
+            },
+            "note": note,
+        }
+        manifest_hash = _sha(source_manifest)
+        fingerprint = _sha(
+            {
+                "source_manifest_sha256": manifest_hash,
+                "metadata": self._metadata(),
+            }
+        )
+
+        with self.store.connect() as con:
+            existing_row = con.execute(
+                """
+                SELECT * FROM hydraulic_strength_receipts
+                WHERE relation_id=? AND request_id=?
+                """,
+                (relation_id, request_id),
+            ).fetchone()
+        if existing_row is not None:
+            existing = self._item(existing_row)
+            if existing["receipt_fingerprint"] != fingerprint:
+                raise ValueError(
+                    ERROR
+                    + ": request_id already has a different "
+                    + "Hydraulic Strength replay"
+                )
+            check = self.verify_receipt(existing["receipt_id"])
+            if not check["ok"]:
+                raise RuntimeError(
+                    ERROR
+                    + ": existing Hydraulic Strength receipt failed "
+                    + "verification"
+                )
+            existing["verification"] = check
+            existing["deduplicated"] = True
+            return existing
+
+        receipt_id = "hyd-strength-" + uuid.uuid4().hex
+        with self.store.connect() as con:
+            con.execute(
+                """
+                INSERT INTO hydraulic_strength_receipts(
+                    receipt_id,relation_id,request_id,source_project,
+                    source_ref,source_build,source_status,
+                    strength_payload_json,strength_payload_sha256,
+                    uncertainty_plus_minus,replay_start_date,replay_end_date,
+                    r_start_strength,r_end_strength,
+                    s_start_strength,s_end_strength,
+                    source_manifest_json,source_manifest_sha256,
+                    receipt_fingerprint,note,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    receipt_id,
+                    relation_id,
+                    request_id,
+                    SOURCE_PROJECT,
+                    SOURCE_REF,
+                    SOURCE_BUILD,
+                    SOURCE_STATUS,
+                    _json(payload),
+                    payload_hash,
+                    UNCERTAINTY_PLUS_MINUS,
+                    daily[0]["date"],
+                    daily[-1]["date"],
+                    daily[0]["R_strength"],
+                    daily[-1]["R_strength"],
+                    daily[0]["S_strength"],
+                    daily[-1]["S_strength"],
+                    _json(source_manifest),
+                    manifest_hash,
+                    fingerprint,
+                    note,
+                    _now(),
+                ),
+            )
+            self.store._audit(
+                con,
+                relation_id,
+                "HYDRAULIC_STRENGTH_CAP211",
+                "hydraulic_strength_receipt",
+                receipt_id,
+                actor=actor,
+                payload={
+                    "request_id": request_id,
+                    "source_ref": SOURCE_REF,
+                    "source_build": SOURCE_BUILD,
+                    "source_status": SOURCE_STATUS,
+                    "replay_start_date": daily[0]["date"],
+                    "replay_end_date": daily[-1]["date"],
+                    "uncertainty_plus_minus": UNCERTAINTY_PLUS_MINUS,
+                    "historical_replay_only": True,
+                    "live_strength_recomputed": False,
+                    "model_output_is_evidence": False,
+                },
+            )
+            row = con.execute(
+                """
+                SELECT * FROM hydraulic_strength_receipts
+                WHERE receipt_id=?
+                """,
+                (receipt_id,),
+            ).fetchone()
+        item = self._item(row)
+        item["deduplicated"] = False
+        item["verification"] = self.verify_receipt(receipt_id)
+        return item
+
+    def list_receipts(
+        self,
+        relation_id: str,
+        *,
+        source_ref: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        relation_id = self._clean(relation_id, 300)
+        if not relation_id:
+            raise ValueError(ERROR + ": relation_id is required")
+        self.store.get_relation(relation_id)
+        source = self._clean(source_ref, 500) or None
+        limit = max(1, min(500, int(limit)))
+        sql = """
+            SELECT * FROM hydraulic_strength_receipts
+            WHERE relation_id=?
+        """
+        params: list[Any] = [relation_id]
+        if source is not None:
+            sql += " AND source_ref=?"
+            params.append(source)
+        sql += " ORDER BY created_at DESC,receipt_id DESC LIMIT ?"
+        params.append(limit)
+        with self.store.connect() as con:
+            rows = con.execute(sql, params).fetchall()
+        return [self._item(row) for row in rows]
+
+    def latest_receipt(
+        self,
+        relation_id: str,
+        *,
+        source_ref: str | None = None,
+    ) -> dict[str, Any] | None:
+        items = self.list_receipts(
+            relation_id,
+            source_ref=source_ref,
+            limit=1,
+        )
+        return items[0] if items else None
+
+    def verify_receipt(self, receipt_id: str) -> dict[str, Any]:
+        receipt_id = self._clean(receipt_id, 300)
+        with self.store.connect() as con:
+            row = con.execute(
+                """
+                SELECT * FROM hydraulic_strength_receipts
+                WHERE receipt_id=?
+                """,
+                (receipt_id,),
+            ).fetchone()
+        if row is None:
+            raise KeyError(receipt_id)
+        item = self._item(row)
+        manifest = item["source_manifest"]
+        errors: list[str] = []
+
+        checks = {
+            "relation_id_mismatch": (
+                item["relation_id"],
+                manifest.get("relation_id"),
+            ),
+            "request_id_mismatch": (
+                item["request_id"],
+                manifest.get("request_id"),
+            ),
+            "source_project_mismatch": (
+                item["source_project"],
+                manifest.get("source_project"),
+            ),
+            "source_ref_mismatch": (
+                item["source_ref"],
+                manifest.get("source_ref"),
+            ),
+            "source_build_mismatch": (
+                item["source_build"],
+                manifest.get("source_build"),
+            ),
+            "source_status_mismatch": (
+                item["source_status"],
+                manifest.get("source_status"),
+            ),
+            "strength_payload_sha256_manifest_mismatch": (
+                item["strength_payload_sha256"],
+                manifest.get("strength_payload_sha256"),
+            ),
+            "uncertainty_plus_minus_mismatch": (
+                item["uncertainty_plus_minus"],
+                manifest.get("uncertainty_plus_minus"),
+            ),
+            "replay_start_date_mismatch": (
+                item["replay_start_date"],
+                manifest.get("replay_start_date"),
+            ),
+            "replay_end_date_mismatch": (
+                item["replay_end_date"],
+                manifest.get("replay_end_date"),
+            ),
+            "r_start_strength_mismatch": (
+                item["r_start_strength"],
+                manifest.get("r_start_strength"),
+            ),
+            "r_end_strength_mismatch": (
+                item["r_end_strength"],
+                manifest.get("r_end_strength"),
+            ),
+            "s_start_strength_mismatch": (
+                item["s_start_strength"],
+                manifest.get("s_start_strength"),
+            ),
+            "s_end_strength_mismatch": (
+                item["s_end_strength"],
+                manifest.get("s_end_strength"),
+            ),
+            "note_mismatch": (
+                item["note"],
+                manifest.get("note"),
+            ),
+        }
+        for error, (actual, expected) in checks.items():
+            if actual != expected:
+                errors.append(error)
+
+        errors.extend(self._validate_payload(item["strength_payload"]))
+        payload_hash = _sha(item["strength_payload"])
+        if payload_hash != item["strength_payload_sha256"]:
+            errors.append("strength_payload_sha256_mismatch")
+        if payload_hash != CANONICAL_STRENGTH_PAYLOAD_SHA256:
+            errors.append("canonical_strength_payload_mismatch")
+        if _sha(manifest) != item["source_manifest_sha256"]:
+            errors.append("source_manifest_sha256_mismatch")
+
+        execution = manifest.get("execution_contract") or {}
+        false_required = (
+            "coefficient_formula_recovered",
+            "new_live_coefficient_installed",
+            "master_wall_mutated",
+            "live_wall_mutated",
+            "strength_can_burst_selection_gate",
+            "model_output_is_source_evidence",
+            "cap209_pressure_claimed",
+            "cap210_diameter_claimed",
+            "cap212_qualified_flow_claimed",
+            "cap213_uncertainty_envelope_claimed",
+        )
+        for key in false_required:
+            if execution.get(key) is not False:
+                errors.append(key + "_execution_contract_invalid")
+        true_required = (
+            "sensor_definition_preserved",
+            "recovered_replay_values_preserved_exactly",
+            "scale_0_1000_preserved",
+            "working_uncertainty_plus_minus_80_preserved",
+            "strength_can_increase_while_center_holds",
+            "master_wall_remains_authoritative",
+            "selection_enactment_gates_separate",
+            "historical_lane_only",
+        )
+        for key in true_required:
+            if execution.get(key) is not True:
+                errors.append(key + "_execution_contract_invalid")
+
+        expected_fingerprint = _sha(
+            {
+                "source_manifest_sha256": _sha(manifest),
+                "metadata": self._metadata(),
+            }
+        )
+        if expected_fingerprint != item["receipt_fingerprint"]:
+            errors.append("receipt_fingerprint_mismatch")
+
+        return {
+            "ok": not errors,
+            "schema": SCHEMA,
+            "receipt_id": receipt_id,
+            "errors": errors,
+        }

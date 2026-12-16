@@ -1,0 +1,7 @@
+# Transaction 359 — LT-FS02-CAP-299
+
+Baseline 0d7091f113326335b790b889d567d2259693e326; Relationship State / Action Sensor.
+
+`IMPLEMENTED_DECLARED_PERSONAL_SELECTABLE_DEPTH_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Locked Daily Growth Tracker 2026-09-12 v2 retrieved by exact version and matching file ID/reported size; line 599 distinguishes selectable depth from observable depth, flow, actual selection and enactment. Added explicit D_selectable provenance exclusion in shared evidence guard, merged-channel decoder and CAP-113 FrontierModel/CAP-115 InspectableDepth new-evaluation entry points before store access. No prediction of another person's choices, person-specific scoring, behavioral inference, activity acquisition or state mutation. Seven synthetic regression methods authored, not executed. Decision: exclude declared personal selectable-depth authority rather than implement inferred choice availability. Generic explicit frontier records and existing receipt readback unchanged. Unlabeled provenance, direct writes, historical records and broader downstream paths unaudited; original native depth calculation not implemented. Receipt `docs/migrations/source-audit/PR33-TXN-359-CAP-299-RECEIPT.md`. CAP-300 not started; no GitHub Actions.
+
+Locked source: Daily Growth Tracker 2026-09-12.md, file_00000000413481f58cda81fde4503516, v2, 47111 reported bytes, line 599. Exact version retrieval succeeded; no independent byte hash supplied. CAP-297 and CAP-298 exclusions preserved. Other frontier dimensions not implemented here.

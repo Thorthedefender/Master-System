@@ -1,0 +1,7 @@
+# Transaction 362 — LT-FS02-CAP-302
+
+Baseline 11b4fc2249338bb1253098ae5f45d42a32bfbb95; Relationship State / Action Sensor.
+
+`IMPLEMENTED_DECLARED_PERSONAL_FLOOR_DEPTH_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Locked Daily Growth Tracker 2026-09-12 v2 retrieved by exact version and matching file ID/reported size; line 602 separates durable floor depth from other frontier dimensions. Added exact D_floor provenance exclusion to shared evidence guard, merged-channel decoder, FrontierModel and InspectableDepth new-evaluation entries and explicit node/coordinate checks on StructuralFloorLevel and FloorConfidence. No inferred personal baseline, scoring, activity acquisition or state mutation. Eight synthetic regression methods authored, not executed. Decision: exclude declared personal floor-depth authority rather than reproduce behavioral scoring; generic FLOOR depth class and ordinary structural floor coordinates remain untouched. Existing receipt verification unchanged. Unlabeled provenance, stored snapshot contents, direct writes, historical records and other downstream paths unaudited; original depth calculation not implemented. Receipt `docs/migrations/source-audit/PR33-TXN-362-CAP-302-RECEIPT.md`. CAP-303 not started; no GitHub Actions.
+
+Locked source: Daily Growth Tracker 2026-09-12.md, file_00000000413481f58cda81fde4503516, v2, 47111 reported bytes, line 602. Exact version retrieval succeeded; no independent byte hash supplied. CAP-297–301 exclusions preserved. Other frontier dimensions not implemented here.

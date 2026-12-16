@@ -103,6 +103,17 @@ MSC_MIGRATION_SOURCE_ROOT
 
 Master sees that directory as read-only `/migration-sources`.
 
+Optional owner-controlled discovery concurrency is configured in the host-local `.env`: `MSC_MIGRATION_DISCOVERY_WORKERS=1` (default), `auto`, or a positive integer. `MSC_MIGRATION_RESOURCE_POLICY` is blank by default; setting its JSON value enables normal/high-power worker limits and RAM reserves during owner-selected local-time windows. Both values are passed to Master by Compose. Recreate Master through the normal deployment procedure to apply changes. See `docs/migrations/source-audit/PR33-TXN-315-RESOURCE-POLICY.md` for the policy fields. This controls read-only discovery only; it does not start migrations, enforce exclusive host reservations, or enable GPU execution.
+
+For the Learning Thor full-ingest corpus, use the hash-verified staging helper instead of an ad-hoc copy:
+
+```bash
+./learning-thor-corpus-preflight.sh /path/to/MSC_Learning_Thor_Full_Ingest_2026-09-23.zip
+./learning-thor-migration-source.sh /path/to/MSC_Learning_Thor_Full_Ingest_2026-09-23.zip
+```
+
+The first command performs the private-corpus parser/migration regression read-only. The second performs an atomic SHA-256-verified copy into `MSC_MIGRATION_SOURCE_ROOT`; it refuses to overwrite different bytes and does not start the migration. After staging, use **Master → Migrations → Discover sources** to preview, hash-lock, approve, and explicitly start the Learning Thor plan.
+
 The Migration Center can inventory supported JSON / SQLite / ZIP / text sources without importing them. Unknown schemas require explicit mapping into a normalized migration preview before an owner can create, approve, and apply a migration plan.
 
 The migration directory is **not** the same thing as the normal ingest drop. Use the migration path for old structured state that needs deliberate mapping; use the ingest drop for the later bulk knowledge/media ingest pipeline.
@@ -219,7 +230,12 @@ The shared deployment engine:
 - runs Unraid readiness;
 - verifies previously active enrolled devices survived unchanged;
 - records continuity evidence;
-- restores the previous code SHA when deployment/readiness/continuity fails.
+- resolves isolated prebuilt images by ID instead of inspecting running live containers;
+- tests candidate and prior Master startup on a private SQLite backup of the live relational store before switching images (healthy-stack updates);
+- pins exact prior core image IDs and verifies the actual running image IDs after deployment or rollback;
+- restores the previous checkout and pinned images when deployment/readiness/continuity fails, then requires health, readiness and enrollment continuity before reporting rollback success.
+
+A successful image rollback does **not** prove compatibility of every older database write path. Do not automatically restore all appdata or claim data rollback: later writes could be lost. Keep the verified pre-update archive and the failed-state diagnostics. If rollback is unhealthy, stop automated retries, preserve both states, and obtain owner approval for any targeted database recovery. The checkout SHA and prior running image IDs are recorded separately in `update-state/pre-update-images.txt`. The relational probe only tests a copy of that database, not every live store; unhealthy recovery cannot perform the prior running-stack probe. Pinned rollback and staged image tags consume disk until explicitly retired after verified deployment.
 
 The updater does **not** enroll, approve, revoke, or repair devices.
 

@@ -1,0 +1,251 @@
+name: PR36 Transactions 00-500 Full Verification
+
+# Explicit owner-requested verification trigger: only a change to this file on
+# the PR36 branch launches validation. No deployment or live corpus access.
+# Verification round 2: rerun all jobs after round 1 failure repairs at 3893b1a.
+# Verification round 3: rerun all jobs after round 2 repairs at 458f1c8.
+# Verification round 4: rerun all jobs after round 3 repairs at d291f99.
+on:
+  push:
+    branches:
+      - pr36-post-overnight-stabilization
+    paths:
+      - .github/workflows/pr36-validation.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr36-validation-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PYTHON_VERSION: "3.12"
+  PYTHONUNBUFFERED: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  scope-static:
+    name: Transactions 00-500 scope, syntax, contracts
+    if: github.ref == 'refs/heads/pr36-post-overnight-stabilization'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Verify all 500 ledger entries and ten workstream plans
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/pr36-validation
+          python - <<'PY' | tee runtime/pr36-validation/scope.log
+          from collections import Counter
+          from pathlib import Path
+          import json, os, re
+          root = Path("docs/planning/pr36")
+          ledger = (root / "README.md").read_text(encoding="utf-8")
+          rows = re.findall(r"^\| PR36-(\d{3}) \| ([^|]+) \| (.*)$", ledger, re.M)
+          count = Counter(int(n) for n, _, _ in rows)
+          expected = set(range(1, 501))
+          missing = sorted(expected - count.keys())
+          unexpected = sorted(count.keys() - expected)
+          duplicates = sorted(n for n, v in count.items() if v != 1)
+          plan_errors = []
+          for i in range(1, 11):
+              body = (root / f"workstream-{i:02d}.md").read_text(encoding="utf-8")
+              planned = [int(n) for n in re.findall(r"^\| PR36-(\d{3}) \|", body, re.M)]
+              if planned != list(range((i-1)*50+1, i*50+1)):
+                  plan_errors.append(i)
+          partial = sorted(int(n) for n, s, _ in rows if s.strip().startswith("Partial"))
+          blocked = sorted(int(n) for n, s, _ in rows if s.strip().startswith("Blocked"))
+          report = {
+              "schema": "MSC-PR36-VERIFICATION-1.0",
+              "head_sha": os.environ["GITHUB_SHA"],
+              "scope": [0, 500],
+              "numbered_rows": len(rows),
+              "status_counts": dict(Counter(s.strip() for _, s, _ in rows)),
+              "missing": missing, "duplicates": duplicates, "unexpected": unexpected,
+              "workstream_plan_errors": plan_errors,
+              "partial_transactions": partial, "blocked_transactions": blocked,
+              "transaction_00": "baseline host evidence remains open",
+              "formal_acceptance_certified": False,
+              "host_acceptance_certified": False,
+          }
+          Path("runtime/pr36-validation/scope.json").write_text(json.dumps(report, indent=2)+"\n")
+          print(json.dumps(report, indent=2))
+          assert not (missing or duplicates or unexpected or plan_errors), "Ledger scope integrity failed"
+          assert len(rows) == 500 and "Transaction 00" in ledger
+          PY
+      - name: Compile service, server, operations, scripts and test surfaces
+        run: |
+          python -m compileall -q services ops/maintenance scripts tests
+          python -m py_compile server.py server_integrated.py server_runtime.py server_attention_integrated.py
+      - name: Validate route contracts and UI JavaScript
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          import json
+          for p in sorted(Path("apps/master-system/route-contracts").glob("*.json")):
+              json.loads(p.read_text(encoding="utf-8"))
+              print(p)
+          PY
+          find apps/master-system/web/assets -type f -name '*.js' -print0 | xargs -0 -n1 node --check
+          node --test tests/ingest/test_pr36_dashboard_counts.js
+      - name: Upload scope evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr36-scope-static
+          path: runtime/pr36-validation/
+          if-no-files-found: warn
+
+  regressions:
+    name: Regression suite (${{ matrix.suite }})
+    if: github.ref == 'refs/heads/pr36-post-overnight-stabilization'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [pr36-root, ingest, existing-root]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install existing test dependencies
+        run: python -m pip install -r services/connector/requirements.txt -r services/ingest/requirements.txt
+      - name: Execute regression suite
+        shell: bash
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/pr36-validation
+          case "$SUITE" in
+            pr36-root)
+              python -m unittest discover -s tests -p 'test_pr36_*.py' -v 2>&1 | tee runtime/pr36-validation/pr36-root.log
+              ;;
+            ingest)
+              python -m unittest discover -s tests/ingest -p 'test_*.py' -v 2>&1 | tee runtime/pr36-validation/ingest.log
+              ;;
+            existing-root)
+              python - <<'PY' 2>&1 | tee runtime/pr36-validation/existing-root.log
+          import unittest
+          from pathlib import Path
+          suite = unittest.TestSuite()
+          loader = unittest.TestLoader()
+          for p in sorted(Path("tests").glob("test_*.py")):
+              if not p.name.startswith("test_pr36_"):
+                  suite.addTests(loader.loadTestsFromName("tests." + p.stem))
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          raise SystemExit(0 if result.wasSuccessful() and result.testsRun else 1)
+          PY
+              ;;
+          esac
+      - name: Upload regression evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr36-regression-${{ matrix.suite }}
+          path: runtime/pr36-validation/
+          if-no-files-found: warn
+
+  benchmarks:
+    name: Bounded synthetic benchmark smoke
+    if: github.ref == 'refs/heads/pr36-post-overnight-stabilization'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: python -m pip install -r services/connector/requirements.txt -r services/ingest/requirements.txt
+      - name: Execute smoke workloads independently
+        shell: bash
+        run: |
+          set -uo pipefail
+          mkdir -p runtime/pr36-validation
+          rc=0
+          smoke() {
+            local name="$1"; shift
+            python -m "scripts.$name" "$@" >"runtime/pr36-validation/$name.log" 2>&1 || rc=1
+            cat "runtime/pr36-validation/$name.log"
+          }
+          smoke bench_pr36_technical_semantic_memory --size 10
+          smoke bench_pr36_technical_learning_calibration
+          smoke bench_pr36_technical_learning_queue --size 10
+          smoke bench_pr36_technical_event_efficiency --size 10
+          smoke bench_pr36_technical_pipeline --seconds 5 --max-cycles 1
+          exit "$rc"
+      - name: Upload benchmark evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr36-benchmark-smoke
+          path: runtime/pr36-validation/
+          if-no-files-found: warn
+
+  legacy:
+    name: Candidate image and isolated persisted-state upgrade
+    if: github.ref == 'refs/heads/pr36-post-overnight-stabilization'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify pinned historical baseline exists
+        run: git cat-file -e 1d5db6ae2878581fd979dabe2152e6d8f5df353c^{commit}
+      - name: Build candidate image on disposable runner
+        run: docker build -t master-system:pr36-validation .
+      - name: Existing isolated legacy upgrade and rollback startup test
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/pr36-validation
+          bash ops/auto-update/ci-legacy-upgrade.sh master-system:pr36-validation 2>&1 | tee runtime/pr36-validation/legacy-upgrade.log
+      - name: Upload legacy upgrade evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr36-legacy-upgrade
+          path: runtime/pr36-validation/
+          if-no-files-found: warn
+
+  evidence-summary:
+    name: Aggregate verification status (not release acceptance)
+    if: always() && github.ref == 'refs/heads/pr36-post-overnight-stabilization'
+    needs: [scope-static, regressions, benchmarks, legacy]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Record execution gate results
+        env:
+          STATIC: ${{ needs.scope-static.result }}
+          REGRESSIONS: ${{ needs.regressions.result }}
+          BENCHMARKS: ${{ needs.benchmarks.result }}
+          LEGACY: ${{ needs.legacy.result }}
+        shell: bash
+        run: |
+          {
+            echo '## PR36 scope 00–500'
+            echo "- Ledger/syntax/contracts: $STATIC"
+            echo "- Regression suites: $REGRESSIONS"
+            echo "- Synthetic benchmark smoke: $BENCHMARKS"
+            echo "- Isolated legacy startup: $LEGACY"
+            echo 'Not certified: per-transaction full acceptance, native integration, fresh host baseline, older write compatibility, full capacity workload, 12-hour soak, host pilot, owner sign-off.'
+          } >> "$GITHUB_STEP_SUMMARY"
+          [[ "$STATIC" == success && "$REGRESSIONS" == success && "$BENCHMARKS" == success && "$LEGACY" == success ]]

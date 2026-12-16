@@ -1,0 +1,7 @@
+# Transaction 368 — LT-FS02-CAP-308
+
+Baseline 82c80f45ef2fcd2fe8af7c4f2b06d8e496665cec.
+
+`IMPLEMENTED_DECLARED_PERSONAL_R8_ADJACENCY_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Official Sept. 29 calibration source retrieved as Library v1 with matching inventory file ID and reported size; inventory has no fixed version or hash. Section 6 distinguishes inspectable/adjacent from formally installed; sections 7–8 preserve formal selection, enactment and consent separation. Added exact declared source-specific R8 receive-adjacency provenance exclusion to shared evidence guard, merged-channel decoder, calibration overlay setter and native receive-frontier classifier before projection/store access. No personal rung installation, inferred availability, scoring, behavior collection or live/historical mutation. Seven synthetic regression methods authored, not executed. Decision: exclude declared source-specific authority rather than infer personal readiness or promote adjacent status; generic adjacency labels and ordinary explicit boundary evidence remain untouched by this guard. Unlabeled provenance, referenced manifests, direct writes and downstream consumers unaudited. Original native parity not implemented. Receipt `docs/migrations/source-audit/PR33-TXN-368-CAP-308-RECEIPT.md`. CAP-309 not started; no GitHub Actions.
+
+Source inventory match: official calibration file_00000000cb8c81f5b9b2117edc2fa5bc, 4494 reported bytes, retrieved v1. No locked version ID or independent hash. Seven synthetic methods authored; not executed.

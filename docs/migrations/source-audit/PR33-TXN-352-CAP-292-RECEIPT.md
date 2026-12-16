@@ -1,0 +1,7 @@
+# Transaction 352 — LT-FS02-CAP-292
+
+Baseline 54158f644ed4fbc4d0d68ee0bd61a087eb703269; Evidence / Relationship / Safety.
+
+`IMPLEMENTED_OFFLINE_DECLARED_AUDIENCE_ROUTING_NONEXCLUSIVITY / LOCKED_SOURCE_AND_EXECUTABLE_VERIFICATION_PENDING`. Telegram Decoder.md recovered v1 (matching file ID/reported size; locked v12 unavailable), lines 757–762 distinguishes private placement from exclusivity when public mirrors exist. Extended CAP-291 offline payload inventory with optional caller-declared public/restricted/unknown audience scope and source-bounded routing status. Public and restricted placements of one declared payload remain one unit; restricted-only coverage does not establish exclusivity, special disclosure, recipient exposure or intent. Six synthetic regression methods authored, not executed. No audience membership discovery, recipient identification, relationship scoring, inferred motive, source promotion, persistence or state mutation. Decision: represent declared distribution as neutral routing metadata, not inclusion or exclusivity credit. Source visibility/authenticity, native evidence-governor integration, downstream enforcement and locked-source parity remain pending. Receipt `docs/migrations/source-audit/PR33-TXN-352-CAP-292-RECEIPT.md`. CAP-293 not started; no GitHub Actions.
+
+Source lock: file_00000000b64481f5b6ee3146da072700, 35119 reported bytes; recovered v1, locked v12. Scope values are supplied declarations, not verified audience permissions. CAP-291 deduplication preserved; CAP-293 remains unstarted.

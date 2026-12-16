@@ -1,0 +1,7 @@
+# Transaction 369 — LT-FS02-CAP-309
+
+Baseline bbc762a8a0b40c5ea4d112ca1f79bcd233728de2.
+
+`IMPLEMENTED_DECLARED_PERSONAL_R9_CHOICE_TOPIC_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Official Sept. 29 calibration source retrieved as Library v1 with matching inventory file ID and reported size; inventory has no fixed version or hash. Sections 6–8 distinguish declared choice-topic receive from actual formal partner selection, reciprocity, enactment and consent. Added exact declared source-specific R9 choice-topic provenance exclusion to shared evidence guard, merged-channel decoder, calibration overlay setter and native receive-frontier classifier before projection/store access. No personal rung installation, inferred choice, scoring, behavior collection or live/historical mutation. Seven synthetic regression methods authored, not executed. Decision: exclude declared source-specific personal authority rather than infer romantic availability or choice; generic topic and explicit boundary records remain untouched by this guard. Unlabeled provenance, referenced manifests, direct writes and downstream consumers unaudited. Original native parity not implemented. Receipt `docs/migrations/source-audit/PR33-TXN-369-CAP-309-RECEIPT.md`. CAP-310 not started; no GitHub Actions.
+
+Source inventory match: official calibration file_00000000cb8c81f5b9b2117edc2fa5bc, 4494 reported bytes, retrieved v1. No locked version ID or independent hash. Seven synthetic methods authored; not executed.

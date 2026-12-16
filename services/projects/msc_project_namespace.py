@@ -16,6 +16,7 @@ import re
 import sqlite3
 
 from services.identity.msc_identity_enrollment import opaque, stamp
+from services.system.msc_project_principal import bind_authorized_scope, current_principal, delegated_action
 
 SCHEMA = "MSC-PROJECT-NAMESPACE-1.0"
 PREFIX = "/api/projects/scoped/"
@@ -101,17 +102,28 @@ def _receipt(row):
 
 def read_component(registry, header, project, component, *, environ=None):
     scope = authorize(header, project, environ=environ)
-    scope.require("read_component")
+    with bind_authorized_scope(scope,"read_component"), delegated_action("read_component"):
+        return _read_component(registry,component)
+
+
+def _read_component(registry,component):
+    context = current_principal("read_component")
     component = opaque(component)
     # No writable connection or cached data used on the scoped read path.
     with closing(sqlite3.connect(registry.db_path.resolve().as_uri()+"?mode=ro",uri=True,timeout=1)) as con:
         con.row_factory = sqlite3.Row
-        return _receipt(_row(con,scope.project,component))
+        return {**_receipt(_row(con,context.project,component)),
+                'principal_context':context.receipt()}
 
 
 def annotate_component(registry, header, project, component, body, *, environ=None):
     scope = authorize(header,project,environ=environ)
-    scope.require("annotate_component")
+    with bind_authorized_scope(scope,"annotate_component"), delegated_action("annotate_component"):
+        return _annotate_component(registry,component,body)
+
+
+def _annotate_component(registry,component,body):
+    context = current_principal("annotate_component")
     component = opaque(component)
     if type(body) is not dict or set(body)!={"expected_revision","note"}:
         raise ValueError("invalid_project_annotation")
@@ -121,7 +133,7 @@ def annotate_component(registry, header, project, component, body, *, environ=No
         raise ValueError("invalid_project_annotation")
     with closing(registry.connect()) as con, con:
         con.execute("BEGIN IMMEDIATE")
-        row = _row(con,scope.project,component)
+        row = _row(con,context.project,component)
         if row is None:
             raise KeyError("project_component_not_found")
         if (row["revision"] or 0) != expected:
@@ -131,10 +143,11 @@ def annotate_component(registry, header, project, component, body, *, environ=No
             ON CONFLICT(project_id,component_id) DO UPDATE SET
             revision=excluded.revision,note=excluded.note,principal=excluded.principal,
             updated_at=excluded.updated_at""",
-            (scope.project,component,expected+1,note,scope.principal,stamp()))
+            (context.project,component,expected+1,note,context.principal,stamp()))
         # Mutation-only grants do not implicitly grant read access.
-        return {"schema":SCHEMA,"project_id":scope.project,"component_id":component,
+        return {"schema":SCHEMA,"project_id":context.project,"component_id":component,
                 "revision":expected+1,"annotation_recorded":True,
+                "principal_context":context.receipt(),
                 "activation_performed":False,"grants_authority":False}
 
 
@@ -150,8 +163,9 @@ def scoped_http(handler, registry, route, method):
             result = read_component(registry,header,project,component)
         elif method=="POST":
             # Authorize before accepting body and recheck inside mutation.
-            authorize(header,project).require("annotate_component")
-            result = annotate_component(registry,header,project,component,handler._body_json())
+            scope = authorize(header,project)
+            with bind_authorized_scope(scope,"annotate_component"):
+                result = annotate_component(registry,header,project,component,handler._body_json())
         else:
             return handler.json(405,{"ok":False,"error":"method_not_allowed"})
         return handler.json(200,{"ok":True,**result})

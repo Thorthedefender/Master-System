@@ -21,6 +21,7 @@ HOLDS={
     "domain_adapter":"domain_review_required",
     "intent_boundary":"intent_review_required",
     "multi_goal_context":"multi_goal_review_required",
+    "normalized_goal":"goal_normalization_review_required",
 }
 
 def digest(v):

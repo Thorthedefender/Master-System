@@ -71,7 +71,7 @@ def projection(logical,evidence,graph,observations):
     grounded,_=strip_claims(grounded)
     grounded=strip_controls(grounded)
     conflicts={g["address"][1] for g in graph["disagreements"] if len(g["address"])==2 and g["address"][0]=="cycle"}
-    return {k:v for k,v in values.items() if k not in conflicts and (k not in observations or k in grounded)
+    return {k:v for k,v in values.items() if k not in conflicts and k not in GOAL_METADATA and (k not in observations or k in grounded)
             and re.sub(r"[^a-z0-9]","",k.lower()) not in DENIED}
 
 def verify_cycle_constraints(cycle):

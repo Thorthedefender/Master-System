@@ -44,6 +44,7 @@ from services.fabric.msc_long_context_preservation import verify_cycle_long_cont
 from services.fabric.msc_reasoning_intent import verify_cycle_intent
 from services.fabric.msc_multi_goal_context import verify_cycle_goals
 from services.fabric.msc_independent_self_check import verify_cycle_self_check
+from services.fabric.msc_goal_normalization import verify_cycle_goal
 from services.fabric.msc_source_dependencies import verify_current_cycle
 from services.fabric.msc_private_reasoning_telemetry import measure, completed
 from services.fabric.msc_context_manifest import explicit_scope
@@ -125,6 +126,7 @@ class CognitiveRuntimeCoordinator:
         verify_cycle_intent(cycle)
         verify_cycle_goals(cycle)
         verify_cycle_long_context(cycle)
+        verify_cycle_goal(cycle)
         verify_cycle_self_check(cycle)
         verify_cycle_inference(cycle)
         checkpoint()
@@ -214,6 +216,7 @@ class CognitiveRuntimeCoordinator:
         verify_cycle_intent(cycle)
         verify_cycle_goals(cycle)
         verify_cycle_long_context(cycle)
+        verify_cycle_goal(cycle)
         verify_cycle_self_check(cycle)
         verify_cycle_inference(cycle)
         checkpoint()

@@ -87,7 +87,7 @@ def verify_cycle_replay(cycle):
     from services.fabric.msc_causal_guard import strip_claims, causal_key
     from services.fabric.msc_evidence_envelope import SAFETY_KEYS
     from services.fabric.msc_context_authority_boundary import strip_controls, control_key
-    from services.fabric.msc_multi_goal_context import inspect as inspect_goals, filter_goal_metadata
+    from services.fabric.msc_multi_goal_context import inspect as inspect_goals, filter_goal_metadata, GOAL_METADATA
     evidence=cycle["evidence"]
     obs,_=split_identity_claims(cycle["observations"])
     obs,_=split_relationship_claims(obs)
@@ -96,7 +96,7 @@ def verify_cycle_replay(cycle):
     multiple=inspect_goals(cycle["goal"],cycle["observations"],cycle["constraints"])["multiple_goals"]
     seed={**obs,**{x["key"]:x["value"] for x in evidence["declarations"]}}
     snapshot=cycle["logic"]["rule_replay_snapshot"]
-    blocked=sorted({k for r in snapshot["rules"] for k in r["then"] if multiple or identity_key(k) or relationship_key(k) or causal_key(k) or control_key(k)})
+    blocked=sorted({k for r in snapshot["rules"] for k in r["then"] if multiple or identity_key(k) or relationship_key(k) or causal_key(k) or control_key(k) or k in GOAL_METADATA})
     if (snapshot["native"] is not True or snapshot["max_rounds"]!=8 or snapshot["protected_keys"]!=sorted(set(seed)|SAFETY_KEYS)
             or snapshot["blocked_keys"]!=blocked):
         raise ValueError("rule_replay_native_policy_mismatch")

@@ -10,13 +10,14 @@ from services.fabric.msc_context_authority_boundary import strip_controls
 SCHEMA="MSC-MULTI-GOAL-CONTEXT-1.0"
 FIELD="goal_requests"
 ID=re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}")
-RESERVED=frozenset({FIELD,"domain_request","intent_request"})
+RESERVED=frozenset({FIELD,"domain_request","intent_request","goal_contract","goal_decomposition"})
+GOAL_METADATA=frozenset({FIELD,"goal_contract","goal_decomposition"})
 
 def digest(value):
     return hashlib.sha256(canonical(value)).hexdigest()
 
 def filter_goal_metadata(observations):
-    return {k:v for k,v in observations.items() if k!=FIELD}
+    return {k:v for k,v in observations.items() if k not in GOAL_METADATA}
 
 def eligible_observations(observations):
     clean,_=split_identity_claims(observations)

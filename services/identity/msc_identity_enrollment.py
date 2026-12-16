@@ -387,7 +387,7 @@ class Enrollment:
             row=self._row(c,scope,identity_id)
             if type(revision) is not int or revision!=row["revision"] or row["state"]!="candidate":
                 raise ValueError("candidate_revision_or_state_changed")
-            if row["expires_at"]<=stamp() or not self._current_sources(c,scope,identity_id):
+            if not row["expires_at"] or row["expires_at"]<=stamp() or not self._current_sources(c,scope,identity_id):
                 raise PermissionError("current_consent_required")
             state="confirmed" if action=="confirm" else "declined"
             ts=stamp()
@@ -725,14 +725,14 @@ class Enrollment:
                 counts,_=self._import_rows(c,scope,bundle)
             finally:
                 c.rollback()
-        return {"schema":SCHEMA,"counts":counts,"preview_token":digest(bundle),"persistent_writes":False,
+        return {"schema":SCHEMA,"counts":counts,"preview_token":digest([grant_fingerprint(scope),bundle]),"persistent_writes":False,
                 "candidate_confirmation_granted":False}
 
     def import_commit(self,scope,bundle,preview_token,key):
         scope.require("import")
         scope.require("enroll")
-        if preview_token!=digest(bundle):
-            raise ValueError("import_payload_changed")
+        if preview_token!=digest([grant_fingerprint(scope),bundle]):
+            raise ValueError("import_payload_or_grant_changed")
         with closing(self.store.connect()) as c,c:
             c.execute("BEGIN IMMEDIATE")
             fp,prior=self._request(c,scope,key,["import",bundle])
@@ -773,7 +773,7 @@ class Enrollment:
         if type(limit) is not int or not 1<=limit<=20 or type(expected_index) is not int or expected_index<0:
             raise ValueError("invalid_checkpoint")
         fields(bundle,{"schema","records"})
-        if preview_token!=digest(bundle) or bundle["schema"]!="MSC-IDENTITY-ENROLLMENT-IMPORT-1.0":
+        if preview_token!=digest([grant_fingerprint(scope),bundle]) or bundle["schema"]!="MSC-IDENTITY-ENROLLMENT-IMPORT-1.0":
             raise ValueError("import_payload_changed")
         records=bundle["records"]
         if not isinstance(records,list) or not 1<=len(records)<=100:

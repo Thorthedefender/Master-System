@@ -117,7 +117,7 @@ def post(handler,store,route):
         code=str(exc)
         allowed={"ambiguous_identifier_requires_review","alias_collision_requires_review","invalid_request_fields",
             "unsupported_import_schema","candidate_revision_or_state_changed","stale_identity_revision",
-            "checkpoint_payload_or_grant_changed","registration_conflict","invalid_or_unauthorized_identity_kind"}
+            "checkpoint_payload_or_grant_changed","import_payload_or_grant_changed","registration_conflict","invalid_or_unauthorized_identity_kind"}
         return handler.json(409,{"ok":False,"error":code if code in allowed else "enrollment_request_rejected"})
 
 

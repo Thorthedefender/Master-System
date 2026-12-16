@@ -250,26 +250,26 @@ Start at 0/500 accepted. Every transaction listed in the ten workstream files is
 | PR36-179 | Implemented; validation pending | Import preview uses rollback-only transaction; no persistent writes | ScopedIdentityTests (added; unexecuted) | Host pending | Runtime wiring and privacy validation pending |
 | PR36-180 | Implemented; validation pending | Atomic scoped batch request fingerprint and registration deduplication | ScopedIdentityTests (added; unexecuted) | Host pending | Runtime wiring and privacy validation pending |
 
-| PR36-181 | Implemented; validation pending | Grant- and bundle-bound resumable import, atomic bounded checkpoint members | Identity lifecycle evidence pending | Host pending | Scoped extension only |
-| PR36-182 | Implemented; validation pending | Revision event lookup index and previous event preservation; replay bound to grant | Identity lifecycle evidence pending | Host pending | Scoped extension only |
-| PR36-183 | Implemented; validation pending | Existing stale-revision fences and checkpoint conflict validation | Identity lifecycle evidence pending | Host pending | Scoped extension only |
-| PR36-184 | Implemented; validation pending | Minimal redacted export page | Identity lifecycle evidence pending | Host pending | Scoped extension only |
-| PR36-185 | Implemented; validation pending | Additive schema/index install; no legacy rewrite | Identity lifecycle evidence pending | Host pending | Scoped extension only |
-| PR36-186 | Implemented; validation pending | Read-only aggregate index, orphan and scope invariant audit | Identity lifecycle evidence pending | Host pending | Scoped extension only |
-| PR36-187 | Implemented; validation pending | Scoped bounded keyset pages | Identity lifecycle evidence pending | Host pending | Scoped extension only |
-| PR36-188 | Implemented; validation pending | Scoped UI distinguishes no records, access denied and unavailable | Identity lifecycle evidence pending | Host pending | Scoped extension only |
-| PR36-189 | Implemented; validation pending | Explicit scoped candidate confirmation/decline and privacy withdrawal preview | Identity lifecycle evidence pending | Host pending | Scoped extension only |
-| PR36-190 | Implemented; validation pending | Typed allowlisted intake rejection codes | Identity lifecycle evidence pending | Host pending | Scoped extension only |
-| PR36-191 | Implemented; validation pending | Scoped oldest candidate age and expiry count | Identity lifecycle evidence pending | Host pending | Scoped extension only |
-| PR36-192 | Implemented; validation pending | Logical event deduplication per identity revision/code | Identity lifecycle evidence pending | Host pending | Scoped extension only |
-| PR36-193 | Implemented; validation pending | 503 on SQLite unavailability; validation never assigns fallback | Identity lifecycle evidence pending | Host pending | Scoped extension only |
-| PR36-194 | Implemented; validation pending | Exact source/reference/current consent validation API; no automatic legacy projection | Identity lifecycle evidence pending | Host pending | Scoped extension only |
-| PR36-195 | Implemented; validation pending | Revoked/invalid references return held, no subject/participant IDs | Identity lifecycle evidence pending | Host pending | Scoped extension only |
-| PR36-196 | Pending follow-up | API fixtures pending | Identity lifecycle evidence pending | Host pending | Scoped extension only |
-| PR36-197 | Pending follow-up | Privacy fixtures pending | Identity lifecycle evidence pending | Host pending | Scoped extension only |
-| PR36-198 | Pending follow-up | Load harness pending | Identity lifecycle evidence pending | Host pending | Scoped extension only |
-| PR36-199 | Implemented; validation pending | Scoped reconciliation counts and current confirmed/held counts | Identity lifecycle evidence pending | Host pending | Scoped extension only |
-| PR36-200 | Pending follow-up | Acceptance report pending | Identity lifecycle evidence pending | Host pending | Scoped extension only |
+| PR36-181 | Implemented; validation pending | Grant- and bundle-bound resumable import, atomic bounded checkpoint members | ScopedIdentityTests / IdentityCompletionTests (unexecuted) | Host pending | Scoped extension only |
+| PR36-182 | Implemented; validation pending | Revision event lookup index and previous event preservation; replay bound to grant | ScopedIdentityTests / IdentityCompletionTests (unexecuted) | Host pending | Scoped extension only |
+| PR36-183 | Implemented; validation pending | Existing stale-revision fences and checkpoint conflict validation | ScopedIdentityTests / IdentityCompletionTests (unexecuted) | Host pending | Scoped extension only |
+| PR36-184 | Implemented; validation pending | Minimal redacted export page | ScopedIdentityTests / IdentityCompletionTests (unexecuted) | Host pending | Scoped extension only |
+| PR36-185 | Implemented; validation pending | Additive schema/index install; no legacy rewrite | ScopedIdentityTests / IdentityCompletionTests (unexecuted) | Host pending | Scoped extension only |
+| PR36-186 | Implemented; validation pending | Read-only aggregate index, orphan and scope invariant audit | ScopedIdentityTests / IdentityCompletionTests (unexecuted) | Host pending | Scoped extension only |
+| PR36-187 | Implemented; validation pending | Scoped bounded keyset pages | ScopedIdentityTests / IdentityCompletionTests (unexecuted) | Host pending | Scoped extension only |
+| PR36-188 | Implemented; validation pending | Scoped UI distinguishes no records, access denied and unavailable | ScopedIdentityTests / IdentityCompletionTests (unexecuted) | Host pending | Scoped extension only |
+| PR36-189 | Implemented; validation pending | Explicit scoped candidate confirmation/decline and privacy withdrawal preview | ScopedIdentityTests / IdentityCompletionTests (unexecuted) | Host pending | Scoped extension only |
+| PR36-190 | Implemented; validation pending | Typed allowlisted intake rejection codes | ScopedIdentityTests / IdentityCompletionTests (unexecuted) | Host pending | Scoped extension only |
+| PR36-191 | Implemented; validation pending | Scoped oldest candidate age and expiry count | ScopedIdentityTests / IdentityCompletionTests (unexecuted) | Host pending | Scoped extension only |
+| PR36-192 | Implemented; validation pending | Logical event deduplication per identity revision/code | ScopedIdentityTests / IdentityCompletionTests (unexecuted) | Host pending | Scoped extension only |
+| PR36-193 | Implemented; validation pending | 503 on SQLite unavailability; validation never assigns fallback | ScopedIdentityTests / IdentityCompletionTests (unexecuted) | Host pending | Scoped extension only |
+| PR36-194 | Implemented; validation pending | Exact source/reference/current consent validation API; no automatic legacy projection | ScopedIdentityTests / IdentityCompletionTests (unexecuted) | Host pending | Scoped extension only |
+| PR36-195 | Implemented; validation pending | Revoked/invalid references return held, no subject/participant IDs | ScopedIdentityTests / IdentityCompletionTests (unexecuted) | Host pending | Scoped extension only |
+| PR36-196 | Implemented; validation pending | Synthetic malformed, scope denial and unavailable API fixtures | ScopedIdentityTests / IdentityCompletionTests (unexecuted) | Host pending | Scoped extension only |
+| PR36-197 | Implemented; validation pending | Synthetic no implicit identity, revoked reference and grant-change regressions | ScopedIdentityTests / IdentityCompletionTests (unexecuted) | Host pending | Scoped extension only |
+| PR36-198 | Harness added; measurement pending | Synthetic 100–1000 entity import/page latency harness; measurement pending | ScopedIdentityTests / IdentityCompletionTests (unexecuted) | Host pending | Scoped extension only |
+| PR36-199 | Implemented; validation pending | Scoped reconciliation counts and current confirmed/held counts | ScopedIdentityTests / IdentityCompletionTests (unexecuted) | Host pending | Scoped extension only |
+| PR36-200 | Implemented; validation pending | Acceptance report and explicit legacy/host blockers | ScopedIdentityTests / IdentityCompletionTests (unexecuted) | Host pending | Scoped extension only |
 
 Batch 001–003: local Python unittest discovery ran six focused tests on exact source blobs (queue metrics `abda7fe`, audit `31cdd3f`, tests `dc4d524`); all passed. Repository-wide, Docker and real store integration tests have not been run. Owner requested batches of three; transaction 00 remains open for host baseline. 3/500 implemented with focused evidence; 0/500 formally accepted until applicable remaining gates pass.
 
@@ -374,3 +374,5 @@ Batch 111–120: new approval intent inserted atomically via decision trigger, c
 181–195,199: bounded checkpoint import, revision event index, grant-bound replay, scoped minimal page/export, stable intake codes, candidate age and reconciliation counts, fail-closed availability and exact reference validation. No native legacy projection enabled. Remaining UI/audit/fixtures/report pending. No deployment.
 
 181–195 follow-up: People UI now opens only a scoped enrollment session, no automatic legacy profile fetching. Candidate review and withdrawal use explicit confirmation and revision/preview; access denial/unavailability never shown as zero. Legacy UI functionality deliberately held pending migration. Aggregate read-only integrity audit added; rename receipt records prior audit sequence. DNS checkout failure reconfirmed. Fixtures and load harness follow.
+
+181–200 completion: added seven focused synthetic completion fixtures, grant-bound import preview, read-only migration/integrity audit, scoped People UI and synthetic 100–1000 entity benchmark. DNS checkout failure verified; full tests and benchmark unexecuted. No formal acceptance. Native reference integration and legacy API migration remain pending. No live enrollment or corpus processing.

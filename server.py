@@ -14,6 +14,7 @@ from services.system.msc_master_ownership import claim_entrypoint, owned_path, s
 from services.system.msc_master_entrypoint import CONTRACT_PATH, runtime_contract, serve_master
 from services.system.msc_master_inventory import INVENTORY_PATH, component_inventory
 from services.system.msc_master_topology import TOPOLOGY_PATH, topology_report
+from services.system.msc_master_capabilities import CATALOG_PATH, REGISTRY
 
 ROOT = Path(__file__).resolve().parent
 if __name__ == "__main__":
@@ -527,6 +528,8 @@ class H(BaseHTTPRequestHandler):
         raw=HTML.encode(); self.send_response(200); self.send_header('Content-Type','text/html; charset=utf-8'); self.send_header('Content-Length',str(len(raw))); self.end_headers(); self.wfile.write(raw)
     def do_GET(self):
         u=urlparse(self.path)
+        if u.path == CATALOG_PATH:
+            return self.json(200, REGISTRY.report(self.runtime_entrypoint))
         if u.path == TOPOLOGY_PATH:
             return self.json(200, topology_report(self.runtime_entrypoint, STATE_DIR))
         if u.path == INVENTORY_PATH:

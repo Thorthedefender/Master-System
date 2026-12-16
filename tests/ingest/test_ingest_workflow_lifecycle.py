@@ -18,6 +18,7 @@ class IngestWorkflowLifecycleTests(unittest.TestCase):
             size_bytes=100,
             source_project="Generic",
         )
+        self.store.finish_job("job-workflow",status="STAGED",disposition="AUTO_STAGE",summary={})
 
     def tearDown(self):
         self.temp.cleanup()

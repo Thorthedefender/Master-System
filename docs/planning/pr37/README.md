@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128, 137, 143, 146–148 and 156–157 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–155 and 158–168 partially implemented, validation pending; 169–500 remain OPEN. No transaction formally accepted.
+Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128, 137, 143, 146–148 and 156–157 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–155 and 158–170 partially implemented, validation pending; 171–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -205,8 +205,8 @@ Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 11
 | PR37-166 | PARTIAL_VALIDATION_PENDING | Dead-letter inventory |
 | PR37-167 | PARTIAL_VALIDATION_PENDING | Scoped replay |
 | PR37-168 | PARTIAL_VALIDATION_PENDING | Cancellation fence |
-| PR37-169 | OPEN | Pause and drain |
-| PR37-170 | OPEN | Emergency stop |
+| PR37-169 | PARTIAL_VALIDATION_PENDING | Pause and drain |
+| PR37-170 | PARTIAL_VALIDATION_PENDING | Emergency stop |
 | PR37-171 | OPEN | Emergency resume |
 | PR37-172 | OPEN | Task dependencies |
 | PR37-173 | OPEN | Cross-run conflict locks |
@@ -1055,4 +1055,8 @@ PR37-165 `588bb2a`: independent chained retry debit journal, one charge per clas
 
 PR37-167 `668c009`: exact revision/scope/dead-letter/current-mode/config preview, separate revocable operator replay-review grant, expiry and token checks, one-use grant and idempotent request receipt, retained original authority and failure context. PARTIAL: review receipt only, no replay dispatcher, new execution authority, budget reset or terminal reopening; no authenticated external effect reconciliation. PR37-168 `5670f62`: atomic terminal cancellation and task-scoped fence, claim/start/requeue denial, immutable pending-at-cancellation evidence and current unresolved status, late uncertainty evidence remains admissible without restoring work. PARTIAL: no real worker stop/signal or cancel-versus-external-send race adapter; independent schedule nominations are not cancelled unless existing uncertainty/attempt fences apply. Sixteen new regression methods submitted but unexecuted. Additive replay/cancellation tables require migration/rollback verification; prior terminal cancellations without fence receipt remain terminal but historical in-flight snapshot cannot be reconstructed. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
 
-Next scoped transaction: PR37-169 (Pause and drain).
+## PR37 implementation batch 169–170
+
+PR37-169 `fc79f34`: durable revision-bound pause, admission fence for nomination/materialization, fair reservation, revalidation and attempt start, nonblocking drain snapshots with bounded deadline and explicit unresolved state; existing acknowledgments, reservation release and evidence recovery remain possible. PARTIAL: trusted internal pause, no native worker drain signal or physical quiescence verification, logical timeout only; no automatic resume. PR37-170 `81dd1ed`: separate exact revision/control-hash operator emergency-stop grant, authenticated token and expiry checks, append-only stop history plus independent durable latch, pause escalation, due-inventory and replay-request fences, stop remains active after expiry/revocation/restart. PARTIAL: native local review lane only, not a global MSC process/worker kill switch; no independently verified external-send boundary or emergency resume. Seventeen new regression methods submitted but unexecuted. Provisional drain window 0–60 seconds (30 default), max 32 entries/page, scans bounded by retained task registry; database contention/wall-clock performance and migrations/rollback not verified. Control histories and latch corroborate each other but are not resistant to deletion of both or rollback to an old consistent database. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+Next scoped transaction: PR37-171 (Emergency resume).

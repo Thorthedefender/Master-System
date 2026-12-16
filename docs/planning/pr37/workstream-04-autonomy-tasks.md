@@ -28,8 +28,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-166 | Dead-letter inventory | Paged reasons and recovery prerequisites; no silent reopen. | PARTIAL_VALIDATION_PENDING |
 | PR37-167 | Scoped replay | Exact revision, preview digest and grant; prior failure retained. | PARTIAL_VALIDATION_PENDING |
 | PR37-168 | Cancellation fence | Stop future dispatch while tracking in-flight effect. | PARTIAL_VALIDATION_PENDING |
-| PR37-169 | Pause and drain | Bound drain time and expose unresolved work. | OPEN |
-| PR37-170 | Emergency stop | Authenticated stop persists across restart. | OPEN |
+| PR37-169 | Pause and drain | Bound drain time and expose unresolved work. | PARTIAL_VALIDATION_PENDING |
+| PR37-170 | Emergency stop | Authenticated stop persists across restart. | PARTIAL_VALIDATION_PENDING |
 | PR37-171 | Emergency resume | Explicit authority, readiness and unresolved-effect checks. | OPEN |
 | PR37-172 | Task dependencies | Children await verified prerequisites; failure holds. | OPEN |
 | PR37-173 | Cross-run conflict locks | Competing mutations serialized; independent work continues. | OPEN |
@@ -168,4 +168,8 @@ PR37-165 `588bb2a`: independent chained retry debit journal, one charge per clas
 
 PR37-167 `668c009`: exact revision/scope/dead-letter/current-mode/config preview, separate revocable operator replay-review grant, expiry and token checks, one-use grant and idempotent request receipt, retained original authority and failure context. PARTIAL: review receipt only, no replay dispatcher, new execution authority, budget reset or terminal reopening; no authenticated external effect reconciliation. PR37-168 `5670f62`: atomic terminal cancellation and task-scoped fence, claim/start/requeue denial, immutable pending-at-cancellation evidence and current unresolved status, late uncertainty evidence remains admissible without restoring work. PARTIAL: no real worker stop/signal or cancel-versus-external-send race adapter; independent schedule nominations are not cancelled unless existing uncertainty/attempt fences apply. Sixteen new regression methods submitted but unexecuted. Additive replay/cancellation tables require migration/rollback verification; prior terminal cancellations without fence receipt remain terminal but historical in-flight snapshot cannot be reconstructed. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
 
-Next scoped transaction: PR37-169 (Pause and drain).
+## PR37 implementation batch 169–170
+
+PR37-169 `fc79f34`: durable revision-bound pause, admission fence for nomination/materialization, fair reservation, revalidation and attempt start, nonblocking drain snapshots with bounded deadline and explicit unresolved state; existing acknowledgments, reservation release and evidence recovery remain possible. PARTIAL: trusted internal pause, no native worker drain signal or physical quiescence verification, logical timeout only; no automatic resume. PR37-170 `81dd1ed`: separate exact revision/control-hash operator emergency-stop grant, authenticated token and expiry checks, append-only stop history plus independent durable latch, pause escalation, due-inventory and replay-request fences, stop remains active after expiry/revocation/restart. PARTIAL: native local review lane only, not a global MSC process/worker kill switch; no independently verified external-send boundary or emergency resume. Seventeen new regression methods submitted but unexecuted. Provisional drain window 0–60 seconds (30 default), max 32 entries/page, scans bounded by retained task registry; database contention/wall-clock performance and migrations/rollback not verified. Control histories and latch corroborate each other but are not resistant to deletion of both or rollback to an old consistent database. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+Next scoped transaction: PR37-171 (Emergency resume).

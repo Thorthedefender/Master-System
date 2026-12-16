@@ -78,6 +78,7 @@ def drain(con,now,*,after="",limit=8):
     from services.fabric import msc_autonomy_tasks as tasks
     from services.fabric import msc_autonomy_attempts as attempts
     from services.fabric import msc_autonomy_dispatch_uncertainty as uncertainty
+    from services.fabric import msc_autonomy_cancellation as cancellation
     scheduler.tx(con);current=clock(now);control=load(con)
     if type(after) is not str or (after and (len(after)!=64 or any(c not in "0123456789abcdef" for c in after))) or type(limit) is not int or not 1<=limit<=32:
         raise ValueError("autonomy_drain_page_invalid")
@@ -90,6 +91,8 @@ def drain(con,now,*,after="",limit=8):
     for (tid,) in ids:
         task=tasks.load(con,tid)
         hold=uncertainty.load(con,tid)
+        if task["state"]=="CANCELLED":
+            cancellation.status(con,tid)  # Validate retained cancellation evidence before reporting quiescence.
         rows=con.execute("SELECT attempt_id FROM cognitive_autonomy_attempts WHERE task_id=? ORDER BY generation LIMIT ?",(tid,attempts.MAX_ATTEMPTS+1)).fetchall()
         if len(rows)>attempts.MAX_ATTEMPTS:
             raise ValueError("autonomy_drain_attempt_limit")

@@ -53,3 +53,9 @@ class PauseTests(unittest.TestCase):
     def test_held_task_cannot_revalidate_while_paused(self):
         h=self.transition("HELD","review_hold");p.pause(self.con,0,30,self.now)
         with self.assertRaises(PermissionError):self.transition("QUEUED","review_revalidated",h)
+    def test_missing_cancelled_attempt_prevents_false_drained_status(self):
+        l=self.claim();a=self.start(l)
+        self.transition("CANCELLED","operator_cancelled",l["task"])
+        p.pause(self.con,0,1,self.now)
+        self.con.execute("DELETE FROM cognitive_autonomy_attempts WHERE attempt_id=?",(a["attempt_id"],))
+        with self.assertRaises(ValueError):p.drain(self.con,self.now)

@@ -658,6 +658,21 @@ class Handler(runtime.Handler):
             )
             return
 
+        if path == "/api/ingest/handoff/stopped":
+            try:
+                if set(query)-{"job_id","state","reason","limit","after","eligibility"} or any(len(x)!=1 for x in query.values()):
+                    raise ValueError("invalid_query")
+                job_id=query.get("job_id",[""])[0]
+                authorize_job(self.headers.get("Authorization"),job_id)
+                filters={k:query[k][0] for k in ("state","reason","after","eligibility") if k in query}
+                result=DELIVERY.stopped_queue(job_id,limit=int(query.get("limit",["50"])[0]),**filters)
+                self._send(HTTPStatus.OK,{"ok":True,**result})
+            except PermissionError:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":"not_authorized"})
+            except (ValueError,TypeError,KeyError):
+                self._send(HTTPStatus.BAD_REQUEST,{"ok":False,"error":"invalid_handoff_query"})
+            return
+
         if path == "/api/ingest/handoff/census":
             try:
                 job_id=query.get("job_id",[""])[0]
@@ -1432,6 +1447,36 @@ class Handler(runtime.Handler):
                 self._send(HTTPStatus.CONFLICT,{"ok":False,"error":"recovery_request_rejected"})
             return
 
+        if path in {"/api/ingest/handoff/cancel","/api/ingest/handoff/replay/preview","/api/ingest/handoff/replay/commit"}:
+            try:
+                body=runtime._json_body(self)
+                if not isinstance(body,dict):
+                    raise ValueError("invalid_request")
+                job_id,artifact_id=body.get("job_id"),body.get("artifact_id")
+                action="hold" if path.endswith("/cancel") else "retry"
+                authorize_action(self.headers.get("Authorization"),job_id,action,authorize_job)
+                common={"job_id","artifact_id"}
+                fields=common|({"decision_id","expected_revision","operation_key","confirm"} if action=="hold" else
+                    set() if path.endswith("/preview") else {"operation_key","preview_token","confirm"})
+                if set(body)!=fields or not isinstance(artifact_id,str) or not 1<=len(artifact_id)<=128:
+                    raise ValueError("invalid_request")
+                if not path.endswith("/preview") and body.get("confirm") is not True:
+                    raise ValueError("confirmation_required")
+                if action=="hold":
+                    result=DELIVERY.cancel_handoff(job_id,artifact_id,body["decision_id"],body["expected_revision"],body["operation_key"])
+                elif path.endswith("/preview"):
+                    result=DELIVERY.replay_preview(job_id,artifact_id)
+                else:
+                    result=DELIVERY.replay_authorize(job_id,artifact_id,body["operation_key"],body["preview_token"])
+                self._send(HTTPStatus.OK,{"ok":True,"result":result})
+            except PermissionError:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":"not_authorized"})
+            except KeyError:
+                self._send(HTTPStatus.NOT_FOUND,{"ok":False,"error":"operation_not_found"})
+            except (ValueError,TypeError):
+                self._send(HTTPStatus.CONFLICT,{"ok":False,"error":"handoff_transition_rejected"})
+            return
+
         if path in {"/api/ingest/delivery-recovery/reconcile","/api/ingest/delivery-recovery/partial",
                     "/api/ingest/delivery-recovery/reroute/preview","/api/ingest/delivery-recovery/reroute/commit"}:
             try:
@@ -1456,6 +1501,7 @@ class Handler(runtime.Handler):
                     elif path.endswith("/preview"):
                         result=REVIEW.guided_reroute_preview(job_id,artifact_id,body.get("destination"),body.get("person_ref"),recovery=True)
                     else:
+                        authorize_action(self.headers.get("Authorization"),job_id,"release",authorize_job)
                         result=REVIEW.guided_reroute(job_id,artifact_id,body.get("destination"),body.get("person_ref"),
                             expected_revision=body.get("expected_revision"),idempotency_key=body.get("idempotency_key"),
                             note=body.get("note","owner delivery recovery reroute"),recovery=True)

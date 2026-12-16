@@ -174,6 +174,14 @@ def receipt_authenticity(result,adapter_id,endpoint):
 
 def install_receipt_evidence(conn):
     conn.executescript("""
+        CREATE TABLE IF NOT EXISTS ingest_handoff_cancel(
+            decision_id TEXT PRIMARY KEY, artifact_id TEXT NOT NULL, job_id TEXT NOT NULL,
+            outcome TEXT NOT NULL, created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS ingest_handoff_owner_request(
+            job_id TEXT NOT NULL, request_key TEXT NOT NULL, fingerprint TEXT NOT NULL,
+            receipt_json TEXT NOT NULL, PRIMARY KEY(job_id,request_key)
+        );
         CREATE TABLE IF NOT EXISTS ingest_handoff_receipt_evidence(
             operation_key TEXT PRIMARY KEY, destination_key TEXT NOT NULL,
             receipt_id TEXT NOT NULL, payload_sha256 TEXT NOT NULL,
@@ -215,3 +223,133 @@ def accept_evidence(conn,key,receipt,authenticity,stamp):
     conn.execute("INSERT INTO ingest_handoff_receipt_evidence VALUES(?,?,?,?,?,?,?,?)",
         (key,row["destination_key"],receipt["receipt_id"],row["payload_sha256"],row["envelope_sha256"],RECEIPT_SCHEMA,authenticity,stamp))
     return True
+
+
+def cancellation_exists(conn,decision_id):
+    exists=conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ingest_handoff_cancel'").fetchone()
+    return bool(exists and conn.execute("SELECT 1 FROM ingest_handoff_cancel WHERE decision_id=?",(decision_id,)).fetchone())
+
+
+def owner_request(conn,job_id,key,body):
+    import re
+    if not isinstance(key,str) or not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}",key):
+        raise ValueError("invalid_operation_key")
+    fp=canonical_digest(body)
+    row=conn.execute("SELECT fingerprint,receipt_json FROM ingest_handoff_owner_request WHERE job_id=? AND request_key=?",(job_id,key)).fetchone()
+    if row:
+        if row[0]!=fp:
+            raise ValueError("operation_key_conflict")
+        return fp,{**json.loads(row[1]),"idempotent_replay":True}
+    return fp,None
+
+
+def save_request(conn,job_id,key,fp,result):
+    conn.execute("INSERT INTO ingest_handoff_owner_request VALUES(?,?,?,?)",(job_id,key,fp,json.dumps(result,sort_keys=True)))
+    return result
+
+
+def cancel_handoff(conn,job_id,artifact_id,decision_id,revision,key,stamp):
+    fp,prior=owner_request(conn,job_id,key,["cancel",artifact_id,decision_id,revision])
+    if prior:
+        return prior
+    row=conn.execute("""SELECT a.status,COALESCE(r.revision,0),d.decision_id
+        FROM artifacts a LEFT JOIN ingest_review_revision r ON r.artifact_id=a.id
+        JOIN artifact_decisions d ON d.seq=(SELECT MAX(seq) FROM artifact_decisions WHERE artifact_id=a.id)
+        WHERE a.id=? AND a.job_id=?""",(artifact_id,job_id)).fetchone()
+    if not row:
+        raise KeyError("artifact_not_found")
+    if type(revision) is not int or row[1]!=revision or row[2]!=decision_id or row[0]!="APPROVED":
+        raise ValueError("approval_or_revision_changed")
+    if cancellation_exists(conn,decision_id):
+        raise ValueError("already_cancelled")
+    op=conn.execute("SELECT * FROM ingest_delivery_operation WHERE artifact_id=? AND decision_id=?",(artifact_id,decision_id)).fetchone()
+    if op and op["state"]=="delivered":
+        raise ValueError("already_delivered")
+    outcome="cancelled_before_send"
+    if op:
+        phase=conn.execute("SELECT phase FROM ingest_delivery_lease_phase WHERE operation_key=?",(op["operation_key"],)).fetchone()
+        if op["state"]=="uncertain" or (op["state"]=="in_flight" and (not phase or phase[0]!="reserved")):
+            outcome="cancelled_future_sends_outcome_uncertain"
+            if op["state"]=="in_flight":
+                conn.execute("UPDATE ingest_delivery_operation SET state='uncertain',token=NULL,expires_at=NULL,reason_code='unknown_delivery_outcome' WHERE operation_key=?",(op["operation_key"],))
+        elif op["state"] in {"in_flight","retry_wait","exhausted"}:
+            conn.execute("UPDATE ingest_delivery_operation SET state='held',token=NULL,expires_at=NULL,reason_code='owner_cancelled' WHERE operation_key=?",(op["operation_key"],))
+        conn.execute("DELETE FROM ingest_delivery_lease_phase WHERE operation_key=?",(op["operation_key"],))
+    conn.execute("INSERT INTO ingest_handoff_cancel VALUES(?,?,?,?,?)",(decision_id,artifact_id,job_id,outcome,stamp))
+    conn.execute("UPDATE ingest_handoff_intent SET state='cancelled',updated_at=? WHERE decision_id=? AND state<>'delivered'",(stamp,decision_id))
+    conn.execute("UPDATE artifacts SET updated_at=? WHERE id=?",(stamp,artifact_id))
+    return save_request(conn,job_id,key,fp,{"schema":SCHEMA,"job_id":job_id,"artifact_id":artifact_id,"decision_id":decision_id,
+        "outcome":outcome,"future_sends_blocked":True,"remote_reversal_claimed":False,"idempotent_replay":False})
+
+
+def replay_snapshot(conn,job_id,artifact_id):
+    row=conn.execute("""SELECT o.operation_key,o.decision_id,o.envelope_sha256,o.payload_sha256,o.destination_key,
+         o.state,o.reason_code,o.attempts,o.due_at,a.status,a.disposition,COALESCE(r.revision,0) AS review_revision,
+         j.status AS job_status,w.work_state
+        FROM ingest_delivery_operation o JOIN artifacts a ON a.id=o.artifact_id JOIN jobs j ON j.id=a.job_id
+        LEFT JOIN ingest_review_revision r ON r.artifact_id=a.id LEFT JOIN artifact_workflow w ON w.artifact_id=a.id
+        WHERE a.id=? AND a.job_id=? AND o.decision_id=(SELECT decision_id FROM artifact_decisions WHERE artifact_id=a.id ORDER BY seq DESC LIMIT 1)""",
+        (artifact_id,job_id)).fetchone()
+    if not row:
+        raise KeyError("operation_not_found")
+    out=dict(row)
+    if (out["state"]!="retry_wait" or out["attempts"]>=5 or out["status"]!="APPROVED"
+        or out["disposition"]!="APPROVED_FOR_DOWNSTREAM_IMPORT" or out["work_state"]!="active"
+        or out["job_status"] in {"FAILED","PROCESSING","REJECTED","SUPERSEDED"} or cancellation_exists(conn,out["decision_id"])):
+        raise ValueError("operation_not_replayable")
+    if conn.execute("SELECT 1 FROM ingest_delivery_operation WHERE artifact_id=? AND state IN ('delivered','uncertain','in_flight')",(artifact_id,)).fetchone():
+        raise ValueError("prior_delivery_requires_reconciliation")
+    if conn.execute("SELECT 1 FROM ingest_source_integrity_hold WHERE artifact_id=? UNION ALL SELECT 1 FROM ingest_operator_hold WHERE artifact_id=?",(artifact_id,artifact_id)).fetchone():
+        raise ValueError("recovery_hold")
+    return out
+
+
+def authorize_replay(conn,job_id,artifact_id,key,preview_token):
+    fp,prior=owner_request(conn,job_id,key,["replay",artifact_id,preview_token])
+    if prior:
+        return prior
+    snapshot=replay_snapshot(conn,job_id,artifact_id)
+    if canonical_digest(snapshot)!=preview_token:
+        raise ValueError("stale_replay_preview")
+    return save_request(conn,job_id,key,fp,{"schema":SCHEMA,"job_id":job_id,"artifact_id":artifact_id,
+        "operation_key":snapshot["operation_key"],"state":"retry_wait","due_at":snapshot["due_at"],
+        "attempts":snapshot["attempts"],"budget_reset":False,"direct_dispatch_performed":False,"idempotent_replay":False})
+
+
+def stopped_page(conn,job_id,*,state=None,reason=None,limit=50,after="",eligibility=None):
+    import re
+    if type(limit) is not int or not 1<=limit<=100 or not isinstance(after,str) or len(after)>512:
+        raise ValueError("invalid_page")
+    if state is not None and state not in {"held","uncertain","exhausted","retry_wait","in_flight","delivered"}:
+        raise ValueError("invalid_state")
+    if reason is not None and (not isinstance(reason,str) or not re.fullmatch(r"[a-z0-9_]{1,80}",reason)):
+        raise ValueError("invalid_reason")
+    if eligibility not in {None,"retry","reconcile","held"}:
+        raise ValueError("invalid_eligibility")
+    expr="""CASE WHEN x.decision_id IS NOT NULL THEN 'held'
+        WHEN o.state='uncertain' THEN 'reconcile'
+        WHEN o.state='retry_wait' AND o.attempts<5 AND a.status='APPROVED'
+          AND a.disposition='APPROVED_FOR_DOWNSTREAM_IMPORT' AND j.status NOT IN ('FAILED','PROCESSING','REJECTED','SUPERSEDED')
+          AND w.work_state='active' AND h.artifact_id IS NULL AND i.artifact_id IS NULL
+          AND o.decision_id=(SELECT decision_id FROM artifact_decisions WHERE artifact_id=a.id ORDER BY seq DESC LIMIT 1)
+        THEN 'retry' ELSE 'held' END"""
+    query="""SELECT o.operation_key,o.artifact_id,o.decision_id,o.destination_key,o.state,o.reason_code,o.attempts,o.due_at,
+        """+expr+""" AS eligibility FROM ingest_delivery_operation o JOIN artifacts a ON a.id=o.artifact_id
+        JOIN jobs j ON j.id=a.job_id LEFT JOIN artifact_workflow w ON w.artifact_id=a.id
+        LEFT JOIN ingest_handoff_cancel x ON x.decision_id=o.decision_id
+        LEFT JOIN ingest_operator_hold h ON h.artifact_id=a.id
+        LEFT JOIN ingest_source_integrity_hold i ON i.artifact_id=a.id
+        WHERE a.job_id=? AND o.operation_key>?"""
+    args=[job_id,after]
+    if state:
+        query+=" AND o.state=?";args.append(state)
+    else:
+        query+=" AND o.state IN ('held','uncertain','exhausted','retry_wait')"
+    if reason:
+        query+=" AND o.reason_code=?";args.append(reason)
+    if eligibility:
+        query="SELECT * FROM ("+query+") WHERE eligibility=?";args.append(eligibility)
+    rows=[dict(x) for x in conn.execute(query+" ORDER BY operation_key LIMIT ?",(*args,limit+1))]
+    return {"schema":"MSC-INGEST-HANDOFF-QUEUE-1.0","items":rows[:limit],
+            "next_after":rows[limit-1]["operation_key"] if len(rows)>limit else None,
+            "eligibility_is_preview_not_authority":True}

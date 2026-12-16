@@ -193,7 +193,18 @@ Start at 0/500 accepted. Every transaction listed in the ten workstream files is
 | PR36-127 | Implemented; validation pending | Strict schema version holds legacy/unsupported receipts as uncertain | Receipt lifecycle fixtures pending | Host pending | No live acceptance |
 | PR36-128 | Implemented; validation pending | Redacted receipt diagnostics with no auto-attachment | Receipt lifecycle fixtures pending | Host pending | No live acceptance |
 | PR36-129 | Implemented; validation pending | Stale token receipt diagnostic without state regression | Receipt lifecycle fixtures pending | Host pending | No live acceptance |
-| PR36-130 | Pending follow-up | Cancellation fence planned in next commit | Receipt lifecycle fixtures pending | Host pending | No live acceptance |
+| PR36-130 | Implemented; validation pending | Durable cancellation before send, decision-bound reservation fence | Receipt lifecycle fixtures pending | Host pending | No live acceptance |
+
+| PR36-131 | Implemented; validation pending | After-send cancellation fences future sends and preserves uncertain outcome | Handoff operator fixtures pending | Host pending | No live acceptance |
+| PR36-132 | Implemented; validation pending | Scoped replay preview with exact operation identity and revision snapshot | Handoff operator fixtures pending | Host pending | No live acceptance |
+| PR36-133 | Implemented; validation pending | Replay authorization preserves original operation and budget; prior delivered/uncertain blocked | Handoff operator fixtures pending | Host pending | No live acceptance |
+| PR36-134 | Implemented; validation pending | Independent release permission on recovery reroute | Handoff operator fixtures pending | Host pending | No live acceptance |
+| PR36-135 | Implemented; validation pending | Existing decision/envelope fencing plus cancellation-specific checks; follow-up regression pending | Handoff operator fixtures pending | Host pending | No live acceptance |
+| PR36-136 | Implemented; validation pending | Per-member exception isolation and partition circuit/capacity selection | Handoff operator fixtures pending | Host pending | No live acceptance |
+| PR36-137 | Pending fixture | Credential rotation fixture pending | Handoff operator fixtures pending | Host pending | No live acceptance |
+| PR36-138 | Implemented; validation pending | Scoped stopped operation reason and eligibility inspection | Handoff operator fixtures pending | Host pending | No live acceptance |
+| PR36-139 | Implemented; validation pending | Filtered bounded operator queue, keyset pagination | Handoff operator fixtures pending | Host pending | No live acceptance |
+| PR36-140 | Implemented; validation pending | Strict fields, authorization, confirmation, idempotency, conflict response | Handoff operator fixtures pending | Host pending | No live acceptance |
 
 Batch 001–003: local Python unittest discovery ran six focused tests on exact source blobs (queue metrics `abda7fe`, audit `31cdd3f`, tests `dc4d524`); all passed. Repository-wide, Docker and real store integration tests have not been run. Owner requested batches of three; transaction 00 remains open for host baseline. 3/500 implemented with focused evidence; 0/500 formally accepted until applicable remaining gates pass.
 
@@ -280,3 +291,5 @@ Batch 111–120: new approval intent inserted atomically via decision trigger, c
 101–120 follow-up: five focused identity/scope, capability, intent atomicity, lease expiry/fencing, and backpressure/budget fixtures; updated earlier clock-controlled tests for explicit send phase; sandbox same-key changed-payload regression. Added bounded expired lease sweep to opt-in scanner, and prior same-key reconciliation history gate for reroute. Current approved envelope compared before sending. Local git ls-remote failed with DNS error; no full checkout/test execution. Strict destination configuration changes compatibility; actual native destination implementations have not been upgraded except sandbox. New intent/lease tables, state/intent triggers require migration testing. 120/500 implementation submissions, zero formally accepted. No manual Actions, merge or deployment.
 
 121–129: destination capacity selection, exact receipt evidence, strict schema/authenticity, dedup and atomic compatibility receipt commit. Unknown/stale response diagnostics store hashes only. Internal HTTP now requires separate signed receipt key, HTTPS uses verified transport unless signature required. Existing accepted legacy rows remain uncertified. Cancellation follow-up pending. No runtime acceptance.
+
+130–140: durable decision-scoped cancellation before/after dispatch; unknown sent outcomes held, no remote reversal. Replay snapshot and idempotent authorization preserve key and budget, no direct dispatch. Reroute commit additionally requires release permission. Scoped stopped queue filters state/reason/eligibility, bounded keyset pages. Strict request fields and conflict response. Credential rotation fixture follows. No runtime acceptance.

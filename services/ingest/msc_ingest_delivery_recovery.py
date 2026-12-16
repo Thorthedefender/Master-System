@@ -9,9 +9,9 @@ from datetime import datetime, timezone, timedelta
 from email.utils import parsedate_to_datetime
 from urllib.parse import urlsplit
 if __package__:
-    from .msc_ingest_handoff_contract import install_state_guard
+    from .msc_ingest_handoff_contract import install_state_guard, cancellation_exists
 else:
-    from msc_ingest_handoff_contract import install_state_guard
+    from msc_ingest_handoff_contract import install_state_guard, cancellation_exists
 
 SCHEMA="MSC-INGEST-DELIVERY-RECOVERY-1.0"
 MAX_ATTEMPTS=5
@@ -167,6 +167,8 @@ def event(conn,key,attempt,state,code,now):
 def reserve(conn,*,key,artifact_id,decision_id,envelope_hash,payload_hash,dest,now=None,lease_seconds=120):
     now_dt=now or datetime.now(timezone.utc)
     ts=stamp(now_dt)
+    if cancellation_exists(conn,decision_id):
+        return {"state":"held","reason":"owner_cancelled"}
     row=conn.execute("SELECT * FROM ingest_delivery_operation WHERE artifact_id=? AND decision_id=?",(artifact_id,decision_id)).fetchone()
     if row:
         if row["operation_key"]!=key or row["envelope_sha256"]!=envelope_hash or row["payload_sha256"]!=payload_hash or row["destination_key"]!=dest:
@@ -259,6 +261,9 @@ def begin_send(conn,key,token,*,now=None):
           AND o.state='in_flight' AND o.expires_at>? AND p.hard_deadline>?""",(key,token,token,ts,ts)).fetchone()
     if not row:
         return False
+    decision=conn.execute("SELECT decision_id FROM ingest_delivery_operation WHERE operation_key=?",(key,)).fetchone()
+    if cancellation_exists(conn,decision[0]):
+        return False
     # Require an unexpired lease for the full bounded send window. No heartbeat
     # is permitted after dispatch; expired sends require remote reconciliation.
     expires=min(row[2],stamp(now_dt+timedelta(seconds=90)))
@@ -330,7 +335,7 @@ def reconcile_receipt(conn,key,payload_hash,result,*,now=None):
     ts=stamp(now)
     if result.get("status")=="delivered" and isinstance(result.get("receipt_id"),str) and 1<=len(result["receipt_id"])<=256:
         state,code,receipt="delivered","reconciled_receipt",result["receipt_id"]
-    elif result.get("status")=="absent" and result.get("atomic_same_key_retry_safe") is True and row["attempts"]<MAX_ATTEMPTS:
+    elif result.get("status")=="absent" and result.get("atomic_same_key_retry_safe") is True and row["attempts"]<MAX_ATTEMPTS and not cancellation_exists(conn,row["decision_id"]):
         state,code,receipt="retry_wait","remote_same_key_retry_safe",None
     else:
         raise ValueError("remote_outcome_unresolved")

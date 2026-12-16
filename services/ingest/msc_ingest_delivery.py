@@ -15,7 +15,7 @@ from urllib.request import Request, urlopen
 from msc_ingest_store import IngestStore, utc_now
 from msc_ingest_route_contract import route_parts, registered_prefix_matches
 from msc_ingest_integrity import inspect_source, SourceIntegrityError
-from msc_ingest_handoff_contract import configured_contract, validate_capability, validate_receipt, identity, census, install_receipt_evidence, accept_evidence, record_diagnostic, receipt_authenticity
+from msc_ingest_handoff_contract import configured_contract, validate_capability, validate_receipt, identity, census, install_receipt_evidence, accept_evidence, record_diagnostic, receipt_authenticity, cancel_handoff, replay_snapshot, authorize_replay, canonical_digest, stopped_page
 from msc_ingest_delivery_recovery import (install as install_recovery, request_json, DeliveryFailure,
     destination_key, sha as payload_sha, reserve, finish, reconcile_receipt, heartbeat, begin_send)
 
@@ -993,6 +993,28 @@ class IngestDelivery:
         except Exception:
             raise DeliveryFailure("destination_health_unavailable") from None
 
+    def cancel_handoff(self,job_id,artifact_id,decision_id,revision,key):
+        with self.store.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            return cancel_handoff(c,job_id,artifact_id,decision_id,revision,key,utc_now())
+
+    def replay_preview(self,job_id,artifact_id):
+        with self.store.connect() as c:
+            c.execute("BEGIN")
+            snapshot=replay_snapshot(c,job_id,artifact_id)
+            return {"schema":"MSC-INGEST-HANDOFF-REPLAY-PREVIEW-1.0",
+                    **snapshot,"preview_token":canonical_digest(snapshot),"authorization_granted":False}
+
+    def replay_authorize(self,job_id,artifact_id,key,preview_token):
+        with self.store.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            return authorize_replay(c,job_id,artifact_id,key,preview_token)
+
+    def stopped_queue(self,job_id,**filters):
+        with self.store.connect() as c:
+            c.execute("BEGIN")
+            return stopped_page(c,job_id,**filters)
+
     def handoff_census(self,job_id):
         with self.store.connect() as c:
             c.execute("BEGIN")
@@ -1059,7 +1081,10 @@ class IngestDelivery:
             if not row or row["state"]!="retry_wait":
                 results.append({"artifact_id":ident,"state":"excluded","reason":"recovery_not_due_or_reconciliation_required"})
                 continue
-            result=self.dispatch(envelope)
+            try:
+                result=self.dispatch(envelope)
+            except Exception:
+                result={"ok":False,"error":"member_recovery_failed"}
             results.append({"artifact_id":ident,"state":"delivered" if result.get("ok") else "deferred" if result.get("deferred") else "held",
                             "reason":result.get("error"),"deduplicated":bool(result.get("deduplicated"))})
         return {"schema":"MSC-INGEST-PARTIAL-RECOVERY-1.0","job_id":job_id,"items":results,

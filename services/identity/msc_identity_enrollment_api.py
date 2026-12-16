@@ -47,6 +47,11 @@ def post(handler,store,route):
             if body.pop("confirm") is not True:
                 raise ValueError("confirmation_required")
             result=e.associate(scope,**body)
+        elif action=="rename":
+            fields(body,{"identity_id","display_label","revision","operation_key","confirm"})
+            if body["confirm"] is not True:
+                raise ValueError("confirmation_required")
+            result=e.rename(scope,body["identity_id"],body["display_label"],body["revision"],body["operation_key"])
         elif action=="alias":
             fields(body,{"identity_id","source_id","alias","revision","operation_key","confirm"})
             if body.pop("confirm") is not True:

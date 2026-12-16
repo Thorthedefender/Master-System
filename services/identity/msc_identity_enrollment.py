@@ -199,7 +199,7 @@ def install(conn):
             association_id TEXT PRIMARY KEY, project TEXT NOT NULL, principal TEXT NOT NULL,
             source_id TEXT NOT NULL, reference_digest TEXT NOT NULL,
             identity_id TEXT NOT NULL, role TEXT NOT NULL, state TEXT NOT NULL,
-            created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL, source_consent_digest TEXT,
             UNIQUE(project,principal,source_id,reference_digest,identity_id,role),
             FOREIGN KEY(identity_id) REFERENCES identity_enrollment(identity_id)
         );
@@ -211,6 +211,9 @@ def install(conn):
     if "subject_key" not in columns:
         conn.execute("ALTER TABLE identity_enrollment ADD COLUMN subject_key TEXT")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_enrollment_subject_scope ON identity_enrollment(project,principal,subject_key,identity_id)")
+    columns={x[1] for x in conn.execute("PRAGMA table_info(identity_enrollment_subject)")}
+    if "source_consent_digest" not in columns:
+        conn.execute("ALTER TABLE identity_enrollment_subject ADD COLUMN source_consent_digest TEXT")
 
 
 class Enrollment:
@@ -308,6 +311,9 @@ class Enrollment:
                 raise ValueError("ambiguous_existing_enrollment")
             if same and (same[0]["normalized_label"]!=normalized or same[0]["subject_key"]!=source["subject_key"]):
                 raise ValueError("existing_enrollment_label_conflict")
+            if same and (not self._current_sources(c,scope,same[0]["identity_id"]) or
+                         (same[0]["state"]=="candidate" and (not same[0]["expires_at"] or same[0]["expires_at"]<=stamp()))):
+                raise PermissionError("existing_enrollment_consent_or_retention_changed")
         else:
             same=[]
         if namespace is not None:
@@ -403,14 +409,19 @@ class Enrollment:
                 raise ValueError("subject_conflict_requires_correction")
             # Retired or withdrawn links cannot be silently restored by replay.
             for ident,role in items:
-                prior=c.execute("""SELECT state FROM identity_enrollment_subject WHERE project=? AND principal=? AND source_id=?
+                prior=c.execute("""SELECT state,source_consent_digest FROM identity_enrollment_subject WHERE project=? AND principal=? AND source_id=?
                     AND reference_digest=? AND identity_id=? AND role=?""",(scope.project,scope.principal,source["source_id"],reference,ident,role)).fetchone()
-                if prior and prior[0]!="active":
+                if prior and (prior[0]!="active" or prior[1]!=digest(source["consent_ref"])):
                     raise ValueError("association_requires_authorized_correction")
             ts=stamp()
             for ident,role in items:
-                c.execute("INSERT OR IGNORE INTO identity_enrollment_subject VALUES(?,?,?,?,?,?,?,'active',?,?)",
-                    ("assoc-"+uuid.uuid4().hex,scope.project,scope.principal,source["source_id"],reference,ident,role,ts,ts))
+                inserted=c.execute("""INSERT OR IGNORE INTO identity_enrollment_subject(
+                    association_id,project,principal,source_id,reference_digest,identity_id,role,state,created_at,updated_at,source_consent_digest)
+                    VALUES(?,?,?,?,?,?,?,'active',?,?,?)""",
+                    ("assoc-"+uuid.uuid4().hex,scope.project,scope.principal,source["source_id"],reference,ident,role,ts,ts,digest(source["consent_ref"]))).rowcount
+                if inserted:
+                    c.execute("UPDATE identity_enrollment SET revision=revision+1,updated_at=? WHERE identity_id=?",(ts,ident))
+                    self._event(c,ident,"explicit_association_added",self._row(c,scope,ident)["revision"],ts)
             return {"schema":SCHEMA,"participants":len(items),"subject_count":sum(r=="subject" for _,r in items),
                     "automatic_attribution":False,"downstream_projection":False}
 
@@ -457,13 +468,13 @@ class Enrollment:
         if c.execute("SELECT 1 FROM identity_enrollment_correction WHERE state='applied' AND (source_identity_id IN (?,?) OR target_identity_id IN (?,?))",
             (source_id,target_id,source_id,target_id)).fetchone():
             raise ValueError("existing_correction_requires_split_first")
-        members=[dict(x) for x in c.execute("""SELECT association_id,source_id,reference_digest,role FROM identity_enrollment_subject
+        members=[dict(x) for x in c.execute("""SELECT association_id,source_id,reference_digest,role,source_consent_digest FROM identity_enrollment_subject
             WHERE identity_id=? AND state='active' ORDER BY association_id LIMIT 101""",(source_id,))]
         if len(members)>100:
             raise ValueError("merge_scope_over_limit")
         for m in members:
             grant=scope.source(m["source_id"])
-            if m["reference_digest"] not in {digest(x) for x in grant["reference_ids"]}:
+            if m["source_consent_digest"]!=digest(grant["consent_ref"]) or m["reference_digest"] not in {digest(x) for x in grant["reference_ids"]}:
                 raise PermissionError("reference_permission_changed")
             allowed={grant["subject_key"]} if m["role"]=="subject" else set(grant["participant_subject_keys"])
             if target["subject_key"] not in allowed:
@@ -501,8 +512,10 @@ class Enrollment:
             for m in snap["members"]:
                 replacement="assoc-"+uuid.uuid4().hex
                 c.execute("UPDATE identity_enrollment_subject SET state='superseded',updated_at=? WHERE association_id=?",(ts,m["association_id"]))
-                c.execute("INSERT INTO identity_enrollment_subject VALUES(?,?,?,?,?,?,?,'active',?,?)",
-                    (replacement,scope.project,scope.principal,m["source_id"],m["reference_digest"],target_id,m["role"],ts,ts))
+                c.execute("""INSERT INTO identity_enrollment_subject(
+                    association_id,project,principal,source_id,reference_digest,identity_id,role,state,created_at,updated_at,source_consent_digest)
+                    VALUES(?,?,?,?,?,?,?,'active',?,?,?)""",
+                    (replacement,scope.project,scope.principal,m["source_id"],m["reference_digest"],target_id,m["role"],ts,ts,m["source_consent_digest"]))
                 c.execute("INSERT INTO identity_enrollment_correction_member VALUES(?,?,?)",(correction,m["association_id"],replacement))
             c.execute("UPDATE identity_enrollment SET state='merged',revision=revision+1,updated_at=? WHERE identity_id=?",(ts,source_id))
             c.execute("UPDATE identity_enrollment SET revision=revision+1,updated_at=? WHERE identity_id=?",(ts,target_id))
@@ -529,7 +542,7 @@ class Enrollment:
                 or source_revision!=source["revision"] or target_revision!=target["revision"]
                 or source_revision!=correction["source_revision"]+1 or target_revision!=correction["target_revision"]+1):
                 raise ValueError("split_requires_unchanged_correction_and_consent")
-            members=c.execute("""SELECT m.*,a.state AS original_state,b.state AS replacement_state,a.source_id,a.reference_digest,a.role
+            members=c.execute("""SELECT m.*,a.state AS original_state,b.state AS replacement_state,a.source_id,a.reference_digest,a.role,a.source_consent_digest
                 FROM identity_enrollment_correction_member m
                 JOIN identity_enrollment_subject a ON a.association_id=m.original_association_id
                 JOIN identity_enrollment_subject b ON b.association_id=m.replacement_association_id
@@ -537,7 +550,7 @@ class Enrollment:
             ts=stamp()
             for m in members:
                 grant=scope.source(m["source_id"])
-                if m["original_state"]!="superseded" or m["replacement_state"]!="active" or m["reference_digest"] not in {digest(x) for x in grant["reference_ids"]}:
+                if m["original_state"]!="superseded" or m["replacement_state"]!="active" or m["source_consent_digest"]!=digest(grant["consent_ref"]) or m["reference_digest"] not in {digest(x) for x in grant["reference_ids"]}:
                     raise ValueError("association_changed_or_consent_unavailable")
                 allowed={grant["subject_key"]} if m["role"]=="subject" else set(grant["participant_subject_keys"])
                 if source["subject_key"] not in allowed:
@@ -699,3 +712,22 @@ class Enrollment:
             return self._save(c,scope,key,fp,{"schema":SCHEMA,"counts":counts,
                 "identity_ids":[x["identity_id"] for x in results],"candidate_confirmation_granted":False,
                 "downstream_projection":False})
+
+
+    def rename(self,scope,identity_id,display_label,revision,key):
+        scope.require("correct")
+        original=label(display_label)
+        normalized=normalize(original)
+        with closing(self.store.connect()) as c,c:
+            c.execute("BEGIN IMMEDIATE")
+            fp,prior=self._request(c,scope,key,["rename",identity_id,original,revision])
+            if prior:
+                return prior
+            row=self._confirmed(c,scope,identity_id,person=False)
+            if type(revision) is not int or row["revision"]!=revision:
+                raise ValueError("stale_identity_revision")
+            ts=stamp()
+            c.execute("UPDATE identity_enrollment SET display_label=?,normalized_label=?,revision=revision+1,updated_at=? WHERE identity_id=?",
+                (original,normalized,ts,identity_id))
+            self._event(c,identity_id,"display_label_corrected",revision+1,ts)
+            return self._save(c,scope,key,fp,self._minimal(self._row(c,scope,identity_id)))

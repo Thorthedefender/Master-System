@@ -106,6 +106,7 @@ from services.fabric import msc_autonomy_scheduler as autonomy_scheduler
 from services.fabric import msc_autonomy_due_inventory as autonomy_due_inventory
 from services.fabric import msc_autonomy_tasks as autonomy_tasks
 from services.fabric import msc_autonomy_task_fairness as autonomy_task_fairness
+from services.fabric import msc_autonomy_review_leases as autonomy_review_leases
 from services.fabric.msc_plan_approval import policy as autonomy_review_policy, expiry as autonomy_expiry
 from services.fabric import msc_decision_feedback as decision_feedback
 from services.fabric import msc_decision_timeline as decision_timeline
@@ -237,6 +238,7 @@ class CognitiveCycleEngine:
             con.executescript(autonomy_scheduler.DDL)
             con.execute(autonomy_due_inventory.DDL)
             con.executescript(autonomy_tasks.DDL)
+            con.executescript(autonomy_review_leases.DDL)
 
     @staticmethod
     def _observation_facts(observations: dict[str, Any]) -> dict[str, Any]:
@@ -1606,9 +1608,31 @@ class CognitiveCycleEngine:
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             now=datetime.now(timezone.utc)
-            if target=="RESERVED" and reason=="review_reservation":
-                return autonomy_task_fairness.reserve(con,task_id,expected_revision,expected_task_sha256,now)
+            if target=="RESERVED" or reason=="reservation_released":
+                raise PermissionError("autonomy_review_lease_required")
             return autonomy_tasks.transition(con,task_id,expected_revision,expected_task_sha256,target,reason,now)
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def claim_autonomy_review_task(self,task_id,expected_revision,expected_task_sha256,holder,seconds=30):
+        """Internal local review bookkeeping; holder is not a worker credential."""
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            return autonomy_review_leases.claim(con,task_id,expected_revision,expected_task_sha256,holder,seconds,datetime.now(timezone.utc))
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def release_autonomy_review_task(self,task_id,generation,holder,token):
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            return autonomy_review_leases.release(con,task_id,generation,holder,token,datetime.now(timezone.utc))
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def recover_autonomy_review_task(self,task_id,expected_revision,expected_task_sha256):
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            return autonomy_review_leases.recover(con,task_id,expected_revision,expected_task_sha256,datetime.now(timezone.utc))
 
     def preview_autonomy_task_fairness(self):
         with self._lock,self._connect() as con:

@@ -1,0 +1,54 @@
+import sqlite3
+from datetime import timedelta
+from services.fabric import msc_autonomy_review_leases as l
+from services.fabric import msc_autonomy_tasks as t
+import unittest
+from tests import test_pr37_autonomy_tasks as fixtures
+
+class LeaseTests(unittest.TestCase):
+    def setUp(self):
+        fixtures.TaskTests.setUp(self)
+        self.con.commit()
+        self.con.executescript(l.DDL)
+        self.con.execute("BEGIN IMMEDIATE")
+    transition=fixtures.TaskTests.transition
+    def claim(self,task=None,seconds=30):
+        p=task or self.task
+        return l.claim(self.con,p["task_id"],p["revision"],p["task_sha256"],"review-one",seconds,self.now,environ=self.e)
+    def release(self,r,now=None,token=None):
+        return l.release(self.con,r["task"]["task_id"],r["lease"]["generation"],"review-one",
+            r["token"] if token is None else token,now or self.now,environ=self.e)
+    def test_exclusive_claim_and_no_native_authority(self):
+        r=self.claim()
+        self.assertFalse(r["execution_allowed"])
+        self.assertFalse(r["task"]["native_worker_claimed"])
+        with self.assertRaises(PermissionError):self.claim()
+        self.assertNotIn(r["token"],str(l.load(self.con,self.task["task_id"])))
+    def test_token_and_generation_fence(self):
+        r=self.claim()
+        with self.assertRaises(PermissionError):self.release(r,token="0"*64)
+        q=self.release(r);n=self.claim(q)
+        self.assertEqual(n["lease"]["generation"],2)
+        with self.assertRaises(PermissionError):self.release(r)
+    def test_expiry_and_explicit_recovery(self):
+        r=self.claim(seconds=1);p=r["task"]
+        with self.assertRaises(PermissionError):
+            l.recover(self.con,p["task_id"],p["revision"],p["task_sha256"],self.now,environ=self.e)
+        later=self.now+timedelta(seconds=1)
+        with self.assertRaises(PermissionError):self.release(r,later)
+        held=l.recover(self.con,p["task_id"],p["revision"],p["task_sha256"],later,environ=self.e)
+        self.assertEqual(held["state"],"HELD")
+    def test_peer_sees_persisted_claim(self):
+        r=self.claim();self.con.commit()
+        with sqlite3.connect(self.path) as peer:
+            peer.execute("BEGIN IMMEDIATE")
+            with self.assertRaises(PermissionError):
+                l.claim(peer,self.task["task_id"],self.task["revision"],self.task["task_sha256"],"review-two",30,self.now,environ=self.e)
+            self.assertEqual(l.load(peer,self.task["task_id"]),r["lease"])
+    def test_cancel_fences_old_token(self):
+        r=self.claim()
+        self.transition("CANCELLED","operator_cancelled",r["task"])
+        with self.assertRaises(PermissionError):self.release(r)
+    def test_legacy_reservation_recovery(self):
+        p=self.transition("RESERVED","review_reservation")
+        self.assertEqual(l.recover(self.con,p["task_id"],p["revision"],p["task_sha256"],self.now,environ=self.e)["state"],"HELD")

@@ -116,6 +116,7 @@ from services.fabric import msc_autonomy_scoped_replay as autonomy_scoped_replay
 from services.fabric import msc_autonomy_cancellation as autonomy_cancellation
 from services.fabric import msc_autonomy_pause as autonomy_pause
 from services.fabric import msc_autonomy_emergency_stop as autonomy_emergency_stop
+from services.fabric import msc_autonomy_resume as autonomy_resume
 from services.fabric.msc_plan_approval import policy as autonomy_review_policy, expiry as autonomy_expiry
 from services.fabric import msc_decision_feedback as decision_feedback
 from services.fabric import msc_decision_timeline as decision_timeline
@@ -1698,6 +1699,18 @@ class CognitiveCycleEngine:
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             return autonomy_emergency_stop.engage(con,expected_revision,expected_control_sha256,token,datetime.now(timezone.utc))
+
+    def preview_autonomy_resume(self):
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN")
+            return autonomy_resume.preview(con,datetime.now(timezone.utc))
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def resume_autonomy_admission(self,expected_revision,preview_sha256,token):
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            return autonomy_resume.resume(con,expected_revision,preview_sha256,token,datetime.now(timezone.utc))
 
     def autonomy_drain_status(self,*,after="",limit=8):
         with self._lock,self._connect() as con:

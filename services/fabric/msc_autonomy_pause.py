@@ -19,7 +19,7 @@ def genesis():
     return {"schema":SCHEMA,"revision":0,"state":"OPEN","control_sha256":digest([SCHEMA,"genesis"])}
 
 def load(con):
-    previous=genesis()
+    previous=genesis();last_stop=None
     rows=con.execute("SELECT revision,receipt_json FROM cognitive_autonomy_admission_controls ORDER BY revision LIMIT ?",(MAX_HISTORY+1,)).fetchall()
     if len(rows)>MAX_HISTORY:
         raise ValueError("autonomy_control_history_limit")
@@ -27,7 +27,7 @@ def load(con):
         r=json.loads(raw)
         if (type(r) is not dict or r.get("schema")!=SCHEMA or seq!=previous["revision"]+1
             or r.get("revision")!=seq or r.get("previous_sha256")!=previous["control_sha256"]
-            or (previous["state"],r.get("state")) not in (("OPEN","PAUSED"),("OPEN","EMERGENCY_STOPPED"),("PAUSED","EMERGENCY_STOPPED"))
+            or (previous["state"],r.get("state")) not in (("OPEN","PAUSED"),("OPEN","EMERGENCY_STOPPED"),("PAUSED","EMERGENCY_STOPPED"),("PAUSED","OPEN"),("EMERGENCY_STOPPED","OPEN"))
             or r.get("control_sha256")!=digest({k:v for k,v in r.items() if k!="control_sha256"})
             or r.get("execution_allowed") is not False or r.get("grants_authority") is not False
             or r.get("automatic_resume") is not False):
@@ -42,10 +42,16 @@ def load(con):
                 or any(type(r[k]) is not str or not ID.fullmatch(r[k]) for k in ("grant_id","operator"))
                 or type(r["grant_fingerprint"]) is not str or not HEX.fullmatch(r["grant_fingerprint"])):
                 raise ValueError("autonomy_emergency_control_invalid")
+            last_stop=(seq,r["control_sha256"])
+        if r["state"]=="OPEN":
+            if (deadline!=changed or not changed<expiry(r["grant_expires_at"])
+                or any(type(r[k]) is not str or not ID.fullmatch(r[k]) for k in ("grant_id","operator"))
+                or any(type(r[k]) is not str or not HEX.fullmatch(r[k]) for k in ("grant_fingerprint","resume_preview_sha256"))
+                or r.get("local_resume_only") is not True or r.get("native_worker_quiescence_verified") is not False):
+                raise ValueError("autonomy_resume_control_invalid")
         previous=r
     latch=con.execute("SELECT revision,control_sha256 FROM cognitive_autonomy_emergency_latch WHERE singleton=1").fetchone()
-    expected=(previous["revision"],previous["control_sha256"]) if previous["state"]=="EMERGENCY_STOPPED" else None
-    if latch!=expected:
+    if latch!=last_stop:
         raise ValueError("autonomy_emergency_latch_mismatch")
     return previous
 
@@ -63,8 +69,10 @@ def pause(con,expected_revision,seconds,now):
     if type(expected_revision) is not int or type(seconds) is not int or not 0<=seconds<=MAX_DRAIN_SECONDS:
         raise ValueError("autonomy_pause_request_invalid")
     old=load(con)
-    if old["revision"]!=expected_revision or old["state"]!="OPEN":
+    if old["revision"]!=expected_revision or old["state"]!="OPEN" or old["revision"]>=MAX_HISTORY:
         raise PermissionError("autonomy_pause_revision_or_state_changed")
+    if old["revision"] and current<expiry(old["changed_at"]):
+        raise PermissionError("autonomy_pause_clock_regressed")
     material={"schema":SCHEMA,"revision":old["revision"]+1,"state":"PAUSED","previous_sha256":old["control_sha256"],
         "changed_at":scheduler.stamp(current),"drain_deadline":scheduler.stamp(current+timedelta(seconds=seconds)),
         "automatic_resume":False,"execution_allowed":False,"grants_authority":False}

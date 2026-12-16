@@ -66,5 +66,5 @@ def engage(con,expected_revision,expected_control_sha256,token,now,*,environ=Non
     receipt={**material,"control_sha256":digest(material)}
     con.execute("INSERT INTO cognitive_autonomy_admission_controls VALUES(?,?)",(receipt["revision"],json.dumps(receipt,sort_keys=True)))
     # Independent latch corroborates the append-only control history.
-    con.execute("INSERT INTO cognitive_autonomy_emergency_latch VALUES(1,?,?)",(receipt["revision"],receipt["control_sha256"]))
+    con.execute("INSERT INTO cognitive_autonomy_emergency_latch VALUES(1,?,?) ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision,control_sha256=excluded.control_sha256",(receipt["revision"],receipt["control_sha256"]))
     return receipt

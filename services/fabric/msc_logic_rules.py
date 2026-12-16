@@ -20,6 +20,7 @@ from services.fabric.msc_contradiction_graph import guarded_rounds
 from services.fabric.msc_counterexample_search import search as search_counterexamples
 from services.fabric.msc_rule_applicability import check_condition, applicable, KINDS
 from services.fabric.msc_rule_precedence import ordered_rules, receipt as precedence_receipt
+from services.fabric.msc_rule_revision_replay import pin, compute, verify as verify_replay
 from typing import Any
 
 
@@ -238,29 +239,37 @@ class LogicRuleStore:
         if len(facts)>300 or not rule_projection["complete"]:
             raise ValueError("native_rule_input_budget_exceeded")
         seed=facts if preserve_conflicts else current
-        current,trace,contested_keys,derivations_held=guarded_rounds(seed,rules,max_rounds,protected,blocked_key,_compare)
-
+        snapshot=pin(seed,rules,max_rounds,protected,blocked_key,bool(preserve_conflicts))
+        outcome=compute(snapshot)
         evaluation_id = str(uuid.uuid4())
         result = {
             "schema": SCHEMA,
             "evaluation_id": evaluation_id,
-            "rule_set_projection": rule_projection,
-            "facts": current,
-            "trace": trace,
-            "fired_rules": len(trace),
-            "contradiction_guard": {"enabled":True,"contested_keys":contested_keys,
-                "all_rule_derivations_held":derivations_held,"automatic_winner":None},
-            "rule_precedence":precedence_receipt(trace,contested_keys,derivations_held),
-            **({"counterexample_search":search_counterexamples(rules,current,_compare)} if preserve_conflicts else {}),
+            **outcome,
+            "rule_replay_snapshot":snapshot,
             "bounded": True,
             "external_execution": False,
         }
+        verify_replay(result,seed)
         with self._lock, self._connect() as con:
             con.execute(
                 "INSERT INTO logic_evaluations VALUES(?,?,?,?)",
                 (evaluation_id, json.dumps(facts, sort_keys=True), json.dumps(result, sort_keys=True), _now()),
             )
         return result
+
+    def replay_evaluation(self, evaluation_id: str) -> dict[str, Any]:
+        # Read the exact historical evaluation, never current rules or a new write.
+        with self._lock, self._connect() as con:
+            row=con.execute("SELECT facts_json,result_json FROM logic_evaluations WHERE evaluation_id=?", (str(evaluation_id),)).fetchone()
+        if row is None:
+            raise ValueError("logic_evaluation_not_found")
+        logical=json.loads(row["result_json"])
+        if logical.get("evaluation_id")!=evaluation_id or "rule_replay_snapshot" not in logical:
+            raise ValueError("historical_rule_revision_unavailable")
+        original=json.loads(row["facts_json"])
+        seed=original if logical["rule_replay_snapshot"]["native"] else {str(k)[:120]:_json_value(v) for k,v in list(original.items())[:300]}
+        return verify_replay(logical,seed)
 
     def state(self) -> dict[str, Any]:
         rules = self.rules()

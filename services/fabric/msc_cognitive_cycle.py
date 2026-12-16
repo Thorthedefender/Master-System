@@ -40,6 +40,7 @@ from services.fabric.msc_counterexample_search import disposition as counterexam
 from services.fabric.msc_alternative_hypotheses import compare as compare_alternatives, verify_cycle_alternatives
 from services.fabric.msc_causal_guard import strip_claims, causal_key, assess as assess_causality, verify_cycle_causality
 from services.fabric.msc_step_consistency import assess as assess_steps, verify_cycle_steps, filter_facts
+from services.fabric.msc_rule_revision_replay import verify as verify_replay, verify_cycle_replay
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
@@ -304,6 +305,7 @@ class CognitiveCycleEngine:
             manifest["gaps"]=sorted(set(manifest["gaps"])|{"optional_context_omitted_by_budget"})
             manifest["status"]="context_gaps"
         evidence=evidence_envelope(observations,runtime_facts,logical)
+        evidence["rule_revision_replay"]=verify_replay(logical,facts)
         contradiction_graph=build_graph(evidence,world_context)
         if contradiction_graph["count"]:
             manifest["gaps"]=sorted(set(manifest["gaps"])|{"unresolved_competing_claims"})
@@ -454,6 +456,7 @@ class CognitiveCycleEngine:
         verify_cycle_alternatives(result)
         verify_cycle_causality(result)
         verify_cycle_steps(result)
+        verify_cycle_replay(result)
         result["context_compression"]=compress_context(result)
         verify_context(result,result["context_compression"])
         verify_candidate(result,current_context().run_id)

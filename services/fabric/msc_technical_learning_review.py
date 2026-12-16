@@ -832,14 +832,19 @@ def audit(store,scope):
 def routine_pass(store,scope,items):
     """Explicit bounded synthetic-safe intake pass; never approves or applies effects."""
     scope.require("submit")
+    scope.require("automation")
+    if not automation_status(store,scope)["enabled"]:
+        raise PermissionError("learning_automation_disabled")
     if not isinstance(items,list) or not 1<=len(items)<=MAX_BATCH:
         raise ValueError("invalid_learning_batch")
     results=[]
     for body in items:
         key=_key(body)
         grant=_grant(scope,key)
+        score=grant.get("confidence")
         if (grant.get("impact")!="read_only" or grant.get("automation_allowed") is not True
-            or grant["lesson"][3]!="technical_error"):
+            or grant["lesson"][3]!="technical_error" or grant["lesson"][2] in PARAMETERS
+            or type(score) not in (int,float) or not math.isfinite(score) or not 0<=score<=1):
             results.append({"state":"held","reason":"protected_review_required"})
             continue
         result=submit(store,scope,body)

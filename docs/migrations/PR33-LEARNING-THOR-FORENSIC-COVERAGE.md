@@ -4574,7 +4574,8 @@ These PAT domains apply to the **current 483-capability Sweep-03 surface**. Exis
 These cutover transactions execute only after transactions 322–400 are dispositioned and the Sweep-02 rebase receipts are current.
 
 - [ ] **310 — batch/parallel migration execution**
-- [ ] **311 — owner adapter result/retry/coverage UI**
+- [x] **311 — owner adapter result/retry/coverage UI**
+  - disposition: `OWNER_REVIEW_UI_IMPLEMENTED / REPOSITORY_REGRESSION_VERIFIED`; see `docs/migrations/source-audit/PR33-TXN-311-OWNER-REVIEW-UI-RECEIPT.md`. No claim of real-corpus or production acceptance.
 - [ ] **312 — native V2.2 boot from migrated state**
 - [ ] **313 — real corpus end-to-end acceptance**
 - [ ] **314 — source-project behavioral parallel-run acceptance**

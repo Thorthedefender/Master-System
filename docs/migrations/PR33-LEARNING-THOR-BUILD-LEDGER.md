@@ -3503,8 +3503,9 @@ Transactions 298–309 must cover the **current 483-capability Sweep-03 surface*
 - [ ] **310 — batch/parallel migration execution**
   - remove unnecessary serial work while preserving deterministic idempotent receipts
   - adapt concurrency to available host resources; no arbitrary sleep/poll throttling
-- [ ] **311 — owner adapter result/retry/coverage UI**
+- [x] **311 — owner adapter result/retry/coverage UI**
   - show unit/adapter, destination, writes, failure reason, coverage state, retry and reroute without JSON editing
+  - repository UI closeout: job-scoped reviewer, native projection/delivery receipts, guided routing and configured handoff retry; run #21 UI and ingest integration tests PASS. Live source/corpus acceptance remains separate. Receipt `docs/migrations/source-audit/PR33-TXN-311-OWNER-REVIEW-UI-RECEIPT.md`.
 - [ ] **312 — native V2.2 boot from migrated state**
   - require boot receipt, complete 28-section dashboard contract, feature statuses, verified writeback, health/receipt coherence, and retryable failure
 - [ ] **313 — real corpus end-to-end acceptance**

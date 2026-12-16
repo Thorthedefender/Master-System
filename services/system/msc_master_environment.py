@@ -43,6 +43,15 @@ def _overlap(a, b):
     return a == b or a in b.parents or b in a.parents
 
 
+def _unique_object(pairs):
+    value = {}
+    for key, item in pairs:
+        if key in value:
+            raise ValueError("duplicate_environment_marker_key")
+        value[key] = item
+    return value
+
+
 def read_marker(root):
     path = root / MARKER
     if path.is_symlink():
@@ -50,14 +59,17 @@ def read_marker(root):
     if not path.exists():
         return None
     try:
-        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 1024:
+            raise ValueError()
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0) | getattr(os, "O_NONBLOCK", 0)
         fd = os.open(path, flags)
         with os.fdopen(fd, "rb") as stream:
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 1024:
                 raise ValueError()
             raw = stream.read(1025)
-        value = json.loads(raw)
+        value = json.loads(raw, object_pairs_hook=_unique_object)
         if (type(value) is not dict or set(value) != {"schema","environment","root_id"}
                 or value["schema"] != SCHEMA or value["environment"] not in _MODES
                 or type(value["root_id"]) is not str

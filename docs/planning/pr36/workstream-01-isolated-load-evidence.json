@@ -1,0 +1,43 @@
+{
+  "schema": "MSC-PR36-ISOLATED-QUEUE-PROBE-1.0",
+  "source_commit": "e82545e396404b28dd770d2e91e5b48f2aa88b55",
+  "scope": "Manually reconstructed queue SELECT/CTE and aggregate count with synthetic-only reason function in in-memory SQLite; not exact checkout or full harness.",
+  "synthetic_rows": 100000,
+  "repetitions_per_scenario": 3,
+  "page_limit": 100,
+  "results": [
+    {
+      "scenario": "oldest",
+      "matched_total": 100000,
+      "median_ms": 52.187,
+      "max_ms": 52.35,
+      "peak_python_bytes": 104695,
+      "item_payload_bytes": 35400
+    },
+    {
+      "scenario": "filtered",
+      "matched_total": 80000,
+      "median_ms": 1607.439,
+      "max_ms": 1820.471,
+      "peak_python_bytes": 89304,
+      "item_payload_bytes": 35500
+    },
+    {
+      "scenario": "priority",
+      "matched_total": 100000,
+      "median_ms": 57.813,
+      "max_ms": 62.502,
+      "peak_python_bytes": 88862,
+      "item_payload_bytes": 35400
+    }
+  ],
+  "memory_scope": "Python tracemalloc only; excludes SQLite native allocations. Payload item list only, includes sort_priority; not full HTTP response.",
+  "dashboard_mock_dom_fixtures_passed": 3,
+  "repository_harness_executed": false,
+  "host_sla_verified": false,
+  "blockers": [
+    "GitHub DNS failure prevents checkout",
+    "Reason-filtered query latency materially higher than other scenarios; optimize and rerun full benchmark",
+    "Host migration and before/after snapshot pending"
+  ]
+}

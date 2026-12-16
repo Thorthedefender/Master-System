@@ -23,3 +23,5 @@ GET /api/ingest/review-queue/export?job_id=... returns aggregate counts only. PO
 ## 046–050 additions
 
 Startup legacy reconciliation now uses a durable checkpoint that advances only after a job's reconciliation completes. A new pass starts only after the previous pass completed; incomplete passes resume. Replay never invokes a review decision. The dashboard separates active and historical counters. Audit 1.6 adds an observed active-review resolution approval rate; old audit entries without prior state remain unknown. See workstream-01-acceptance.md for unexecuted load harness and acceptance gates.
+
+Isolated load probe and dashboard fixture evidence is recorded in workstream-01-acceptance.md; reason filtering remains a performance optimization target. No host performance certification.

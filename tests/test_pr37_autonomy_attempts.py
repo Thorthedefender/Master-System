@@ -65,3 +65,4 @@ class AttemptTests(unittest.TestCase):
         r=self.claim();p=self.start(r);self.ack(r,p)
         self.con.execute("UPDATE cognitive_autonomy_attempt_acks SET receipt_json='{}'")
         with self.assertRaises(ValueError):a.load(self.con,p["attempt_id"])
+        with self.assertRaises(ValueError):self.release(r)

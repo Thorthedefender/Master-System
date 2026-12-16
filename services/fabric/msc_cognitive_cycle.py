@@ -1599,6 +1599,8 @@ class CognitiveCycleEngine:
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             now=datetime.now(timezone.utc)
+            autonomy_tasks.require_no_dispatch_hold(con,schedule_id)
+            autonomy_tasks.require_no_pending_attempt(con,schedule_id)
             nomination=autonomy_scheduler.nominate(con,schedule_id,expected_config_revision,expected_schedule_sha256,now)
             task=autonomy_tasks.materialize(con,nomination,now)
             return {"nomination":nomination,"task":task,"execution_allowed":False}
@@ -1610,6 +1612,8 @@ class CognitiveCycleEngine:
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             now=datetime.now(timezone.utc)
+            if reason=="dispatch_uncertain":
+                raise PermissionError("autonomy_dispatch_report_required")
             if target=="RESERVED" or reason=="reservation_released":
                 raise PermissionError("autonomy_review_lease_required")
             return autonomy_tasks.transition(con,task_id,expected_revision,expected_task_sha256,target,reason,now)

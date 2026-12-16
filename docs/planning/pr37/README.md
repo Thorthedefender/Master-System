@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128, 137, 143, 146–148 and 156–157 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–155 and 158–160 partially implemented, validation pending; 161–500 remain OPEN. No transaction formally accepted.
+Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128, 137, 143, 146–148 and 156–157 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–155 and 158–162 partially implemented, validation pending; 163–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -197,8 +197,8 @@ Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 11
 | PR37-158 | PARTIAL_VALIDATION_PENDING | Task lifecycle |
 | PR37-159 | PARTIAL_VALIDATION_PENDING | Task fairness |
 | PR37-160 | PARTIAL_VALIDATION_PENDING | Worker lease fencing |
-| PR37-161 | OPEN | Dispatch uncertainty |
-| PR37-162 | OPEN | Attempt receipt identity |
+| PR37-161 | PARTIAL_VALIDATION_PENDING | Dispatch uncertainty |
+| PR37-162 | PARTIAL_VALIDATION_PENDING | Attempt receipt identity |
 | PR37-163 | OPEN | Retry classification |
 | PR37-164 | OPEN | Backoff and jitter |
 | PR37-165 | OPEN | Retry budget preservation |
@@ -1039,4 +1039,8 @@ PR37-157 `61fdb5e`: bounded indexed due inventory with eight-row pages plus look
 
 PR37-159 `4aa5044`: bounded retained-task review fairness, least-recently-reserved owner ordering, age and deterministic tie-breaks, two global/one per-owner reservation caps, current policy and event-budget filtering; native fair reservation checks share a write transaction. PARTIAL: no measured sustained-workload progress bound, priority classes, automatic scheduler or live multi-project isolation. PR37-160 `bd55571`: durable single local review lease per task, hashed random token, generation and exact task-revision fences, exclusive expiry, bounded 30-second window and explicit recovery to HELD/EXPIRED; native coordinator rejects unfenced reserve/release. PARTIAL: holder is not an authenticated worker, no native execution or external completion/commit adapter; no real worker race or independent effect verification. Twelve new regression methods submitted but unexecuted; additive lease table migration/rollback, retained-history scan performance and sustained fairness validation outstanding. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
 
-Next scoped transaction: PR37-161 (Dispatch uncertainty).
+## PR37 implementation batch 161–162
+
+PR37-161 `30691ca`: typed, generation-bound uncertainty evidence intake, atomic durable schedule quarantine, task HELD transition when possible, independent task-event fence and bounded reconciliation inventory. No retry or clearance authority; a late report with the latest lease may be recorded after expiry or local cancellation. PARTIAL: no native dispatch, external send/timeout integration, or independently verified reconciliation; older superseded lease reports not accepted. PR37-162 `3a57596`: stable task/generation attempt identities, append-only start and typed acknowledgment receipts, exact pin and idempotency checks, pending-attempt reservation/nomination holds and explicit expired-attempt recovery to uncertainty. PARTIAL: local review only, not actual worker attempt/transport receipts; replays require latest lease and no native retry adapter exists. Sixteen new regression methods submitted but unexecuted. Additive tables/indexes require migration/rollback verification; bounded retained-history scan cost and corruption/deletion resilience require load and recovery testing. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+Next scoped transaction: PR37-163 (Retry classification).

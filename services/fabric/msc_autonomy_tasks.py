@@ -160,9 +160,29 @@ def require_no_dispatch_hold(con,sid):
         raise PermissionError("autonomy_dispatch_reconciliation_required")
 
 def require_no_pending_attempt(con,sid):
-    if con.execute("""SELECT 1 FROM cognitive_autonomy_attempts a LEFT JOIN cognitive_autonomy_attempt_acks k
-        ON a.attempt_id=k.attempt_id WHERE a.schedule_id=? AND k.attempt_id IS NULL LIMIT 1""",(sid,)).fetchone():
-        raise PermissionError("autonomy_attempt_reconciliation_required")
+    # Row existence alone cannot establish a valid acknowledgment.
+    from services.fabric import msc_autonomy_attempts as attempts
+    rows=con.execute("""SELECT a.attempt_id,a.task_id,a.generation,a.receipt_json,k.receipt_json
+        FROM cognitive_autonomy_attempts a LEFT JOIN cognitive_autonomy_attempt_acks k
+        ON a.attempt_id=k.attempt_id WHERE a.schedule_id=? ORDER BY a.attempt_id LIMIT ?""",
+        (sid,MAX_TASKS*attempts.MAX_ATTEMPTS+1)).fetchall()
+    if len(rows)>MAX_TASKS*attempts.MAX_ATTEMPTS:
+        raise ValueError("autonomy_attempt_registry_limit")
+    for aid,tid,generation,raw,ack_raw in rows:
+        start=attempts.verify(raw)
+        if (start["attempt_id"],start["task_id"],start["schedule_id"],start["generation"])!=(aid,tid,sid,generation) or aid!=attempts.identity(tid,generation) or start["phase"]!="STARTED" or start["reason"]!="local_review_started":
+            raise ValueError("autonomy_attempt_binding_invalid")
+        if ack_raw is None:
+            raise PermissionError("autonomy_attempt_reconciliation_required")
+        ack=attempts.verify(ack_raw)
+        if (ack["attempt_id"]!=aid or ack["start_sha256"]!=start["receipt_sha256"]
+            or ack["phase"]!="ACKNOWLEDGED" or ack["reason"] not in attempts.ACKS
+            or expiry(ack["recorded_at"])<expiry(start["recorded_at"])):
+            raise ValueError("autonomy_attempt_ack_binding_invalid")
+        if ack["reason"] in ("dispatch_uncertain","lease_expired"):
+            raise PermissionError("autonomy_attempt_reconciliation_required")
+        if ack["hold_sha256"] is not None:
+            raise ValueError("autonomy_attempt_unexpected_hold")
 
 def require_current(con,task,now,environ):
     require_no_dispatch_hold(con,task["schedule_id"])

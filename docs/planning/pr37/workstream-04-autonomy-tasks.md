@@ -20,8 +20,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-158 | Task lifecycle | Only legal queued/reserved/running/held/terminal transitions. | PARTIAL_VALIDATION_PENDING |
 | PR37-159 | Task fairness | Measure bounded progress for lower-priority authorized work. | PARTIAL_VALIDATION_PENDING |
 | PR37-160 | Worker lease fencing | One claim owner; expired worker cannot commit. | PARTIAL_VALIDATION_PENDING |
-| PR37-161 | Dispatch uncertainty | Ambiguous external effect held for reconciliation, never blindly resent. | OPEN |
-| PR37-162 | Attempt receipt identity | Durable attempt ID, reason and timestamp; replay idempotent. | OPEN |
+| PR37-161 | Dispatch uncertainty | Ambiguous external effect held for reconciliation, never blindly resent. | PARTIAL_VALIDATION_PENDING |
+| PR37-162 | Attempt receipt identity | Durable attempt ID, reason and timestamp; replay idempotent. | PARTIAL_VALIDATION_PENDING |
 | PR37-163 | Retry classification | Only typed transient errors retried. | OPEN |
 | PR37-164 | Backoff and jitter | Capped delay and retry budget prevent storm. | OPEN |
 | PR37-165 | Retry budget preservation | Requeue cannot reset attempts or extend authority. | OPEN |
@@ -152,4 +152,8 @@ PR37-157 `61fdb5e`: bounded indexed due inventory with eight-row pages plus look
 
 PR37-159 `4aa5044`: bounded retained-task review fairness, least-recently-reserved owner ordering, age and deterministic tie-breaks, two global/one per-owner reservation caps, current policy and event-budget filtering; native fair reservation checks share a write transaction. PARTIAL: no measured sustained-workload progress bound, priority classes, automatic scheduler or live multi-project isolation. PR37-160 `bd55571`: durable single local review lease per task, hashed random token, generation and exact task-revision fences, exclusive expiry, bounded 30-second window and explicit recovery to HELD/EXPIRED; native coordinator rejects unfenced reserve/release. PARTIAL: holder is not an authenticated worker, no native execution or external completion/commit adapter; no real worker race or independent effect verification. Twelve new regression methods submitted but unexecuted; additive lease table migration/rollback, retained-history scan performance and sustained fairness validation outstanding. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
 
-Next scoped transaction: PR37-161 (Dispatch uncertainty).
+## PR37 implementation batch 161–162
+
+PR37-161 `30691ca`: typed, generation-bound uncertainty evidence intake, atomic durable schedule quarantine, task HELD transition when possible, independent task-event fence and bounded reconciliation inventory. No retry or clearance authority; a late report with the latest lease may be recorded after expiry or local cancellation. PARTIAL: no native dispatch, external send/timeout integration, or independently verified reconciliation; older superseded lease reports not accepted. PR37-162 `3a57596`: stable task/generation attempt identities, append-only start and typed acknowledgment receipts, exact pin and idempotency checks, pending-attempt reservation/nomination holds and explicit expired-attempt recovery to uncertainty. PARTIAL: local review only, not actual worker attempt/transport receipts; replays require latest lease and no native retry adapter exists. Sixteen new regression methods submitted but unexecuted. Additive tables/indexes require migration/rollback verification; bounded retained-history scan cost and corruption/deletion resilience require load and recovery testing. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+Next scoped transaction: PR37-163 (Retry classification).

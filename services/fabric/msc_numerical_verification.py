@@ -67,6 +67,8 @@ def evaluate(spec,facts):
     if op=="range":
         if set(spec)!={"operation","target","minimum","maximum"}:
             raise Unverified("invalid_range_fields")
+        if spec["target"] in (spec["minimum"],spec["maximum"]):
+            raise Unverified("self_referential_range")
         target=quantity(facts,spec["target"])
         lo=quantity(facts,spec["minimum"])
         hi=quantity(facts,spec["maximum"])
@@ -79,6 +81,8 @@ def evaluate(spec,facts):
     refs=spec["inputs"]
     if type(refs) is not list or not 1<=len(refs)<=MAX_TERMS or any(type(k) is not str for k in refs):
         raise Unverified("invalid_terms")
+    if len(set(refs))!=len(refs):
+        raise Unverified("duplicate_terms")
     if spec["target"] in refs:
         raise Unverified("self_referential_total")
     if (op=="difference" and len(refs)!=2) or (op=="convert" and len(refs)!=1):
@@ -99,6 +103,7 @@ def check(observations,facts):
         specs=[]
     else:
         specs=observations[FIELD]
+    original_digest=digest(specs)
     if type(specs) is not list or len(specs)>MAX_CHECKS or (FIELD in observations and not specs):
         specs=[None]
     rows=[]
@@ -113,7 +118,7 @@ def check(observations,facts):
         if row["status"]!="matched" and type(spec) is dict and type(spec.get("target")) is str:
             invalid.add(spec["target"])
         rows.append(row)
-    return {"schema":SCHEMA,"specifications_sha256":digest(specs),"projection_sha256":digest(facts),
+    return {"schema":SCHEMA,"specifications_sha256":original_digest,"projection_sha256":digest(facts),
             "checks":rows,"invalidated_target_keys":sorted(invalid),
             "review_hold":any(r["status"]!="matched" for r in rows),"arithmetic_only":True,
             "all_numeric_claims_verified":False,"external_truth_verified":False,"grants_authority":False}

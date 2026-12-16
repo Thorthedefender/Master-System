@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–076 implementation submitted, validation pending; 077–500 remain OPEN. No transaction formally accepted.
+Transactions 001–078 implementation submitted, validation pending; 079–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -113,8 +113,8 @@ Transactions 001–076 implementation submitted, validation pending; 077–500 r
 | PR37-074 | IMPLEMENTED_VALIDATION_PENDING | Rule applicability |
 | PR37-075 | IMPLEMENTED_VALIDATION_PENDING | Rule precedence |
 | PR37-076 | IMPLEMENTED_VALIDATION_PENDING | Rule revision replay |
-| PR37-077 | OPEN | Constraint verification |
-| PR37-078 | OPEN | Numerical reasoning checks |
+| PR37-077 | IMPLEMENTED_VALIDATION_PENDING | Constraint verification |
+| PR37-078 | IMPLEMENTED_VALIDATION_PENDING | Numerical reasoning checks |
 | PR37-079 | OPEN | Temporal reasoning checks |
 | PR37-080 | OPEN | Structured inference output |
 | PR37-081 | OPEN | Confidence calibration |
@@ -749,3 +749,10 @@ Next transaction: PR37-075 (Rule precedence).
 PR37-075 `7f20371`: deterministic priority/rule-ID ordering and frozen rounds in both evaluation modes, conflict receipts preserve competing proposals with no automatic winner, prior seed preserved. PR37-076 `942dcdf`: immutable canonical rule revision and effective seed, pinned protected/blocked policy and engine version, historical read-only replay from stored result; core/executive verify compact evidence receipt. Follow-up hardens canonical legacy normalization and checks native replay policy. Twelve regression methods added, unexecuted; fresh git ls-remote exit 128 DNS failure. Legacy overwrite behavior intentionally replaced by conservative conflict hold; older evaluations lack snapshots and cannot replay, future incompatible engines require versioned support. Rule snapshots add bounded storage and repeated replay cost; no performance acceptance or factual proof. No schema migration, manual Actions, merge or deployment; direct HTTPS/no-VPN LTE changes preserved.
 
 Next transaction: PR37-077 (Constraint verification).
+
+
+## PR37 implementation batch 077–078
+
+PR37-077 `32f3ecf`: deterministic structured hard constraint checks against admitted candidate values, hold free-text/missing/violated checks, explicit decision blocker and core/executive receipt recheck. PR37-078 `31ea2c7`: exact rational numerical checks for named quantities, compatible units, sums/differences/conversions/ranges, explicit half-even rounding, invalid targets recorded and candidate review held on mismatch; follow-up preserves original specification digest and rejects duplicate terms/self-referential ranges. Thirteen regression methods added; tests unexecuted, local git ls-remote failed DNS exit 128. Checks apply to explicitly declared structured data; no semantic parsing, general unit algebra, currency exchange or proof of real-world plan constraint compliance. Numerical mismatches hold review rather than automatically rewriting facts. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE changes preserved.
+
+Next transaction: PR37-079 (Temporal reasoning checks).

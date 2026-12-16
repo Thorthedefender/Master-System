@@ -19,6 +19,7 @@ from msc_ingest_package_repair import (
 )
 from msc_ingest_review import IngestReview, routing_options
 from msc_ingest_review_control import authorize_job
+from msc_ingest_projection_retry import fingerprint
 from msc_ingest_block_recovery import probe_dependency
 from msc_ingest_integrity import inspect_source, SourceIntegrityError
 from msc_ingest_upload import (
@@ -653,6 +654,19 @@ class Handler(runtime.Handler):
                     "authoritative_writes": False,
                 },
             )
+            return
+
+        if path == "/api/ingest/projection-retry/dead-letters":
+            try:
+                job_id=query.get("job_id",[""])[0]
+                authorize_job(self.headers.get("Authorization"),job_id)
+                result=runtime.STORE.projection_dead_letters(job_id,limit=int(query.get("limit",["50"])[0]),
+                    before_generation=int(query["before_generation"][0]) if "before_generation" in query else None)
+                self._send(HTTPStatus.OK,{"ok":True,**result})
+            except PermissionError:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":"not_authorized"})
+            except (ValueError,TypeError,KeyError):
+                self._send(HTTPStatus.BAD_REQUEST,{"ok":False,"error":"invalid_dead_letter_query"})
             return
 
         if path in {"/api/ingest/blocked-inventory","/api/ingest/dependency-probe"}:
@@ -1355,6 +1369,50 @@ class Handler(runtime.Handler):
         path = parsed.path.rstrip("/") or "/"
         query = parse_qs(parsed.query)
         parts = [p for p in path.split("/") if p]
+
+        if path in {"/api/ingest/projection-retry/cancel","/api/ingest/projection-retry/preview","/api/ingest/projection-retry/replay"}:
+            try:
+                body=runtime._json_body(self)
+                job_id,generation=body.get("job_id"),body.get("generation")
+                authorize_job(self.headers.get("Authorization"),job_id)
+                if type(generation) is not int or generation<1:
+                    raise ValueError("invalid_generation")
+                if path.endswith("/cancel"):
+                    if body.get("confirm") is not True:
+                        raise ValueError("confirmation_required")
+                    result=runtime.STORE.cancel_projection(job_id,generation,body.get("operation_key"))
+                else:
+                    if path.endswith("/replay"):
+                        if body.get("confirm") is not True:
+                            raise ValueError("confirmation_required")
+                        prior=runtime.STORE.projection_replay_receipt(job_id,generation,body.get("operation_key"),body.get("preview_token"))
+                        if prior is not None:
+                            self._send(HTTPStatus.OK,{"ok":True,**prior})
+                            return
+                    snapshot=runtime.STORE.projection_replay_snapshot(job_id,generation)
+                    if not runtime.MASTER_CALLBACK_URL or not runtime.MASTER_CALLBACK_TOKEN:
+                        raise ValueError("projection_dependency_not_configured")
+                    for artifact in snapshot["artifacts"]:
+                        inspect_source(Path(artifact["staged_path"]),artifact["sha256"],
+                                       expected_size=artifact["size_bytes"],root=runtime.STAGE_DIR)
+                    token=fingerprint(snapshot)
+                    if path.endswith("/preview"):
+                        result={"schema":"MSC-INGEST-PROJECTION-REPLAY-PREVIEW-1.0","job_id":job_id,"generation":generation,
+                            "eligible":True,"preview_token":token,"artifact_ids":[x["id"] for x in snapshot["artifacts"]],
+                            "failure_code":snapshot["failure_code"],"checksums_verified":True,
+                            "scope":"job projection","writes_performed":False,"authorization_granted":False}
+                    else:
+                        if body.get("preview_token")!=token:
+                            raise ValueError("stale_replay_preview")
+                        result=runtime.STORE.authorize_projection_replay(job_id,generation,body.get("operation_key"),token)
+                self._send(HTTPStatus.OK,{"ok":True,**result})
+            except PermissionError:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":"not_authorized"})
+            except KeyError:
+                self._send(HTTPStatus.NOT_FOUND,{"ok":False,"error":"projection_not_found"})
+            except (ValueError,TypeError,OSError) as exc:
+                self._send(HTTPStatus.CONFLICT,{"ok":False,"error":str(exc) if isinstance(exc,ValueError) else "recovery_check_failed"})
+            return
 
         if path == "/api/ingest/source-recovery/encoding":
             try:

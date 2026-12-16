@@ -15,7 +15,8 @@ if __package__:
     from .msc_ingest_review_control import install_review_controls
     from .msc_ingest_block_recovery import install_block_receipts, block_inventory
     from .msc_ingest_staging import install_staging_journal
-    from .msc_ingest_projection_retry import install_retry_controls, claim, begin_dispatch, acknowledge
+    from .msc_ingest_projection_retry import (install_retry_controls, claim, begin_dispatch, acknowledge,
+        cancel, dead_letter_inventory, replay_snapshot, replay_commit, owner_request, fingerprint)
 else:
     from msc_ingest_classifier import classification_reason_fields
     from msc_ingest_queue_metrics import active_queue_fields
@@ -23,7 +24,8 @@ else:
     from msc_ingest_review_control import install_review_controls
     from msc_ingest_block_recovery import install_block_receipts, block_inventory
     from msc_ingest_staging import install_staging_journal
-    from msc_ingest_projection_retry import install_retry_controls, claim, begin_dispatch, acknowledge
+    from msc_ingest_projection_retry import (install_retry_controls, claim, begin_dispatch, acknowledge,
+        cancel, dead_letter_inventory, replay_snapshot, replay_commit, owner_request, fingerprint)
 
 
 def utc_now() -> str:
@@ -2286,95 +2288,32 @@ class IngestStore:
             return result
 
     def projection_outbox_retry(self, job_id: str) -> dict[str, Any]:
-        # Reopen stopped artifact workflows before publishing a new outbox
-        # generation. If the job becomes visible first, the projection worker
-        # can fetch it while every failed artifact still looks dead-lettered,
-        # skip those artifacts, acknowledge the generation as delivered, and
-        # leave the subsequently reopened workflows stranded with no handoff.
-        now = utc_now()
-        reopened: list[tuple[str, str, str]] = []
+        # The old reset endpoint is intentionally no longer an authorization path.
+        raise ValueError("explicit_scoped_replay_preview_and_authorization_required")
+
+    def cancel_projection(self,job_id,generation,key):
         with self.connect() as c:
-            rows = c.execute(
-                """
-                SELECT a.id,a.status,a.disposition
-                FROM artifacts a
-                JOIN artifact_workflow w ON w.artifact_id=a.id
-                WHERE a.job_id=?
-                  AND w.stage='projection_handoff_stopped'
-                """,
-                (job_id,),
-            ).fetchall()
-            for row in rows:
-                stage, work_state = self._workflow_from_artifact(
-                    row["status"],
-                    row["disposition"],
-                )
-                c.execute(
-                    """
-                    UPDATE artifact_workflow
-                    SET stage=?,work_state=?,blocked_reason='',last_error='',
-                        completed_at=NULL,retired_at=NULL,updated_at=?
-                    WHERE artifact_id=?
-                    """,
-                    (stage, work_state, now, row["id"]),
-                )
-                reopened.append((str(row["id"]), stage, work_state))
-        try:
-            queued = self.queue_projection_job(
-                job_id,
-                reason="owner requested projection retry",
-            )
-        except Exception as exc:
-            # Do not strand reopened work if the outbox mutation itself fails.
-            # Compare-and-set each workflow back only if it still has the exact
-            # stage/state written by this retry. A concurrent owner/native
-            # transition must win instead of being clobbered by rollback.
-            restored_ids: list[str] = []
-            if reopened:
-                rollback_now = utc_now()
-                with self.connect() as c:
-                    for artifact_id, reopened_stage, reopened_state in reopened:
-                        cur = c.execute(
-                            """
-                            UPDATE artifact_workflow
-                            SET stage='projection_handoff_stopped',
-                                work_state='dead_letter',
-                                blocked_reason='projection retry could not be queued',
-                                last_error=?,completed_at=NULL,retired_at=NULL,
-                                updated_at=?
-                            WHERE job_id=? AND artifact_id=?
-                              AND stage=? AND work_state=?
-                              AND blocked_reason='' AND last_error=''
-                            """,
-                            (
-                                str(exc)[:4000],
-                                rollback_now,
-                                job_id,
-                                artifact_id,
-                                reopened_stage,
-                                reopened_state,
-                            ),
-                        )
-                        if cur.rowcount:
-                            restored_ids.append(artifact_id)
-            self.event(
-                job_id=job_id,
-                event_type="MASTER_PROJECTION_RETRY_QUEUE_FAILED",
-                detail={
-                    "error": str(exc)[:4000],
-                    "reopened_artifact_ids": [
-                        artifact_id for artifact_id, _stage, _state in reopened
-                    ],
-                    "restored_artifact_ids": restored_ids,
-                },
-            )
-            raise
-        self.event(
-            job_id=job_id,
-            event_type="MASTER_PROJECTION_RETRY_REQUESTED",
-            detail={"automatic_retry_budget_reset": True},
-        )
-        return queued
+            c.execute("BEGIN IMMEDIATE")
+            return cancel(c,job_id,generation,key)
+
+    def projection_dead_letters(self,job_id,*,limit=50,before_generation=None):
+        with self.connect() as c:
+            return dead_letter_inventory(c,job_id,limit=limit,before_generation=before_generation)
+
+    def projection_replay_snapshot(self,job_id,generation):
+        with self.connect() as c:
+            c.execute("BEGIN")
+            return replay_snapshot(c,job_id,generation)
+
+    def projection_replay_receipt(self,job_id,generation,key,preview_token):
+        with self.connect() as c:
+            _,receipt=owner_request(c,job_id,key,{"action":"replay","generation":generation,"preview_token":preview_token})
+            return receipt
+
+    def authorize_projection_replay(self,job_id,generation,key,preview_token):
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            return replay_commit(c,job_id,generation,key,preview_token)
 
     def projection_outbox_inventory(
         self,
@@ -2387,7 +2326,7 @@ class IngestStore:
         offset = max(0, int(offset))
         normalized_status = str(status or "").strip().lower() or None
         if normalized_status and normalized_status not in {
-            "pending", "delivered", "dead_letter"
+            "pending", "delivered", "dead_letter", "cancelled"
         }:
             raise ValueError("unsupported projection outbox status")
         where = " WHERE p.status=?" if normalized_status else ""
@@ -2448,6 +2387,7 @@ class IngestStore:
             "projection_outbox_pending": counts.get("pending", 0),
             "projection_outbox_dead_letter": counts.get("dead_letter", 0),
             "projection_outbox_delivered": counts.get("delivered", 0),
+            "projection_outbox_cancelled": counts.get("cancelled", 0),
         }
 
     def event(

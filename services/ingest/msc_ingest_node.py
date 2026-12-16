@@ -2465,22 +2465,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(HTTPStatus.OK, {"ok": changed, "job": STORE.get_job(job_id)})
                 return
             if action == "projection-retry":
-                try:
-                    item = STORE.projection_outbox_retry(job_id)
-                    self._send(
-                        HTTPStatus.OK,
-                        {
-                            "ok": True,
-                            "schema": "MSC-INGEST-PROJECTION-OUTBOX-1.0",
-                            "outbox": item,
-                            "job": STORE.get_job(job_id),
-                        },
-                    )
-                except KeyError:
-                    self._send(
-                        HTTPStatus.NOT_FOUND,
-                        {"ok": False, "error": "job_not_found"},
-                    )
+                self._send(HTTPStatus.CONFLICT,{"ok":False,"error":"explicit_scoped_replay_preview_and_authorization_required"})
                 return
 
         if len(parts) == 5 and parts[:3] == ["api", "ingest", "artifacts"]:

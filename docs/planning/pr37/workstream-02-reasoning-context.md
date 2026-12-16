@@ -20,8 +20,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-058 | Semantic context selection | Rank permitted memories; resist adversarial distractors. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-059 | Working-memory isolation | Concurrent sessions cannot read or overwrite intermediate context. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-060 | Context budget allocation | Reserve mandatory constraints before optional material. | IMPLEMENTED_VALIDATION_PENDING |
-| PR37-061 | Compression fidelity | Golden tests retain material evidence, uncertainty and source links. | OPEN |
-| PR37-062 | Contradiction detection | Conflicting assertions both preserved. | OPEN |
+| PR37-061 | Compression fidelity | Golden tests retain material evidence, uncertainty and source links. | IMPLEMENTED_VALIDATION_PENDING |
+| PR37-062 | Contradiction detection | Conflicting assertions both preserved. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-063 | Contradiction adjudication | Resolution requires applicable authority and evidence; otherwise unresolved. | OPEN |
 | PR37-064 | Uncertainty propagation | Repeated source cannot increase independent confidence. | OPEN |
 | PR37-065 | Evidence independence | Copied lineage does not count as corroboration. | OPEN |
@@ -182,3 +182,12 @@ Next transaction: PR37-059 (Working-memory isolation).
 - Fresh local `git ls-remote` failed DNS (exit 128, Could not resolve host: github.com). Eight new regression methods unexecuted. No manual Actions dispatch, merge, deployment or live acceptance.
 
 Next transaction: PR37-061 (Compression fidelity).
+
+
+## PR37 implementation batch 061–062
+
+- **PR37-061** — `7e9f2243761143e39c73a26aca18cd8133f07796`: audited core result, executive handoff and clipped attention previews. Added lossless canonical structured context compression (zlib/base64), 1 MiB source / 2 MiB encoded caps, bounded expansion, strict schema and exact source-byte/digest validation before core disposition and executive use/disposition. Retains allocated context, mandatory constraints, uncertainty, provenance, omission and grounding receipts; PR37-062 adds contradiction graph to bundle. Executive attention uses restored mandatory and selected evidence; preview excerpts carry exact record reference and digest rather than claiming a faithful independent summary. Four golden regression methods cover negation, types, uncertainty, source links, changed claims, trailing streams and expansion limits. Original core result remains persisted for compatibility, so total storage/HTTP size may increase; this is lossless compression, not semantic summarization or guaranteed token savings. No source authentication or new read authority.
+- **PR37-062** — `8976c483ed2c6ebac6505ae3bf97d6f728c6a05c`, follow-up `4f622370cc020a2db59195db2f76720040c21dcc`: native typed claim graph compares exact structured addresses, preserves opposing values with observation/runtime/rule/entity provenance, distinguishes unknown vs reported, avoids display-name entity joins, retains unresolved status with no automatic winner. Bounded scan/graph 512 claims / 512 KiB; native logic trace 512 KiB, proposal cap 512, existing rule count cap 1000. Native rule rounds collect proposals on frozen inputs, distinguish exact JSON equality, and hold all rule derivations if any competing proposal conflicts with seed or previous derived values; retain seed and all attempted claims. Protected and identity/relationship blocked keys stay held. Core persists graph, flags uncertainty, includes graph in compression; executive conflict store consumes competing claims with origins. Seven regression methods cover typed values, independent entity addresses, opposing and late rule proposals, bounded scan, conflict store provenance and protected missing keys. Conservative all-derivation hold may withhold unrelated useful hypotheses; native runtime seed declarations retain their enforced safety meaning, not independent source truth. No free-text, semantic or temporal contradiction inference; existing legacy direct logic/extraction and explicit adjudication paths unchanged. Next transaction addresses adjudication authority.
+- Fresh local `git ls-remote` failed DNS (exit 128, Could not resolve host: github.com). Eleven new regression methods unexecuted. No manual Actions dispatch, merge, deployment or live acceptance.
+
+Next transaction: PR37-063 (Contradiction adjudication).

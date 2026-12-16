@@ -658,6 +658,15 @@ class Handler(runtime.Handler):
             )
             return
 
+        if path == "/api/ingest/handoff/census":
+            try:
+                job_id=query.get("job_id",[""])[0]
+                authorize_job(self.headers.get("Authorization"),job_id)
+                self._send(HTTPStatus.OK,{"ok":True,**DELIVERY.handoff_census(job_id)})
+            except PermissionError:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":"not_authorized"})
+            return
+
         if path == "/api/ingest/recovery/telemetry":
             try:
                 job_id=query.get("job_id",[""])[0]

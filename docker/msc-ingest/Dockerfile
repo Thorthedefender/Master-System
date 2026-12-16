@@ -29,6 +29,7 @@ COPY services/ingest/msc_ingest_staging.py ./msc_ingest_staging.py
 COPY services/ingest/msc_ingest_projection_retry.py ./msc_ingest_projection_retry.py
 COPY services/ingest/msc_ingest_delivery_recovery.py ./msc_ingest_delivery_recovery.py
 COPY services/ingest/msc_ingest_recovery_control.py ./msc_ingest_recovery_control.py
+COPY services/ingest/msc_ingest_handoff_contract.py ./msc_ingest_handoff_contract.py
 COPY services/ingest/msc_ingest_source_safety.py ./msc_ingest_source_safety.py
 COPY services/ingest/msc_ingest_content_analysis.py ./msc_ingest_content_analysis.py
 COPY services/ingest/msc_ingest_package.py ./msc_ingest_package.py

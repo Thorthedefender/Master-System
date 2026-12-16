@@ -8,6 +8,10 @@ import uuid
 from datetime import datetime, timezone, timedelta
 from email.utils import parsedate_to_datetime
 from urllib.parse import urlsplit
+if __package__:
+    from .msc_ingest_handoff_contract import install_state_guard
+else:
+    from msc_ingest_handoff_contract import install_state_guard
 
 SCHEMA="MSC-INGEST-DELIVERY-RECOVERY-1.0"
 MAX_ATTEMPTS=5
@@ -67,7 +71,7 @@ class DeliveryFailure(Exception):
         super().__init__(code)
 
 
-def request_json(url,payload,timeout,*,method="POST"):
+def request_json(url,payload,timeout,*,method="POST",headers=None):
     """Separate connect, body write and receipt read. Never follow redirects."""
     parts=urlsplit(url)
     if parts.scheme not in {"http","https"} or not parts.hostname or parts.username or parts.password or parts.fragment:
@@ -80,7 +84,7 @@ def request_json(url,payload,timeout,*,method="POST"):
     try:
         connection.connect()
         phase="upload"
-        connection.request(method,target,body=raw,headers={"Content-Type":"application/json","Accept":"application/json"})
+        connection.request(method,target,body=raw,headers={"Content-Type":"application/json","Accept":"application/json",**(headers or {})})
         phase="receipt"
         response=connection.getresponse()
         if not 200<=response.status<300:
@@ -135,6 +139,7 @@ def install(conn):
         CREATE INDEX IF NOT EXISTS idx_delivery_operation_event_key ON ingest_delivery_operation_event(operation_key,created_at);
         COMMIT;
     """)
+    install_state_guard(conn)
 
 
 def event(conn,key,attempt,state,code,now):
@@ -147,7 +152,7 @@ def reserve(conn,*,key,artifact_id,decision_id,envelope_hash,payload_hash,dest,n
     ts=stamp(now_dt)
     row=conn.execute("SELECT * FROM ingest_delivery_operation WHERE artifact_id=? AND decision_id=?",(artifact_id,decision_id)).fetchone()
     if row:
-        if row["operation_key"]!=key or row["payload_sha256"]!=payload_hash or row["destination_key"]!=dest:
+        if row["operation_key"]!=key or row["envelope_sha256"]!=envelope_hash or row["payload_sha256"]!=payload_hash or row["destination_key"]!=dest:
             return {"state":"held","reason":"operation_checksum_conflict"}
         if row["state"]=="delivered":
             return {"state":"delivered","receipt_id":row["receipt_id"]}

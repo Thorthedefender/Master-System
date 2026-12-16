@@ -15,6 +15,7 @@ from urllib.request import Request, urlopen
 from msc_ingest_store import IngestStore, utc_now
 from msc_ingest_route_contract import route_parts, registered_prefix_matches
 from msc_ingest_integrity import inspect_source, SourceIntegrityError
+from msc_ingest_handoff_contract import configured_contract, validate_capability, validate_receipt, identity, census
 from msc_ingest_delivery_recovery import (install as install_recovery, request_json, DeliveryFailure,
     destination_key, sha as payload_sha, reserve, finish, reconcile_receipt)
 
@@ -226,6 +227,7 @@ class IngestDelivery:
     ) -> None:
         self.store = store
         self.transport = transport or default_transport
+        self._custom_transport = transport is not None
         self.max_inline_bytes = int(
             max_inline_bytes
             if max_inline_bytes is not None
@@ -971,11 +973,17 @@ class IngestDelivery:
             original,probe=urlparse(endpoint),urlparse(health)
             if (original.scheme,original.hostname,original.port)!=(probe.scheme,probe.hostname,probe.port):
                 raise ValueError("health_origin_mismatch")
-            result=request_json(health,None,min(self.timeout_seconds,5),method="GET")
+            _,headers=configured_contract(adapter.adapter_id,endpoint)
+            result=request_json(health,None,min(self.timeout_seconds,5),method="GET",headers=headers)
             if result.get("ok") is not True:
                 raise ValueError("health_not_ready")
         except Exception:
             raise DeliveryFailure("destination_health_unavailable") from None
+
+    def handoff_census(self,job_id):
+        with self.store.connect() as c:
+            c.execute("BEGIN")
+            return census(c,job_id)
 
     def recover_receipt(self, envelope):
         adapter=self.select_adapter(envelope)
@@ -1001,7 +1009,12 @@ class IngestDelivery:
         if (original.scheme,original.hostname,original.port)!=(query.scheme,query.hostname,query.port) or query.query or query.fragment:
             raise ValueError("receipt_query_origin_mismatch")
         url=lookup+"?"+urlencode({"idempotency_key":row["operation_key"],"payload_sha256":row["payload_sha256"]})
-        result=request_json(url,None,self.timeout_seconds,method="GET")
+        _,headers=configured_contract(adapter.adapter_id,endpoint)
+        result=request_json(url,None,self.timeout_seconds,method="GET",headers=headers)
+        if result.get("status")=="delivered":
+            validate_receipt(result,{"idempotency_key":row["operation_key"],"payload_sha256":row["payload_sha256"],
+                "job_id":envelope["job_id"],"artifact_id":envelope["artifact_id"],"decision_id":decision,
+                "adapter_id":adapter.adapter_id,"content_sha256":envelope["artifact"]["sha256"]})
         with self.store.connect() as c:
             c.execute("BEGIN IMMEDIATE")
             outcome=reconcile_receipt(c,row["operation_key"],row["payload_sha256"],result)
@@ -1109,6 +1122,7 @@ class IngestDelivery:
 
         key=payload["idempotency_key"]
         ph=payload_sha(payload)
+        expected_identity=identity(payload,ph)
         dest=destination_key(adapter.adapter_id,endpoint)
         with self.store.connect() as c:
             c.execute("BEGIN IMMEDIATE")
@@ -1132,9 +1146,9 @@ class IngestDelivery:
                 return {"ok":False,"error":"prior_delivery_requires_reconciliation"}
             # Legacy ambiguous attempt/claim cannot be blindly adopted.
             existing=c.execute("SELECT 1 FROM ingest_delivery_operation WHERE artifact_id=? AND decision_id=?",(envelope.get("artifact_id"),decision_id)).fetchone()
-            if not existing and c.execute("""SELECT 1 FROM delivery_attempts WHERE artifact_id=? AND decision_id=? AND status='FAILED'
-                    UNION ALL SELECT 1 FROM delivery_claims WHERE artifact_id=? AND decision_id=? LIMIT 1""",
-                    (envelope.get("artifact_id"),decision_id,envelope.get("artifact_id"),decision_id)).fetchone():
+            if not existing and c.execute("""SELECT 1 FROM delivery_attempts WHERE artifact_id=? AND status IN ('FAILED','DELIVERED')
+                    UNION ALL SELECT 1 FROM delivery_claims WHERE artifact_id=? LIMIT 1""",
+                    (envelope.get("artifact_id"),envelope.get("artifact_id"))).fetchone():
                 return {"ok":False,"error":"legacy_delivery_requires_reconciliation"}
             claim=reserve(c,key=key,artifact_id=envelope["artifact_id"],decision_id=decision_id,
                 envelope_hash=envelope_hash,payload_hash=ph,dest=dest,lease_seconds=int(self.timeout_seconds*4)+30)
@@ -1154,13 +1168,24 @@ class IngestDelivery:
         code="unknown_delivery_outcome"
         delay=None
         try:
+            # Capability exchange is read-only; no content goes out until
+            # the explicitly configured owner contract has authenticated.
+            try:
+                capability,headers=configured_contract(adapter.adapter_id,endpoint)
+                result=request_json(capability,None,min(5,self.timeout_seconds),method="GET",headers=headers)
+                validate_capability(result,adapter.adapter_id)
+            except DeliveryFailure as exc:
+                raise DeliveryFailure("unauthorized" if exc.code=="unauthorized" else "destination_health_unavailable") from None
+            except ValueError:
+                raise DeliveryFailure("destination_contract_unsupported") from None
             if claim.get("half_open"):
                 self._probe_half_open(adapter,endpoint)
-            response=self.transport(endpoint,payload,self.timeout_seconds)
-            receipt_id=response.get("receipt_id") or response.get("id")
-            if not isinstance(receipt_id,str) or not receipt_id or len(receipt_id)>256 or response.get("ok") is False:
-                receipt_id=None
-                raise DeliveryFailure("invalid_receipt")
+            response=(self.transport(endpoint,payload,self.timeout_seconds) if self._custom_transport
+                      else request_json(endpoint,payload,self.timeout_seconds,headers=headers))
+            try:
+                receipt_id=validate_receipt(response,expected_identity)
+            except ValueError:
+                raise DeliveryFailure("invalid_receipt") from None
             code="delivered"
         except DeliveryFailure as exc:
             code,delay=exc.code,exc.delay

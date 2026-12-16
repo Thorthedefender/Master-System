@@ -111,7 +111,8 @@ class H(integrated.H):
         try:
             body = self._body_json()
             if route != "/api/conflicts/resolve": return self.json(404, {"ok": False, "error": "conflict_route_not_found"})
-            return self.json(200, CONFLICT_STORE.resolve(body.get("conflict_id"), selected_value=body.get("selected_value"), notes=body.get("notes") or ""))
+            return self.json(200, CONFLICT_STORE.resolve(body.get("conflict_id"),review=body,headers=self.headers))
+        except PermissionError: return self.json(403, {"ok":False,"error":"conflict_review_denied"})
         except (TypeError, ValueError) as exc: return self.json(400, {"ok": False, "error": "invalid_conflict_request", "detail": str(exc)})
         except Exception as exc: return self.json(500, {"ok": False, "error": "conflict_runtime_error", "detail": str(exc)})
 

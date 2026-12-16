@@ -18,6 +18,7 @@ from pathlib import Path
 
 from services.storage.msc_sqlite import durable_connect
 from services.fabric.msc_source_authority import source_descriptor, candidate_identity, review_order, authority_report
+from services.fabric import msc_conflict_review as review_policy
 from typing import Any
 
 
@@ -174,7 +175,9 @@ class ConflictResolutionStore:
                     previous = json.loads(row["candidates_json"] or "[]")
                     changed = {candidate_identity(x) for x in unique} - {candidate_identity(x) for x in previous}
                     unique = review_order([*unique, *previous])
-                    reopen = row["status"] == "resolved" and bool(changed)
+                    reopen = row["status"] == "resolved" and (bool(changed) or row["cycle_id"]!=cycle_id or
+                        review_policy.snapshot(conflict_id,cycle_id,key,unique)!=
+                        (json.loads(row["resolution_json"] or "{}")).get("snapshot_sha256"))
                     con.execute(
                         "UPDATE cognitive_conflicts SET cycle_id=?,severity=?,candidates_json=?,last_seen_at=?,status=?,resolution_json=? WHERE conflict_id=?",
                         (cycle_id, severity, json.dumps(unique, sort_keys=True, default=str), now,
@@ -197,28 +200,27 @@ class ConflictResolutionStore:
             self._pulse(min(0.95, 0.6 + 0.08 * len(detected) + 0.1 * high), {"cycle_id": cycle_id, "conflicts": len(detected), "high": high})
         return {"ok": True, "cycle_id": cycle_id, "count": len(detected), "conflicts": detected}
 
-    def resolve(self, conflict_id: str, *, selected_value: Any, notes: str = "") -> dict[str, Any]:
-        conflict_id = str(conflict_id or "").strip()
-        if not conflict_id:
-            raise ValueError("conflict_id is required")
-        now = _now()
-        with self._lock, self._connect() as con:
-            row = con.execute("SELECT * FROM cognitive_conflicts WHERE conflict_id=?", (conflict_id,)).fetchone()
-            if not row:
-                raise ValueError("conflict not found")
-            candidates = json.loads(row["candidates_json"] or "[]")
-            if not any(_canon(item["value"]) == _canon(selected_value) for item in candidates):
-                raise ValueError("selected_value_not_in_conflict")
-            resolution = {
-                "selected_value": selected_value,
-                "notes": str(notes or "")[:4000],
-                "resolved_at": now,
-                "mode": "owner_or_reviewer_adjudication",
-                "authoritative_state_mutated": False,
-            }
-            con.execute("UPDATE cognitive_conflicts SET status='resolved',resolution_json=?,last_seen_at=? WHERE conflict_id=?", (json.dumps(resolution, sort_keys=True, default=str), now, conflict_id))
-            con.execute("INSERT INTO conflict_events VALUES(?,?,?,?,?)", (str(uuid.uuid4()), "RESOLVED", conflict_id, json.dumps(resolution, sort_keys=True, default=str), now))
-            return {"ok": True, "conflict": self.get(conflict_id, con=con)}
+    def resolve(self, conflict_id, *, selected_value=None, notes="", review=None, headers=None):
+        # No legacy value-only mutation; authenticate inside the native store.
+        grant=review_policy.authorize(headers or {})
+        if type(review) is not dict or conflict_id!=review.get("conflict_id"):
+            raise ValueError("invalid_conflict_review")
+        now=_now()
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            row=con.execute("SELECT * FROM cognitive_conflicts WHERE conflict_id=?",(conflict_id,)).fetchone()
+            if row is None:
+                raise PermissionError("conflict_review_scope_denied")
+            candidates=json.loads(row["candidates_json"])
+            resolution=review_policy.review(row,candidates,review,grant)
+            resolution["resolved_at"]=now
+            resolution["correction_receipt_sha256"]=review_policy.sha(resolution)
+            updated=con.execute("UPDATE cognitive_conflicts SET status='resolved',resolution_json=?,last_seen_at=? WHERE conflict_id=? AND status='open'",
+                                (json.dumps(resolution,sort_keys=True),now,conflict_id))
+            if updated.rowcount!=1:
+                raise ValueError("conflict_review_not_open")
+            con.execute("INSERT INTO conflict_events VALUES(?,?,?,?,?)",(str(uuid.uuid4()),"RESOLVED",conflict_id,json.dumps(resolution,sort_keys=True),now))
+            return {"ok":True,"conflict":self.get(conflict_id,con=con)}
 
     def get(self, conflict_id: str, *, con: sqlite3.Connection | None = None) -> dict[str, Any] | None:
         own = con is None
@@ -230,6 +232,9 @@ class ConflictResolutionStore:
             item = dict(row)
             item["candidates"] = review_order(json.loads(item.pop("candidates_json") or "[]"))
             item["authority_review"] = authority_report(item["candidates"])
+            item["review_snapshot_sha256"]=review_policy.snapshot(item["conflict_id"],item["cycle_id"],item["claim_key"],item["candidates"])
+            item["review_candidates"]=[{"candidate_sha256":review_policy.sha(c),"candidate":c} for c in item["candidates"]]
+            item["review_grant_required"]=True
             raw_resolution = item.pop("resolution_json")
             item["resolution"] = json.loads(raw_resolution) if raw_resolution else None
             return item

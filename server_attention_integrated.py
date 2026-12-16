@@ -12,6 +12,11 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
+from services.system.msc_master_ownership import claim_entrypoint, owned_path
+
+if __name__ == "__main__":
+    claim_entrypoint("server_attention_integrated", Path(__file__).resolve().parent)
+
 import server_integrated as integrated
 from services.fabric.msc_attention_fabric import AttentionFabricStore
 from services.fabric.msc_cognitive_runtime import CognitiveRuntimeCoordinator
@@ -25,12 +30,12 @@ ATTENTION_PAGE = integrated.master.WEB / "routes" / "master" / "attention" / "in
 DECISION_PAGE = integrated.master.WEB / "routes" / "master" / "decision" / "index.html"
 HOMEOSTASIS_PAGE = integrated.master.WEB / "routes" / "master" / "homeostasis" / "index.html"
 SKILLS_PAGE = integrated.master.WEB / "routes" / "master" / "skills" / "index.html"
-ATTENTION_STORE = AttentionFabricStore(integrated.master.STATE_DIR / "attention-fabric.sqlite3", integrated.FABRIC_STORE)
-CURIOSITY_STORE = CuriosityFabricStore(integrated.master.STATE_DIR / "curiosity-fabric.sqlite3", integrated.FABRIC_STORE)
-CONFLICT_STORE = ConflictResolutionStore(integrated.master.STATE_DIR / "conflict-resolution.sqlite3", integrated.FABRIC_STORE)
-DECISION_STORE = DecisionEvidenceStore(integrated.master.STATE_DIR / "decision-evidence.sqlite3", integrated.FABRIC_STORE)
-HOMEOSTASIS_STORE = HomeostasisResourceStore(integrated.master.STATE_DIR / "homeostasis-resource.sqlite3", integrated.FABRIC_STORE)
-SKILL_STORE = SkillSelectionStore(integrated.master.STATE_DIR / "skill-selection.sqlite3", integrated.MEMORY_STORE, integrated.FABRIC_STORE)
+ATTENTION_STORE = AttentionFabricStore(owned_path(integrated.master.STATE_DIR, "server_attention_integrated", "attention-fabric.sqlite3"), integrated.FABRIC_STORE)
+CURIOSITY_STORE = CuriosityFabricStore(owned_path(integrated.master.STATE_DIR, "server_attention_integrated", "curiosity-fabric.sqlite3"), integrated.FABRIC_STORE)
+CONFLICT_STORE = ConflictResolutionStore(owned_path(integrated.master.STATE_DIR, "server_attention_integrated", "conflict-resolution.sqlite3"), integrated.FABRIC_STORE)
+DECISION_STORE = DecisionEvidenceStore(owned_path(integrated.master.STATE_DIR, "server_attention_integrated", "decision-evidence.sqlite3"), integrated.FABRIC_STORE)
+HOMEOSTASIS_STORE = HomeostasisResourceStore(owned_path(integrated.master.STATE_DIR, "server_attention_integrated", "homeostasis-resource.sqlite3"), integrated.FABRIC_STORE)
+SKILL_STORE = SkillSelectionStore(owned_path(integrated.master.STATE_DIR, "server_attention_integrated", "skill-selection.sqlite3"), integrated.MEMORY_STORE, integrated.FABRIC_STORE)
 COGNITIVE_RUNTIME = CognitiveRuntimeCoordinator(
     integrated.CYCLE_ENGINE, ATTENTION_STORE, CURIOSITY_STORE,
     CONFLICT_STORE, DECISION_STORE, HOMEOSTASIS_STORE, SKILL_STORE,

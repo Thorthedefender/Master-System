@@ -19,6 +19,12 @@ import urllib.parse
 import urllib.request
 from http.server import ThreadingHTTPServer
 
+from pathlib import Path
+from services.system.msc_master_ownership import claim_entrypoint, owned_path
+
+if __name__ == "__main__":
+    claim_entrypoint("server_runtime", Path(__file__).resolve().parent)
+
 import server_attention_integrated as cognitive
 from services.fabric.msc_uncertainty_preservation import (
     UncertaintyPreservationStore,
@@ -490,18 +496,18 @@ CANONICAL_PAGES = {
     "/master/calendar": (CALENDAR_PAGE, []),
     "/master/relational": (RELATIONAL_PAGE, []),
 }
-IDENTITY_STORE = HumanIdentityStore(cognitive.integrated.master.STATE_DIR / "human-identity.sqlite3")
-LEARNING_STORE = LearningFabricStore(cognitive.integrated.master.STATE_DIR / "learning-fabric.sqlite3")
-MEDICAL_STORE = MedicalStore(cognitive.integrated.master.STATE_DIR / "medical-node.sqlite3")
-GENERATION_STORE = GenerationStore(cognitive.integrated.master.STATE_DIR / "generation-jobs.sqlite3")
-MIGRATION_STORE = MigrationStore(cognitive.integrated.master.STATE_DIR / "migration-plans.sqlite3")
-INGEST_PROJECTION_STORE = IngestProjectionStore(cognitive.integrated.master.STATE_DIR / "ingest-projections.sqlite3")
-SYSTEM_REGISTRY = SystemRegistry(cognitive.integrated.master.STATE_DIR / "system-registry.sqlite3")
-PENDING_LIVE_VALIDATIONS = PendingLiveValidationStore(cognitive.integrated.master.STATE_DIR / "repair-pending-live-validation.sqlite3")
-MIGRATION_FREEZE_DEFECTS = MigrationFreezeDefectRegister(cognitive.integrated.master.STATE_DIR / "repair-migration-freeze-defects.sqlite3")
-FINANCIAL_STORE = FinancialStore(cognitive.integrated.master.STATE_DIR / "financial-node.sqlite3")
-CALENDAR_STORE = CalendarStore(cognitive.integrated.master.STATE_DIR / "calendar-node.sqlite3")
-RELATIONAL_STORE = RelationalCalibrationStore(cognitive.integrated.master.STATE_DIR / "relational-calibration.sqlite3")
+IDENTITY_STORE = HumanIdentityStore(owned_path(cognitive.integrated.master.STATE_DIR, "server_runtime", "human-identity.sqlite3"))
+LEARNING_STORE = LearningFabricStore(owned_path(cognitive.integrated.master.STATE_DIR, "server_runtime", "learning-fabric.sqlite3"))
+MEDICAL_STORE = MedicalStore(owned_path(cognitive.integrated.master.STATE_DIR, "server_runtime", "medical-node.sqlite3"))
+GENERATION_STORE = GenerationStore(owned_path(cognitive.integrated.master.STATE_DIR, "server_runtime", "generation-jobs.sqlite3"))
+MIGRATION_STORE = MigrationStore(owned_path(cognitive.integrated.master.STATE_DIR, "server_runtime", "migration-plans.sqlite3"))
+INGEST_PROJECTION_STORE = IngestProjectionStore(owned_path(cognitive.integrated.master.STATE_DIR, "server_runtime", "ingest-projections.sqlite3"))
+SYSTEM_REGISTRY = SystemRegistry(owned_path(cognitive.integrated.master.STATE_DIR, "server_runtime", "system-registry.sqlite3"))
+PENDING_LIVE_VALIDATIONS = PendingLiveValidationStore(owned_path(cognitive.integrated.master.STATE_DIR, "server_runtime", "repair-pending-live-validation.sqlite3"))
+MIGRATION_FREEZE_DEFECTS = MigrationFreezeDefectRegister(owned_path(cognitive.integrated.master.STATE_DIR, "server_runtime", "repair-migration-freeze-defects.sqlite3"))
+FINANCIAL_STORE = FinancialStore(owned_path(cognitive.integrated.master.STATE_DIR, "server_runtime", "financial-node.sqlite3"))
+CALENDAR_STORE = CalendarStore(owned_path(cognitive.integrated.master.STATE_DIR, "server_runtime", "calendar-node.sqlite3"))
+RELATIONAL_STORE = RelationalCalibrationStore(owned_path(cognitive.integrated.master.STATE_DIR, "server_runtime", "relational-calibration.sqlite3"))
 RELATIONAL_CONTEXT_MANUAL = ContextManualEngine(RELATIONAL_STORE)
 RELATIONAL_COMMUNICATION_STYLE = CommunicationStylePriorEngine(RELATIONAL_STORE)
 RELATIONAL_AUTONOMY_PREFERENCE = AutonomyPreferencePriorEngine(RELATIONAL_STORE)
@@ -638,7 +644,7 @@ RELATIONAL_DISTRESS_DISCUSSION_BOUNDARY_GUARD = DistressDiscussionBoundaryGuard(
 RELATIONAL_BOUNDARY_RESPECT_CONTINUITY = BoundaryRespectContinuityEngine(
     RELATIONAL_STORE
 )
-PROJECT_REGISTRY = ProjectRegistry(cognitive.integrated.master.STATE_DIR / "projects.sqlite3")
+PROJECT_REGISTRY = ProjectRegistry(owned_path(cognitive.integrated.master.STATE_DIR, "server_runtime", "projects.sqlite3"))
 RELATIONAL_PREDICTIONS = RelationalPredictionRegister(RELATIONAL_STORE)
 RELATIONAL_CAP191_PREDICTIONS = PredictionRegisterEngine(
     RELATIONAL_STORE

@@ -26,6 +26,11 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlparse
 from urllib.request import Request, urlopen
 
+from services.system.msc_master_ownership import claim_entrypoint, owned_path
+
+if __name__ == "__main__":
+    claim_entrypoint("server_integrated", Path(__file__).resolve().parent)
+
 import server as master
 from services.fabric.msc_cognitive_cycle import CognitiveCycleEngine
 from services.fabric.msc_extended_fabrics import ExpandedCognitiveFabricStore
@@ -59,11 +64,11 @@ CLIENT_TYPES = {
     "desktop": ("application/vnd.microsoft.portable-executable", ".exe"),
     "android": ("application/vnd.android.package-archive", ".apk"),
 }
-FABRIC_STORE = ExpandedCognitiveFabricStore(master.STATE_DIR / "cognitive-fabric.sqlite3")
-LOGIC_STORE = LogicRuleStore(master.STATE_DIR / "logic-fabric.sqlite3")
-MEMORY_STORE = MemoryFabricStore(master.STATE_DIR / "memory-fabric.sqlite3", FABRIC_STORE)
-WORLD_STORE = WorldModelStore(master.STATE_DIR / "world-model.sqlite3", FABRIC_STORE, MEMORY_STORE)
-CYCLE_ENGINE = CognitiveCycleEngine(master.STATE_DIR / "cognitive-cycles.sqlite3", FABRIC_STORE, LOGIC_STORE, MEMORY_STORE)
+FABRIC_STORE = ExpandedCognitiveFabricStore(owned_path(master.STATE_DIR, "server_integrated", "cognitive-fabric.sqlite3"))
+LOGIC_STORE = LogicRuleStore(owned_path(master.STATE_DIR, "server_integrated", "logic-fabric.sqlite3"))
+MEMORY_STORE = MemoryFabricStore(owned_path(master.STATE_DIR, "server_integrated", "memory-fabric.sqlite3"), FABRIC_STORE)
+WORLD_STORE = WorldModelStore(owned_path(master.STATE_DIR, "server_integrated", "world-model.sqlite3"), FABRIC_STORE, MEMORY_STORE)
+CYCLE_ENGINE = CognitiveCycleEngine(owned_path(master.STATE_DIR, "server_integrated", "cognitive-cycles.sqlite3"), FABRIC_STORE, LOGIC_STORE, MEMORY_STORE, world=WORLD_STORE)
 
 
 def _read_json(path: Path) -> dict | None:

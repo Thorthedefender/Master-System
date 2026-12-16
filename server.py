@@ -10,15 +10,19 @@ from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 import json, os, sqlite3, uuid, datetime, hashlib, re, shutil, subprocess
 
+from services.system.msc_master_ownership import claim_entrypoint, owned_path, state_root
+
 ROOT = Path(__file__).resolve().parent
+if __name__ == "__main__":
+    claim_entrypoint("server", ROOT)
 WEB = ROOT / "apps" / "master-system" / "web"
 ASSETS = WEB / "assets"
 DOCS = ROOT / "docs"
 CONTRACTS = ROOT / "apps" / "master-system" / "route-contracts"
 DEV_DATA = ROOT / "apps" / "master-system" / "dev-data"
-STATE_DIR = Path(os.environ.get("MASTER_DATA_DIR", str(ROOT / ".master-runtime")))
+STATE_DIR = state_root(ROOT)
 STATE_DIR.mkdir(parents=True, exist_ok=True)
-DB = STATE_DIR / "master.db"
+DB = owned_path(STATE_DIR, "server", "master.db")
 MAX_BODY = 2_000_000
 
 

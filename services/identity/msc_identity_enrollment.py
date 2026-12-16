@@ -21,7 +21,7 @@ SCHEMA = "MSC-IDENTITY-ENROLLMENT-1.0"
 KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}\Z")
 STATES = {"candidate", "confirmed", "declined", "withdrawn", "retired", "deleted", "merged"}
 SOURCE_KINDS = {"self_enrollment", "authorized_import"}
-ACTIONS = {"enroll", "review", "associate", "alias", "correct", "withdraw", "delete", "import", "view"}
+ACTIONS = {"enroll", "review", "associate", "alias", "correct", "withdraw", "delete", "import", "view", "view_label", "expire"}
 
 
 def stamp():
@@ -59,6 +59,7 @@ class Scope:
     principal: str
     actions: frozenset
     sources: tuple
+    privacy_subjects: frozenset = frozenset()
 
     def require(self,action):
         if action not in self.actions:
@@ -94,7 +95,7 @@ def authorize(header,project):
             raise ValueError()
         clean=[]
         for source in sources:
-            fields(source,{"source_id","kind","consent_ref","registration_key","identity_kind","subject_key"}, {"existing_person_id","reference_ids","participant_subject_keys","aliases"})
+            fields(source,{"source_id","kind","consent_ref","registration_key","identity_kind","subject_key"}, {"existing_person_id","reference_ids","participant_subject_keys","aliases","namespace","external_id"})
             item={k:opaque(source[k]) for k in ("source_id","consent_ref","registration_key")}
             if source["kind"] not in SOURCE_KINDS:
                 raise ValueError()
@@ -110,10 +111,20 @@ def authorize(header,project):
                 item[name]=tuple(label(x) if name=="aliases" else opaque(x) for x in values)
             if "existing_person_id" in source:
                 item["existing_person_id"]=opaque(source["existing_person_id"])
+            if ("namespace" in source)!=("external_id" in source):
+                raise ValueError()
+            if "namespace" in source:
+                item["namespace"]=opaque(source["namespace"]).lower()
+                item["external_id"]=opaque(source["external_id"])
+                if not item["namespace"].startswith("external-"):
+                    raise ValueError()
             clean.append(item)
         if len({s["source_id"] for s in clean})!=len(clean):
             raise ValueError()
-        return Scope(project,principal,frozenset(actions),tuple(clean))
+        privacy=grant.get("privacy_subject_keys",[])
+        if not isinstance(privacy,list) or len(privacy)>100:
+            raise ValueError()
+        return Scope(project,principal,frozenset(actions),tuple(clean),frozenset(opaque(x) for x in privacy))
     except PermissionError:
         raise
     except (KeyError,TypeError,ValueError):
@@ -145,6 +156,11 @@ def install(conn):
             project TEXT NOT NULL, namespace TEXT NOT NULL, identifier_digest TEXT NOT NULL,
             identity_id TEXT NOT NULL, PRIMARY KEY(project,namespace,identifier_digest),
             FOREIGN KEY(identity_id) REFERENCES identity_enrollment(identity_id)
+        );
+        CREATE TABLE IF NOT EXISTS identity_enrollment_subject_hold(
+            project TEXT NOT NULL, principal TEXT NOT NULL, subject_key TEXT NOT NULL,
+            state TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+            PRIMARY KEY(project,principal,subject_key)
         );
         CREATE TABLE IF NOT EXISTS identity_enrollment_alias(
             alias_id TEXT PRIMARY KEY, identity_id TEXT NOT NULL, project TEXT NOT NULL,
@@ -189,6 +205,12 @@ def install(conn):
         );
         COMMIT;
     """)
+    # An intermediate draft database may predate subject binding. Never
+    # infer the missing subject; such rows remain unverified.
+    columns={x[1] for x in conn.execute("PRAGMA table_info(identity_enrollment)")}
+    if "subject_key" not in columns:
+        conn.execute("ALTER TABLE identity_enrollment ADD COLUMN subject_key TEXT")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_enrollment_subject_scope ON identity_enrollment(project,principal,subject_key,identity_id)")
 
 
 class Enrollment:
@@ -198,7 +220,7 @@ class Enrollment:
     def _row(self,c,scope,identity_id):
         row=c.execute("SELECT * FROM identity_enrollment WHERE project=? AND principal=? AND identity_id=?",
             (scope.project,scope.principal,opaque(identity_id))).fetchone()
-        if not row:
+        if not row or row["subject_key"] not in ({x["subject_key"] for x in scope.sources}|scope.privacy_subjects):
             raise KeyError("identity_not_found")
         return row
 
@@ -212,7 +234,9 @@ class Enrollment:
 
     def _confirmed(self,c,scope,identity_id,*,person=True):
         row=self._row(c,scope,identity_id)
-        if row["state"]!="confirmed" or (person and row["kind"]!="person") or not self._current_sources(c,scope,identity_id):
+        if row["state"]!="confirmed" or (person and row["kind"]!="person") or not self._current_sources(c,scope,identity_id) or c.execute(
+            "SELECT 1 FROM identity_enrollment_subject_hold WHERE project=? AND principal=? AND subject_key=?",
+            (scope.project,scope.principal,row["subject_key"])).fetchone():
             raise PermissionError("current_confirmed_consent_required")
         return row
 
@@ -258,15 +282,22 @@ class Enrollment:
             namespace=opaque(namespace).lower()
             if not namespace.startswith("external-"):
                 raise ValueError("reserved_identifier_namespace")
-            external=digest(opaque(external))
+            if namespace!=source.get("namespace") or opaque(external)!=source.get("external_id"):
+                raise PermissionError("identifier_not_authorized")
+            external=digest(external)
+        elif "namespace" in source:
+            raise ValueError("authorized_identifier_required")
         fp=digest(body)
         old=c.execute("""SELECT s.registration_digest,s.consent_digest,e.* FROM identity_enrollment_source s
             JOIN identity_enrollment e ON e.identity_id=s.identity_id WHERE s.project=? AND s.principal=?
             AND s.source_id=? AND s.registration_key=?""",(scope.project,scope.principal,source["source_id"],registration)).fetchone()
         if old:
-            if old["registration_digest"]!=fp or old["consent_digest"]!=digest(source["consent_ref"]):
+            if old["subject_key"]!=source["subject_key"] or old["kind"]!=source["identity_kind"] or old["registration_digest"]!=fp or old["consent_digest"]!=digest(source["consent_ref"]):
                 raise ValueError("registration_conflict")
             return {**self._minimal(old),"deduplicated":True}
+        if c.execute("SELECT 1 FROM identity_enrollment_subject_hold WHERE project=? AND principal=? AND subject_key=?",
+            (scope.project,scope.principal,source["subject_key"])).fetchone():
+            raise PermissionError("subject_enrollment_retired_or_withdrawn")
         existing=source.get("existing_person_id")
         if existing:
             if kind!="person" or not c.execute("SELECT 1 FROM people WHERE person_id=? AND status='active'",(existing,)).fetchone():
@@ -332,8 +363,12 @@ class Enrollment:
     def inventory(self,scope):
         scope.require("view")
         with closing(self.store.connect()) as c:
-            rows=c.execute("SELECT kind,state,COUNT(*) FROM identity_enrollment WHERE project=? AND principal=? GROUP BY kind,state",
-                (scope.project,scope.principal)).fetchall()
+            allowed=sorted({x["subject_key"] for x in scope.sources}|scope.privacy_subjects)
+            if not allowed:
+                rows=[]
+            else:
+                rows=c.execute("SELECT kind,state,COUNT(*) FROM identity_enrollment WHERE project=? AND principal=? AND subject_key IN ("+
+                    ",".join("?" for _ in allowed)+") GROUP BY kind,state",(scope.project,scope.principal,*allowed)).fetchall()
             return {"schema":SCHEMA,"groups":[{"kind":x[0],"state":x[1],"count":x[2]} for x in rows],
                     "authorized_source_count":len(scope.sources),"legacy_people_not_certified":True,
                     "automatic_projection":False}
@@ -516,3 +551,151 @@ class Enrollment:
             self._event(c,tid,"split_target_corrected",target_revision+1,ts)
             return self._save(c,scope,key,fp,{"correction_id":correction_id,"references_restored":len(members),
                 "legacy_profiles_modified":False,"source_provenance_preserved":True})
+
+
+    def _privacy_snapshot(self,c,scope,identity_id,action):
+        if action not in {"retire","withdraw","delete"}:
+            raise ValueError("invalid_privacy_action")
+        row=self._row(c,scope,identity_id)
+        subject=row["subject_key"]
+        if subject not in scope.privacy_subjects:
+            raise PermissionError("subject_privacy_authority_required")
+        rows=c.execute("""SELECT identity_id,state,revision FROM identity_enrollment
+            WHERE project=? AND principal=? AND subject_key=? ORDER BY identity_id LIMIT 101""",
+            (scope.project,scope.principal,subject)).fetchall()
+        if len(rows)>100:
+            raise ValueError("privacy_scope_over_limit")
+        return {"action":action,"subject_key":subject,"members":[dict(x) for x in rows]}
+
+    def privacy_preview(self,scope,identity_id,action):
+        scope.require("delete" if action=="delete" else "withdraw")
+        with closing(self.store.connect()) as c:
+            c.execute("BEGIN")
+            snap=self._privacy_snapshot(c,scope,identity_id,action)
+            return {"action":action,"members":snap["members"],"preview_token":digest(snap),
+                    "scope":"one_subject_one_project_one_principal","legacy_data_modified":False,"writes_performed":False}
+
+    def privacy_commit(self,scope,identity_id,action,preview_token,key):
+        scope.require("delete" if action=="delete" else "withdraw")
+        with closing(self.store.connect()) as c,c:
+            c.execute("BEGIN IMMEDIATE")
+            fp,prior=self._request(c,scope,key,["privacy",identity_id,action,preview_token])
+            if prior:
+                return prior
+            snap=self._privacy_snapshot(c,scope,identity_id,action)
+            if digest(snap)!=preview_token:
+                raise ValueError("stale_privacy_preview")
+            ts=stamp()
+            state={"retire":"retired","withdraw":"withdrawn","delete":"deleted"}[action]
+            prior_hold=c.execute("SELECT state FROM identity_enrollment_subject_hold WHERE project=? AND principal=? AND subject_key=?",
+                (scope.project,scope.principal,snap["subject_key"])).fetchone()
+            if prior_hold and {"retired":0,"withdrawn":1,"deleted":2}[prior_hold[0]]>{"retired":0,"withdrawn":1,"deleted":2}[state]:
+                raise ValueError("terminal_privacy_state")
+            c.execute("""INSERT INTO identity_enrollment_subject_hold VALUES(?,?,?,?,?,?)
+                ON CONFLICT(project,principal,subject_key) DO UPDATE SET state=excluded.state,updated_at=excluded.updated_at""",
+                (scope.project,scope.principal,snap["subject_key"],state,ts,ts))
+            links=aliases=0
+            for member in snap["members"]:
+                ident=member["identity_id"]
+                if member["state"]=="deleted":
+                    continue
+                links+=c.execute("UPDATE identity_enrollment_subject SET state='revoked',updated_at=? WHERE identity_id=? AND state='active'",(ts,ident)).rowcount
+                aliases+=c.execute("UPDATE identity_enrollment_alias SET state='revoked' WHERE identity_id=? AND state='active'",(ident,)).rowcount
+                c.execute("UPDATE identity_enrollment SET state=?,revision=revision+1,expires_at=NULL,updated_at=? WHERE identity_id=?",(state,ts,ident))
+                if action=="delete":
+                    c.execute("UPDATE identity_enrollment SET display_label=NULL,normalized_label=NULL,existing_person_id=NULL WHERE identity_id=?",(ident,))
+                    c.execute("UPDATE identity_enrollment_alias SET alias_label=NULL,normalized_alias=NULL WHERE identity_id=?",(ident,))
+                    # Keep only pseudonymous correction/source/identifier tombstones;
+                    # no automatic recreation from old registration.
+                    if c.execute("SELECT 1 FROM identity_enrollment WHERE identity_id=? AND (display_label IS NOT NULL OR normalized_label IS NOT NULL OR existing_person_id IS NOT NULL)",(ident,)).fetchone():
+                        raise RuntimeError("identity_minimization_failed")
+                    if c.execute("SELECT 1 FROM identity_enrollment_alias WHERE identity_id=? AND (alias_label IS NOT NULL OR normalized_alias IS NOT NULL)",(ident,)).fetchone():
+                        raise RuntimeError("alias_minimization_failed")
+                self._event(c,ident,"privacy_"+state,member["revision"]+1,ts)
+            return self._save(c,scope,key,fp,{"state":state,"identities":len(snap["members"]),
+                "active_associations_revoked":links,"active_aliases_revoked":aliases,
+                "enrollment_label_minimized":action=="delete","pseudonymous_tombstones_retained":True,
+                "legacy_profiles_sources_backups_deleted":False,"downstream_erasure_claimed":False})
+
+    def expire_candidates(self,scope,*,limit=100):
+        scope.require("expire")
+        if type(limit) is not int or not 1<=limit<=100:
+            raise ValueError("invalid_limit")
+        allowed=sorted({x["subject_key"] for x in scope.sources}|scope.privacy_subjects)
+        if not allowed:
+            return {"expired":0,"more":False}
+        ts=stamp()
+        with closing(self.store.connect()) as c,c:
+            c.execute("BEGIN IMMEDIATE")
+            rows=c.execute("""SELECT identity_id,revision FROM identity_enrollment WHERE project=? AND principal=?
+                AND state='candidate' AND expires_at<=? AND subject_key IN ("""+",".join("?" for _ in allowed)+
+                ") ORDER BY expires_at,identity_id LIMIT ?",(scope.project,scope.principal,ts,*allowed,limit+1)).fetchall()
+            for ident,revision in rows[:limit]:
+                c.execute("""UPDATE identity_enrollment SET state='declined',display_label=NULL,normalized_label=NULL,
+                    existing_person_id=NULL,expires_at=NULL,revision=revision+1,updated_at=? WHERE identity_id=?""",(ts,ident))
+                self._event(c,ident,"candidate_expired_minimized",revision+1,ts)
+            return {"expired":min(len(rows),limit),"more":len(rows)>limit,"legacy_data_modified":False}
+
+    def get(self,scope,identity_id):
+        scope.require("view")
+        with closing(self.store.connect()) as c:
+            row=self._row(c,scope,identity_id)
+            result=self._minimal(row)
+            # Even an authorized viewer gets only minimal fields by default.
+            if "view_label" in scope.actions and row["state"] in {"candidate","confirmed"} and self._current_sources(c,scope,identity_id):
+                result["display_label"]=row["display_label"]
+            return result
+
+    def _import_rows(self,c,scope,bundle):
+        fields(bundle,{"schema","records"})
+        if bundle["schema"]!="MSC-IDENTITY-ENROLLMENT-IMPORT-1.0":
+            raise ValueError("unsupported_import_schema")
+        records=bundle["records"]
+        if not isinstance(records,list) or not 1<=len(records)<=100:
+            raise ValueError("invalid_import_size")
+        seen=set()
+        counts={"new_or_reconciled":0,"deduplicated":0}
+        results=[]
+        for body in records:
+            if not isinstance(body,dict):
+                raise ValueError("invalid_import_record")
+            source=scope.source(body.get("source_id"))
+            if source["kind"]!="authorized_import":
+                raise PermissionError("import_source_not_authorized")
+            registration=(source["source_id"],source["registration_key"])
+            if registration in seen:
+                raise ValueError("duplicate_import_registration")
+            seen.add(registration)
+            item=self._register(c,scope,body)
+            counts["deduplicated" if item["deduplicated"] else "new_or_reconciled"]+=1
+            results.append(item)
+        return counts,results
+
+    def import_preview(self,scope,bundle):
+        scope.require("import")
+        scope.require("enroll")
+        # Use the same real validation under a transaction that is always rolled
+        # back. No persistent record, event, request receipt or sequence change.
+        with closing(self.store.connect()) as c:
+            c.execute("BEGIN IMMEDIATE")
+            try:
+                counts,_=self._import_rows(c,scope,bundle)
+            finally:
+                c.rollback()
+        return {"schema":SCHEMA,"counts":counts,"preview_token":digest(bundle),"persistent_writes":False,
+                "candidate_confirmation_granted":False}
+
+    def import_commit(self,scope,bundle,preview_token,key):
+        scope.require("import")
+        scope.require("enroll")
+        if preview_token!=digest(bundle):
+            raise ValueError("import_payload_changed")
+        with closing(self.store.connect()) as c,c:
+            c.execute("BEGIN IMMEDIATE")
+            fp,prior=self._request(c,scope,key,["import",bundle])
+            if prior:
+                return prior
+            counts,results=self._import_rows(c,scope,bundle)
+            return self._save(c,scope,key,fp,{"schema":SCHEMA,"counts":counts,
+                "identity_ids":[x["identity_id"] for x in results],"candidate_confirmation_granted":False,
+                "downstream_projection":False})

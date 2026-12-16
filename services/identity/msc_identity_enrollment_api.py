@@ -1,0 +1,123 @@
+"""Strict HTTP adapter for the consent-scoped enrollment extension."""
+import json
+from urllib.parse import parse_qs
+from .msc_identity_enrollment import authorize, fields
+
+PREFIX="/api/identity/enrollment/"
+MAX_BODY=256*1024
+
+
+def post(handler,store,route):
+    try:
+        if handler.headers.get("Transfer-Encoding"):
+            raise ValueError("unsupported_transfer_encoding")
+        length=int(handler.headers.get("Content-Length","0"))
+        if not 1<=length<=MAX_BODY:
+            raise ValueError("invalid_body_size")
+        if handler.headers.get("Content-Type","").split(";")[0].strip().lower()!="application/json":
+            raise ValueError("json_required")
+        raw=handler.rfile.read(length)
+        if len(raw)!=length:
+            raise ValueError("incomplete_body")
+        def pairs(items):
+            result={}
+            for k,v in items:
+                if k in result:
+                    raise ValueError("duplicate_json_key")
+                result[k]=v
+            return result
+        def invalid_constant(_):
+            raise ValueError("nonfinite_json")
+        body=json.loads(raw.decode("utf-8"),object_pairs_hook=pairs,parse_constant=invalid_constant)
+        if not isinstance(body,dict):
+            raise ValueError("invalid_request")
+        project=body.pop("project",None)
+        scope=authorize(handler.headers.get("Authorization"),project)
+        action=route[len(PREFIX):]
+        e=store.enrollment
+        if action=="register":
+            result=e.register(scope,body)
+        elif action=="review":
+            fields(body,{"identity_id","action","revision","operation_key","confirm"})
+            if body.pop("confirm") is not True:
+                raise ValueError("confirmation_required")
+            result=e.review(scope,body["identity_id"],body["action"],body["revision"],body["operation_key"])
+        elif action=="associate":
+            fields(body,{"source_id","reference","participants","confirm"})
+            if body.pop("confirm") is not True:
+                raise ValueError("confirmation_required")
+            result=e.associate(scope,**body)
+        elif action=="alias":
+            fields(body,{"identity_id","source_id","alias","revision","operation_key","confirm"})
+            if body.pop("confirm") is not True:
+                raise ValueError("confirmation_required")
+            result=e.add_alias(scope,body["identity_id"],body["source_id"],body["alias"],body["revision"],body["operation_key"])
+        elif action=="merge/preview":
+            fields(body,{"source_id","target_id"})
+            result=e.merge_preview(scope,**body)
+        elif action=="merge/commit":
+            fields(body,{"source_id","target_id","preview_token","operation_key","confirm"})
+            if body["confirm"] is not True:
+                raise ValueError("confirmation_required")
+            result=e.merge(scope,body["source_id"],body["target_id"],body["preview_token"],body["operation_key"])
+        elif action=="split":
+            fields(body,{"correction_id","source_revision","target_revision","operation_key","confirm"})
+            if body["confirm"] is not True:
+                raise ValueError("confirmation_required")
+            result=e.split(scope,body["correction_id"],body["source_revision"],body["target_revision"],body["operation_key"])
+        elif action=="privacy/preview":
+            fields(body,{"identity_id","action"})
+            result=e.privacy_preview(scope,**body)
+        elif action=="privacy/commit":
+            fields(body,{"identity_id","action","preview_token","operation_key","confirm"})
+            if body["confirm"] is not True:
+                raise ValueError("confirmation_required")
+            result=e.privacy_commit(scope,body["identity_id"],body["action"],body["preview_token"],body["operation_key"])
+        elif action=="expire":
+            fields(body,{"limit","confirm"})
+            if body["confirm"] is not True:
+                raise ValueError("confirmation_required")
+            result=e.expire_candidates(scope,limit=body["limit"])
+        elif action=="import/preview":
+            fields(body,{"bundle"})
+            result=e.import_preview(scope,body["bundle"])
+        elif action=="import/commit":
+            fields(body,{"bundle","preview_token","operation_key","confirm"})
+            if body["confirm"] is not True:
+                raise ValueError("confirmation_required")
+            result=e.import_commit(scope,body["bundle"],body["preview_token"],body["operation_key"])
+        else:
+            return handler.json(404,{"ok":False,"error":"enrollment_route_not_found"})
+        return handler.json(200,{"ok":True,"result":result})
+    except PermissionError:
+        handler.close_connection=True
+        return handler.json(403,{"ok":False,"error":"enrollment_scope_denied"})
+    except KeyError:
+        return handler.json(404,{"ok":False,"error":"enrollment_record_not_found"})
+    except (ValueError,TypeError,UnicodeError,RecursionError):
+        handler.close_connection=True
+        return handler.json(409,{"ok":False,"error":"enrollment_request_rejected"})
+
+
+def get(handler,store,route,query_string):
+    try:
+        query=parse_qs(query_string,keep_blank_values=True,max_num_fields=3)
+        if any(len(x)!=1 for x in query.values()):
+            raise ValueError("invalid_query")
+        action=route[len(PREFIX):]
+        if set(query)!=({"project"} if action=="inventory" else {"project","identity_id"}):
+            raise ValueError("invalid_query")
+        scope=authorize(handler.headers.get("Authorization"),query["project"][0])
+        if action=="inventory":
+            result=store.enrollment.inventory(scope)
+        elif action=="record":
+            result=store.enrollment.get(scope,query["identity_id"][0])
+        else:
+            return handler.json(404,{"ok":False,"error":"enrollment_route_not_found"})
+        return handler.json(200,{"ok":True,"result":result})
+    except PermissionError:
+        return handler.json(403,{"ok":False,"error":"enrollment_scope_denied"})
+    except KeyError:
+        return handler.json(404,{"ok":False,"error":"enrollment_record_not_found"})
+    except (ValueError,TypeError):
+        return handler.json(400,{"ok":False,"error":"invalid_enrollment_query"})

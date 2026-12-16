@@ -1,0 +1,106 @@
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+
+from services.system.msc_master_entrypoint import runtime_contract, serve_master, SCHEMA
+from services.system.msc_master_ownership import ENTRYPOINTS
+
+
+class MasterEntrypointTests(unittest.TestCase):
+    def test_contract_preserves_distinct_profiles_without_false_health(self):
+        for mode in ENTRYPOINTS:
+            result = runtime_contract(mode)
+            self.assertEqual(result["schema"], SCHEMA)
+            self.assertEqual(result["health_route"], "/api/health")
+            self.assertFalse(result["grants_authority"])
+            self.assertFalse(result["route_inventory_is_live_readiness"])
+            self.assertFalse(result["candidate_cycle_external_execution"])
+            self.assertEqual(bool(result["candidate_brain_routes"]), mode != "server")
+        self.assertTrue(runtime_contract("server_runtime")["portable_runtime_wired"])
+        with self.assertRaises(ValueError):
+            runtime_contract("lab")
+
+    def test_bootstrap_closes_on_failure_and_stops_monitor(self):
+        class Handler:
+            runtime_entrypoint = "server_runtime"
+        started = threading.Event()
+        stopped = threading.Event()
+        closed = []
+        def monitor(stop):
+            started.set()
+            stop.wait(5)
+            stopped.set()
+        class FakeServer:
+            def __init__(self, addr, handler):
+                self.addr = addr
+            def __enter__(self):
+                return self
+            def __exit__(self, *_):
+                closed.append(True)
+            def serve_forever(self):
+                if not started.wait(2):
+                    raise AssertionError("monitor did not start")
+                raise RuntimeError("fixture")
+        with self.assertRaisesRegex(RuntimeError, "fixture"):
+            serve_master("127.0.0.1", 0, Handler, server_factory=FakeServer, monitor=monitor)
+        self.assertTrue(stopped.is_set())
+        self.assertEqual(closed, [True])
+
+    def test_bind_failure_never_starts_monitor(self):
+        class Handler:
+            runtime_entrypoint = "server_runtime"
+        started = []
+        def broken(*_):
+            raise OSError("bind fixture")
+        with self.assertRaises(OSError):
+            serve_master("127.0.0.1", 0, Handler, server_factory=broken,
+                         monitor=lambda stop: started.append(True))
+        self.assertEqual(started, [])
+
+    def test_real_http_handler_profiles(self):
+        # One disposable process imports all four layers, then serves each
+        # actual handler sequentially on an ephemeral local port. No live
+        # endpoint, real corpus, or host monitor is used.
+        code = """
+import importlib, json, threading, urllib.request, urllib.error
+from http.server import ThreadingHTTPServer
+from services.system.msc_master_ownership import ENTRYPOINTS
+out = []
+for mode in ENTRYPOINTS:
+    module = importlib.import_module(mode)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), module.H)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        base = "http://127.0.0.1:" + str(server.server_port)
+        def get(path):
+            with urllib.request.urlopen(base + path, timeout=5) as response:
+                return json.load(response)
+        health = get("/api/health")
+        contract = get("/api/master/runtime-contract")
+        assert health["ok"] and health["service"] == "master-system", health
+        assert health["runtime_contract"] == contract, (health, contract)
+        assert contract["entrypoint"] == mode, contract
+        if mode != "server":
+            brain = get("/api/brain/state")
+            assert brain["ok"], brain
+        out.append(mode)
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(5)
+print(json.dumps(out))
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            env = os.environ.copy()
+            env.update(MASTER_DATA_DIR=tmp, MASTER_INGEST_URL="http://127.0.0.1:9",
+                       MASTER_SANDBOX_URL="http://127.0.0.1:9")
+            result = subprocess.run([sys.executable, "-c", code], env=env,
+                                    capture_output=True, text=True, timeout=120)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(json.loads(result.stdout.splitlines()[-1]), list(ENTRYPOINTS))

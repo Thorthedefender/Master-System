@@ -11,6 +11,7 @@ from urllib.parse import urlparse, parse_qs
 import json, os, sqlite3, uuid, datetime, hashlib, re, shutil, subprocess
 
 from services.system.msc_master_ownership import claim_entrypoint, owned_path, state_root
+from services.system.msc_master_entrypoint import CONTRACT_PATH, runtime_contract, serve_master
 
 ROOT = Path(__file__).resolve().parent
 if __name__ == "__main__":
@@ -516,6 +517,7 @@ def api_payload(path, method, body=None):
 HTML='''<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Master System</title><link rel="stylesheet" href="/assets/master.css"></head><body><div id="app"></div><script src="/assets/master.js"></script></body></html>'''
 
 class H(BaseHTTPRequestHandler):
+    runtime_entrypoint = "server"
     def log_message(self,fmt,*args): print('[master]',fmt%args)
     def json(self,status,obj):
         raw=json.dumps(obj,indent=2,default=str).encode(); self.send_response(status); self.send_header('Content-Type','application/json'); self.send_header('Cache-Control','no-store'); self.send_header('Content-Length',str(len(raw))); self.end_headers(); self.wfile.write(raw)
@@ -523,6 +525,11 @@ class H(BaseHTTPRequestHandler):
         raw=HTML.encode(); self.send_response(200); self.send_header('Content-Type','text/html; charset=utf-8'); self.send_header('Content-Length',str(len(raw))); self.end_headers(); self.wfile.write(raw)
     def do_GET(self):
         u=urlparse(self.path)
+        if u.path == CONTRACT_PATH:
+            return self.json(200, runtime_contract(self.runtime_entrypoint))
+        if u.path == '/api/health':
+            status, payload = api('GET', u.path, {})
+            return self.json(status, {**payload, 'runtime_contract': runtime_contract(self.runtime_entrypoint)})
         if u.path.startswith('/api/'):
             status,p=api('GET',u.path,{}); return self.json(status,p)
         if u.path.startswith('/assets/'):
@@ -548,4 +555,4 @@ class H(BaseHTTPRequestHandler):
         status,p=api('POST',u.path,body); self.json(status,p)
 
 if __name__=='__main__':
-    host=os.environ.get('MASTER_HOST','0.0.0.0'); port=int(os.environ.get('MASTER_PORT','8000')); print(f'Master System: http://{host}:{port}/master'); ThreadingHTTPServer((host,port),H).serve_forever()
+    host=os.environ.get('MASTER_HOST','0.0.0.0'); port=int(os.environ.get('MASTER_PORT','8000')); print(f'Master System: http://{host}:{port}/master'); serve_master(host, port, H, server_factory=ThreadingHTTPServer)

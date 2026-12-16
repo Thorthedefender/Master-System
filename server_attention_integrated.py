@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from services.system.msc_master_ownership import claim_entrypoint, owned_path
+from services.system.msc_master_entrypoint import CONTRACT_PATH, runtime_contract, serve_master
 from services.system.msc_master_runtime_context import reject_body_context
 
 if __name__ == "__main__":
@@ -44,6 +45,7 @@ COGNITIVE_RUNTIME = CognitiveRuntimeCoordinator(
 
 
 class H(integrated.H):
+    runtime_entrypoint = "server_attention_integrated"
     server_version = "MasterSystem/cognitive-integrated"
 
     def _send_augmented_page(self, path: Path, scripts: list[str]) -> None:
@@ -146,4 +148,4 @@ if __name__ == "__main__":
     print(f"Master System: http://{host}:{port}/master"); print(f"Brain Center: http://{host}:{port}/master/brain")
     print(f"Attention Center: http://{host}:{port}/master/attention"); print(f"Decision Center: http://{host}:{port}/master/decision")
     print(f"Homeostasis: http://{host}:{port}/master/homeostasis"); print(f"Skills: http://{host}:{port}/master/skills")
-    ThreadingHTTPServer((host, port), H).serve_forever()
+    serve_master(host, port, H, server_factory=ThreadingHTTPServer)

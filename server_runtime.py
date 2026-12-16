@@ -21,6 +21,7 @@ from http.server import ThreadingHTTPServer
 
 from pathlib import Path
 from services.system.msc_master_ownership import claim_entrypoint, owned_path
+from services.system.msc_master_entrypoint import CONTRACT_PATH, runtime_contract, serve_master
 
 if __name__ == "__main__":
     claim_entrypoint("server_runtime", Path(__file__).resolve().parent)
@@ -8862,6 +8863,7 @@ def _host_notification_monitor(stop: threading.Event) -> None:
 
 
 class H(cognitive.H):
+    runtime_entrypoint = "server_runtime"
     server_version = "MasterSystem/portable-runtime"
 
     def _send_augmented_page(self, path, scripts: list[str]) -> None:
@@ -22862,10 +22864,4 @@ if __name__ == "__main__":
     print(f"Remote access: http://{host}:{port}/master/remote")
     print(f"Secure Connector admin: http://{host}:{port}/master/connector")
     print(f"Notifications: http://{host}:{port}/master/notifications")
-    stop = threading.Event()
-    monitor = threading.Thread(target=_host_notification_monitor, args=(stop,), name="msc-host-notification-monitor", daemon=True)
-    monitor.start()
-    try:
-        ThreadingHTTPServer((host, port), H).serve_forever()
-    finally:
-        stop.set()
+    serve_master(host, port, H, server_factory=ThreadingHTTPServer, monitor=_host_notification_monitor)

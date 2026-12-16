@@ -27,6 +27,7 @@ from urllib.parse import parse_qs, urlparse
 from urllib.request import Request, urlopen
 
 from services.system.msc_master_ownership import claim_entrypoint, owned_path
+from services.system.msc_master_entrypoint import CONTRACT_PATH, runtime_contract, serve_master
 from services.system.msc_master_runtime_context import reject_body_context
 
 if __name__ == "__main__":
@@ -194,6 +195,7 @@ def _update_status_payload() -> dict:
 
 
 class H(master.H):
+    runtime_entrypoint = "server_integrated"
     server_version = "MasterSystem/integrated-control"
 
     def _send_file(self, path: Path, content_type: str) -> None:
@@ -652,4 +654,4 @@ if __name__ == "__main__":
     print(f"People UI: http://{host}:{port}/master/people")
     print(f"Handoff Lab: http://{host}:{port}/master/handoff-lab -> {SANDBOX_UPSTREAM}")
     print(f"Update Center: http://{host}:{port}/master/updates")
-    ThreadingHTTPServer((host, port), H).serve_forever()
+    serve_master(host, port, H, server_factory=ThreadingHTTPServer)

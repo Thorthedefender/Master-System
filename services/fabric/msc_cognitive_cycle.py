@@ -397,6 +397,7 @@ class CognitiveCycleEngine:
                     "memory_recall": result.get("memory_recall", {}),
                     "world_context": result.get("world_context", {}),
                     "action": result.get("action", {}),
+                    "runtime_context": result.get("runtime_context"),
                     "trace": result.get("trace", []),
                 })
             return output

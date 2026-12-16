@@ -42,7 +42,8 @@ def post(handler,store,route):
         if action.startswith("semantic/"):
             operations={"semantic/stage":technical_semantic.stage,"semantic/preview":technical_semantic.preview,
                 "semantic/review":technical_semantic.review,"semantic/remove":technical_semantic.remove,
-                "semantic/expire":technical_semantic.expire}
+                "semantic/expire":technical_semantic.expire,"semantic/batch":technical_semantic.batch_stage,
+                "semantic/index/commit":technical_semantic.index_commit,"semantic/reprocess/preview":technical_semantic.reprocess_preview}
             operation=operations.get(action)
             if operation is None:
                 return handler.json(404,{"ok":False,"error":"semantic_route_not_found"})
@@ -156,14 +157,25 @@ def get(handler,store,route,query_string):
             raise ValueError("invalid_query")
         action=route[len(PREFIX):]
         if action.startswith("semantic/"):
-            if action not in ("semantic/inventory","semantic/accepted"):
+            routes={"semantic/inventory":({"project"},{"after","limit"}),
+                "semantic/accepted":({"project"},{"after","limit"}),
+                "semantic/search":({"project","subject","property"},{"limit"}),
+                "semantic/index/preview":({"project"},set()),"semantic/diagnostics":({"project"},set())}
+            if action not in routes:
                 return handler.json(404,{"ok":False,"error":"semantic_route_not_found"})
-            if "project" not in query or set(query)-{"project","after","limit"}:
+            required,optional=routes[action]
+            if required-set(query) or set(query)-required-optional:
                 raise ValueError("invalid_query")
             semantic_scope=technical_semantic.authorize(handler.headers.get("Authorization"),query["project"][0])
-            operation=technical_semantic.inventory if action=="semantic/inventory" else technical_semantic.accepted_page
-            result=operation(store,semantic_scope,query.get("after",[""])[0],
-                int(query.get("limit",["50"])[0]))
+            if action=="semantic/search":
+                result=technical_semantic.search(store,semantic_scope,query["subject"][0],query["property"][0],int(query.get("limit",["50"])[0]))
+            elif action=="semantic/index/preview":
+                result=technical_semantic.index_preview(store,semantic_scope)
+            elif action=="semantic/diagnostics":
+                result=technical_semantic.diagnostics(store,semantic_scope)
+            else:
+                operation=technical_semantic.inventory if action=="semantic/inventory" else technical_semantic.accepted_page
+                result=operation(store,semantic_scope,query.get("after",[""])[0],int(query.get("limit",["50"])[0]))
             return handler.json(200,{"ok":True,"result":result})
         if action.startswith("technical/"):
             route_fields={"technical/ontology":({"project"},set()),

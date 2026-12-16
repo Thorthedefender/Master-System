@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–087, 089–090, 092–093 and 095 implementation submitted, validation pending; 088, 091, 094 and 096 partially implemented, validation pending; 097–500 remain OPEN. No transaction formally accepted.
+Transactions 001–087, 089–090, 092–093, 095 and 097–098 implementation submitted, validation pending; 088, 091, 094 and 096 partially implemented, validation pending; 099–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -133,8 +133,8 @@ Transactions 001–087, 089–090, 092–093 and 095 implementation submitted, v
 | PR37-094 | PARTIAL_VALIDATION_PENDING | Multi-goal separation |
 | PR37-095 | IMPLEMENTED_VALIDATION_PENDING | Independent self-check |
 | PR37-096 | PARTIAL_VALIDATION_PENDING | Source withdrawal invalidation |
-| PR37-097 | OPEN | Reasoning regression corpus |
-| PR37-098 | OPEN | Reasoning error taxonomy |
+| PR37-097 | IMPLEMENTED_VALIDATION_PENDING | Reasoning regression corpus |
+| PR37-098 | IMPLEMENTED_VALIDATION_PENDING | Reasoning error taxonomy |
 | PR37-099 | OPEN | Private reasoning telemetry |
 | PR37-100 | OPEN | Reasoning acceptance gate |
 | PR37-101 | OPEN | Goal normalization |
@@ -819,3 +819,10 @@ Next scoped transaction: PR37-095 (Independent self-check).
 PR37-095 `63dbab8`: independently recompute grounding, missing-information disposition, retained evidence uncertainty and abstention without candidate score input; verify review-only plan and authority boundary. Structural verifier shares native policy functions, not an external factual oracle. PR37-096 `f19c61a`: bounded native dependency index, live retained memory/lineage and association record rechecks, World Model revision/freshness and rule revision checks, run-local replay cache invalidation and core/executive disposition rechecks. Historical preview marked audit-only. PARTIAL: external grant revocation feeds, authenticated source reauthorization, durable reverse dependency index and atomic cross-store invalidation remain outstanding; cross-request reuse remains disabled. Thirteen regression methods added, unexecuted; actual local git ls-remote failed DNS exit 128. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094 and 096 remain partial.
 
 Next scoped transaction: PR37-097 (Reasoning regression corpus).
+
+
+## PR37 implementation batch 097–098
+
+PR37-097 `c6ebc52`: versioned 18-case synthetic reasoning corpus across seven categories, positive/negative coverage, actual native checker calls and redacted result matrix, corpus digest. PR37-098 `c08cb58`: fixed reasoning outcome taxonomy in both native cycle HTTP handlers, distinguishes 12 failure categories and completed review states; suppresses raw exception and gap text, preserves fixed recovery guidance and nonexecution. Twelve regression methods added, unexecuted; local git ls-remote confirmed DNS failure exit 128. Corpus is unit-level synthetic evaluation, not live or end-to-end acceptance evidence. Error response changes (verification 409, resource 503, raw detail/gaps removed) need client/route compatibility tests; unknown runtime ValueError/TypeError conservatively classified as verifier failure. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094 and 096 remain partial.
+
+Next scoped transaction: PR37-099 (Private reasoning telemetry).

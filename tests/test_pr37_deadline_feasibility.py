@@ -1,0 +1,42 @@
+import unittest
+from datetime import datetime,timezone,timedelta
+from services.fabric.msc_deadline_feasibility import estimate
+from services.fabric.msc_plan_resources import DIMENSIONS
+NOW=datetime(2026,1,1,tzinfo=timezone.utc)
+def fixture():
+    g={"order":["a","b","c"],"required_closure":["a","c"],
+       "steps":[{"id":"a","depends_on":[]},{"id":"b","depends_on":[]},{"id":"c","depends_on":["a"]}]}
+    demands={k:{d:1000 for d in DIMENSIONS} for k in g["order"]}
+    waves={"review_waves":[{"step_ids":["a"]},{"step_ids":["b"]},{"step_ids":["c"]}]}
+    return g,{"c":NOW+timedelta(milliseconds=2500)},NOW,({},demands),waves
+class DeadlineTests(unittest.TestCase):
+    def test_critical_path(self):
+        r=estimate(*fixture())
+        self.assertEqual(r["mandatory_critical_path"],["a","c"])
+        self.assertEqual(r["mandatory_critical_path_ms"],2000)
+        self.assertEqual(r["rows"][0]["status"],"review_schedule_miss_risk")
+    def test_impossible_reported_window(self):
+        g,t,n,r,w=fixture();t["c"]=n+timedelta(milliseconds=1999)
+        self.assertEqual(estimate(g,t,n,r,w)["rows"][0]["status"],"critical_path_exceeds_reported_window")
+    def test_exact_deadline_boundary(self):
+        g,t,n,r,w=fixture();t["c"]=n+timedelta(milliseconds=3000)
+        row=estimate(g,t,n,r,w)["rows"][0]
+        self.assertEqual(row["status"],"fits_reported_projection_only")
+        self.assertFalse(row["actual_completion_guaranteed"])
+    def test_elapsed_deadline(self):
+        g,t,n,r,w=fixture();t["c"]=n
+        self.assertEqual(estimate(g,t,n,r,w)["rows"][0]["status"],"deadline_elapsed")
+    def test_missing_duration_propagates(self):
+        g,t,n,r,w=fixture();del r[1]["a"]
+        result=estimate(g,t,n,r,w)
+        self.assertIsNone(result["mandatory_critical_path_ms"])
+        self.assertEqual(result["rows"][0]["status"],"duration_or_schedule_unknown")
+    def test_zero_not_assumed_instantaneous(self):
+        g,t,n,r,w=fixture();r[1]["a"]["elapsed_ms"]=0
+        self.assertIsNone(estimate(g,t,n,r,w)["mandatory_critical_path_ms"])
+    def test_capacity_held_schedule_unknown(self):
+        g,t,n,r,w=fixture();w["review_waves"]=[]
+        self.assertEqual(estimate(g,t,n,r,w)["rows"][0]["status"],"duration_or_schedule_unknown")
+    def test_parallel_wave_shortens_projected_finish(self):
+        g,t,n,r,w=fixture();w["review_waves"]=[{"step_ids":["a","b"]},{"step_ids":["c"]}]
+        self.assertEqual(estimate(g,t,n,r,w)["rows"][0]["review_wave_finish_ms"],2000)

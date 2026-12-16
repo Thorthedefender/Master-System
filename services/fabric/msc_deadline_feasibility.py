@@ -1,0 +1,95 @@
+"""PR37-133: projected deadline feasibility, not a completion guarantee."""
+from datetime import timedelta
+from services.fabric.msc_goal_normalization import digest
+from services.fabric.msc_context_budget import canonical
+from services.fabric.msc_plan_graph import validate
+from services.fabric.msc_plan_resources import parse as resource_contract
+from services.fabric.msc_plan_timing import deadlines,instant
+from services.fabric.msc_parallel_plan import assess as parallel_review
+from services.fabric.msc_constraint_verification import projection
+
+SCHEMA="MSC-DEADLINE-FEASIBILITY-1.0"
+
+def delta_ms(delta):
+    return (delta.days*86400+delta.seconds)*1000+delta.microseconds//1000
+
+def estimate(graph,times,as_of,resources,parallel):
+    steps={r["id"]:r for r in graph["steps"]}
+    required=set(graph["required_closure"])
+    demand=resources[1] if resources is not None else {}
+    duration={key:demand[key]["elapsed_ms"] if key in demand and demand[key]["elapsed_ms"]>0 else None
+              for key in steps}
+    earliest={}
+    paths={}
+    for key in graph["order"]:
+        deps=steps[key]["depends_on"]
+        if duration[key] is None or any(earliest[d] is None for d in deps):
+            earliest[key]=None
+            paths[key]=None
+            continue
+        parent=max(deps,key=lambda d:(earliest[d],d)) if deps else None
+        earliest[key]=duration[key]+(earliest[parent] if parent is not None else 0)
+        paths[key]=[*paths[parent],key] if parent is not None else [key]
+    # Barrier waves deliberately model a conservative serialized batch schedule.
+    # The resulting number is a projection of declared durations, not an SLA.
+    wave_finish={}
+    elapsed=0
+    for wave in parallel["review_waves"]:
+        ids=wave["step_ids"]
+        if any(duration[k] is None for k in ids):
+            break
+        elapsed+=max(duration[k] for k in ids)
+        for key in ids:
+            wave_finish[key]=elapsed
+    rows=[]
+    for key in graph["order"]:
+        if key not in times:
+            continue
+        remaining=delta_ms(times[key]-as_of)
+        lower=earliest[key]
+        projected=wave_finish.get(key)
+        if remaining<=0:
+            status="deadline_elapsed"
+        elif lower is not None and lower>remaining:
+            status="critical_path_exceeds_reported_window"
+        elif projected is not None and projected>remaining:
+            status="review_schedule_miss_risk"
+        elif lower is None or projected is None:
+            status="duration_or_schedule_unknown"
+        else:
+            status="fits_reported_projection_only"
+        rows.append({"step_id":key,"mandatory":key in required,"deadline":times[key].isoformat(),
+            "remaining_ms":remaining,"dependency_path_ms":lower,"critical_path":paths[key],
+            "review_wave_finish_ms":projected,"status":status,"actual_completion_guaranteed":False})
+    complete=bool(required) and all(earliest[k] is not None for k in required)
+    critical=max(required,key=lambda k:(earliest[k],k)) if complete else None
+    return {"rows":rows,"mandatory_critical_path_ms":earliest[critical] if critical is not None else None,
+        "mandatory_critical_path":paths[critical] if critical is not None else None,
+        "missing_duration_steps":sorted(k for k,v in duration.items() if v is None),
+        "review_hold":bool(times),"miss_risk_steps":[r["step_id"] for r in rows
+            if r["status"]!="fits_reported_projection_only"]}
+
+def assess(goal,observations,constraints,scoped,facts,as_of):
+    graph=validate(goal,observations,constraints,scoped)
+    times=deadlines(observations,graph)
+    resources=resource_contract(observations,graph)
+    parallel=parallel_review(goal,observations,constraints,scoped,facts)
+    start=instant(as_of)
+    material=estimate(graph,times,start,resources,parallel)
+    receipt={"schema":SCHEMA,"declared":bool(times),"as_of":start.isoformat() if times else None,
+        "graph_sha256":graph.get("graph_sha256"),"parallel_sha256":parallel["parallel_sha256"],
+        **material,"duration_source":"caller_reported_elapsed_ms","historical_metrics_verified":False,
+        "live_capacity_verified":False,"remaining_native_work_verified":False,
+        "completion_guaranteed":False,"execution_allowed":False,"grants_authority":False}
+    return {**receipt,"deadline_sha256":digest(receipt)}
+
+def verify_cycle_deadlines(cycle):
+    ev=cycle["evidence"]
+    actual=ev["deadline_feasibility"]
+    expected=assess(cycle["goal"],cycle["observations"],cycle["constraints"],
+        cycle["context_manifest"]["scope_admission_checked"],
+        projection(cycle["logic"],ev,cycle["contradiction_graph"],cycle["observations"]),
+        actual["as_of"] or "2000-01-01T00:00:00+00:00")
+    if canonical(expected)!=canonical(actual):
+        raise ValueError("deadline_feasibility_receipt_mismatch")
+    return expected

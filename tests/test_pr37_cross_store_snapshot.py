@@ -50,3 +50,21 @@ class SnapshotConsistencyTests(unittest.TestCase):
             self.assertTrue(result["snapshot_consistency"]["partial"])
             self.assertEqual(result["snapshot_consistency"]["component_failures"][0]["component"],"memory")
             self.assertFalse((root/CORE[1]).exists())
+
+
+    def test_missing_native_store_does_not_invoke_legacy_creator(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            self.seed(root)
+            (root/CORE[1]).unlink()
+            def read():
+                failures=[]
+                def must_not_run():
+                    self.fail("legacy writable connection would create the absent database")
+                self.assertIsNone(partial_read("memory_v2",must_not_run,failures))
+                return {"ok":True,"_snapshot_read_failures":failures}
+            receipt=capture(root,read)["snapshot_consistency"]
+            self.assertTrue(receipt["partial"])
+            self.assertEqual(receipt["component_failures"][0]["reason"],
+                             "initial_store_observation_unavailable")
+            self.assertFalse((root/CORE[1]).exists())

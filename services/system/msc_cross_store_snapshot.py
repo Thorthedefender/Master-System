@@ -7,6 +7,7 @@ stores; no automatic retry, reconciliation write or authority is implied.
 from __future__ import annotations
 
 from contextlib import ExitStack, closing
+from contextvars import ContextVar
 from pathlib import Path
 import sqlite3
 import uuid
@@ -16,9 +17,18 @@ from services.system.msc_master_ownership import owned_path, OwnershipError, STO
 SCHEMA = "MSC-CROSS-STORE-SNAPSHOT-1.0"
 CORE = ("cognitive-cycles.sqlite3", "memory-fabric.sqlite3", "world-model.sqlite3")
 EXECUTIVE = STORES["server_attention_integrated"]
+_BLOCKED = ContextVar("msc_snapshot_blocked_stores", default=frozenset())
+_COMPONENT_STORE = dict(zip(("brain", "memory_v2", "world_model", "attention", "curiosity", "conflicts", "decisions", "homeostasis", "skills"), CORE + EXECUTIVE))
+
+
+def store_available(component):
+    return _COMPONENT_STORE.get(component) not in _BLOCKED.get()
 
 
 def partial_read(name, reader, failures):
+    if not store_available(name):
+        failures.append({"component": name, "reason": "initial_store_observation_unavailable"})
+        return None
     try:
         result = reader()
         if not isinstance(result, dict) or (result.get("ok") is False and "_snapshot_read_failures" not in result):
@@ -65,7 +75,11 @@ def capture(root, reader, *, executive=False):
             except (OSError, sqlite3.Error, OwnershipError):
                 continue
         failures = []
-        result = partial_read("composite", reader, failures)
+        token = _BLOCKED.set(_BLOCKED.get() | (set(names) - monitors.keys()))
+        try:
+            result = partial_read("composite", reader, failures)
+        finally:
+            _BLOCKED.reset(token)
         if result is None:
             result = {"ok": False, "summary": {}, "error": "composite_read_unavailable"}
         failures.extend(result.pop("_snapshot_read_failures", []))

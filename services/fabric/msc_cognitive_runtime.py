@@ -99,7 +99,6 @@ class CognitiveRuntimeCoordinator:
     def state(self) -> dict[str, Any]:
         failures = []
         brain = partial_read("brain", self.cycle_engine.state, failures)
-        core_available = brain is not None
         brain = brain if brain is not None else {"ok": False, "error": "core_read_unavailable"}
         failures.extend(brain.pop("_snapshot_read_failures", []))
         attention = partial_read("attention", self.attention_store.state, failures)

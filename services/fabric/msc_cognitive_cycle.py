@@ -19,7 +19,7 @@ from pathlib import Path
 from services.storage.msc_sqlite import durable_connect
 from typing import Any
 from services.system.msc_master_runtime_context import contextual, current_context
-from services.system.msc_cross_store_snapshot import partial_read
+from services.system.msc_cross_store_snapshot import partial_read, store_available
 from services.fabric.msc_evidence_envelope import evidence_envelope, SAFETY_KEYS
 from services.system.msc_master_write_arbitration import arbitrate_cognitive_write
 
@@ -451,6 +451,9 @@ class CognitiveCycleEngine:
             return output
 
     def state(self) -> dict[str, Any]:
+        if not store_available("brain"):
+            return {"ok": False, "summary": {}, "error": "core_read_unavailable",
+                    "_snapshot_read_failures": [{"component": "brain", "reason": "initial_store_observation_unavailable"}]}
         with self._lock, self._connect() as con:
             cycles = con.execute("SELECT COUNT(*) FROM cognitive_cycles").fetchone()[0]
             feedback = con.execute("SELECT COUNT(*) FROM cognitive_feedback").fetchone()[0]

@@ -22,13 +22,17 @@ SOURCE_CAPABILITY = "CAP-239"
 AUDIT_UNIT = "LT-AUDIT-MIG-239"
 MAX_FILE_BYTES = 2_000_000
 # Each path and Git blob SHA was checked against PR33 head at registration.
+# PR36 round 3: explicitly re-pin three reviewed fixture revisions at 1b97798.
+# Lifecycle: real leased dispatch, atomic replay and stale preview rejection.
+# Identity/Learning: raw mentions remain unresolved without explicit association.
+# No fixture match is an execution approval or a source-project parity claim.
 # A changed file must be explicitly re-pinned; silent fixture drift is blocked.
 FIXTURE_DEFINITIONS: tuple[tuple[str, str, str, str], ...] = (
-    ("MSC-FIX-INGEST-001", "INGEST", "tests/ingest/test_ingest_workflow_lifecycle.py", "b8a2d2bc7d8ab0301692a752684be2f649db3748"),
+    ("MSC-FIX-INGEST-001", "INGEST", "tests/ingest/test_ingest_workflow_lifecycle.py", "f50261d1c14de3730b775b63970e707a492ee539"),
     ("MSC-FIX-RELATIONAL-001", "RELATIONAL", "tests/test_relational_runtime.py", "31c5b9493dc6b9112c17d333d0011a42d12a8090"),
-    ("MSC-FIX-IDENTITY-001", "IDENTITY", "tests/test_identity_store.py", "21ed52b51b65738b598db8da7fe2cf90d6ea83b8"),
+    ("MSC-FIX-IDENTITY-001", "IDENTITY", "tests/test_identity_store.py", "cab7d0b1b08d8fd0fb31c3e8524c3848634a1ac7"),
     # Re-pinned after the GAP-014 and 319 recovery-provenance assertions were reviewed.
-    ("MSC-FIX-LEARNING-001", "LEARNING", "tests/test_learning_runtime.py", "cf8ddfa93e2a8e8e7ce0529f8a1c5d651a95d7b3"),
+    ("MSC-FIX-LEARNING-001", "LEARNING", "tests/test_learning_runtime.py", "a71fc4a931c9e902a3b36551640d93d59f292307"),
     ("MSC-FIX-PROVENANCE-001", "PROVENANCE", "tests/ingest/test_provenance_lineage_graph.py", "cda6bc9e0d13b79dbc173671d51eae70da2b6842"),
     ("MSC-FIX-RUNTIME-001", "RUNTIME", "tests/test_canonical_routes.py", "00eddda2cfbf841db730afb1ebe44f749b8507e9"),
     ("MSC-FIX-MIGRATION-001", "MIGRATION", "tests/test_migration_runtime.py", "3b13a1b99f5b49557c4b56feb3751a6be3fc15fa"),

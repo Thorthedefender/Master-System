@@ -22,6 +22,13 @@ def assess(evidence,manifest,graph,seed):
         tier="declared_read"
     else:
         tier="unknown"
+    risk_receipt=evidence.get("plan_risk")
+    if risk_receipt is not None and risk_receipt.get("declared"):
+        risk_rows=risk_receipt["steps"]
+        if any(r["minimum_known_tier"] in ("high","critical") for r in risk_rows):
+            tier="high_impact"
+        elif any(r["tier"]=="unknown" for r in risk_rows) and tier!="high_impact":
+            tier="unknown"
     policy=POLICY[tier]
     bound=seed["initial_planning_score_ceiling"]
     # Native retained records are not authenticated independent evidence.
@@ -54,6 +61,8 @@ def assess(evidence,manifest,graph,seed):
           "feasibility":evidence["plan_feasibility"]}),
         "preference_score_used":False,"source_truth_verified":False,
         "execution_allowed":False,"grants_authority":False}
+    if risk_receipt is not None:
+        receipt["risk_receipt_sha256"]=digest(risk_receipt)
     return {**receipt,"receipt_sha256":digest(receipt)}
 
 def verify_cycle_sufficiency(cycle):

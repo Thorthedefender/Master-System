@@ -15,6 +15,7 @@ from services.system.msc_master_inspection import INSPECTION_PATH, inspect_statu
 from services.system.msc_master_state_export import EXPORT_PATH, export_http
 from services.system.msc_master_record_integrity import inspect_record, repair_preview, INTEGRITY_PATH
 from services.system.msc_master_reconstruction import RECONSTRUCTION_PATH, reconstruction_http
+from services.system.msc_master_lab_registry import LAB_REGISTRY_PATH, registry_report
 
 from services.system.msc_master_ownership import claim_entrypoint, owned_path, state_root, OwnershipError
 from services.system.msc_master_startup_migrations import BASE, apply_startup_migrations
@@ -385,6 +386,10 @@ def safe_path(rel):
     return p if p==ROOT or ROOT in p.parents else None
 
 def api(method,path,body,query=""):
+    if path == LAB_REGISTRY_PATH:
+        if method != 'GET': return 405, {'ok':False,'error':'lab_registry_read_only'}
+        if query: return 400, {'ok':False,'error':'invalid_lab_registry_query'}
+        return 200, registry_report()
     if path == INTEGRITY_PATH and method != 'GET':
         return 405, {'ok':False,'error':'integrity_preview_read_only'}
     if path == RECONSTRUCTION_PATH:
@@ -578,7 +583,7 @@ class H(BaseHTTPRequestHandler):
             return False
         # Only explicitly approved read-only diagnostics remain available in degraded boot.
         safe = {'/api/health', CONTRACT_PATH, INVENTORY_PATH, TOPOLOGY_PATH,
-                CATALOG_PATH, COMPATIBILITY_PATH, READINESS_PATH, LIFECYCLE_PATH, HEALTH_MATRIX_PATH, POLICY_PATH, PROVENANCE_PATH, ROLLOUT_PATH, FEATURE_PATH, COMPONENT_CONTRACT_PATH, INSPECTION_PATH, INTEGRITY_PATH}
+                CATALOG_PATH, COMPATIBILITY_PATH, READINESS_PATH, LIFECYCLE_PATH, HEALTH_MATRIX_PATH, POLICY_PATH, PROVENANCE_PATH, ROLLOUT_PATH, FEATURE_PATH, COMPONENT_CONTRACT_PATH, INSPECTION_PATH, INTEGRITY_PATH, LAB_REGISTRY_PATH}
         route = urlparse(self.path).path
         if route in safe:
             return False

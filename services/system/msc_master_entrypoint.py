@@ -36,6 +36,8 @@ def runtime_contract(entrypoint: str) -> dict:
         "environment": config.values.get("MSC_MASTER_ENVIRONMENT", "production") if managed else "unmanaged",
         "environment_root_bound": managed,
         "lab_runtime_available": False,
+        "lab_interface_registry_route": "/api/master/lab-interface-registry",
+        "lab_dispatch_allowed": False,
         "entrypoint": entrypoint,
         "profile": "canonical" if entrypoint == "server_runtime" else "compatibility",
         "health_route": "/api/health",

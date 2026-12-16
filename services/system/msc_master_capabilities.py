@@ -107,6 +107,7 @@ REGISTRY = CapabilityRegistry((
     Capability("master.health", 1, "GET", "/api/health", 0, ("master.db",), "existing_health_boundary"),
     Capability("master.runtime-contract", 1, "GET", "/api/master/runtime-contract", 0, (), "existing_inspection_boundary"),
     Capability("master.component-inventory", 1, "GET", "/api/master/component-inventory", 0, (), "existing_inspection_boundary"),
+    Capability("master.lab-interface-registry", 1, "GET", "/api/master/lab-interface-registry", 0, (), "planning_discovery_only"),
     Capability("master.topology", 1, "GET", "/api/master/topology", 0, (), "existing_inspection_boundary"),
     Capability("brain.state", 1, "GET", "/api/brain/state", 1, _CORE, "existing_native_read_boundary"),
     Capability("brain.cycle", 1, "POST", "/api/brain/cycle", 1, _CORE, "native_candidate_only_no_external_execution"),

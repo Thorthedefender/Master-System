@@ -20,6 +20,7 @@ from urllib.parse import urlsplit
 
 from services.system.msc_master_ownership import ENTRYPOINTS, STORES, owned_path, OwnershipError
 from services.system.msc_master_config import startup_value
+from services.system.msc_master_lab_registry import registry_report
 
 SCHEMA = "MSC-MASTER-COMPONENT-INVENTORY-1.0"
 INVENTORY_PATH = "/api/master/component-inventory"
@@ -166,6 +167,10 @@ def component_inventory(entrypoint, root, *, environ=None, cache=None):
         rows.append({"id": name, "kind": "placeholder", "implemented": False,
                      "configured": False, "reachability": "not_applicable", "health": "unknown",
                      "evidence": "repository_placeholder", "evidence_age_seconds": None})
+    lab = registry_report(environ=environ)
+    rows[-1].update(availability="unavailable", availability_reason="lab_runtime_not_implemented",
+                    planning_registry_status=lab["status"], approved_planning_count=len(lab["items"]),
+                    dispatch_allowed=False)
     return {"schema": SCHEMA, "entrypoint": entrypoint, "components": rows,
             "complete_project_inventory": False, "grants_authority": False,
             "host_acceptance_verified": False}

@@ -94,11 +94,20 @@ def authorize(header,project):
             raise ValueError()
         clean=[]
         for source in sources:
-            fields(source,{"source_id","kind","consent_ref","registration_key"}, {"existing_person_id"})
+            fields(source,{"source_id","kind","consent_ref","registration_key","identity_kind","subject_key"}, {"existing_person_id","reference_ids","participant_subject_keys","aliases"})
             item={k:opaque(source[k]) for k in ("source_id","consent_ref","registration_key")}
             if source["kind"] not in SOURCE_KINDS:
                 raise ValueError()
             item["kind"]=source["kind"]
+            if source["identity_kind"] not in {"person","entity"}:
+                raise ValueError()
+            item["identity_kind"]=source["identity_kind"]
+            item["subject_key"]=opaque(source["subject_key"])
+            for name in ("reference_ids","participant_subject_keys","aliases"):
+                values=source.get(name,[])
+                if not isinstance(values,list) or len(values)>100:
+                    raise ValueError()
+                item[name]=tuple(label(x) if name=="aliases" else opaque(x) for x in values)
             if "existing_person_id" in source:
                 item["existing_person_id"]=opaque(source["existing_person_id"])
             clean.append(item)
@@ -117,6 +126,7 @@ def install(conn):
         CREATE TABLE IF NOT EXISTS identity_enrollment(
             identity_id TEXT PRIMARY KEY, project TEXT NOT NULL, principal TEXT NOT NULL,
             kind TEXT NOT NULL CHECK(kind IN ('person','entity')),
+            subject_key TEXT NOT NULL,
             display_label TEXT, normalized_label TEXT, state TEXT NOT NULL,
             revision INTEGER NOT NULL DEFAULT 0, existing_person_id TEXT,
             created_at TEXT NOT NULL, updated_at TEXT NOT NULL, expires_at TEXT,
@@ -135,6 +145,29 @@ def install(conn):
             project TEXT NOT NULL, namespace TEXT NOT NULL, identifier_digest TEXT NOT NULL,
             identity_id TEXT NOT NULL, PRIMARY KEY(project,namespace,identifier_digest),
             FOREIGN KEY(identity_id) REFERENCES identity_enrollment(identity_id)
+        );
+        CREATE TABLE IF NOT EXISTS identity_enrollment_alias(
+            alias_id TEXT PRIMARY KEY, identity_id TEXT NOT NULL, project TEXT NOT NULL,
+            alias_label TEXT, normalized_alias TEXT, state TEXT NOT NULL,
+            source_id TEXT NOT NULL, consent_digest TEXT NOT NULL, created_at TEXT NOT NULL,
+            FOREIGN KEY(identity_id) REFERENCES identity_enrollment(identity_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_enrollment_alias_conflict ON identity_enrollment_alias(project,normalized_alias,state);
+        CREATE TABLE IF NOT EXISTS identity_enrollment_correction(
+            correction_id TEXT PRIMARY KEY, project TEXT NOT NULL, principal TEXT NOT NULL,
+            source_identity_id TEXT NOT NULL, target_identity_id TEXT NOT NULL,
+            source_revision INTEGER NOT NULL, target_revision INTEGER NOT NULL,
+            state TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+            FOREIGN KEY(source_identity_id) REFERENCES identity_enrollment(identity_id),
+            FOREIGN KEY(target_identity_id) REFERENCES identity_enrollment(identity_id)
+        );
+        CREATE TABLE IF NOT EXISTS identity_enrollment_correction_member(
+            correction_id TEXT NOT NULL, original_association_id TEXT NOT NULL,
+            replacement_association_id TEXT NOT NULL,
+            PRIMARY KEY(correction_id,original_association_id),
+            FOREIGN KEY(correction_id) REFERENCES identity_enrollment_correction(correction_id),
+            FOREIGN KEY(original_association_id) REFERENCES identity_enrollment_subject(association_id),
+            FOREIGN KEY(replacement_association_id) REFERENCES identity_enrollment_subject(association_id)
         );
         CREATE TABLE IF NOT EXISTS identity_enrollment_event(
             seq INTEGER PRIMARY KEY AUTOINCREMENT, identity_id TEXT NOT NULL,
@@ -170,7 +203,10 @@ class Enrollment:
         return row
 
     def _current_sources(self,c,scope,identity_id):
-        allowed={(x["source_id"],x["registration_key"],digest(x["consent_ref"]),x["kind"]) for x in scope.sources}
+        row=self._row(c,scope,identity_id)
+        allowed={(x["source_id"],x["registration_key"],digest(x["consent_ref"]),x["kind"]) for x in scope.sources
+                 if x["subject_key"]==row["subject_key"] and x["identity_kind"]==row["kind"]
+                 and x.get("existing_person_id")==row["existing_person_id"]}
         receipts=c.execute("SELECT source_id,registration_key,consent_digest,source_kind FROM identity_enrollment_source WHERE identity_id=?",(identity_id,)).fetchall()
         return bool(receipts) and all(tuple(x) in allowed for x in receipts)
 
@@ -210,8 +246,8 @@ class Enrollment:
         if registration!=source["registration_key"]:
             raise PermissionError("registration_not_authorized")
         kind=body["kind"]
-        if kind not in {"person","entity"}:
-            raise ValueError("invalid_identity_kind")
+        if kind not in {"person","entity"} or kind!=source["identity_kind"]:
+            raise ValueError("invalid_or_unauthorized_identity_kind")
         original=label(body["display_label"])
         normalized=normalize(original)
         namespace=body.get("namespace")
@@ -239,7 +275,7 @@ class Enrollment:
                 AND state NOT IN ('merged','deleted','retired','withdrawn','declined')""",(scope.project,scope.principal,existing)).fetchall()
             if len(same)>1:
                 raise ValueError("ambiguous_existing_enrollment")
-            if same and same[0]["normalized_label"]!=normalized:
+            if same and (same[0]["normalized_label"]!=normalized or same[0]["subject_key"]!=source["subject_key"]):
                 raise ValueError("existing_enrollment_label_conflict")
         else:
             same=[]
@@ -251,8 +287,10 @@ class Enrollment:
         ts=stamp()
         ident=same[0]["identity_id"] if same else "enroll-"+uuid.uuid4().hex
         if not same:
-            c.execute("INSERT INTO identity_enrollment VALUES(?,?,?,?,?,?,'candidate',0,?,?,?,?)",
-                (ident,scope.project,scope.principal,kind,original,normalized,existing,ts,ts,
+            c.execute("""INSERT INTO identity_enrollment(identity_id,project,principal,kind,subject_key,display_label,
+                normalized_label,state,revision,existing_person_id,created_at,updated_at,expires_at)
+                VALUES(?,?,?,?,?,?,?,'candidate',0,?,?,?,?)""",
+                (ident,scope.project,scope.principal,kind,source["subject_key"],original,normalized,existing,ts,ts,
                  (datetime.now(timezone.utc)+timedelta(days=30)).isoformat(timespec="microseconds")))
             self._event(c,ident,"candidate_registered",0,ts)
         c.execute("INSERT INTO identity_enrollment_source VALUES(?,?,?,?,?,?,?,?,?)",
@@ -303,7 +341,10 @@ class Enrollment:
     def associate(self,scope,source_id,reference,participants):
         scope.require("associate")
         source=scope.source(source_id)
-        reference=digest(opaque(reference))
+        reference=opaque(reference)
+        if reference not in source["reference_ids"]:
+            raise PermissionError("association_reference_not_authorized")
+        reference=digest(reference)
         if not isinstance(participants,list) or not 1<=len(participants)<=20:
             raise ValueError("invalid_participants")
         items=[]
@@ -317,14 +358,161 @@ class Enrollment:
         with closing(self.store.connect()) as c,c:
             c.execute("BEGIN IMMEDIATE")
             for ident,role in items:
-                self._confirmed(c,scope,ident)
-            previous=c.execute("""SELECT identity_id FROM identity_enrollment_subject WHERE project=? AND principal=? AND source_id=?
-                AND reference_digest=? AND role='subject' AND state='active'""",(scope.project,scope.principal,source["source_id"],reference)).fetchone()
+                person=self._confirmed(c,scope,ident)
+                allowed={source["subject_key"]} if role=="subject" else set(source["participant_subject_keys"])
+                if person["subject_key"] not in allowed:
+                    raise PermissionError("participant_not_authorized_for_reference")
+            previous=c.execute("""SELECT identity_id FROM identity_enrollment_subject WHERE project=? AND source_id=?
+                AND reference_digest=? AND role='subject' AND state='active'""",(scope.project,source["source_id"],reference)).fetchone()
             if previous and any(role=="subject" and ident!=previous[0] for ident,role in items):
                 raise ValueError("subject_conflict_requires_correction")
+            # Retired or withdrawn links cannot be silently restored by replay.
+            for ident,role in items:
+                prior=c.execute("""SELECT state FROM identity_enrollment_subject WHERE project=? AND principal=? AND source_id=?
+                    AND reference_digest=? AND identity_id=? AND role=?""",(scope.project,scope.principal,source["source_id"],reference,ident,role)).fetchone()
+                if prior and prior[0]!="active":
+                    raise ValueError("association_requires_authorized_correction")
             ts=stamp()
             for ident,role in items:
                 c.execute("INSERT OR IGNORE INTO identity_enrollment_subject VALUES(?,?,?,?,?,?,?,'active',?,?)",
                     ("assoc-"+uuid.uuid4().hex,scope.project,scope.principal,source["source_id"],reference,ident,role,ts,ts))
             return {"schema":SCHEMA,"participants":len(items),"subject_count":sum(r=="subject" for _,r in items),
                     "automatic_attribution":False,"downstream_projection":False}
+
+
+    def add_alias(self,scope,identity_id,source_id,alias,revision,key):
+        scope.require("alias")
+        source=scope.source(source_id)
+        original=label(alias)
+        normalized=normalize(original)
+        if original not in source["aliases"]:
+            raise PermissionError("alias_not_explicitly_authorized")
+        with closing(self.store.connect()) as c,c:
+            c.execute("BEGIN IMMEDIATE")
+            fp,prior=self._request(c,scope,key,["alias",identity_id,source_id,original,revision])
+            if prior:
+                return prior
+            row=self._confirmed(c,scope,identity_id)
+            if type(revision) is not int or row["revision"]!=revision or row["subject_key"]!=source["subject_key"]:
+                raise ValueError("alias_revision_or_subject_conflict")
+            conflict=c.execute("""SELECT identity_id FROM identity_enrollment_alias WHERE project=? AND normalized_alias=?
+                AND state='active' AND identity_id<>? LIMIT 1""",(scope.project,normalized,identity_id)).fetchone()
+            if conflict:
+                raise ValueError("alias_collision_requires_review")
+            existing=c.execute("""SELECT alias_id FROM identity_enrollment_alias WHERE identity_id=? AND normalized_alias=? AND state='active'""",
+                (identity_id,normalized)).fetchone()
+            if existing:
+                return self._save(c,scope,key,fp,{"alias_id":existing[0],"deduplicated":True,"automatic_linking":False})
+            ts=stamp()
+            aid="enroll-alias-"+uuid.uuid4().hex
+            c.execute("INSERT INTO identity_enrollment_alias VALUES(?,?,?,?,?,'active',?,?,?)",
+                (aid,identity_id,scope.project,original,normalized,source_id,digest(source["consent_ref"]),ts))
+            c.execute("UPDATE identity_enrollment SET revision=revision+1,updated_at=? WHERE identity_id=?",(ts,identity_id))
+            self._event(c,identity_id,"alias_opt_in",revision+1,ts)
+            return self._save(c,scope,key,fp,{"alias_id":aid,"revision":revision+1,"automatic_linking":False})
+
+    def _merge_snapshot(self,c,scope,source_id,target_id):
+        source=self._confirmed(c,scope,source_id)
+        target=self._confirmed(c,scope,target_id)
+        if source_id==target_id or source["subject_key"]!=target["subject_key"] or source["kind"]!=target["kind"]:
+            raise ValueError("same_explicit_subject_required")
+        if source["existing_person_id"]!=target["existing_person_id"]:
+            raise ValueError("canonical_record_conflict")
+        # No transfer of legacy profiles, assertions, permissions or aliases.
+        if c.execute("SELECT 1 FROM identity_enrollment_correction WHERE state='applied' AND (source_identity_id IN (?,?) OR target_identity_id IN (?,?))",
+            (source_id,target_id,source_id,target_id)).fetchone():
+            raise ValueError("existing_correction_requires_split_first")
+        members=[dict(x) for x in c.execute("""SELECT association_id,source_id,reference_digest,role FROM identity_enrollment_subject
+            WHERE identity_id=? AND state='active' ORDER BY association_id LIMIT 101""",(source_id,))]
+        if len(members)>100:
+            raise ValueError("merge_scope_over_limit")
+        for m in members:
+            grant=scope.source(m["source_id"])
+            if m["reference_digest"] not in {digest(x) for x in grant["reference_ids"]}:
+                raise PermissionError("reference_permission_changed")
+            allowed={grant["subject_key"]} if m["role"]=="subject" else set(grant["participant_subject_keys"])
+            if target["subject_key"] not in allowed:
+                raise PermissionError("target_reference_not_authorized")
+            if c.execute("""SELECT 1 FROM identity_enrollment_subject WHERE identity_id=? AND source_id=? AND reference_digest=? AND role=?""",
+                (target_id,m["source_id"],m["reference_digest"],m["role"])).fetchone():
+                raise ValueError("duplicate_reference_requires_individual_correction")
+        return {"source_identity_id":source_id,"target_identity_id":target_id,
+            "source_revision":source["revision"],"target_revision":target["revision"],"members":members}
+
+    def merge_preview(self,scope,source_id,target_id):
+        scope.require("correct")
+        with closing(self.store.connect()) as c:
+            c.execute("BEGIN")
+            snap=self._merge_snapshot(c,scope,source_id,target_id)
+            return {"source_identity_id":source_id,"target_identity_id":target_id,
+                "source_revision":snap["source_revision"],"target_revision":snap["target_revision"],
+                "association_ids":[m["association_id"] for m in snap["members"]],
+                "preview_token":digest(snap),"writes_performed":False,"legacy_profiles_modified":False}
+
+    def merge(self,scope,source_id,target_id,preview_token,key):
+        scope.require("correct")
+        with closing(self.store.connect()) as c,c:
+            c.execute("BEGIN IMMEDIATE")
+            fp,prior=self._request(c,scope,key,["merge",source_id,target_id,preview_token])
+            if prior:
+                return prior
+            snap=self._merge_snapshot(c,scope,source_id,target_id)
+            if digest(snap)!=preview_token:
+                raise ValueError("stale_merge_preview")
+            ts=stamp()
+            correction="correction-"+uuid.uuid4().hex
+            c.execute("INSERT INTO identity_enrollment_correction VALUES(?,?,?,?,?,?,?,'applied',?,?)",
+                (correction,scope.project,scope.principal,source_id,target_id,snap["source_revision"],snap["target_revision"],ts,ts))
+            for m in snap["members"]:
+                replacement="assoc-"+uuid.uuid4().hex
+                c.execute("UPDATE identity_enrollment_subject SET state='superseded',updated_at=? WHERE association_id=?",(ts,m["association_id"]))
+                c.execute("INSERT INTO identity_enrollment_subject VALUES(?,?,?,?,?,?,?,'active',?,?)",
+                    (replacement,scope.project,scope.principal,m["source_id"],m["reference_digest"],target_id,m["role"],ts,ts))
+                c.execute("INSERT INTO identity_enrollment_correction_member VALUES(?,?,?)",(correction,m["association_id"],replacement))
+            c.execute("UPDATE identity_enrollment SET state='merged',revision=revision+1,updated_at=? WHERE identity_id=?",(ts,source_id))
+            c.execute("UPDATE identity_enrollment SET revision=revision+1,updated_at=? WHERE identity_id=?",(ts,target_id))
+            self._event(c,source_id,"merged_reference_correction",snap["source_revision"]+1,ts)
+            self._event(c,target_id,"merge_target_correction",snap["target_revision"]+1,ts)
+            return self._save(c,scope,key,fp,{"correction_id":correction,"references_corrected":len(snap["members"]),
+                "legacy_profiles_modified":False,"source_provenance_preserved":True})
+
+    def split(self,scope,correction_id,source_revision,target_revision,key):
+        scope.require("correct")
+        with closing(self.store.connect()) as c,c:
+            c.execute("BEGIN IMMEDIATE")
+            fp,prior=self._request(c,scope,key,["split",correction_id,source_revision,target_revision])
+            if prior:
+                return prior
+            correction=c.execute("SELECT * FROM identity_enrollment_correction WHERE correction_id=? AND project=? AND principal=? AND state='applied'",
+                (opaque(correction_id),scope.project,scope.principal)).fetchone()
+            if not correction:
+                raise KeyError("correction_not_found")
+            sid,tid=correction["source_identity_id"],correction["target_identity_id"]
+            source=self._row(c,scope,sid)
+            target=self._confirmed(c,scope,tid)
+            if (source["state"]!="merged" or not self._current_sources(c,scope,sid) or type(source_revision) is not int or type(target_revision) is not int
+                or source_revision!=source["revision"] or target_revision!=target["revision"]
+                or source_revision!=correction["source_revision"]+1 or target_revision!=correction["target_revision"]+1):
+                raise ValueError("split_requires_unchanged_correction_and_consent")
+            members=c.execute("""SELECT m.*,a.state AS original_state,b.state AS replacement_state,a.source_id,a.reference_digest,a.role
+                FROM identity_enrollment_correction_member m
+                JOIN identity_enrollment_subject a ON a.association_id=m.original_association_id
+                JOIN identity_enrollment_subject b ON b.association_id=m.replacement_association_id
+                WHERE m.correction_id=?""",(correction_id,)).fetchall()
+            ts=stamp()
+            for m in members:
+                grant=scope.source(m["source_id"])
+                if m["original_state"]!="superseded" or m["replacement_state"]!="active" or m["reference_digest"] not in {digest(x) for x in grant["reference_ids"]}:
+                    raise ValueError("association_changed_or_consent_unavailable")
+                allowed={grant["subject_key"]} if m["role"]=="subject" else set(grant["participant_subject_keys"])
+                if source["subject_key"] not in allowed:
+                    raise PermissionError("association_not_authorized")
+                c.execute("UPDATE identity_enrollment_subject SET state='superseded',updated_at=? WHERE association_id=?",(ts,m["replacement_association_id"]))
+                c.execute("UPDATE identity_enrollment_subject SET state='active',updated_at=? WHERE association_id=?",(ts,m["original_association_id"]))
+            c.execute("UPDATE identity_enrollment SET state='confirmed',revision=revision+1,updated_at=? WHERE identity_id=?",(ts,sid))
+            c.execute("UPDATE identity_enrollment SET revision=revision+1,updated_at=? WHERE identity_id=?",(ts,tid))
+            c.execute("UPDATE identity_enrollment_correction SET state='reversed',updated_at=? WHERE correction_id=?",(ts,correction_id))
+            self._event(c,sid,"split_restored",source_revision+1,ts)
+            self._event(c,tid,"split_target_corrected",target_revision+1,ts)
+            return self._save(c,scope,key,fp,{"correction_id":correction_id,"references_restored":len(members),
+                "legacy_profiles_modified":False,"source_provenance_preserved":True})

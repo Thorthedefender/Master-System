@@ -35,6 +35,7 @@ from services.fabric.msc_reasoning_uncertainty import initial_support, propagate
 from services.fabric.msc_claim_verification import verify_claims, candidate_facts
 from services.fabric.msc_missing_information import missing_information, information_steps
 from services.fabric.msc_abstention import native_disposition
+from services.fabric.msc_assumption_ledger import build_ledger, verify_cycle_ledger
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
@@ -306,6 +307,8 @@ class CognitiveCycleEngine:
         claim_receipt=verify_claims(manifest=manifest,observations=observations,runtime_facts=runtime_facts,
                                    seed=facts,logical=logical,graph=contradiction_graph)
         evidence["claim_verification"]=claim_receipt
+        evidence["assumption_ledger"]=build_ledger(run_id=current_context().run_id,goal=goal,constraints=constraints,
+            observations=observations,runtime_facts=runtime_facts,claim_receipt=claim_receipt)
         information=missing_information(manifest=manifest,observations=observations,claim_receipt=claim_receipt,
                                         identity=identity_grounding,relationship=relationship_grounding)
         evidence["missing_information"]=information
@@ -425,6 +428,7 @@ class CognitiveCycleEngine:
             "world_state_mutated": False,
         }
         journal.advance("verification",cycle_id)
+        verify_cycle_ledger(result)
         result["context_compression"]=compress_context(result)
         verify_context(result,result["context_compression"])
         verify_candidate(result,current_context().run_id)

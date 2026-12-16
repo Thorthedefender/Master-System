@@ -20,6 +20,7 @@ from services.fabric.msc_reasoning_request import validate_inputs
 from services.fabric.msc_cognitive_lifecycle import StageJournal, verify_candidate
 from services.fabric.msc_context_compression import verify_context
 from services.fabric.msc_claim_verification import candidate_facts
+from services.fabric.msc_assumption_ledger import verify_cycle_ledger
 
 SCHEMA = "MSC-COGNITIVE-RUNTIME-1.5"
 
@@ -57,6 +58,7 @@ class CognitiveRuntimeCoordinator:
         if cycle.get("runtime_context") != current_context().receipt():
             raise ValueError("runtime_context_receipt_mismatch")
         retained=verify_context(cycle,cycle["context_compression"])
+        verify_cycle_ledger(cycle)
         memory=retained["memory_recall"]
         world=retained["world_context"]
 
@@ -105,6 +107,7 @@ class CognitiveRuntimeCoordinator:
             "homeostasis_retroactively_rewrites_decision": False,
         })
         journal.advance("verification",cycle["cycle_id"])
+        verify_cycle_ledger(cycle)
         verify_context(cycle,cycle["context_compression"])
         verify_candidate(cycle,current_context().run_id)
         cycle["executive_lifecycle"]=journal.advance("disposition",cycle["cycle_id"])

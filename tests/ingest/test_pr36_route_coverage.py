@@ -13,8 +13,13 @@ class RouteCoverageTests(unittest.TestCase):
     def test_unknown_and_malformed_destinations_never_auto_stage(self):
         for route in ("nonsense/fixture", "../growth/fixture", "financial/fixture", "/growth/fixture"):
             result = classify_artifact("people/fixture/growth.json", hints={"destination": route})
-            self.assertEqual(result.routing_status, "unresolved_unsupported_destination")
-            self.assertEqual(result.proposed_route, "review/unsupported-destination")
+            # A valid protected domain can also conflict with the observed domain.
+            if route == "financial/fixture":
+                self.assertEqual(result.routing_status, "unresolved_conflict")
+                self.assertEqual(result.proposed_route, "review/routing-conflict")
+            else:
+                self.assertEqual(result.routing_status, "unresolved_unsupported_destination")
+                self.assertEqual(result.proposed_route, "review/unsupported-destination")
             self.assertEqual(result.disposition, "REVIEW_REQUIRED")
             with self.assertRaises(ValueError):
                 validate_owner_route(route)

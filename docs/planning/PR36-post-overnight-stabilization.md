@@ -1,6 +1,6 @@
 # PR #36 — Post-Overnight Stabilization / Repair
 
-Status: **Reserved / planning only — do not start implementation yet**
+Status: **Implementation authorized 2026-12-15 — draft, not deployed**
 
 Earliest planned dive-in date: **2026-10-03**
 
@@ -68,4 +68,13 @@ Observed after approximately 12 hours of unattended runtime:
 
 ## Guardrail
 
-This PR is intentionally opened only to reserve and preserve scope. **No implementation work should begin before the planned October 3 review unless explicitly directed.**
+Owner authorized implementation on 2026-12-15 after PR44 recovery. Preserve the original scope and human review/authorization boundaries. The historical September counters above are not current live measurements.
+
+## Transaction 00 — Baseline and review-backlog audit
+
+- [x] Synchronize planning branch with repaired main `136fd3202b804ddd931a0a71a2b5761f84421e2b` without discarding the planning commit.
+- [x] Implement a read-only aggregate audit of current staged review and quarantine items, split by recognized recorded reason, with distinct job counts and a historical-disposition comparison. No raw file paths, person identifiers, or raw reasons are emitted.
+- [ ] Execute regression tests and collect fresh host counters before changing routing policy.
+
+Run locally on a verified ingest SQLite database with `python ops/maintenance/msc_ingest_review_audit.py /path/to/ingest.sqlite3`. The tool opens an existing database read-only, does not initialize a store, and refuses missing schemas. Unknown reasons require investigation; protected review gates are not candidates for automatic approval. No runtime acceptance is implied by adding the tool.
+

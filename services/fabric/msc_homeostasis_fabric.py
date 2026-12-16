@@ -53,6 +53,19 @@ class HomeostasisResourceStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_resource_latest
                     ON resource_observations(resource_id,observed_at DESC);
+                CREATE TABLE IF NOT EXISTS historical_resource_observations(
+                    observation_id TEXT PRIMARY KEY,
+                    source_ref TEXT NOT NULL UNIQUE,
+                    resource_id TEXT NOT NULL,
+                    resource_kind TEXT NOT NULL,
+                    state_json TEXT NOT NULL,
+                    source TEXT NOT NULL,
+                    confidence REAL NOT NULL,
+                    observed_at TEXT NOT NULL,
+                    imported_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_historical_resource_observed
+                    ON historical_resource_observations(observed_at DESC);
                 CREATE TABLE IF NOT EXISTS regulatory_needs(
                     need_id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE,
                     title TEXT NOT NULL, severity TEXT NOT NULL,
@@ -109,6 +122,85 @@ class HomeostasisResourceStore:
             "observation_id": observation_id, "resource_id": resource_id,
             "resource_kind": resource_kind, "state": clean, "source": source,
             "confidence": confidence, "observed_at": observed_at}}
+
+    def record_historical_resource(
+        self,
+        *,
+        source_ref: str,
+        resource_id: str,
+        resource_kind: str,
+        state: dict[str, Any],
+        source: str,
+        observed_at: str,
+        confidence: float = 1.0,
+    ) -> dict[str, Any]:
+        """Store migration telemetry without exposing it as current resources."""
+        source_ref = str(source_ref or "").strip()[:500]
+        resource_id = str(resource_id or "").strip()[:200]
+        resource_kind = str(resource_kind or "").strip()[:100]
+        source = str(source or "").strip()[:300]
+        observed_at = str(observed_at or "").strip()[:100]
+        if not all((source_ref, resource_id, resource_kind, source, observed_at)):
+            raise ValueError(
+                "source_ref, resource_id, resource_kind, source, and observed_at are required"
+            )
+        if not isinstance(state, dict):
+            raise ValueError("state must be an object")
+        clean = {str(k)[:120]: v for k, v in list(state.items())[:100]}
+        confidence = _clamp(confidence)
+        imported_at = _now()
+        with self._lock, self._connect() as con:
+            row = con.execute(
+                "SELECT * FROM historical_resource_observations WHERE source_ref=?",
+                (source_ref,),
+            ).fetchone()
+            if row is None:
+                observation_id = str(uuid.uuid4())
+                con.execute(
+                    """INSERT INTO historical_resource_observations
+                       VALUES(?,?,?,?,?,?,?,?,?)""",
+                    (
+                        observation_id,
+                        source_ref,
+                        resource_id,
+                        resource_kind,
+                        json.dumps(clean, sort_keys=True, default=str),
+                        source,
+                        confidence,
+                        observed_at,
+                        imported_at,
+                    ),
+                )
+                deduplicated = False
+                row = con.execute(
+                    "SELECT * FROM historical_resource_observations WHERE source_ref=?",
+                    (source_ref,),
+                ).fetchone()
+            else:
+                deduplicated = True
+        item = dict(row)
+        item["state"] = json.loads(item.pop("state_json") or "{}")
+        return {
+            "ok": True,
+            "historical_observation": item,
+            "deduplicated": deduplicated,
+            "current_resource_state_mutated": False,
+        }
+
+    def historical_resources(self, limit: int = 100) -> list[dict[str, Any]]:
+        limit = max(1, min(500, int(limit)))
+        with self._lock, self._connect() as con:
+            rows = con.execute(
+                """SELECT * FROM historical_resource_observations
+                   ORDER BY observed_at DESC, imported_at DESC LIMIT ?""",
+                (limit,),
+            ).fetchall()
+        out = []
+        for row in rows:
+            item = dict(row)
+            item["state"] = json.loads(item.pop("state_json") or "{}")
+            out.append(item)
+        return out
 
     @staticmethod
     def _is_constrained(state: dict[str, Any]) -> bool:
@@ -252,6 +344,7 @@ class HomeostasisResourceStore:
     def state(self, limit: int = 30) -> dict[str, Any]:
         limit = max(1, min(100, int(limit)))
         resources = self.latest_resources()
+        historical_resources = self.historical_resources(limit=limit)
         with self._lock, self._connect() as con:
             rows = con.execute(
                 """SELECT * FROM regulatory_needs ORDER BY
@@ -273,8 +366,11 @@ class HomeostasisResourceStore:
                     "open_needs": sum(1 for x in needs if x["status"] == "open"),
                     "resources_observed": len(resources),
                     "resources_constrained": sum(1 for x in resources if x["constrained"]),
-                    "resource_telemetry_unknown": len(resources) == 0},
+                    "resource_telemetry_unknown": len(resources) == 0,
+                    "historical_resources": len(historical_resources)},
                 "current": current, "needs": needs, "resources": resources,
+                "historical_resources": historical_resources,
                 "safety": {"fabricated_resource_telemetry": False,
+                           "historical_resources_affect_current_regulation": False,
                            "automatic_execution": False,
                            "connector_probe": False}}

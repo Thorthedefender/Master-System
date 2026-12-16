@@ -1,0 +1,14 @@
+# PR #33 transaction 293 — GAP-019
+
+**Disposition:** FORMALLY_DISPOSITIONED / OPEN_INTERACTIVE_WORKFLOW_RECOVERY_LIMITATION  
+**Severity:** HIGH
+
+Raw Project chat enumeration is unavailable; unnamed conversational workflows and automatic engine chains may be missing. The original audit cannot provide a denominator. GAP-001/017 preserve raw source access and chronology limitations; GAP-018 handles missing command phrases, not conversation-level chain semantics.
+
+Existing CAP-005 contextual simulator rerun (257), CAP-010 packet intake (262), CAP-015 wall-mode delegation (267) and CAP-018 continuation (270) provide bounded native adapters. Their receipts explicitly limit source parity, automatic decoder chaining and authenticated context claims. They are not proof of complete unnamed workflow coverage and are unchanged.
+
+Added offline `assess_interactive_workflow_traces(source_trace=..., destination_trace=...)` in `services/migrations/msc_interactive_workflow_trace_assessment.py`. Owner supplies paired metadata-only MSC-INTERACTIVE-WORKFLOW-TRACE-1.0 captures with role SOURCE_PROJECT or DESTINATION_MSC, project_id, fixture_id, build_id, capture_ref, capture_sha256, fixture_input_sha256 and steps. Step records carry owner-mapped stable step_key, trigger_mode (USER_EXPLICIT, AUTOMATIC_CHAIN, CONTEXTUAL_CONTINUATION, UNKNOWN), depends_on (explicit predecessor keys or null unknown), context_sha256 (or null), outcome (COMPLETED/BLOCKED/FAILED/PARTIAL/UNKNOWN) and receipt_contract_sha256 (or null). Use comparable input, context and receipt-contract representations, retain original captures in authorized local storage, and independently verify source membership, exact bytes, mapped semantics and destination receipts. No raw conversation text or real capture is committed.
+
+The comparator rejects mismatched project/fixture/input, duplicate step keys and cycles. It compares explicit dependencies, trigger, context, outcome and receipt-contract metadata, reports missing/extra steps, missing links and unknown fields, and highlights reported automatic/contextual steps missing or replaced with manual user steps. No order is manufactured from list position. A matched supplied graph is neither a native receipt verification nor behavioral acceptance. Unobserved steps may reflect incomplete captures, not absent capabilities. No engine invocation, workflow registration, source mutation, automatic logging or evidence promotion.
+
+14 synthetic regression fixtures authored, not executed. Actual authorized paired captures and independent owner review remain outstanding. This helper prepares conversation-level fixture assessment; PAT-L transaction 309 and behavioral parallel-run acceptance transaction 314 remain open and untouched. Newly evidenced workflow misses belong in the next independent sweep; no silent capability promotion. Transaction 294 remains untouched. No GitHub Actions.

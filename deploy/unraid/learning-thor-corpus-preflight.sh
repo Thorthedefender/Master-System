@@ -11,9 +11,12 @@ usage() {
 Usage:
   ./learning-thor-corpus-preflight.sh /path/to/MSC_Learning_Thor_Full_Ingest_2026-09-23.zip
 
-Runs the private Learning Thor golden-corpus parser/routing regression in a
-one-shot Master container. The ZIP, repository, and Master runtime state are
-mounted read-only. No MSC runtime database is reset or mutated.
+Runs the Learning Thor source-inventory-lock validation, migration lifecycle
+regression, and private golden-corpus parser/routing regression in a one-shot
+Master container. The ZIP, repository, and Master runtime state are mounted
+read-only. The historical ZIP remains a migration source but is not treated as
+the current Learning Thor completeness boundary. No MSC runtime database is
+reset or mutated and no GitHub Actions workflow is invoked.
 EOF
 }
 
@@ -46,12 +49,16 @@ preflight_args=(
   -v "$MSC_DATA_ROOT/master:/data:ro"
   -v "$ZIP_PATH:/private-corpus/learning-thor.zip:ro"
   master-system
-  python -m unittest tests.ingest.test_learning_thor_external_corpus -v
+  python -m unittest
+  tests.test_learning_thor_source_inventory
+  tests.test_learning_thor_migration
+  tests.ingest.test_learning_thor_external_corpus
+  -v
 )
 
 echo "== Learning Thor private corpus preflight =="
 echo "Corpus: $ZIP_PATH"
-echo "Mode:   read-only parser/routing regression"
+echo "Mode:   read-only source lock + migration + parser/routing regression"
 echo
 
 "${compose[@]}" "${preflight_args[@]}"

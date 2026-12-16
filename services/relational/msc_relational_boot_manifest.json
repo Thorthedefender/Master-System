@@ -1,0 +1,54 @@
+{
+  "schema": "LT-GE-BOOT-MANIFEST-1.4",
+  "engine": "Learning Thor Growth Engine V2.2",
+  "invocation": "Run Growth Engine V2.",
+  "mode": "DETERMINISTIC_COLD_START",
+  "timezone": "America/Chicago",
+  "preflight_gate": {
+    "required": true,
+    "execution_plan": "Config/GE_Execution_Plan.json",
+    "analytics_forbidden_before_boot_receipt": true,
+    "boot_receipt_required": true
+  },
+  "runtime_services": [
+    "DayRolloverManager",
+    "CurrentHeadResolver",
+    "FeatureRuntimeManager",
+    "RuntimePersistenceManager"
+  ],
+  "required_runtime_files": {
+    "artifact_resolver": "Config/GE_Artifact_Resolver.json",
+    "feature_registry": "Config/GE_Feature_Registry.json",
+    "execution_plan": "Config/GE_Execution_Plan.json",
+    "subengine_config": "Config/GE_Subengine_Config.json",
+    "dashboard_schema": "Schemas/GE_Dashboard_Schema.json",
+    "eod_schema": "Schemas/GE_EOD_Close_Schema.json",
+    "current_heads": "State/GE_Current_Heads.json",
+    "runtime_state": "State/GE_Runtime_State.json",
+    "timeline_index": "Timeline/GE_Timeline_Index.json",
+    "event_ledger": "Timeline/GE_Event_Ledger.jsonl",
+    "temporal_learning": "Calibration/GE_Temporal_Learning.json",
+    "calibration_state": "Calibration/GE_Calibration_State.json",
+    "weekly_goals_template": "State/GE_Weekly_Goals_{ISO_WEEK}.md",
+    "daily_state_template": "Daily/GE_Daily_State_{LOCAL_DATE}.json",
+    "event_register_template": "Daily/GE_Current_Day_Event_Register_{LOCAL_DATE}.jsonl",
+    "writeback_state": "State/GE_Writeback_State.json"
+  },
+  "boot_sequence": [
+    "LOAD_BOOT_MANIFEST",
+    "LOAD_EXECUTION_PLAN",
+    "RUN_PRE_ANALYTIC_BOOT_COMMIT",
+    "VERIFY_BOOT_RECEIPT",
+    "LOAD_FEATURE_REGISTRY",
+    "VERIFY_REQUIRED_DEPENDENCIES",
+    "LOAD_RUNTIME_AND_CURSORS",
+    "LOAD_CALIBRATION_AND_TEMPORAL_STATE",
+    "DISCOVER_NEW_OR_DIRTY_SOURCE",
+    "RUN_ANALYTIC_SEQUENCE",
+    "DISPATCH_ENABLED_FEATURES",
+    "AUDIT_DASHBOARD_FIELD_BY_FIELD",
+    "RUN_POST_COMMIT_SEQUENCE",
+    "VERIFY_FINAL_RUNTIME_CONSISTENCY"
+  ],
+  "acceptance_rule": "Analytical correctness alone cannot PASS; boot receipt, feature dispatch, field audit, post-commit mutation, and read-back receipt are required."
+}

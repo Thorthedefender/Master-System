@@ -1,0 +1,16 @@
+# PR #33 transaction 296 — GAP-022
+
+**Disposition:** FORMALLY_DISPOSITIONED / OPEN_END_TO_END_EXECUTION_BLOCKER  
+**Severity:** CRITICAL CUTOVER
+
+The source-project audit did not execute destination MSC end to end. Static migration implementation and source coverage do not prove destination output/state parity, authority, provenance, uncertainty, or anti-feedback behavior.
+
+Repository receipt inspection at pre-transaction head `8d4141260a5c439653a5f599d34873c54c6d5a96` confirms recorded historical PASS claims in `PR33-TRANSACTIONS-00-81-VALIDATION-RECEIPT.json` (run 36877564864, tested head b9b3e6ef95fd64975694af3a58338fcd0a35e44e) and `PR33-TRANSACTIONS-00-162-VALIDATION-RECEIPT.json` (run 37039606334, tested head ab393e587e3c8ca8e2b3ae2b48af2deb8a2d552e). These remain valid historical receipt records within their declared scope, not current-build or source-corpus acceptance. Coverage ledger records prior owner-authorized 00–255 run 38075183736 as failed; this transaction does not re-fetch its execution logs or overwrite its disposition. No current-build E2E receipt was supplied.
+
+Added offline `assess_pr33_acceptance_evidence(expected_build_commit=..., expected_source_lock_sha256=..., manifest=...)` in `services/migrations/msc_pr33_acceptance_evidence_assessment.py`. The owner supplies target exact build commit and current inventory identity digest, plus optional metadata-only MSC-PR33-ACCEPTANCE-EVIDENCE-MANIFEST-1.0, project_id Learning Thor and records with gate_id, tested_build_commit, source_lock_sha256, reported_result, receipt_ref and receipt_sha256. Retain exact authorized receipts independently; digest/reference claims do not authenticate them. Eighteen evidence slots cover TX297, PAT A–L (298–309), unit-level parity, native boot 312, real-corpus E2E 313, behavioral parallel-run 314 and final release receipt 316. These are evidence inventory slots, not a new execution order, replacement for Section 26 fixtures, or permission to omit transactions 310/311/315 or other release requirements. TX316 is a final evidence slot, not a prerequisite to its own execution.
+
+Missing records, stale build/source scope, non-PASS and missing receipt references are unsuitable; even all matching PASS claims cannot verify actual tests, source bytes, native receipts, completeness or authorize release. PAT domains must cover the current 483-capability Sweep-03 surface and execute all blocking/required fixtures under the existing rules; unit parity/dispositions need independent evidence. The 569-entry lock at this head is identity metadata digest 51359cf12bf34f31a8eb254033e449ec55add1d9d691b587636bb865e6db95ad, not independent corpus byte verification. Use the current lock at actual acceptance time; do not freeze it forever.
+
+13 synthetic fixtures authored, not executed. No runtime execution, actual source corpus, independent receipt verification or owner acceptance supplied. All execution/cutover gates remain open. No GitHub Actions.
+
+Resume protocol from the existing build ledger: 317 was completed early; next transaction is 318, then remaining Sweep-02 319–400 and Sweep-03 401–543, before acceptance/cutover 297–316. Transaction 296 is dispositioned only, not GAP-022 closure.

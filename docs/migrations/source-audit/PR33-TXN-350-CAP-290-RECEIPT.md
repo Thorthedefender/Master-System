@@ -1,0 +1,7 @@
+# Transaction 350 — LT-FS02-CAP-290
+
+Baseline 7bc83d18adf9afd960965ce52169ac2c81fd2770; Context / Temporal.
+
+`IMPLEMENTED_DECLARED_ATTENTION_SWITCH_CANDIDATE_EXCLUSION / LOCKED_SOURCE_AND_EXECUTABLE_VERIFICATION_PENDING`. Telegram Decoder.md recovered v1 (matching file ID/reported size; locked v12 unavailable), line 532 says the candidate does not prove hidden attention, intent or motive. No native candidate generator found in inspected decoder/Historian. Added exact structured candidate provenance exclusion to shared offline UI guard and merged-channel decoder; ordinary timing and unrelated text remain unchanged. No candidate generation, person-specific prior, attention monitoring, cross-chat behavioral inference, state update, confidence score or source promotion. Six synthetic regression methods authored, not executed. Deliberate implementation decision: exclude declared candidate records rather than construct person-specific hypotheses. Only declared provenance and inspected guard entry points covered; direct context/store writes, downstream consumers and historical records not audited here. Locked-source and executable parity remain pending. Receipt `docs/migrations/source-audit/PR33-TXN-350-CAP-290-RECEIPT.md`. CAP-291 not started; no GitHub Actions.
+
+Source lock: file_00000000b64481f5b6ee3146da072700, 35119 reported bytes; recovered v1, locked v12. CAP-289 unresolved reply coverage remains unchanged. CAP-291 remains unstarted.

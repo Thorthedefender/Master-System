@@ -1,0 +1,7 @@
+# Transaction 349 — LT-FS02-CAP-289
+
+Baseline 159663e843f84c2786ab94f5a64d254aa6002351; Temporal Engine / Context.
+
+`IMPLEMENTED_SOURCE_BOUNDED_REPLY_OBSERVATION_COVERAGE / LOCKED_SOURCE_AND_EXECUTABLE_VERIFICATION_PENDING`. Telegram Decoder.md recovered v1 (matching file ID/reported size; locked v12 unavailable), lines 503–505 requires context before assigning meaning to a seen-without-reply event. Added descriptive coverage status to native packet and interaction decoding: confirmed view with missing reply timestamp is distinct from unseen/unknown, supplied reply clock and chronology conflict. All statuses retain unresolved intent/cause and explicitly deny absence proof, nonresponse inference authority and state mutation. No elapsed threshold, timing collection, person-specific prior, anomaly scoring, profiling, inferred intent, persistence or state update. Six synthetic regression methods authored, not executed. Status is bounded to supplied metadata, not proof of actual reply absence or a complete capture window. Existing caller-supplied semantic fields remain unchanged; downstream enforcement, source authenticity and locked-source parity pending. Receipt `docs/migrations/source-audit/PR33-TXN-349-CAP-289-RECEIPT.md`. CAP-290 not started; no GitHub Actions.
+
+Source lock: file_00000000b64481f5b6ee3146da072700, 35119 reported bytes; recovered v1, locked v12. CAP-288 capture exclusion remains unchanged. CAP-290 remains unstarted.

@@ -27,6 +27,7 @@ from msc_ingest_package import parse_learning_thor_package, verify_manifest_arti
 from msc_ingest_store import IngestStore
 from msc_ingest_secrets import IngestSecretVault
 from msc_multimodal_metadata import analyze_artifact, modality_for
+from msc_source_tier import assign_source_tier, govern_contextual_telemetry
 
 
 HOST = os.getenv("MSC_INGEST_HOST", "0.0.0.0")
@@ -78,6 +79,13 @@ LEGACY_RECONCILE_JOB_BATCH_SIZE = max(
 )
 
 MANIFEST_NAMES = {"_msc_ingest.json", "msc_ingest.json"}
+
+SCREENSHOT_ARCHIVE_LINK_SCHEMA = "MSC-SCREENSHOT-ARCHIVE-LINK-1.0"
+SCREENSHOT_ARTIFACT_CLASSES = {
+    "RAW_SCREENSHOT",
+    "RAW_SCREENSHOT_CURRENT_RECOVERED",
+    "RAW_SCREENSHOT_HISTORICAL_RECOVERED",
+}
 
 for directory in (DROP_DIR, DATA_DIR, STAGE_DIR, SOURCE_ARCHIVE_DIR):
     directory.mkdir(parents=True, exist_ok=True)
@@ -419,6 +427,125 @@ def _copy_source_archive_verified(source: Path, target: Path, expected_sha256: s
         raise
 
 
+def _preserve_immutable_artifact_source(
+    source: Path,
+    *,
+    job_id: str,
+    relative_path: str,
+    expected_sha256: str,
+    expected_size: int,
+) -> tuple[dict[str, Any], bool]:
+    """Preserve exact artifact bytes outside mutable staging.
+
+    The archive is content-addressed inside the ingest job, never overwritten,
+    and verified both when first written and whenever reused.
+    """
+    digest = str(expected_sha256 or "").strip().lower()
+    if len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
+        raise ValueError("artifact source archive requires a full sha256")
+    if int(expected_size) < 0:
+        raise ValueError("artifact source archive requires a non-negative size")
+
+    archive_root = SOURCE_ARCHIVE_DIR / job_id / "artifacts"
+    target = archive_root / digest[:2] / digest
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    def descriptor() -> dict[str, Any]:
+        return {
+            "schema": "MSC-IMMUTABLE-SOURCE-ARCHIVE-1.0",
+            "archive_path": str(target),
+            "relative_path": str(relative_path),
+            "sha256": digest,
+            "size_bytes": int(expected_size),
+            "immutable": True,
+            "write_once": True,
+            "content_addressed": True,
+            "derived_engines_may_rewrite": False,
+        }
+
+    def verify_existing() -> None:
+        if target.is_symlink() or not target.is_file():
+            raise ValueError("immutable artifact source archive target is not a regular file")
+        if int(target.stat().st_size) != int(expected_size):
+            raise ValueError("immutable artifact source archive size mismatch")
+        if sha256_file(target) != digest:
+            raise ValueError("immutable artifact source archive hash mismatch")
+        # Reassert the intended filesystem guard without changing content.
+        target.chmod(
+            stat.S_IRUSR
+            | stat.S_IRGRP
+            | stat.S_IROTH
+        )
+
+    if target.exists() or target.is_symlink():
+        verify_existing()
+        return descriptor(), True
+
+    temp = target.with_name(
+        "." + target.name + "." + uuid.uuid4().hex + ".tmp"
+    )
+    copied_hash = hashlib.sha256()
+    copied_size = 0
+    try:
+        with source.open("rb") as src, temp.open("xb") as dst:
+            for chunk in iter(lambda: src.read(1024 * 1024), b""):
+                copied_hash.update(chunk)
+                copied_size += len(chunk)
+                dst.write(chunk)
+            dst.flush()
+            os.fsync(dst.fileno())
+        if copied_size != int(expected_size):
+            raise ValueError("artifact source changed while immutable archive copy was written")
+        if copied_hash.hexdigest() != digest:
+            raise ValueError("artifact source hash changed while immutable archive copy was written")
+        temp.chmod(
+            stat.S_IRUSR
+            | stat.S_IRGRP
+            | stat.S_IROTH
+        )
+        try:
+            # Same-directory hard-link creation is atomic and refuses to
+            # overwrite an existing content-addressed archive object.
+            os.link(temp, target)
+        except FileExistsError:
+            verify_existing()
+            return descriptor(), True
+        verify_existing()
+        return descriptor(), False
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def _evidence_governor_metadata(decision: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "schema": str(decision.get("schema") or ""),
+        "evidence_anchor_id": str(decision.get("anchor_id") or ""),
+        "anchor_basis": str(decision.get("anchor_basis") or ""),
+        "canonical_artifact_id": str(
+            decision.get("canonical_artifact_id") or ""
+        ),
+        "canonical_content_sha256": str(
+            decision.get("canonical_content_sha256") or ""
+        ),
+        "duplicate_of_artifact_id": (
+            str(decision.get("duplicate_of_artifact_id") or "") or None
+        ),
+        "credit_status": str(decision.get("credit_status") or ""),
+        "incremental_evidence_credit": float(
+            decision.get("incremental_evidence_credit") or 0.0
+        ),
+        "is_canonical_anchor": bool(decision.get("is_canonical_anchor")),
+        "duplicate_credit_decided": bool(
+            decision.get("duplicate_credit_decided")
+        ),
+        "decision_basis": str(decision.get("decision_basis") or ""),
+        "manifest_declared_credit": (
+            str(decision.get("manifest_declared_credit") or "") or None
+        ),
+        "derived_engines_may_override": False,
+    }
+
+
 def _safe_relative(name: str) -> str:
     name = name.replace("\\", "/")
     path = PurePosixPath(name)
@@ -463,6 +590,79 @@ def _manifest_hints(manifest: Optional[dict[str, Any]], relative_path: str) -> d
             hints.update(item)
             break
     return hints
+
+
+def _source_identity_descriptor(
+    *,
+    job_id: str,
+    relative_path: str,
+    sha256: str,
+    size_bytes: int,
+    hints: dict[str, Any],
+) -> dict[str, Any]:
+    """Return immutable byte identity plus deterministic source occurrence identity.
+
+    Content identity is deliberately path-independent. Occurrence identity keeps
+    container + logical path separate so the next Evidence Governor layer can
+    decide duplicate/evidence credit without identity silently making that choice.
+    """
+    digest = str(sha256 or "").strip().lower()
+    if len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
+        raise ValueError("source identity requires a full sha256")
+    if int(size_bytes) < 0:
+        raise ValueError("source identity requires a non-negative size")
+    logical_path = _safe_relative(relative_path)
+
+    job = STORE.get_job(job_id, include_artifacts=False)
+    if not isinstance(job, dict):
+        raise ValueError("source identity requires a persisted ingest job")
+    container_sha256 = str(job.get("source_sha256") or "").strip().lower()
+    if (
+        len(container_sha256) != 64
+        or any(ch not in "0123456789abcdef" for ch in container_sha256)
+    ):
+        raise ValueError("source identity requires the immutable container sha256")
+
+    occurrence_seed = json.dumps(
+        {
+            "container_sha256": container_sha256,
+            "logical_path": logical_path,
+            "content_sha256": digest,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    ).encode("utf-8")
+    occurrence_sha256 = hashlib.sha256(occurrence_seed).hexdigest()
+
+    trusted_manifest = bool(hints.get("trusted_package_manifest"))
+    declared_sha256 = str(hints.get("expected_sha256") or "").strip().lower()
+    manifest_hash_verified = bool(
+        trusted_manifest
+        and declared_sha256
+        and declared_sha256 == digest
+    )
+
+    return {
+        "schema": "MSC-SOURCE-IDENTITY-1.0",
+        "identity_authority": "evidence_engine",
+        "hash_algorithm": "sha256",
+        "content_sha256": digest,
+        "content_identity": "sha256:" + digest,
+        "content_identity_path_independent": True,
+        "size_bytes": int(size_bytes),
+        "occurrence_sha256": occurrence_sha256,
+        "occurrence_identity": "source-occurrence:sha256:" + occurrence_sha256,
+        "container_sha256": container_sha256,
+        "container_identity": "sha256:" + container_sha256,
+        "logical_path": logical_path,
+        "trusted_manifest": trusted_manifest,
+        "manifest_declared_sha256": declared_sha256 or None,
+        "manifest_hash_verified": manifest_hash_verified,
+        "evidence_anchor_decision": "pending_evidence_governor",
+        "duplicate_credit_decided": False,
+        "derived_engines_may_rewrite": False,
+    }
 
 
 def _read_sidecar_manifest(source: Path) -> Optional[dict[str, Any]]:
@@ -582,10 +782,106 @@ def _record_staged_artifact(
     hints = _manifest_hints(manifest, relative_path)
     verify_manifest_artifact(hints, sha256=sha256, size_bytes=size_bytes)
     classification = classify_artifact(relative_path, hints=hints, sample_text=sample_text)
+    source_tier_assignment = assign_source_tier(
+        declared_source_tier=hints.get("source_tier"),
+        artifact_class=hints.get("artifact_class"),
+        raw_source=bool(hints.get("raw_source")),
+        trusted_manifest=bool(hints.get("trusted_package_manifest")),
+        source_kind=hints.get("source_kind"),
+        content_origin=hints.get("content_origin"),
+    )
+    contextual_telemetry_governance = govern_contextual_telemetry(
+        telemetry_kind=(
+            hints.get("contextual_telemetry_kind")
+            or hints.get("telemetry_kind")
+        ),
+        source_kind=hints.get("source_kind"),
+        content_origin=hints.get("content_origin"),
+        source_tier_assignment=source_tier_assignment,
+    )
+    source_identity = _source_identity_descriptor(
+        job_id=job_id,
+        relative_path=relative_path,
+        sha256=sha256,
+        size_bytes=size_bytes,
+        hints=hints,
+    )
+    archive_descriptor, archive_reused = _preserve_immutable_artifact_source(
+        work_path,
+        job_id=job_id,
+        relative_path=relative_path,
+        expected_sha256=sha256,
+        expected_size=size_bytes,
+    )
 
     # Resume an interrupted job without duplicating already verified artifacts.
     existing = STORE.artifact_by_identity(job_id, relative_path, sha256)
     if existing:
+        governor_decision = STORE.assign_evidence_anchor(
+            existing["id"],
+            content_sha256=sha256,
+            occurrence_identity=source_identity["occurrence_identity"],
+            trusted_manifest=bool(hints.get("trusted_package_manifest")),
+            project_relative_path=str(
+                hints.get("project_relative_path") or relative_path
+            ),
+            duplicate_group_size=int(
+                hints.get("duplicate_group_size") or 1
+            ),
+            duplicate_paths=hints.get("duplicate_paths") or "",
+            manifest_declared_credit=(
+                str(hints.get("evidence_credit") or "") or None
+            ),
+        )
+        governor_metadata = _evidence_governor_metadata(
+            governor_decision
+        )
+        source_identity = {
+            **source_identity,
+            "evidence_anchor_id": governor_metadata["evidence_anchor_id"],
+            "duplicate_credit_decided": True,
+            "credit_status": governor_metadata["credit_status"],
+            "incremental_evidence_credit": governor_metadata[
+                "incremental_evidence_credit"
+            ],
+        }
+        existing_metadata = (
+            dict(existing.get("metadata") or {})
+            if isinstance(existing.get("metadata"), dict)
+            else {}
+        )
+        metadata_changed = False
+        if existing_metadata.get("raw_source_archive") != archive_descriptor:
+            existing_metadata["raw_source_archive"] = archive_descriptor
+            metadata_changed = True
+        if existing_metadata.get("source_identity") != source_identity:
+            existing_metadata["source_identity"] = source_identity
+            metadata_changed = True
+        if existing_metadata.get("evidence_governor") != governor_metadata:
+            existing_metadata["evidence_governor"] = governor_metadata
+            metadata_changed = True
+        if existing_metadata.get("source_tier_assignment") != source_tier_assignment:
+            existing_metadata["source_tier_assignment"] = source_tier_assignment
+            metadata_changed = True
+        if contextual_telemetry_governance.get("status") == "governed":
+            if (
+                existing_metadata.get("contextual_telemetry_governance")
+                != contextual_telemetry_governance
+            ):
+                existing_metadata["contextual_telemetry_governance"] = (
+                    contextual_telemetry_governance
+                )
+                metadata_changed = True
+        if metadata_changed:
+            existing = STORE.replace_artifact_metadata(
+                existing["id"],
+                existing_metadata,
+                note=(
+                    "immutable source archive/source identity linked "
+                    "during ingest resume"
+                ),
+                queue_projection=False,
+            )
         staged_value = existing.get("staged_path")
         staged = Path(staged_value) if staged_value else None
         if staged and staged.is_file() and sha256_file(staged) == sha256:
@@ -616,6 +912,13 @@ def _record_staged_artifact(
         sample_text=sample_text,
     )
     artifact_metadata = dict(metadata or {})
+    artifact_metadata["raw_source_archive"] = archive_descriptor
+    artifact_metadata["source_identity"] = source_identity
+    artifact_metadata["source_tier_assignment"] = source_tier_assignment
+    if contextual_telemetry_governance.get("status") == "governed":
+        artifact_metadata["contextual_telemetry_governance"] = (
+            contextual_telemetry_governance
+        )
     artifact_metadata["multimodal"] = multimodal
     try:
         artifact_metadata["content_analysis"] = analyze_content(
@@ -635,10 +938,15 @@ def _record_staged_artifact(
     if hints:
         package_keys = (
             "trusted_package_manifest", "package_version", "project_relative_path",
-            "era", "artifact_class", "source_tier", "ellie_side_evidence",
+            "event_date_from_path", "era", "artifact_class", "source_tier", "ellie_side_evidence",
             "thor_growth_evidence", "raw_source", "related_person_refs",
             "evidence_credit", "duplicate_group_size", "duplicate_paths", "notes",
-            "canonical_reference_paths", "canonical_decode_available", "project_scoped",
+            "canonical_reference_paths", "canonical_decode_available",
+            "canonical_interaction_decode",
+            "canonical_interaction_decode_available", "project_scoped",
+            "contextual_telemetry_kind", "telemetry_kind",
+            "source_kind", "content_origin",
+            "conversation_recovery",
         )
         package_metadata = {key: hints.get(key) for key in package_keys if key in hints}
         if package_metadata:
@@ -665,6 +973,38 @@ def _record_staged_artifact(
         "metadata": artifact_metadata,
     }
     STORE.add_artifact(artifact)
+    governor_decision = STORE.assign_evidence_anchor(
+        artifact_id,
+        content_sha256=sha256,
+        occurrence_identity=source_identity["occurrence_identity"],
+        trusted_manifest=bool(hints.get("trusted_package_manifest")),
+        project_relative_path=str(
+            hints.get("project_relative_path") or relative_path
+        ),
+        duplicate_group_size=int(hints.get("duplicate_group_size") or 1),
+        duplicate_paths=hints.get("duplicate_paths") or "",
+        manifest_declared_credit=(
+            str(hints.get("evidence_credit") or "") or None
+        ),
+    )
+    governor_metadata = _evidence_governor_metadata(governor_decision)
+    source_identity = {
+        **source_identity,
+        "evidence_anchor_id": governor_metadata["evidence_anchor_id"],
+        "duplicate_credit_decided": True,
+        "credit_status": governor_metadata["credit_status"],
+        "incremental_evidence_credit": governor_metadata[
+            "incremental_evidence_credit"
+        ],
+    }
+    artifact_metadata["source_identity"] = source_identity
+    artifact_metadata["evidence_governor"] = governor_metadata
+    artifact = STORE.replace_artifact_metadata(
+        artifact_id,
+        artifact_metadata,
+        note="Evidence Governor duplicate decision",
+        queue_projection=False,
+    )
     superseded = []
     if hints.get("trusted_package_manifest"):
         superseded = STORE.supersede_unresolved_by_sha(
@@ -705,9 +1045,300 @@ def _record_staged_artifact(
             "related_person_refs": list(hints.get("related_person_refs") or []),
             "canonical_decode_available": bool(hints.get("canonical_decode_available")),
             "superseded_prior_artifacts": superseded,
+            "raw_source_archive": {
+                "schema": archive_descriptor["schema"],
+                "archive_path": archive_descriptor["archive_path"],
+                "sha256": archive_descriptor["sha256"],
+                "size_bytes": archive_descriptor["size_bytes"],
+                "immutable": True,
+                "reused": archive_reused,
+            },
+            "source_identity": {
+                "schema": source_identity["schema"],
+                "content_identity": source_identity["content_identity"],
+                "occurrence_identity": source_identity["occurrence_identity"],
+                "container_identity": source_identity["container_identity"],
+                "logical_path": source_identity["logical_path"],
+                "duplicate_credit_decided": True,
+                "evidence_anchor_id": source_identity["evidence_anchor_id"],
+                "credit_status": source_identity["credit_status"],
+                "incremental_evidence_credit": source_identity[
+                    "incremental_evidence_credit"
+                ],
+            },
+            "source_tier_assignment": source_tier_assignment,
+            "contextual_telemetry_governance": (
+                contextual_telemetry_governance
+                if contextual_telemetry_governance.get("status") == "governed"
+                else None
+            ),
+            "evidence_governor": governor_metadata,
         },
     )
     return artifact
+
+
+def _screenshot_archive_descriptor(
+    artifact: dict[str, Any],
+) -> dict[str, Any] | None:
+    metadata = (
+        artifact.get("metadata")
+        if isinstance(artifact.get("metadata"), dict)
+        else {}
+    )
+    package = (
+        metadata.get("package")
+        if isinstance(metadata.get("package"), dict)
+        else {}
+    )
+    artifact_class = str(
+        package.get("artifact_class") or ""
+    ).strip().upper()
+    if artifact_class not in SCREENSHOT_ARTIFACT_CLASSES:
+        return None
+
+    source_identity = (
+        metadata.get("source_identity")
+        if isinstance(metadata.get("source_identity"), dict)
+        else {}
+    )
+    archive = (
+        metadata.get("raw_source_archive")
+        if isinstance(metadata.get("raw_source_archive"), dict)
+        else {}
+    )
+    if (
+        source_identity.get("schema") != "MSC-SOURCE-IDENTITY-1.0"
+        or archive.get("schema") != "MSC-IMMUTABLE-SOURCE-ARCHIVE-1.0"
+    ):
+        return None
+
+    governor = (
+        metadata.get("evidence_governor")
+        if isinstance(metadata.get("evidence_governor"), dict)
+        else {}
+    )
+    canonical_sections = (
+        package.get("canonical_interaction_decode")
+        if isinstance(package.get("canonical_interaction_decode"), list)
+        else []
+    )
+    group_ids = sorted({
+        str(section.get("group_id") or "").strip()
+        for section in canonical_sections
+        if isinstance(section, dict)
+        and str(section.get("group_id") or "").strip()
+    })
+    reference_paths = sorted({
+        str(value).strip()
+        for value in (
+            package.get("canonical_reference_paths")
+            if isinstance(package.get("canonical_reference_paths"), list)
+            else []
+        )
+        if str(value).strip()
+    })
+    return {
+        "schema": SCREENSHOT_ARCHIVE_LINK_SCHEMA,
+        "status": (
+            "linked"
+            if reference_paths or group_ids
+            else "archived_unreferenced"
+        ),
+        "artifact_id": str(artifact.get("id") or ""),
+        "job_id": str(artifact.get("job_id") or ""),
+        "relative_path": str(artifact.get("relative_path") or ""),
+        "project_relative_path": str(
+            package.get("project_relative_path")
+            or artifact.get("relative_path")
+            or ""
+        ),
+        "artifact_class": artifact_class,
+        "source_identity": {
+            "schema": source_identity.get("schema"),
+            "identity_authority": source_identity.get("identity_authority"),
+            "content_identity": source_identity.get("content_identity"),
+            "content_sha256": source_identity.get("content_sha256"),
+            "occurrence_identity": source_identity.get("occurrence_identity"),
+            "container_identity": source_identity.get("container_identity"),
+            "evidence_anchor_id": source_identity.get("evidence_anchor_id"),
+            "derived_engines_may_rewrite": source_identity.get(
+                "derived_engines_may_rewrite"
+            ),
+        },
+        "immutable_archive": {
+            "schema": archive.get("schema"),
+            "archive_path": archive.get("archive_path"),
+            "sha256": archive.get("sha256"),
+            "size_bytes": archive.get("size_bytes"),
+            "immutable": archive.get("immutable"),
+            "write_once": archive.get("write_once"),
+            "content_addressed": archive.get("content_addressed"),
+            "derived_engines_may_rewrite": archive.get(
+                "derived_engines_may_rewrite"
+            ),
+        },
+        "evidence_anchor": {
+            "evidence_anchor_id": governor.get("evidence_anchor_id"),
+            "credit_status": governor.get("credit_status"),
+            "incremental_evidence_credit": governor.get(
+                "incremental_evidence_credit"
+            ),
+        },
+        "canonical_reference_paths": reference_paths,
+        "canonical_group_ids": group_ids,
+        "link_authority": "evidence_engine",
+        "exact_source_identity_required": True,
+        "filename_only_link_is_authoritative": False,
+        "derived_engines_may_rewrite": False,
+    }
+
+
+def _resolve_screenshot_archive_refs(
+    linked_names: list[Any],
+    archive_links_by_filename: dict[str, list[dict[str, Any]]],
+) -> list[dict[str, Any]]:
+    resolved: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for raw_name in linked_names[:100]:
+        requested = PurePosixPath(
+            str(raw_name or "").replace("\\", "/")
+        ).name.strip()
+        if not requested:
+            continue
+        key = requested.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        matches = archive_links_by_filename.get(key, [])
+        if len(matches) == 1:
+            resolved.append({
+                **matches[0],
+                "status": "linked",
+                "requested_filename": requested,
+                "link_basis": "unique_job_filename_match",
+            })
+            continue
+        resolved.append({
+            "schema": SCREENSHOT_ARCHIVE_LINK_SCHEMA,
+            "status": (
+                "unresolved_ambiguous_filename"
+                if len(matches) > 1
+                else "unresolved_missing_filename"
+            ),
+            "requested_filename": requested,
+            "candidate_artifact_ids": [
+                str(match.get("artifact_id") or "")
+                for match in matches
+                if str(match.get("artifact_id") or "")
+            ],
+            "link_authority": "evidence_engine",
+            "source_identity_established": False,
+            "filename_only_link_is_authoritative": False,
+            "derived_engines_may_rewrite": False,
+        })
+    return resolved
+
+
+def _link_learning_thor_screenshot_archives(
+    job_id: str,
+    artifacts: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    descriptors_by_artifact: dict[str, dict[str, Any]] = {}
+    by_filename: dict[str, list[dict[str, Any]]] = {}
+
+    for artifact in artifacts:
+        descriptor = _screenshot_archive_descriptor(artifact)
+        if not descriptor:
+            continue
+        artifact_id = str(artifact.get("id") or "")
+        if not artifact_id:
+            continue
+        descriptors_by_artifact[artifact_id] = descriptor
+        filename = PurePosixPath(
+            str(artifact.get("relative_path") or "").replace("\\", "/")
+        ).name.casefold()
+        if filename:
+            by_filename.setdefault(filename, []).append(descriptor)
+
+    if not descriptors_by_artifact:
+        return artifacts
+
+    updated_artifacts: list[dict[str, Any]] = []
+    for artifact in artifacts:
+        metadata = (
+            dict(artifact.get("metadata") or {})
+            if isinstance(artifact.get("metadata"), dict)
+            else {}
+        )
+        package = (
+            dict(metadata.get("package") or {})
+            if isinstance(metadata.get("package"), dict)
+            else {}
+        )
+        changed = False
+        artifact_id = str(artifact.get("id") or "")
+
+        descriptor = descriptors_by_artifact.get(artifact_id)
+        if descriptor and metadata.get("screenshot_archive_link") != descriptor:
+            metadata["screenshot_archive_link"] = descriptor
+            changed = True
+
+        sections = (
+            package.get("canonical_interaction_decode")
+            if isinstance(package.get("canonical_interaction_decode"), list)
+            else []
+        )
+        if sections:
+            rewritten_sections: list[Any] = []
+            section_changed = False
+            for section in sections:
+                if not isinstance(section, dict):
+                    rewritten_sections.append(section)
+                    continue
+                rewritten = dict(section)
+                linked_names = (
+                    list(section.get("linked_screenshot_names") or [])
+                    if isinstance(section.get("linked_screenshot_names"), list)
+                    else []
+                )
+                archive_refs = _resolve_screenshot_archive_refs(
+                    linked_names,
+                    by_filename,
+                )
+                if rewritten.get("linked_screenshot_archive_refs") != archive_refs:
+                    rewritten["linked_screenshot_archive_refs"] = archive_refs
+                    section_changed = True
+                rewritten_sections.append(rewritten)
+            if section_changed:
+                package["canonical_interaction_decode"] = rewritten_sections
+                metadata["package"] = package
+                changed = True
+
+        if changed:
+            updated = STORE.replace_artifact_metadata(
+                artifact_id,
+                metadata,
+                note=(
+                    "Learning Thor screenshot archive linkage resolved after "
+                    "all package members were staged"
+                ),
+                queue_projection=False,
+            )
+            STORE.event(
+                job_id=job_id,
+                artifact_id=artifact_id,
+                event_type="SCREENSHOT_ARCHIVE_LINKAGE_RESOLVED",
+                detail={
+                    "schema": SCREENSHOT_ARCHIVE_LINK_SCHEMA,
+                    "linked": bool(descriptor),
+                    "canonical_sections": len(sections),
+                },
+            )
+            updated_artifacts.append(updated)
+        else:
+            updated_artifacts.append(artifact)
+    return updated_artifacts
 
 
 def _process_regular_file(
@@ -1033,6 +1664,10 @@ def process_source(
         if not artifacts:
             raise ValueError("source contained no ingestible artifacts")
 
+        artifacts = _link_learning_thor_screenshot_archives(
+            job_id,
+            artifacts,
+        )
         disposition, summary = _summarize_artifacts(artifacts)
 
         _assert_source_unchanged(source, source_signature, "artifact staging")

@@ -1,0 +1,729 @@
+{
+  "schema": "MSC-PR33-PAT-ACCEPTANCE-INDEX-1.0",
+  "source": "Learning_Thor_to_MSC_Forensic_Audit_Continuation_Volume_02.md, section 26, Library version 1, lines 1190–1329",
+  "original_specification_read": true,
+  "source_fixture_execution_verified": false,
+  "expanded_capability_parity_verified": false,
+  "rows": [
+    {
+      "id": "PAT-001",
+      "domain": "A",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-002",
+      "domain": "A",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-003",
+      "domain": "A",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-004",
+      "domain": "A",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-005",
+      "domain": "A",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-006",
+      "domain": "A",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-007",
+      "domain": "A",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-008",
+      "domain": "A",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-009",
+      "domain": "A",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-010",
+      "domain": "A",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-011",
+      "domain": "B",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-012",
+      "domain": "B",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-013",
+      "domain": "B",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-014",
+      "domain": "B",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-015",
+      "domain": "B",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-016",
+      "domain": "B",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-017",
+      "domain": "B",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-018",
+      "domain": "B",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-019",
+      "domain": "B",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-020",
+      "domain": "B",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-021",
+      "domain": "C",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-022",
+      "domain": "C",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-023",
+      "domain": "C",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-024",
+      "domain": "C",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-025",
+      "domain": "C",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-026",
+      "domain": "C",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-027",
+      "domain": "C",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-028",
+      "domain": "C",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-029",
+      "domain": "C",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-030",
+      "domain": "C",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-031",
+      "domain": "D",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-032",
+      "domain": "D",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-033",
+      "domain": "D",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-034",
+      "domain": "D",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-035",
+      "domain": "D",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-036",
+      "domain": "D",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-037",
+      "domain": "D",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-038",
+      "domain": "D",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-039",
+      "domain": "D",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-040",
+      "domain": "D",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-041",
+      "domain": "E",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-042",
+      "domain": "E",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-043",
+      "domain": "E",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-044",
+      "domain": "E",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-045",
+      "domain": "E",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-046",
+      "domain": "E",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-047",
+      "domain": "E",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-048",
+      "domain": "E",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-049",
+      "domain": "E",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-050",
+      "domain": "E",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-051",
+      "domain": "F",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-052",
+      "domain": "F",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-053",
+      "domain": "F",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-054",
+      "domain": "F",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-055",
+      "domain": "F",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-056",
+      "domain": "F",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-057",
+      "domain": "F",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-058",
+      "domain": "F",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-059",
+      "domain": "F",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-060",
+      "domain": "F",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-061",
+      "domain": "G",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-062",
+      "domain": "G",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-063",
+      "domain": "G",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-064",
+      "domain": "G",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-065",
+      "domain": "G",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-066",
+      "domain": "G",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-067",
+      "domain": "G",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-068",
+      "domain": "G",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-069",
+      "domain": "G",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-070",
+      "domain": "G",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-071",
+      "domain": "H",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-072",
+      "domain": "H",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-073",
+      "domain": "H",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-074",
+      "domain": "H",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-075",
+      "domain": "H",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-076",
+      "domain": "H",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-077",
+      "domain": "H",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-078",
+      "domain": "H",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-079",
+      "domain": "H",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-080",
+      "domain": "H",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-081",
+      "domain": "I",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-082",
+      "domain": "I",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-083",
+      "domain": "I",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-084",
+      "domain": "I",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-085",
+      "domain": "I",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-086",
+      "domain": "I",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-087",
+      "domain": "I",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-088",
+      "domain": "I",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-089",
+      "domain": "I",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-090",
+      "domain": "I",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-091",
+      "domain": "J",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-092",
+      "domain": "J",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-093",
+      "domain": "J",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-094",
+      "domain": "J",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-095",
+      "domain": "J",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-096",
+      "domain": "J",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-097",
+      "domain": "J",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-098",
+      "domain": "J",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-099",
+      "domain": "J",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-100",
+      "domain": "J",
+      "criticality": "REQUIRED",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-101",
+      "domain": "K",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-102",
+      "domain": "K",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-103",
+      "domain": "K",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-104",
+      "domain": "K",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-105",
+      "domain": "K",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-106",
+      "domain": "K",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-107",
+      "domain": "K",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-108",
+      "domain": "K",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-109",
+      "domain": "K",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-110",
+      "domain": "K",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-111",
+      "domain": "L",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-112",
+      "domain": "L",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-113",
+      "domain": "L",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-114",
+      "domain": "L",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-115",
+      "domain": "L",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-116",
+      "domain": "L",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-117",
+      "domain": "L",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-118",
+      "domain": "L",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-119",
+      "domain": "L",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    },
+    {
+      "id": "PAT-120",
+      "domain": "L",
+      "criticality": "BLOCKING",
+      "status": "NOT_RUN_SOURCE_PARITY"
+    }
+  ]
+}

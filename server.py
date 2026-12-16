@@ -9,6 +9,9 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 import json, os, sqlite3, uuid, datetime, hashlib, re, shutil, subprocess
+from contextlib import closing
+from contextvars import ContextVar
+from services.system.msc_master_inspection import INSPECTION_PATH, inspect_status
 
 from services.system.msc_master_ownership import claim_entrypoint, owned_path, state_root
 from services.system.msc_master_startup_migrations import BASE, apply_startup_migrations
@@ -43,8 +46,14 @@ MAX_BODY = 2_000_000
 
 def now(): return datetime.datetime.now(datetime.timezone.utc).isoformat()
 
+_INSPECTION_READ = ContextVar('master_inspection_read', default=False)
+
 def db():
-    c = sqlite3.connect(DB)
+    if _INSPECTION_READ.get():
+        c = sqlite3.connect(DB.as_uri() + '?mode=ro', uri=True, timeout=.5)
+        c.execute('PRAGMA query_only=ON')
+    else:
+        c = sqlite3.connect(DB)
     c.row_factory = sqlite3.Row
     return c
 
@@ -54,7 +63,8 @@ init_db()
 
 
 def q(sql,args=()):
-    c=db(); rows=c.execute(sql,args).fetchall(); c.close(); return [dict(r) for r in rows]
+    with closing(db()) as c:
+        return [dict(r) for r in c.execute(sql,args).fetchall()]
 def one(sql,args=()):
     r=q(sql,args); return r[0] if r else None
 def write(sql,args=()):
@@ -136,9 +146,8 @@ def scan_capabilities():
     c.commit(); c.close()
     return rows
 
-def latest_capabilities():
-    rows=q('SELECT * FROM capabilities ORDER BY route')
-    if not rows: return scan_capabilities()
+def latest_capabilities(*, limit=None):
+    rows=q('SELECT * FROM capabilities ORDER BY route' + (' LIMIT ?' if limit is not None else ''), (limit,) if limit is not None else ())
     for r in rows:
         try:r['evidence']=json.loads(r['evidence'])
         except Exception:pass
@@ -282,10 +291,10 @@ def run_health():
             'checks':q('SELECT * FROM health_checks WHERE run_id=? ORDER BY status DESC,name',(rid,)),
             'overall':overall}
 
-def latest_health():
+def latest_health(*, limit=None):
     run=one('SELECT * FROM health_runs ORDER BY created_at DESC LIMIT 1')
     if not run: return None
-    return {'run':run,'checks':q('SELECT * FROM health_checks WHERE run_id=? ORDER BY name',(run['id'],))}
+    return {'run':run,'checks':q('SELECT * FROM health_checks WHERE run_id=? ORDER BY name,id' + (' LIMIT ?' if limit is not None else ''),(run['id'],limit) if limit is not None else (run['id'],))}
 
 
 def sync_work():
@@ -355,7 +364,7 @@ def snapshot():
             'runtime':'docker/local','safe_mode':True,
             'current_slice':roadmap_snapshot()['current_slice'],'current_version':roadmap_snapshot()['current_version'],
             'next_version':'v0.2.x','route_count':len(route_registry()),'contract_count':len(all_contracts()),
-            'project_file_count':file_count,'docs_count':sum(1 for x in q("SELECT path FROM project_items WHERE category='documentation'")) if scan else 0,
+            'project_file_count':file_count,'docs_count':one("SELECT COUNT(*) n FROM project_items WHERE category='documentation'")['n'] if scan else 0,
             'do_not_touch_count':len(dnt.get('initial_entries',[])),'ai_mode':'proposal_only',
             'ai_flow':ai.get('ai_flow'),'decisions':one('SELECT COUNT(*) n FROM decisions')['n'],
             'proposals':one('SELECT COUNT(*) n FROM proposals')['n'],
@@ -367,7 +376,24 @@ def safe_path(rel):
     p=(ROOT/rel).resolve()
     return p if p==ROOT or ROOT in p.parents else None
 
-def api(method,path,body):
+def api(method,path,body,query=""):
+    if method != 'GET':
+        if path == INSPECTION_PATH:
+            return 405, {'ok':False,'error':'inspection_read_only'}
+        return _api(method,path,body)
+    token = _INSPECTION_READ.set(True)
+    try:
+        if path == INSPECTION_PATH:
+            return 200, inspect_status(DB, query)
+        return _api(method,path,body)
+    except ValueError:
+        return 400, {'ok':False,'error':'invalid_inspection_query'}
+    except (sqlite3.Error, OSError):
+        return 503, {'ok':False,'error':'inspection_unavailable'}
+    finally:
+        _INSPECTION_READ.reset(token)
+
+def _api(method,path,body):
     if path=='/api/health': return 200, {'ok':True,'service':'master-system','time':now(),'safe_mode':True,'storage':'sqlite'}
     if path=='/api/master/status': return 200,snapshot()
     if path=='/api/master/routes': return 200,{'items':route_registry(),'count':len(route_registry())}
@@ -378,25 +404,25 @@ def api(method,path,body):
         items=[f for f in project_files() if f['path'].startswith('docs/')]
         return 200,{'items':items,'count':len(items)}
     if path=='/api/master/health':
-        if method=='GET': return 200, latest_health() or run_health()
+        if method=='GET': return 200, latest_health(limit=200) or {'run':None,'checks':[],'status':'not_observed','refresh_required':True}
         if method=='POST': return 201, run_health()
         return 405,{'error':'GET or POST required'}
     if path=='/api/master/issues':
-        if method=='GET': return 200,{'items':q('SELECT * FROM issues ORDER BY CASE severity WHEN \'critical\' THEN 0 WHEN \'error\' THEN 1 ELSE 2 END, updated_at DESC')}
+        if method=='GET': return 200,{'items':q('SELECT * FROM issues ORDER BY CASE severity WHEN \'critical\' THEN 0 WHEN \'error\' THEN 1 ELSE 2 END, updated_at DESC,id LIMIT 200')}
         if method=='POST':
             sev=str(body.get('severity','warning')); title=str(body.get('title','')).strip(); msg=str(body.get('message','')).strip()
             if not title or not msg:return 400,{'error':'title and message are required'}
             i=create_issue(sev,str(body.get('source','manual')),str(body.get('code','manual'))[:80],title,str(body.get('target',''))[:240],msg,body.get('evidence',{})); return 201,{'ok':True,'item':one('SELECT * FROM issues WHERE id=?',(i,))}
         return 405,{'error':'GET or POST required'}
     if path=='/api/master/operations':
-        h=latest_health() or run_health(); issues=q("SELECT * FROM issues WHERE status='open' ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'error' THEN 1 ELSE 2 END, updated_at DESC"); tasks=q("SELECT * FROM tasks WHERE status!='done' ORDER BY created_at DESC LIMIT 20"); proposals=q('SELECT * FROM proposals ORDER BY created_at DESC LIMIT 10'); decisions=q('SELECT * FROM decisions ORDER BY created_at DESC LIMIT 10');
+        h=latest_health(limit=200) or {'run':None,'checks':[],'status':'not_observed','refresh_required':True}; issues=q("SELECT * FROM issues WHERE status='open' ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'error' THEN 1 ELSE 2 END, updated_at DESC,id LIMIT 200"); tasks=q("SELECT * FROM tasks WHERE status!='done' ORDER BY created_at DESC LIMIT 20"); proposals=q('SELECT * FROM proposals ORDER BY created_at DESC LIMIT 10'); decisions=q('SELECT * FROM decisions ORDER BY created_at DESC LIMIT 10');
         return 200,{'health':h,'issues':issues,'tasks':tasks,'proposals':proposals,'decisions':decisions,'status':snapshot()}
     if path=='/api/master/state/scan':
-        if method=='GET': return 200,{'scan':latest_scan(),'issues':q('SELECT * FROM scan_issues ORDER BY severity, path')}
+        if method=='GET': return 200,{'scan':latest_scan(),'issues':q('SELECT * FROM scan_issues ORDER BY severity, path,id LIMIT 200')}
         if method=='POST': return 201,{'scan':scan_project()}
         return 405,{'error':'GET or POST required'}
     if path=='/api/master/state/files':
-        rows=q('SELECT * FROM project_items ORDER BY path')
+        rows=q('SELECT * FROM project_items ORDER BY path LIMIT 200')
         return 200,{'items':rows,'count':len(rows)}
     if path=='/api/master/state/summary':
         scan=latest_scan()
@@ -406,31 +432,33 @@ def api(method,path,body):
         return 200,{'scan':scan,'categories':cats,'extensions':exts,'issues':issues}
     if path=='/api/master/capabilities':
         if method=='GET':
-            rows=latest_capabilities(); return 200,{'items':rows,'count':len(rows),'summary':{k:sum(1 for r in rows if r.get('implementation_status')==k) for k in sorted({r.get('implementation_status') for r in rows})}}
+            rows=latest_capabilities(limit=200); total=one('SELECT COUNT(*) n FROM capabilities')['n']; return 200,{'items':rows,'count':len(rows),'total_count':total,'truncated':total>len(rows),'refresh_requires_post':True,'summary':{r['implementation_status']:r['count'] for r in q('SELECT implementation_status,COUNT(*) count FROM capabilities GROUP BY implementation_status')}}
         if method=='POST':
             rows=scan_capabilities(); return 201,{'items':rows,'count':len(rows)}
         return 405,{'error':'GET or POST required'}
     if path=='/api/master/capabilities/summary':
-        rows=latest_capabilities();
-        return 200,{'count':len(rows),'implementation':q('SELECT implementation_status,COUNT(*) count FROM capabilities GROUP BY implementation_status ORDER BY implementation_status'),'contracts':q('SELECT contract_status,COUNT(*) count FROM capabilities GROUP BY contract_status ORDER BY contract_status'),'health':q('SELECT health_status,COUNT(*) count FROM capabilities GROUP BY health_status ORDER BY health_status')}
+        return 200,{'count':one('SELECT COUNT(*) n FROM capabilities')['n'],'implementation':q('SELECT implementation_status,COUNT(*) count FROM capabilities GROUP BY implementation_status ORDER BY implementation_status'),'contracts':q('SELECT contract_status,COUNT(*) count FROM capabilities GROUP BY contract_status ORDER BY contract_status'),'health':q('SELECT health_status,COUNT(*) count FROM capabilities GROUP BY health_status ORDER BY health_status')}
     if path=='/api/master/work':
         if method=='POST':
             return 201,{'ok':True,'summary':sync_work()}
-        sync_work()
-        return 200,{'summary':work_summary(),'issues':q("SELECT * FROM issues WHERE status='open' ORDER BY updated_at DESC"),
-                     'tasks':q("SELECT * FROM tasks WHERE status NOT IN ('done','cancelled') AND source LIKE 'issue:%' ORDER BY created_at DESC"),
-                     'proposals':q("SELECT * FROM proposals WHERE target LIKE 'task:%' ORDER BY created_at DESC")}
+        return 200,{'refresh_requires_post':True,'summary':work_summary(),'issues':q("SELECT * FROM issues WHERE status='open' ORDER BY updated_at DESC,id LIMIT 200"),
+                     'tasks':q("SELECT * FROM tasks WHERE status NOT IN ('done','cancelled') AND source LIKE 'issue:%' ORDER BY created_at DESC,id LIMIT 200"),
+                     'proposals':q("SELECT * FROM proposals WHERE target LIKE 'task:%' ORDER BY created_at DESC,id LIMIT 200")}
     if path=='/api/master/work/issues':
-        sync_work(); return 200,{'items':q("SELECT * FROM issues WHERE status='open' ORDER BY updated_at DESC")}
+        if method!='GET': return 405,{'error':'GET required; POST /api/master/work to synchronize'}
+        return 200,{'items':q("SELECT * FROM issues WHERE status='open' ORDER BY updated_at DESC,id LIMIT 200")}
     if path=='/api/master/work/tasks':
-        sync_work(); return 200,{'items':q("SELECT * FROM tasks WHERE status NOT IN ('done','cancelled') AND source LIKE 'issue:%' ORDER BY created_at DESC")}
+        if method!='GET': return 405,{'error':'GET required; POST /api/master/work to synchronize'}
+        return 200,{'items':q("SELECT * FROM tasks WHERE status NOT IN ('done','cancelled') AND source LIKE 'issue:%' ORDER BY created_at DESC,id LIMIT 200")}
     if path=='/api/master/work/proposals':
-        sync_work(); return 200,{'items':q("SELECT * FROM proposals WHERE target LIKE 'task:%' ORDER BY created_at DESC")}
+        if method!='GET': return 405,{'error':'GET required; POST /api/master/work to synchronize'}
+        return 200,{'items':q("SELECT * FROM proposals WHERE target LIKE 'task:%' ORDER BY created_at DESC,id LIMIT 200")}
     if path=='/api/master/work/summary':
-        sync_work(); return 200,work_summary()
+        if method!='GET': return 405,{'error':'GET required; POST /api/master/work to synchronize'}
+        return 200,work_summary()
     if path=='/api/master/dnt': return 200,load_json(DEV_DATA/'do-not-touch-yet.json',{})
     if path=='/api/master/ai':
-        return 200,{'mode':'proposal_only','execution_enabled':False,'flow':load_json(DEV_DATA/'ai-handoff-boundary.json',{}).get('ai_flow'),'handoffs':load_json(DEV_DATA/'ai-handoff-boundary.json',{}).get('handoff_steps',[]),'queue':load_json(DEV_DATA/'ai-review-queue.json',{}),'proposals':q('SELECT * FROM proposals ORDER BY created_at DESC')}
+        return 200,{'mode':'proposal_only','execution_enabled':False,'flow':load_json(DEV_DATA/'ai-handoff-boundary.json',{}).get('ai_flow'),'handoffs':load_json(DEV_DATA/'ai-handoff-boundary.json',{}).get('handoff_steps',[]),'queue':load_json(DEV_DATA/'ai-review-queue.json',{}),'proposals':q('SELECT * FROM proposals ORDER BY created_at DESC,id LIMIT 200')}
     if path=='/api/master/decisions':
         if method=='GET': return 200,{'items':q('SELECT * FROM decisions ORDER BY created_at DESC LIMIT 200')}
         if method=='POST':
@@ -462,25 +490,25 @@ def api(method,path,body):
             'execution_performed':False
         }
     if path=='/api/master/proposals':
-        if method=='GET': return 200,{'items':q('SELECT * FROM proposals ORDER BY created_at DESC')}
+        if method=='GET': return 200,{'items':q('SELECT * FROM proposals ORDER BY created_at DESC,id LIMIT 200')}
         if method=='POST':
             title=str(body.get('title','')).strip(); summary=str(body.get('summary','')).strip()
             if not title or not summary:return 400,{'error':'title and summary are required'}
             i=str(uuid.uuid4()); write('INSERT INTO proposals VALUES (?,?,?,?,?,?,?)',(i,now(),title[:200],summary[:5000],'draft',str(body.get('risk','unknown'))[:40],str(body.get('target',''))[:240])); return 201,{'ok':True,'item':one('SELECT * FROM proposals WHERE id=?',(i,))}
     if path=='/api/master/tasks':
-        if method=='GET': return 200,{'items':q('SELECT * FROM tasks ORDER BY created_at DESC')}
+        if method=='GET': return 200,{'items':q('SELECT * FROM tasks ORDER BY created_at DESC,id LIMIT 200')}
         title=str(body.get('title','')).strip()
         if not title:return 400,{'error':'title required'}
         i=str(uuid.uuid4()); write('INSERT INTO tasks VALUES (?,?,?,?,?,?,?)',(i,now(),title[:240],str(body.get('area','general'))[:80],str(body.get('status','todo'))[:40],str(body.get('priority','normal'))[:30],str(body.get('source','manual'))[:80])); return 201,{'ok':True,'item':one('SELECT * FROM tasks WHERE id=?',(i,))}
     if path=='/api/master/notes':
-        if method=='GET': return 200,{'items':q('SELECT * FROM notes ORDER BY created_at DESC')}
+        if method=='GET': return 200,{'items':q('SELECT * FROM notes ORDER BY created_at DESC,id LIMIT 200')}
         if not body.get('title') or not body.get('body'):return 400,{'error':'title and body required'}
         i=str(uuid.uuid4()); write('INSERT INTO notes VALUES (?,?,?,?,?)',(i,now(),str(body.get('area','general'))[:80],str(body['title'])[:200],str(body['body'])[:10000])); return 201,{'ok':True,'item':one('SELECT * FROM notes WHERE id=?',(i,))}
     if path=='/api/master/runs':
-        if method=='GET': return 200,{'items':q('SELECT * FROM runs ORDER BY created_at DESC')}
+        if method=='GET': return 200,{'items':q('SELECT * FROM runs ORDER BY created_at DESC,id LIMIT 200')}
         return 403,{'ok':False,'error':'execution is disabled; use proposals and owner decisions'}
     if path=='/api/master/settings':
-        if method=='GET': return 200,{'items':q('SELECT * FROM settings ORDER BY key')}
+        if method=='GET': return 200,{'items':q('SELECT * FROM settings ORDER BY key LIMIT 200')}
         for k,v in (body or {}).items(): write('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(str(k),json.dumps(v)))
         return 200,{'ok':True}
     if path=='/api/master/backup':
@@ -530,10 +558,10 @@ class H(BaseHTTPRequestHandler):
         readiness = getattr(self.server, 'master_readiness', None)
         if readiness is None or readiness.allows_local_mutation():
             return False
-        # Legacy GET routes can synchronize work or initialize records.
+        # Only approved inspection surfaces are available during degraded boot.
         # Only explicitly read-only diagnostics remain available in degraded boot.
         safe = {'/api/health', CONTRACT_PATH, INVENTORY_PATH, TOPOLOGY_PATH,
-                CATALOG_PATH, COMPATIBILITY_PATH, READINESS_PATH, LIFECYCLE_PATH, HEALTH_MATRIX_PATH, POLICY_PATH, PROVENANCE_PATH, ROLLOUT_PATH, FEATURE_PATH, COMPONENT_CONTRACT_PATH}
+                CATALOG_PATH, COMPATIBILITY_PATH, READINESS_PATH, LIFECYCLE_PATH, HEALTH_MATRIX_PATH, POLICY_PATH, PROVENANCE_PATH, ROLLOUT_PATH, FEATURE_PATH, COMPONENT_CONTRACT_PATH, INSPECTION_PATH}
         route = urlparse(self.path).path
         if route in safe:
             return False
@@ -588,7 +616,7 @@ class H(BaseHTTPRequestHandler):
             status, payload = api('GET', u.path, {})
             return self.json(status, {**payload, 'runtime_contract': runtime_contract(self.runtime_entrypoint), 'boot_readiness': self._boot_snapshot(), 'health_is_liveness': True})
         if u.path.startswith('/api/'):
-            status,p=api('GET',u.path,{}); return self.json(status,p)
+            status,p=api('GET',u.path,{},query=u.query); return self.json(status,p)
         if u.path.startswith('/assets/'):
             # Serve only the known Master web asset directory. Do not resolve the
             # request against a relative string because Docker/runtime cwd changes

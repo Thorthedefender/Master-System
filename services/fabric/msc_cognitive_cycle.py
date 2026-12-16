@@ -105,6 +105,7 @@ from services.fabric import msc_autonomy_runs as autonomy_runs
 from services.fabric import msc_autonomy_scheduler as autonomy_scheduler
 from services.fabric import msc_autonomy_due_inventory as autonomy_due_inventory
 from services.fabric import msc_autonomy_tasks as autonomy_tasks
+from services.fabric import msc_autonomy_task_fairness as autonomy_task_fairness
 from services.fabric.msc_plan_approval import policy as autonomy_review_policy, expiry as autonomy_expiry
 from services.fabric import msc_decision_feedback as decision_feedback
 from services.fabric import msc_decision_timeline as decision_timeline
@@ -1604,7 +1605,15 @@ class CognitiveCycleEngine:
         """Trusted internal lifecycle bookkeeping; no worker dispatch."""
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
-            return autonomy_tasks.transition(con,task_id,expected_revision,expected_task_sha256,target,reason,datetime.now(timezone.utc))
+            now=datetime.now(timezone.utc)
+            if target=="RESERVED" and reason=="review_reservation":
+                return autonomy_task_fairness.reserve(con,task_id,expected_revision,expected_task_sha256,now)
+            return autonomy_tasks.transition(con,task_id,expected_revision,expected_task_sha256,target,reason,now)
+
+    def preview_autonomy_task_fairness(self):
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN")
+            return autonomy_task_fairness.inspect(con,datetime.now(timezone.utc))
 
     def autonomy_status(self):
         with self._lock,self._connect() as con:

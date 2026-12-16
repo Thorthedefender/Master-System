@@ -1,0 +1,63 @@
+"""PR37-159: bounded, owner-fair local review reservation selection."""
+from collections import defaultdict
+from services.fabric import msc_autonomy_tasks as tasks
+from services.fabric import msc_autonomy_scheduler as scheduler
+from services.fabric.msc_autonomy_modes import clock
+from services.fabric.msc_plan_approval import expiry
+
+MAX_RESERVED=2
+MAX_PER_OWNER=1
+
+def inspect(con,now,*,environ=None):
+    """All retained tasks participate; no caller-supplied priority or owner.
+    Existing reservations (including stale ones) consume capacity until reconciled.
+    Fairness is conditional on repeated review turns and eligible queued work.
+    """
+    scheduler.tx(con);current=clock(now)
+    ids=con.execute("SELECT task_id FROM cognitive_autonomy_tasks ORDER BY task_id LIMIT ?",(tasks.MAX_TASKS+1,)).fetchall()
+    if len(ids)>tasks.MAX_TASKS:
+        raise ValueError("autonomy_fairness_registry_limit")
+    active=defaultdict(int);counts=defaultdict(int);last={};eligible=[];held=0
+    for (tid,) in ids:
+        task=tasks.load(con,tid);owner=(task["project"],task["owner"])
+        for (raw,) in con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? ORDER BY revision",(tid,)):
+            e=tasks.verify(raw,"event_sha256")
+            if e["to_state"]=="RESERVED":
+                at=expiry(e["changed_at"])
+                if at>current:
+                    raise PermissionError("autonomy_fairness_clock_regressed")
+                counts[owner]+=1
+                last[owner]=max(last.get(owner,at),at)
+        if task["state"]=="RESERVED":
+            active[owner]+=1
+        if task["state"]!="QUEUED":
+            continue
+        if current<expiry(task["changed_at"]):
+            raise PermissionError("autonomy_fairness_clock_regressed")
+        try:
+            tasks.require_current(con,task,current,environ)
+        except PermissionError:
+            held+=1;continue
+        eligible.append(task)
+    available=[t for t in eligible if active[(t["project"],t["owner"])]<MAX_PER_OWNER]
+    def rank(t):
+        owner=(t["project"],t["owner"])
+        return (owner in last,last.get(owner,expiry(t["created_at"])),counts[owner],
+                expiry(t["created_at"]),t["task_id"])
+    available.sort(key=rank)
+    reserved=sum(active.values())
+    selected=available[0] if available and reserved<MAX_RESERVED else None
+    oldest=max((int((current-expiry(t["created_at"])).total_seconds()) for t in eligible),default=0)
+    return {"selected":selected,"eligible_count":len(eligible),"policy_held_count":held,
+            "reserved_count":reserved,"oldest_eligible_age_seconds":oldest,
+            "owner_capacity_blocked":len(eligible)-len(available),
+            "global_capacity_blocked":reserved>=MAX_RESERVED,
+            "execution_allowed":False,"grants_authority":False}
+
+def reserve(con,task_id,expected_revision,expected_task_sha256,now,*,environ=None):
+    """Selection and mutation must share one immediate transaction."""
+    choice=inspect(con,now,environ=environ)["selected"]
+    if choice is None or (choice["task_id"],choice["revision"],choice["task_sha256"])!=(task_id,expected_revision,expected_task_sha256):
+        raise PermissionError("autonomy_fairness_selection_changed")
+    return tasks.transition(con,task_id,expected_revision,expected_task_sha256,
+                            "RESERVED","review_reservation",now,environ=environ)

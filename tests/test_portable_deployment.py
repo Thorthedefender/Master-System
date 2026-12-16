@@ -73,7 +73,7 @@ class PortableDeploymentTests(unittest.TestCase):
         self.assertIn('network_mode: "service:msc-remote-access"',gateway)
         self.assertNotIn("ports:",gateway)
         private = (ROOT / "deploy/unraid/caddy/PrivateCaddyfile").read_text()
-        self.assertIn("http://127.0.0.1:8080",private)
+        self.assertIn("bind 127.0.0.1",private)
         self.assertIn("X-MSC-Remote-Edge private-overlay",private)
         self.assertIn("header_up -X-MSC-Internal-Token",private)
         self.assertIn("reverse_proxy msc-secure-connector:8443",private)

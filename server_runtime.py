@@ -433,6 +433,7 @@ from services.relational.msc_frozen_long_range_forecast import (
     FrozenLongRangeForecastEngine,
 )
 from services.projects.msc_project_registry import ProjectRegistry
+from services.projects.msc_project_namespace import PREFIX as PROJECT_SCOPE_PREFIX, scoped_http
 from services.storage.msc_sqlite import sqlite_health
 
 
@@ -13855,7 +13856,9 @@ class H(cognitive.H):
             return self.json(500, {"ok": False, "error": "generation_runtime_error", "detail": str(exc)})
 
     def _project_post(self, route: str) -> None:
-        if not self._connector_admin_allowed():
+        if route.startswith(PROJECT_SCOPE_PREFIX):
+            return scoped_http(self, PROJECT_REGISTRY, route, "POST")
+        if self.headers.get("Authorization", "").startswith("Bearer ") or not self._connector_admin_allowed():
             return self._connector_admin_denied()
         try:
             body = self._body_json()
@@ -14279,6 +14282,10 @@ class H(cognitive.H):
                 learning_thor_adapter_state()
             )
             return self.json(200, migration_state)
+        if route.startswith(PROJECT_SCOPE_PREFIX):
+            return scoped_http(self, PROJECT_REGISTRY, route, "GET")
+        if route.startswith("/api/projects/") and (self.headers.get("Authorization", "").startswith("Bearer ") or not self._connector_admin_allowed()):
+            return self._connector_admin_denied()
         if parsed.path == "/api/projects/state":
             return self.json(200, PROJECT_REGISTRY.state())
         if route.startswith("/api/projects/"):

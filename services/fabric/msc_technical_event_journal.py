@@ -173,6 +173,10 @@ def install(c):
         CREATE INDEX IF NOT EXISTS idx_fabric_archive_window ON technical_fabric_occurrence_archive(project,principal,stream,created_at);
         CREATE INDEX IF NOT EXISTS idx_fabric_failure_state ON technical_fabric_failure(project,principal,stream,consumer,state);
         CREATE INDEX IF NOT EXISTS idx_fabric_loop_hold ON technical_fabric_loop(project,principal,stream,held);
+        CREATE TABLE IF NOT EXISTS technical_fabric_alert(
+            alert_id TEXT PRIMARY KEY, project TEXT NOT NULL, principal TEXT NOT NULL, stream TEXT NOT NULL,
+            kind TEXT NOT NULL, signature TEXT NOT NULL, window_start TEXT NOT NULL, created_at TEXT NOT NULL
+        );
         COMMIT;
     """)
 
@@ -652,3 +656,222 @@ def failure_release(store,scope,body):
         c.execute("INSERT INTO technical_fabric_recovery VALUES(?,?,?,?,?,?,?)",
             (rid,*args,"failure_release",digest([token,correction]),now))
         return {"schema":SCHEMA,"recovery_id":rid,"state":"retryable","checkpoint_advanced":False,"event_rewritten":False}
+
+
+def consume_batch(store,scope,body):
+    """One receipt transaction per event; round-robin within an explicit batch."""
+    fields(body,{"consumer","streams","limit","confirm"},{"lease_tokens"})
+    consumer=opaque(body["consumer"])
+    streams=body["streams"]
+    limit=body["limit"]
+    if body["confirm"] is not True or not isinstance(streams,list) or not 1<=len(streams)<=20 or type(limit) is not int or not 1<=limit<=MAX_BATCH:
+        raise ValueError("invalid_fabric_batch")
+    streams=[opaque(s) for s in streams]
+    if len(set(streams))!=len(streams):
+        raise ValueError("duplicate_fabric_stream")
+    tokens=body.get("lease_tokens",{})
+    if not isinstance(tokens,dict) or set(tokens)-set(streams):
+        raise ValueError("invalid_fabric_batch_tokens")
+    for stream in streams:
+        _consumer(scope,consumer,stream)
+    results=[]
+    active=list(streams)
+    while active and len(results)<limit:
+        next_round=[]
+        for stream in active:
+            if len(results)>=limit:
+                break
+            page=pending(store,scope,consumer,stream,1)
+            if not page["items"]:
+                continue
+            event=page["items"][0]
+            try:
+                result=consume(store,scope,{"consumer":consumer,"stream":stream,"event_id":event["event_id"],
+                    "confirm":True,**({"lease_token":tokens[stream]} if stream in tokens else {})})
+            except PermissionError:
+                results.append({"stream":stream,"state":"held","reason":"authorization_or_lease_changed"})
+                continue
+            results.append({"stream":stream,**result})
+            if result.get("state")!="held":
+                next_round.append(stream)
+        active=next_round
+    return {"schema":SCHEMA,"items":results,"round_robin":True,"atomic_per_event":True,"external_effect":False}
+
+
+def _archive_plan(c,scope,stream,cutoff,limit):
+    args=_stream(scope,stream)
+    _state(c,scope,stream)
+    rows=[tuple(r) for r in c.execute("""SELECT * FROM technical_fabric_occurrence
+        WHERE project=? AND principal=? AND stream=? AND created_at<=? ORDER BY created_at,occurrence_key LIMIT ?""",
+        (*args,cutoff,limit))]
+    token=digest([SCHEMA,"occurrence-archive-v1",list(args),cutoff,limit,rows])
+    return args,rows,token
+
+
+def _archive_request(body,commit=False):
+    fields(body,{"stream","cutoff","limit"}|({"preview_token","confirm"} if commit else set()))
+    stream=opaque(body["stream"])
+    cutoff=body["cutoff"]
+    if not isinstance(cutoff,str):
+        raise ValueError("invalid_archive_cutoff")
+    dt=datetime.fromisoformat(cutoff)
+    if dt.tzinfo is None or dt>datetime.now(timezone.utc)-timedelta(days=RETENTION_DAYS):
+        raise ValueError("fabric_retention_window")
+    cutoff=dt.astimezone(timezone.utc).isoformat(timespec="microseconds")
+    limit=body["limit"]
+    if type(limit) is not int or not 1<=limit<=1000:
+        raise ValueError("invalid_archive_limit")
+    return stream,cutoff,limit
+
+
+def archive_preview(store,scope,body):
+    scope.require("archive")
+    stream,cutoff,limit=_archive_request(body)
+    with closing(store.connect()) as c,c:
+        c.execute("BEGIN")
+        _,rows,token=_archive_plan(c,scope,stream,cutoff,limit)
+        return {"schema":SCHEMA,"preview_token":token,"row_count":len(rows),"cutoff":cutoff,
+            "retention_days":RETENTION_DAYS,"logical_events_preserved":True,"read_only":True}
+
+
+def archive_commit(store,scope,body):
+    scope.require("archive")
+    stream,cutoff,limit=_archive_request(body,True)
+    if body["confirm"] is not True:
+        raise ValueError("confirmation_required")
+    with closing(store.connect()) as c,c:
+        c.execute("BEGIN IMMEDIATE")
+        args,rows,token=_archive_plan(c,scope,stream,cutoff,limit)
+        if token!=opaque(body["preview_token"]):
+            raise ValueError("fabric_archive_preview_changed")
+        c.executemany("INSERT INTO technical_fabric_occurrence_archive VALUES(?,?,?,?,?,?,?,?,?,?)",rows)
+        for row in rows:
+            archived=c.execute("""SELECT * FROM technical_fabric_occurrence_archive
+                WHERE project=? AND principal=? AND stream=? AND occurrence_key=?""",(*args,row[3])).fetchone()
+            if archived is None or tuple(archived)!=row:
+                raise ValueError("fabric_archive_integrity_hold")
+            c.execute("DELETE FROM technical_fabric_occurrence WHERE project=? AND principal=? AND stream=? AND occurrence_key=?",
+                (*args,row[3]))
+        return {"schema":SCHEMA,"archived":len(rows),"verified_digest":token,"logical_events_preserved":True,
+            "physical_space_reclaimed":False}
+
+
+def _percentile(values,p):
+    return sorted(values)[max(0,math.ceil(len(values)*p)-1)] if values else None
+
+
+def _window(now):
+    # Fixed UTC calendar-day window makes deduplication stable across retries.
+    start=now.replace(hour=0,minute=0,second=0,microsecond=0)
+    return start.isoformat(timespec="microseconds"),(start+timedelta(hours=ALERT_WINDOW_HOURS)).isoformat(timespec="microseconds")
+
+
+def _metrics(c,scope,now):
+    start,end=_window(now)
+    logical=physical=duplicates=useful=0
+    fanout={}
+    backlog=0
+    lag=[]
+    held=0
+    failures={}
+    alerts=[]
+    for stream in sorted(scope.streams):
+        args=_stream(scope,stream)
+        state=_state(c,scope,stream)
+        logical_count,transitions=c.execute("""SELECT COUNT(*),COALESCE(SUM(event_type='state_transition'),0)
+            FROM technical_fabric_event WHERE project=? AND principal=? AND stream=? AND created_at>=? AND created_at<?""",(*args,start,end)).fetchone()
+        logical+=logical_count
+        useful+=transitions
+        n,d=c.execute("""SELECT COUNT(*),COALESCE(SUM(disposition='duplicate'),0) FROM (
+            SELECT disposition FROM technical_fabric_occurrence WHERE project=? AND principal=? AND stream=? AND created_at>=? AND created_at<?
+            UNION ALL SELECT disposition FROM technical_fabric_occurrence_archive WHERE project=? AND principal=? AND stream=? AND created_at>=? AND created_at<?)""",
+            (*args,start,end,*args,start,end)).fetchone()
+        physical+=n
+        duplicates+=d
+        if logical_count and d/logical_count>=DUPLICATE_THRESHOLD:
+            alerts.append((stream,"duplicate_ratio","duplicate-ratio-v1"))
+        elif not logical_count and d:
+            alerts.append((stream,"duplicate_without_progress","duplicate-ratio-v1"))
+        # Count only edges whose parent is in an independently granted stream.
+        origin=scope.streams[stream][0]
+        parent_count=c.execute("""SELECT COUNT(*) FROM technical_fabric_event WHERE project=? AND principal=? AND stream=?
+            AND created_at>=? AND created_at<?""",(*args,start,end)).fetchone()[0]
+        children=0
+        for child_stream in scope.streams:
+            _state(c,scope,child_stream)
+            children+=c.execute("""SELECT COUNT(*) FROM technical_fabric_event parent JOIN technical_fabric_event child ON child.parent_id=parent.event_id
+                WHERE parent.project=? AND parent.principal=? AND parent.stream=? AND parent.created_at>=? AND parent.created_at<?
+                AND child.project=? AND child.principal=? AND child.stream=? AND child.created_at>=? AND child.created_at<?""",
+                (*args,start,end,scope.project,scope.principal,child_stream,start,end)).fetchone()[0]
+        entry=fanout.setdefault(origin,{"parents":0,"children":0})
+        entry["parents"]+=parent_count
+        entry["children"]+=children
+        for row in c.execute("SELECT correlation,epoch FROM technical_fabric_loop WHERE project=? AND principal=? AND stream=? AND held=1",args):
+            held+=1
+            alerts.append((stream,"loop_held",digest([SIGNATURE,row["correlation"],row["epoch"]])))
+        # Lag is per authorized consumer-stream pair; never expose another
+        # consumer's identity or timestamps. Pending bounded by publication cap.
+        for consumer,streams in scope.consumers.items():
+            if stream not in streams:
+                continue
+            cursor=_checkpoint(c,scope,consumer,stream)
+            backlog+=max(0,state["version"]-cursor)
+            for row in c.execute("""SELECT created_at FROM technical_fabric_event WHERE project=? AND principal=? AND stream=? AND version>?""",
+                (*args,cursor)):
+                lag.append(max(0,(now-datetime.fromisoformat(row[0])).total_seconds()))
+            for row in c.execute("""SELECT state,COUNT(*) FROM technical_fabric_failure WHERE project=? AND principal=? AND stream=? AND consumer=? GROUP BY state""",
+                (*args,consumer)):
+                label=row[0] if row[0] in ("retryable","open","dead_letter","resolved") else "unknown"
+                failures[label]=failures.get(label,0)+row[1]
+    for entry in fanout.values():
+        entry["ratio"]=entry["children"]/entry["parents"] if entry["parents"] else None
+    return {"schema":SCHEMA,"window_start":start,"window_end":end,"logical_events":logical,
+        "physical_occurrence_receipts":physical,"duplicate_occurrences":duplicates,"useful_state_transitions":useful,
+        "duplicate_per_logical_event":duplicates/logical if logical else None,"duplicate_threshold":DUPLICATE_THRESHOLD,
+        "fanout_by_origin":fanout,"authorized_consumer_backlog":backlog,"lag_samples":len(lag),
+        "lag_p50_seconds":_percentile(lag,.5),"lag_p95_seconds":_percentile(lag,.95),
+        "oldest_unresolved_seconds":max(lag) if lag else None,"held_loops":held,"failure_states":failures,
+        "external_effects_measured":False},alerts
+
+
+def metrics(store,scope):
+    scope.require("view")
+    with closing(store.connect()) as c,c:
+        c.execute("BEGIN")
+        result,alerts=_metrics(c,scope,datetime.now(timezone.utc))
+        return {**result,"alert_conditions":len(alerts),"read_only":True}
+
+
+def record_alerts(store,scope,body):
+    scope.require("recover")
+    fields(body,{"confirm"})
+    if body["confirm"] is not True:
+        raise ValueError("confirmation_required")
+    with closing(store.connect()) as c,c:
+        c.execute("BEGIN IMMEDIATE")
+        result,alerts=_metrics(c,scope,datetime.now(timezone.utc))
+        created=0
+        for stream,kind,signature in alerts:
+            aid="alert-"+digest([scope.project,scope.principal,stream,kind,signature,result["window_start"]])
+            created+=c.execute("INSERT OR IGNORE INTO technical_fabric_alert VALUES(?,?,?,?,?,?,?,?)",
+                (aid,scope.project,scope.principal,stream,kind,signature,result["window_start"],stamp())).rowcount
+        return {"schema":SCHEMA,"conditions":len(alerts),"new_alerts":created,"external_delivery":False}
+
+
+def index_audit(store,scope):
+    scope.require("view")
+    with closing(store.connect()) as c,c:
+        c.execute("BEGIN")
+        plans={}
+        for name,sql,args in [
+            ("event_order","SELECT event_id FROM technical_fabric_event WHERE project=? AND principal=? AND stream=? AND version>? ORDER BY version LIMIT 100",("fixture","fixture","fixture",0)),
+            ("occurrence_window","SELECT COUNT(*) FROM technical_fabric_occurrence WHERE project=? AND principal=? AND stream=? AND created_at>=?",("fixture","fixture","fixture","2000")),
+            ("parent_lookup","SELECT COUNT(*) FROM technical_fabric_event WHERE parent_id=?",("fixture",))]:
+            plans[name]=[r[3] for r in c.execute("EXPLAIN QUERY PLAN "+sql,args)]
+        return {"schema":SCHEMA,"plans":plans,"read_only":True,"measured_latency":False}
+
+
+def audit(store,scope):
+    # Both views use fixed categorical labels; no individual payloads or IDs.
+    return {"schema":SCHEMA,"census":census(store,scope),"window_metrics":metrics(store,scope),
+        "snapshot_atomic":False,"read_only":True}

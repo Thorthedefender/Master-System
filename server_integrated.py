@@ -31,7 +31,7 @@ from services.system.msc_master_ownership import claim_entrypoint, owned_path
 from services.system.msc_master_config import startup_value
 from services.system.msc_master_write_arbitration import WriteConflict
 from services.system.msc_master_compatibility import CompatibilityError, ROUTES, negotiate
-from services.fabric.msc_reasoning_request import preflight_http
+from services.fabric.msc_reasoning_request import preflight_http, read_cycle_body
 from services.system.msc_master_entrypoint import CONTRACT_PATH, runtime_contract, serve_master
 from services.system.msc_cross_store_snapshot import capture
 from services.system.msc_master_runtime_context import reject_body_context
@@ -221,6 +221,12 @@ class H(master.H):
         self.wfile.write(raw)
 
     def _body_json(self, max_bytes: int = master.MAX_BODY) -> dict:
+        if urlparse(getattr(self,'path','')).path.rstrip('/') == '/api/brain/cycle':
+            try:
+                return read_cycle_body(self.headers,self.rfile)
+            except (ValueError,OSError):
+                self.close_connection=True
+                raise ValueError('invalid_reasoning_wire_body') from None
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError as exc:

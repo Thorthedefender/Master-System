@@ -15,6 +15,7 @@ from types import MappingProxyType
 SCHEMA="MSC-MASTER-REASONING-REQUEST-1.0"
 TOKEN_HASH_ENV="MSC_MASTER_REASONING_SCOPE_TOKEN_SHA256"
 MAX_INPUT_BYTES=65536
+MAX_WIRE_BYTES=131072
 MAX_DEPTH=8
 MAX_NODES=4096
 MAX_GOAL=4000
@@ -82,7 +83,43 @@ def validate_inputs(goal,observations=None,constraints=None):
         raise ValueError("invalid_reasoning_input") from None
     if len(raw)>MAX_INPUT_BYTES:
         raise ValueError("reasoning_input_byte_budget")
-    return {"goal":goal,"observations":observations,"constraints":constraints},len(raw)
+    return json.loads(raw),len(raw)
+
+
+def read_cycle_body(headers, stream):
+    """Strict bounded HTTP framing for the reasoning lane, before dispatch."""
+    def values(key):
+        if hasattr(headers,"get_all"):
+            return headers.get_all(key,[])
+        value=headers.get(key)
+        return [] if value is None else [value]
+    lengths=values("Content-Length")
+    if (values("Transfer-Encoding") or len(lengths)!=1 or type(lengths[0]) is not str
+            or not re.fullmatch(r"[0-9]{1,6}",lengths[0])
+            or not 1<=int(lengths[0])<=MAX_WIRE_BYTES):
+        raise ValueError("invalid_reasoning_wire_length")
+    types=values("Content-Type")
+    if len(types)!=1 or type(types[0]) is not str or types[0].split(";",1)[0].strip().lower()!="application/json":
+        raise ValueError("reasoning_json_required")
+    raw=stream.read(int(lengths[0]))
+    if len(raw)!=int(lengths[0]):
+        raise ValueError("incomplete_reasoning_body")
+    def unique(pairs):
+        result={}
+        for key,value in pairs:
+            if key in result:
+                raise ValueError("duplicate_reasoning_field")
+            result[key]=value
+        return result
+    def constant(_):
+        raise ValueError("reasoning_nonfinite_value")
+    try:
+        result=json.loads(raw.decode("utf-8"),object_pairs_hook=unique,parse_constant=constant)
+    except (ValueError,UnicodeError,RecursionError,OverflowError):
+        raise ValueError("invalid_reasoning_json") from None
+    if type(result) is not dict:
+        raise ValueError("invalid_reasoning_request")
+    return result
 
 
 def _authorize(headers,environ):

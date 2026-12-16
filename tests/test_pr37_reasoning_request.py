@@ -1,9 +1,10 @@
 import hashlib
+import io
 import unittest
 from email.message import Message
 from unittest.mock import Mock
 from services.fabric.msc_reasoning_request import (validate_inputs,preflight_http,SCHEMA,TOKEN_HASH_ENV,
-    NATIVE_BUDGET,SOURCE_LANES,OUTPUT_SCHEMA)
+    NATIVE_BUDGET,SOURCE_LANES,OUTPUT_SCHEMA,read_cycle_body)
 from services.fabric.msc_cognitive_cycle import CognitiveCycleEngine
 
 
@@ -65,3 +66,23 @@ class ReasoningRequestTests(unittest.TestCase):
         self.assertEqual(inputs["goal"],"fixture")
         self.assertEqual(receipt["mode"],"legacy_shared_compatibility")
         self.assertFalse(receipt["explicit_scope_grant_checked"])
+
+    def test_duplicate_json_or_ambiguous_framing_never_reaches_preflight(self):
+        for raw in (b'{"goal":"a","goal":"b"}',b'{"goal":"a","observations":{"x":NaN}}'):
+            headers=Message()
+            headers["Content-Length"]=str(len(raw))
+            headers["Content-Type"]="application/json"
+            with self.assertRaises(ValueError):
+                read_cycle_body(headers,io.BytesIO(raw))
+        raw=b'{"goal":"fixture"}'
+        headers=Message()
+        headers["Content-Length"]=str(len(raw))
+        headers["Content-Length"]=str(len(raw))
+        headers["Content-Type"]="application/json"
+        stream=io.BytesIO(raw)
+        with self.assertRaises(ValueError):
+            read_cycle_body(headers,stream)
+        self.assertEqual(stream.tell(),0)
+        del headers["Content-Length"]
+        headers["Content-Length"]=str(len(raw))
+        self.assertEqual(read_cycle_body(headers,io.BytesIO(raw)),{"goal":"fixture"})

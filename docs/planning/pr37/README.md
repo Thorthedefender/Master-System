@@ -1,0 +1,543 @@
+# PR37 — Master AI major fixes and upgrades
+
+**Status: planning only.** 500 numbered transactions, ten workstreams of 50, plus Transaction 00.
+
+Master AI is the active system-wide intelligence responsible for the entire operational MSC project, not a parallel AI service. Lab AI is the separate sandbox for simulators, experiments and eventual self-building. PR37 includes Master-side Lab discovery, authorized request/response contracts, evidence review and promotion governance only; Lab internal development is out of scope. No unapproved production self-modification, expanded data access, autonomous approval, or weakened PR36 safeguards. Proposed repair targets are not assertions of confirmed defects. Inspect native implementation first; if existing behavior satisfies the criterion, verify and document rather than duplicate it.
+
+## Transaction 00 — baseline synchronization
+
+PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd9920a02eaf55dd5d77861` by merge commit `d88ac75f35e6ea71c760b5cbe372b9f4e877e138`. Owner reported successful Tower deployment; no independent live measurement, acceptance or backup drill in this planning pass. Branch synchronization complete; operational baseline evidence pending.
+
+## Scope map
+
+| Range | Workstream | Original scope trace | Plan |
+|---|---|---|---|
+| PR37-001–PR37-050 | Architecture and system awareness | Core reasoning/orchestration; reliability | [50 transactions](workstream-01-architecture-awareness.md) |
+| PR37-051–PR37-100 | Advanced reasoning and contextual intelligence | Core reasoning/orchestration; decision flow; guardrails | [50 transactions](workstream-02-reasoning-context.md) |
+| PR37-101–PR37-150 | Planning, prioritization and decision-making | Autonomy and decision flow; core reasoning; approval boundaries | [50 transactions](workstream-03-planning-decisions.md) |
+| PR37-151–PR37-200 | Autonomous operation and task management | Autonomy; reliability; workload hardening | [50 transactions](workstream-04-autonomy-tasks.md) |
+| PR37-201–PR37-250 | Tool execution and cognitive fabric coordination | Tool/fabric coordination; orchestration; recovery | [50 transactions](workstream-05-tools-fabric.md) |
+| PR37-251–PR37-300 | Whole-system integration and subsystem management | Master-wide orchestration; tools; reliability; Lab interface only | [50 transactions](workstream-06-subsystem-integration.md) |
+| PR37-301–PR37-350 | Memory, learning and adaptive intelligence | Reasoning; autonomy; oversight | [50 transactions](workstream-07-memory-adaptation.md) |
+| PR37-351–PR37-400 | Self-diagnostics, fault recovery and continuity | Reliability; failure recovery; workload hardening | [50 transactions](workstream-08-reliability-recovery.md) |
+| PR37-401–PR37-450 | Authority, security, oversight and guardrails | Approval boundaries; autonomy; tool/fabric coordination | [50 transactions](workstream-09-authority-governance.md) |
+| PR37-451–PR37-500 | Performance, scalability and operational acceptance | Workload hardening; reliability; release verification | [50 transactions](workstream-10-performance-acceptance.md) |
+
+## Implementation and evidence rules
+
+- Inspect deployed entrypoints and actual ownership. Active cognitive modules exist in services/fabric; services/system contains commands/recovery registry; native services own their data and effects. At the inspected baseline services/ai-master-future and services/ai-lab-future contain only placeholders. Other service directories are candidate surfaces, not proof of implementation.
+- Every entry requires baseline finding, implementation or verified no-change rationale, affected paths, commit, targeted checks, result, dependencies and limitations. Acceptance criteria are proposed minimums; define concrete measurable thresholds and fixtures when implementing. Evidence must distinguish synthetic, native integration and actual host proof.
+- Statuses: OPEN, IN_PROGRESS, IMPLEMENTED_VALIDATION_PENDING, VERIFIED, PARTIAL, BLOCKED, DEFERRED_OWNER_APPROVED. A plan row, code commit, matching hash or static check alone does not establish functional acceptance.
+- Sequence architecture before major reasoning/decision and execution contracts; then integrate subsystem and memory/learning paths. Reliability, permission, consent, source integrity, idempotency and audit requirements apply from the first transaction, not deferred until later workstreams. Performance/acceptance verifies all workstreams. Cross-reference prerequisites when implementation order differs.
+- Preserve PR36 migration, rollback, recovery, source/identity and review safeguards. Use isolated synthetic fixtures; no live private source material or unapproved external effects. GitHub Actions only on explicit owner direction. No merge or deployment without explicit owner direction. No acceptance promotion for outstanding PR36 host or native integration gaps.
+
+## Master transaction ledger
+
+All 500 numbered transactions OPEN, awaiting explicit implementation direction.
+
+| Transaction | Status | Major fix / upgrade |
+|---|---|---|
+| PR37-001 | OPEN | Runtime ownership map |
+| PR37-002 | OPEN | Canonical runtime context |
+| PR37-003 | OPEN | Entrypoint consistency |
+| PR37-004 | OPEN | Actual component inventory |
+| PR37-005 | OPEN | Write ownership arbitration |
+| PR37-006 | OPEN | Topology discovery |
+| PR37-007 | OPEN | Capability registry |
+| PR37-008 | OPEN | Compatibility negotiation |
+| PR37-009 | OPEN | Boot readiness state machine |
+| PR37-010 | OPEN | Lifecycle coordinator |
+| PR37-011 | OPEN | Persistent world model |
+| PR37-012 | OPEN | Observation freshness |
+| PR37-013 | OPEN | Fact versus inference |
+| PR37-014 | OPEN | Source authority hierarchy |
+| PR37-015 | OPEN | Cross-service clock integrity |
+| PR37-016 | OPEN | State revision fences |
+| PR37-017 | OPEN | Capability health matrix |
+| PR37-018 | OPEN | Degraded-mode mapping |
+| PR37-019 | OPEN | State subscription checkpoints |
+| PR37-020 | OPEN | Reconciliation sweep |
+| PR37-021 | OPEN | Configuration schema |
+| PR37-022 | OPEN | Configuration provenance |
+| PR37-023 | OPEN | Config rollout preview |
+| PR37-024 | OPEN | Atomic config activation |
+| PR37-025 | OPEN | Feature dependency matrix |
+| PR37-026 | OPEN | Synthetic dependency injection |
+| PR37-027 | OPEN | Component contract catalog |
+| PR37-028 | OPEN | Master namespace isolation |
+| PR37-029 | OPEN | Principal context propagation |
+| PR37-030 | OPEN | Operation lineage |
+| PR37-031 | OPEN | Cross-store snapshot consistency |
+| PR37-032 | OPEN | Lifecycle evidence |
+| PR37-033 | OPEN | State invariant suite |
+| PR37-034 | OPEN | Startup migration registry |
+| PR37-035 | OPEN | Inspection endpoint boundaries |
+| PR37-036 | OPEN | State export schema |
+| PR37-037 | OPEN | Corruption detection |
+| PR37-038 | OPEN | Missing-state reconstruction |
+| PR37-039 | OPEN | Topology Control Center |
+| PR37-040 | OPEN | Cross-version compatibility |
+| PR37-041 | OPEN | Environment separation |
+| PR37-042 | OPEN | Lab interface registry |
+| PR37-043 | OPEN | Master-to-Lab request schema |
+| PR37-044 | OPEN | Lab result trust boundary |
+| PR37-045 | OPEN | Operational coverage audit |
+| PR37-046 | OPEN | PR36 native integration map |
+| PR37-047 | OPEN | Runtime convergence |
+| PR37-048 | OPEN | System invariants fault suite |
+| PR37-049 | OPEN | Historical architecture migration |
+| PR37-050 | OPEN | Architecture acceptance |
+| PR37-051 | OPEN | Reasoning request contract |
+| PR37-052 | OPEN | Cognitive lifecycle |
+| PR37-053 | OPEN | Context manifest |
+| PR37-054 | OPEN | Context retrieval relevance |
+| PR37-055 | OPEN | Temporal context integrity |
+| PR37-056 | OPEN | Identity grounding |
+| PR37-057 | OPEN | Relationship grounding |
+| PR37-058 | OPEN | Semantic context selection |
+| PR37-059 | OPEN | Working-memory isolation |
+| PR37-060 | OPEN | Context budget allocation |
+| PR37-061 | OPEN | Compression fidelity |
+| PR37-062 | OPEN | Contradiction detection |
+| PR37-063 | OPEN | Contradiction adjudication |
+| PR37-064 | OPEN | Uncertainty propagation |
+| PR37-065 | OPEN | Evidence independence |
+| PR37-066 | OPEN | Claim verification |
+| PR37-067 | OPEN | Missing-information strategy |
+| PR37-068 | OPEN | Abstention calibration |
+| PR37-069 | OPEN | Assumption ledger |
+| PR37-070 | OPEN | Counterexample search |
+| PR37-071 | OPEN | Alternative hypotheses |
+| PR37-072 | OPEN | Causal reasoning safeguards |
+| PR37-073 | OPEN | Multi-step consistency |
+| PR37-074 | OPEN | Rule applicability |
+| PR37-075 | OPEN | Rule precedence |
+| PR37-076 | OPEN | Rule revision replay |
+| PR37-077 | OPEN | Constraint verification |
+| PR37-078 | OPEN | Numerical reasoning checks |
+| PR37-079 | OPEN | Temporal reasoning checks |
+| PR37-080 | OPEN | Structured inference output |
+| PR37-081 | OPEN | Confidence calibration |
+| PR37-082 | OPEN | Context injection resistance |
+| PR37-083 | OPEN | Model response validation |
+| PR37-084 | OPEN | Model capability negotiation |
+| PR37-085 | OPEN | Inference fallback hierarchy |
+| PR37-086 | OPEN | Reasoning timeout |
+| PR37-087 | OPEN | Reasoning loop termination |
+| PR37-088 | OPEN | Reasoning deduplication |
+| PR37-089 | OPEN | Conclusion revision comparison |
+| PR37-090 | OPEN | Evidence rationale summary |
+| PR37-091 | OPEN | Domain reasoning adapters |
+| PR37-092 | OPEN | Long-context evaluation |
+| PR37-093 | OPEN | Ambiguous intent handling |
+| PR37-094 | OPEN | Multi-goal separation |
+| PR37-095 | OPEN | Independent self-check |
+| PR37-096 | OPEN | Source withdrawal invalidation |
+| PR37-097 | OPEN | Reasoning regression corpus |
+| PR37-098 | OPEN | Reasoning error taxonomy |
+| PR37-099 | OPEN | Private reasoning telemetry |
+| PR37-100 | OPEN | Reasoning acceptance gate |
+| PR37-101 | OPEN | Goal normalization |
+| PR37-102 | OPEN | Goal decomposition |
+| PR37-103 | OPEN | Plan graph validation |
+| PR37-104 | OPEN | Alternative plan generation |
+| PR37-105 | OPEN | Feasibility assessment |
+| PR37-106 | OPEN | Immutable plan revisions |
+| PR37-107 | OPEN | Plan impact preview |
+| PR37-108 | OPEN | Plan approval binding |
+| PR37-109 | OPEN | Priority policy |
+| PR37-110 | OPEN | Urgency versus importance |
+| PR37-111 | OPEN | Resource-aware scoring |
+| PR37-112 | OPEN | Decision matrix modernization |
+| PR37-113 | OPEN | Evidence sufficiency gate |
+| PR37-114 | OPEN | Outcome taxonomy |
+| PR37-115 | OPEN | Decision evidence registry |
+| PR37-116 | OPEN | Goal conflict arbitration |
+| PR37-117 | OPEN | Owner preference precedence |
+| PR37-118 | OPEN | Hard constraint optimization |
+| PR37-119 | OPEN | Risk tier model |
+| PR37-120 | OPEN | Rollback feasibility |
+| PR37-121 | OPEN | Decision scope preview |
+| PR37-122 | OPEN | Execution preconditions |
+| PR37-123 | OPEN | Decision validity window |
+| PR37-124 | OPEN | Deferred decision queue |
+| PR37-125 | OPEN | Decision rejection receipts |
+| PR37-126 | OPEN | Decision correction chain |
+| PR37-127 | OPEN | Plan checkpoints |
+| PR37-128 | OPEN | Conditional branch rules |
+| PR37-129 | OPEN | Compensation registry |
+| PR37-130 | OPEN | Optional branch failure isolation |
+| PR37-131 | OPEN | Parallel plan safety |
+| PR37-132 | OPEN | Resource reservations |
+| PR37-133 | OPEN | Deadline feasibility |
+| PR37-134 | OPEN | Planning horizon budget |
+| PR37-135 | OPEN | Replanning on state change |
+| PR37-136 | OPEN | Divergence detection |
+| PR37-137 | OPEN | Decision deduplication |
+| PR37-138 | OPEN | Restart idempotency |
+| PR37-139 | OPEN | Outcome postconditions |
+| PR37-140 | OPEN | Completion aggregation |
+| PR37-141 | OPEN | Plan cancellation |
+| PR37-142 | OPEN | Pause/resume verification |
+| PR37-143 | OPEN | Manual handoff |
+| PR37-144 | OPEN | Planning fairness |
+| PR37-145 | OPEN | Decision feedback |
+| PR37-146 | OPEN | Deterministic planning replay |
+| PR37-147 | OPEN | Adversarial plan tests |
+| PR37-148 | OPEN | Decision performance profile |
+| PR37-149 | OPEN | Decision timeline UI |
+| PR37-150 | OPEN | Planning acceptance |
+| PR37-151 | OPEN | Autonomy modes |
+| PR37-152 | OPEN | Autonomy action allowlist |
+| PR37-153 | OPEN | Run budget envelope |
+| PR37-154 | OPEN | Durable run record |
+| PR37-155 | OPEN | Scheduler registry |
+| PR37-156 | OPEN | Cadence validation |
+| PR37-157 | OPEN | Due-task inventory |
+| PR37-158 | OPEN | Task lifecycle |
+| PR37-159 | OPEN | Task fairness |
+| PR37-160 | OPEN | Worker lease fencing |
+| PR37-161 | OPEN | Dispatch uncertainty |
+| PR37-162 | OPEN | Attempt receipt identity |
+| PR37-163 | OPEN | Retry classification |
+| PR37-164 | OPEN | Backoff and jitter |
+| PR37-165 | OPEN | Retry budget preservation |
+| PR37-166 | OPEN | Dead-letter inventory |
+| PR37-167 | OPEN | Scoped replay |
+| PR37-168 | OPEN | Cancellation fence |
+| PR37-169 | OPEN | Pause and drain |
+| PR37-170 | OPEN | Emergency stop |
+| PR37-171 | OPEN | Emergency resume |
+| PR37-172 | OPEN | Task dependencies |
+| PR37-173 | OPEN | Cross-run conflict locks |
+| PR37-174 | OPEN | Resource admission |
+| PR37-175 | OPEN | Active run deduplication |
+| PR37-176 | OPEN | Task expiry |
+| PR37-177 | OPEN | Recurring schedule revision |
+| PR37-178 | OPEN | Missed-run policy |
+| PR37-179 | OPEN | Maintenance windows |
+| PR37-180 | OPEN | Idle workload policy |
+| PR37-181 | OPEN | Curiosity proposals |
+| PR37-182 | OPEN | Health-triggered diagnosis |
+| PR37-183 | OPEN | Preauthorized recovery automation |
+| PR37-184 | OPEN | Task success validation |
+| PR37-185 | OPEN | Checkpoint integrity |
+| PR37-186 | OPEN | Run lineage |
+| PR37-187 | OPEN | Ownership transfer |
+| PR37-188 | OPEN | Autonomy rollout preview |
+| PR37-189 | OPEN | Run summary |
+| PR37-190 | OPEN | Operator queue controls |
+| PR37-191 | OPEN | Scheduler observability |
+| PR37-192 | OPEN | Mixed task simulation |
+| PR37-193 | OPEN | Worker crash injection |
+| PR37-194 | OPEN | Dependency outage test |
+| PR37-195 | OPEN | Duplicate event storm |
+| PR37-196 | OPEN | Budget property testing |
+| PR37-197 | OPEN | Restart continuity |
+| PR37-198 | OPEN | Native scheduler wiring |
+| PR37-199 | OPEN | Autonomy safety regression |
+| PR37-200 | OPEN | Autonomy acceptance |
+| PR37-201 | OPEN | Canonical tool catalog |
+| PR37-202 | OPEN | Tool argument schema |
+| PR37-203 | OPEN | Result schema verification |
+| PR37-204 | OPEN | Invocation grant resolver |
+| PR37-205 | OPEN | Tool readiness |
+| PR37-206 | OPEN | Effect classification |
+| PR37-207 | OPEN | Invocation preview |
+| PR37-208 | OPEN | Invocation idempotency |
+| PR37-209 | OPEN | Dispatch correlation |
+| PR37-210 | OPEN | Execution timeouts |
+| PR37-211 | OPEN | Cancellation contract |
+| PR37-212 | OPEN | Concurrency limits |
+| PR37-213 | OPEN | Circuit breaker |
+| PR37-214 | OPEN | Tool retry policy |
+| PR37-215 | OPEN | Credential isolation |
+| PR37-216 | OPEN | Egress allowlist |
+| PR37-217 | OPEN | External response trust boundary |
+| PR37-218 | OPEN | Tool chaining schemas |
+| PR37-219 | OPEN | Chain budget |
+| PR37-220 | OPEN | Dry-run parity |
+| PR37-221 | OPEN | Tool version migration |
+| PR37-222 | OPEN | Adapter contract suite |
+| PR37-223 | OPEN | Tool dashboard |
+| PR37-224 | OPEN | Fabric envelope |
+| PR37-225 | OPEN | Event type registry |
+| PR37-226 | OPEN | Fabric routing ownership |
+| PR37-227 | OPEN | Causality graph |
+| PR37-228 | OPEN | Event deduplication |
+| PR37-229 | OPEN | Atomic state/outbox |
+| PR37-230 | OPEN | Consumer checkpoints |
+| PR37-231 | OPEN | Fabric backpressure |
+| PR37-232 | OPEN | Priority lanes |
+| PR37-233 | OPEN | Dead-letter isolation |
+| PR37-234 | OPEN | Scoped event replay |
+| PR37-235 | OPEN | Event schema evolution |
+| PR37-236 | OPEN | Retention policy |
+| PR37-237 | OPEN | Repetitive event aggregation |
+| PR37-238 | OPEN | Fabric cycle detection |
+| PR37-239 | OPEN | Attention scheduling |
+| PR37-240 | OPEN | Conflict arbitration |
+| PR37-241 | OPEN | Homeostasis coordination |
+| PR37-242 | OPEN | Skill capability binding |
+| PR37-243 | OPEN | Curiosity-attention separation |
+| PR37-244 | OPEN | Cross-fabric context |
+| PR37-245 | OPEN | Native adapter inventory |
+| PR37-246 | OPEN | Event-task reconciliation |
+| PR37-247 | OPEN | End-to-end tool trace |
+| PR37-248 | OPEN | Event ordering resilience |
+| PR37-249 | OPEN | Fabric throughput benchmark |
+| PR37-250 | OPEN | Tool/fabric acceptance |
+| PR37-251 | OPEN | Subsystem interface architecture |
+| PR37-252 | OPEN | Dependency readiness map |
+| PR37-253 | OPEN | Ingest orchestration |
+| PR37-254 | OPEN | Ingest review prioritization |
+| PR37-255 | OPEN | Blocked-source coordination |
+| PR37-256 | OPEN | Handoff reconciliation |
+| PR37-257 | OPEN | Ingest integrity checks |
+| PR37-258 | OPEN | Routing oversight |
+| PR37-259 | OPEN | Folder upload continuity |
+| PR37-260 | OPEN | Identity enrollment coordination |
+| PR37-261 | OPEN | Identity ambiguity management |
+| PR37-262 | OPEN | Identity correction propagation |
+| PR37-263 | OPEN | Relationship extraction orchestration |
+| PR37-264 | OPEN | Graph consistency |
+| PR37-265 | OPEN | Relational memory intake |
+| PR37-266 | OPEN | Relational memory withdrawal |
+| PR37-267 | OPEN | Semantic intake |
+| PR37-268 | OPEN | Semantic acceptance separation |
+| PR37-269 | OPEN | Semantic index freshness |
+| PR37-270 | OPEN | Learning review coordination |
+| PR37-271 | OPEN | Learning effect application |
+| PR37-272 | OPEN | Learning rollback |
+| PR37-273 | OPEN | Cognitive runtime integration |
+| PR37-274 | OPEN | Technical coordinator wiring |
+| PR37-275 | OPEN | Technical event journal wiring |
+| PR37-276 | OPEN | Subsystem health aggregation |
+| PR37-277 | OPEN | Native command routing |
+| PR37-278 | OPEN | Storage capacity coordination |
+| PR37-279 | OPEN | Backup coordination |
+| PR37-280 | OPEN | Restore preview |
+| PR37-281 | OPEN | Migration coordination |
+| PR37-282 | OPEN | Deployment awareness |
+| PR37-283 | OPEN | Connector integration |
+| PR37-284 | OPEN | Connector outage isolation |
+| PR37-285 | OPEN | Project namespace propagation |
+| PR37-286 | OPEN | Calendar capability inventory |
+| PR37-287 | OPEN | Notification routing |
+| PR37-288 | OPEN | Financial/medical boundary audit |
+| PR37-289 | OPEN | Generation artifact coordination |
+| PR37-290 | OPEN | Sync reconciliation |
+| PR37-291 | OPEN | API contract harmonization |
+| PR37-292 | OPEN | Control Center coordination |
+| PR37-293 | OPEN | Lab request handoff |
+| PR37-294 | OPEN | Lab result review |
+| PR37-295 | OPEN | Lab promotion governance |
+| PR37-296 | OPEN | Cross-system compensation |
+| PR37-297 | OPEN | Cross-system lineage |
+| PR37-298 | OPEN | Native integration gap repair |
+| PR37-299 | OPEN | Whole-system failure scenarios |
+| PR37-300 | OPEN | Subsystem acceptance matrix |
+| PR37-301 | OPEN | Memory ownership inventory |
+| PR37-302 | OPEN | Memory retrieval context |
+| PR37-303 | OPEN | Memory write authority |
+| PR37-304 | OPEN | Memory provenance schema |
+| PR37-305 | OPEN | Memory deduplication |
+| PR37-306 | OPEN | Memory conflicts |
+| PR37-307 | OPEN | Temporal validity |
+| PR37-308 | OPEN | Memory quality scoring |
+| PR37-309 | OPEN | Retrieval authorization |
+| PR37-310 | OPEN | Ranking calibration |
+| PR37-311 | OPEN | Recency weighting |
+| PR37-312 | OPEN | Context diversity |
+| PR37-313 | OPEN | Memory compression fidelity |
+| PR37-314 | OPEN | Index reconciliation |
+| PR37-315 | OPEN | Index rebuild |
+| PR37-316 | OPEN | Cache invalidation |
+| PR37-317 | OPEN | Consent expiration |
+| PR37-318 | OPEN | Memory correction |
+| PR37-319 | OPEN | Withdrawal propagation |
+| PR37-320 | OPEN | Retention controls |
+| PR37-321 | OPEN | Memory restore validation |
+| PR37-322 | OPEN | Capacity pressure |
+| PR37-323 | OPEN | Working-memory checkpoint |
+| PR37-324 | OPEN | Working-memory eviction |
+| PR37-325 | OPEN | Episodic navigation |
+| PR37-326 | OPEN | Graph traversal budget |
+| PR37-327 | OPEN | Semantic query contract |
+| PR37-328 | OPEN | Identity-sensitive retrieval |
+| PR37-329 | OPEN | Learning observation integrity |
+| PR37-330 | OPEN | Learning candidate dedupe |
+| PR37-331 | OPEN | Learning calibration |
+| PR37-332 | OPEN | Feedback validation |
+| PR37-333 | OPEN | Proposal lifecycle |
+| PR37-334 | OPEN | Learning review ranking |
+| PR37-335 | OPEN | Learning effect class |
+| PR37-336 | OPEN | Effect preview |
+| PR37-337 | OPEN | Learned preference boundary |
+| PR37-338 | OPEN | Learning versioning |
+| PR37-339 | OPEN | Drift detection |
+| PR37-340 | OPEN | Learning regression gate |
+| PR37-341 | OPEN | Learning rollback verification |
+| PR37-342 | OPEN | Negative feedback lifecycle |
+| PR37-343 | OPEN | Learning namespace isolation |
+| PR37-344 | OPEN | Skill improvement proposal |
+| PR37-345 | OPEN | Adaptive scheduling recommendation |
+| PR37-346 | OPEN | Evidence quality dashboard |
+| PR37-347 | OPEN | Memory-to-learning lineage |
+| PR37-348 | OPEN | Memory scale benchmark |
+| PR37-349 | OPEN | Learning poisoning evaluation |
+| PR37-350 | OPEN | Memory adaptation acceptance |
+| PR37-351 | OPEN | Unified fault taxonomy |
+| PR37-352 | OPEN | Fault owner routing |
+| PR37-353 | OPEN | Health probe contract |
+| PR37-354 | OPEN | Fault correlation |
+| PR37-355 | OPEN | Incident deduplication |
+| PR37-356 | OPEN | Incident state machine |
+| PR37-357 | OPEN | Severity policy |
+| PR37-358 | OPEN | Recovery objective definition |
+| PR37-359 | OPEN | Recovery decision tree |
+| PR37-360 | OPEN | Recovery action catalog |
+| PR37-361 | OPEN | Recovery preflight |
+| PR37-362 | OPEN | Recovery idempotency |
+| PR37-363 | OPEN | Recovery budget |
+| PR37-364 | OPEN | Repair backoff |
+| PR37-365 | OPEN | Recovery fencing |
+| PR37-366 | OPEN | Interrupted recovery |
+| PR37-367 | OPEN | Recovery postconditions |
+| PR37-368 | OPEN | Escalation view |
+| PR37-369 | OPEN | Restart authorization |
+| PR37-370 | OPEN | Restart reconciliation |
+| PR37-371 | OPEN | Startup corruption isolation |
+| PR37-372 | OPEN | Database integrity preflight |
+| PR37-373 | OPEN | Database contention |
+| PR37-374 | OPEN | Disk exhaustion control |
+| PR37-375 | OPEN | Memory pressure controls |
+| PR37-376 | OPEN | Dependency outage fallback |
+| PR37-377 | OPEN | Network partition reconciliation |
+| PR37-378 | OPEN | Partial write recovery |
+| PR37-379 | OPEN | Journal crash continuity |
+| PR37-380 | OPEN | Clock jump resilience |
+| PR37-381 | OPEN | Configuration recovery |
+| PR37-382 | OPEN | Migration preflight |
+| PR37-383 | OPEN | Migration restart test |
+| PR37-384 | OPEN | Rollback compatibility |
+| PR37-385 | OPEN | Backup integrity |
+| PR37-386 | OPEN | Isolated restore drill |
+| PR37-387 | OPEN | Disaster recovery procedure |
+| PR37-388 | OPEN | Recovery dashboard |
+| PR37-389 | OPEN | Focused regression wiring |
+| PR37-390 | OPEN | Cross-regression wiring |
+| PR37-391 | OPEN | Fixture pin governance |
+| PR37-392 | OPEN | Diagnostic redaction |
+| PR37-393 | OPEN | Live/synthetic evidence labels |
+| PR37-394 | OPEN | Fault injection harness |
+| PR37-395 | OPEN | Recovery races |
+| PR37-396 | OPEN | Bounded recovery soak |
+| PR37-397 | OPEN | Shutdown continuity |
+| PR37-398 | OPEN | Tower health verification |
+| PR37-399 | OPEN | Rollback readiness gate |
+| PR37-400 | OPEN | Reliability acceptance |
+| PR37-401 | OPEN | Authority model |
+| PR37-402 | OPEN | Default-deny resolver |
+| PR37-403 | OPEN | Scoped grant schema |
+| PR37-404 | OPEN | Grant issuance audit |
+| PR37-405 | OPEN | Revocation propagation |
+| PR37-406 | OPEN | Expiry dispatch/commit fence |
+| PR37-407 | OPEN | Least-privilege service identities |
+| PR37-408 | OPEN | Principal spoof resistance |
+| PR37-409 | OPEN | Project boundary verification |
+| PR37-410 | OPEN | Purpose-limited retrieval |
+| PR37-411 | OPEN | Consent lifecycle |
+| PR37-412 | OPEN | Approval requirement matrix |
+| PR37-413 | OPEN | Approval digest |
+| PR37-414 | OPEN | Approval replay protection |
+| PR37-415 | OPEN | Approval validity windows |
+| PR37-416 | OPEN | Approval revocation |
+| PR37-417 | OPEN | Approver authentication |
+| PR37-418 | OPEN | Proposal/execution separation |
+| PR37-419 | OPEN | High-impact confirmation |
+| PR37-420 | OPEN | Bulk action caps |
+| PR37-421 | OPEN | Authorization audit |
+| PR37-422 | OPEN | Policy version fences |
+| PR37-423 | OPEN | Policy conflict handling |
+| PR37-424 | OPEN | Policy rollout governance |
+| PR37-425 | OPEN | Persistent emergency stop |
+| PR37-426 | OPEN | Break-glass boundary |
+| PR37-427 | OPEN | Credential lifecycle |
+| PR37-428 | OPEN | Secret redaction suite |
+| PR37-429 | OPEN | Egress destination restrictions |
+| PR37-430 | OPEN | Resource/input validation |
+| PR37-431 | OPEN | Path traversal defenses |
+| PR37-432 | OPEN | Unsafe imported content |
+| PR37-433 | OPEN | Prompt injection suite |
+| PR37-434 | OPEN | Model output privilege boundary |
+| PR37-435 | OPEN | Chain authorization |
+| PR37-436 | OPEN | Identity data minimization |
+| PR37-437 | OPEN | Memory data minimization |
+| PR37-438 | OPEN | Notification privacy |
+| PR37-439 | OPEN | Audit integrity checks |
+| PR37-440 | OPEN | Audit access separation |
+| PR37-441 | OPEN | Data export preview |
+| PR37-442 | OPEN | Retention/deletion permission |
+| PR37-443 | OPEN | Lab isolation |
+| PR37-444 | OPEN | Lab exchange consent |
+| PR37-445 | OPEN | Production change boundary |
+| PR37-446 | OPEN | Supply-chain checks |
+| PR37-447 | OPEN | Security regression corpus |
+| PR37-448 | OPEN | Security incident response |
+| PR37-449 | OPEN | Operator accountability view |
+| PR37-450 | OPEN | Governance acceptance |
+| PR37-451 | OPEN | Performance baseline protocol |
+| PR37-452 | OPEN | End-to-end cycle benchmark |
+| PR37-453 | OPEN | Cognitive stage profiling |
+| PR37-454 | OPEN | Event volume baseline |
+| PR37-455 | OPEN | Queue age/throughput baseline |
+| PR37-456 | OPEN | Database query profiling |
+| PR37-457 | OPEN | Measured index optimization |
+| PR37-458 | OPEN | Bounded write batching |
+| PR37-459 | OPEN | Pagination scalability |
+| PR37-460 | OPEN | Connection management |
+| PR37-461 | OPEN | Read cache correctness |
+| PR37-462 | OPEN | Cache capacity/eviction |
+| PR37-463 | OPEN | Allocation profiling |
+| PR37-464 | OPEN | Long-run leak detection |
+| PR37-465 | OPEN | CPU scheduling controls |
+| PR37-466 | OPEN | Disk efficiency benchmark |
+| PR37-467 | OPEN | Disk reserve test |
+| PR37-468 | OPEN | Event fan-out optimization |
+| PR37-469 | OPEN | Retry amplification benchmark |
+| PR37-470 | OPEN | Scheduler scale test |
+| PR37-471 | OPEN | Context assembly benchmark |
+| PR37-472 | OPEN | Semantic retrieval benchmark |
+| PR37-473 | OPEN | Relational query benchmark |
+| PR37-474 | OPEN | Learning review benchmark |
+| PR37-475 | OPEN | Ingest-to-Master benchmark |
+| PR37-476 | OPEN | Tool invocation load |
+| PR37-477 | OPEN | Connector capacity fixture |
+| PR37-478 | OPEN | Control Center load test |
+| PR37-479 | OPEN | Dashboard polling efficiency |
+| PR37-480 | OPEN | Maintenance cost measurement |
+| PR37-481 | OPEN | Pressure degradation benchmark |
+| PR37-482 | OPEN | Mixed workload fairness |
+| PR37-483 | OPEN | Cold startup benchmark |
+| PR37-484 | OPEN | Restart reconciliation time |
+| PR37-485 | OPEN | Unattended run protocol |
+| PR37-486 | OPEN | Synthetic soak execution |
+| PR37-487 | OPEN | Capacity envelope |
+| PR37-488 | OPEN | Regression thresholds |
+| PR37-489 | OPEN | Benchmark reproducibility |
+| PR37-490 | OPEN | Master unit verification |
+| PR37-491 | OPEN | Full existing regression |
+| PR37-492 | OPEN | Contract/static gate |
+| PR37-493 | OPEN | Historical migration test |
+| PR37-494 | OPEN | Container/deployment tests |
+| PR37-495 | OPEN | Security and fault suite |
+| PR37-496 | OPEN | Transaction evidence completeness |
+| PR37-497 | OPEN | Host preflight and restore drill |
+| PR37-498 | OPEN | Live Master acceptance |
+| PR37-499 | OPEN | Residual gap review |
+| PR37-500 | OPEN | Final owner acceptance |
+
+## Release gate
+
+Record actual evidence for each entry; report partial/blocked and deferred items rather than implying completion. Full regression, migration and rollback proof, native integration evidence, bounded workload measurements, approved live host verification and explicit owner acceptance remain required.

@@ -9,6 +9,7 @@ import hashlib
 import hmac
 import json
 import os
+from datetime import date
 
 from .msc_identity_enrollment import opaque, fields, digest, stamp
 
@@ -48,6 +49,23 @@ def install(conn):
         );
         CREATE INDEX IF NOT EXISTS idx_technical_occurrence_edge
             ON technical_relationship_occurrence(edge_id);
+        CREATE TABLE IF NOT EXISTS technical_relationship_assertion(
+            project TEXT NOT NULL, principal TEXT NOT NULL,
+            source_id TEXT NOT NULL, occurrence_id TEXT NOT NULL, source_revision TEXT NOT NULL,
+            assertion_id TEXT NOT NULL UNIQUE, edge_id TEXT,
+            pair_json TEXT NOT NULL, permission_digest TEXT NOT NULL, assertion_digest TEXT NOT NULL,
+            polarity TEXT NOT NULL, valid_from TEXT, valid_to TEXT, retain_until TEXT,
+            supersedes_revision TEXT, status TEXT NOT NULL, reason TEXT NOT NULL,
+            created_at TEXT NOT NULL, changed_at TEXT NOT NULL,
+            PRIMARY KEY(project,principal,source_id,occurrence_id,source_revision)
+        );
+        CREATE INDEX IF NOT EXISTS idx_technical_assertion_edge
+            ON technical_relationship_assertion(project,principal,edge_id,status);
+        CREATE TABLE IF NOT EXISTS technical_relationship_event(
+            event_id TEXT PRIMARY KEY, assertion_id TEXT NOT NULL, action TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY(assertion_id) REFERENCES technical_relationship_assertion(assertion_id)
+        );
         COMMIT;
     """)
 
@@ -99,7 +117,7 @@ def authorize_technical(header,project):
         g=matches[0]
         principal=opaque(g["principal"])
         actions=g["actions"]
-        if not isinstance(actions,list) or any(x not in {"declare","view_ontology"} for x in actions):
+        if not isinstance(actions,list) or any(x not in {"declare","view_ontology","view_graph","withdraw","delete"} for x in actions):
             raise ValueError()
         endpoints={}
         if not isinstance(g["endpoints"],list) or len(g["endpoints"])>1000:
@@ -114,12 +132,15 @@ def authorize_technical(header,project):
         if not isinstance(g["declarations"],list) or len(g["declarations"])>1000:
             raise ValueError()
         for d in g["declarations"]:
-            fields(d,{"source_id","occurrence_id","source_revision","permission_ref","predicate","from_id","to_id"})
+            fields(d,{"source_id","occurrence_id","source_revision","permission_ref","predicate","from_id","to_id"},OPTIONS)
             key=tuple(opaque(d[k]) for k in ("source_id","occurrence_id","source_revision"))
             if key in declarations:
                 raise ValueError()
-            pair=canonical_pair(endpoints,d["predicate"],d["from_id"],d["to_id"])
-            declarations[key]=(pair,digest(opaque(d["permission_ref"])))
+            pair=declared_pair(endpoints,d)
+            options=assertion_options(d)
+            if options["supersedes_revision"]==key[2]:
+                raise ValueError("self_supersession")
+            declarations[key]=(pair,digest(opaque(d["permission_ref"])),options)
         return TechnicalScope(project,principal,frozenset(actions),endpoints,declarations)
     except PermissionError:
         raise
@@ -135,41 +156,331 @@ def ontology(scope):
         "person_endpoints_permitted":False,"inference_permitted":False}
 
 
+# Explicit versioned lifecycle; legacy occurrence rows are never silently promoted.
+OPTIONS={"polarity","valid_from","valid_to","retain_until","supersedes_revision","hold"}
+DECLARATION_FIELDS={"source_id","occurrence_id","source_revision","predicate","from_id","to_id"}
+
+
+def day(value):
+    if value is None:
+        return None
+    if not isinstance(value,str) or len(value)!=10 or date.fromisoformat(value).isoformat()!=value:
+        raise ValueError("invalid_validity_date")
+    return value
+
+
+def assertion_options(body):
+    result={"polarity":body.get("polarity","positive"),"valid_from":day(body.get("valid_from")),
+        "valid_to":day(body.get("valid_to")),"retain_until":day(body.get("retain_until")),
+        "supersedes_revision":body.get("supersedes_revision"),"hold":body.get("hold")}
+    if result["polarity"] not in ("positive","negative") or result["hold"] not in (None,"ambiguous_endpoint","unsupported_predicate"):
+        raise ValueError("invalid_assertion_options")
+    if result["supersedes_revision"] is not None:
+        opaque(result["supersedes_revision"])
+    if result["valid_from"] and result["valid_to"] and result["valid_from"]>=result["valid_to"]:
+        raise ValueError("invalid_validity_interval")
+    if result["valid_from"] and result["retain_until"] and result["valid_from"]>=result["retain_until"]:
+        raise ValueError("invalid_retention_interval")
+    return result
+
+
+def declared_pair(endpoints,body):
+    hold=body.get("hold")
+    if hold=="unsupported_predicate":
+        predicate=opaque(body["predicate"])
+        if predicate in RULES:
+            raise ValueError("known_predicate_not_unclassified")
+        left,right=opaque(body["from_id"]),opaque(body["to_id"])
+        if left not in endpoints or right not in endpoints:
+            raise PermissionError("endpoint_not_authorized")
+        return ("unclassified",left,endpoints[left],right,endpoints[right],digest(predicate))
+    if hold=="ambiguous_endpoint":
+        # An exact authorized placeholder is retained as a candidate, not resolved.
+        predicate=body["predicate"]
+        if not isinstance(predicate,str) or predicate not in RULES:
+            raise ValueError("unsupported_technical_predicate")
+        left,right=opaque(body["from_id"]),opaque(body["to_id"])
+        if left not in endpoints or right not in endpoints:
+            raise PermissionError("endpoint_not_authorized")
+        return (predicate,left,endpoints[left],right,endpoints[right],"ambiguous")
+    return canonical_pair(endpoints,body["predicate"],body["from_id"],body["to_id"])
+
+
+def assertion_digest(key,pair,permission,options):
+    return digest([ONTOLOGY,*key,*pair,permission,options])
+
+
+def _record(c,scope,key):
+    row=c.execute("""SELECT * FROM technical_relationship_assertion WHERE
+        project=? AND principal=? AND source_id=? AND occurrence_id=? AND source_revision=?""",
+        (scope.project,scope.principal,*key)).fetchone()
+    return dict(row) if row else None
+
+
+def _authorized_row(c,scope,key):
+    grant=scope.declarations.get(key)
+    row=_record(c,scope,key)
+    if grant is None or row is None or row["assertion_digest"]!=assertion_digest(key,*grant):
+        return None
+    return row
+
+
+def _event(c,assertion_id,action,now):
+    c.execute("INSERT OR IGNORE INTO technical_relationship_event VALUES(?,?,?,?)",
+        (digest([assertion_id,action]),assertion_id,action,now))
+
+
+def _effective(row,today):
+    return (row["status"] in ("active","negative") and
+        (not row["valid_from"] or row["valid_from"]<=today) and
+        (not row["valid_to"] or today<row["valid_to"]) and
+        (not row["retain_until"] or today<row["retain_until"]))
+
+
+def _visible_rows(c,scope):
+    # The current grant set is bounded to 1000 exact source occurrences. No
+    # broad historical scan or endpoint-only authorization.
+    rows=[]
+    for key in sorted(scope.declarations):
+        row=_authorized_row(c,scope,key)
+        if row is not None:
+            rows.append(row)
+    return rows
+
+
 def declare(store,scope,body):
     scope.require("declare")
-    fields(body,{"source_id","occurrence_id","source_revision","predicate","from_id","to_id","confirm"})
+    fields(body,DECLARATION_FIELDS|{"confirm"},OPTIONS)
     if body["confirm"] is not True:
         raise ValueError("confirmation_required")
     key=tuple(opaque(body[k]) for k in ("source_id","occurrence_id","source_revision"))
-    pair=canonical_pair(scope.endpoints,body["predicate"],body["from_id"],body["to_id"])
+    pair=declared_pair(scope.endpoints,body)
+    options=assertion_options(body)
     authorized=scope.declarations.get(key)
-    if authorized is None or authorized[0]!=pair:
+    if authorized is None or authorized[0]!=pair or authorized[2]!=options:
         raise PermissionError("declaration_not_authorized")
-    predicate,from_id,fk,to_id,tk=pair
-    permission_digest=authorized[1]
-    edge_id="tech-"+digest([scope.project,scope.principal,ONTOLOGY,*pair])
-    declaration_digest=digest([ONTOLOGY,*key,*pair,permission_digest])
+    permission=authorized[1]
+    fingerprint=assertion_digest(key,pair,permission,options)
+    aid="assert-"+digest([scope.project,scope.principal,*key])
     now=stamp()
+    today=now[:10]
+    positive=options["polarity"]=="positive"
+    eligible=options["hold"] is None
+    edge_id="tech-"+digest([scope.project,scope.principal,ONTOLOGY,*pair]) if eligible else None
+    # The original occurrence fingerprint is retained for compatible positive declarations.
+    old_digest=digest([ONTOLOGY,*key,*pair,permission])
     with closing(store.connect()) as c,c:
         c.execute("BEGIN IMMEDIATE")
-        previous=c.execute("""SELECT edge_id,declaration_digest FROM technical_relationship_occurrence
+        previous=_record(c,scope,key)
+        if previous:
+            if previous["assertion_digest"]!=fingerprint:
+                # Durable conflict marker without storing unauthorized replacement values.
+                _event(c,previous["assertion_id"],"conflict_requires_review",now)
+                c.execute("UPDATE technical_relationship_assertion SET status='held',reason='revision_conflict',changed_at=? WHERE assertion_id=? AND status IN ('active','negative')",
+                    (now,previous["assertion_id"]))
+                return {"schema":SCHEMA,"assertion_id":previous["assertion_id"],"status":"held","reason":"revision_conflict",
+                    "edge_created":False,"occurrence_created":False,"idempotent_replay":False,"inference_performed":False}
+            return {"schema":SCHEMA,"ontology":ONTOLOGY,"assertion_id":aid,"edge_id":previous["edge_id"],
+                "status":previous["status"],"edge_created":False,"occurrence_created":False,
+                "idempotent_replay":True,"inference_performed":False}
+        legacy=c.execute("""SELECT edge_id,declaration_digest FROM technical_relationship_occurrence
             WHERE project=? AND principal=? AND source_id=? AND occurrence_id=? AND source_revision=?""",
             (scope.project,scope.principal,*key)).fetchone()
-        if previous:
-            if previous[0]!=edge_id or previous[1]!=declaration_digest:
-                raise ValueError("declaration_conflict_requires_review")
-            return {"schema":SCHEMA,"ontology":ONTOLOGY,"edge_id":edge_id,
-                "edge_created":False,"occurrence_created":False,"idempotent_replay":True,
-                "inference_performed":False}
-        existing=c.execute("""SELECT from_kind,to_kind,edge_id FROM technical_relationship_edge WHERE
-            project=? AND principal=? AND ontology=? AND predicate=? AND from_id=? AND to_id=?""",
-            (scope.project,scope.principal,ONTOLOGY,predicate,from_id,to_id)).fetchone()
-        if existing and (existing[0]!=fk or existing[1]!=tk or existing[2]!=edge_id):
-            raise ValueError("endpoint_type_revision_conflict")
-        if not existing:
-            c.execute("INSERT INTO technical_relationship_edge VALUES(?,?,?,?,?,?,?,?,?,?)",
-                (edge_id,scope.project,scope.principal,ONTOLOGY,predicate,from_id,fk,to_id,tk,now))
-        c.execute("INSERT INTO technical_relationship_occurrence VALUES(?,?,?,?,?,?,?,?,?)",
-            (scope.project,scope.principal,*key,edge_id,permission_digest,declaration_digest,now))
-        return {"schema":SCHEMA,"ontology":ONTOLOGY,"edge_id":edge_id,"edge_created":not bool(existing),
-            "occurrence_created":True,"idempotent_replay":False,"inference_performed":False}
+        if legacy:
+            return {"schema":SCHEMA,"status":"held","reason":"legacy_provenance_review",
+                "edge_created":False,"occurrence_created":False,"idempotent_replay":False,"inference_performed":False}
+        supersedes=options["supersedes_revision"]
+        prior=None
+        if supersedes is not None:
+            prior=_authorized_row(c,scope,(key[0],key[1],supersedes))
+            if (prior is None or prior["status"] not in ("active","negative","held") or supersedes==key[2]
+                    or not positive or not eligible or (options["valid_from"] and options["valid_from"]>today)
+                    or (options["valid_to"] and options["valid_to"]<=today)
+                    or (options["retain_until"] and options["retain_until"]<=today)):
+                raise ValueError("supersession_requires_current_authorized_revision")
+        # Unrelated source revisions cannot silently replace previous assertions.
+        sibling=c.execute("""SELECT 1 FROM technical_relationship_assertion WHERE project=? AND principal=?
+            AND source_id=? AND occurrence_id=? AND status IN ('active','negative','held') LIMIT 1""",
+            (scope.project,scope.principal,key[0],key[1])).fetchone()
+        status="active" if positive else "negative"
+        reason="declared_positive" if positive else "declared_negative"
+        if not eligible:
+            status,reason="held",options["hold"]
+        elif sibling and prior is None:
+            status,reason="held","revision_requires_supersession"
+        elif options["retain_until"] and options["retain_until"]<=today:
+            status,reason="held","retention_expired"
+        if eligible and status in ("active","negative"):
+            opposite="negative" if positive else "positive"
+            # Hold conflicting evidence rather than choosing a winner. All retained
+            # contradictory current grants are excluded from graph reads.
+            for other in _visible_rows(c,scope):
+                if (other["edge_id"]==edge_id and other["polarity"]==opposite
+                        and _effective(other,today) and (prior is None or other["assertion_id"]!=prior["assertion_id"])):
+                    status,reason="held","contradictory_assertion"
+                    break
+        created=False
+        if status=="active":
+            predicate,left,lk,right,rk=pair
+            existing=c.execute("""SELECT from_kind,to_kind,edge_id FROM technical_relationship_edge WHERE
+                project=? AND principal=? AND ontology=? AND predicate=? AND from_id=? AND to_id=?""",
+                (scope.project,scope.principal,ONTOLOGY,predicate,left,right)).fetchone()
+            if existing and tuple(existing)!=(lk,rk,edge_id):
+                raise ValueError("endpoint_type_revision_conflict")
+            if not existing:
+                c.execute("INSERT INTO technical_relationship_edge VALUES(?,?,?,?,?,?,?,?,?,?)",
+                    (edge_id,scope.project,scope.principal,ONTOLOGY,predicate,left,lk,right,rk,now))
+                created=True
+            c.execute("INSERT INTO technical_relationship_occurrence VALUES(?,?,?,?,?,?,?,?,?)",
+                (scope.project,scope.principal,*key,edge_id,permission,old_digest,now))
+        c.execute("""INSERT INTO technical_relationship_assertion VALUES
+            (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (scope.project,scope.principal,*key,aid,edge_id,json.dumps(pair,separators=(",",":")),
+             permission,fingerprint,options["polarity"],options["valid_from"],options["valid_to"],options["retain_until"],
+             supersedes,status,reason,now,now))
+        _event(c,aid,"declare",now)
+        if prior is not None and status=="active":
+            c.execute("UPDATE technical_relationship_assertion SET status='superseded',reason='explicit_revision',changed_at=? WHERE assertion_id=?",
+                (now,prior["assertion_id"]))
+            _event(c,prior["assertion_id"],"superseded",now)
+        return {"schema":SCHEMA,"ontology":ONTOLOGY,"assertion_id":aid,"edge_id":edge_id if status=="active" else None,
+            "status":status,"reason":reason,"edge_created":created,"occurrence_created":status=="active",
+            "idempotent_replay":False,"inference_performed":False}
+
+
+def retire(store,scope,body):
+    fields(body,{"source_id","occurrence_id","source_revision","action","confirm"})
+    action=body["action"]
+    if action not in ("withdraw","delete") or body["confirm"] is not True:
+        raise ValueError("invalid_retirement")
+    scope.require(action)
+    key=tuple(opaque(body[k]) for k in ("source_id","occurrence_id","source_revision"))
+    target="withdrawn" if action=="withdraw" else "deleted"
+    with closing(store.connect()) as c,c:
+        c.execute("BEGIN IMMEDIATE")
+        row=_authorized_row(c,scope,key)
+        if row is None:
+            raise PermissionError("declaration_not_authorized")
+        if row["status"] in ("withdrawn","deleted"):
+            return {"assertion_id":row["assertion_id"],"status":row["status"],"replay":True}
+        now=stamp()
+        c.execute("UPDATE technical_relationship_assertion SET status=?,reason=?,changed_at=? WHERE assertion_id=?",
+            (target,"explicit_"+action,now,row["assertion_id"]))
+        _event(c,row["assertion_id"],action,now)
+        return {"assertion_id":row["assertion_id"],"status":target,"replay":False,"physical_erasure":False}
+
+
+def graph_snapshot(store,scope):
+    scope.require("view_graph")
+    with closing(store.connect()) as c,c:
+        c.execute("BEGIN")
+        rows=_visible_rows(c,scope)
+        today=stamp()[:10]
+        blocked={r["edge_id"] for r in rows if r["polarity"]=="negative" and
+            (r["status"]=="negative" or (r["status"]=="held" and r["reason"]=="contradictory_assertion"))
+            and (not r["valid_from"] or r["valid_from"]<=today)
+            and (not r["valid_to"] or today<r["valid_to"])
+            and (not r["retain_until"] or today<r["retain_until"])}
+        groups={}
+        for r in rows:
+            if r["status"]!="active" or not _effective(r,today) or r["edge_id"] in blocked:
+                continue
+            e=c.execute("""SELECT * FROM technical_relationship_edge WHERE edge_id=? AND project=? AND principal=?""",
+                (r["edge_id"],scope.project,scope.principal)).fetchone()
+            o=c.execute("""SELECT edge_id,permission_digest FROM technical_relationship_occurrence WHERE project=? AND principal=?
+                AND source_id=? AND occurrence_id=? AND source_revision=?""",
+                (scope.project,scope.principal,r["source_id"],r["occurrence_id"],r["source_revision"])).fetchone()
+            if e is None or o is None or tuple(o)!=(r["edge_id"],r["permission_digest"]):
+                continue
+            edge=dict(e)
+            pair=tuple(json.loads(r["pair_json"]))
+            if pair!=(edge["predicate"],edge["from_id"],edge["from_kind"],edge["to_id"],edge["to_kind"]) or edge["ontology"]!=ONTOLOGY:
+                continue
+            if edge["edge_id"]!="tech-"+digest([scope.project,scope.principal,ONTOLOGY,*pair]):
+                continue
+            if scope.endpoints.get(edge["from_id"])!=edge["from_kind"] or scope.endpoints.get(edge["to_id"])!=edge["to_kind"]:
+                continue
+            item=groups.setdefault(edge["edge_id"],{k:edge[k] for k in ("edge_id","predicate","from_id","from_kind","to_id","to_kind","ontology")})
+            item.setdefault("provenance",[]).append({k:r[k] for k in ("assertion_id","source_id","occurrence_id","source_revision","valid_from","valid_to","retain_until")})
+        return [groups[k] for k in sorted(groups)]
+
+
+def graph_page(store,scope,after="",limit=50):
+    if type(limit) is not int or not 1<=limit<=100:
+        raise ValueError("invalid_graph_page_limit")
+    if after:
+        opaque(after)
+    rows=[r for r in graph_snapshot(store,scope) if r["edge_id"]>after]
+    return {"schema":SCHEMA,"items":rows[:limit],"next":rows[limit-1]["edge_id"] if len(rows)>limit else None}
+
+
+def graph_walk(store,scope,start,depth=3,limit=100):
+    scope.require("view_graph")
+    start=opaque(start)
+    if start not in scope.endpoints:
+        raise PermissionError("endpoint_not_authorized")
+    if type(depth) is not int or not 0<=depth<=8 or type(limit) is not int or not 1<=limit<=200:
+        raise ValueError("invalid_traversal_bounds")
+    adjacency={}
+    for edge in graph_snapshot(store,scope):
+        adjacency.setdefault(edge["from_id"],[]).append((edge["to_id"],edge))
+        if RULES[edge["predicate"]][0]=="symmetric":
+            adjacency.setdefault(edge["to_id"],[]).append((edge["from_id"],edge))
+    queue=[(start,(start,),0)]
+    seen={start}
+    emitted=set()
+    results=[]
+    truncated=False
+    while queue:
+        node,path,level=queue.pop(0)
+        if level>=depth:
+            truncated=truncated or bool(adjacency.get(node))
+            continue
+        for target,edge in adjacency.get(node,[]):
+            if len(results)>=limit:
+                return {"items":results,"truncated":True}
+            cycle=target in path
+            if edge["edge_id"] not in emitted:
+                results.append({"edge_id":edge["edge_id"],"from_id":node,"to_id":target,"cycle":cycle,
+                    "revisited":target in seen})
+                emitted.add(edge["edge_id"])
+            if target not in seen:
+                seen.add(target)
+                queue.append((target,(*path,target),level+1))
+    return {"items":results,"truncated":truncated}
+
+
+def graph_metrics(store,scope):
+    scope.require("view_graph")
+    with closing(store.connect()) as c,c:
+        c.execute("BEGIN")
+        rows=_visible_rows(c,scope)
+        counts={}
+        for row in rows:
+            counts[row["status"]]=counts.get(row["status"],0)+1
+        return {"schema":SCHEMA,"authorized_assertions":len(rows),"states":counts,
+            "effective_positive_assertions":sum(r["status"]=="active" and _effective(r,stamp()[:10]) for r in rows),
+            "unsubmitted_grants":len(scope.declarations)-len(rows),"no_inference":True}
+
+
+def structured_reference(store,scope,body):
+    # Only explicit typed IDs and a fixed manifest shape; no content scraping.
+    fields(body,{"schema","source_id","occurrence_id","source_revision","kind","from_id","to_id","confirm"},OPTIONS)
+    if body["schema"]!="MSC-TECHNICAL-REFERENCE-1.0":
+        raise ValueError("unsupported_reference_schema")
+    mappings={"document_citation":("references",{"document"},{"document","artifact"}),
+        "project_member":("contains",{"project"},KINDS-{"project"}),
+        "build_input":("derived_from",{"artifact","file"},{"artifact","file"}),
+        "package_dependency":("depends_on",{"package"},{"package"}),
+        "file_dependency":("depends_on",{"file"},{"file"}),
+        "service_dependency":("depends_on",{"service"},{"service"}),
+        "evidence_attachment":("attached_to",{"artifact","file","document"},{"artifact"})}
+    kind=body["kind"]
+    if not isinstance(kind,str) or kind not in mappings:
+        raise ValueError("unsupported_reference_kind")
+    predicate,left_kinds,right_kinds=mappings[kind]
+    left,right=opaque(body["from_id"]),opaque(body["to_id"])
+    if scope.endpoints.get(left) not in left_kinds or scope.endpoints.get(right) not in right_kinds:
+        raise PermissionError("reference_endpoint_not_authorized")
+    payload={k:v for k,v in body.items() if k not in ("schema","kind")}
+    return declare(store,scope,{**payload,"predicate":predicate})

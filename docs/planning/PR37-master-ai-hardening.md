@@ -18,3 +18,7 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 500 major fixes and upgrades across ten workstreams of 50, plus Transaction 00. [Master ledger and detailed workstream plans](pr37/README.md).
 
 Transaction 00 synchronized with deployed PR36 main `59ccc9bd2dc95b047fd9920a02eaf55dd5d77861` via `d88ac75f35e6ea71c760b5cbe372b9f4e877e138`. All 500 numbered transactions remain OPEN. No code implementation, live measurements or acceptance implied.
+
+## Heavy engineering scope
+
+Each of the 500 transactions is now an individualized engineering package with repair investigation, major upgrade deliverable, adverse scenario and original acceptance criterion. See the ten detailed plans linked from the master ledger. Implementation remains unstarted; no defects or acceptance are assumed.

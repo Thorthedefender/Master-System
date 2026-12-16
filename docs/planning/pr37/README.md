@@ -541,3 +541,11 @@ All 500 numbered transactions OPEN, awaiting explicit implementation direction.
 ## Release gate
 
 Record actual evidence for each entry; report partial/blocked and deferred items rather than implying completion. Full regression, migration and rollback proof, native integration evidence, bounded workload measurements, approved live host verification and explicit owner acceptance remain required.
+
+## Heavy engineering expansion — mandatory implementation standard
+
+All 500 numbered transactions now contain individualized repair investigations and correction targets, substantial upgrade deliverables, and required adverse scenarios/evidence, in addition to their original acceptance criteria. All original IDs, titles, status and acceptance criteria are preserved. The ten workstream files are the controlling detailed scope; each transaction is a multi-part engineering package, not merely a documentation task. This is 1,500 additional scoped planning requirements (500 repair investigations, 500 upgrades, 500 adverse scenarios), not 1,500 independently implemented changes or confirmed defects.
+
+For implementation, inspect real native call paths first, reproduce and fix confirmed defects, implement missing upgrades, preserve existing verified behavior, and verify the listed adverse case plus relevant positive, regression, permission, persistence, compatibility and rollback tests. Record before/after metrics and evidence, actual changed paths and commit(s), dependencies, and explicit partial/blocked status where proof is missing. Do not force redundant rewrites of working features, fabricate defects, bypass approval or introduce an alternate Master AI. Keep Lab AI internal development out of scope. Transaction 00 remains branch synchronization complete, with live baseline measurements pending. No implementation or executable verification is implied by this expansion.
+
+Read-back planning verification at `af261051227b2d2e4525fbeda04bb83b8673486c`: 500 sequential original IDs, 500 matching heavy packages, ten workstreams with 50 each, all three added fields nonempty for every package. All numbered items remain OPEN. Planning commits: `3f3a06f` (001–100), `eeb9b2c` (101–200), `91d5006` (201–300), `9be63a6` (301–400), `af26105` (401–500). No intentional Actions trigger, implementation, merge, or deployment.

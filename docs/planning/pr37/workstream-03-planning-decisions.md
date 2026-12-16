@@ -20,8 +20,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-108 | Plan approval binding | Exact digest, project, action and expiry; edits need fresh approval. | PARTIAL_VALIDATION_PENDING |
 | PR37-109 | Priority policy | Safety and explicit owner objectives before discretionary work; stable tie-break. | PARTIAL_VALIDATION_PENDING |
 | PR37-110 | Urgency versus importance | Urgency never bypasses authorization. | IMPLEMENTED_VALIDATION_PENDING |
-| PR37-111 | Resource-aware scoring | Estimate CPU, disk, time and effect limits; infeasible plan rejected. | OPEN |
-| PR37-112 | Decision matrix modernization | Explicit versioned factors and sensitivity tests. | OPEN |
+| PR37-111 | Resource-aware scoring | Estimate CPU, disk, time and effect limits; infeasible plan rejected. | PARTIAL_VALIDATION_PENDING |
+| PR37-112 | Decision matrix modernization | Explicit versioned factors and sensitivity tests. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-113 | Evidence sufficiency gate | Low-confidence high-impact decisions held separately from preference. | OPEN |
 | PR37-114 | Outcome taxonomy | Proposed, denied, authorized, deferred, executed, uncertain and verified distinct. | OPEN |
 | PR37-115 | Decision evidence registry | Inputs, policy, alternative and outcome linked without secrets. | OPEN |
@@ -156,3 +156,10 @@ Next scoped transaction: PR37-109 (Priority policy).
 PR37-109 `ab41696`: versioned safety-first native decision review comparator, blocked candidate demotion, explicit admitted objective precedence, stable tie-break and consistent persisted-history ordering; evidence scores unchanged. Repaired missing GOAL_METADATA import in constraint projection. PARTIAL: authenticated owner objective classification and cross-project scheduler/fairness/progress guarantees remain absent. PR37-110 `31ab93e`: typed offset-aware deadline metadata, server UTC snapshot, mandatory dependency-closure importance, inherited prerequisite review deadlines, deterministic topological review order and unchanged feasibility/constraint gates; core/executive recomputation and plan digest binding. Timing is review-only, not actual execution scheduling or deadline feasibility certification. Fifteen synthetic regression methods added, unexecuted; fresh local git ls-remote failed DNS exit 128. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109 remain partial.
 
 Next scoped transaction: PR37-111 (Resource-aware scoring).
+
+
+## PR37 implementation batch 111–112
+
+PR37-111 `e51a5aa`: typed cumulative CPU, disk, elapsed time and effect-count demand/limit envelopes for mandatory closure and full graph, exact integer aggregation, unknown-demand and over-limit holds, native core/executive verification and revision binding. PARTIAL: declared estimates only; authenticated live capacity, conservative reservation and measured estimate-error feedback remain outstanding. PR37-112 `0a08735`: versioned four-candidate score policy, named factors, weights and contributions, bounded one-factor sensitivity, native score ceilings, unchanged hard gates and priority tiers, persisted scoring receipt validation and historical compatibility. Sixteen synthetic regression methods added, unexecuted; full local checkout and runtime verification not performed. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109 and 111 remain partial.
+
+Next scoped transaction: PR37-113 (Evidence sufficiency gate).

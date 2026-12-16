@@ -453,6 +453,7 @@ def _external_state(
         return {
             "attempts": 0,
             "delivered_ids": set(),
+            "delivered_receipt_pairs": set(),
             "unconfigured": 0,
             "failed": 0,
             "delivered_without_receipt": 0,
@@ -474,6 +475,11 @@ def _external_state(
     return {
         "attempts": len(rows),
         "delivered_ids": delivered_ids,
+        "delivered_receipt_pairs": {
+            (str(row["artifact_id"]), str(row["receipt_id"]))
+            for row in rows if row["status"] == "DELIVERED"
+            and str(row["receipt_id"] or "").strip()
+        },
         "unconfigured": sum(
             1 for row in rows if str(row["status"] or "") == "BLOCKED_NOT_CONFIGURED"
         ),
@@ -489,19 +495,30 @@ def _external_state(
     }
 
 
-def _receipt_count(sandbox_db: Path, job_id: str) -> int | None:
+def _receipt_state(sandbox_db: Path, job_id: str) -> dict[str, Any] | None:
+    """Read exact job-scoped receipt identities, never infer them from counts."""
     if not sandbox_db.is_file():
         return None
-    with _read_only_db(sandbox_db) as con:
-        try:
-            return int(
-                con.execute(
-                    "SELECT COUNT(DISTINCT artifact_id) FROM receipts WHERE job_id=?",
-                    (job_id,),
-                ).fetchone()[0]
-            )
-        except sqlite3.Error:
-            return None
+    try:
+        with _read_only_db(sandbox_db) as con:
+            columns = {row[1] for row in con.execute("PRAGMA table_info(receipts)")}
+            if not {"job_id", "artifact_id"}.issubset(columns):
+                return None
+            receipt_expr = "receipt_id" if "receipt_id" in columns else "NULL"
+            rows = con.execute(
+                "SELECT artifact_id," + receipt_expr + " FROM receipts WHERE job_id=?",
+                (job_id,),
+            ).fetchall()
+            return {
+                "artifact_ids": {str(row[0]) for row in rows if row[0] is not None},
+                "receipt_pairs": {(str(row[0]), str(row[1])) for row in rows
+                                  if row[0] is not None and str(row[1] or "").strip()},
+                "identity_columns_available": "receipt_id" in columns,
+                "invalid_identity_rows": sum(not str(row[0] or "").strip()
+                                             or not str(row[1] or "").strip() for row in rows),
+            }
+    except sqlite3.Error:
+        return None
 
 
 _SHA256 = re.compile(r"[0-9a-f]{64}\Z")
@@ -743,7 +760,8 @@ def inspect_latest_project(
         master_root,
         artifact_ids,
     )
-    receipt_count = _receipt_count(sandbox_db, job_id)
+    receipt_state = _receipt_state(sandbox_db, job_id)
+    receipt_count = len(receipt_state["artifact_ids"]) if receipt_state is not None else None
 
     if allow_auto_stage:
         if job.get("status") not in {"APPROVED", "STAGED"}:
@@ -940,6 +958,8 @@ def inspect_latest_project(
         )
 
     delivered_ids = external["delivered_ids"]
+    if delivered_ids - artifact_ids:
+        failures.append("delivered external artifacts do not belong to the selected ingest job")
     if require_external:
         missing_external = sorted(approved_ids - delivered_ids)
         if missing_external:
@@ -952,12 +972,15 @@ def inspect_latest_project(
             )
 
     if require_receipts:
-        if receipt_count is None:
+        if receipt_state is None:
             failures.append("receipt sandbox database is missing or unreadable")
-        elif receipt_count != len(delivered_ids):
-            failures.append(
-                f"receipt count {receipt_count} does not match delivered external artifacts {len(delivered_ids)}"
-            )
+        else:
+            if receipt_state["artifact_ids"] != delivered_ids:
+                failures.append("receipt artifact identities do not match delivered external artifacts")
+            if not receipt_state["identity_columns_available"] or receipt_state["invalid_identity_rows"]:
+                failures.append("receipt identity columns or values are unavailable")
+            elif receipt_state["receipt_pairs"] != external["delivered_receipt_pairs"]:
+                failures.append("receipt IDs do not match recorded delivered artifact receipt IDs")
 
     handoff = summary.get("handoff")
     handoff = handoff if isinstance(handoff, dict) else {}
@@ -1009,6 +1032,7 @@ def inspect_latest_project(
             "external_failed": int(external["failed"]),
             "external_delivered_without_receipt": int(external["delivered_without_receipt"]),
             "receipt_sandbox": receipt_count,
+            "receipt_sandbox_identity_pairs": len(receipt_state["receipt_pairs"]) if receipt_state is not None else None,
         },
         "handoff": handoff,
         "corpus_identity": corpus,
@@ -1077,7 +1101,7 @@ def main() -> int:
     parser.add_argument(
         "--require-receipts",
         action="store_true",
-        help="Require receipt-sandbox rows to reconcile with delivered external artifacts.",
+        help="Require exact receipt-sandbox artifact and receipt IDs to reconcile with delivered external attempts.",
     )
     parser.add_argument(
         "--no-receipts",

@@ -332,17 +332,19 @@ class IngestAcceptanceMaintenanceTests(unittest.TestCase):
                     CREATE TABLE receipts(
                         seq INTEGER PRIMARY KEY,
                         job_id TEXT,
-                        artifact_id TEXT
+                        artifact_id TEXT,
+                        receipt_id TEXT
                     )
                     """
                 )
                 for idx in range(receipts):
                     con.execute(
-                        "INSERT INTO receipts VALUES(?,?,?)",
+                        "INSERT INTO receipts VALUES(?,?,?,?)",
                         (
                             idx + 1,
                             "ing-acceptance",
                             f"art-{idx + 1}",
+                            f"receipt-{idx + 1}",
                         ),
                     )
 
@@ -731,6 +733,37 @@ class IngestAcceptanceMaintenanceTests(unittest.TestCase):
             self.assertTrue(result["ok"], result)
             self.assertEqual(result["counts"]["external_delivered"], 2)
             self.assertEqual(result["counts"]["receipt_sandbox"], 2)
+
+    def test_receipt_count_match_does_not_prove_artifact_identity(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            self._seed(root, external_delivered=2, receipts=2)
+            with sqlite3.connect(root / "receipt-sandbox" / "receipts.sqlite3") as con:
+                con.execute("UPDATE receipts SET artifact_id='unrelated' WHERE artifact_id='art-2'")
+            result = inspect_latest_project(root, project="Generic Import", require_receipts=True)
+            self.assertFalse(result["ok"], result)
+            self.assertEqual(result["counts"]["receipt_sandbox"], 2)
+            self.assertIn("receipt artifact identities do not match delivered external artifacts", result["failures"])
+
+    def test_receipt_id_mismatch_blocks_even_matching_artifact_ids(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            self._seed(root, external_delivered=2, receipts=2)
+            with sqlite3.connect(root / "receipt-sandbox" / "receipts.sqlite3") as con:
+                con.execute("UPDATE receipts SET receipt_id='unrelated' WHERE artifact_id='art-2'")
+            result = inspect_latest_project(root, project="Generic Import", require_receipts=True)
+            self.assertFalse(result["ok"], result)
+            self.assertIn("receipt IDs do not match recorded delivered artifact receipt IDs", result["failures"])
+
+    def test_missing_receipt_identity_column_blocks_required_receipts(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            self._seed(root, external_delivered=2, receipts=2)
+            with sqlite3.connect(root / "receipt-sandbox" / "receipts.sqlite3") as con:
+                con.execute("ALTER TABLE receipts DROP COLUMN receipt_id")
+            result = inspect_latest_project(root, project="Generic Import", require_receipts=True)
+            self.assertFalse(result["ok"], result)
+            self.assertIn("receipt identity columns or values are unavailable", result["failures"])
 
 
 if __name__ == "__main__":

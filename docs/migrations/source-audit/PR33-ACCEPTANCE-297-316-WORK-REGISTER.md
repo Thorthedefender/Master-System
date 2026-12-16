@@ -73,3 +73,9 @@ Evidence: `docs/migrations/source-audit/PR33-TXN-297-COVERAGE-AUDIT.json`, `docs
 
 - Confirmed the native receipt table carries BOOT/WRITEBACK identity and PASS status. Readback now requires both receipt rows to be PASS and converts SQLite read errors into explicit unverified results. Migration Center no longer colors a saved runtime attempt as verified or disables all failed-run retries; only explicit failure statuses permit retry, with existing binding/source prerequisites and owner confirmation. API failure/unverified responses remain visibly distinct from success.
 - Nine isolated bootstrap readback unit cases executed locally, including SQLite lock and non-PASS receipt regressions. Browser asset syntax checked; live browser/server integration and full native cold-start tests remain outstanding. No Actions or acceptance closure.
+
+## Verification follow-up — exact external receipt identity (313)
+
+- Confirmed the committed locked inventory uses the expected path/size fields and contains 569 records, and the trusted package parser supplies project-relative source identities. This is schema inspection, not original-byte verification.
+- Corrected the optional receipt-sandbox acceptance gate: equal receipt counts no longer suffice; require exact selected-job artifact/receipt ID pairs and reject delivered IDs outside the job. Missing identity columns/values block required-receipt mode. Updated the sandbox fixture to match the actual receipt schema and added three regression cases. External adapters remain optional unless required; native acceptance is not certified by sandbox receipts.
+- Regression tests authored, not executed against the full acceptance module in this turn. Live corpus/host evidence and full executable verification remain outstanding. No GitHub Actions.

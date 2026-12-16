@@ -66,5 +66,16 @@
     "content_hash_algorithm": "SHA-256",
     "hard_delete_api": false,
     "verified_online_backup": true
+  },
+  "scoped_technical_relational_memory": {
+    "schema": "MSC-TECHNICAL-RELATIONAL-MEMORY-1.0",
+    "storage": "Additive technical tables in HumanIdentityStore; not native Memory Fabric records",
+    "ui": "Independent credential session; scoped candidate pages, revision history, and eligibility counts",
+    "authorization": "Exact project, principal, assertion and independently provisioned destination grant",
+    "api_prefix": "/api/identity/enrollment/technical/memory/",
+    "notification": "Durable scoped pull and explicit acknowledgement; no automatic external delivery",
+    "retrieval": "Canonical current source projection, no separate content search index or cache",
+    "legacy": "Unverified for scoped technical conversion; no automatic migration or promotion",
+    "validation": "Implementation submitted; executable and browser validation pending"
   }
 }

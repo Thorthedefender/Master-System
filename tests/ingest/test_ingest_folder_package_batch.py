@@ -212,11 +212,19 @@ class FolderPackageBatchTests(unittest.TestCase):
                 queue = n.STORE.queue_counts()
                 assert queue.get("artifacts_review_required", 0) == 4, queue
 
-                # Successful finalization removes temporary folder bytes only after
-                # process_source has preserved the assembled source archive.
+                # Payload bytes are removed after durable finalization; the
+                # small receipt is retained so a retry returns the same job.
                 batch_root = n.DATA_DIR / "incoming-folder-batches" / batch["batch_id"]
-                assert not batch_root.exists(), batch_root
+                from msc_ingest_upload import _read_batch_meta, _BATCH_META
+                receipt_root, receipt = _read_batch_meta(n, batch["batch_id"])
+                assert receipt_root == batch_root
+                assert receipt["state"] == "FINALIZED", receipt
+                assert receipt["job_id"] == job["id"], receipt
+                assert {p.name for p in batch_root.iterdir()} == {_BATCH_META}, batch_root
                 assert Path(job["summary"]["source_archive"]).is_file(), job["summary"]
+                repeated = finalize_folder_batch(n, batch["batch_id"])
+                assert repeated["ok"] and repeated["deduplicated"], repeated
+                assert repeated["job"]["id"] == job["id"], repeated
                 print("MSC_FOLDER_PACKAGE_BATCH_PASS")
                 """
             )

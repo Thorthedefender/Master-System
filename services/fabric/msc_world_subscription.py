@@ -49,7 +49,12 @@ def position(con):
     if row is None:
         raise SubscriptionIntegrityError("checkpoint_missing")
     cursor = row[0]
-    head = con.execute("SELECT COALESCE(MAX(sequence),0) FROM world_subscription_feed").fetchone()[0]
+    # The allocator high-water mark survives deleted tail rows; never mistake
+    # missing events for a fully drained stream.
+    head = con.execute("SELECT COALESCE(MAX(seq),0) FROM sqlite_sequence WHERE name='world_subscription_feed'").fetchone()[0]
+    max_row = con.execute("SELECT COALESCE(MAX(sequence),0) FROM world_subscription_feed").fetchone()[0]
+    if max_row > head:
+        raise SubscriptionIntegrityError("feed_allocator_inconsistent")
     if cursor > head:
         raise SubscriptionIntegrityError("checkpoint_ahead_of_feed")
     return cursor, head
@@ -78,9 +83,12 @@ def advance(con, *, expected_cursor, limit=50):
     if expected_cursor != cursor:
         return {**report(con), "ok": False, "error": "stale_subscription_cursor",
                 "processed": 0, "mutation_held": True}
-    rows = con.execute("""SELECT sequence,event_id FROM world_subscription_feed
-        WHERE sequence>? ORDER BY sequence LIMIT ?""", (cursor, limit)).fetchall()
-    for sequence, event_id in rows:
+    rows = con.execute("""SELECT f.sequence,f.event_id,e.event_id,e.event_type,f.event_type
+        FROM world_subscription_feed f LEFT JOIN world_events e ON e.event_id=f.event_id
+        WHERE f.sequence>? ORDER BY f.sequence LIMIT ?""", (cursor, limit)).fetchall()
+    for sequence, event_id, native_id, native_type, feed_type in rows:
+        if native_id is None or native_type != feed_type:
+            raise SubscriptionIntegrityError("feed_native_event_missing_or_mismatched")
         if sequence != cursor + 1:
             raise SubscriptionIntegrityError("feed_sequence_gap")
         # No INSERT OR IGNORE: an unexpected existing receipt indicates drift.
@@ -90,6 +98,8 @@ def advance(con, *, expected_cursor, limit=50):
         con.execute("INSERT INTO world_subscription_receipt VALUES(?,?,'consumed')",
                     (sequence,event_id))
         cursor = sequence
+    if len(rows) < limit and cursor != head:
+        raise SubscriptionIntegrityError("feed_tail_gap")
     changed = con.execute("UPDATE world_subscription_checkpoint SET cursor=? WHERE consumer=? AND cursor=?",
                           (cursor, CONSUMER, expected_cursor)).rowcount
     if changed != 1:

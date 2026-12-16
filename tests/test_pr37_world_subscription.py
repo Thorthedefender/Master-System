@@ -38,3 +38,16 @@ class WorldSubscriptionTests(unittest.TestCase):
             for limit in (0, 101, True):
                 with self.assertRaises(ValueError):
                     world.advance_subscription(expected_cursor=0, limit=limit)
+
+
+    def test_deleted_feed_tail_cannot_be_acknowledged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            world = WorldModelStore(Path(tmp) / "world.db")
+            world.observe(kind="service", name="fixture", state={})
+            with closing(world._connect()) as con, con:
+                con.execute("DELETE FROM world_subscription_feed")
+            self.assertEqual(world.subscription_status()["head"], 1)
+            with self.assertRaises(subscription.SubscriptionIntegrityError):
+                world.advance_subscription(expected_cursor=0)
+            self.assertEqual(world.subscription_status()["cursor"], 0)
+            self.assertEqual(world.reconciliation_preview()["issues"][0]["kind"], "feed_sequence_gap")

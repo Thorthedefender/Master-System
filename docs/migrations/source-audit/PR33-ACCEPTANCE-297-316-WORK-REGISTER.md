@@ -52,3 +52,8 @@ Evidence: `docs/migrations/source-audit/PR33-TXN-297-COVERAGE-AUDIT.json`, `docs
 
 - Added batch review of owner-supplied fixture plans and paired captures, reusing the GAP-019 graph comparator and GAP-018 command-miss assessment. Requires current destination commit, pinned inventory digest, explicit source build and matching fixture input. Independently checks local capture files against declared hashes; reports missing pairs, trigger differences, unknown/mismatched metadata and unrepresented capability/PAT mappings. Actual semantic parity and capture origin remain unverified. New trace differences and command misses are review-only next-sweep candidates; native guards and existing ledger rows unchanged.
 - Usage and limitations: `docs/migrations/source-audit/PR33-TXN-314-PARALLEL-RUN-PROCEDURE.md`. Ten synthetic regression tests authored, not executed in this change. No actual source/destination behavioral run, owner acceptance or GitHub Actions; transaction remains open.
+
+## Scheduled resource policy (315)
+
+- Optional owner deployment JSON policy selects normal/high-power worker and RAM-reserve budgets in an explicit local-time window; rechecks CPU and memory at bounded read-batch boundaries. CPU affinity now also respects detected cgroup v2 quota. Unknown or inadequate configured RAM headroom stops new batches. Existing default serial discovery and no automatic imports retained.
+- GPU execution remains disabled for read-only discovery; actual GPU/native write scheduling, global resource reservations and host throughput acceptance remain open. See `docs/migrations/source-audit/PR33-TXN-315-RESOURCE-POLICY.md`. Seven synthetic regression cases authored, not executed. No GitHub Actions.

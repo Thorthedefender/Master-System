@@ -8,9 +8,16 @@ from pathlib import Path
 
 def available_cpu_count() -> int:
     try:
-        return max(1, len(os.sched_getaffinity(0)))
+        limit = max(1, len(os.sched_getaffinity(0)))
     except (AttributeError, OSError):
-        return max(1, os.cpu_count() or 1)
+        limit = max(1, os.cpu_count() or 1)
+    try:
+        quota, period = Path('/sys/fs/cgroup/cpu.max').read_text().split()
+        if quota != 'max' and int(quota) > 0 and int(period) > 0:
+            limit = min(limit, max(1, int(quota) // int(period)))
+    except (OSError, ValueError):
+        pass
+    return limit
 
 
 def available_memory_bytes() -> int | None:

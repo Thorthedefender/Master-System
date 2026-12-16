@@ -22,6 +22,9 @@ from services.migrations.msc_migration_read_workers import (
 )
 
 
+from services.migrations.msc_migration_resource_policy import parse_resource_policy, scheduled_read_map
+
+
 SCHEMA = "MSC-MIGRATION-SOURCE-DISCOVERY-1.0"
 IDENTITY_BUNDLE_SCHEMA = "MSC-IDENTITY-SEED-1.0"
 LT_SUMMARY = "04_PACKAGE_SUMMARY.json"
@@ -224,6 +227,7 @@ class MigrationSourceDiscovery:
         hash_limit_bytes: int = 64 * 1024 * 1024,
         parse_limit_bytes: int = 8 * 1024 * 1024,
         inspection_workers: str | None = None,
+        resource_policy_json: str | None = None,
     ):
         self.roots = [Path(x).expanduser() for x in roots]
         self.deny_roots = [Path(x).expanduser().resolve() for x in (deny_roots or [])]
@@ -231,6 +235,8 @@ class MigrationSourceDiscovery:
         self.parse_limit_bytes = max(1024, int(parse_limit_bytes))
         self.inspection_workers = (inspection_workers if inspection_workers is not None
                                    else os.environ.get('MSC_MIGRATION_DISCOVERY_WORKERS', '1')).strip().lower()
+        self.resource_policy = parse_resource_policy(resource_policy_json if resource_policy_json is not None
+                                                     else os.environ.get('MSC_MIGRATION_RESOURCE_POLICY', ''))
 
     def _denied(self, path: Path) -> bool:
         try:
@@ -385,12 +391,23 @@ class MigrationSourceDiscovery:
             if truncated:
                 break
 
-        workers = read_worker_count(
-            self.inspection_workers, items=len(pending),
-            bytes_per_worker=4 * self.parse_limit_bytes + 2 * 1024 * 1024,
-            cpu_limit=available_cpu_count(), memory_available=available_memory_bytes(),
-        )
-        candidates = ordered_read_map(self._inspect_candidate, pending, workers=workers)
+        bytes_per_worker = 4 * self.parse_limit_bytes + 2 * 1024 * 1024
+        decisions = []
+        if self.resource_policy is not None:
+            candidates, decisions = scheduled_read_map(
+                self._inspect_candidate, pending, policy=self.resource_policy,
+                clock=lambda: datetime.datetime.now(datetime.timezone.utc),
+                cpu_probe=available_cpu_count, memory_probe=available_memory_bytes,
+                mapper=ordered_read_map, bytes_per_worker=bytes_per_worker,
+            )
+            workers = max((row["workers"] for row in decisions), default=0)
+        else:
+            workers = read_worker_count(
+                self.inspection_workers, items=len(pending),
+                bytes_per_worker=bytes_per_worker,
+                cpu_limit=available_cpu_count(), memory_available=available_memory_bytes(),
+            )
+            candidates = ordered_read_map(self._inspect_candidate, pending, workers=workers)
         return {
             "ok": True,
             "schema": SCHEMA,
@@ -402,6 +419,8 @@ class MigrationSourceDiscovery:
                 "skipped": len(skipped),
                 "truncated": truncated,
                 "inspection_workers": workers,
+                "scheduled_resource_policy_enabled": self.resource_policy is not None,
+                "resource_batch_decisions": decisions,
             },
             "candidates": candidates,
             "skipped": skipped[:250],

@@ -19,6 +19,7 @@ from pathlib import Path
 from services.storage.msc_sqlite import durable_connect
 from typing import Any
 from services.system.msc_master_runtime_context import contextual, current_context
+from services.system.msc_cross_store_snapshot import partial_read
 from services.fabric.msc_evidence_envelope import evidence_envelope, SAFETY_KEYS
 from services.system.msc_master_write_arbitration import arbitrate_cognitive_write
 
@@ -453,17 +454,21 @@ class CognitiveCycleEngine:
         with self._lock, self._connect() as con:
             cycles = con.execute("SELECT COUNT(*) FROM cognitive_cycles").fetchone()[0]
             feedback = con.execute("SELECT COUNT(*) FROM cognitive_feedback").fetchone()[0]
+        failures = []
         memory_summary = None
         if self.memory is not None:
-            memory_summary = self.memory.state(limit=8).get("summary")
+            memory = partial_read("memory_v2", lambda: self.memory.state(limit=8), failures)
+            memory_summary = memory.get("summary") if memory is not None else None
         world_summary = None
         if self.world is not None:
-            world_summary = self.world.state(limit=8).get("summary")
+            world = partial_read("world_model", lambda: self.world.state(limit=8), failures)
+            world_summary = world.get("summary") if world is not None else None
         return {
             "ok": True,
             "schema": SCHEMA,
             "summary": {"cycles": cycles, "feedback": feedback, "memory_v2": memory_summary, "world_model": world_summary},
             "recent": self.recent(20),
+            "_snapshot_read_failures": failures,
             "safety": {
                 "external_execution": False,
                 "connector_mutation": False,

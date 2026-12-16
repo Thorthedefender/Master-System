@@ -109,6 +109,8 @@ for mode in ENTRYPOINTS:
         if mode != "server":
             brain = get("/api/brain/state")
             assert brain["ok"], brain
+            assert brain["snapshot_consistency"]["cross_store_atomic"] is False
+            assert brain["snapshot_consistency"]["stores"]
             def post(path, payload):
                 req = urllib.request.Request(base + path, data=json.dumps(payload).encode(),
                                              headers={"Content-Type": "application/json"})

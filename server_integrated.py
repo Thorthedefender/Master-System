@@ -32,6 +32,7 @@ from services.system.msc_master_config import startup_value
 from services.system.msc_master_write_arbitration import WriteConflict
 from services.system.msc_master_compatibility import CompatibilityError, ROUTES, negotiate
 from services.system.msc_master_entrypoint import CONTRACT_PATH, runtime_contract, serve_master
+from services.system.msc_cross_store_snapshot import capture
 from services.system.msc_master_runtime_context import reject_body_context
 
 if __name__ == "__main__":
@@ -635,7 +636,8 @@ class H(master.H):
         if parsed.path == "/api/logic/state":
             return self.json(200, LOGIC_STORE.state())
         if parsed.path == "/api/brain/state":
-            return self.json(200, CYCLE_ENGINE.state())
+            result = capture(master.STATE_DIR, CYCLE_ENGINE.state)
+            return self.json(200 if result.get('ok') else 503, result)
         if parsed.path == "/api/memory/state":
             query = parse_qs(parsed.query)
             try:

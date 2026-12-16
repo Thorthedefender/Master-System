@@ -17,6 +17,7 @@ from services.system.msc_master_config import startup_value
 from services.system.msc_master_write_arbitration import WriteConflict
 from services.system.msc_master_compatibility import CompatibilityError, ROUTES, negotiate
 from services.system.msc_master_entrypoint import CONTRACT_PATH, runtime_contract, serve_master
+from services.system.msc_cross_store_snapshot import capture
 from services.system.msc_master_runtime_context import reject_body_context
 
 if __name__ == "__main__":
@@ -143,7 +144,9 @@ class H(integrated.H):
         if parsed.path == "/api/decision/state": return self.json(200, DECISION_STORE.state())
         if parsed.path == "/api/homeostasis/state": return self.json(200, HOMEOSTASIS_STORE.state())
         if parsed.path == "/api/skills/state": return self.json(200, SKILL_STORE.state())
-        if parsed.path == "/api/brain/state": return self.json(200, COGNITIVE_RUNTIME.state())
+        if parsed.path == "/api/brain/state":
+            result = capture(integrated.master.STATE_DIR, COGNITIVE_RUNTIME.state, executive=True)
+            return self.json(200 if result.get("ok") else 503, result)
         return super().do_GET()
 
     def do_POST(self) -> None:

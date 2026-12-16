@@ -15,6 +15,7 @@ from __future__ import annotations
 from typing import Any
 from services.system.msc_master_runtime_context import contextual, current_context
 from services.system.msc_master_write_arbitration import arbitrate_cognitive_write
+from services.system.msc_cross_store_snapshot import partial_read
 
 SCHEMA = "MSC-COGNITIVE-RUNTIME-1.5"
 
@@ -96,20 +97,25 @@ class CognitiveRuntimeCoordinator:
         return {**result, "schema": SCHEMA, "attention": attention, "curiosity": curiosity}
 
     def state(self) -> dict[str, Any]:
-        brain = self.cycle_engine.state()
-        attention = self.attention_store.state()
-        curiosity = self.curiosity_store.state() if self.curiosity_store is not None else None
-        conflicts = self.conflict_store.state() if self.conflict_store is not None else None
-        decisions = self.decision_store.state() if self.decision_store is not None else None
-        homeostasis = self.homeostasis_store.state() if self.homeostasis_store is not None else None
-        skills = self.skill_store.state() if self.skill_store is not None else None
+        failures = []
+        brain = partial_read("brain", self.cycle_engine.state, failures)
+        core_available = brain is not None
+        brain = brain if brain is not None else {"ok": False, "error": "core_read_unavailable"}
+        failures.extend(brain.pop("_snapshot_read_failures", []))
+        attention = partial_read("attention", self.attention_store.state, failures)
+        curiosity = partial_read("curiosity", self.curiosity_store.state, failures) if self.curiosity_store is not None else None
+        conflicts = partial_read("conflicts", self.conflict_store.state, failures) if self.conflict_store is not None else None
+        decisions = partial_read("decisions", self.decision_store.state, failures) if self.decision_store is not None else None
+        homeostasis = partial_read("homeostasis", self.homeostasis_store.state, failures) if self.homeostasis_store is not None else None
+        skills = partial_read("skills", self.skill_store.state, failures) if self.skill_store is not None else None
         summary = dict(brain.get("summary") or {})
-        summary["attention"] = attention.get("summary") or {}
+        summary["attention"] = attention.get("summary") if attention is not None else None
         for name, value in (("curiosity", curiosity), ("conflicts", conflicts), ("decisions", decisions),
                             ("homeostasis", homeostasis), ("skills", skills)):
             if value is not None:
                 summary[name] = value.get("summary") or {}
         return {**brain, "schema": SCHEMA, "summary": summary,
+                "_snapshot_read_failures": failures,
                 "attention": attention, "curiosity": curiosity, "conflicts": conflicts,
                 "decisions": decisions, "homeostasis": homeostasis, "skills": skills,
                 "safety": {**(brain.get("safety") or {}),

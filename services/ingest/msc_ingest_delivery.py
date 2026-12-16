@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Optional
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlencode
 from urllib.request import Request, urlopen
 
 from msc_ingest_store import IngestStore, utc_now
@@ -962,6 +962,62 @@ class IngestDelivery:
             "problems": [] if endpoint else [error],
         }
 
+    def recover_receipt(self, envelope):
+        adapter=self.select_adapter(envelope)
+        endpoint=self._endpoint_for(adapter)
+        if not endpoint:
+            raise ValueError("destination_not_configured")
+        decision=(envelope.get("approval") or {}).get("decision_id")
+        with self.store.connect() as c:
+            row=c.execute("SELECT * FROM ingest_delivery_operation WHERE artifact_id=? AND decision_id=?",
+                          (envelope["artifact_id"],decision)).fetchone()
+        if not row or row["state"]!="uncertain" or row["destination_key"]!=destination_key(adapter.adapter_id,endpoint):
+            raise ValueError("uncertain_operation_required")
+        try:
+            configured=json.loads(os.getenv("MSC_INGEST_RECEIPT_QUERY_URLS","{}"))
+            lookup=configured.get(adapter.adapter_id) if isinstance(configured,dict) else None
+        except ValueError:
+            lookup=None
+        if not isinstance(lookup,str) or not lookup:
+            raise ValueError("receipt_query_contract_not_configured")
+        original,query=urlparse(endpoint),urlparse(lookup)
+        if (original.scheme,original.hostname,original.port)!=(query.scheme,query.hostname,query.port) or query.query or query.fragment:
+            raise ValueError("receipt_query_origin_mismatch")
+        url=lookup+"?"+urlencode({"idempotency_key":row["operation_key"],"payload_sha256":row["payload_sha256"]})
+        result=request_json(url,None,self.timeout_seconds,method="GET")
+        with self.store.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            outcome=reconcile_receipt(c,row["operation_key"],row["payload_sha256"],result)
+        if outcome["state"]=="delivered":
+            self._insert_attempt(envelope,adapter_id=adapter.adapter_id,endpoint=endpoint,status="DELIVERED",
+                receipt_id=outcome["receipt_id"],response={"reconciled":True})
+        return {"schema":"MSC-INGEST-RECEIPT-RECONCILIATION-1.0",**outcome,"direct_dispatch_performed":False}
+
+    def partial_recover(self, job_id, artifact_ids, review):
+        if not isinstance(artifact_ids,list) or not 1<=len(artifact_ids)<=100 or any(not isinstance(x,str) or not x or len(x)>128 for x in artifact_ids) or len(set(artifact_ids))!=len(artifact_ids):
+            raise ValueError("invalid_partial_recovery_scope")
+        results=[]
+        for ident in artifact_ids:
+            envelope=review.promotion_for_artifact(ident)
+            if not envelope or envelope["job_id"]!=job_id:
+                results.append({"artifact_id":ident,"state":"excluded","reason":"not_approved_in_scope"})
+                continue
+            if self.is_delivered(envelope):
+                results.append({"artifact_id":ident,"state":"already_delivered","sent":False})
+                continue
+            decision=envelope["approval"]["decision_id"]
+            with self.store.connect() as c:
+                row=c.execute("SELECT state,reason_code FROM ingest_delivery_operation WHERE artifact_id=? AND decision_id=?",
+                              (ident,decision)).fetchone()
+            if not row or row["state"]!="retry_wait":
+                results.append({"artifact_id":ident,"state":"excluded","reason":"recovery_not_due_or_reconciliation_required"})
+                continue
+            result=self.dispatch(envelope)
+            results.append({"artifact_id":ident,"state":"delivered" if result.get("ok") else "deferred" if result.get("deferred") else "held",
+                            "reason":result.get("error"),"deduplicated":bool(result.get("deduplicated"))})
+        return {"schema":"MSC-INGEST-PARTIAL-RECOVERY-1.0","job_id":job_id,"items":results,
+                "requested":len(artifact_ids),"unrequested_siblings_dispatched":False}
+
     def dispatch(self, envelope: dict[str, Any]) -> dict[str, Any]:
         prior = self._already_delivered(envelope)
         if prior:
@@ -1017,13 +1073,15 @@ class IngestDelivery:
 
         decision_id = (envelope.get("approval") or {}).get("decision_id")
         envelope_hash = self.envelope_sha256(envelope)
+        stable_envelope=dict(envelope)
+        stable_envelope.pop("adapter",None)
         payload = {
             "schema": "MSC-INGEST-DELIVERY-1.0",
             "idempotency_key": (
                 f"msc-ingest:{decision_id}:{envelope.get('artifact_id')}:{envelope_hash[:24]}"
             ),
             "adapter_id": adapter.adapter_id,
-            "promotion": envelope,
+            "promotion": stable_envelope,
             "content": {
                 "encoding": "base64",
                 "size_bytes": len(raw),
@@ -1045,6 +1103,14 @@ class IngestDelivery:
                 (envelope.get("artifact_id"),envelope.get("job_id"))).fetchone()
             if not current or current["status"]!="APPROVED" or current["job_status"] in {"FAILED","PROCESSING","REJECTED","SUPERSEDED"} or current["held"] or current["latest_decision"]!=decision_id or current["sha256"]!=digest or current["staged_path"]!=artifact["staged_path"]:
                 return {"ok":False,"error":"current_approval_or_source_changed"}
+            workflow=c.execute("SELECT work_state FROM artifact_workflow WHERE artifact_id=?",(envelope["artifact_id"],)).fetchone()
+            if workflow and workflow[0] not in {"active","completed"}:
+                return {"ok":False,"error":"workflow_stopped"}
+            # A new approval cannot silently escape a prior uncertain or delivered operation.
+            if c.execute("""SELECT 1 FROM ingest_delivery_operation WHERE artifact_id=? AND decision_id<>?
+                AND (state IN ('in_flight','uncertain','delivered') OR reason_code='remote_same_key_retry_safe') LIMIT 1""",
+                (envelope["artifact_id"],decision_id)).fetchone():
+                return {"ok":False,"error":"prior_delivery_requires_reconciliation"}
             # Legacy ambiguous attempt/claim cannot be blindly adopted.
             existing=c.execute("SELECT 1 FROM ingest_delivery_operation WHERE artifact_id=? AND decision_id=?",(envelope.get("artifact_id"),decision_id)).fetchone()
             if not existing and c.execute("""SELECT 1 FROM delivery_attempts WHERE artifact_id=? AND decision_id=? AND status='FAILED'

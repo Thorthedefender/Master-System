@@ -1370,6 +1370,41 @@ class Handler(runtime.Handler):
         query = parse_qs(parsed.query)
         parts = [p for p in path.split("/") if p]
 
+        if path in {"/api/ingest/delivery-recovery/reconcile","/api/ingest/delivery-recovery/partial",
+                    "/api/ingest/delivery-recovery/reroute/preview","/api/ingest/delivery-recovery/reroute/commit"}:
+            try:
+                body=runtime._json_body(self)
+                job_id=body.get("job_id")
+                authorize_job(self.headers.get("Authorization"),job_id)
+                if not path.endswith("/preview") and body.get("confirm") is not True:
+                    raise ValueError("confirmation_required")
+                if path.endswith("/partial"):
+                    result=DELIVERY.partial_recover(job_id,body.get("artifact_ids"),REVIEW)
+                else:
+                    artifact_id=body.get("artifact_id")
+                    artifact=REVIEW.get_artifact(artifact_id)
+                    if not artifact or artifact["job_id"]!=job_id:
+                        raise KeyError("artifact_not_found")
+                    if path.endswith("/reconcile"):
+                        envelope=REVIEW.promotion_for_artifact(artifact_id)
+                        if not envelope:
+                            raise ValueError("active_approval_required")
+                        result=DELIVERY.recover_receipt(envelope)
+                    elif path.endswith("/preview"):
+                        result=REVIEW.guided_reroute_preview(job_id,artifact_id,body.get("destination"),body.get("person_ref"),recovery=True)
+                    else:
+                        result=REVIEW.guided_reroute(job_id,artifact_id,body.get("destination"),body.get("person_ref"),
+                            expected_revision=body.get("expected_revision"),idempotency_key=body.get("idempotency_key"),
+                            note=body.get("note","owner delivery recovery reroute"),recovery=True)
+                self._send(HTTPStatus.OK,{"ok":True,"result":result})
+            except PermissionError:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":"not_authorized"})
+            except KeyError:
+                self._send(HTTPStatus.NOT_FOUND,{"ok":False,"error":"artifact_not_found"})
+            except Exception as exc:
+                self._send(HTTPStatus.CONFLICT,{"ok":False,"error":str(exc) if isinstance(exc,ValueError) else "delivery_recovery_unavailable"})
+            return
+
         if path in {"/api/ingest/projection-retry/cancel","/api/ingest/projection-retry/preview","/api/ingest/projection-retry/replay"}:
             try:
                 body=runtime._json_body(self)

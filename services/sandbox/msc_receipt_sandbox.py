@@ -80,6 +80,9 @@ def initialize() -> None:
             CREATE INDEX IF NOT EXISTS idx_receipts_person ON receipts(person_ref, seq DESC);
             """
         )
+        columns={row["name"] for row in c.execute("PRAGMA table_info(receipts)")}
+        if "payload_sha256" not in columns:
+            c.execute("ALTER TABLE receipts ADD COLUMN payload_sha256 TEXT")
 
 
 initialize()
@@ -179,13 +182,17 @@ def validate_delivery(payload: dict[str, Any], expected_adapter: str) -> dict[st
 
 def accept_delivery(payload: dict[str, Any], expected_adapter: str) -> dict[str, Any]:
     item = validate_delivery(payload, expected_adapter)
+    digest=hashlib.sha256(json.dumps(payload,sort_keys=True,separators=(",",":")).encode()).hexdigest()
     with connect() as c:
+        c.execute("BEGIN IMMEDIATE")
         existing = c.execute(
             "SELECT * FROM receipts WHERE idempotency_key=?",
             (item["idempotency_key"],),
         ).fetchone()
         if existing:
             row = _row(existing) or {}
+            if not row.get("payload_sha256") or row["payload_sha256"]!=digest:
+                raise ValueError("idempotency_payload_checksum_conflict_or_legacy_unknown")
             return {
                 "ok": True,
                 "receipt_id": row["receipt_id"],
@@ -201,8 +208,8 @@ def accept_delivery(payload: dict[str, Any], expected_adapter: str) -> dict[str,
             INSERT INTO receipts(
                 receipt_id,idempotency_key,adapter_id,job_id,artifact_id,decision_id,
                 domain,person_ref,route,source_name,source_project,content_sha256,
-                size_bytes,received_at
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                size_bytes,received_at,payload_sha256
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             (
                 receipt_id,
@@ -219,6 +226,7 @@ def accept_delivery(payload: dict[str, Any], expected_adapter: str) -> dict[str,
                 item["content_sha256"],
                 item["size_bytes"],
                 received_at,
+                digest,
             ),
         )
     return {
@@ -229,6 +237,19 @@ def accept_delivery(payload: dict[str, Any], expected_adapter: str) -> dict[str,
         "mode": "SANDBOX_NON_AUTHORITATIVE",
         "authoritative_write_performed": False,
     }
+
+
+def lookup_operation(key, digest):
+    if not isinstance(key,str) or not 1<=len(key)<=512 or not isinstance(digest,str) or len(digest)!=64 or any(ch not in "0123456789abcdef" for ch in digest):
+        raise ValueError("invalid_receipt_identity")
+    with connect() as c:
+        row=c.execute("SELECT receipt_id,payload_sha256 FROM receipts WHERE idempotency_key=?",(key,)).fetchone()
+    result={"idempotency_key":key,"payload_sha256":digest,"mode":"SANDBOX_NON_AUTHORITATIVE"}
+    if not row:
+        return {**result,"status":"absent","atomic_same_key_retry_safe":True}
+    if row["payload_sha256"]!=digest:
+        return {**result,"status":"conflict_or_legacy_unknown"}
+    return {**result,"status":"delivered","receipt_id":row["receipt_id"]}
 
 
 def list_receipts(*, limit: int = 100, adapter_id: Optional[str] = None) -> list[dict[str, Any]]:
@@ -299,6 +320,14 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/sandbox/summary":
             self.send_json(HTTPStatus.OK, summary())
+            return
+        if path == "/api/sandbox/receipt-query":
+            try:
+                if set(query)!={"idempotency_key","payload_sha256"} or any(len(x)!=1 for x in query.values()):
+                    raise ValueError("invalid_receipt_query")
+                self.send_json(HTTPStatus.OK,lookup_operation(query["idempotency_key"][0],query["payload_sha256"][0]))
+            except ValueError:
+                self.send_json(HTTPStatus.BAD_REQUEST,{"ok":False,"error":"invalid_receipt_query"})
             return
         if path == "/api/sandbox/receipts":
             try:

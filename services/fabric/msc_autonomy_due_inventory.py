@@ -41,6 +41,8 @@ def load(con):
 
 def page(con,expected_revision,now,*,limit=MAX_PAGE,environ=None):
     scheduler.tx(con)
+    from services.fabric import msc_autonomy_pause as admission
+    admission.require_open(con)
     if type(limit) is not int or not 1<=limit<=MAX_PAGE or type(expected_revision) is not int or expected_revision<0:
         raise ValueError("due_inventory_request_invalid")
     current=clock(now)

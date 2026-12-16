@@ -2,7 +2,7 @@
 import json
 from datetime import timedelta
 from services.fabric.msc_autonomy_modes import clock
-from services.fabric.msc_plan_approval import expiry
+from services.fabric.msc_plan_approval import expiry,ID,HEX
 from services.fabric.msc_goal_normalization import digest
 
 SCHEMA="MSC-AUTONOMY-ADMISSION-CONTROL-1.0"
@@ -10,7 +10,10 @@ MAX_DRAIN_SECONDS=60
 MAX_HISTORY=256
 DDL="""CREATE TABLE IF NOT EXISTS cognitive_autonomy_admission_controls(
     revision INTEGER PRIMARY KEY CHECK(revision BETWEEN 1 AND 256),
-    receipt_json TEXT NOT NULL);"""
+    receipt_json TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS cognitive_autonomy_emergency_latch(
+    singleton INTEGER PRIMARY KEY CHECK(singleton=1),revision INTEGER NOT NULL,
+    control_sha256 TEXT NOT NULL);"""
 
 def genesis():
     return {"schema":SCHEMA,"revision":0,"state":"OPEN","control_sha256":digest([SCHEMA,"genesis"])}
@@ -24,7 +27,7 @@ def load(con):
         r=json.loads(raw)
         if (type(r) is not dict or r.get("schema")!=SCHEMA or seq!=previous["revision"]+1
             or r.get("revision")!=seq or r.get("previous_sha256")!=previous["control_sha256"]
-            or (previous["state"],r.get("state"))!=("OPEN","PAUSED")
+            or (previous["state"],r.get("state")) not in (("OPEN","PAUSED"),("OPEN","EMERGENCY_STOPPED"),("PAUSED","EMERGENCY_STOPPED"))
             or r.get("control_sha256")!=digest({k:v for k,v in r.items() if k!="control_sha256"})
             or r.get("execution_allowed") is not False or r.get("grants_authority") is not False
             or r.get("automatic_resume") is not False):
@@ -32,11 +35,25 @@ def load(con):
         changed=expiry(r["changed_at"]);deadline=expiry(r["drain_deadline"])
         if not changed<=deadline<=changed+timedelta(seconds=MAX_DRAIN_SECONDS):
             raise ValueError("autonomy_control_deadline_invalid")
+        if previous["revision"] and changed<expiry(previous["changed_at"]):
+            raise ValueError("autonomy_control_clock_invalid")
+        if r["state"]=="EMERGENCY_STOPPED":
+            if (deadline!=changed or not changed<expiry(r["grant_expires_at"])
+                or any(type(r[k]) is not str or not ID.fullmatch(r[k]) for k in ("grant_id","operator"))
+                or type(r["grant_fingerprint"]) is not str or not HEX.fullmatch(r["grant_fingerprint"])):
+                raise ValueError("autonomy_emergency_control_invalid")
         previous=r
+    latch=con.execute("SELECT revision,control_sha256 FROM cognitive_autonomy_emergency_latch WHERE singleton=1").fetchone()
+    expected=(previous["revision"],previous["control_sha256"]) if previous["state"]=="EMERGENCY_STOPPED" else None
+    if latch!=expected:
+        raise ValueError("autonomy_emergency_latch_mismatch")
     return previous
 
 def require_open(con):
-    if load(con)["state"]!="OPEN":
+    state=load(con)["state"]
+    if state=="EMERGENCY_STOPPED":
+        raise PermissionError("autonomy_emergency_stopped")
+    if state!="OPEN":
         raise PermissionError("autonomy_admission_paused")
 
 def pause(con,expected_revision,seconds,now):

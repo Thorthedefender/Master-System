@@ -115,6 +115,7 @@ from services.fabric import msc_autonomy_dead_letters as autonomy_dead_letters
 from services.fabric import msc_autonomy_scoped_replay as autonomy_scoped_replay
 from services.fabric import msc_autonomy_cancellation as autonomy_cancellation
 from services.fabric import msc_autonomy_pause as autonomy_pause
+from services.fabric import msc_autonomy_emergency_stop as autonomy_emergency_stop
 from services.fabric.msc_plan_approval import policy as autonomy_review_policy, expiry as autonomy_expiry
 from services.fabric import msc_decision_feedback as decision_feedback
 from services.fabric import msc_decision_timeline as decision_timeline
@@ -1689,6 +1690,14 @@ class CognitiveCycleEngine:
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             return autonomy_pause.pause(con,expected_revision,drain_seconds,datetime.now(timezone.utc))
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def engage_autonomy_emergency_stop(self,expected_revision,expected_control_sha256,token):
+        """Authenticated stop-only control for the native local review lane."""
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            return autonomy_emergency_stop.engage(con,expected_revision,expected_control_sha256,token,datetime.now(timezone.utc))
 
     def autonomy_drain_status(self,*,after="",limit=8):
         with self._lock,self._connect() as con:

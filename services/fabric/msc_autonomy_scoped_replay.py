@@ -75,7 +75,10 @@ def authorize(tid,pin,key,token,now,environ):
     return matches[0]
 
 def request(con,tid,pin,key,token,now,*,environ=None):
-    scheduler.tx(con);current=clock(now);grant=authorize(tid,pin,key,token,current,environ)
+    scheduler.tx(con);current=clock(now)
+    from services.fabric import msc_autonomy_pause as admission
+    admission.require_open(con)
+    grant=authorize(tid,pin,key,token,current,environ)
     p=preview(con,tid,current,environ=environ)
     if p["preview_sha256"]!=pin:
         raise PermissionError("autonomy_replay_preview_changed")

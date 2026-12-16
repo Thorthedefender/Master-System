@@ -31,6 +31,7 @@ from services.system.msc_master_ownership import claim_entrypoint, owned_path
 from services.system.msc_master_config import startup_value
 from services.system.msc_master_write_arbitration import WriteConflict
 from services.system.msc_master_compatibility import CompatibilityError, ROUTES, negotiate
+from services.fabric.msc_reasoning_request import preflight_http
 from services.system.msc_master_entrypoint import CONTRACT_PATH, runtime_contract, serve_master
 from services.system.msc_cross_store_snapshot import capture
 from services.system.msc_master_runtime_context import reject_body_context
@@ -280,9 +281,9 @@ class H(master.H):
             reject_body_context(body)
             negotiation = negotiate(route, self.runtime_entrypoint, body) if route in ROUTES else None
             if route == "/api/brain/cycle":
-                observations = body.get("observations") or {}
-                constraints = body.get("constraints") or []
-                result = CYCLE_ENGINE.run(goal=body.get("goal"), observations=observations, constraints=constraints)
+                inputs,preflight = preflight_http(body,self.headers)
+                result = CYCLE_ENGINE.run(**inputs)
+                result = {**result,"reasoning_preflight":preflight}
             elif route == "/api/brain/feedback":
                 result = CYCLE_ENGINE.feedback(
                     cycle_id=body.get("cycle_id"), outcome=body.get("outcome"),
@@ -300,6 +301,8 @@ class H(master.H):
             if negotiation is not None:
                 result = {**result, "compatibility": negotiation}
             return self.json(200, result)
+        except PermissionError:
+            return self.json(403, {"ok":False,"error":"reasoning_scope_denied","dispatch_performed":False})
         except CompatibilityError as exc:
             return self.json(409, exc.receipt())
         except WriteConflict as exc:

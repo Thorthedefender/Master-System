@@ -22,6 +22,7 @@ from services.system.msc_master_runtime_context import contextual, current_conte
 from services.system.msc_cross_store_snapshot import partial_read, store_available
 from services.fabric.msc_evidence_envelope import evidence_envelope, SAFETY_KEYS
 from services.system.msc_master_write_arbitration import arbitrate_cognitive_write
+from services.fabric.msc_reasoning_request import validate_inputs
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
@@ -189,18 +190,8 @@ class CognitiveCycleEngine:
     @arbitrate_cognitive_write
     def run(self, *, goal: str, observations: dict[str, Any] | None = None,
             constraints: list[str] | None = None) -> dict[str, Any]:
-        goal = str(goal or "").strip()
-        if not goal:
-            raise ValueError("goal is required")
-        if len(goal) > 4000:
-            raise ValueError("goal exceeds 4000 characters")
-        observations = observations or {}
-        if not isinstance(observations, dict):
-            raise ValueError("observations must be an object")
-        constraints = constraints or []
-        if not isinstance(constraints, list):
-            raise ValueError("constraints must be a list")
-        constraints = [str(x).strip()[:1000] for x in constraints if str(x).strip()][:32]
+        inputs,_ = validate_inputs(goal,observations,constraints)
+        goal,observations,constraints = inputs["goal"],inputs["observations"],inputs["constraints"]
         observations = self._observation_facts(observations)
 
         cycle_id = str(uuid.uuid4())

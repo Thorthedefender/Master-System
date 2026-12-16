@@ -40,7 +40,8 @@ _ERRORS = ((400,"invalid_brain_request"), (409,"incompatible_contract"),
            (503,"boot_write_unavailable"))
 CONTRACTS = MappingProxyType({c.capability:c for c in (
     Contract("brain.cycle",1,_COMMON_REQUEST+(Field("goal","text"),
-        Field("observations","object",False),Field("constraints","text_list",False)),
+        Field("observations","object",False),Field("constraints","text_list",False),
+        Field("reasoning_request","object",False)),
         _COMMON_RESPONSE+(Field("cycle.cycle_id","text"),Field("cycle.goal","text"),
         Field("cycle.runtime_context","object"),Field("cycle.evidence","object"),
         Field("cycle.candidate_plan","text_list"),Field("cycle.confidence","number"),

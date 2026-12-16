@@ -20,7 +20,7 @@ _MODES = {"production", "synthetic"}
 # integration credentials, endpoints and grant policies even if unused.
 _FORBIDDEN_PREFIXES = ("MSC_CONNECTOR_", "MSC_INGEST_", "MSC_REMOTE_",
                        "MSC_PROJECT_NAMESPACE_", "MSC_MASTER_STATE_EXPORT_",
-                       "MSC_MASTER_RECONSTRUCTION_", "MSC_MASTER_LAB_", "MASTER_INGEST_",
+                       "MSC_MASTER_RECONSTRUCTION_", "MSC_MASTER_LAB_", "MSC_MASTER_REASONING_", "MASTER_INGEST_",
                        "MASTER_SANDBOX_", "MASTER_UPDATE_")
 _FORBIDDEN_KEYS = {"MSC_REQUIRE_CONNECTOR_ADMIN_ROLE", "MSC_REQUIRE_PERSON_AUTH",
                    "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GITHUB_TOKEN",

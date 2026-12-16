@@ -16,6 +16,7 @@ from typing import Any
 from services.system.msc_master_runtime_context import contextual, current_context
 from services.system.msc_master_write_arbitration import arbitrate_cognitive_write
 from services.system.msc_cross_store_snapshot import partial_read
+from services.fabric.msc_reasoning_request import validate_inputs
 
 SCHEMA = "MSC-COGNITIVE-RUNTIME-1.5"
 
@@ -37,7 +38,8 @@ class CognitiveRuntimeCoordinator:
     @arbitrate_cognitive_write
     def run(self, *, goal: str, observations: dict[str, Any] | None = None,
             constraints: list[str] | None = None) -> dict[str, Any]:
-        result = self.cycle_engine.run(goal=goal, observations=observations or {}, constraints=constraints or [])
+        inputs,_ = validate_inputs(goal,observations,constraints)
+        result = self.cycle_engine.run(**inputs)
         cycle = result["cycle"]
         if cycle.get("runtime_context") != current_context().receipt():
             raise ValueError("runtime_context_receipt_mismatch")

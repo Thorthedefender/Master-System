@@ -128,6 +128,8 @@ class DecisionEvidenceStore:
         unresolved = list(attention.get("unresolved") or [])
         open_questions = [x for x in (curiosity.get("items") or []) if x.get("status") == "open"]
         fired_rules = int(logic.get("fired_rules") or 0)
+        information=(cycle.get("evidence") or {}).get("missing_information") or {}
+        information_hold=information.get("prerequisites_unresolved") is True
 
         candidates = [
             self._candidate(
@@ -137,13 +139,13 @@ class DecisionEvidenceStore:
                 base_plan,
             )
         ]
-        if unresolved or open_questions or confidence < 0.55:
+        if information_hold or unresolved or open_questions or confidence < 0.55:
             questions = [str(x.get("question") or "") for x in open_questions[:6] if x.get("question")]
             candidates.append(self._candidate(
                 "evidence_first",
                 "Gather evidence before elevating the plan",
                 "Reduce uncertainty and close the most decision-relevant information gaps before owner review.",
-                questions or unresolved[:6] or ["Collect additional observations relevant to the active goal."],
+                ([x["request"] for x in information["checklist"]] if information_hold else questions or unresolved[:6] or ["Collect additional observations relevant to the active goal."]),
             ))
         if open_conflicts:
             candidates.append(self._candidate(
@@ -207,6 +209,8 @@ class DecisionEvidenceStore:
                         blockers.append("Unresolved competing claims require explicit adjudication.")
                     if (cycle.get("evidence") or {}).get("claim_verification",{}).get("unsupported_applied_keys"):
                         blockers.append("Unsupported material derivations require evidence review.")
+                    if information_hold:
+                        blockers.append("Required evidence checklist remains unresolved.")
                     if high_conflicts:
                         blockers.append("High-severity evidence conflict requires explicit adjudication.")
                     if confidence < 0.35:
@@ -262,7 +266,7 @@ class DecisionEvidenceStore:
                 })
 
             stored.sort(key=lambda x: x["review_score"], reverse=True)
-            status = "blocked_by_conflict" if high_conflicts else ("evidence_needed" if confidence < 0.35 else "reviewable")
+            status = "blocked_by_conflict" if high_conflicts else ("evidence_needed" if information_hold or confidence < 0.35 else "reviewable")
             summary = {
                 "candidate_count": len(stored),
                 "open_conflicts": len(open_conflicts),

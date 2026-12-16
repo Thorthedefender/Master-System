@@ -1,0 +1,56 @@
+"""PR37-067: bounded evidence checklist and conditional disposition."""
+SCHEMA="MSC-MISSING-INFORMATION-1.0"
+
+# Fixed messages only; untrusted observation text cannot become a lookup request.
+ACTIONS={
+    "caller_input":("caller","Supply the missing or unknown goal-relevant observation values."),
+    "memory":("owner","Review authorized relevant memory evidence and its provenance."),
+    "world":("owner","Review a current, authorized World Model observation and its source."),
+    "logic":("owner","Review the evaluated rule projection and its premises."),
+    "conflict":("owner","Adjudicate competing claims without discarding either source."),
+    "claim":("owner","Supply admissible premises for unsupported applied derivations."),
+    "identity":("owner","Confirm held identity or relationship claims within the existing scope."),
+    "budget":("owner","Narrow the objective or review omitted context within the existing scope."),
+    "provenance":("owner","Review missing source references, revisions or provenance."),
+    "other":("owner","Review remaining context gaps before relying on a conclusion."),
+}
+
+def missing_information(*,manifest,observations,claim_receipt,identity,relationship):
+    groups=set()
+    gaps=manifest["gaps"]
+    if type(gaps) is not list or len(gaps)>320 or any(type(x) is not str or len(x)>120 for x in gaps):
+        raise ValueError("invalid_missing_information_gaps")
+    if not observations or any(v is None for v in observations.values()):
+        groups.add("caller_input")
+    for gap in gaps:
+        if gap=="caller_observations_missing":
+            groups.add("caller_input")
+        elif gap in {"unresolved_competing_claims"}:
+            groups.add("conflict")
+        elif gap=="optional_context_omitted_by_budget" or gap=="semantic_scan_incomplete":
+            groups.add("budget")
+        elif gap.endswith(("_origin_missing","_revision_unverified","_reference_missing","_projection_unavailable")):
+            groups.add("provenance")
+        elif gap.startswith("memory_"):
+            groups.add("memory")
+        elif gap.startswith("world_"):
+            groups.add("world")
+        elif gap.startswith("logic_"):
+            groups.add("logic")
+        else:
+            groups.add("other")
+    if claim_receipt["unsupported_applied_keys"]:
+        groups.add("claim")
+    if identity["held_claim_count"] or relationship["held_claim_count"]:
+        groups.add("identity")
+    checklist=[{"category":key,"requested_from":ACTIONS[key][0],"request":ACTIONS[key][1]} for key in ACTIONS if key in groups]
+    return {"schema":SCHEMA,"run_id":manifest["run_id"],"status":"clarification_required" if "caller_input" in groups else "conditional_review_only" if groups else "candidate_review_only",
+            "checklist":checklist,"prerequisites_unresolved":bool(groups),
+            "unknown_top_level_observation_count":sum(v is None for v in observations.values()),
+            "assumptions_invented":False,"source_lookup_dispatched":False,
+            "scope_expansion_allowed":False,"final_conclusion_verified":False,"grants_authority":False}
+
+def information_steps(receipt):
+    if not receipt["prerequisites_unresolved"]:
+        return None
+    return [item["request"] for item in receipt["checklist"]]+["Keep the result conditional; do not treat missing evidence as disproof or authorize execution."]

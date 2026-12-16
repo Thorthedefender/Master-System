@@ -33,6 +33,7 @@ from services.fabric.msc_context_compression import compress_context, verify_con
 from services.fabric.msc_contradiction_graph import build_graph
 from services.fabric.msc_reasoning_uncertainty import initial_support, propagate
 from services.fabric.msc_claim_verification import verify_claims, candidate_facts
+from services.fabric.msc_missing_information import missing_information, information_steps
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
@@ -304,7 +305,12 @@ class CognitiveCycleEngine:
         claim_receipt=verify_claims(manifest=manifest,observations=observations,runtime_facts=runtime_facts,
                                    seed=facts,logical=logical,graph=contradiction_graph)
         evidence["claim_verification"]=claim_receipt
+        information=missing_information(manifest=manifest,observations=observations,claim_receipt=claim_receipt,
+                                        identity=identity_grounding,relationship=relationship_grounding)
+        evidence["missing_information"]=information
         claim_gaps=list(manifest["gaps"])
+        if information["prerequisites_unresolved"]:
+            claim_gaps.append("missing_information_checklist")
         if claim_receipt["unsupported_applied_keys"]:
             claim_gaps.append("unsupported_material_derivations")
         uncertainty=propagate(uncertainty_seed,gaps=claim_gaps,conflict_count=contradiction_graph["count"],
@@ -365,6 +371,11 @@ class CognitiveCycleEngine:
             plan.append("Hold any external action behind the owner/approval gate.")
         plan.append("Record observed outcomes so prediction error, Evaluation, Reward and Learning can adapt future retrieval and model confidence.")
 
+        # Replace speculative planning steps with the bounded clarification checklist.
+        conditional=information_steps(information)
+        if conditional is not None:
+            plan=conditional
+            risks.append("Prerequisites are unresolved; only a conditional evidence-review plan is available.")
         self._phase(trace, "planning", "simulation", "planning", 0.70, f"Built {len(plan)} candidate planning steps.")
         self._phase(trace, "decision", "planning", "decision", 0.70, "Arbitrated candidate plan state using goal, memory, world evidence, uncertainty and constraints.")
         self._phase(trace, "safety", "decision", "safety", 0.94, "Applied the explicit non-execution and owner-approval boundary.")

@@ -429,6 +429,8 @@ class IngestReview:
         if recovery:
             if row["status"]!="APPROVED":
                 raise ValueError("approved_failed_delivery_required")
+            if c.execute("SELECT 1 FROM ingest_operator_hold WHERE artifact_id=?",(row["id"],)).fetchone():
+                raise ValueError("operator_recovery_hold")
             if c.execute("SELECT 1 FROM ingest_source_integrity_hold WHERE artifact_id=?",(row["id"],)).fetchone():
                 raise ValueError("source_integrity_recovery_required")
             parent=c.execute("SELECT status FROM jobs WHERE id=?",(row["job_id"],)).fetchone()

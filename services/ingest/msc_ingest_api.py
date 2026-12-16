@@ -1465,6 +1465,20 @@ class Handler(runtime.Handler):
                 self._send(HTTPStatus.CONFLICT,{"ok":False,"error":"recovery_request_rejected"})
             return
 
+        if path == "/api/ingest/handoff/credential-retry":
+            try:
+                body=runtime._json_body(self)
+                if not isinstance(body,dict) or set(body)!={"job_id","artifact_id","expected_revision","operation_key","confirm"} or body["confirm"] is not True:
+                    raise ValueError("invalid_request")
+                authorize_action(self.headers.get("Authorization"),body["job_id"],"retry",authorize_job)
+                result=DELIVERY.credential_recovery(body["job_id"],body["artifact_id"],body["operation_key"],body["expected_revision"])
+                self._send(HTTPStatus.OK,{"ok":True,"result":result})
+            except PermissionError:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":"not_authorized"})
+            except Exception:
+                self._send(HTTPStatus.CONFLICT,{"ok":False,"error":"credential_recovery_rejected"})
+            return
+
         if path in {"/api/ingest/handoff/cancel","/api/ingest/handoff/replay/preview","/api/ingest/handoff/replay/commit"}:
             try:
                 body=runtime._json_body(self)

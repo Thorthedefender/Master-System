@@ -13,7 +13,7 @@ EDGES={
     "in_flight":{"retry_wait","uncertain","held","exhausted","delivered"},
     "retry_wait":{"in_flight","held"},
     "uncertain":{"retry_wait","delivered"},
-    "held":set(),"exhausted":{"held"},"delivered":set(),
+    "held":{"retry_wait"},"exhausted":{"held"},"delivered":set(), # held -> retry only credential gate
 }
 
 
@@ -47,13 +47,17 @@ def install_state_guard(conn):
         WHEN NEW.state NOT IN ('in_flight','retry_wait','uncertain','held','exhausted','delivered')
         OR (NEW.state='delivered' AND COALESCE(NEW.receipt_id,'')='')
         BEGIN SELECT RAISE(ABORT,'invalid_delivery_state'); END""")
+    # Replace the prior trigger definition without rewriting any persisted row.
+    conn.execute("DROP TRIGGER IF EXISTS ingest_delivery_state_update")
     conn.execute("""CREATE TRIGGER IF NOT EXISTS ingest_delivery_state_update
         BEFORE UPDATE OF state,receipt_id ON ingest_delivery_operation
         WHEN (NEW.state<>OLD.state AND NOT (
              (OLD.state='in_flight' AND NEW.state IN ('retry_wait','uncertain','held','exhausted','delivered'))
              OR (OLD.state='retry_wait' AND NEW.state IN ('in_flight','held'))
              OR (OLD.state='uncertain' AND NEW.state IN ('retry_wait','delivered'))
-             OR (OLD.state='exhausted' AND NEW.state='held')))
+             OR (OLD.state='exhausted' AND NEW.state='held')
+             OR (OLD.state='held' AND OLD.reason_code IN ('unauthorized','destination_contract_unsupported')
+                 AND NEW.state='retry_wait' AND NEW.reason_code='credential_reverified')))
              OR (NEW.state='delivered' AND COALESCE(NEW.receipt_id,'')='')
              OR (OLD.state='delivered' AND COALESCE(NEW.receipt_id,'')<>COALESCE(OLD.receipt_id,''))
         BEGIN SELECT RAISE(ABORT,'invalid_delivery_transition'); END""")
@@ -281,6 +285,8 @@ def cancel_handoff(conn,job_id,artifact_id,decision_id,revision,key,stamp):
         raise ValueError("already_delivered")
     outcome="cancelled_before_send"
     if op:
+        if conn.execute("SELECT 1 FROM ingest_delivery_operation_event WHERE operation_key=? AND reason_code='dispatched'",(op["operation_key"],)).fetchone():
+            outcome="cancelled_future_sends_prior_attempts"
         phase=conn.execute("SELECT phase FROM ingest_delivery_lease_phase WHERE operation_key=?",(op["operation_key"],)).fetchone()
         if op["state"]=="uncertain" or (op["state"]=="in_flight" and (not phase or phase[0]!="reserved")):
             outcome="cancelled_future_sends_outcome_uncertain"
@@ -429,3 +435,43 @@ def invariant_audit(conn,job_id=None):
             "operations":sum(counts.values()),"findings":dict(sorted(counts.items())),
             "anomalies":anomalies,"passed":anomalies==0,"legacy_history_certified":False,
             "writes_performed":False}
+
+
+def credential_snapshot(conn,job_id,artifact_id):
+    row=conn.execute("""SELECT o.operation_key,o.decision_id,o.destination_key,o.state,o.reason_code,o.attempts,
+        o.envelope_sha256,o.payload_sha256,COALESCE(r.revision,0) AS revision
+        FROM ingest_delivery_operation o JOIN artifacts a ON a.id=o.artifact_id JOIN jobs j ON j.id=a.job_id
+        JOIN artifact_workflow w ON w.artifact_id=a.id LEFT JOIN ingest_review_revision r ON r.artifact_id=a.id
+        WHERE a.id=? AND a.job_id=? AND a.status='APPROVED' AND a.disposition='APPROVED_FOR_DOWNSTREAM_IMPORT'
+          AND j.status NOT IN ('FAILED','PROCESSING','REJECTED','SUPERSEDED') AND w.work_state='active'
+          AND o.decision_id=(SELECT decision_id FROM artifact_decisions WHERE artifact_id=a.id ORDER BY seq DESC LIMIT 1)
+          AND NOT EXISTS(SELECT 1 FROM ingest_operator_hold h WHERE h.artifact_id=a.id)
+          AND NOT EXISTS(SELECT 1 FROM ingest_source_integrity_hold h WHERE h.artifact_id=a.id)""",(artifact_id,job_id)).fetchone()
+    if not row or row["state"]!="held" or row["reason_code"] not in {"unauthorized","destination_contract_unsupported"} or row["attempts"]>=5 or cancellation_exists(conn,row["decision_id"]):
+        raise ValueError("credential_recovery_not_eligible")
+    if conn.execute("""SELECT 1 FROM ingest_delivery_operation_event WHERE operation_key=? AND reason_code='dispatched'""",(row["operation_key"],)).fetchone():
+        raise ValueError("prior_send_requires_reconciliation")
+    if conn.execute("""SELECT 1 FROM ingest_delivery_operation WHERE artifact_id=? AND state IN ('delivered','uncertain','in_flight')""",(artifact_id,)).fetchone():
+        raise ValueError("prior_delivery_requires_reconciliation")
+    # Require explicit reservation evidence for every counted attempt, not just
+    # absence of a dispatch event in an unknown legacy history.
+    n=conn.execute("SELECT COUNT(DISTINCT attempt_no) FROM ingest_delivery_operation_event WHERE operation_key=? AND reason_code='reserved'",(row["operation_key"],)).fetchone()[0]
+    if n!=row["attempts"]:
+        raise ValueError("legacy_attempt_history_unknown")
+    return dict(row)
+
+
+def credential_rearm(conn,job_id,artifact_id,snapshot,key,stamp):
+    fp,prior=owner_request(conn,job_id,key,["credential_retry",artifact_id,snapshot])
+    if prior:
+        return prior
+    live=credential_snapshot(conn,job_id,artifact_id)
+    if live!=snapshot:
+        raise ValueError("credential_recovery_state_changed")
+    conn.execute("""UPDATE ingest_delivery_operation SET state='retry_wait',reason_code='credential_reverified',due_at=?
+        WHERE operation_key=? AND state='held'""",(stamp,live["operation_key"]))
+    conn.execute("""INSERT INTO ingest_delivery_operation_event(operation_key,attempt_no,state,reason_code,created_at)
+        VALUES(?,?,'retry_wait','credential_reverified',?)""",(live["operation_key"],live["attempts"],stamp))
+    return save_request(conn,job_id,key,fp,{"schema":SCHEMA,"state":"retry_wait",
+        "operation_key":live["operation_key"],"attempts":live["attempts"],"budget_reset":False,
+        "direct_dispatch_performed":False,"idempotent_replay":False})

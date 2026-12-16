@@ -10,7 +10,7 @@ else:
 SCHEMA="MSC-INGEST-RECOVERY-CONTROL-1.0"
 ACTIONS=frozenset({"retry","hold","dismiss","release"})
 RETRYABLE=frozenset({"connect_timeout","connect_refused","dns_unavailable","http_429",
-    "destination_health_unavailable","remote_same_key_retry_safe","reservation_expired_unsent"})
+    "destination_health_unavailable","remote_same_key_retry_safe","reservation_expired_unsent","credential_reverified"})
 
 
 def authorize_action(authorization,job_id,action,authorize_job):

@@ -201,10 +201,21 @@ Start at 0/500 accepted. Every transaction listed in the ten workstream files is
 | PR36-134 | Implemented; validation pending | Independent release permission on recovery reroute | Handoff operator fixtures pending | Host pending | No live acceptance |
 | PR36-135 | Implemented; validation pending | Existing decision/envelope fencing plus cancellation-specific checks; follow-up regression pending | Handoff operator fixtures pending | Host pending | No live acceptance |
 | PR36-136 | Implemented; validation pending | Per-member exception isolation and partition circuit/capacity selection | Handoff operator fixtures pending | Host pending | No live acceptance |
-| PR36-137 | Pending fixture | Credential rotation fixture pending | Handoff operator fixtures pending | Host pending | No live acceptance |
+| PR36-137 | Implemented; validation pending | Credential re-verification permits same-key retry only with complete unsent reservation history and remaining budget | Handoff operator fixtures pending | Host pending | No live acceptance |
 | PR36-138 | Implemented; validation pending | Scoped stopped operation reason and eligibility inspection | Handoff operator fixtures pending | Host pending | No live acceptance |
 | PR36-139 | Implemented; validation pending | Filtered bounded operator queue, keyset pagination | Handoff operator fixtures pending | Host pending | No live acceptance |
 | PR36-140 | Implemented; validation pending | Strict fields, authorization, confirmation, idempotency, conflict response | Handoff operator fixtures pending | Host pending | No live acceptance |
+
+| PR36-141 | Implemented; validation pending | Adapter state separate from Master projection; obsolete unconditional retry removed | Handoff evidence fixtures pending | Host pending | Native contract and legacy migration pending |
+| PR36-142 | Implemented; validation pending | Scoped redacted receipt scan and aggregate export | Handoff evidence fixtures pending | Host pending | Native contract and legacy migration pending |
+| PR36-143 | Implemented; validation pending | Hashed trace correlation header sent to authorized destination | Handoff evidence fixtures pending | Host pending | Native contract and legacy migration pending |
+| PR36-144 | Implemented; validation pending | Additive legacy upgrade; no historical receipt backfill or automatic replay; fixture follows | Handoff evidence fixtures pending | Host pending | Native contract and legacy migration pending |
+| PR36-145 | Implemented; validation pending | Read-only bounded keyset receipt scan and resumable cursor | Handoff evidence fixtures pending | Host pending | Native contract and legacy migration pending |
+| PR36-146 | Fixture pending | Crash/acknowledgement fault fixture pending | Handoff evidence fixtures pending | Host pending | Native contract and legacy migration pending |
+| PR36-147 | Fixture pending | Restart soak fixture pending | Handoff evidence fixtures pending | Host pending | Native contract and legacy migration pending |
+| PR36-148 | Implemented; validation pending | Synthetic transaction p50/p95, queue lag and receipt scan benchmark | Handoff evidence fixtures pending | Host pending | Native contract and legacy migration pending |
+| PR36-149 | Implemented; validation pending | Accepted evidence required for new delivered transitions; read-only invariant audit | Handoff evidence fixtures pending | Host pending | Native contract and legacy migration pending |
+| PR36-150 | Implemented; validation pending | Acceptance report with missing host measurements and explicit gates | Handoff evidence fixtures pending | Host pending | Native contract and legacy migration pending |
 
 Batch 001–003: local Python unittest discovery ran six focused tests on exact source blobs (queue metrics `abda7fe`, audit `31cdd3f`, tests `dc4d524`); all passed. Repository-wide, Docker and real store integration tests have not been run. Owner requested batches of three; transaction 00 remains open for host baseline. 3/500 implemented with focused evidence; 0/500 formally accepted until applicable remaining gates pass.
 
@@ -293,3 +304,5 @@ Batch 111–120: new approval intent inserted atomically via decision trigger, c
 121–129: destination capacity selection, exact receipt evidence, strict schema/authenticity, dedup and atomic compatibility receipt commit. Unknown/stale response diagnostics store hashes only. Internal HTTP now requires separate signed receipt key, HTTPS uses verified transport unless signature required. Existing accepted legacy rows remain uncertified. Cancellation follow-up pending. No runtime acceptance.
 
 130–140: durable decision-scoped cancellation before/after dispatch; unknown sent outcomes held, no remote reversal. Replay snapshot and idempotent authorization preserve key and budget, no direct dispatch. Reroute commit additionally requires release permission. Scoped stopped queue filters state/reason/eligibility, bounded keyset pages. Strict request fields and conflict response. Credential rotation fixture follows. No runtime acceptance.
+
+141–150 initial: workflow adapter status separate from Master projection, obsolete retry button removed; scoped redacted evidence scan/export, hashed correlation trace header, accepted evidence guard for new delivered transitions. Legacy delivered rows remain audit exceptions, no inferred proof. Read-only invariant audit and synthetic latency harness added. Scoped credential recovery verifies current approved envelope, destination and authenticated capability, and requires all attempts recorded as unsent; no budget reset. Crash/restart and upgrade fixtures follow. No host acceptance.

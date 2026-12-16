@@ -15,7 +15,7 @@ from urllib.request import Request, urlopen
 from msc_ingest_store import IngestStore, utc_now
 from msc_ingest_route_contract import route_parts, registered_prefix_matches
 from msc_ingest_integrity import inspect_source, SourceIntegrityError
-from msc_ingest_handoff_contract import configured_contract, validate_capability, validate_receipt, identity, census, install_receipt_evidence, accept_evidence, record_diagnostic, receipt_authenticity, cancel_handoff, replay_snapshot, authorize_replay, canonical_digest, stopped_page, receipt_scan, invariant_audit
+from msc_ingest_handoff_contract import configured_contract, validate_capability, validate_receipt, identity, census, install_receipt_evidence, accept_evidence, record_diagnostic, receipt_authenticity, cancel_handoff, replay_snapshot, authorize_replay, canonical_digest, stopped_page, receipt_scan, invariant_audit, credential_snapshot, credential_rearm
 from msc_ingest_delivery_recovery import (install as install_recovery, request_json, DeliveryFailure,
     destination_key, sha as payload_sha, reserve, finish, reconcile_receipt, heartbeat, begin_send)
 
@@ -1014,6 +1014,25 @@ class IngestDelivery:
         with self.store.connect() as c:
             c.execute("BEGIN")
             return stopped_page(c,job_id,**filters)
+
+    def credential_recovery(self,job_id,artifact_id,key,expected_revision):
+        from msc_ingest_review import IngestReview
+        with self.store.connect() as c:
+            snapshot=credential_snapshot(c,job_id,artifact_id)
+        if type(expected_revision) is not int or snapshot["revision"]!=expected_revision:
+            raise ValueError("stale_review_revision")
+        envelope=IngestReview(self.store,reconcile_existing=False).promotion_for_artifact(artifact_id)
+        if not envelope or envelope["job_id"]!=job_id or self.envelope_sha256(envelope)!=snapshot["envelope_sha256"]:
+            raise ValueError("approval_changed")
+        adapter=self.select_adapter(envelope)
+        endpoint=self._endpoint_for(adapter)
+        if not endpoint or destination_key(adapter.adapter_id,endpoint)!=snapshot["destination_key"]:
+            raise ValueError("destination_changed")
+        capability,headers=configured_contract(adapter.adapter_id,endpoint)
+        validate_capability(request_json(capability,None,min(5,self.timeout_seconds),method="GET",headers=headers),adapter.adapter_id)
+        with self.store.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            return credential_rearm(c,job_id,artifact_id,snapshot,key,utc_now())
 
     def receipt_page(self,job_id,*,after="",limit=100):
         with self.store.connect() as c:

@@ -457,14 +457,16 @@ def _external_state(
             "unconfigured": 0,
             "failed": 0,
             "delivered_without_receipt": 0,
+            "receipt_identity_columns_available": False,
         }
     con.row_factory = sqlite3.Row
+    columns = {str(row["name"]) for row in con.execute("PRAGMA table_info(delivery_attempts)")}
+    # Older ingest stores may not have receipt_id yet. In that case, preserve
+    # optional delivery reporting but refuse receipt-required acceptance.
+    receipt_expr = "receipt_id" if "receipt_id" in columns else "NULL AS receipt_id"
     rows = con.execute(
-        """
-        SELECT artifact_id,status,receipt_id
-        FROM delivery_attempts
-        WHERE job_id=?
-        """,
+        "SELECT artifact_id,status," + receipt_expr
+        + " FROM delivery_attempts WHERE job_id=?",
         (job_id,),
     ).fetchall()
     delivered_ids = {
@@ -474,6 +476,7 @@ def _external_state(
     }
     return {
         "attempts": len(rows),
+        "receipt_identity_columns_available": "receipt_id" in columns,
         "delivered_ids": delivered_ids,
         "delivered_receipt_pairs": {
             (str(row["artifact_id"]), str(row["receipt_id"]))
@@ -977,6 +980,8 @@ def inspect_latest_project(
             )
 
     if require_receipts:
+        if not external["receipt_identity_columns_available"]:
+            failures.append("external delivery receipt identity column is unavailable")
         if receipt_state is None:
             failures.append("receipt sandbox database is missing or unreadable")
         else:
@@ -1038,6 +1043,7 @@ def inspect_latest_project(
             "external_unconfigured": int(external["unconfigured"]),
             "external_failed": int(external["failed"]),
             "external_delivered_without_receipt": int(external["delivered_without_receipt"]),
+            "external_receipt_identity_columns_available": bool(external["receipt_identity_columns_available"]),
             "receipt_sandbox": receipt_count,
             "receipt_sandbox_identity_pairs": len(receipt_state["receipt_pairs"]) if receipt_state is not None else None,
             "receipt_sandbox_duplicate_identity_rows": receipt_state["duplicate_identity_rows"] if receipt_state is not None else None,

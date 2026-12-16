@@ -429,7 +429,7 @@ def classify_artifact(
     if unsupported:
         if disposition != "QUARANTINE":
             disposition = "REVIEW_REQUIRED"
-        if not conflict:
+        if not conflict or any(not route_parts(value) for value in supplied_routes):
             route = "review/unsupported-destination"
             routing_status = "unresolved_unsupported_destination"
         reason += "; unsupported destination requires owner review"

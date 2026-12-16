@@ -1,6 +1,5 @@
 import hashlib
 import json
-from unittest.mock import patch
 import importlib.util
 import os
 import sys

@@ -19,6 +19,7 @@ from pathlib import Path
 from services.storage.msc_sqlite import durable_connect
 from services.fabric.msc_reasoning_uncertainty import decision_bound
 from services.fabric.msc_priority_policy import priority, ordered, SCHEMA as PRIORITY_SCHEMA
+from services.fabric.msc_decision_scoring import score as score_candidate, verify_row as verify_scoring_row, SCHEMA as SCORING_SCHEMA
 from typing import Any
 
 
@@ -213,9 +214,8 @@ class DecisionEvidenceStore:
             for candidate in candidates:
                 ctype = candidate["candidate_type"]
                 if ctype == "bounded_plan":
-                    score = _clamp(0.58 * evidence_strength + 0.22 * calibration + 0.20 * (1.0 - uncertainty) - 0.55 * conflict_penalty)
-                    if native_bound is not None:
-                        score=min(score,native_bound)
+                    scoring=score_candidate(ctype,{"evidence_strength":evidence_strength,"world_calibration":calibration,"certainty":1.0-uncertainty,"conflict_penalty":conflict_penalty},native_bound)
+                    score=scoring["score"]
                     blockers = []
                     if native_bound is not None and (cycle.get("uncertainty") or {}).get("status")=="unresolved":
                         blockers.append("Unresolved competing claims require explicit adjudication.")
@@ -237,19 +237,23 @@ class DecisionEvidenceStore:
                         blockers.append("Confidence is too low for plan escalation.")
                     review_state = "blocked" if blockers else ("review_ready" if score >= 0.55 else "evidence_needed")
                 elif ctype == "resolve_conflicts":
-                    score = _clamp(0.60 + min(0.30, 0.08 * len(open_conflicts) + 0.12 * len(high_conflicts)))
+                    scoring=score_candidate(ctype,{"conflict_review_pressure":min(.30,.08*len(open_conflicts)+.12*len(high_conflicts))})
+                    score=scoring["score"]
                     blockers = []
                     review_state = "review_ready"
                 elif ctype == "evidence_first":
-                    score = _clamp(0.45 + uncertainty * 0.45 + conflict_penalty * 0.10)
+                    scoring=score_candidate(ctype,{"uncertainty":uncertainty,"conflict_penalty":conflict_penalty})
+                    score=scoring["score"]
                     blockers = []
                     review_state = "review_ready"
                 else:
-                    score = _clamp(0.40 + world_error * 0.45 + (0.15 if int((world.get("summary") or {}).get("open_predictions") or 0) else 0.0))
+                    scoring=score_candidate(ctype,{"world_error":world_error,"open_predictions":1 if int((world.get("summary") or {}).get("open_predictions") or 0) else 0})
+                    score=scoring["score"]
                     blockers = []
                     review_state = "review_ready"
 
                 metrics = {
+                    "decision_scoring": scoring,
                     "review_priority": priority(ctype,review_state,safety_hold=safety_hold,explicit_objective=explicit_objective),
                     "evidence_strength": evidence_strength,
                     "uncertainty": uncertainty,
@@ -286,6 +290,8 @@ class DecisionEvidenceStore:
                     "created_at": now,
                 })
 
+            for row in stored:
+                verify_scoring_row(row)
             stored=ordered(stored)
             status = "blocked_by_conflict" if high_conflicts else ("evidence_needed" if temporal_hold or numerical_hold or constraint_hold or abstention_hold or information_hold or confidence < 0.35 else "reviewable")
             summary = {
@@ -296,6 +302,7 @@ class DecisionEvidenceStore:
                 "open_curiosity_questions": len(open_questions),
                 "automatic_authorization": False,
                 "priority_policy": PRIORITY_SCHEMA,
+                "scoring_policy": SCORING_SCHEMA,
                 "top_review_candidate_id": next((x["candidate_id"] for x in stored if x["review_state"]!="blocked"),None),
             }
             con.execute(
@@ -352,6 +359,9 @@ class DecisionEvidenceStore:
                         "created_at": c["created_at"],
                     } for c in candidates]),
                 })
+            for matrix in matrices:
+                for candidate in matrix["candidates"]:
+                    verify_scoring_row(candidate)
             total = con.execute("SELECT COUNT(*) n FROM decision_matrices").fetchone()["n"]
             blocked = con.execute("SELECT COUNT(*) n FROM decision_matrices WHERE status='blocked_by_conflict'").fetchone()["n"]
         return {

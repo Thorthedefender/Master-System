@@ -772,6 +772,8 @@ def _metrics(c,scope,now):
     fanout={}
     backlog=0
     lag=[]
+    lag_total=0
+    oldest=None
     held=0
     failures={}
     alerts=[]
@@ -797,12 +799,13 @@ def _metrics(c,scope,now):
         parent_count=c.execute("""SELECT COUNT(*) FROM technical_fabric_event WHERE project=? AND principal=? AND stream=?
             AND created_at>=? AND created_at<?""",(*args,start,end)).fetchone()[0]
         children=0
-        for child_stream in scope.streams:
-            _state(c,scope,child_stream)
-            children+=c.execute("""SELECT COUNT(*) FROM technical_fabric_event parent JOIN technical_fabric_event child ON child.parent_id=parent.event_id
-                WHERE parent.project=? AND parent.principal=? AND parent.stream=? AND parent.created_at>=? AND parent.created_at<?
-                AND child.project=? AND child.principal=? AND child.stream=? AND child.created_at>=? AND child.created_at<?""",
-                (*args,start,end,scope.project,scope.principal,child_stream,start,end)).fetchone()[0]
+        for row in c.execute("""SELECT child.stream,child.origin,child.permission_digest,COUNT(*) AS n
+            FROM technical_fabric_event parent JOIN technical_fabric_event child ON child.parent_id=parent.event_id
+            WHERE parent.project=? AND parent.principal=? AND parent.stream=? AND parent.created_at>=? AND parent.created_at<?
+            AND child.project=? AND child.principal=? AND child.created_at>=? AND child.created_at<?
+            GROUP BY child.stream,child.origin,child.permission_digest""",(*args,start,end,scope.project,scope.principal,start,end)):
+            if scope.streams.get(row["stream"])==(row["origin"],row["permission_digest"]):
+                children+=row["n"]
         entry=fanout.setdefault(origin,{"parents":0,"children":0})
         entry["parents"]+=parent_count
         entry["children"]+=children
@@ -816,9 +819,13 @@ def _metrics(c,scope,now):
                 continue
             cursor=_checkpoint(c,scope,consumer,stream)
             backlog+=max(0,state["version"]-cursor)
-            for row in c.execute("""SELECT created_at FROM technical_fabric_event WHERE project=? AND principal=? AND stream=? AND version>?""",
+            for row in c.execute("""SELECT created_at FROM technical_fabric_event WHERE project=? AND principal=? AND stream=? AND version>? ORDER BY version""",
                 (*args,cursor)):
-                lag.append(max(0,(now-datetime.fromisoformat(row[0])).total_seconds()))
+                age=max(0,(now-datetime.fromisoformat(row[0])).total_seconds())
+                lag_total+=1
+                oldest=age if oldest is None else max(oldest,age)
+                if len(lag)<10000:
+                    lag.append(age)
             for row in c.execute("""SELECT state,COUNT(*) FROM technical_fabric_failure WHERE project=? AND principal=? AND stream=? AND consumer=? GROUP BY state""",
                 (*args,consumer)):
                 label=row[0] if row[0] in ("retryable","open","dead_letter","resolved") else "unknown"
@@ -828,9 +835,10 @@ def _metrics(c,scope,now):
     return {"schema":SCHEMA,"window_start":start,"window_end":end,"logical_events":logical,
         "physical_occurrence_receipts":physical,"duplicate_occurrences":duplicates,"useful_state_transitions":useful,
         "duplicate_per_logical_event":duplicates/logical if logical else None,"duplicate_threshold":DUPLICATE_THRESHOLD,
-        "fanout_by_origin":fanout,"authorized_consumer_backlog":backlog,"lag_samples":len(lag),
-        "lag_p50_seconds":_percentile(lag,.5),"lag_p95_seconds":_percentile(lag,.95),
-        "oldest_unresolved_seconds":max(lag) if lag else None,"held_loops":held,"failure_states":failures,
+        "fanout_by_origin":fanout,"authorized_consumer_backlog":backlog,"lag_samples":len(lag),"lag_total":lag_total,"lag_truncated":lag_total>len(lag),
+        "lag_p50_seconds":_percentile(lag,.5) if lag_total==len(lag) else None,
+        "lag_p95_seconds":_percentile(lag,.95) if lag_total==len(lag) else None,
+        "oldest_unresolved_seconds":oldest,"held_loops":held,"failure_states":failures,
         "external_effects_measured":False},alerts
 
 

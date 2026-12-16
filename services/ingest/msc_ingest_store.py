@@ -825,6 +825,24 @@ class IngestStore:
         result["recycle_reason"] = outcome
         return result
 
+    def hold_source_integrity(self, artifact_id, *, expected_sha256, code):
+        """Revoke automatic eligibility; retain original approval/receipt history."""
+        now=utc_now()
+        allowed={"staged_file_missing","staged_file_unreadable","staged_file_unavailable",
+                 "source_checksum_mismatch","source_size_mismatch","source_changed_during_read","unsafe_staged_path","invalid_expected_checksum"}
+        code=code if code in allowed else "source_integrity_failed"
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            row=c.execute("SELECT id,job_id,status,sha256 FROM artifacts WHERE id=?",(artifact_id,)).fetchone()
+            if row is None or row["sha256"]!=expected_sha256 or row["status"] in {"REJECTED","SUPERSEDED"}:
+                return False
+            c.execute("UPDATE artifacts SET status='STAGED',disposition='QUARANTINE',updated_at=? WHERE id=?",(now,artifact_id))
+            c.execute("""UPDATE artifact_workflow SET stage='source_integrity_blocked',work_state='blocked',
+                blocked_reason=?,last_error=?,updated_at=?,completed_at=NULL,retired_at=NULL WHERE artifact_id=?""",(code,code,now,artifact_id))
+            c.execute("INSERT INTO audit_events(job_id,artifact_id,event_type,detail_json,created_at) VALUES(?,?,?,?,?)",
+                (row["job_id"],artifact_id,"ARTIFACT_SOURCE_INTEGRITY_BLOCKED",json.dumps({"schema":"MSC-INGEST-SOURCE-INTEGRITY-1.0","code":code,"owner_recovery_required":True}),now))
+        return True
+
     def blocked_inventory(self, job_id, *, limit=100, after_id="", overdue_seconds=86400):
         with self.connect() as c:
             c.execute("BEGIN")

@@ -28,6 +28,7 @@ from msc_ingest_route_contract import route_trace
 from msc_ingest_extraction_coverage import extraction_coverage
 from msc_ingest_structural_safety import binary_metadata, decode_text
 from msc_ingest_content_analysis import analyze_content
+from msc_ingest_integrity import storage_preflight, inspect_source, SourceIntegrityError
 from msc_ingest_package import parse_learning_thor_package, verify_manifest_artifact
 from msc_ingest_store import IngestStore
 from msc_ingest_secrets import IngestSecretVault
@@ -134,7 +135,7 @@ def _eligible_drop_source(source: Path) -> bool:
 
 def _storage_state(required_bytes: int) -> dict[str, Any]:
     usage = shutil.disk_usage(DATA_DIR)
-    required_with_margin = int(max(0, required_bytes) * PREFLIGHT_STORAGE_MARGIN)
+    required_with_margin = __import__('math').ceil(max(0, required_bytes) * PREFLIGHT_STORAGE_MARGIN)
     return {
         "data_total_bytes": int(usage.total),
         "data_used_bytes": int(usage.used),
@@ -168,6 +169,11 @@ def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str,
     blockers: list[str] = []
     warnings: list[str] = []
     is_zip = zipfile.is_zipfile(source)
+    with source.open("rb") as prefix_stream:
+        prefix = prefix_stream.read(4)
+    expected_zip = source.suffix.lower() == ".zip" or prefix.startswith(b"PK\x03\x04") or prefix.startswith(b"PK\x05\x06")
+    if expected_zip and not is_zip:
+        blockers.append("corrupt_zip_container")
     manifest = {
         "present": False,
         "location": None,
@@ -287,7 +293,9 @@ def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str,
                 "decryption_protocol": decryption["protocol"],
                 "decryption_secret_loaded": decryption["secret_loaded"],
             }
-            storage = _storage_state(stat_result.st_size + total_unpacked)
+            storage = _storage_state(stat_result.st_size + 2 * total_unpacked)
+            target_storage = storage_preflight([('staging', STAGE_DIR, total_unpacked),
+                ('source_archive', SOURCE_ARCHIVE_DIR, stat_result.st_size + total_unpacked)],margin=PREFLIGHT_STORAGE_MARGIN)
     else:
         sidecars = [
             source.with_name(source.name + ".ingest.json"),
@@ -323,16 +331,20 @@ def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str,
         extension_counts[suffix] = 1
         modality_counts[modality_for("", source.name)] = 1
         # Regular files are materialized into staging and then source-archived.
-        storage = _storage_state(stat_result.st_size * 2)
+        storage = _storage_state(stat_result.st_size * 3)
+        target_storage = storage_preflight([('staging', STAGE_DIR, stat_result.st_size),
+            ('source_archive', SOURCE_ARCHIVE_DIR, stat_result.st_size * 2)],margin=PREFLIGHT_STORAGE_MARGIN)
 
     if not settled:
         warnings.append(
             f"source is still within the settle window ({age_seconds:.1f}s < {SETTLE_SECONDS:.1f}s)"
         )
-    if not storage["sufficient"]:
-        blockers.append(
-            "insufficient free space in ingest data storage for staged data + source archive + safety margin"
-        )
+    # The compatibility data-root counters are informational; actual
+    # materialization budgets are grouped by target device.
+    storage["sufficient"] = target_storage["sufficient"]
+    storage["target_filesystems"] = target_storage
+    for issue in target_storage["blockers"]:
+        blockers.append(issue["code"])
 
     return {
         "ok": True,
@@ -375,11 +387,18 @@ def preflight_drop(source_name: str | None = None) -> dict[str, Any]:
             raise FileNotFoundError(name)
         items = [preflight_source(source)]
     else:
-        items = [
-            preflight_source(source)
-            for source in sorted(DROP_DIR.iterdir(), key=lambda p: p.name.lower())
-            if _eligible_drop_source(source)
-        ]
+        items = []
+        for source in sorted(DROP_DIR.iterdir(),key=lambda p:p.name.lower()):
+            if not _eligible_drop_source(source):
+                continue
+            try:
+                items.append(preflight_source(source))
+            except Exception as exc:
+                # One malformed archive must not abort unrelated inspections.
+                items.append({"ok":False,"schema":"MSC-INGEST-PREFLIGHT-1.0",
+                    "source":{"name":source.name},"accepted":False,
+                    "blockers":["source_preflight_failed"],"warnings":[],
+                    "error_code":type(exc).__name__,"side_effects":{"staging_written":False,"database_written":False}})
     return {
         "ok": True,
         "schema": "MSC-INGEST-DROP-PREFLIGHT-1.0",
@@ -1399,8 +1418,12 @@ def _process_regular_file(
 ) -> list[dict[str, Any]]:
     rel = _safe_relative(relative_path or source.name)
     work = job_root / ".work" / rel
-    with source.open("rb") as stream:
-        digest, size, sample = _stream_to_work(stream, work)
+    try:
+        with source.open("rb") as stream:
+            digest, size, sample = _stream_to_work(stream, work)
+    except Exception:
+        work.unlink(missing_ok=True)
+        raise
     return [
         _record_staged_artifact(
             job_id=job_id,
@@ -1460,10 +1483,13 @@ def _process_zip(
                         stream, work, size_limit=min(MAX_FILE_BYTES, int(info.file_size)))
                 if size != int(info.file_size):
                     raise ValueError("archive member actual size differs from declared size")
-            except (RuntimeError, pyzipper.BadZipFile) as exc:
+            except (pyzipper.BadZipFile, zipfile.BadZipFile) as exc:
                 work.unlink(missing_ok=True)
-                raise ValueError(f"archive member decryption failed: {rel}") from exc
-            except (ValueError, OSError):
+                raise ValueError("corrupt_archive_member") from exc
+            except RuntimeError as exc:
+                work.unlink(missing_ok=True)
+                raise ValueError("archive_member_read_or_decryption_failed") from exc
+            except Exception:
                 work.unlink(missing_ok=True)
                 raise
             results.append(
@@ -1582,6 +1608,8 @@ def process_source(
     source_sha = sha256_file(source)
     _assert_source_unchanged(source, source_signature, "source hashing")
     existing = STORE.job_by_sha(source_sha)
+    if existing and existing.get("status")=="FAILED" and not assume_settled:
+        raise ValueError("failed_source_requires_explicit_recovery")
     if existing and existing.get("status") not in {"FAILED", "PROCESSING"}:
         existing_project = str(existing.get("source_project") or "").strip()
         dedupe_project = requested_project or (
@@ -1613,6 +1641,7 @@ def process_source(
                 None,
             )
             if exact is None:
+                _assert_source_unchanged(source, source_signature, "duplicate source preflight")
                 job_id = existing["id"]
                 job_root = STAGE_DIR / job_id
                 job_root.mkdir(parents=True, exist_ok=True)
@@ -1693,6 +1722,10 @@ def process_source(
         )
 
     try:
+        # Recheck storage/permissions immediately before materialization.
+        fresh = preflight_source(source, assume_settled=assume_settled)
+        if not fresh["accepted"]:
+            raise ValueError("materialization_preflight_failed: " + "; ".join(fresh["blockers"]))
         if zipfile.is_zipfile(source):
             artifacts = _process_zip(
                 source, job_id=job_id, job_root=job_root, manifest=manifest

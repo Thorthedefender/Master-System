@@ -20,6 +20,7 @@ from msc_ingest_package_repair import (
 from msc_ingest_review import IngestReview, routing_options
 from msc_ingest_review_control import authorize_job
 from msc_ingest_block_recovery import probe_dependency
+from msc_ingest_integrity import inspect_source, SourceIntegrityError
 from msc_ingest_upload import (
     UploadError,
     UploadStorageInsufficient,
@@ -47,20 +48,14 @@ def _reanalyze_artifact(artifact_id: str, *, queue_projection: bool = True) -> d
     if str(artifact.get("status") or "").upper() == "SUPERSEDED":
         raise ValueError("superseded artifacts are immutable")
     staged_raw = str(artifact.get("staged_path") or "").strip()
-    if not staged_raw:
-        raise ValueError("staged artifact is unavailable")
     try:
-        stage_root = runtime.STAGE_DIR.resolve()
-        staged_path = Path(staged_raw).resolve()
-        staged_path.relative_to(stage_root)
-    except (OSError, ValueError):
-        raise ValueError("unsafe staged artifact path")
-    if not staged_path.is_file():
-        raise ValueError("staged artifact is unavailable")
-    actual_sha = runtime.sha256_file(staged_path)
-    expected_sha = str(artifact.get("sha256") or "").strip().lower()
-    if actual_sha.lower() != expected_sha:
-        raise ValueError("staged artifact SHA-256 no longer matches ingest evidence")
+        if not staged_raw:
+            raise SourceIntegrityError("staged_file_missing")
+        staged_path = Path(staged_raw)
+        inspect_source(staged_path,artifact.get("sha256"),expected_size=artifact.get("size_bytes"),root=runtime.STAGE_DIR)
+    except SourceIntegrityError as exc:
+        runtime.STORE.hold_source_integrity(artifact["id"],expected_sha256=artifact.get("sha256"),code=exc.code)
+        raise
 
     metadata = (
         dict(artifact.get("metadata"))
@@ -77,6 +72,12 @@ def _reanalyze_artifact(artifact_id: str, *, queue_projection: bool = True) -> d
         relative_path=str(artifact.get("relative_path") or staged_path.name),
         media_type=str(artifact.get("media_type") or "application/octet-stream"),
     )
+    # Verify again before accepting derived metadata.
+    try:
+        inspect_source(staged_path,artifact.get("sha256"),expected_size=artifact.get("size_bytes"),root=runtime.STAGE_DIR)
+    except SourceIntegrityError as exc:
+        runtime.STORE.hold_source_integrity(artifact["id"],expected_sha256=artifact.get("sha256"),code=exc.code)
+        raise
     metadata["content_analysis"] = analysis
     updated = runtime.STORE.replace_artifact_metadata(
         artifact["id"],

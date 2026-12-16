@@ -514,6 +514,13 @@ class IngestReview:
                 raise KeyError("artifact_not_found")
 
             artifact = self.store._row(artifact_row)
+            if action=="APPROVE":
+                integrity=c.execute("SELECT stage FROM artifact_workflow WHERE artifact_id=?",(artifact_id,)).fetchone()
+                if integrity and integrity[0]=="source_integrity_blocked":
+                    raise ValueError("source_integrity_recovery_required")
+                parent=c.execute("SELECT status FROM jobs WHERE id=?",(artifact["job_id"],)).fetchone()
+                if parent and parent[0]=="FAILED":
+                    raise ValueError("failed_source_recovery_required")
             if ((batch_job_id is not None and artifact["job_id"] != batch_job_id)
                     or (scoped_job_id is not None and artifact["job_id"] != scoped_job_id)):
                 raise KeyError("artifact_not_found")

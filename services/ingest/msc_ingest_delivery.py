@@ -14,6 +14,7 @@ from urllib.request import Request, urlopen
 
 from msc_ingest_store import IngestStore, utc_now
 from msc_ingest_route_contract import route_parts, registered_prefix_matches
+from msc_ingest_integrity import inspect_source, SourceIntegrityError
 
 
 @dataclass(frozen=True)
@@ -1013,46 +1014,19 @@ class IngestDelivery:
             return {"ok": False, "delivery": attempt, "error": error}
 
         artifact = envelope.get("artifact") or {}
-        staged_path = Path(str(artifact.get("staged_path") or ""))
         try:
-            size = staged_path.stat().st_size
-        except OSError as exc:
-            error = f"staged artifact is unavailable: {exc}"
-            attempt = self._insert_attempt(
-                envelope,
-                adapter_id=adapter.adapter_id,
-                endpoint=endpoint,
-                status="FAILED",
-                error=error,
-            )
-            return {"ok": False, "delivery": attempt, "error": error}
-
-        if size > self.max_inline_bytes:
-            error = (
-                f"artifact size {size} exceeds inline delivery limit "
-                f"{self.max_inline_bytes}; streaming adapter required"
-            )
-            attempt = self._insert_attempt(
-                envelope,
-                adapter_id=adapter.adapter_id,
-                endpoint=endpoint,
-                status="FAILED",
-                error=error,
-            )
-            return {"ok": False, "delivery": attempt, "error": error}
-
-        raw = staged_path.read_bytes()
-        digest = hashlib.sha256(raw).hexdigest()
-        if digest != artifact.get("sha256"):
-            error = "staged artifact SHA-256 no longer matches promotion envelope"
-            attempt = self._insert_attempt(
-                envelope,
-                adapter_id=adapter.adapter_id,
-                endpoint=endpoint,
-                status="FAILED",
-                error=error,
-            )
-            return {"ok": False, "delivery": attempt, "error": error}
+            if not artifact.get("staged_path"):
+                raise SourceIntegrityError("staged_file_missing")
+            staged_path=Path(artifact["staged_path"])
+            receipt,raw=inspect_source(staged_path,artifact.get("sha256"),
+                expected_size=artifact.get("size_bytes"),capture_limit=self.max_inline_bytes)
+            digest=receipt["sha256"]
+        except SourceIntegrityError as exc:
+            error=exc.code
+            if error!="inline_size_limit" and envelope.get("artifact_id"):
+                self.store.hold_source_integrity(envelope["artifact_id"],expected_sha256=artifact.get("sha256"),code=error)
+            attempt=self._insert_attempt(envelope,adapter_id=adapter.adapter_id,endpoint=endpoint,status="FAILED",error=error)
+            return {"ok":False,"delivery":attempt,"error":error}
 
         decision_id = (envelope.get("approval") or {}).get("decision_id")
         envelope_hash = self.envelope_sha256(envelope)

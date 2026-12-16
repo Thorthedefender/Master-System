@@ -67,7 +67,7 @@ class CognitiveRuntimeCoordinator:
                     f"{len(conflict.get('candidates') or [])} candidate claims are preserved."
                 )
 
-        attention = self.attention_store.focus_cycle(
+        attention = self.attention_store.focus_run(
             cycle_id=cycle["cycle_id"], goal=cycle["goal"],
             observations=cycle.get("observations") or {}, constraints=cycle.get("constraints") or [],
             confidence=float(cycle.get("confidence") or 0.0), memory_items=memory.get("items") or [],
@@ -108,7 +108,8 @@ class CognitiveRuntimeCoordinator:
     @arbitrate_cognitive_write
     def feedback(self, *, cycle_id: str, outcome: str, score: float, notes: str = "") -> dict[str, Any]:
         result = self.cycle_engine.feedback(cycle_id=cycle_id, outcome=outcome, score=score, notes=notes)
-        attention = self.attention_store.record_outcome(cycle_id=cycle_id, outcome=outcome, score=score, notes=notes)
+        parent=(result.get("lineage") or {}).get("parent_correlation_id")
+        attention = self.attention_store.record_run_outcome(cycle_id=cycle_id,parent_run_id=parent,outcome=outcome,score=score,notes=notes) if type(parent) is str else None
         curiosity = self.curiosity_store.refresh(attention) if self.curiosity_store is not None else None
         return {**result, "schema": SCHEMA, "attention": attention, "curiosity": curiosity}
 

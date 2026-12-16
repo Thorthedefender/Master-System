@@ -16,7 +16,7 @@ import json
 import sqlite3
 import threading
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
 from services.storage.msc_sqlite import durable_connect
@@ -24,6 +24,21 @@ from typing import Any, Iterable
 
 
 SCHEMA = "MSC-ATTENTION-METACOGNITION-1.0"
+RUN_TTL_SECONDS=900
+RUN_PREFIX='run:'
+from services.system.msc_master_runtime_context import current_context
+
+
+def _run_slot():
+    return RUN_PREFIX+current_context().validate('cycle').run_id
+
+
+def _unexpired(row,now):
+    try:
+        created=datetime.fromisoformat(row['created_at'])
+        return timedelta(0)<=datetime.fromisoformat(now)-created<timedelta(seconds=RUN_TTL_SECONDS)
+    except (ValueError,TypeError,OverflowError):
+        return False
 
 
 def _now() -> str:
@@ -250,6 +265,8 @@ class AttentionFabricStore:
         world_summary: dict[str, Any] | None = None,
         slot: str = "primary",
     ) -> dict[str, Any]:
+        if slot.startswith(RUN_PREFIX) and slot!=_run_slot():
+            raise PermissionError("working_context_scope_denied")
         goal = str(goal or "").strip()[:4000]
         if not goal:
             raise ValueError("goal is required")
@@ -276,7 +293,10 @@ class AttentionFabricStore:
         load_score = _clamp((evidence_count + len(constraints) + len(unresolved) * 1.5) / 30.0)
         now = _now()
         with self._lock, self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
             existing = con.execute("SELECT * FROM attention_sessions WHERE slot=?", (slot,)).fetchone()
+            if existing and slot.startswith(RUN_PREFIX):
+                raise ValueError("working_context_run_already_exists")
             if existing:
                 session_id = existing["session_id"]
                 con.execute(
@@ -367,11 +387,17 @@ class AttentionFabricStore:
             self._pulse("metacognition", "uncertainty", min(0.9, 0.4 + len(unresolved) * 0.04), "unresolved-monitor", {"session_id": session_id, "count": len(unresolved)})
         return self.session(slot=slot)
 
+    def focus_run(self, **kwargs):
+        return self.focus_cycle(**kwargs,slot=_run_slot())
+
     def record_outcome(self, *, cycle_id: str, outcome: str, score: float, notes: str = "", slot: str = "primary") -> dict[str, Any] | None:
         score = max(-1.0, min(1.0, float(score)))
         now = _now()
         with self._lock, self._connect() as con:
-            row = con.execute("SELECT * FROM attention_sessions WHERE slot=?", (slot,)).fetchone()
+            con.execute("BEGIN IMMEDIATE")
+            if slot.startswith(RUN_PREFIX):
+                raise PermissionError("working_context_scope_denied")
+            row = con.execute("SELECT * FROM attention_sessions WHERE slot=? AND cycle_id=?", (slot,cycle_id)).fetchone()
             if not row:
                 return None
             session_id = row["session_id"]
@@ -386,22 +412,44 @@ class AttentionFabricStore:
         self._pulse("evaluation", "metacognition", min(0.95, 0.55 + abs(score) * 0.30), "outcome-reflection", {"session_id": session_id, "cycle_id": cycle_id, "score": score})
         return self.session(slot=slot)
 
-    def session(self, *, slot: str = "primary") -> dict[str, Any] | None:
-        with self._lock, self._connect() as con:
-            row = con.execute("SELECT * FROM attention_sessions WHERE slot=?", (slot,)).fetchone()
-            if not row:
+    def record_run_outcome(self, *, cycle_id, parent_run_id, outcome, score, notes=""):
+        # Internal feedback bridge: the coordinator takes parent_run_id from the stored core cycle.
+        current_context().validate("feedback")
+        slot=RUN_PREFIX+parent_run_id
+        now=_now()
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            row=con.execute("SELECT * FROM attention_sessions WHERE slot=? AND cycle_id=?",(slot,cycle_id)).fetchone()
+            if row is None or not _unexpired(row,now):
                 return None
+            payload={"cycle_id":cycle_id,"outcome":str(outcome)[:2000],"score":max(-1.0,min(1.0,float(score))),"notes":str(notes)[:4000]}
+            con.execute("UPDATE attention_sessions SET outcome_json=?,status=\'feedback_received\',updated_at=? WHERE session_id=?", (json.dumps(payload,sort_keys=True),now,row["session_id"]))
+            self._event(con,"OUTCOME",row["session_id"],payload)
+            return self._read_session(con,con.execute("SELECT * FROM attention_sessions WHERE session_id=?",(row["session_id"],)).fetchone())
+
+    def session(self, *, slot: str = "primary") -> dict[str, Any] | None:
+        if slot.startswith(RUN_PREFIX) and slot!=_run_slot():
+            raise PermissionError("working_context_scope_denied")
+        with self._lock, self._connect() as con:
+            con.execute("BEGIN")
+            row = con.execute("SELECT * FROM attention_sessions WHERE slot=?", (slot,)).fetchone()
+            if not row or (slot.startswith(RUN_PREFIX) and not _unexpired(row,_now())):
+                return None
+            return self._read_session(con,row)
+
+    def _read_session(self,con,row):
             session = self._session(row)
             items = [self._item(x) for x in con.execute("SELECT * FROM attention_items WHERE session_id=? ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END,weight DESC,updated_at DESC LIMIT 100", (row["session_id"],)).fetchall()]
             meta = [self._meta(x) for x in con.execute("SELECT * FROM meta_observations WHERE session_id=? ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END,updated_at DESC LIMIT 60", (row["session_id"],)).fetchall()]
-        return {**session, "items": items, "metacognition": meta}
+            return {**session, "items": items, "metacognition": meta}
 
     def state(self) -> dict[str, Any]:
         with self._lock, self._connect() as con:
             session_count = con.execute("SELECT COUNT(*) n FROM attention_sessions").fetchone()["n"]
             open_meta = con.execute("SELECT COUNT(*) n FROM meta_observations WHERE status='open'").fetchone()["n"]
             active_items = con.execute("SELECT COUNT(*) n FROM attention_items WHERE status='active'").fetchone()["n"]
-            event_rows = con.execute("SELECT * FROM attention_events ORDER BY created_at DESC LIMIT 40").fetchall()
+            event_rows = con.execute("SELECT e.* FROM attention_events e LEFT JOIN attention_sessions s ON s.session_id=e.session_id WHERE s.slot NOT LIKE \'run:%\' ORDER BY e.created_at DESC LIMIT 40").fetchall()
+            active_run_count=sum(_unexpired(row,_now()) for row in con.execute("SELECT created_at FROM attention_sessions WHERE slot LIKE \'run:%\' AND created_at>=?",((datetime.now(timezone.utc)-timedelta(seconds=RUN_TTL_SECONDS)).isoformat(),)))
         current = self.session(slot="primary")
         return {
             "ok": True,
@@ -410,7 +458,9 @@ class AttentionFabricStore:
                 "sessions": int(session_count),
                 "active_items": int(active_items),
                 "open_meta": int(open_meta),
-                "has_active_context": current is not None,
+                "has_active_context": current is not None or active_run_count>0,
+                "active_run_contexts":active_run_count,
+                "run_payloads_hidden":True,
             },
             "current": current,
             "events": [{**dict(row), "payload": json.loads(row["payload_json"] or "{}")} for row in event_rows],

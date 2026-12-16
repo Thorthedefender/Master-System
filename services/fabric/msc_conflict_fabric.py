@@ -152,7 +152,13 @@ class ConflictResolutionStore:
                 if len(distinct) < 2:
                     continue
                 unique = review_order(candidates)
-                fp = _fingerprint(key, [item["value"] for item in unique])
+                # Native runs never inherit another cycle\'s candidates/resolution.
+                from services.system.msc_master_runtime_context import current_context
+                try:
+                    run=current_context()
+                except ValueError:
+                    run=None
+                fp = _fingerprint(json.dumps([run.run_id,key]) if run is not None else key, [item["value"] for item in unique])
                 row = con.execute("SELECT * FROM cognitive_conflicts WHERE fingerprint=?", (fp,)).fetchone()
                 severity = self._severity(key)
                 if row:

@@ -1,6 +1,7 @@
 name: PR33 Transactions 00-543 Full Validation
 
 on:
+  # Owner-requested full verification rerun 00-543 after acceptance-checker and PAT criticality repairs; source head 69c3c8edc22349df23ab5ec4d4bb433bf2e8cc83.
   # Owner-requested full verification rerun 00-543 after run 19 repairs; repaired head 9bbfd96a879af182d7991fa03e882df9fc72e079.
   # Owner-requested full verification 00-543 on PR43 continuation; source head aca9ba91ca0be86e119e34ca9a5b009a4de78e62.
   # Owner-requested full-scope validation 00-319 after run 17 repairs; source head 258b94265aff6012d243949b368992d7257cea33.

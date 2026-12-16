@@ -7,7 +7,7 @@ from services.fabric.msc_plan_checkpoints import DDL,initialize,recovery,report_
 NOW=datetime(2026,1,1,tzinfo=timezone.utc)
 def fixture():
     return {"cycle_id":"a","evidence":{"plan_revision":{"declared":True,"scope_admitted":True,"revision_sha256":"rev"},
-        "plan_graph":{"steps":[{"id":"a","depends_on":[]},{"id":"b","depends_on":["a"]},{"id":"c","depends_on":[]}],"order":["a","b","c"]}}}
+        "plan_graph":{"steps":[{"id":"a","depends_on":[]},{"id":"b","depends_on":["a"]},{"id":"c","depends_on":[]}],"order":["a","b","c"],"required_closure":["a","b"]}}}
 class CheckpointsTests(unittest.TestCase):
     def setUp(self):
         self.con=sqlite3.connect(":memory:");self.addCleanup(self.con.close)

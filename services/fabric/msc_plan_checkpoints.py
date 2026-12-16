@@ -7,6 +7,7 @@ is available for testing the failure boundary without a live side effect.
 import json
 from services.fabric.msc_goal_normalization import digest
 from services.fabric.msc_plan_revision import verify_cycle_plan_revision
+from services.fabric.msc_branch_failure_isolation import from_recovery as isolate_failures
 
 SCHEMA="MSC-PLAN-CHECKPOINT-1.0"
 DDL="""
@@ -109,7 +110,9 @@ def recovery(con,cycle):
     for row in rows:
         if affected.intersection(row["depends_on"]):
             affected.add(row["step_id"])
+    isolation=isolate_failures(cycle,[held[key] for key in sorted(held)])
     return {"schema":SCHEMA,"cycle_id":cycle["cycle_id"],"revision_sha256":rows[0]["revision_sha256"],
+        "branch_failure_isolation":isolation,
         "checkpoints":rows,"uncertainties":[held[key] for key in sorted(held)],
         "reconciliation_held_steps":sorted(affected),"verified_completed_steps":[],
         "resume_step":None,"native_reconciliation_adapter_available":False,

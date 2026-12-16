@@ -14,8 +14,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-152 | Autonomy action allowlist | Unknown or broader action rejected. | PARTIAL_VALIDATION_PENDING |
 | PR37-153 | Run budget envelope | Enforce runtime, steps, resource and effect caps. | PARTIAL_VALIDATION_PENDING |
 | PR37-154 | Durable run record | Objective, policy, plan digest and terminal reason survive restart. | PARTIAL_VALIDATION_PENDING |
-| PR37-155 | Scheduler registry | Bounded cadence and ownership; unknown schedules disabled. | OPEN |
-| PR37-156 | Cadence validation | Reject excessive, zero or conflicting intervals. | OPEN |
+| PR37-155 | Scheduler registry | Bounded cadence and ownership; unknown schedules disabled. | PARTIAL_VALIDATION_PENDING |
+| PR37-156 | Cadence validation | Reject excessive, zero or conflicting intervals. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-157 | Due-task inventory | Checkpointed paged selection, no full-store scan per tick. | OPEN |
 | PR37-158 | Task lifecycle | Only legal queued/reserved/running/held/terminal transitions. | OPEN |
 | PR37-159 | Task fairness | Measure bounded progress for lower-priority authorized work. | OPEN |
@@ -135,3 +135,10 @@ Next scoped transaction: PR37-153 (Run budget envelope).
 PR37-153 `b2174da`: exact server-configured cumulative steps, elapsed-ms, CPU-ms, disk-byte and zero-effect budget; persistent no-reset envelope, nested/retry precharges, idempotent attempt ledger, deadline and clock checks. PR37-154 `cebb1f6`: native versioned review-run record, objective/plan/scope/source/mode/policy/review bindings, atomic debit checkpoint, terminal receipts and internal recovery holds. Both PARTIAL: logical review accounting only, no worker/dispatcher, physical resource enforcement or verified external effects. Internal methods require exact current review and action admission; no new public write endpoint. Recovery is explicitly invoked, not automatic; no automatic resume. Twenty regression methods added, unexecuted. Additive tables require migration/rollback testing. Prior validation 001–150 passed at dde5094; new revisions not validated. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
 
 Next scoped transaction: PR37-155 (Scheduler registry).
+
+
+## PR37 implementation batch 155–156
+
+PR37-155 `700a80d`: durable server-configured scheduler registry, exact schedule/job ownership, disabled tombstones, indexed due times and atomic compare-and-set local nomination with stale-pin rejection and no catch-up bursts. PARTIAL: no scheduler process, worker claims or task dispatch. PR37-156 `86d793d`: typed 60–86400 second metadata and 300–86400 second proposal cadence, exact aggregate nominal rate limits (three/minute overall, two/minute/owner), read-only configuration impact preview pinned before core reconciliation, unchanged due-time preservation and non-accelerating interval changes. Implementation submitted, validation pending; cadence is nominal, not instantaneous concurrency or host capacity enforcement. Twenty regression methods added, unexecuted. Additive registry tables/index require migration/rollback verification. Bounded history and latest-nomination-only retention require later archival policy. Prior validation 001–150 passed at dde5094, not new revisions. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+Next scoped transaction: PR37-157 (Due-task inventory).

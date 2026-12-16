@@ -148,6 +148,8 @@ def reconcile(con,expected_revision,now,*,environ=None,expected_preview_sha256=N
     """Apply only exact server policy; caller cannot supply schedules or owner."""
     tx(con); current=clock(now); desired=policy(environ); old=config(con)
     impact=preview(con,environ=environ)
+    if impact["desired_policy_sha256"]!=digest(desired):
+        raise PermissionError("scheduler_policy_changed_during_preview")
     if expected_preview_sha256 is not None and expected_preview_sha256!=impact["preview_sha256"]:
         raise PermissionError("scheduler_preview_stale")
     if type(expected_revision) is not int or old["revision"]!=expected_revision:

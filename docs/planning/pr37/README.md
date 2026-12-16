@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–031 implementation submitted, validation pending; 032–500 remain OPEN. No transaction formally accepted.
+Transactions 001–032 implementation submitted, validation pending; 033–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -68,7 +68,7 @@ Transactions 001–031 implementation submitted, validation pending; 032–500 r
 | PR37-029 | IMPLEMENTED_VALIDATION_PENDING | Principal context propagation |
 | PR37-030 | IMPLEMENTED_VALIDATION_PENDING | Operation lineage |
 | PR37-031 | IMPLEMENTED_VALIDATION_PENDING | Cross-store snapshot consistency |
-| PR37-032 | OPEN | Lifecycle evidence |
+| PR37-032 | IMPLEMENTED_VALIDATION_PENDING | Lifecycle evidence |
 | PR37-033 | OPEN | State invariant suite |
 | PR37-034 | OPEN | Startup migration registry |
 | PR37-035 | OPEN | Inspection endpoint boundaries |

@@ -99,7 +99,8 @@ def batch_exclusion(conn, row, action, job_id):
         return "invalid_metadata"
     trace = metadata.get("route_trace")
     receipt = metadata.get("classification_receipt")
-    if not isinstance(trace, dict) or not isinstance(receipt, dict):
+    if (not isinstance(trace, dict) or trace.get("schema") != "MSC-INGEST-ROUTE-TRACE-1.0"
+            or not isinstance(receipt, dict) or receipt.get("schema") != "MSC-INGEST-CLASSIFICATION-1.1"):
         return "legacy_or_missing_evidence"
     observed = trace.get("observed_domain_codes")
     if (not isinstance(observed, list) or any(not isinstance(x, str) for x in observed)
@@ -141,7 +142,7 @@ def batch_items(items, *, commit=False):
         if not isinstance(ident, str) or not ident or len(ident) > 128 or ident in seen:
             raise ValueError("invalid or repeated artifact_id")
         seen.add(ident)
-        if item.get("action") not in {"APPROVE", "REJECT"}:
+        if not isinstance(item.get("action"), str) or item["action"] not in {"APPROVE", "REJECT"}:
             raise ValueError("each item requires explicit APPROVE or REJECT")
         if commit:
             if item.get("confirm") is not True:

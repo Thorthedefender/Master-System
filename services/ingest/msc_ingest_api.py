@@ -1031,7 +1031,9 @@ class Handler(runtime.Handler):
             artifact = REVIEW.get_artifact(artifact_id)
             if not artifact:
                 raise KeyError(artifact_id)
-            actor = str(body.get("actor") or "control-center")
+            actor = str(body.get("actor") or "control-center").strip()
+            if actor in {AUTO_ACTOR, "owner-batch-review"}:
+                raise ValueError("reserved review actor")
             note = str(body.get("note") or "owner corrected ingest review metadata")
             destination = str(body.get("destination") or "").strip().lower()
             person_ref = body.get("person_ref")

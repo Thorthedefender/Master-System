@@ -224,6 +224,7 @@ class IngestReview:
 
     def get_artifact(self, artifact_id: str) -> Optional[dict[str, Any]]:
         with self.store.connect() as c:
+            c.execute("BEGIN")
             row = c.execute("SELECT * FROM artifacts WHERE id=?", (artifact_id,)).fetchone()
             if row is None:
                 return None
@@ -400,7 +401,8 @@ class IngestReview:
         if idempotency_key is not None:
             validate_request_key(idempotency_key)
             fingerprint = request_fingerprint({"action": action, "route": route,
-                "person_ref": requested_person, "actor": actor, "note": note,
+                "person_ref": requested_person, "person_ref_supplied": person_ref is not None,
+                "actor": actor, "note": note,
                 "expected_revision": expected_revision, "batch_job_id": batch_job_id})
         if batch_job_id is not None and (idempotency_key is None or expected_revision is None):
             raise ValueError("batch decision requires revision and idempotency key")

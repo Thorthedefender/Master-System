@@ -1,4 +1,6 @@
 import os
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 import sys
 import tempfile
 import unittest
@@ -27,8 +29,10 @@ class ReviewControlsTests(unittest.TestCase):
             "artifact_type": "project_artifact", "domain": domain, "confidence": .8,
             "proposed_route": "archive/project", "status": "STAGED", "disposition": disposition,
             "reason": "fixture", "metadata": {
-                "classification_receipt": {"reason_code": "explicit_review_request"},
-                "route_trace": {"observed_domain_codes": [], "routing_status": "resolved",
+                "classification_receipt": {"schema": "MSC-INGEST-CLASSIFICATION-1.1",
+                                           "reason_code": "explicit_review_request"},
+                "route_trace": {"schema": "MSC-INGEST-ROUTE-TRACE-1.0",
+                                "observed_domain_codes": [], "routing_status": "resolved",
                                 "format_condition": "not_verified"},
                 "content_analysis": {"status": "profiled"}}})
 
@@ -50,7 +54,11 @@ class ReviewControlsTests(unittest.TestCase):
                 "expected_revision": revision, "idempotency_key": "fixture-1"}
         result = self.review.batch_commit("j", [item])["items"][0]
         self.assertTrue(result["ok"])
+        with self.store.connect() as conn:
+            generation = conn.execute("SELECT generation FROM projection_outbox WHERE job_id='j'").fetchone()[0]
         repeat = self.review.batch_commit("j", [item])["items"][0]
+        with self.store.connect() as conn:
+            self.assertEqual(conn.execute("SELECT generation FROM projection_outbox WHERE job_id='j'").fetchone()[0], generation)
         self.assertTrue(repeat["decision"]["idempotent_replay"])
         self.assertEqual(result["decision"]["decision_id"], repeat["decision"]["decision_id"])
         self.assertEqual(len(self.review.list_decisions("a")), 1)
@@ -66,9 +74,28 @@ class ReviewControlsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.review.batch_commit("j", [{**item, "confirm": False}])
 
+    def test_competing_decisions_are_serialized(self):
+        self.artifact("a")
+        revision = self.review.get_artifact("a")["review_revision"]
+        barrier = Barrier(2)
+        def decide(action):
+            barrier.wait(timeout=5)
+            try:
+                return self.review.decide("a", action=action, expected_revision=revision,
+                                          idempotency_key=action)
+            except ValueError as exc:
+                return str(exc)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(decide, ("APPROVE", "REJECT")))
+        self.assertEqual(sum(isinstance(result, dict) for result in results), 1)
+        self.assertIn("stale_review_revision", results)
+        self.assertEqual(len(self.review.list_decisions("a")), 1)
+
     def test_cursor_ties_and_scope(self):
         for ident in ("c", "b", "a"):
             self.artifact(ident)
+        with self.store.connect() as conn:
+            conn.execute("UPDATE artifacts SET created_at='2026-01-01T00:00:00+00:00' WHERE job_id='j'")
         first = self.review.review_queue("j", limit=2)
         second = self.review.review_queue("j", limit=2, cursor=first["next_cursor"])
         self.assertEqual([x["artifact_id"] for x in first["items"]+second["items"]], ["a", "b", "c"])

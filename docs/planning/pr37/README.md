@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–024 implementation submitted, validation pending; 025–500 remain OPEN. No transaction formally accepted.
+Transactions 001–026 implementation submitted, validation pending; 027–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -61,8 +61,8 @@ Transactions 001–024 implementation submitted, validation pending; 025–500 r
 | PR37-022 | IMPLEMENTED_VALIDATION_PENDING | Configuration provenance |
 | PR37-023 | IMPLEMENTED_VALIDATION_PENDING | Config rollout preview |
 | PR37-024 | IMPLEMENTED_VALIDATION_PENDING | Atomic config activation |
-| PR37-025 | OPEN | Feature dependency matrix |
-| PR37-026 | OPEN | Synthetic dependency injection |
+| PR37-025 | IMPLEMENTED_VALIDATION_PENDING | Feature dependency matrix |
+| PR37-026 | IMPLEMENTED_VALIDATION_PENDING | Synthetic dependency injection |
 | PR37-027 | OPEN | Component contract catalog |
 | PR37-028 | OPEN | Master namespace isolation |
 | PR37-029 | OPEN | Principal context propagation |
@@ -645,3 +645,13 @@ Two implementation commits, one follow-up truthfulness/validation fix, and targe
 - **PR37-024** — `e230c4e627c75e6cc06469f2f33dce304c523eb1`; follow-up `2f81e0c68c5a7a77cb2991828f154b64300c0de6`. Added additive per-profile version history and active pointer in existing master.db, BEGIN IMMEDIATE, expected-revision comparison, in-transaction preview revalidation, atomic history/pointer update, explicit revision-fenced rollback via a new monotonic revision with target validation. Native managed proxy snapshots one committed resource envelope per request including streaming uploads; in-flight requests retain prior envelope. Unavailable/invalid envelope holds managed proxy rather than reverting silently to startup defaults. Startup ceilings remain authoritative, other config settings immutable; existing imported unmanaged fixtures retain legacy constants. GET /api/master/configuration-rollout provides read-only durable state; no public activation route, automatic rollback or external mutation. Prior committed revision is reported separately from last host-verified revision (unknown); not claimed to be operational last-known-good until live acceptance. Fixtures cover competing previews, rollback, restart, injected pointer failure, unmanaged HTTP diagnostics. Limits: trusted native maintenance methods only (no operator-facing activation workflow yet), three resource settings only, no full-config transaction, persistent limits above changed startup ceilings hold proxies until corrected, no cross-service atomicity or peer synchronization; SQLite migration, crash and rollback testing pending.
 
 Next transaction: PR37-025 (Feature dependency matrix).
+
+
+## PR37 implementation batch 025–026
+
+Two implementation commits and targeted regression fixtures submitted. Repository read-back confirms startup validation, feature diagnostics and synthetic probe provenance wiring. Local git ls-remote independently returned exit 128 (Could not resolve host: github.com); executable repository tests not run. No intentional Actions dispatch, merge, deployment, live-state access or Lab internal work.
+
+- **PR37-025** — `acaef73041c9e8bdb19cbb6d014bd2d719cdcd44`. Added immutable declarative feature dependency matrix, duplicate/unknown reference, circular dependency and contradiction validation, incompatible enabled feature rejection, connector credential and auth guard dependencies, direct/overlay exclusion and public remote requirement for both guards. Bound canonical remote mode to startup config and added GET /api/master/feature-matrix with sampled dependency and boot readiness, permission explicitly unverified. Fixtures cover cyclic definitions, mutually exclusive features, invalid public modes and guarded public configuration. Limits: declared subset only, not a full project feature registry; newly enforced startup guard combinations may reject previously tolerated custom deployments and require host review; sampled health does not certify remote exposure, trust or authorization; unmanaged imports retain prior behavior.
+- **PR37-026** — `6a0508858907eea558a531fe23100531eb774252`. Added explicit native diagnostic fixture context with fresh temporary root, fixed synthetic endpoint mapping, no ambient MSC credentials, injected probe transport, controllable monotonic clock, schema-only isolated stores, deterministic unattributed runtime context, native inventory/topology/readiness interfaces and cleanup. ProbeCache distinguishes native, injected and synthetic evidence and disallows labeling injected transport native. Existing real-handler HTTP test subprocess now passes an allowlisted environment and rejects nonfixture host DNS resolution. Regression fixture poisons ambient production env and patches HTTP opener, asserts no real probe and no production-root writes, exercises expiry/peer failure and unauthenticated context. Limits: fixtures cover Master diagnostic surfaces, not every runtime transport/domain store; schema marker is not production schema verification; loopback HTTP test guard is Python-level DNS restriction, not an OS sandbox; no real authenticated identity or production permission simulation. Synthetic mode is explicit Python fixture code, never a public HTTP switch or deployment setting.
+
+Next transaction: PR37-027 (Component contract catalog).

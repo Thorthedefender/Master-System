@@ -3,6 +3,7 @@ SCHEMA="MSC-MISSING-INFORMATION-1.0"
 
 # Fixed messages only; untrusted observation text cannot become a lookup request.
 ACTIONS={
+    "decision_validity":("owner","Review expired proposal timing and obtain a new candidate with current native evidence; do not extend an old revision."),
     "decision_scope":("owner","Review exact bounded target identities and verify native affected records and effects; retained context is not a complete inventory."),
     "plan_rollback":("owner","Review irreversible effects, validate native compensation semantics and exact target snapshots; isolated model tests do not certify rollback."),
     "plan_risk":("owner","Review unknown or severe effects, affected scope and reversibility using authenticated native evidence before any escalation."),
@@ -69,6 +70,8 @@ def missing_information(*,manifest,observations,claim_receipt,identity,relations
             groups.add("goal_decomposition")
         elif gap=="goal_normalization_review_required":
             groups.add("goal_normalization")
+        elif gap=="decision_validity_review_required":
+            groups.add("decision_validity")
         elif gap=="decision_scope_review_required":
             groups.add("decision_scope")
         elif gap=="plan_rollback_review_required":

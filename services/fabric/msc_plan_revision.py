@@ -65,6 +65,8 @@ def snapshot(cycle):
             result["rollback_material_sha256"]=digest({k:v for k,v in ev["plan_rollback"].items() if k not in ("risk_sha256","rollback_sha256")})
     if "decision_scope" in ev:
         result["decision_scope_sha256"]=digest(ev["decision_scope"])
+    if "decision_validity" in ev:
+        result["decision_validity_sha256"]=digest(ev["decision_validity"])
     return {**result, "revision_sha256":digest(result)}
 
 def verify_cycle_plan_revision(cycle):

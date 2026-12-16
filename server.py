@@ -12,6 +12,7 @@ import json, os, sqlite3, uuid, datetime, hashlib, re, shutil, subprocess
 
 from services.system.msc_master_ownership import claim_entrypoint, owned_path, state_root
 from services.system.msc_master_entrypoint import CONTRACT_PATH, runtime_contract, serve_master
+from services.system.msc_master_inventory import INVENTORY_PATH, component_inventory
 
 ROOT = Path(__file__).resolve().parent
 if __name__ == "__main__":
@@ -525,6 +526,8 @@ class H(BaseHTTPRequestHandler):
         raw=HTML.encode(); self.send_response(200); self.send_header('Content-Type','text/html; charset=utf-8'); self.send_header('Content-Length',str(len(raw))); self.end_headers(); self.wfile.write(raw)
     def do_GET(self):
         u=urlparse(self.path)
+        if u.path == INVENTORY_PATH:
+            return self.json(200, component_inventory(self.runtime_entrypoint, STATE_DIR))
         if u.path == CONTRACT_PATH:
             return self.json(200, runtime_contract(self.runtime_entrypoint))
         if u.path == '/api/health':

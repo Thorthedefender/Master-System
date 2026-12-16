@@ -1,0 +1,140 @@
+"""PR37-004: read-only evidence inventory, never an authority grant.
+
+Only fixed native health endpoints are queried. A bounded, single-flight cache
+isolates DNS/socket stalls from request threads; no request-supplied targets,
+redirects, proxy credentials, response bodies or URLs enter the inventory.
+"""
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from services.system.msc_master_ownership import ENTRYPOINTS, STORES, owned_path, OwnershipError
+
+SCHEMA = "MSC-MASTER-COMPONENT-INVENTORY-1.0"
+INVENTORY_PATH = "/api/master/component-inventory"
+TTL_SECONDS = 30
+MAX_RESPONSE = 16384
+_EXTERNAL = {
+    "msc-ingest-node": ("MASTER_INGEST_URL", "http://msc-ingest-node:8085", 1),
+    "msc-receipt-sandbox": ("MASTER_SANDBOX_URL", "http://msc-receipt-sandbox:8090", 1),
+    "msc-secure-connector": ("MSC_CONNECTOR_INTERNAL_URL", "", 3),
+}
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def _probe(base):
+    try:
+        parsed = urlsplit(base)
+        if (parsed.scheme not in {"http", "https"} or not parsed.hostname or
+                parsed.username is not None or parsed.password is not None or
+                parsed.query or parsed.fragment or parsed.path not in {"", "/"}):
+            return "invalid_configuration", "unknown"
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+        req = urllib.request.Request(base.rstrip("/") + "/health",
+                                     headers={"Accept": "application/json"})
+        with opener.open(req, timeout=2) as response:
+            raw = response.read(MAX_RESPONSE + 1)
+            if len(raw) > MAX_RESPONSE:
+                return "reachable", "unknown"
+            try:
+                body = json.loads(raw)
+            except (ValueError, UnicodeError):
+                return "reachable", "unknown"
+            health = body.get("ok") if isinstance(body, dict) else None
+            return "reachable", "healthy" if health is True else "unhealthy" if health is False else "unknown"
+    except urllib.error.HTTPError as exc:
+        code = exc.code
+        exc.close()
+        return "reachable", "unhealthy" if code >= 500 else "unknown"
+    except (OSError, ValueError):
+        return "unreachable", "unknown"
+
+
+class ProbeCache:
+    """At most one in-flight daemon per fixed component, even if DNS stalls."""
+    def __init__(self, probe=_probe, clock=time.monotonic):
+        self.probe = probe
+        self.clock = clock
+        self.lock = threading.Lock()
+        self.pending = set()
+        self.results = {}
+
+    def _run(self, name, base):
+        try:
+            reachability, health = self.probe(base)
+        except Exception:
+            reachability, health = "unknown", "unknown"
+        with self.lock:
+            self.results[name] = (base, self.clock(), reachability, health)
+            self.pending.discard(name)
+
+    def observe(self, name, base):
+        if name not in _EXTERNAL:
+            raise ValueError("unknown_probe_component")
+        with self.lock:
+            record = self.results.get(name)
+            if record is not None and record[0] == base:
+                age = max(0, self.clock() - record[1])
+                if age < TTL_SECONDS:
+                    return {"reachability": record[2], "health": record[3],
+                            "evidence_age_seconds": round(age, 3), "evidence": "native_health_http"}
+            if name not in self.pending:
+                self.pending.add(name)
+                try:
+                    threading.Thread(target=self._run, args=(name, base), daemon=True,
+                                     name="msc-inventory-" + name).start()
+                except Exception:
+                    self.pending.discard(name)
+            return {"reachability": "unknown", "health": "unknown", "evidence_age_seconds": None,
+                    "evidence": "stale_or_pending"}
+
+
+_CACHE = ProbeCache()
+
+
+def component_inventory(entrypoint, root, *, environ=None, cache=None):
+    if entrypoint not in ENTRYPOINTS:
+        raise ValueError("unknown_master_entrypoint")
+    environ = os.environ if environ is None else environ
+    cache = _CACHE if cache is None else cache
+    layer = ENTRYPOINTS.index(entrypoint)
+    rows = []
+    for index, owner in enumerate(ENTRYPOINTS):
+        for filename in STORES[owner]:
+            active = index <= layer
+            storage = "not_configured"
+            if active:
+                try:
+                    path = owned_path(Path(root), owner, filename)
+                    storage = "present" if path.is_file() else "missing"
+                except (OSError, OwnershipError, RuntimeError):
+                    storage = "invalid_or_unavailable"
+            rows.append({"id": filename, "kind": "native_store", "owner": owner,
+                         "implemented": True, "configured": active, "storage": storage,
+                         "reachability": "not_applicable", "health": "unknown",
+                         "evidence": "local_path_inspection", "evidence_age_seconds": 0})
+    for name, (key, default, minimum) in _EXTERNAL.items():
+        base = environ.get(key, default).strip() if layer >= minimum else ""
+        status = cache.observe(name, base) if base else {
+            "reachability": "disabled", "health": "unknown", "evidence": "configuration",
+            "evidence_age_seconds": None}
+        rows.append({"id": name, "kind": "native_service", "implemented": True,
+                     "configured": bool(base), **status})
+    for name in ("ai-master-future", "ai-lab-future"):
+        rows.append({"id": name, "kind": "placeholder", "implemented": False,
+                     "configured": False, "reachability": "not_applicable", "health": "unknown",
+                     "evidence": "repository_placeholder", "evidence_age_seconds": None})
+    return {"schema": SCHEMA, "entrypoint": entrypoint, "components": rows,
+            "complete_project_inventory": False, "grants_authority": False,
+            "host_acceptance_verified": False}

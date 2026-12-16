@@ -172,6 +172,7 @@ def require_no_pending_attempt(con,sid):
         (sid,MAX_TASKS*attempts.MAX_ATTEMPTS+1)).fetchall()
     if len(rows)>MAX_TASKS*attempts.MAX_ATTEMPTS:
         raise ValueError("autonomy_attempt_registry_limit")
+    transient=[]
     for aid,tid,generation,raw,ack_raw in rows:
         start=attempts.verify(raw)
         if (start["attempt_id"],start["task_id"],start["schedule_id"],start["generation"])!=(aid,tid,sid,generation) or aid!=attempts.identity(tid,generation) or start["phase"]!="STARTED" or start["reason"]!="local_review_started":
@@ -188,11 +189,13 @@ def require_no_pending_attempt(con,sid):
             classification=retry.load(con,start,ack)
             if classification["disposition"]!="LOCAL_TRANSIENT":
                 raise PermissionError("autonomy_retry_classification_hold")
+            transient.append(classification)
             continue
         if ack["reason"] in ("dispatch_uncertain","lease_expired"):
             raise PermissionError("autonomy_attempt_reconciliation_required")
         if ack["hold_sha256"] is not None:
             raise ValueError("autonomy_attempt_unexpected_hold")
+    return transient
 
 def require_retry_admission(con,sid,now):
     from services.fabric import msc_autonomy_retry_classification as retry

@@ -103,8 +103,5 @@ def record(con,tid,generation,holder,token,expected_start_sha256,code,now,*,envi
     return r
 
 def require_retry_admission(con,sid,now):
-    """Until backoff is wired, even local transient reports remain held."""
-    scheduler.tx(con);clock(now)
-    if con.execute("""SELECT 1 FROM cognitive_autonomy_retry_classifications r
-        JOIN cognitive_autonomy_attempts a ON a.attempt_id=r.attempt_id WHERE a.schedule_id=? LIMIT 1""",(sid,)).fetchone():
-        raise PermissionError("autonomy_retry_timing_required")
+    from services.fabric import msc_autonomy_retry_backoff as backoff
+    return backoff.require_admission(con,sid,now)

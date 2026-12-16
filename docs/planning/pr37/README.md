@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–087, 089–090, 092–093, 095, 097–099 and 101–102 implementation submitted, validation pending; 088, 091, 094, 096 and 100 partially implemented, validation pending; 103–500 remain OPEN. No transaction formally accepted.
+Transactions 001–087, 089–090, 092–093, 095, 097–099 and 101–103 implementation submitted, validation pending; 088, 091, 094, 096, 100 and 104 partially implemented, validation pending; 105–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -139,8 +139,8 @@ Transactions 001–087, 089–090, 092–093, 095, 097–099 and 101–102 imple
 | PR37-100 | PARTIAL_VALIDATION_PENDING | Reasoning acceptance gate |
 | PR37-101 | IMPLEMENTED_VALIDATION_PENDING | Goal normalization |
 | PR37-102 | IMPLEMENTED_VALIDATION_PENDING | Goal decomposition |
-| PR37-103 | OPEN | Plan graph validation |
-| PR37-104 | OPEN | Alternative plan generation |
+| PR37-103 | IMPLEMENTED_VALIDATION_PENDING | Plan graph validation |
+| PR37-104 | PARTIAL_VALIDATION_PENDING | Alternative plan generation |
 | PR37-105 | OPEN | Feasibility assessment |
 | PR37-106 | OPEN | Immutable plan revisions |
 | PR37-107 | OPEN | Plan impact preview |
@@ -840,3 +840,10 @@ Next scoped transaction: PR37-101. Workstream 02 implementation pass concluded; 
 PR37-101 `8fbbfbf`: explicit canonical goal contract with outcome, existing scope, allowed effect, review-only permission, original constraints and typed completion conditions. Legacy goals remain conditional; no caller approval or actual completion certification. Goal metadata excluded from inference seed and derived output. PR37-102 `85fcda3`: explicit bounded hierarchy with required/optional child edges, duplicate/orphan/cycle/depth rejection and recursively verified projected completion rollup; failed or unknown required descendants prevent parent match. No automatic prose decomposition, independent subgoal execution, persistent task scheduler or external completion proof. Fifteen regression methods added, unexecuted; local git ls-remote confirmed DNS failure exit 128. Legacy goal disposition compatibility requires UI and end-to-end tests. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096 and 100 remain partial.
 
 Next scoped transaction: PR37-103 (Plan graph validation).
+
+
+## PR37 implementation batch 103–104
+
+PR37-103 `c9cd467`: explicit bounded plan DAG, stable topological order, duplicate/cycle/orphan/unreachable rejection, required goal coverage and transitive prerequisite closure; metadata excluded from admitted facts, receipt checked in core/executive. PR37-104 `ecd7fd8`: up to eight dependency-closed review alternatives, unchanged global hard-constraint checks, exclusion of unknown/retired/mismatched/write/unverified capability references, exact admitted reported step costs and ordinal risk comparison without selecting a winner. PARTIAL: autonomous plan synthesis, live capability/grant/capacity checks, plan-specific consequence/constraint verification and actual feasibility remain outstanding. All capability-dependent variants excluded conservatively until live preflight is supported. Sixteen regression methods added, unexecuted; fresh local git ls-remote returned DNS failure exit 128. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100 and 104 remain partial.
+
+Next scoped transaction: PR37-105 (Feasibility assessment).

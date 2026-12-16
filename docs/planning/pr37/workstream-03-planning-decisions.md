@@ -12,8 +12,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 |---|---|---|---|
 | PR37-101 | Goal normalization | Explicit outcome, scope, constraints and completion checks required. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-102 | Goal decomposition | Parent cannot finish before required subgoals verify. | IMPLEMENTED_VALIDATION_PENDING |
-| PR37-103 | Plan graph validation | Reject cycles, missing prerequisites and unreachable mandatory steps. | OPEN |
-| PR37-104 | Alternative plan generation | Compare feasible alternatives on constraints and risk. | OPEN |
+| PR37-103 | Plan graph validation | Reject cycles, missing prerequisites and unreachable mandatory steps. | IMPLEMENTED_VALIDATION_PENDING |
+| PR37-104 | Alternative plan generation | Compare feasible alternatives on constraints and risk. | PARTIAL_VALIDATION_PENDING |
 | PR37-105 | Feasibility assessment | Verify capability, grant, inputs and resources for every step. | OPEN |
 | PR37-106 | Immutable plan revisions | Pin execution to plan digest and change reason. | OPEN |
 | PR37-107 | Plan impact preview | Show affected scope, expected effect, cost and blockers without mutation. | OPEN |
@@ -128,3 +128,10 @@ Each package extends, rather than replaces, its original acceptance criterion. I
 PR37-101 `8fbbfbf`: explicit canonical goal contract with outcome, existing scope, allowed effect, review-only permission, original constraints and typed completion conditions. Legacy goals remain conditional; no caller approval or actual completion certification. Goal metadata excluded from inference seed and derived output. PR37-102 `85fcda3`: explicit bounded hierarchy with required/optional child edges, duplicate/orphan/cycle/depth rejection and recursively verified projected completion rollup; failed or unknown required descendants prevent parent match. No automatic prose decomposition, independent subgoal execution, persistent task scheduler or external completion proof. Fifteen regression methods added, unexecuted; local git ls-remote confirmed DNS failure exit 128. Legacy goal disposition compatibility requires UI and end-to-end tests. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096 and 100 remain partial.
 
 Next scoped transaction: PR37-103 (Plan graph validation).
+
+
+## PR37 implementation batch 103–104
+
+PR37-103 `c9cd467`: explicit bounded plan DAG, stable topological order, duplicate/cycle/orphan/unreachable rejection, required goal coverage and transitive prerequisite closure; metadata excluded from admitted facts, receipt checked in core/executive. PR37-104 `ecd7fd8`: up to eight dependency-closed review alternatives, unchanged global hard-constraint checks, exclusion of unknown/retired/mismatched/write/unverified capability references, exact admitted reported step costs and ordinal risk comparison without selecting a winner. PARTIAL: autonomous plan synthesis, live capability/grant/capacity checks, plan-specific consequence/constraint verification and actual feasibility remain outstanding. All capability-dependent variants excluded conservatively until live preflight is supported. Sixteen regression methods added, unexecuted; fresh local git ls-remote returned DNS failure exit 128. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100 and 104 remain partial.
+
+Next scoped transaction: PR37-105 (Feasibility assessment).

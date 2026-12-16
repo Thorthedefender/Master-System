@@ -20,7 +20,7 @@ class TechnicalSemanticTests(unittest.TestCase):
         self.token="synthetic-semantic-token-"+"x"*32
         self.grant={"token_sha256":hashlib.sha256(self.token.encode()).hexdigest(),
             "project":"fixture-project","principal":"fixture-principal",
-            "actions":["stage","view","review","remove"],"sources":[]}
+            "actions":["stage","view","review","remove","index"],"sources":[]}
         self.raw={}
         self.scope=None
 
@@ -222,8 +222,7 @@ class TechnicalSemanticTests(unittest.TestCase):
         self.assertFalse(p["automatic_merge"])
         self.assertIsNone(p["truth_confidence"])
         self.approve(row)
-        with self.assertRaises(ValueError):
-            sem.review(self.store,self.scope,{**body,"revision":1,"preview_token":p["preview_token"],"confirm":True})
+        self.assertTrue(sem.review(self.store,self.scope,{**body,"revision":1,"preview_token":p["preview_token"],"confirm":True})["idempotent_replay"])
         result=self.inventory()
         self.assertEqual(result["accepted_unique_records"],1)
         self.assertEqual(result["automatic_accepted"],0)
@@ -240,6 +239,58 @@ class TechnicalSemanticTests(unittest.TestCase):
             self.assertEqual(self.inventory()["accepted_unique_records"],1)
             with self.store.connect() as c:
                 self.assertEqual(c.execute("PRAGMA quick_check").fetchone()[0],"ok")
+
+    def test_index_preview_swap_and_stale_scope(self):
+        key=self.source("manifest",self.fact())
+        self.stage(key)
+        self.approve(self.inventory()["items"][0])
+        p=sem.index_preview(self.store,self.scope)
+        self.assertEqual(p["unique_count"],1)
+        sem.index_commit(self.store,self.scope,{"preview_token":p["preview_token"],"confirm":True})
+        found=sem.search(self.store,self.scope,"service-a","version")
+        self.assertTrue(found["index_current"])
+        self.assertEqual(found["items"][0]["value"],"1.2")
+        narrow=self.authorize({**self.grant,"sources":[]})
+        self.assertEqual(sem.search(self.store,narrow,"service-a","version")["items"],[])
+        sem.remove(self.store,self.scope,{**self.key(key),"confirm":True})
+        self.assertEqual(sem.search(self.store,self.scope,"service-a","version")["items"],[])
+        with self.assertRaises(ValueError):
+            sem.index_commit(self.store,self.scope,{"preview_token":p["preview_token"],"confirm":True})
+
+    def test_index_and_review_atomic_faults(self):
+        import sqlite3
+        key=self.source("manifest",self.fact())
+        self.stage(key)
+        row=self.inventory()["items"][0]
+        with self.store.connect() as c:
+            c.execute("""CREATE TRIGGER semantic_receipt_fault BEFORE INSERT ON technical_semantic_receipt
+                BEGIN SELECT RAISE(ABORT,'fixture fault'); END""")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.approve(row)
+        self.assertEqual(self.inventory()["items"][0]["status"],"pending")
+        with self.store.connect() as c:
+            c.execute("DROP TRIGGER semantic_receipt_fault")
+        self.approve(row)
+        p=sem.index_preview(self.store,self.scope)
+        body={"preview_token":p["preview_token"],"confirm":True}
+        sem.index_commit(self.store,self.scope,body)
+        with self.store.connect() as c:
+            c.execute("""CREATE TRIGGER semantic_index_fault BEFORE INSERT ON technical_semantic_index_entry
+                BEGIN SELECT RAISE(ABORT,'fixture fault'); END""")
+        with self.assertRaises(sqlite3.IntegrityError):
+            sem.index_commit(self.store,self.scope,body)
+        self.assertTrue(sem.search(self.store,self.scope,"service-a","version")["index_current"])
+
+    def test_batch_reprocess_and_diagnostics(self):
+        a=self.source("manifest",self.fact())
+        b=self.source("protected",b"held",source_class="protected_review")
+        items=[{**self.key(k),"content_base64":base64.b64encode(self.raw[k]).decode()} for k in (a,b)]
+        self.assertEqual(sem.reprocess_preview(self.store,self.scope,items[0])["new_unique"],1)
+        result=sem.batch_stage(self.store,self.scope,{"items":items,"confirm":True})
+        self.assertEqual(len(result["items"]),2)
+        self.assertEqual(sem.reprocess_preview(self.store,self.scope,items[0])["duplicate_unique"],1)
+        self.assertEqual(sem.diagnostics(self.store,self.scope)["external_embedding"],"disabled")
+        self.assertEqual(self.inventory()["accepted_unique_records"],0)
 
 
 if __name__=="__main__":

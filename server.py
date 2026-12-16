@@ -11,7 +11,8 @@ from urllib.parse import urlparse, parse_qs
 import json, os, sqlite3, uuid, datetime, hashlib, re, shutil, subprocess
 
 from services.system.msc_master_ownership import claim_entrypoint, owned_path, state_root
-from services.system.msc_master_config import startup_value
+from services.system.msc_master_config import startup_value, startup_snapshot
+from services.system.msc_master_feature_matrix import FEATURE_PATH, MATRIX, enabled_features
 from services.system.msc_master_config_provenance import PROVENANCE_PATH, configuration_provenance
 from services.system.msc_master_config_rollout import ROLLOUT_PATH
 from services.system.msc_master_entrypoint import CONTRACT_PATH, runtime_contract, serve_master
@@ -562,7 +563,7 @@ class H(BaseHTTPRequestHandler):
         # Legacy GET routes can synchronize work or initialize records.
         # Only explicitly read-only diagnostics remain available in degraded boot.
         safe = {'/api/health', CONTRACT_PATH, INVENTORY_PATH, TOPOLOGY_PATH,
-                CATALOG_PATH, COMPATIBILITY_PATH, READINESS_PATH, LIFECYCLE_PATH, HEALTH_MATRIX_PATH, POLICY_PATH, PROVENANCE_PATH, ROLLOUT_PATH}
+                CATALOG_PATH, COMPATIBILITY_PATH, READINESS_PATH, LIFECYCLE_PATH, HEALTH_MATRIX_PATH, POLICY_PATH, PROVENANCE_PATH, ROLLOUT_PATH, FEATURE_PATH}
         route = urlparse(self.path).path
         if route in safe:
             return False
@@ -573,6 +574,12 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         if self._boot_read_held(): return
         u=urlparse(self.path)
+        if u.path == FEATURE_PATH:
+            config, _ = startup_snapshot()
+            if config is None or config.entrypoint != self.runtime_entrypoint:
+                return self.json(200, {'status': 'unmanaged', 'grants_authority': False})
+            return self.json(200, MATRIX.report(enabled_features(config.values), self._boot_snapshot(),
+                               component_inventory(self.runtime_entrypoint, STATE_DIR)))
         if u.path == ROLLOUT_PATH:
             rollout = getattr(self.server, 'master_config_rollout', None)
             if rollout is None:

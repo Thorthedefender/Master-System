@@ -13,6 +13,7 @@ import uuid
 from pathlib import Path
 from types import MappingProxyType
 from urllib.parse import urlsplit
+from services.system.msc_master_feature_matrix import MATRIX, MODES, enabled_features
 
 SCHEMA = "MSC-MASTER-CONFIG-1.0"
 PROFILES = ("server", "server_integrated", "server_attention_integrated", "server_runtime")
@@ -93,6 +94,13 @@ def _secret(raw):
     return _text(raw)
 
 
+def _remote_mode(raw):
+    value = raw.strip().lower() or 'disabled'
+    if value not in MODES:
+        raise ValueError()
+    return value
+
+
 def _spec(root):
     return {
         "MASTER_CONFIG_SCHEMA_VERSION": (0, "1", lambda v: _integer(v, 1, 1)),
@@ -113,6 +121,7 @@ def _spec(root):
         "MSC_REQUIRE_CONNECTOR_ADMIN_ROLE": (3, "false", _boolean),
         "MSC_REQUIRE_PERSON_AUTH": (3, "false", _boolean),
         "MSC_REMOTE_PUBLIC": (3, "false", _boolean),
+        "MSC_REMOTE_ACCESS_MODE": (3, "disabled", _remote_mode),
     }
 
 
@@ -142,6 +151,8 @@ def parse_master_config(entrypoint, root, environ=None):
     # calls. Do not certify such a contradictory canonical configuration.
     if layer >= 3 and values["MSC_CONNECTOR_INTERNAL_URL"] and not values["MSC_CONNECTOR_INTERNAL_TOKEN"].strip():
         raise ConfigError("connector_token_required")
+    if MATRIX.conflicts(enabled_features(values)):
+        raise ConfigError("incompatible_feature_dependencies")
     return MasterConfig(entrypoint, MappingProxyType(values), MappingProxyType(sources))
 
 

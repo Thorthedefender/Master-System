@@ -923,7 +923,7 @@ def _bool_env(name: str, default: bool = False) -> bool:
 
 
 def remote_status() -> dict:
-    mode = os.environ.get("MSC_REMOTE_ACCESS_MODE", "disabled").strip().lower() or "disabled"
+    mode = startup_value("MSC_REMOTE_ACCESS_MODE", lambda: os.environ.get("MSC_REMOTE_ACCESS_MODE", "disabled").strip().lower() or "disabled")
     remote_url = os.environ.get("MSC_REMOTE_ACCESS_URL", "").strip()
     lan_url = os.environ.get("MSC_LAN_URL", "").strip()
     hostname = os.environ.get("MSC_REMOTE_HOSTNAME", "").strip()

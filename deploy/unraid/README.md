@@ -292,7 +292,10 @@ The private gateway shares the Tailscale container network namespace and listens
 No Funnel, exit node or subnet router is configured. Do not forward 8010,
 8000, 8443, 8085 or 8090 from the internet. Tailscale coordination and
 relay connectivity are external dependencies; a working LAN is not proof
-of remote connectivity. The local diagnostic does not prove cellular reachability.
+of remote connectivity. The local diagnostic does not prove cellular reachability. A successful
+activation does not recreate Master, so its configuration-only remote status
+may remain unchanged until its next approved restart. The actual HTTPS URL
+printed by the diagnostic is the client configuration value.
 To disable the private route, run
 `docker compose --profile remote stop msc-remote-access msc-private-edge`
 from this directory. Keep persistent node state for later use.

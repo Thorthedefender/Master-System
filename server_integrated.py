@@ -28,6 +28,7 @@ from urllib.parse import parse_qs, urlparse
 from urllib.request import Request, urlopen
 
 from services.system.msc_master_ownership import claim_entrypoint, owned_path
+from services.system.msc_master_config import startup_value
 from services.system.msc_master_write_arbitration import WriteConflict
 from services.system.msc_master_compatibility import CompatibilityError, ROUTES, negotiate
 from services.system.msc_master_entrypoint import CONTRACT_PATH, runtime_contract, serve_master
@@ -48,8 +49,8 @@ from services.system.msc_master_degraded_policy import proxy_write_held
 
 
 ROOT = Path(__file__).resolve().parent
-INGEST_UPSTREAM = os.environ.get("MASTER_INGEST_URL", "http://msc-ingest-node:8085").rstrip("/")
-SANDBOX_UPSTREAM = os.environ.get("MASTER_SANDBOX_URL", "http://msc-receipt-sandbox:8090").rstrip("/")
+INGEST_UPSTREAM = startup_value("MASTER_INGEST_URL", lambda: os.environ.get("MASTER_INGEST_URL", "http://msc-ingest-node:8085").rstrip("/"))
+SANDBOX_UPSTREAM = startup_value("MASTER_SANDBOX_URL", lambda: os.environ.get("MASTER_SANDBOX_URL", "http://msc-receipt-sandbox:8090").rstrip("/"))
 DASHBOARD_PAGE = master.WEB / "routes" / "master" / "dashboard" / "index.html"
 NODE_PAGE = master.WEB / "routes" / "master" / "node" / "index.html"
 CONTROL_PAGE = master.WEB / "routes" / "master" / "control" / "index.html"
@@ -62,12 +63,12 @@ BRAIN_PAGE = master.WEB / "routes" / "master" / "brain" / "index.html"
 MEMORY_PAGE = master.WEB / "routes" / "master" / "memory" / "index.html"
 WORLD_PAGE = master.WEB / "routes" / "master" / "world" / "index.html"
 INGEST_FIXTURE = master.WEB / "fixtures" / "msc-ingest-control-center-v1.json"
-UPDATE_MANIFEST = Path(os.environ.get("MASTER_UPDATE_MANIFEST", str(ROOT / "config" / "msc-update-manifest.json")))
-UPDATE_STATE_DIR = Path(os.environ.get("MASTER_UPDATE_STATE_DIR", "/update-state"))
-UPDATE_CACHE_DIR = Path(os.environ.get("MASTER_UPDATE_CACHE_DIR", "/update-cache"))
-PROXY_MAX_BODY = int(os.environ.get("MASTER_INGEST_PROXY_MAX_BODY", str(64 * 1024 * 1024)))
-INGEST_UPLOAD_MAX_BODY = int(os.environ.get("MASTER_INGEST_UPLOAD_MAX_BODY", str(8 * 1024 * 1024 * 1024)))
-PROXY_TIMEOUT = float(os.environ.get("MASTER_INGEST_PROXY_TIMEOUT_SECONDS", "900"))
+UPDATE_MANIFEST = Path(startup_value("MASTER_UPDATE_MANIFEST", lambda: os.environ.get("MASTER_UPDATE_MANIFEST", str(ROOT / "config" / "msc-update-manifest.json"))))
+UPDATE_STATE_DIR = Path(startup_value("MASTER_UPDATE_STATE_DIR", lambda: os.environ.get("MASTER_UPDATE_STATE_DIR", "/update-state")))
+UPDATE_CACHE_DIR = Path(startup_value("MASTER_UPDATE_CACHE_DIR", lambda: os.environ.get("MASTER_UPDATE_CACHE_DIR", "/update-cache")))
+PROXY_MAX_BODY = startup_value("MASTER_INGEST_PROXY_MAX_BODY", lambda: int(os.environ.get("MASTER_INGEST_PROXY_MAX_BODY", str(64 * 1024 * 1024))))
+INGEST_UPLOAD_MAX_BODY = startup_value("MASTER_INGEST_UPLOAD_MAX_BODY", lambda: int(os.environ.get("MASTER_INGEST_UPLOAD_MAX_BODY", str(8 * 1024 * 1024 * 1024))))
+PROXY_TIMEOUT = startup_value("MASTER_INGEST_PROXY_TIMEOUT_SECONDS", lambda: float(os.environ.get("MASTER_INGEST_PROXY_TIMEOUT_SECONDS", "900")))
 CLIENT_TYPES = {
     "desktop": ("application/vnd.microsoft.portable-executable", ".exe"),
     "android": ("application/vnd.android.package-archive", ".apk"),

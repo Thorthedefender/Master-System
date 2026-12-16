@@ -57,7 +57,8 @@ def validate_inventory(stores=None):
 
 
 def state_root(repository_root: Path) -> Path:
-    return Path(os.environ.get("MASTER_DATA_DIR", str(repository_root / ".master-runtime"))).resolve()
+    from services.system.msc_master_config import startup_value
+    return Path(startup_value("MASTER_DATA_DIR", lambda: os.environ.get("MASTER_DATA_DIR", str(repository_root / ".master-runtime")))).resolve()
 
 
 def owned_path(root: Path, owner: str, filename: str) -> Path:
@@ -152,10 +153,13 @@ def claim_entrypoint(entrypoint: str, repository_root: Path) -> None:
     global _PROCESS_LEASE
     if _PROCESS_LEASE is not None:
         raise OwnershipError("duplicate_master_entrypoint")
-    root = state_root(repository_root)
+    from services.system.msc_master_config import parse_master_config, bind_startup_config
+    config = parse_master_config(entrypoint, repository_root)
+    root = Path(config.values['MASTER_DATA_DIR']).resolve()
     lease = RuntimeLease(root).acquire()
     try:
         inventory_for(entrypoint, root)
+        bind_startup_config(config)
     except BaseException:
         lease.close()
         raise

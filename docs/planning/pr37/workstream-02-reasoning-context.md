@@ -11,8 +11,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | Transaction | Major fix / upgrade | Proposed minimum acceptance criterion | Status |
 |---|---|---|---|
 | PR37-051 | Reasoning request contract | Validate objective, constraints, evidence scope, output schema and budget. | IMPLEMENTED_VALIDATION_PENDING |
-| PR37-052 | Cognitive lifecycle | Durable context, inference, verification and disposition stages; no partial-as-final. | OPEN |
-| PR37-053 | Context manifest | Every input has origin, revision, grant and relevance; flag missing evidence. | OPEN |
+| PR37-052 | Cognitive lifecycle | Durable context, inference, verification and disposition stages; no partial-as-final. | IMPLEMENTED_VALIDATION_PENDING |
+| PR37-053 | Context manifest | Every input has origin, revision, grant and relevance; flag missing evidence. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-054 | Context retrieval relevance | Labeled fixtures exclude irrelevant and cross-project distractors. | OPEN |
 | PR37-055 | Temporal context integrity | Changed chronology and stale facts tested. | OPEN |
 | PR37-056 | Identity grounding | Raw names never implicitly associate with confirmed identities. | OPEN |
@@ -129,3 +129,12 @@ Each package extends, rather than replaces, its original acceptance criterion. I
 - Local git ls-remote executed and failed (Could not resolve host: github.com, exit 128). All ten new regression methods from 050–051 remain unexecuted; GitHub source/commit read-back completed. No manual Actions dispatch, merge, deployment or host acceptance.
 
 Next transaction: PR37-052 (Cognitive lifecycle).
+
+
+## PR37 implementation batch 052–053
+
+- **PR37-052** — `d6c6444b9536d85c70ed4e80c839798dc3ce2bf4`. Audited native core cycle and executive coordinator. Added additive cognitive_stage_receipts table, ordered context/inference/verification/disposition receipts per run and lane, atomic core disposition plus cycle insert, independent structural/non-execution checks before disposition, durable incomplete/failed state, no automatic replay. Executive failure retains incomplete executive receipt even if core candidate persisted. Recent state shows bounded stage receipts; prior legacy cycles are not certified. Four new regression methods cover interruption of inference and verifier, executive failure and successful/illegal transitions. Follow-up holds feedback for newly journaled incomplete core/executive cycles. Structural gate is not independent factual or constraint verification; executive results are not cross-store atomic and prior internal effects may remain. Stage history retention and full restart fault execution pending.
+- **PR37-053** — `32d911437cda7029a5eb74da8d8cf51e3fd4a643`. Added persisted native context manifest for objective/constraints, caller reports, memory recall, world summary/entities/relations, associative matches and actual evaluated rule-set projection. Record origin, observed projection digest, world revision when available, freshness/relevance, and actual legacy-shared admission status; unknown provenance/revision remains explicit. HTTP adapters bind validated preflight mode with reset on exit and return typed 409 for required missing evidence. Explicit scope holds before fabric phases if required source absent; later incomplete evidence holds before candidate completion, without claiming rollback. Legacy shared calls preserve candidate-only output with context gaps. Six regression methods cover manifest origin/authority distinction, missing source, missing origin/stale evidence, malformed counts, native absent source hold and manifest persistence. Rule projection digest cap 1000 rules/1 MiB; manifest 320 rows/256 KiB per record digest input, no new retrieval access. Relevance is observed/native metadata not calibrated. Source-level authorization, authentic source revision, complete evidence and cross-store atomicity are unverified. Conservative explicit requirements are implementation choices, not owner-granted access.
+- Follow-up `141ef651891804459bf400acdbcd165a2a8df8c5`: feedback hold for incomplete journaled cycles, hashed declared source references, stricter digest/reference gaps and documentation. Fresh local git ls-remote failed DNS (exit 128); ten new test methods remain unexecuted. No manual Actions dispatch, merge, deployment or host acceptance.
+
+Next transaction: PR37-054 (Context retrieval relevance).

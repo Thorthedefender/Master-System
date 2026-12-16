@@ -67,6 +67,7 @@ from services.fabric.msc_plan_alternatives import generate as generate_plan_alte
 from services.fabric.msc_plan_feasibility import assess as assess_feasibility, verify_cycle_feasibility
 from services.fabric.msc_plan_revision import snapshot as plan_revision_snapshot, verify_cycle_plan_revision, supersede as supersede_plans
 from services.fabric.msc_plan_impact import preview as preview_impact, verify_cycle_impact
+from services.fabric.msc_plan_approval import DDL as PLAN_REVIEW_DDL, authorize as authorize_plan_review, review_receipt as plan_review_receipt, store_or_check as store_or_check_plan_review
 from services.fabric.msc_source_dependencies import index as source_index, validate_current, verify_current_cycle
 from services.fabric.msc_replay_cache import bind_dependencies
 from services.fabric.msc_private_reasoning_telemetry import measure, completed, summary as telemetry_summary
@@ -170,6 +171,8 @@ class CognitiveCycleEngine:
                 previous_cycle_id TEXT PRIMARY KEY, current_cycle_id TEXT NOT NULL UNIQUE,
                 supersession_sha256 TEXT NOT NULL UNIQUE, receipt_json TEXT NOT NULL,
                 created_at TEXT NOT NULL)""")
+
+            con.execute(PLAN_REVIEW_DDL)
 
     @staticmethod
     def _observation_facts(observations: dict[str, Any]) -> dict[str, Any]:
@@ -751,6 +754,43 @@ class CognitiveCycleEngine:
             con.execute("INSERT INTO cognitive_plan_supersessions VALUES(?,?,?,?,?)",
                 (receipt["previous_cycle_id"],receipt["current_cycle_id"],receipt["supersession_sha256"],json.dumps(receipt,sort_keys=True),_now()))
         return receipt
+
+    def _plan_review(self, headers, body, *, record):
+        """Internal only: bind review to a stored completed candidate, never dispatch."""
+        from datetime import datetime, timezone
+        if not explicit_scope():
+            raise PermissionError("explicit_reasoning_scope_required")
+        grant=authorize_plan_review(headers,body)
+        with self._lock, self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            row=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",
+                            (grant["cycle_id"],)).fetchone()
+            if row is None:
+                raise PermissionError("plan_review_revision_unavailable")
+            stored=json.loads(row["result_json"])
+            if ("plan_impact" not in stored.get("evidence",{}) or
+                "plan_revision" not in stored["evidence"]):
+                raise PermissionError("plan_review_revision_unavailable")
+            verify_context(stored,stored["context_compression"])
+            verify_cycle_plan_graph(stored)
+            verify_cycle_plan_alternatives(stored)
+            verify_cycle_feasibility(stored)
+            verify_cycle_impact(stored)
+            verify_cycle_plan_revision(stored)
+            stages=read_receipts(con,stored["runtime_context"]["run_id"])
+            if stages.get("core",{}).get("status")!="candidate_complete" or ("executive" in stages and stages["executive"]["status"]!="candidate_complete"):
+                raise PermissionError("plan_review_revision_incomplete")
+            current=authorize_plan_review(headers,body)
+            if current!=grant:
+                raise PermissionError("plan_review_grant_changed")
+            receipt=plan_review_receipt(stored,current)
+            return store_or_check_plan_review(con,receipt,record=record,now=datetime.now(timezone.utc))
+
+    def record_plan_review(self, headers, body):
+        return self._plan_review(headers,body,record=True)
+
+    def recheck_plan_review(self, headers, body):
+        return self._plan_review(headers,body,record=False)
 
     def recent(self, limit: int = 20) -> list[dict[str, Any]]:
         limit = max(1, min(100, int(limit)))

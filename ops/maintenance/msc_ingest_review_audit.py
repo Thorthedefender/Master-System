@@ -19,7 +19,7 @@ from services.ingest.msc_ingest_backlog_detail import (
     age_distribution, domain_breakdown, hourly_flow,
 )
 from services.ingest.msc_ingest_backlog_profile import (
-    source_format_breakdown, confidence_distribution, review_gate_breakdown,
+    source_format_breakdown, confidence_distribution, review_gate_breakdown, extraction_coverage_breakdown,
 )
 
 
@@ -61,12 +61,12 @@ def audit(db: Path, *, as_of=None, hours=24) -> dict:
         captured_at = datetime.now(timezone.utc)
         snapshot_time = as_of or captured_at
         return {
-            "schema": "MSC-PR36-REVIEW-AUDIT-1.4",
+            "schema": "MSC-PR36-REVIEW-AUDIT-1.5",
             "baseline_comparison": baseline_comparison(totals, captured_at=captured_at),
             "historical_disposition_counts": historical,
             "current_staged_totals": totals,
             "current_staged_combined": combined,
-            "reason_taxonomy": "MSC-INGEST-REVIEW-REASON-1.3",
+            "reason_taxonomy": "MSC-INGEST-REVIEW-REASON-1.4",
             "reason_counts": active_reason_counts(conn),
             "queue_age": age_distribution(conn, as_of=snapshot_time),
             "hourly_flow": hourly_flow(conn, as_of=snapshot_time, hours=hours),
@@ -74,6 +74,7 @@ def audit(db: Path, *, as_of=None, hours=24) -> dict:
             "source_format_breakdown": source_format_breakdown(conn),
             "confidence_distribution": confidence_distribution(conn),
             "review_gate_breakdown": review_gate_breakdown(conn),
+            "extraction_coverage": extraction_coverage_breakdown(conn),
             "automatic_approval_performed": False,
             "database_write_performed": False,
         }

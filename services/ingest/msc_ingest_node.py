@@ -24,6 +24,8 @@ from msc_ingest_auto import auto_resolve_job
 from msc_ingest_classifier import (classify_artifact, parse_manifest_bytes, apply_format_guard,
     ManifestValidationError, MAX_MANIFEST_BYTES)
 from msc_ingest_source_safety import PREFIX_BYTES, inspect_zip_members, safe_relative
+from msc_ingest_route_contract import route_trace
+from msc_ingest_extraction_coverage import extraction_coverage
 from msc_ingest_content_analysis import analyze_content
 from msc_ingest_package import parse_learning_thor_package, verify_manifest_artifact
 from msc_ingest_store import IngestStore
@@ -940,6 +942,10 @@ def _record_staged_artifact(
     artifact_metadata = dict(metadata or {})
     artifact_metadata["classification_receipt"] = classification.receipt()
     artifact_metadata["source_format_evidence"] = format_evidence
+    artifact_metadata["route_trace"] = route_trace(classification,
+        observed=classification.observed_domain_codes,
+        explicit_hint=classification.explicit_route_hint_present,
+        format_condition=format_evidence["condition"])
     artifact_metadata["raw_source_archive"] = archive_descriptor
     artifact_metadata["source_identity"] = source_identity
     artifact_metadata["source_tier_assignment"] = source_tier_assignment
@@ -963,6 +969,8 @@ def _record_staged_artifact(
             "semantic_status": "candidate_only",
             "owner_review_required_for_learning": True,
         }
+    artifact_metadata["extraction_coverage"] = extraction_coverage(
+        relative_path, classification.media_type, artifact_metadata["content_analysis"])
     if hints:
         package_keys = (
             "trusted_package_manifest", "package_version", "project_relative_path",

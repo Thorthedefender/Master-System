@@ -9,6 +9,7 @@ REASON_MARKERS = (
     ("multimodal semantic extraction and identity attribution remain review-gated", "protected_multimodal"),
     ("MIME signature mismatch requires owner review".casefold(), "mime_signature_mismatch"),
     ("unknown source format requires owner review", "unknown_format"),
+    ("unsupported destination requires owner review", "unsupported_destination"),
     ("conflicting routing evidence requires owner review", "routing_conflict"),
     ("classifier score below automatic staging threshold", "below_auto_stage_threshold"),
     ("person attribution unresolved", "unresolved_attribution"),

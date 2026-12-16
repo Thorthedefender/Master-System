@@ -1,5 +1,7 @@
 """Read-only aggregate backlog profiles; these metrics never authorize promotion."""
 from collections import Counter
+import json
+from .msc_ingest_extraction_coverage import COVERAGE_STATES, SCHEMA as EXTRACTION_SCHEMA
 from math import isfinite
 import re
 
@@ -54,7 +56,7 @@ def gate_category(reason, disposition, domain=None):
         return "source_format_review"
     if code == "unresolved_attribution":
         return "attribution_review"
-    if code in {"untrusted_manifest_route", "routing_conflict", "below_auto_stage_threshold"}:
+    if code in {"untrusted_manifest_route", "routing_conflict", "below_auto_stage_threshold", "unsupported_destination"}:
         return "routing_uncertainty"
     if code == "unclassified":
         return "routing_uncertainty"
@@ -112,3 +114,23 @@ def review_gate_breakdown(conn):
             {"disposition": lane, "condition": condition, "artifacts": n} for lane, condition, n in rows
         ], "basis": "independent recorded workflow condition; does not override protected gate"}
     return result
+
+
+def extraction_coverage_breakdown(conn):
+    if "metadata_json" not in _columns(conn, "artifacts"):
+        return {"available": False, "reason": "legacy_column_missing"}
+    counts = Counter()
+    for lane, raw in conn.execute(f"SELECT disposition,metadata_json FROM artifacts WHERE {ACTIVE}"):
+        try:
+            metadata = json.loads(raw or "{}")
+        except (ValueError, TypeError):
+            metadata = {}
+        receipt = metadata.get("extraction_coverage") if isinstance(metadata, dict) else None
+        state = receipt.get("coverage") if isinstance(receipt, dict) and receipt.get("schema") == EXTRACTION_SCHEMA else None
+        if not isinstance(state, str) or state not in COVERAGE_STATES:
+            state = "unknown_legacy"
+        counts[(lane, state)] += 1
+    return {"available": True, "counts": [
+        {"disposition": lane, "coverage": state, "artifacts": count}
+        for (lane, state), count in sorted(counts.items())],
+        "basis": "recorded extraction receipt; independent of review authorization"}

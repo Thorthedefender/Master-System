@@ -12,16 +12,18 @@ if __package__:
     from .msc_ingest_queue_metrics import classify_reason
     from .msc_ingest_source_safety import inspect_format, safe_relative
     from .msc_ingest_threshold_policy import ACTIVE_POLICY, apply_threshold
+    from .msc_ingest_route_contract import builtin_destination, route_parts
 else:
     from msc_ingest_queue_metrics import classify_reason
     from msc_ingest_source_safety import inspect_format, safe_relative
     from msc_ingest_threshold_policy import ACTIVE_POLICY, apply_threshold
+    from msc_ingest_route_contract import builtin_destination, route_parts
 
 
 _SCHEMA = "MSC-INGEST-CLASSIFICATION-1.1"
 _LEGACY_SCHEMA = "MSC-INGEST-CLASSIFICATION-1.0"
-_REASON_SCHEMA = "MSC-INGEST-REVIEW-REASON-1.3"
-_LEGACY_REASON_SCHEMAS = ("MSC-INGEST-REVIEW-REASON-1.0", "MSC-INGEST-REVIEW-REASON-1.1", "MSC-INGEST-REVIEW-REASON-1.2")
+_REASON_SCHEMA = "MSC-INGEST-REVIEW-REASON-1.4"
+_LEGACY_REASON_SCHEMAS = ("MSC-INGEST-REVIEW-REASON-1.0", "MSC-INGEST-REVIEW-REASON-1.1", "MSC-INGEST-REVIEW-REASON-1.2", "MSC-INGEST-REVIEW-REASON-1.3")
 
 
 def read_classification_receipt(metadata):
@@ -43,7 +45,7 @@ def classification_reason_fields(metadata, reason, disposition):
         valid_codes = {"protected_calibration", "protected_native_domain", "protected_multimodal",
                        "unresolved_attribution", "explicit_review_request", "unclassified",
                        "other_or_legacy", "auto_stage", "unknown_format", "mime_signature_mismatch", "untrusted_manifest_route",
-                       "routing_conflict", "below_auto_stage_threshold"}
+                       "routing_conflict", "below_auto_stage_threshold", "unsupported_destination"}
         if receipt.get("reason_schema") in (*_LEGACY_REASON_SCHEMAS, _REASON_SCHEMA) and isinstance(code, str) and code in valid_codes:
             return {"classification_schema": _SCHEMA, "reason_code": code,
                     "reason_schema": receipt["reason_schema"], "reason_code_source": "recorded_classification"}
@@ -214,6 +216,8 @@ class Classification:
     threshold_policy_version: str = ACTIVE_POLICY.version
     auto_stage_min_score: float = ACTIVE_POLICY.auto_stage_min_score
     routing_status: str = "resolved"
+    observed_domain_codes: tuple[str, ...] = ()
+    explicit_route_hint_present: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -414,6 +418,19 @@ def classify_artifact(
         route = "review/routing-conflict"
         reason += "; conflicting routing evidence requires owner review"
 
+    # Unknown or malformed declarations never fall back to a real import lane.
+    unsupported = (
+        any(not route_parts(value) or builtin_destination(value) is None for value in supplied_routes)
+        or (isinstance(explicit_domain, str) and explicit_domain.strip()
+            and domain not in known_domains | {"archive"})
+    )
+    if unsupported:
+        if disposition != "QUARANTINE":
+            disposition = "REVIEW_REQUIRED"
+        route = "review/unsupported-destination"
+        routing_status = "unresolved_unsupported_destination"
+        reason += "; unsupported destination requires owner review"
+
     disposition, below_floor = apply_threshold(disposition, confidence)
     if below_floor:
         reason += "; classifier score below automatic staging threshold"
@@ -438,6 +455,8 @@ def classify_artifact(
         threshold_policy_version=ACTIVE_POLICY.version,
         auto_stage_min_score=ACTIVE_POLICY.auto_stage_min_score,
         routing_status=routing_status,
+        observed_domain_codes=observed,
+        explicit_route_hint_present=bool(supplied_routes),
     )
 
 

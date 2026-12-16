@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+import json
 from pathlib import PurePosixPath
 from typing import Any, Optional
 
@@ -9,20 +10,8 @@ from msc_ingest_store import IngestStore, utc_now
 
 _ALLOWED_ACTIONS = {"APPROVE", "REROUTE", "REJECT"}
 
-_ROUTING_DESTINATIONS = {
-    "knowledge": {"label": "Knowledge", "person_scoped": True},
-    "timeline": {"label": "Timeline / events", "person_scoped": True},
-    "person": {"label": "People / identity", "person_scoped": True},
-    "financial": {"label": "Financial review", "person_scoped": True, "candidate": True},
-    "medical": {"label": "Medical review", "person_scoped": True, "candidate": True},
-    "calendar": {"label": "Calendar review", "person_scoped": True, "candidate": True},
-    "relational": {"label": "Relational review", "person_scoped": True, "candidate": True},
-    "calibration": {"label": "Calibration review", "person_scoped": False, "candidate": True},
-    "growth": {"label": "Growth / learning", "person_scoped": True},
-    "multimodal": {"label": "Media analysis", "person_scoped": True},
-    "archive": {"label": "Project archive", "person_scoped": False},
-    "unclassified": {"label": "Needs classification", "person_scoped": False},
-}
+from msc_ingest_route_contract import (ROUTING_DESTINATIONS as _ROUTING_DESTINATIONS,
+    validate_owner_route, route_parts)
 
 
 def routing_options() -> list[dict[str, Any]]:
@@ -139,6 +128,8 @@ def normalize_route(value: str) -> str:
     raw = str(value or "").strip().replace("\\", "/")
     if not raw:
         raise ValueError("route is required")
+    if not route_parts(raw):
+        raise ValueError("unsafe route")
     path = PurePosixPath(raw)
     if path.is_absolute():
         raise ValueError("absolute routes are not allowed")
@@ -301,6 +292,20 @@ class IngestReview:
         enriched["artifacts"] = artifacts
         return enriched
 
+    @staticmethod
+    def _validate_owner_route(c, route):
+        # Reuse the existing persisted adapter registry, if initialized.
+        prefixes = []
+        if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='adapter_registry'").fetchone():
+            for row in c.execute("SELECT route_prefixes_json FROM adapter_registry WHERE enabled=1"):
+                try:
+                    decoded = json.loads(row[0])
+                except (ValueError, TypeError):
+                    continue
+                if isinstance(decoded, list):
+                    prefixes.extend(value for value in decoded if isinstance(value, str))
+        validate_owner_route(route, prefixes)
+
     def decide_destination(
         self,
         artifact_id: str,
@@ -386,6 +391,7 @@ class IngestReview:
                 )
             if action == "REROUTE":
                 effective_route = normalize_route(route or "")
+                self._validate_owner_route(c, effective_route)
                 effective_person = (
                     None
                     if not route_is_person_scoped(effective_route)
@@ -397,6 +403,7 @@ class IngestReview:
                 new_disposition = "REVIEW_REQUIRED"
             elif action == "APPROVE":
                 effective_route = normalize_route(route or current_route)
+                self._validate_owner_route(c, effective_route)
                 if person_ref is not None:
                     effective_person = (
                         requested_person

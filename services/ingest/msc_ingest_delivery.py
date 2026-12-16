@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 from msc_ingest_store import IngestStore, utc_now
+from msc_ingest_route_contract import route_parts, registered_prefix_matches
 
 
 @dataclass(frozen=True)
@@ -122,9 +123,7 @@ def _normalize_route_prefix(value: str) -> str:
 
 
 def _route_matches(route: str, prefix: str) -> bool:
-    route = str(route or "").strip().lower().lstrip("/").rstrip("/")
-    prefix = _normalize_route_prefix(prefix)
-    return bool(prefix) and (route == prefix or route.startswith(prefix + "/"))
+    return registered_prefix_matches(route, prefix)
 
 
 def adapter_status() -> list[dict[str, Any]]:
@@ -145,7 +144,9 @@ def select_adapter(envelope: dict[str, Any]) -> AdapterSpec:
     artifact = envelope.get("artifact") or {}
     approval = envelope.get("approval") or {}
     domain = str(artifact.get("domain") or "").strip().lower()
-    route = str(approval.get("effective_route") or "").strip().lower().lstrip("/")
+    route = str(approval.get("effective_route") or "").strip().lower()
+    if not route_parts(route) or route.startswith("review/"):
+        raise ValueError("unsupported or unresolved downstream destination")
 
     # Calibration is intentionally domain-first so a reroute cannot turn a
     # calibration candidate into a controlling or unrelated destination.
@@ -159,10 +160,6 @@ def select_adapter(envelope: dict[str, Any]) -> AdapterSpec:
     # fail closed rather than falling through to a generic writer.
     for spec in ADAPTERS:
         if any(_route_matches(route, prefix) for prefix in spec.route_prefixes):
-            return spec
-
-    for spec in ADAPTERS:
-        if domain in spec.domains:
             return spec
 
     raise ValueError(f"no downstream adapter for domain={domain!r} route={route!r}")
@@ -480,7 +477,9 @@ class IngestDelivery:
         domain = str(artifact.get("domain") or "").strip().lower()
         route = str(
             approval.get("effective_route") or ""
-        ).strip().lower().lstrip("/").rstrip("/")
+        ).strip().lower()
+        if not route_parts(route) or route.startswith("review/"):
+            raise ValueError("unsupported or unresolved downstream destination")
         specs = self._enabled_specs()
 
         if domain == "calibration":
@@ -527,16 +526,6 @@ class IngestDelivery:
                 )
             return next(iter(unique.values()))
 
-        domain_matches = [
-            spec for spec, _item in specs if domain in spec.domains
-        ]
-        if len(domain_matches) > 1:
-            raise ValueError(
-                "ambiguous adapter domain mapping: "
-                + ", ".join(sorted(x.adapter_id for x in domain_matches))
-            )
-        if domain_matches:
-            return domain_matches[0]
         raise ValueError(
             f"no downstream adapter for domain={domain!r} route={route!r}"
         )

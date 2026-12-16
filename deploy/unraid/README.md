@@ -270,7 +270,12 @@ on the LAN. Tailnet membership is not MSC enrollment.
    MSC_TAILSCALE_HOSTNAME=msc-control, MSC_CONNECTOR_ALLOW_REMOTE_ENROLLMENT=false.
    Supply a host-local first-join TS_AUTHKEY if the node has no persisted
    state. Do not paste keys into chat, logs or Git.
-3. Run `bash bootstrap.sh --remote`, then `bash remote-check.sh`.
+3. After the approved upgrade is deployed and the LAN stack is healthy, run
+   `bash remote-enable.sh`. This starts only the two optional remote containers,
+   verifies the running Connector supports the private boundary, and retries
+   local readiness checks. A failed first activation stops only that optional
+   pair and preserves persisted state. For a fresh MSC install use
+   `bash bootstrap.sh --remote` instead, then `bash remote-check.sh`.
    If the node is not authorized or Serve is unavailable, complete tailnet
    setup before proceeding. Set MSC_REMOTE_ACCESS_URL to the reported
    HTTPS address ending in /msc, and recreate Master to refresh its

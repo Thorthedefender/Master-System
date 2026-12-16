@@ -9,12 +9,16 @@ set +a
 compose=(docker compose --env-file "$envfile" -p "${MSC_COMPOSE_PROJECT:-msc}" -f compose.yml --profile remote)
 [[ "${MSC_REMOTE_ACCESS_MODE:-}" == tailscale && "${MSC_REMOTE_PUBLIC:-false}" == false ]] || { echo "Private remote mode not configured" >&2; exit 1; }
 # The public edge must not be running when claiming private-only access.
-[[ -z "$("${compose[@]}" --profile public-edge ps --status running -q msc-public-edge)" ]] || { echo "Public edge also running; private-only check held" >&2; exit 1; }
+public_id=$("${compose[@]}" --profile public-edge ps --status running -q msc-public-edge)
+[[ -z "$public_id" ]] || { echo "Public edge also running; private-only check held" >&2; exit 1; }
+"${compose[@]}" exec -T msc-remote-access wget -qO /dev/null http://127.0.0.1:9002/readyz
 "${compose[@]}" exec -T msc-remote-access tailscale status --json | "${compose[@]}" exec -T msc-secure-connector python -c '
 import json,sys
 s=json.load(sys.stdin)
 if s.get("BackendState")!="Running" or not s.get("Self",{}).get("Online"):
     sys.exit("Tailnet node not online")
+if not s.get("Self",{}).get("DNSName","").rstrip(".").endswith(".ts.net"):
+    sys.exit("Tailnet HTTPS DNS name unavailable")
 '
 "${compose[@]}" exec -T msc-remote-access tailscale serve status --json | "${compose[@]}" exec -T msc-secure-connector python -c '
 import json,sys,re

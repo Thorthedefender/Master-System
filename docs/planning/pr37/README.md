@@ -722,3 +722,8 @@ Next transaction: PR37-071 (Alternative hypotheses).
 PR37-071 `8b8a38f`: common-context structured alternative comparison, distinct rule paths, competing values and bounded omission holds; core/executive replay. PR37-072 `cc16a20`: structured causal claim guard, nested observation/candidate filtering, top-level rule holds, association/precedence labels and explicit causal evidence checklist. Causal proposals and retained world reports remain unverified; nested rule proposals are inspected after inference and hold review, not a general semantic filter. Twelve regression methods added. Fresh local git ls-remote failed DNS (exit 128); tests unexecuted. No free-text hypothesis generation or causality verification, intervention, production calibration, new permissions, manual Actions dispatch, merge or deployment.
 
 Next transaction: PR37-073 (Multi-step consistency).
+
+
+## Owner interjection — LTE activation follow-up
+
+Owner LTE interjection follow-up: optional remote-only activation command validates already-running core and private-overlay Connector capability, refuses public/partial stack, starts only optional pair, preserves LAN and persisted state, bounded local verification with rollback of newly started pair. Compose uses loopback Tailscale readyz; diagnostics fail closed on Docker inspection failure. Host-local configuration and tailnet authorization are still required. No main merge or live host changes. Numbered ledger remains 72/500.

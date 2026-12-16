@@ -50,8 +50,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-088 | Reasoning deduplication | Equivalent current authorized request reuses valid result; changed evidence recomputes. | PARTIAL_VALIDATION_PENDING |
 | PR37-089 | Conclusion revision comparison | Explain material outcome change with evidence revision. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-090 | Evidence rationale summary | Concise evidence and alternatives; no private intermediate trace. | IMPLEMENTED_VALIDATION_PENDING |
-| PR37-091 | Domain reasoning adapters | Typed operational, identity, relational and learning inputs. | OPEN |
-| PR37-092 | Long-context evaluation | Critical facts and constraints survive varied position/distractors. | OPEN |
+| PR37-091 | Domain reasoning adapters | Typed operational, identity, relational and learning inputs. | PARTIAL_VALIDATION_PENDING |
+| PR37-092 | Long-context evaluation | Critical facts and constraints survive varied position/distractors. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-093 | Ambiguous intent handling | Speculation and request cannot become approval. | OPEN |
 | PR37-094 | Multi-goal separation | Independent objectives remain separate; conflicts surfaced. | OPEN |
 | PR37-095 | Independent self-check | Verification does not rely solely on candidate confidence. | OPEN |
@@ -298,3 +298,10 @@ Next scoped transaction: PR37-089 (Conclusion revision comparison); PR37-088 cro
 PR37-089 `cccf42d`: immutable per-cycle revision receipts, stable evidence and claim comparison, assumption invalidation and observed change factors; explicit internal append-only comparison requires existing explicit scope admission, supplied snapshots matching stored completed cycles and causal order. Additive idempotent comparison table; no automatic historical lookup, new HTTP route, or causal attribution. PR37-090 `1630684`: allowlisted evidence rationale and redacted core operational history, counts and fixed review categories instead of raw source references, values, goals and intermediate traces. Existing full native cycle results/audit storage and executive subsystem diagnostics remain outside this history redaction. Core recent response compatibility changes require UI/consumer testing. Twelve regression methods added, unexecuted; git ls-remote failed DNS exit 128. Additive comparison-table migration unverified on Tower. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088 remains partial pending source/grant isolation.
 
 Next scoped transaction: PR37-091 (Domain reasoning adapters).
+
+
+## PR37 implementation batch 091–092
+
+PR37-091 `3a8b515`: optional typed domain reports for operational, identity, relational and learning requests, exact schema/value checks before source reads, explicit legacy scope admission, nonoperational review holds and receipt verification. PARTIAL: no domain-specific native store reads or authenticated domain grants; generic legacy requests remain supported, not domain certification. PR37-092 `3136e5b`: independent mandatory input and manifest digest checks, optional allocation accounting, detached records and evidence preservation; 12 seeded long-input variants and mutation cases. Fourteen regression methods added; unexecuted, actual git ls-remote failed DNS exit 128. Long-context retention is not semantic comprehension or proof of constraint satisfaction. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088 and 091 remain partial.
+
+Next scoped transaction: PR37-093 (Ambiguous intent handling).

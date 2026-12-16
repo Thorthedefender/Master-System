@@ -5599,6 +5599,14 @@ def _learning_register_job(job: dict) -> int:
                         "registration_error": str(exc),
                     }
                 )
+        # Preserve original historical mention rows in the identity store, but
+        # do not use an unverified legacy resolution as current consent.
+        identity_mentions = [
+            {**item, "status": "unresolved", "resolved_person_id": None,
+             "resolution_basis": "scoped_consent_reference_validation_required"}
+            if isinstance(item, dict) and item.get("status") == "resolved" else item
+            for item in identity_mentions
+        ]
         artifact["identity_mentions"] = identity_mentions
         identity_mention_count += len(identity_mentions)
         unresolved_identity_mentions += sum(
@@ -5608,71 +5616,27 @@ def _learning_register_job(job: dict) -> int:
             and str(item.get("status") or "") == "unresolved"
         )
 
-        project_scoped_identity_matches = {
+        # Labels, classifier hints, legacy owner labels and migration mappings
+        # remain evidence, not a scoped subject authorization. A later explicit
+        # reference-validation adapter may project only current confirmed IDs.
+        proposed_project_matches = {
             raw: project_label_bindings.get(str(raw or "").strip().casefold())
             for raw in source_raw_mentions
             if project_label_bindings.get(str(raw or "").strip().casefold())
         }
-        project_scoped_person_ids = sorted({
-            str(value or "").strip()
-            for value in project_scoped_identity_matches.values()
-            if str(value or "").strip()
-        })
-        canonical_person_ids = sorted({
-            *{
-                str(item.get("resolved_person_id") or "").strip()
-                for item in identity_mentions
-                if isinstance(item, dict)
-                and str(item.get("status") or "") == "resolved"
-                and str(item.get("resolved_person_id") or "").strip()
-            },
-            *project_scoped_person_ids,
-        })
-        canonical_subject_ids = sorted({
-            str(item.get("resolved_person_id") or "").strip()
-            for item in identity_mentions
-            if isinstance(item, dict)
-            and str(item.get("status") or "") == "resolved"
-            and str(item.get("relationship_role") or "").lower() == "subject"
-            and str(item.get("resolved_person_id") or "").strip()
-        })
-        effective_person_override_present = (
-            "effective_person_ref" in artifact
-        )
-        effective_reference = str(
-            (
-                artifact.get("effective_person_ref")
-                if effective_person_override_present
-                else artifact.get("person_ref")
-            )
-            or ""
-        ).strip()
-        effective_resolution = (
-            IDENTITY_STORE.resolve_reference(effective_reference)
-            if effective_reference
-            else {"status": "unresolved", "person_id": None}
-        )
-        canonical_primary_person_id = (
-            str(effective_resolution.get("person_id") or "").strip()
-            if effective_resolution.get("status") == "resolved"
-            else None
-            if effective_person_override_present
-            else canonical_subject_ids[0]
-            if len(canonical_subject_ids) == 1
-            else project_scoped_person_ids[0]
-            if len(project_scoped_person_ids) == 1
-            else None
-        )
         artifact["project_scoped_identity_binding"] = {
             "migration_plan_id": learning_thor_project_binding.get("plan_id"),
             "relation_id": learning_thor_project_binding.get("relation_id"),
-            "matched_source_labels": project_scoped_identity_matches,
-            "canonical_person_ids": project_scoped_person_ids,
+            "matched_source_labels": {},
+            "unverified_candidate_match_count": len(proposed_project_matches),
+            "canonical_person_ids": [],
             "human_identity_aliases_created": False,
+            "scope_validation_required": True,
         }
+        canonical_person_ids = []
+        canonical_primary_person_id = None
         artifact["canonical_person_ids"] = canonical_person_ids
         artifact["canonical_primary_person_id"] = canonical_primary_person_id
-        resolved_identity_ids.update(canonical_person_ids)
 
         # Master-owned evidence/projection state never depends on an external
         # adapter being configured.
@@ -7743,14 +7707,9 @@ def _reproject_ingest_artifacts_async(artifact_ids: list[str]) -> None:
 
 
 def _reproject_identity_reference_async(reference: str) -> None:
-    resolution = IDENTITY_STORE.resolve_reference(reference)
-    normalized = str(resolution.get("normalized") or "")
-    if not normalized:
-        return
-    artifact_ids = IDENTITY_STORE.ingest_artifact_refs_for_normalized_mention(
-        normalized
-    )
-    _reproject_ingest_artifacts_async(artifact_ids)
+    # A new display name or alias is not authorization to reattribute old
+    # records. Scoped reference validation is a separate explicit operation.
+    return None
 
 
 def capture_ingest_jobs(job_ids: list[str]) -> dict:
@@ -9118,6 +9077,8 @@ class H(cognitive.H):
                     return self.json(404, {"ok": False, "error": "identity_route_not_found"})
                 if self._person_auth_required() and device_role != "owner_admin":
                     return self._identity_denied("owner_admin_device_required_for_mention_resolution")
+                if action in {"resolve", "resolve-exact", "create"}:
+                    return self.json(409, {"ok": False, "error": "scoped_enrollment_and_consent_required"})
                 created_person = None
                 exact_group = None
                 if action == "resolve":

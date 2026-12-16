@@ -16,6 +16,7 @@ from typing import Any
 
 from services.storage.msc_sqlite import durable_connect
 from services.identity.msc_identity_enrollment import Enrollment, install as install_enrollment
+from services.identity.msc_technical_relationships import install as install_technical_relationships
 
 
 EVIDENCE_CLASSES = {
@@ -194,6 +195,7 @@ class HumanIdentityStore:
             if "authority_mode" not in people_columns:
                 c.execute("ALTER TABLE people ADD COLUMN authority_mode TEXT NOT NULL DEFAULT 'self_controlled'")
             install_enrollment(c)
+            install_technical_relationships(c)
 
     @staticmethod
     def _json_value(raw: str) -> Any:

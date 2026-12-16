@@ -3,6 +3,7 @@ import json
 import sqlite3
 from urllib.parse import parse_qs
 from .msc_identity_enrollment import authorize, fields
+from .msc_technical_relationships import authorize_technical, declare, ontology
 
 PREFIX="/api/identity/enrollment/"
 MAX_BODY=256*1024
@@ -33,8 +34,11 @@ def post(handler,store,route):
         if not isinstance(body,dict):
             raise ValueError("invalid_request")
         project=body.pop("project",None)
-        scope=authorize(handler.headers.get("Authorization"),project)
         action=route[len(PREFIX):]
+        if action=="technical/declare":
+            technical_scope=authorize_technical(handler.headers.get("Authorization"),project)
+            return handler.json(200,{"ok":True,"result":declare(store,technical_scope,body)})
+        scope=authorize(handler.headers.get("Authorization"),project)
         e=store.enrollment
         if action=="register":
             result=e.register(scope,body)
@@ -117,6 +121,7 @@ def post(handler,store,route):
         code=str(exc)
         allowed={"ambiguous_identifier_requires_review","alias_collision_requires_review","invalid_request_fields",
             "unsupported_import_schema","candidate_revision_or_state_changed","stale_identity_revision",
+            "unsupported_technical_predicate","incompatible_endpoint_types","declaration_conflict_requires_review",
             "checkpoint_payload_or_grant_changed","import_payload_or_grant_changed","registration_conflict","invalid_or_unauthorized_identity_kind"}
         return handler.json(409,{"ok":False,"error":code if code in allowed else "enrollment_request_rejected"})
 
@@ -127,6 +132,11 @@ def get(handler,store,route,query_string):
         if any(len(x)!=1 for x in query.values()):
             raise ValueError("invalid_query")
         action=route[len(PREFIX):]
+        if action=="technical/ontology":
+            if set(query)!={"project"}:
+                raise ValueError("invalid_query")
+            technical_scope=authorize_technical(handler.headers.get("Authorization"),query["project"][0])
+            return handler.json(200,{"ok":True,"result":ontology(technical_scope)})
         if action in {"inventory","reconciliation"}:
             required={"project"}
             optional=set()

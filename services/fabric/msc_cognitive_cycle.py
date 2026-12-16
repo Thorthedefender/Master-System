@@ -26,6 +26,7 @@ from services.system.msc_master_write_arbitration import arbitrate_cognitive_wri
 from services.fabric.msc_reasoning_request import validate_inputs
 from services.fabric.msc_cognitive_lifecycle import DDL as STAGE_DDL, StageJournal, verify_candidate, read_receipts, recent_receipts
 from services.fabric.msc_context_manifest import build_manifest, require_sources
+from services.fabric.msc_identity_grounding import split_identity_claims, identity_key
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
@@ -216,8 +217,9 @@ class CognitiveCycleEngine:
         self._phase(trace, "working_memory", "attention", "working_memory", 0.84, "Loaded goal, observations and constraints into working context.")
         self._phase(trace, "retrieval", "working_memory", "retrieval", 0.82, "Requested relevant semantic, episodic, procedural, relational and provenance memory.")
 
+        grounded_observations,identity_grounding = split_identity_claims(observations)
         premises = [*constraints]
-        premises.extend(f"{key}={value}" for key, value in observations.items())
+        premises.extend(f"{key}={value}" for key, value in grounded_observations.items())
         recall_query = "\n".join([goal, *premises])
         memory_recall = {"ok": True, "items": [], "count": 0, "retrieval_confidence": 0.0}
         if self.memory is not None:
@@ -278,8 +280,8 @@ class CognitiveCycleEngine:
             "requires_human_approval": True,
             "may_execute": False,
         }
-        facts = {**observations, **runtime_facts}
-        logical = self.logic.evaluate(facts, protected_keys=set(facts) | SAFETY_KEYS)
+        facts = {**grounded_observations, **runtime_facts}
+        logical = self.logic.evaluate(facts, protected_keys=set(facts) | SAFETY_KEYS, blocked_key=identity_key)
         manifest = build_manifest(goal=goal,constraints=constraints,observations=observations,
             memory=memory_recall,world=world_context,reasoning=reasoning,logical=logical,
             memory_available=self.memory is not None,world_available=self.world is not None,
@@ -293,6 +295,8 @@ class CognitiveCycleEngine:
         self._phase(trace, "uncertainty", "logic", "uncertainty", 0.66, "Carried confidence, prediction calibration and missing-evidence signals into arbitration.")
 
         risks = []
+        if identity_grounding["held_claim_count"]:
+            risks.append("Structured identity claims remain unresolved; scoped identity confirmation is required.")
         risk = str(derived.get("risk_level") or "unknown").lower()
         if risk in {"high", "critical"}:
             risks.append(f"Observed risk level is {risk}.")
@@ -349,6 +353,7 @@ class CognitiveCycleEngine:
             "logic": logical,
             "evidence": evidence_envelope(observations, runtime_facts, logical),
             "context_manifest": manifest,
+            "identity_grounding": identity_grounding,
             "candidate_plan": plan,
             "risks": risks,
             "confidence": confidence,
@@ -470,6 +475,7 @@ class CognitiveCycleEngine:
                     "runtime_context": result.get("runtime_context"),
                     "evidence": result.get("evidence"),
                     "context_manifest": result.get("context_manifest"),
+                    "identity_grounding": result.get("identity_grounding"),
                     "causal_order": result.get("causal_order"),
                     "lineage": result.get("lineage"),
                     "cognitive_lifecycle": read_receipts(con,(result.get("runtime_context") or {}).get("run_id")),

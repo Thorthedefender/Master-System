@@ -203,7 +203,7 @@ class LogicRuleStore:
                 "SELECT * FROM logic_rules ORDER BY enabled DESC, priority DESC, created_at ASC"
             ).fetchall()]
 
-    def evaluate(self, facts: dict[str, Any], *, max_rounds: int = 8, protected_keys=()) -> dict[str, Any]:
+    def evaluate(self, facts: dict[str, Any], *, max_rounds: int = 8, protected_keys=(), blocked_key=None) -> dict[str, Any]:
         if not isinstance(facts, dict):
             raise ValueError("facts must be an object")
         max_rounds = max(1, min(16, int(max_rounds)))
@@ -240,7 +240,7 @@ class LogicRuleStore:
                 derived, held = {}, {}
                 proposed = dict(rule["then"])
                 for key, value in proposed.items():
-                    if key in protected:
+                    if (blocked_key is not None and blocked_key(key)) or key in protected:
                         if key not in current or current[key] != value:
                             held[key] = value
                         continue

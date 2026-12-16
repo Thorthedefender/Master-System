@@ -168,10 +168,12 @@ class HumanIdentityStoreTests(unittest.TestCase):
         )
 
         alias_resolution = self.store.resolve_reference("Els")
-        self.assertEqual(alias_resolution["status"], "resolved")
-        self.assertEqual(alias_resolution["person_id"], "person-els")
+        self.assertEqual(alias_resolution["status"], "candidate")
+        self.assertIsNone(alias_resolution["person_id"])
+        self.assertEqual(alias_resolution["matches"][0]["person_id"], "person-els")
         id_resolution = self.store.resolve_reference("person-thor")
-        self.assertEqual(id_resolution["person_id"], "person-thor")
+        self.assertIsNone(id_resolution["person_id"])
+        self.assertEqual(id_resolution["matches"][0]["person_id"], "person-thor")
 
         resolved = self.store.register_mention(
             "Els",

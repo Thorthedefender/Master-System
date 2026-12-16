@@ -19,6 +19,7 @@ from services.system.msc_cross_store_snapshot import partial_read
 from services.fabric.msc_reasoning_request import validate_inputs
 from services.fabric.msc_cognitive_lifecycle import StageJournal, verify_candidate
 from services.fabric.msc_context_compression import verify_context
+from services.fabric.msc_claim_verification import candidate_facts
 
 SCHEMA = "MSC-COGNITIVE-RUNTIME-1.5"
 
@@ -85,7 +86,7 @@ class CognitiveRuntimeCoordinator:
         if self.skill_store is not None:
             decision_titles = [x.get("title", "") for x in (decision or {}).get("candidates", [])[:3]]
             skill_query = "\n".join([cycle.get("goal") or "", *(cycle.get("candidate_plan") or []), *decision_titles])
-            facts = dict((cycle.get("logic") or {}).get("facts") or {})
+            facts = candidate_facts(cycle["logic"],retained["evidence"]["claim_verification"])
             # Later uncertainty cannot be overwritten by the earlier logic seed.
             facts["confidence"]=cycle["confidence"]
             skills = self.skill_store.match(query=skill_query, facts=facts, limit=8)

@@ -25,7 +25,7 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-063 | Contradiction adjudication | Resolution requires applicable authority and evidence; otherwise unresolved. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-064 | Uncertainty propagation | Repeated source cannot increase independent confidence. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-065 | Evidence independence | Copied lineage does not count as corroboration. | IMPLEMENTED_VALIDATION_PENDING |
-| PR37-066 | Claim verification | Material claim links to admissible evidence or is marked hypothesis. | OPEN |
+| PR37-066 | Claim verification | Material claim links to admissible evidence or is marked hypothesis. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-067 | Missing-information strategy | Clarification or safe conditional outcome when prerequisite absent. | OPEN |
 | PR37-068 | Abstention calibration | Measure unsupported conclusions on labeled unknown cases. | OPEN |
 | PR37-069 | Assumption ledger | Changed assumptions invalidate dependent outcomes. | OPEN |
@@ -207,3 +207,10 @@ Next transaction: PR37-065 (Evidence independence).
 Native retained memory/association lineage groups by declared source kind/reference, exact content and bounded consolidation ancestry (64 nodes per selected memory, 24 parents). Connected copies count once; unknown families remain possibly dependent. Scoped or unavailable parents, malformed/cyclic lineage and cap exhaustion are explicit gaps. No confidence uplift or independent source credit; no source authentication, paraphrase detection, global ancestry or cross-store atomicity. Five new regression methods added, execution pending. No manual Actions, merge or deployment.
 
 Next transaction: PR37-066 (Claim verification).
+
+
+## PR37 implementation batch 066
+
+Native structured rule hypotheses now carry exact typed premise links to manifest-bound reported observations, native declarations or an earlier provenance-linked hypothesis. Rule-set projection, evaluation, run and raw logic digests bind local receipts; absent/null, mismatched, same-round, contested, held or untraced applied outputs are not admitted. Preserve original hypotheses/raw trace, filter unsupported applied values in core and executive skill candidate facts, add uncertainty gap and plan escalation blocker. Receipt is persisted within evidence and lossless compressed context. Six adversarial regression methods added. Provenance links are not proof of rule correctness, external truth, source authorization, free-text entailment or independent evidence. No new access, no autonomous execution. Local git ls-remote failed DNS (exit 128); tests unexecuted. No manual Actions, merge or deployment.
+
+Next transaction: PR37-067 (Missing-information strategy).

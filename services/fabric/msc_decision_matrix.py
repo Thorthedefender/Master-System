@@ -205,6 +205,8 @@ class DecisionEvidenceStore:
                     blockers = []
                     if native_bound is not None and (cycle.get("uncertainty") or {}).get("status")=="unresolved":
                         blockers.append("Unresolved competing claims require explicit adjudication.")
+                    if (cycle.get("evidence") or {}).get("claim_verification",{}).get("unsupported_applied_keys"):
+                        blockers.append("Unsupported material derivations require evidence review.")
                     if high_conflicts:
                         blockers.append("High-severity evidence conflict requires explicit adjudication.")
                     if confidence < 0.35:

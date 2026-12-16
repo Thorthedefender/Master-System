@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–065 implementation submitted, validation pending; 066–500 remain OPEN. No transaction formally accepted.
+Transactions 001–066 implementation submitted, validation pending; 067–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -102,7 +102,7 @@ Transactions 001–065 implementation submitted, validation pending; 066–500 r
 | PR37-063 | IMPLEMENTED_VALIDATION_PENDING | Contradiction adjudication |
 | PR37-064 | IMPLEMENTED_VALIDATION_PENDING | Uncertainty propagation |
 | PR37-065 | IMPLEMENTED_VALIDATION_PENDING | Evidence independence |
-| PR37-066 | OPEN | Claim verification |
+| PR37-066 | IMPLEMENTED_VALIDATION_PENDING | Claim verification |
 | PR37-067 | OPEN | Missing-information strategy |
 | PR37-068 | OPEN | Abstention calibration |
 | PR37-069 | OPEN | Assumption ledger |
@@ -694,3 +694,10 @@ Owner requested this additional deployment capability before PR37-065. It does n
 - **PR37-065 — Evidence independence.** Native retained memory/association lineage groups by declared source kind/reference, exact content and bounded consolidation ancestry (64 nodes per selected memory, 24 parents). Connected copies count once; unknown families remain possibly dependent. Scoped or unavailable parents, malformed/cyclic lineage and cap exhaustion are explicit gaps. No confidence uplift or independent source credit; no source authentication, paraphrase detection, global ancestry or cross-store atomicity. Five new regression methods added, execution pending. No manual Actions, merge or deployment.
 
 Next transaction: PR37-066 (Claim verification).
+
+
+## PR37 implementation batch 066
+
+- **PR37-066 — Claim verification.** Native structured rule hypotheses now carry exact typed premise links to manifest-bound reported observations, native declarations or an earlier provenance-linked hypothesis. Rule-set projection, evaluation, run and raw logic digests bind local receipts; absent/null, mismatched, same-round, contested, held or untraced applied outputs are not admitted. Preserve original hypotheses/raw trace, filter unsupported applied values in core and executive skill candidate facts, add uncertainty gap and plan escalation blocker. Receipt is persisted within evidence and lossless compressed context. Six adversarial regression methods added. Provenance links are not proof of rule correctness, external truth, source authorization, free-text entailment or independent evidence. No new access, no autonomous execution. Local git ls-remote failed DNS (exit 128); tests unexecuted. No manual Actions, merge or deployment.
+
+Next transaction: PR37-067 (Missing-information strategy).

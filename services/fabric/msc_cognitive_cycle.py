@@ -32,6 +32,7 @@ from services.fabric.msc_context_budget import ContextBudget, allocate_memory, a
 from services.fabric.msc_context_compression import compress_context, verify_context
 from services.fabric.msc_contradiction_graph import build_graph
 from services.fabric.msc_reasoning_uncertainty import initial_support, propagate
+from services.fabric.msc_claim_verification import verify_claims, candidate_facts
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
@@ -299,11 +300,18 @@ class CognitiveCycleEngine:
         if contradiction_graph["count"]:
             manifest["gaps"]=sorted(set(manifest["gaps"])|{"unresolved_competing_claims"})
             manifest["status"]="context_gaps"
-        uncertainty=propagate(uncertainty_seed,gaps=manifest["gaps"],conflict_count=contradiction_graph["count"],
+        # Bind structured hypotheses to the exact retained native premises.
+        claim_receipt=verify_claims(manifest=manifest,observations=observations,runtime_facts=runtime_facts,
+                                   seed=facts,logical=logical,graph=contradiction_graph)
+        evidence["claim_verification"]=claim_receipt
+        claim_gaps=list(manifest["gaps"])
+        if claim_receipt["unsupported_applied_keys"]:
+            claim_gaps.append("unsupported_material_derivations")
+        uncertainty=propagate(uncertainty_seed,gaps=claim_gaps,conflict_count=contradiction_graph["count"],
                               derivations_held=logical["contradiction_guard"]["all_rule_derivations_held"])
         # Logic saw the pre-inference ceiling. Later evidence can only lower it.
         confidence=uncertainty["planning_score_ceiling"]
-        derived = logical["facts"]
+        derived = candidate_facts(logical,claim_receipt)
         self._phase(trace, "logic", "working_memory", "logic", 0.86, f"Evaluated {logical['fired_rules']} matching data rules over memory, world-state and active facts.")
         self._phase(trace, "causal", "logic", "causal_reasoning", 0.68, "Separated candidate cause/effect structure from simple association.")
         self._phase(trace, "world_model", "causal_reasoning", "world_model", 0.67, "Used explicit World Model state as read-only evidence for consequence reasoning.")
@@ -312,6 +320,8 @@ class CognitiveCycleEngine:
         self._phase(trace, "uncertainty", "logic", "uncertainty", 0.66, "Carried confidence, prediction calibration and missing-evidence signals into arbitration.")
 
         risks = ["Planning support is an uncalibrated policy bound; no independent factual confidence is established."]
+        if claim_receipt["unsupported_applied_keys"]:
+            risks.append("Unsupported material derivations are held; obtain admissible evidence before plan escalation.")
         if contradiction_graph["count"]:
             risks.append("Competing typed claims remain unresolved; both origins are retained, and no automatic winner is selected.")
         if logical["contradiction_guard"]["all_rule_derivations_held"]:
@@ -349,7 +359,7 @@ class CognitiveCycleEngine:
             plan.append("Request fresh source observations; no refresh or external action has been dispatched.")
         if world_context["relevant_entities"]:
             plan.append(f"Preserve references to {len(world_context['relevant_entities'])} relevant World Model entity record(s) used during reasoning.")
-        if derived.get("needs_more_evidence"):
+        if derived.get("needs_more_evidence") or claim_receipt["unsupported_applied_keys"]:
             plan.append("Collect additional evidence before elevating the candidate action.")
         if derived.get("requires_human_approval", True):
             plan.append("Hold any external action behind the owner/approval gate.")

@@ -9,6 +9,7 @@ import json
 import re
 
 from services.system.msc_clock_integrity import utc_timestamp
+from services.fabric.msc_observation_freshness import TTL
 
 SCHEMA="MSC-WORLD-TEMPORAL-1.0"
 MAX_HISTORY=256
@@ -110,10 +111,15 @@ def current_receipt(con,entity,as_of):
                ==(row["effective_at"],row["observed_at"],row["received_at"]) and row["received_at"]<=now)
     except TemporalHold:
         valid=False
-    return {"schema":SCHEMA,"status":"declared_current" if valid else "temporal_integrity_hold",
+    ttl=TTL.get(entity.get("kind"),TTL["default"])
+    age=(utc_timestamp(now)-utc_timestamp(row["observed_at"])).total_seconds() if valid else None
+    eligible=valid and 0<=age<ttl
+    status="declared_current" if eligible else ("declared_observation_expired" if valid else "temporal_integrity_hold")
+    return {"schema":SCHEMA,"status":status,
             "effective_at":row["effective_at"] if valid else None,"observed_at":row["observed_at"] if valid else None,
             "received_at":row["received_at"] if valid else None,"observation_revision":row["revision"] if valid else None,
-            "current_context_eligible":valid,"source_time_verified":False}
+            "current_context_eligible":eligible,"declared_observation_age_seconds":age,
+            "ttl_seconds":ttl,"source_time_verified":False}
 
 
 def resolve_as_of(con,entity_id,effective_as_of,known_revision):
@@ -121,13 +127,13 @@ def resolve_as_of(con,entity_id,effective_as_of,known_revision):
     if type(known_revision) is not int or known_revision<0:
         raise TemporalHold("invalid_known_revision")
     rows=con.execute("SELECT * FROM world_temporal_observations WHERE entity_id=? AND revision<=? ORDER BY revision LIMIT ?",
-                     (entity_id,known_revision,MAX_HISTORY+1)).fetchall()
-    if len(rows)>MAX_HISTORY:
-        raise TemporalHold("history_capacity_reached")
+                     (entity_id,known_revision,MAX_HISTORY+1))
     previous=None
     chosen=None
     superseded_at=None
-    for row in rows:
+    for index,row in enumerate(rows):
+        if index>=MAX_HISTORY or len(row["projection_json"])>MAX_PROJECTION:
+            raise TemporalHold("history_capacity_or_projection_budget")
         times=validate_times({"effective_at":row["effective_at"],"observed_at":row["observed_at"]},row["received_at"])
         if times!=(row["effective_at"],row["observed_at"],row["received_at"]) or (previous and
             (times[0]<=previous[0] or times[1]<previous[1] or times[2]<previous[2])):

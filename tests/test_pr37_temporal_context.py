@@ -51,7 +51,7 @@ class TemporalContextTests(unittest.TestCase):
                        {"effective_at":OLD["effective_at"],"observed_at":"2999-01-01T00:00:00Z"}):
             with self.assertRaises(TemporalHold):
                 self.observe(timing,{})
-        self.assertEqual(self.revision(),0)
+        self.assertEqual(self.store.state()["entities"],[])
 
     def test_untracked_native_projection_change_is_held(self):
         self.observe(OLD,{"value":"old"})
@@ -69,3 +69,27 @@ class TemporalContextTests(unittest.TestCase):
         self.assertEqual(entity["temporal"]["status"],"legacy_time_unknown")
         self.assertIsNone(entity["temporal"]["effective_at"])
         self.assertFalse(entity["temporal"]["source_time_verified"])
+
+    def test_fresh_receipt_cannot_refresh_old_declared_observation(self):
+        self.observe(OLD,{"value":"historical"})
+        entity=self.store.state()["entities"][0]
+        self.assertEqual(entity["temporal"]["status"],"declared_observation_expired")
+        self.assertFalse(entity["freshness"]["current_evidence_eligible"])
+
+    def test_recent_declared_observation_can_be_current(self):
+        from datetime import datetime, timezone, timedelta
+        now=datetime.now(timezone.utc)
+        timing={"effective_at":(now-timedelta(days=1)).isoformat(),
+                "observed_at":(now-timedelta(seconds=1)).isoformat()}
+        self.observe(timing,{"value":"current"})
+        entity=self.store.state()["entities"][0]
+        self.assertEqual(entity["temporal"]["status"],"declared_current")
+        self.assertTrue(entity["freshness"]["current_evidence_eligible"])
+
+    def test_explicit_reference_cannot_alias_existing_name(self):
+        self.observe(OLD,{"value":"old"})
+        rev=self.revision()
+        with self.assertRaises(TemporalHold):
+            self.store.observe(kind="service",name="fixture",entity_id="other",state={"value":"wrong"},
+                               expected_revision=rev,temporal=NEW)
+        self.assertEqual(self.revision(),rev)

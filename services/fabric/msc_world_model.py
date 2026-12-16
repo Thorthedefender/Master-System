@@ -292,6 +292,8 @@ class WorldModelStore:
         salience = _clamp(salience)
         now = _now()
         times = temporal_context.validate_times(temporal,now) if temporal is not None else None
+        if times is not None and (type(entity_id) is not str or not 1<=len(entity_id)<=256):
+            raise temporal_context.TemporalHold("explicit_entity_reference_required")
         if times is not None and (type(expected_revision) is not int or expected_revision<0):
             raise temporal_context.TemporalHold("expected_revision_required")
         with self._lock, self._connect() as con:
@@ -301,6 +303,8 @@ class WorldModelStore:
                 existing = con.execute("SELECT * FROM world_entities WHERE entity_id=?", (str(entity_id),)).fetchone()
             if existing is None:
                 existing = con.execute("SELECT * FROM world_entities WHERE kind=? AND name=?", (kind, name)).fetchone()
+                if times is not None and existing is not None and entity_id is not None and existing["entity_id"]!=entity_id:
+                    raise temporal_context.TemporalHold("entity_identity_mismatch")
             eid = existing["entity_id"] if existing else str(entity_id or uuid.uuid4())
             temporal_context.check_write(con,eid,times,self._entity(existing) if existing else None)
             if existing:

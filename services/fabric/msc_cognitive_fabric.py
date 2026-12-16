@@ -359,6 +359,7 @@ class CognitiveFabricStore:
                 except (ValueError,TypeError):
                     if selector is None:
                         raise
+                    selector.scanned+=1
                     selector.reject("malformed")
                     continue
                 if selector is not None:

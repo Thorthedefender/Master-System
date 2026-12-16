@@ -2,7 +2,7 @@ import hashlib
 import tempfile
 import unittest
 from pathlib import Path
-from services.fabric.msc_semantic_selection import Selector,rank,RESULT_BYTES
+from services.fabric.msc_semantic_selection import Selector,rank,RESULT_BYTES,SCAN_LIMIT
 from services.fabric.msc_memory_fabric import MemoryFabricStore
 from services.fabric.msc_extended_fabrics import ExpandedCognitiveFabricStore
 
@@ -53,3 +53,12 @@ class SemanticSelectionTests(unittest.TestCase):
             self.assertEqual([x["subject"] for x in associations],["good"])
             with fabric._connect() as con:
                 self.assertEqual(con.execute("SELECT SUM(use_count) FROM fabric_memories").fetchone()[0],0)
+
+    def test_selector_scan_ceiling_and_invalid_numeric_metadata(self):
+        selector=Selector(GOAL)
+        for i in range(SCAN_LIMIT+1):
+            selector.offer(row(str(i),"rollback deployment"))
+        _,receipt=selector.finish(10)
+        self.assertEqual(receipt["scanned"],SCAN_LIMIT)
+        self.assertTrue(receipt["scan_truncated"])
+        self.assertEqual(rank(GOAL,row("bad","rollback deployment",confidence=2))[1],"malformed")

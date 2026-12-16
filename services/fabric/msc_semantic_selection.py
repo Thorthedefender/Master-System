@@ -20,6 +20,11 @@ def rank(goal,record):
     subject,content=record.get("subject"),record.get("content")
     if type(subject) is not str or type(content) is not str:
         return None,"malformed"
+    for key in ("importance","confidence","salience"):
+        if key in record and (type(record[key]) not in (int,float) or not 0<=record[key]<=1):
+            return None,"malformed"
+    if "access_count" in record and (type(record["access_count"]) is not int or record["access_count"]<0):
+        return None,"malformed"
     try:
         raw=json.dumps(record,sort_keys=True,ensure_ascii=True,allow_nan=False,separators=(",",":")).encode("ascii")
         if len(raw)>ROW_BYTES:
@@ -55,6 +60,9 @@ class Selector:
         self.rejected[reason]=self.rejected.get(reason,0)+1
 
     def offer(self,record):
+        if self.scanned>=SCAN_LIMIT:
+            self.scan_truncated=True
+            return
         self.scanned+=1
         match,reason=rank(self.goal,record)
         if reason:
@@ -65,7 +73,7 @@ class Selector:
     def finish(self,limit):
         selected=[]
         seen=set()
-        size=0
+        size=2
         for match,record in sorted(self.candidates,key=lambda x:(-x[0]["score"],str(x[1].get("memory_id","")))):
             if len(selected)>=min(limit,RESULT_LIMIT):
                 self.reject("result_limit")

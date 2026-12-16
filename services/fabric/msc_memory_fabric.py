@@ -517,6 +517,7 @@ class MemoryFabricStore:
                 try:
                     rec=self._record(row)
                 except (ValueError,TypeError,OverflowError):
+                    selector.scanned+=1
                     selector.reject("malformed")
                     continue
                 selector.offer(rec)

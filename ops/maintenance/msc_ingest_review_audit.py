@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 from contextlib import closing
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import sqlite3
@@ -14,9 +15,12 @@ if __package__ in (None, ""):
 from services.ingest.msc_ingest_queue_metrics import (
     active_backlog, active_reason_counts, classify_reason,
 )
+from services.ingest.msc_ingest_backlog_detail import (
+    age_distribution, domain_breakdown, hourly_flow,
+)
 
 
-def audit(db: Path) -> dict:
+def audit(db: Path, *, as_of=None, hours=24) -> dict:
     uri = db.resolve(strict=True).as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as conn:
         conn.execute("PRAGMA query_only=ON")
@@ -28,13 +32,17 @@ def audit(db: Path) -> dict:
             "SELECT disposition, count(*) FROM artifacts GROUP BY disposition"
         ))
         totals, combined = active_backlog(conn)
+        snapshot_time = as_of or datetime.now(timezone.utc)
         return {
-            "schema": "MSC-PR36-REVIEW-AUDIT-1.1",
+            "schema": "MSC-PR36-REVIEW-AUDIT-1.2",
             "historical_disposition_counts": historical,
             "current_staged_totals": totals,
             "current_staged_combined": combined,
             "reason_taxonomy": "MSC-INGEST-REVIEW-REASON-1.0",
             "reason_counts": active_reason_counts(conn),
+            "queue_age": age_distribution(conn, as_of=snapshot_time),
+            "hourly_flow": hourly_flow(conn, as_of=snapshot_time, hours=hours),
+            "domain_breakdown": domain_breakdown(conn),
             "automatic_approval_performed": False,
             "database_write_performed": False,
         }
@@ -43,8 +51,9 @@ def audit(db: Path) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("db", type=Path)
+    parser.add_argument("--hours", type=int, choices=range(1, 169), default=24, metavar="1..168")
     args = parser.parse_args()
-    print(json.dumps(audit(args.db), indent=2, sort_keys=True))
+    print(json.dumps(audit(args.db, hours=args.hours), indent=2, sort_keys=True))
 
 
 if __name__ == "__main__":

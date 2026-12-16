@@ -10,8 +10,10 @@ from typing import Any, Optional
 
 if __package__:
     from .msc_ingest_queue_metrics import active_queue_fields
+    from .msc_ingest_backlog_detail import install_transition_journal
 else:
     from msc_ingest_queue_metrics import active_queue_fields
+    from msc_ingest_backlog_detail import install_transition_journal
 
 
 def utc_now() -> str:
@@ -231,6 +233,8 @@ class IngestStore:
                         ADD COLUMN generation INTEGER NOT NULL DEFAULT 1
                         """
                     )
+                # Additive journal; no historical scan or inferred arrivals.
+                install_transition_journal(c)
                 # Historical artifact/workflow backfill is intentionally NOT
                 # performed here. IngestStore is constructed during module
                 # import, before the HTTP listener exists. An unbounded

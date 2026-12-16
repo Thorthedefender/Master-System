@@ -28,6 +28,7 @@ from urllib.request import Request, urlopen
 
 from services.system.msc_master_ownership import claim_entrypoint, owned_path
 from services.system.msc_master_write_arbitration import WriteConflict
+from services.system.msc_master_compatibility import CompatibilityError, ROUTES, negotiate
 from services.system.msc_master_entrypoint import CONTRACT_PATH, runtime_contract, serve_master
 from services.system.msc_master_runtime_context import reject_body_context
 
@@ -271,6 +272,7 @@ class H(master.H):
         try:
             body = self._body_json()
             reject_body_context(body)
+            negotiation = negotiate(route, self.runtime_entrypoint, body) if route in ROUTES else None
             if route == "/api/brain/cycle":
                 observations = body.get("observations") or {}
                 constraints = body.get("constraints") or []
@@ -289,7 +291,11 @@ class H(master.H):
                 result = LOGIC_STORE.set_enabled(body.get("rule_id"), bool(body.get("enabled")))
             else:
                 return self.json(404, {"ok": False, "error": "brain_route_not_found"})
+            if negotiation is not None:
+                result = {**result, "compatibility": negotiation}
             return self.json(200, result)
+        except CompatibilityError as exc:
+            return self.json(409, exc.receipt())
         except WriteConflict as exc:
             return self.json(409, exc.receipt())
         except (TypeError, ValueError) as exc:

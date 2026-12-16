@@ -88,6 +88,10 @@ for mode in ENTRYPOINTS:
         assert contract["entrypoint"] == mode, contract
         inventory = get("/api/master/component-inventory")
         topology = get("/api/master/topology")
+        catalog = get("/api/master/capability-catalog")
+        compatibility = get("/api/master/compatibility")
+        assert catalog["entrypoint"] == compatibility["entrypoint"] == mode
+        assert not catalog["grants_authority"] and not compatibility["grants_authority"]
         assert inventory["entrypoint"] == topology["entrypoint"] == mode
         assert not inventory["grants_authority"] and not topology["grants_authority"]
         assert any(row["id"] == "master.db" for row in inventory["components"])
@@ -99,7 +103,19 @@ for mode in ENTRYPOINTS:
                                              headers={"Content-Type": "application/json"})
                 with urllib.request.urlopen(req, timeout=15) as response:
                     return json.load(response)
-            result = post("/api/brain/cycle", {"goal": "Synthetic entrypoint parity"})
+            before = get("/api/brain/state")
+            try:
+                post("/api/brain/cycle", {"goal": "Must not dispatch", "contract_revision": 99})
+            except urllib.error.HTTPError as exc:
+                assert exc.code == 409, exc.code
+                assert json.load(exc)["dispatch_performed"] is False
+                exc.close()
+            else:
+                raise AssertionError("unsupported contract accepted")
+            after = get("/api/brain/state")
+            assert before.get("summary") == after.get("summary"), (before, after)
+            result = post("/api/brain/cycle", {"goal": "Synthetic entrypoint parity", "contract_revision": 1})
+            assert result["compatibility"]["mode"] == "explicit"
             cycle = result["cycle"]
             assert cycle["action"]["may_execute"] is False, cycle["action"]
             assert cycle["runtime_context"]["grants_authority"] is False

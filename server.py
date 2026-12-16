@@ -15,6 +15,7 @@ from services.system.msc_master_entrypoint import CONTRACT_PATH, runtime_contrac
 from services.system.msc_master_inventory import INVENTORY_PATH, component_inventory
 from services.system.msc_master_topology import TOPOLOGY_PATH, topology_report
 from services.system.msc_master_capabilities import CATALOG_PATH, REGISTRY
+from services.system.msc_master_compatibility import COMPATIBILITY_PATH, compatibility_report
 
 ROOT = Path(__file__).resolve().parent
 if __name__ == "__main__":
@@ -528,6 +529,8 @@ class H(BaseHTTPRequestHandler):
         raw=HTML.encode(); self.send_response(200); self.send_header('Content-Type','text/html; charset=utf-8'); self.send_header('Content-Length',str(len(raw))); self.end_headers(); self.wfile.write(raw)
     def do_GET(self):
         u=urlparse(self.path)
+        if u.path == COMPATIBILITY_PATH:
+            return self.json(200, compatibility_report(self.runtime_entrypoint))
         if u.path == CATALOG_PATH:
             return self.json(200, REGISTRY.report(self.runtime_entrypoint))
         if u.path == TOPOLOGY_PATH:

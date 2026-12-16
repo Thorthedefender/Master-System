@@ -14,6 +14,7 @@ from urllib.parse import urlparse
 
 from services.system.msc_master_ownership import claim_entrypoint, owned_path
 from services.system.msc_master_write_arbitration import WriteConflict
+from services.system.msc_master_compatibility import CompatibilityError, ROUTES, negotiate
 from services.system.msc_master_entrypoint import CONTRACT_PATH, runtime_contract, serve_master
 from services.system.msc_master_runtime_context import reject_body_context
 
@@ -68,11 +69,16 @@ class H(integrated.H):
         try:
             body = self._body_json()
             reject_body_context(body)
+            negotiation = negotiate(route, self.runtime_entrypoint, body) if route in ROUTES else None
             if route == "/api/brain/cycle":
                 result = COGNITIVE_RUNTIME.run(goal=body.get("goal"), observations=body.get("observations") or {}, constraints=body.get("constraints") or [])
             else:
                 result = COGNITIVE_RUNTIME.feedback(cycle_id=body.get("cycle_id"), outcome=body.get("outcome"), score=float(body.get("score", 0)), notes=body.get("notes") or "")
+            if negotiation is not None:
+                result = {**result, "compatibility": negotiation}
             return self.json(200, result)
+        except CompatibilityError as exc:
+            return self.json(409, exc.receipt())
         except WriteConflict as exc:
             return self.json(409, exc.receipt())
         except (TypeError, ValueError) as exc:

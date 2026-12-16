@@ -22,8 +22,8 @@ else:
 
 _SCHEMA = "MSC-INGEST-CLASSIFICATION-1.1"
 _LEGACY_SCHEMA = "MSC-INGEST-CLASSIFICATION-1.0"
-_REASON_SCHEMA = "MSC-INGEST-REVIEW-REASON-1.5"
-_LEGACY_REASON_SCHEMAS = ("MSC-INGEST-REVIEW-REASON-1.0", "MSC-INGEST-REVIEW-REASON-1.1", "MSC-INGEST-REVIEW-REASON-1.2", "MSC-INGEST-REVIEW-REASON-1.3", "MSC-INGEST-REVIEW-REASON-1.4")
+_REASON_SCHEMA = "MSC-INGEST-REVIEW-REASON-1.6"
+_LEGACY_REASON_SCHEMAS = ("MSC-INGEST-REVIEW-REASON-1.0", "MSC-INGEST-REVIEW-REASON-1.1", "MSC-INGEST-REVIEW-REASON-1.2", "MSC-INGEST-REVIEW-REASON-1.3", "MSC-INGEST-REVIEW-REASON-1.4", "MSC-INGEST-REVIEW-REASON-1.5")
 
 
 def read_classification_receipt(metadata):
@@ -45,7 +45,7 @@ def classification_reason_fields(metadata, reason, disposition):
         valid_codes = {"protected_calibration", "protected_native_domain", "protected_multimodal",
                        "unresolved_attribution", "explicit_review_request", "unclassified",
                        "other_or_legacy", "auto_stage", "unknown_format", "mime_signature_mismatch", "untrusted_manifest_route",
-                       "routing_conflict", "below_auto_stage_threshold", "unsupported_destination", "neutral_staging_review"}
+                       "routing_conflict", "below_auto_stage_threshold", "unsupported_destination", "neutral_staging_review", "content_analysis_failed"}
         if receipt.get("reason_schema") in (*_LEGACY_REASON_SCHEMAS, _REASON_SCHEMA) and isinstance(code, str) and code in valid_codes:
             return {"classification_schema": _SCHEMA, "reason_code": code,
                     "reason_schema": receipt["reason_schema"], "reason_code_source": "recorded_classification"}
@@ -471,6 +471,15 @@ def classify_artifact(
         observed_domain_codes=observed,
         explicit_route_hint_present=bool(supplied_routes),
     )
+
+
+def apply_analysis_guard(classification: Classification, analysis):
+    """A recorded decode/parser failure may only tighten automatic eligibility."""
+    if (classification.disposition == "AUTO_STAGE" and
+            analysis.get("status") in {"decode_failed", "parse_failed_profiled", "analysis_failed"}):
+        return replace(classification, disposition="REVIEW_REQUIRED",
+                       reason=classification.reason + "; content analysis failure requires owner review")
+    return classification
 
 
 def apply_format_guard(classification: Classification, relative_path: str, prefix: bytes):

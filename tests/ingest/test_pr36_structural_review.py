@@ -6,7 +6,7 @@ from pathlib import Path
 
 from services.ingest.msc_ingest_structural_safety import decode_text, csv_structure, binary_metadata
 from services.ingest.msc_ingest_content_analysis import analyze_content
-from services.ingest.msc_ingest_classifier import classify_artifact
+from services.ingest.msc_ingest_classifier import classify_artifact, apply_analysis_guard
 from services.ingest.msc_ingest_duplicate_review import duplicate_review_context
 
 
@@ -17,6 +17,9 @@ class StructuralReviewTests(unittest.TestCase):
             text, receipt = decode_text(raw)
             self.assertEqual(text, "hello")
             self.assertTrue(receipt["structured_parse_allowed"])
+        text, receipt = decode_text(b"hello\xe2\x82", complete=False)
+        self.assertEqual(text, "hello")
+        self.assertTrue(receipt["structured_parse_allowed"])
         for raw in (b"\xffinvalid", b"abc\x00"):
             text, receipt = decode_text(raw)
             self.assertIsNone(text)
@@ -43,6 +46,16 @@ class StructuralReviewTests(unittest.TestCase):
             self.assertFalse(result["text_decoding"]["structured_parse_allowed"])
         self.assertEqual(csv_structure("a,b\nc\n")["ragged_rows"], 1)
         self.assertTrue(csv_structure("a\n" * 10001)["truncated"])
+
+    def test_parse_failures_never_auto_stage(self):
+        c = classify_artifact("people/fixture/growth.json")
+        self.assertEqual(c.disposition, "AUTO_STAGE")
+        for status in ("decode_failed", "parse_failed_profiled", "analysis_failed"):
+            result = apply_analysis_guard(c, {"status": status})
+            self.assertEqual(result.disposition, "REVIEW_REQUIRED")
+            self.assertEqual(result.receipt()["reason_code"], "content_analysis_failed")
+        protected = classify_artifact("calibration.json")
+        self.assertEqual(apply_analysis_guard(protected, {"status": "decode_failed"}), protected)
 
     def test_binary_metadata_is_bounded(self):
         receipt = binary_metadata("private/name.PNG", "IMAGE/PNG", 42,
@@ -73,7 +86,9 @@ class StructuralReviewTests(unittest.TestCase):
                 CREATE TABLE artifact_decisions(artifact_id);
             """)
             metadata = json.dumps({"route_trace": {"routing_status": "neutral_unassigned",
-                                                   "observed_domain_codes": []}})
+                                                   "observed_domain_codes": [],
+                                                   "format_condition": "not_verified"},
+                                   "content_analysis": {"status": "profiled"}})
             for ident, job in (("a", "j"), ("b", "j"), ("c", "other")):
                 conn.execute("INSERT INTO artifacts VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (ident, job, "a"*64, 5, "text/plain", "unknown_artifact", "same", metadata,

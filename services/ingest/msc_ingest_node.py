@@ -22,11 +22,11 @@ from urllib.request import Request, urlopen
 
 from msc_ingest_auto import auto_resolve_job
 from msc_ingest_classifier import (classify_artifact, parse_manifest_bytes, apply_format_guard,
-    ManifestValidationError, MAX_MANIFEST_BYTES)
+    ManifestValidationError, MAX_MANIFEST_BYTES, apply_analysis_guard)
 from msc_ingest_source_safety import PREFIX_BYTES, inspect_zip_members, safe_relative
 from msc_ingest_route_contract import route_trace
 from msc_ingest_extraction_coverage import extraction_coverage
-from msc_ingest_structural_safety import binary_metadata
+from msc_ingest_structural_safety import binary_metadata, decode_text
 from msc_ingest_content_analysis import analyze_content
 from msc_ingest_package import parse_learning_thor_package, verify_manifest_artifact
 from msc_ingest_store import IngestStore
@@ -778,7 +778,8 @@ def _stream_to_work(
             if len(sample) < 32768:
                 sample.extend(chunk[: 32768 - len(sample)])
             out.write(chunk)
-    sample_text = bytes(sample).decode("utf-8", errors="ignore")
+    decoded_sample, _ = decode_text(bytes(sample), complete=size <= len(sample))
+    sample_text = decoded_sample or ""
     return h.hexdigest(), size, sample_text
 
 
@@ -969,11 +970,17 @@ def _record_staged_artifact(
         artifact_metadata["content_analysis"] = {
             "schema": "MSC-INGEST-CONTENT-ANALYSIS-1.0",
             "status": "analysis_failed",
-            "error": f"{type(exc).__name__}: {exc}"[:1000],
+            "error": type(exc).__name__,
             "raw_text_copied_to_metadata": False,
             "semantic_status": "candidate_only",
             "owner_review_required_for_learning": True,
         }
+    classification = apply_analysis_guard(classification, artifact_metadata["content_analysis"])
+    artifact_metadata["classification_receipt"] = classification.receipt()
+    artifact_metadata["route_trace"] = route_trace(classification,
+        observed=classification.observed_domain_codes,
+        explicit_hint=classification.explicit_route_hint_present,
+        format_condition=format_evidence["condition"])
     artifact_metadata["extraction_coverage"] = extraction_coverage(
         relative_path, classification.media_type, artifact_metadata["content_analysis"])
     if hints:

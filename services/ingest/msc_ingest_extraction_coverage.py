@@ -2,7 +2,7 @@
 from pathlib import PurePosixPath
 
 SCHEMA = "MSC-INGEST-EXTRACTION-COVERAGE-1.0"
-PARSER_VERSION = "MSC-INGEST-CONTENT-ANALYSIS-1.0"
+PARSER_VERSION = "MSC-INGEST-CONTENT-PARSER-1.1"
 _FULL = {".json": "json", ".toml": "tomllib", ".ini": "configparser",
          ".cfg": "configparser", ".conf": "configparser", ".properties": "properties",
          ".py": "python-ast", ".csv": "csv-structure", ".tsv": "csv-structure"}

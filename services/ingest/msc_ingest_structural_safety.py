@@ -11,8 +11,8 @@ CSV_MAX_ROWS = 10000
 CSV_MAX_COLUMNS = 512
 
 
-def decode_text(raw):
-    """Only accept strict UTF or explicit Unicode BOM. Lossy fallback is diagnostic."""
+def decode_text(raw, *, complete=True):
+    """Accept strict UTF or explicit Unicode BOM; incomplete prefixes may end mid-character."""
     encoding = "utf-8"
     for bom, candidate in (
         (codecs.BOM_UTF32_LE, "utf-32"), (codecs.BOM_UTF32_BE, "utf-32"),
@@ -23,7 +23,8 @@ def decode_text(raw):
             encoding = candidate
             break
     try:
-        text = raw.decode(encoding, errors="strict")
+        decoder = codecs.getincrementaldecoder(encoding)(errors="strict")
+        text = decoder.decode(raw, final=complete)
         if "\x00" in text:
             raise UnicodeError("unexpected NUL in decoded text")
         return text, {"schema": TEXT_DECODING_SCHEMA, "status": "decoded",

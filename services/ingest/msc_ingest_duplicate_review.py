@@ -30,8 +30,10 @@ def duplicate_review_context(conn, artifact_id):
         analysis = metadata.get("content_analysis") or {}
         return (isinstance(trace, dict) and trace.get("routing_status") == "neutral_unassigned"
                 and trace.get("observed_domain_codes") == []
+                and trace.get("format_condition") in {"not_verified", "signature_consistent"}
                 and isinstance(package, dict) and not package
                 and isinstance(analysis, dict) and not analysis.get("person_candidates")
+                and analysis.get("status") in {"parsed", "profiled", "structure_profiled"}
                 and not metadata.get("related_person_refs")
                 and not metadata.get("owner_review"))
     if not permitted(row[7]):

@@ -52,7 +52,7 @@ def gate_category(reason, disposition, domain=None):
         return "protected_policy_review"
     if code == "explicit_review_request":
         return "explicit_owner_review"
-    if code in {"unknown_format", "mime_signature_mismatch"}:
+    if code in {"unknown_format", "mime_signature_mismatch", "content_analysis_failed"}:
         return "source_format_review"
     if code == "unresolved_attribution":
         return "attribution_review"

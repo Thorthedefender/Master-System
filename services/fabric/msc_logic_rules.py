@@ -17,6 +17,7 @@ from pathlib import Path
 
 from services.storage.msc_sqlite import durable_connect
 from services.fabric.msc_contradiction_graph import guarded_rounds
+from services.fabric.msc_counterexample_search import search as search_counterexamples
 from typing import Any
 
 
@@ -280,6 +281,7 @@ class LogicRuleStore:
             "fired_rules": len(trace),
             "contradiction_guard": {"enabled":preserve_conflicts,"contested_keys":contested_keys,
                 "all_rule_derivations_held":derivations_held,"automatic_winner":None},
+            **({"counterexample_search":search_counterexamples(rules,current,_compare)} if preserve_conflicts else {}),
             "bounded": True,
             "external_execution": False,
         }

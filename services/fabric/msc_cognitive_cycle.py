@@ -36,6 +36,7 @@ from services.fabric.msc_claim_verification import verify_claims, candidate_fact
 from services.fabric.msc_missing_information import missing_information, information_steps
 from services.fabric.msc_abstention import native_disposition
 from services.fabric.msc_assumption_ledger import build_ledger, verify_cycle_ledger
+from services.fabric.msc_counterexample_search import disposition as counterexample_disposition
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
@@ -309,7 +310,11 @@ class CognitiveCycleEngine:
         evidence["claim_verification"]=claim_receipt
         evidence["assumption_ledger"]=build_ledger(run_id=current_context().run_id,goal=goal,constraints=constraints,
             observations=observations,runtime_facts=runtime_facts,claim_receipt=claim_receipt)
-        information=missing_information(manifest=manifest,observations=observations,claim_receipt=claim_receipt,
+        counterexamples=counterexample_disposition(logical.get("counterexample_search"),contradiction_graph,logical)
+        evidence["counterexample_search"]=counterexamples
+        # Preserve the manifest already bound to the claim receipt; use a derived checklist view.
+        review_manifest={**manifest,"gaps":sorted(set(manifest["gaps"])|({"opposing_evidence_review_required"} if counterexamples["review_hold"] else set()))}
+        information=missing_information(manifest=review_manifest,observations=observations,claim_receipt=claim_receipt,
                                         identity=identity_grounding,relationship=relationship_grounding)
         evidence["missing_information"]=information
         claim_gaps=list(manifest["gaps"])
@@ -332,6 +337,8 @@ class CognitiveCycleEngine:
         self._phase(trace, "uncertainty", "logic", "uncertainty", 0.66, "Carried confidence, prediction calibration and missing-evidence signals into arbitration.")
 
         risks = ["Planning support is an uncalibrated policy bound; no independent factual confidence is established."]
+        if counterexamples["review_hold"]:
+            risks.append("Opposing evidence or incomplete counterexample review requires an explicit hold.")
         if claim_receipt["unsupported_applied_keys"]:
             risks.append("Unsupported material derivations are held; obtain admissible evidence before plan escalation.")
         if contradiction_graph["count"]:

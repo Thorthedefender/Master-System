@@ -53,4 +53,4 @@
 | PR36-447 | High-volume benchmark | at least historical 134668 synthetic events evaluated for latency and memory |
 | PR36-448 | Overnight synthetic soak | event volume growth tracks accepted work and bounded retries |
 | PR36-449 | Efficiency before/after comparison | same fixture version quantifies churn and throughput |
-| PR36-450 | Workstream acceptance report | fresh event totals, useful transitions and unresolved loops documented |
+| PR36-450 | Fabric efficiency acceptance report | fresh event totals, useful transitions and unresolved loops documented |

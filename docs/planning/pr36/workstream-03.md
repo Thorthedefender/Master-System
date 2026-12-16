@@ -53,4 +53,4 @@
 | PR36-147 | Restart soak | synthetic interrupted handoffs converge after restart |
 | PR36-148 | Handoff latency benchmark | p50/p95 and queue lag measured under load |
 | PR36-149 | Completion invariant audit | no delivered state without matching accepted receipt |
-| PR36-150 | Workstream acceptance report | stopped count, successful recovery and unresolved policy holds documented |
+| PR36-150 | Stopped handoff acceptance report | stopped count, successful recovery and unresolved policy holds documented |

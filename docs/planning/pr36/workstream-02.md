@@ -53,4 +53,4 @@
 | PR36-097 | Legacy blocked-row upgrade | historical failure data preserved and unknowns fail closed |
 | PR36-098 | Fault injection recovery suite | network, storage and crash fixtures recover or hold correctly |
 | PR36-099 | Large blocked-queue benchmark | bounded batch size and restart progress demonstrated |
-| PR36-100 | Workstream acceptance report | historical 17-block baseline compared only with current verified sample |
+| PR36-100 | Blocked ingest acceptance report | historical 17-block baseline compared only with current verified sample |

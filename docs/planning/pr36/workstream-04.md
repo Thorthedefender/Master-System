@@ -53,4 +53,4 @@
 | PR36-197 | Identity privacy regression suite | no inference of sensitive attributes or covert identity linking |
 | PR36-198 | Identity load test | bounded authorized lookup and import latency measured |
 | PR36-199 | Identity reconciliation receipt | counts of authorized records and unresolved candidates reconcile |
-| PR36-200 | Workstream acceptance report | explicitly authorized identity lifecycle validated without targeting third parties |
+| PR36-200 | Authorized identity acceptance report | explicitly authorized identity lifecycle validated without targeting third parties |

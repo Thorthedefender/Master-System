@@ -53,4 +53,4 @@
 | PR36-347 | Fault injection conversion suite | parser failure, commit interruption and retry tested |
 | PR36-348 | Semantic quality regression corpus | unsupported claims and duplicate facts rejected |
 | PR36-349 | End-to-end semantic fixture | permitted source to fact to scoped search with evidence |
-| PR36-350 | Workstream acceptance report | eligible yield, precision, review holds and bottlenecks measured |
+| PR36-350 | Semantic memory acceptance report | eligible yield, precision, review holds and bottlenecks measured |

@@ -53,4 +53,4 @@
 | PR36-247 | Synthetic extraction benchmark | precision and recall measured on labeled non-person technical references |
 | PR36-248 | Authorization and privacy negative tests | sensitive inference and unauthorized linking rejected |
 | PR36-249 | End-to-end explicit link fixture | manifest-to-graph-to-receipt works for permitted data |
-| PR36-250 | Workstream acceptance report | valid explicit links, unknowns and review backlog measured without inference targets |
+| PR36-250 | Explicit relationship acceptance report | valid explicit links, unknowns and review backlog measured without inference targets |

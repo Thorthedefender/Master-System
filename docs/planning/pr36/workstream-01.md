@@ -53,4 +53,4 @@
 | PR36-047 | Load test review inventory | bounded response latency and memory measured at 100k synthetic rows |
 | PR36-048 | Review dashboard consistency | displayed active and historical totals match API snapshot |
 | PR36-049 | Review clearance metric guard | approval rate excludes quarantined and retired work |
-| PR36-050 | Workstream acceptance report | before/after counts, safety gate fixtures and outstanding blockers recorded |
+| PR36-050 | Ingest review acceptance report | before/after counts, safety gate fixtures and outstanding blockers recorded |

@@ -53,4 +53,4 @@
 | PR36-297 | Memory access regression suite | cross-scope leakage, revoked consent and forbidden inference fail closed |
 | PR36-298 | Memory performance benchmark | bounded queries and conversion queues tested on synthetic technical graph |
 | PR36-299 | Relational memory end-to-end fixture | declared link reaches authorized memory and retrieval with receipt |
-| PR36-300 | Workstream acceptance report | zero-memory diagnosis and eligible conversion rate recorded without arbitrary quota |
+| PR36-300 | Relational memory acceptance report | zero-memory diagnosis and eligible conversion rate recorded without arbitrary quota |

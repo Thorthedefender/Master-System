@@ -26,7 +26,7 @@
 | PR36-370 | Stale candidate detection | outdated input versions held pending revalidation |
 | PR36-371 | Learning proposal preview | shows intended technical effect and affected scope |
 | PR36-372 | Learning approval authorization | only authorized role can commit applicable change |
-| PR36-373 | Batch review preview | eligible and excluded counts match current snapshot |
+| PR36-373 | Learning batch review preview | eligible and excluded counts match current snapshot |
 | PR36-374 | Batch review stale-version guard | concurrent changes prevent stale batch application |
 | PR36-375 | Review action idempotency | repeated request does not duplicate approval or learning effect |
 | PR36-376 | Rejection and hold semantics | declined item cannot silently reappear without changed evidence |
@@ -53,4 +53,4 @@
 | PR36-397 | Large review queue benchmark | bounded query latency and memory with synthetic load |
 | PR36-398 | Learning quality acceptance fixtures | safe technical improvements distinguishable from unsupported changes |
 | PR36-399 | Unattended learning soak | permitted routine work advances while protected review remains queued |
-| PR36-400 | Workstream acceptance report | historical 843 review items compared to fresh eligible and protected counts |
+| PR36-400 | Learning review acceptance report | historical 843 review items compared to fresh eligible and protected counts |

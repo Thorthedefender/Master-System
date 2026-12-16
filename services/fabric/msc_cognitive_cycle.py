@@ -93,6 +93,7 @@ from services.fabric import msc_selective_replanning as replanning
 from services.fabric import msc_effect_divergence as divergence
 from services.fabric import msc_decision_idempotency as decision_operations
 from services.fabric import msc_local_postconditions as local_postconditions
+from services.fabric import msc_plan_cancellation as cancellation
 from services.fabric.msc_completion_aggregation import from_evidence as aggregate_completion, verify_cycle_completion
 from services.fabric.msc_plan_approval import DDL as PLAN_REVIEW_DDL, authorize as authorize_plan_review, review_receipt as plan_review_receipt, store_or_check as store_or_check_plan_review
 from services.fabric.msc_source_dependencies import index as source_index, validate_current, verify_current_cycle
@@ -209,6 +210,7 @@ class CognitiveCycleEngine:
             con.execute(divergence.DDL)
             con.executescript(decision_operations.DDL)
             con.execute(local_postconditions.DDL)
+            con.execute(cancellation.DDL)
 
     @staticmethod
     def _observation_facts(observations: dict[str, Any]) -> dict[str, Any]:
@@ -887,6 +889,8 @@ class CognitiveCycleEngine:
                 return saved
             verify_current_cycle(self,stored_cycles[1])
             require_current_validity(stored_cycles[1],datetime.now(timezone.utc))
+            for stored in stored_cycles:
+                cancellation.require_active(con,stored["cycle_id"])
             receipt={**receipt,"selective_replan":replanning.checked(con,*stored_cycles)}
             corrections.require_not_corrected(con,receipt["previous_cycle_id"])
             corrections.require_not_corrected(con,receipt["current_cycle_id"])
@@ -899,7 +903,7 @@ class CognitiveCycleEngine:
 
     @contextual("cycle")
     @arbitrate_cognitive_write
-    def _plan_review(self, headers, body, *, record, rejection_recording=False, operation_key=None):
+    def _plan_review(self, headers, body, *, record, rejection_recording=False, operation_key=None, cancellation_recording=False):
         """Internal only: bind review to a stored completed candidate, never dispatch."""
         from datetime import datetime, timezone
         if not explicit_scope():
@@ -961,6 +965,8 @@ class CognitiveCycleEngine:
             require_current_validity(stored,datetime.now(timezone.utc))
             receipt=plan_review_receipt(stored,current)
             corrections.require_not_corrected(con,stored["cycle_id"])
+            if not cancellation_recording or record:
+                cancellation.require_active(con,stored["cycle_id"])
             if not rejection_recording or record:
                 rejections.require_not_rejected(con,stored)
             now=datetime.now(timezone.utc)
@@ -989,6 +995,24 @@ class CognitiveCycleEngine:
 
     @contextual("cycle")
     @arbitrate_cognitive_write
+    def cancel_plan(self,headers,body,reason):
+        review=self._plan_review(headers,body,record=False,cancellation_recording=True)
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            row=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(review["cycle_id"],)).fetchone()
+            if row is None:
+                raise PermissionError("plan_cancellation_candidate_unavailable")
+            stored=json.loads(row[0])
+            verify_context(stored,stored["context_compression"])
+            grant=authorize_plan_review(headers,body)
+            if plan_review_receipt(stored,grant)!=review:
+                raise PermissionError("plan_review_grant_changed")
+            now=datetime.now(timezone.utc)
+            store_or_check_plan_review(con,review,record=False,now=now)
+            return cancellation.cancel(con,stored,review,reason,now)
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
     def reject_decision(self, headers, body, reason):
         """Record an explicit denial using a current existing review attestation."""
         review=self._plan_review(headers,body,record=False,rejection_recording=True)
@@ -998,6 +1022,7 @@ class CognitiveCycleEngine:
             if row is None:
                 raise PermissionError("plan_review_revision_unavailable")
             stored=json.loads(row[0])
+            cancellation.require_active(con,stored["cycle_id"])
             verify_context(stored,stored["context_compression"])
             current=authorize_plan_review(headers,body)
             if plan_review_receipt(stored,current)!=review:
@@ -1025,6 +1050,7 @@ class CognitiveCycleEngine:
                 if row is None:
                     raise PermissionError("decision_correction_candidate_unavailable")
                 stored=json.loads(row[0])
+            cancellation.require_active(con,stored["cycle_id"])
                 verify_context(stored,stored["context_compression"])
                 verify_cycle_plan_revision(stored)
                 verify_cycle_outcome(stored)
@@ -1034,6 +1060,8 @@ class CognitiveCycleEngine:
                 stored_cycles.append(stored)
                 sequences.append(row[1])
             previous,new=stored_cycles
+            cancellation.require_active(con,previous["cycle_id"])
+            cancellation.require_active(con,new["cycle_id"])
             verify_current_cycle(self,new)
             current=authorize_plan_review(headers,body)
             if plan_review_receipt(new,current)!=review:
@@ -1060,6 +1088,7 @@ class CognitiveCycleEngine:
             if row is None:
                 raise PermissionError("plan_checkpoint_unavailable")
             stored=json.loads(row[0])
+            cancellation.require_active(con,stored["cycle_id"])
             verify_context(stored,stored["context_compression"])
             current=authorize_plan_review(headers,body)
             if plan_review_receipt(stored,current)!=review:
@@ -1094,6 +1123,7 @@ class CognitiveCycleEngine:
             if row is None:
                 raise PermissionError("compensation_candidate_unavailable")
             stored=json.loads(row[0])
+            cancellation.require_active(con,stored["cycle_id"])
             verify_context(stored,stored["context_compression"])
             verify_current_cycle(self,stored)
             current=authorize_plan_review(headers,body)
@@ -1119,6 +1149,7 @@ class CognitiveCycleEngine:
             if row is None:
                 raise PermissionError("reservation_candidate_unavailable")
             stored=json.loads(row[0])
+            cancellation.require_active(con,stored["cycle_id"])
             verify_context(stored,stored["context_compression"])
             if release_reason is None:
                 verify_current_cycle(self,stored)
@@ -1155,6 +1186,7 @@ class CognitiveCycleEngine:
             if row is None:
                 raise PermissionError("effect_divergence_candidate_unavailable")
             stored=json.loads(row[0])
+            cancellation.require_active(con,stored["cycle_id"])
             verify_context(stored,stored["context_compression"])
             grant=authorize_plan_review(headers,body)
             if plan_review_receipt(stored,grant)!=review:
@@ -1183,6 +1215,7 @@ class CognitiveCycleEngine:
             if row is None:
                 raise PermissionError("plan_review_revision_unavailable")
             stored=json.loads(row["result_json"])
+            cancellation.require_active(con,stored["cycle_id"])
             verify_context(stored,stored["context_compression"])
             superseded=con.execute("SELECT 1 FROM cognitive_plan_supersessions WHERE previous_cycle_id=?",
                                    (review["cycle_id"],)).fetchone() is not None
@@ -1211,6 +1244,7 @@ class CognitiveCycleEngine:
             if row is None:
                 raise PermissionError("deferred_candidate_unavailable")
             stored=json.loads(row[0])
+            cancellation.require_active(con,stored["cycle_id"])
             verify_context(stored,stored["context_compression"])
             verify_cycle_outcome(stored)
             current=authorize_plan_review(headers,body)
@@ -1239,6 +1273,7 @@ class CognitiveCycleEngine:
             if row is None:
                 raise PermissionError("deferred_candidate_unavailable")
             stored=json.loads(row[0])
+            cancellation.require_active(con,stored["cycle_id"])
             verify_context(stored,stored["context_compression"])
             verify_current_cycle(self,stored)
             current=authorize_plan_review(headers,body)
@@ -1246,6 +1281,7 @@ class CognitiveCycleEngine:
                 raise PermissionError("plan_review_grant_changed")
             now=datetime.now(timezone.utc)
             store_or_check_plan_review(con,review,record=False,now=now)
+            cancellation.require_active(con,old_cycle_id)
             return deferred.wake(con,old_cycle_id,stored,review,now)
 
     @contextual("cycle")

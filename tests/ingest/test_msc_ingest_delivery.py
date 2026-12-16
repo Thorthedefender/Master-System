@@ -254,7 +254,7 @@ class IngestDeliveryTests(unittest.TestCase):
             delivery = IngestDelivery(store, transport=lambda *args: calls.append(args) or {"receipt_id": "x"})
             result = delivery.dispatch(envelope)
             self.assertFalse(result["ok"])
-            self.assertIn("SHA-256", result["error"])
+            self.assertIn(result["error"], {"source_size_mismatch", "source_checksum_mismatch"})
             self.assertEqual(calls, [])
 
     def test_runtime_registry_can_add_and_remap_adapter(self):

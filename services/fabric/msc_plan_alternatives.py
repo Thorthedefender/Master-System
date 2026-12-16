@@ -4,6 +4,7 @@ from services.fabric.msc_context_budget import canonical
 from services.fabric.msc_goal_normalization import digest
 from services.fabric.msc_constraint_verification import check,projection
 from services.fabric.msc_plan_graph import validate
+from services.fabric.msc_plan_branches import assess_graph, alternative_reasons
 from services.fabric.msc_numerical_verification import quantity,rational_text,Unverified
 from services.system.msc_master_capabilities import REGISTRY
 
@@ -73,11 +74,13 @@ def generate(goal,observations,constraints,scoped,facts):
     order=graph["order"]
     mandatory=tuple(graph["required_closure"])
     optional=[x for x in order if x not in mandatory]
-    options=[mandatory]
+    branches=assess_graph(graph,observations,facts,scoped)
+    selected=branches["selected_review_steps"]
+    options=[closure([*mandatory,*selected],steps,order)] if branches["declared"] else [mandatory]
     # Try each optional branch with its prerequisite closure, then all steps.
     # Reserve the last slot for the complete graph; deduplicate identical sets.
     for key in optional:
-        branch=closure([*mandatory,key],steps,order)
+        branch=closure([*mandatory,*selected,key],steps,order)
         if branch not in options and len(options)<MAX_VARIANTS-1:
             options.append(branch)
     full=tuple(order)
@@ -91,7 +94,7 @@ def generate(goal,observations,constraints,scoped,facts):
     excluded=[]
     for ids in options:
         aid=digest([graph["graph_sha256"],list(ids)])
-        reasons=[]
+        reasons=alternative_reasons(branches,ids) if branches["declared"] else []
         if graph["review_hold"]:
             reasons.append("goal_or_scope_held")
         if constraint_receipt["review_hold"]:

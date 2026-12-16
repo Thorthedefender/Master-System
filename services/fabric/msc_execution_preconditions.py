@@ -13,7 +13,7 @@ from services.system.msc_cross_store_snapshot import store_available
 SCHEMA="MSC-EXECUTION-PRECONDITIONS-1.0"
 CORE=(("brain",None),("memory_v2","memory"),("world_model","world"),("logic","logic"),("fabric","fabric"))
 HOLDS=("constraint_verification","plan_feasibility","plan_impact","plan_risk","plan_rollback",
-       "decision_scope","evidence_sufficiency","plan_resources","plan_optimization","plan_timing","goal_arbitration")
+       "decision_scope","evidence_sufficiency","plan_resources","plan_optimization","plan_timing","goal_arbitration","plan_branches")
 
 def core_health(engine):
     """Read-only bounded connectivity probes, not a claim of full host health."""

@@ -27,6 +27,7 @@ SCHEMA = "MSC-ATTENTION-METACOGNITION-1.0"
 RUN_TTL_SECONDS=900
 RUN_PREFIX='run:'
 from services.system.msc_master_runtime_context import current_context
+from services.fabric.msc_context_compression import preview_reference
 
 
 def _run_slot():
@@ -344,7 +345,8 @@ class AttentionFabricStore:
                     label=str(item.get("subject") or item.get("memory_id") or "memory")[:300],
                     detail=str(item.get("content") or "")[:4000],
                     weight=min(0.92, 0.45 + float(item.get("retrieval_score") or 0.0)),
-                    payload={"kind": item.get("kind"), "confidence": item.get("confidence"), "retrieval_score": item.get("retrieval_score")},
+                    payload={"kind": item.get("kind"), "confidence": item.get("confidence"), "retrieval_score": item.get("retrieval_score"),
+                             **({"evidence_reference":preview_reference(item,cycle_id,"memory")} if slot.startswith(RUN_PREFIX) else {})},
                 )
             for entity in world_entities:
                 self._upsert_item(
@@ -352,7 +354,8 @@ class AttentionFabricStore:
                     label=str(entity.get("name") or entity.get("entity_id") or "world entity")[:300],
                     detail=json.dumps(_safe(entity.get("state") or {}), sort_keys=True)[:4000],
                     weight=min(0.90, 0.48 + float(entity.get("salience") or 0.0) * 0.35),
-                    payload={"kind": entity.get("kind"), "confidence": entity.get("confidence"), "salience": entity.get("salience")},
+                    payload={"kind": entity.get("kind"), "confidence": entity.get("confidence"), "salience": entity.get("salience"),
+                             **({"evidence_reference":preview_reference(entity,cycle_id,"world")} if slot.startswith(RUN_PREFIX) else {})},
                 )
             for index, unresolved_item in enumerate(unresolved):
                 self._upsert_item(

@@ -18,6 +18,7 @@ from services.system.msc_master_write_arbitration import arbitrate_cognitive_wri
 from services.system.msc_cross_store_snapshot import partial_read
 from services.fabric.msc_reasoning_request import validate_inputs
 from services.fabric.msc_cognitive_lifecycle import StageJournal, verify_candidate
+from services.fabric.msc_context_compression import verify_context
 
 SCHEMA = "MSC-COGNITIVE-RUNTIME-1.5"
 
@@ -54,8 +55,9 @@ class CognitiveRuntimeCoordinator:
         journal.advance("inference",cycle["cycle_id"])
         if cycle.get("runtime_context") != current_context().receipt():
             raise ValueError("runtime_context_receipt_mismatch")
-        memory = cycle.get("memory_recall") or {}
-        world = cycle.get("world_context") or {}
+        retained=verify_context(cycle,cycle["context_compression"])
+        memory=retained["memory_recall"]
+        world=retained["world_context"]
 
         conflicts = None
         conflict_risks: list[str] = []
@@ -68,8 +70,8 @@ class CognitiveRuntimeCoordinator:
                 )
 
         attention = self.attention_store.focus_run(
-            cycle_id=cycle["cycle_id"], goal=cycle["goal"],
-            observations=cycle.get("observations") or {}, constraints=cycle.get("constraints") or [],
+            cycle_id=cycle["cycle_id"], goal=retained["goal"],
+            observations=retained["observations"], constraints=retained["constraints"],
             confidence=float(cycle.get("confidence") or 0.0), memory_items=memory.get("items") or [],
             world_entities=world.get("relevant_entities") or [],
             risks=[*(cycle.get("risks") or []), *conflict_risks], world_summary=world.get("summary") or {},
@@ -100,6 +102,7 @@ class CognitiveRuntimeCoordinator:
             "homeostasis_retroactively_rewrites_decision": False,
         })
         journal.advance("verification",cycle["cycle_id"])
+        verify_context(cycle,cycle["context_compression"])
         verify_candidate(cycle,current_context().run_id)
         cycle["executive_lifecycle"]=journal.advance("disposition",cycle["cycle_id"])
         return {**result, "schema": SCHEMA, "cycle": cycle, "conflicts": conflicts,

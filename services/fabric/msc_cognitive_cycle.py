@@ -29,6 +29,7 @@ from services.fabric.msc_context_manifest import build_manifest, require_sources
 from services.fabric.msc_identity_grounding import split_identity_claims, identity_key
 from services.fabric.msc_relationship_grounding import split_relationship_claims, relationship_key, hold_legacy_edges
 from services.fabric.msc_context_budget import ContextBudget, allocate_memory, allocate_world, allocate_associations
+from services.fabric.msc_context_compression import compress_context, verify_context
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
@@ -384,6 +385,8 @@ class CognitiveCycleEngine:
             "world_state_mutated": False,
         }
         journal.advance("verification",cycle_id)
+        result["context_compression"]=compress_context(result)
+        verify_context(result,result["context_compression"])
         verify_candidate(result,current_context().run_id)
         now = _now()
         with self._lock, self._connect() as con:

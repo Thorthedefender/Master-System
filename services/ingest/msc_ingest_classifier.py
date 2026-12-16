@@ -11,15 +11,17 @@ from typing import Any, Mapping, Optional
 if __package__:
     from .msc_ingest_queue_metrics import classify_reason
     from .msc_ingest_source_safety import inspect_format, safe_relative
+    from .msc_ingest_threshold_policy import ACTIVE_POLICY, apply_threshold
 else:
     from msc_ingest_queue_metrics import classify_reason
     from msc_ingest_source_safety import inspect_format, safe_relative
+    from msc_ingest_threshold_policy import ACTIVE_POLICY, apply_threshold
 
 
 _SCHEMA = "MSC-INGEST-CLASSIFICATION-1.1"
 _LEGACY_SCHEMA = "MSC-INGEST-CLASSIFICATION-1.0"
-_REASON_SCHEMA = "MSC-INGEST-REVIEW-REASON-1.2"
-_LEGACY_REASON_SCHEMAS = ("MSC-INGEST-REVIEW-REASON-1.0", "MSC-INGEST-REVIEW-REASON-1.1")
+_REASON_SCHEMA = "MSC-INGEST-REVIEW-REASON-1.3"
+_LEGACY_REASON_SCHEMAS = ("MSC-INGEST-REVIEW-REASON-1.0", "MSC-INGEST-REVIEW-REASON-1.1", "MSC-INGEST-REVIEW-REASON-1.2")
 
 
 def read_classification_receipt(metadata):
@@ -40,7 +42,8 @@ def classification_reason_fields(metadata, reason, disposition):
         code = receipt.get("reason_code")
         valid_codes = {"protected_calibration", "protected_native_domain", "protected_multimodal",
                        "unresolved_attribution", "explicit_review_request", "unclassified",
-                       "other_or_legacy", "auto_stage", "unknown_format", "mime_signature_mismatch", "untrusted_manifest_route"}
+                       "other_or_legacy", "auto_stage", "unknown_format", "mime_signature_mismatch", "untrusted_manifest_route",
+                       "routing_conflict", "below_auto_stage_threshold"}
         if receipt.get("reason_schema") in (*_LEGACY_REASON_SCHEMAS, _REASON_SCHEMA) and isinstance(code, str) and code in valid_codes:
             return {"classification_schema": _SCHEMA, "reason_code": code,
                     "reason_schema": receipt["reason_schema"], "reason_code_source": "recorded_classification"}
@@ -138,6 +141,34 @@ def _contains_any(text: str, markers: tuple[str, ...]) -> bool:
     return any(marker in text for marker in markers)
 
 
+def observed_domains(lower, sample_lower, modality):
+    """Return distinct observed technical domain markers in fixed precedence order."""
+    markers = (
+        ("calibration", _CALIBRATION_MARKERS, True),
+        ("financial", _FINANCIAL_MARKERS, True),
+        ("medical", _MEDICAL_MARKERS, True),
+        ("calendar", _CALENDAR_MARKERS, True),
+        ("relational", _RELATIONAL_MARKERS, True),
+        ("growth", _GROWTH_MARKERS, True),
+        ("timeline", _TIMELINE_MARKERS, False),
+        ("knowledge", _KNOWLEDGE_MARKERS, False),
+    )
+    return (("multimodal",) if modality else ()) + tuple(
+        domain for domain, terms, check_sample in markers
+        if _contains_any(lower, terms) or (check_sample and _contains_any(sample_lower, terms))
+    )
+
+
+_PROTECTED_REASONS = {
+    "calibration": "calibration candidates are never auto-promoted",
+    "financial": "native domain intake is candidate-only and owner-reviewed",
+    "medical": "native domain intake is candidate-only and owner-reviewed",
+    "calendar": "native domain intake is candidate-only and owner-reviewed",
+    "relational": "native domain intake is candidate-only and owner-reviewed",
+    "multimodal": "multimodal semantic extraction and identity attribution remain review-gated",
+}
+
+
 def infer_person_ref(relative_path: str, hints: Optional[Mapping[str, Any]] = None) -> Optional[str]:
     hints = hints or {}
     explicit = hints.get("person_ref")
@@ -180,6 +211,9 @@ class Classification:
     disposition: str
     reason: str
     media_type: str
+    threshold_policy_version: str = ACTIVE_POLICY.version
+    auto_stage_min_score: float = ACTIVE_POLICY.auto_stage_min_score
+    routing_status: str = "resolved"
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -187,6 +221,7 @@ class Classification:
     def receipt(self) -> dict[str, Any]:
         # Original classification, independent of later owner decisions.
         return {**self.to_dict(), "reason_schema": _REASON_SCHEMA,
+                "score_kind": "heuristic_not_calibrated_probability",
                 "reason_code": "auto_stage" if self.disposition == "AUTO_STAGE"
                 else classify_reason(self.reason, self.disposition)}
 
@@ -219,6 +254,7 @@ def classify_artifact(
         None
     )
     person_ref = infer_person_ref(normalized, hints)
+    observed = observed_domains(lower, sample_lower, modality)
 
     explicit_domain = hints.get("domain")
     explicit_type = hints.get("artifact_type")
@@ -338,19 +374,48 @@ def classify_artifact(
                     "trusted_package_manifest"}
     if routing_keys.intersection(hints):
         baseline = classify_artifact(relative_path, sample_text=sample_text)
-        protected = {"calibration", "financial", "medical", "calendar", "relational", "multimodal"}
-        if baseline.domain in protected:
-            # Keep the independently detected gate even if the manifest labels it differently.
-            disposition = "REVIEW_REQUIRED" if disposition != "QUARANTINE" else disposition
-            gate_clause = baseline.reason.split("; ")[-1]
-            if gate_clause not in reason.split("; "):
-                reason += "; " + gate_clause
         if disposition == "AUTO_STAGE" and (
                 baseline.disposition != "AUTO_STAGE"
                 or (domain, artifact_type, person_ref, route) !=
                    (baseline.domain, baseline.artifact_type, baseline.person_ref, baseline.proposed_route)):
             disposition = "REVIEW_REQUIRED"
             reason += "; untrusted manifest routing requires owner review"
+    # Preserve every independently detected protected gate, not just the first.
+    for candidate in observed:
+        if candidate in _PROTECTED_REASONS:
+            if disposition != "QUARANTINE":
+                disposition = "REVIEW_REQUIRED"
+            gate_clause = _PROTECTED_REASONS[candidate]
+            if gate_clause not in reason.split("; "):
+                reason += "; " + gate_clause
+
+    # Conflicting technical evidence must not silently select an import route.
+    conflict = len(observed) > 1
+    if isinstance(explicit_domain, str) and explicit_domain.strip() and observed:
+        conflict = conflict or domain not in observed
+    supplied_routes = [value for value in (hints.get("destination"), hints.get("proposed_route"))
+                       if isinstance(value, str) and value.strip()]
+    normalized_routes = {"/".join(_slug(part) for part in value.replace("\\", "/").split("/") if part)
+                         for value in supplied_routes}
+    conflict = conflict or len(normalized_routes) > 1
+    known_domains = set(_PROTECTED_REASONS) | {"growth", "timeline", "knowledge", "person", "unclassified"}
+    if supplied_routes and route.split("/", 1)[0] in known_domains:
+        conflict = conflict or route.split("/", 1)[0] != domain
+    path_person = infer_person_ref(normalized)
+    if path_person and isinstance(hints.get("person_ref"), str):
+        conflict = conflict or path_person != person_ref
+    routing_status = "unresolved_conflict" if conflict else (
+        "unresolved_unclassified" if domain == "unclassified" else "resolved")
+    if conflict:
+        if disposition != "QUARANTINE":
+            disposition = "REVIEW_REQUIRED"
+        route = "review/routing-conflict"
+        reason += "; conflicting routing evidence requires owner review"
+
+    disposition, below_floor = apply_threshold(disposition, confidence)
+    if below_floor:
+        reason += "; classifier score below automatic staging threshold"
+
     # Explicit review is monotone, including project-scoped eligibility.
     # A quarantine must never be weakened to ordinary review.
     if hints.get("require_review") is True:
@@ -368,6 +433,9 @@ def classify_artifact(
         disposition=disposition,
         reason=reason,
         media_type=media_type,
+        threshold_policy_version=ACTIVE_POLICY.version,
+        auto_stage_min_score=ACTIVE_POLICY.auto_stage_min_score,
+        routing_status=routing_status,
     )
 
 

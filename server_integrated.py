@@ -40,7 +40,7 @@ from services.fabric.msc_cognitive_cycle import CognitiveCycleEngine
 from services.fabric.msc_extended_fabrics import ExpandedCognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
 from services.fabric.msc_memory_fabric import MemoryFabricStore
-from services.fabric.msc_world_model import WorldModelStore
+from services.fabric.msc_world_model import WorldModelStore, StateRevisionConflict
 
 
 ROOT = Path(__file__).resolve().parent
@@ -364,6 +364,11 @@ class H(master.H):
     def _world_post(self, route: str) -> None:
         try:
             body = self._body_json()
+            expected = body.get("expected_revision")
+            if "expected_revision" in body and (type(expected) is not int or expected < 0):
+                raise ValueError("invalid_expected_revision")
+            if route == "/api/world/simulate" and "expected_revision" in body:
+                raise ValueError("simulation_revision_fence_not_supported")
             if route == "/api/world/observe":
                 result = WORLD_STORE.observe(
                     kind=body.get("kind") or "entity",
@@ -373,13 +378,13 @@ class H(master.H):
                     salience=float(body.get("salience", 0.5)),
                     source_kind=body.get("source_kind"),
                     source_ref=body.get("source_ref"),
-                    entity_id=body.get("entity_id"),
+                    entity_id=body.get("entity_id"), expected_revision=expected,
                 )
             elif route == "/api/world/relate":
                 result = WORLD_STORE.relate(
                     source_id=body.get("source_id"), predicate=body.get("predicate") or "related_to",
                     target_id=body.get("target_id"), confidence=float(body.get("confidence", 0.8)),
-                    evidence=body.get("evidence") or "",
+                    evidence=body.get("evidence") or "", expected_revision=expected,
                 )
             elif route == "/api/world/simulate":
                 changes = body.get("changes") or []
@@ -393,16 +398,18 @@ class H(master.H):
                     basis = [x.strip() for x in basis.split(",") if x.strip()]
                 result = WORLD_STORE.predict(
                     subject=body.get("subject"), expected=body.get("expected") or {},
-                    basis=basis, confidence=float(body.get("confidence", 0.6)),
+                    basis=basis, confidence=float(body.get("confidence", 0.6)), expected_revision=expected,
                 )
             elif route == "/api/world/resolve":
                 result = WORLD_STORE.resolve_prediction(
                     prediction_id=body.get("prediction_id"), observed=body.get("observed") or {},
-                    notes=body.get("notes") or "",
+                    notes=body.get("notes") or "", expected_revision=expected,
                 )
             else:
                 return self.json(404, {"ok": False, "error": "world_route_not_found"})
             return self.json(200, result)
+        except StateRevisionConflict as exc:
+            return self.json(409, exc.receipt())
         except (TypeError, ValueError) as exc:
             return self.json(400, {"ok": False, "error": "invalid_world_request", "detail": str(exc)})
         except Exception as exc:

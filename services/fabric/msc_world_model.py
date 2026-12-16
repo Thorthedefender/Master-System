@@ -71,6 +71,17 @@ def _prediction_error(expected: dict[str, Any], observed: dict[str, Any]) -> tup
     return round(sum(x["error"] for x in details) / len(details), 6), details
 
 
+class StateRevisionConflict(RuntimeError):
+    def __init__(self, expected, actual):
+        super().__init__("stale_world_revision")
+        self.expected, self.actual = expected, actual
+
+    def receipt(self):
+        return {"ok": False, "error": "stale_world_revision",
+                "expected_revision": self.expected, "actual_revision": self.actual,
+                "mutation_held": True, "grants_authority": False}
+
+
 class WorldModelStore:
     def __init__(self, db_path: str | Path, fabric: Any | None = None, memory: Any | None = None):
         self.db_path = Path(db_path)
@@ -164,6 +175,23 @@ class WorldModelStore:
             raise RuntimeError("world_snapshot_revision_invalid")
         return row[0]
 
+    def _begin_revision_write(self, con, expected):
+        # Acquire the SQLite writer reservation BEFORE reading the token or
+        # target rows. This also serializes independent store instances.
+        if expected is not None and (type(expected) is not int or expected < 0):
+            raise ValueError("invalid_expected_revision")
+        con.execute("BEGIN IMMEDIATE")
+        actual = self._snapshot_revision(con)
+        if expected is not None and actual != expected:
+            raise StateRevisionConflict(expected, actual)
+        return actual
+
+    @staticmethod
+    def _revision_receipt(before, after, expected):
+        return {"scope": "native_world_store", "before": before, "after": after,
+                "expected_revision_checked": expected is not None,
+                "legacy_unconditional": expected is None, "grants_authority": False}
+
     def revision_matches(self, expected):
         """Compare persisted revision; not an atomic grant for later writes."""
         if type(expected) is not int or expected < 0:
@@ -227,6 +255,7 @@ class WorldModelStore:
         source_kind: str | None = None,
         source_ref: str | None = None,
         entity_id: str | None = None,
+        expected_revision: int | None = None,
     ) -> dict[str, Any]:
         kind = str(kind or "entity").strip().lower()[:80]
         name = str(name or "").strip()[:240]
@@ -238,6 +267,7 @@ class WorldModelStore:
         salience = _clamp(salience)
         now = _now()
         with self._lock, self._connect() as con:
+            before = self._begin_revision_write(con, expected_revision)
             existing = None
             if entity_id:
                 existing = con.execute("SELECT * FROM world_entities WHERE entity_id=?", (str(entity_id),)).fetchone()
@@ -262,15 +292,16 @@ class WorldModelStore:
                 (str(uuid.uuid4()), "OBSERVE", eid, json.dumps({"kind": kind, "name": name, "state": _safe(state), "confidence": confidence}, sort_keys=True), now),
             )
             row = con.execute("SELECT * FROM world_entities WHERE entity_id=?", (eid,)).fetchone()
+            revision = self._revision_receipt(before, self._snapshot_revision(con), expected_revision)
         entity = self._entity(row)
         # A merge must not refresh fields omitted from the latest observation.
         self._freshness.record(("entity", eid), entity, complete=entity["state"] == _safe(state))
         self._pulse("sensor_fusion", "world_model", max(0.35, confidence), "world-observation", {"entity_id": eid, "kind": kind})
         if source_kind or source_ref:
             self._pulse("provenance", "world_model", max(0.3, confidence * 0.7), "world-provenance", {"entity_id": eid, "source_kind": source_kind, "source_ref": source_ref})
-        return {"ok": True, "entity": self._entity(row)}
+        return {"ok": True, "entity": self._entity(row), "revision": revision}
 
-    def relate(self, *, source_id: str, predicate: str, target_id: str, confidence: float = 0.8, evidence: str = "") -> dict[str, Any]:
+    def relate(self, *, source_id: str, predicate: str, target_id: str, confidence: float = 0.8, evidence: str = "", expected_revision: int | None = None) -> dict[str, Any]:
         source_id = str(source_id or "").strip()
         target_id = str(target_id or "").strip()
         predicate = str(predicate or "related_to").strip().lower().replace(" ", "_")[:100]
@@ -279,6 +310,7 @@ class WorldModelStore:
         confidence = _clamp(confidence)
         now = _now()
         with self._lock, self._connect() as con:
+            before = self._begin_revision_write(con, expected_revision)
             if not con.execute("SELECT 1 FROM world_entities WHERE entity_id=?", (source_id,)).fetchone():
                 raise ValueError("source entity not found")
             if not con.execute("SELECT 1 FROM world_entities WHERE entity_id=?", (target_id,)).fetchone():
@@ -294,9 +326,10 @@ class WorldModelStore:
             )
             relation = dict(con.execute("SELECT * FROM world_relations WHERE source_id=? AND predicate=? AND target_id=?",
                                         (source_id, predicate, target_id)).fetchone())
+            revision = self._revision_receipt(before, self._snapshot_revision(con), expected_revision)
         self._freshness.record(("relation", source_id, predicate, target_id), relation)
         self._pulse("relational_memory", "world_model", max(0.3, confidence), "world-relation", {"source_id": source_id, "predicate": predicate, "target_id": target_id})
-        return {"ok": True, "source_id": source_id, "predicate": predicate, "target_id": target_id, "confidence": confidence}
+        return {"ok": True, "source_id": source_id, "predicate": predicate, "target_id": target_id, "confidence": confidence, "revision": revision}
 
     def simulate(self, *, changes: Iterable[dict[str, Any]], assumptions: Iterable[str] = ()) -> dict[str, Any]:
         changes = list(changes or [])[:50]
@@ -346,7 +379,7 @@ class WorldModelStore:
             "entities": list(entities.values()),
         }
 
-    def predict(self, *, subject: str, expected: dict[str, Any], basis: Iterable[str] = (), confidence: float = 0.6) -> dict[str, Any]:
+    def predict(self, *, subject: str, expected: dict[str, Any], basis: Iterable[str] = (), confidence: float = 0.6, expected_revision: int | None = None) -> dict[str, Any]:
         subject = str(subject or "").strip()[:500]
         if not subject:
             raise ValueError("subject is required")
@@ -357,6 +390,7 @@ class WorldModelStore:
         prediction_id = str(uuid.uuid4())
         now = _now()
         with self._lock, self._connect() as con:
+            before = self._begin_revision_write(con, expected_revision)
             con.execute(
                 "INSERT INTO world_predictions VALUES(?,?,?,?,?,'open',?,NULL,NULL,NULL,NULL)",
                 (prediction_id, subject, json.dumps(_safe(expected), sort_keys=True), json.dumps(basis), confidence, now),
@@ -366,19 +400,21 @@ class WorldModelStore:
                 (str(uuid.uuid4()), "PREDICT", prediction_id, json.dumps({"subject": subject, "expected": _safe(expected), "confidence": confidence}, sort_keys=True), now),
             )
             row = con.execute("SELECT * FROM world_predictions WHERE prediction_id=?", (prediction_id,)).fetchone()
+            revision = self._revision_receipt(before, self._snapshot_revision(con), expected_revision)
         self._pulse("world_model", "prediction", max(0.35, confidence), "world-predict", {"prediction_id": prediction_id, "subject": subject})
-        return {"ok": True, "prediction": self._prediction(row)}
+        return {"ok": True, "prediction": self._prediction(row), "revision": revision}
 
-    def resolve_prediction(self, *, prediction_id: str, observed: dict[str, Any], notes: str = "") -> dict[str, Any]:
+    def resolve_prediction(self, *, prediction_id: str, observed: dict[str, Any], notes: str = "", expected_revision: int | None = None) -> dict[str, Any]:
         prediction_id = str(prediction_id or "").strip()
         if not isinstance(observed, dict):
             raise ValueError("observed must be an object")
         with self._lock, self._connect() as con:
+            before = self._begin_revision_write(con, expected_revision)
             row = con.execute("SELECT * FROM world_predictions WHERE prediction_id=?", (prediction_id,)).fetchone()
             if not row:
                 raise ValueError("prediction not found")
             if row["status"] == "resolved":
-                return {"ok": True, "prediction": self._prediction(row), "already_resolved": True}
+                return {"ok": True, "prediction": self._prediction(row), "already_resolved": True, "revision": self._revision_receipt(before, before, expected_revision)}
             expected = json.loads(row["expected_json"] or "{}")
             error, detail = _prediction_error(expected, _safe(observed))
             now = _now()
@@ -393,6 +429,7 @@ class WorldModelStore:
             )
             updated = con.execute("SELECT * FROM world_predictions WHERE prediction_id=?", (prediction_id,)).fetchone()
 
+            revision = self._revision_receipt(before, self._snapshot_revision(con), expected_revision)
         accuracy = 1.0 - error
         self._pulse("prediction", "uncertainty", max(0.12, error), "prediction-error", {"prediction_id": prediction_id, "error": error})
         self._pulse("evaluation", "reward", max(0.15, accuracy), "prediction-accuracy", {"prediction_id": prediction_id, "accuracy": accuracy})
@@ -412,7 +449,7 @@ class WorldModelStore:
                 source_ref=prediction_id,
             )["memory"]
             memory_id = mem["memory_id"]
-        return {"ok": True, "prediction": self._prediction(updated), "accuracy": round(accuracy, 6), "learned_memory_id": memory_id}
+        return {"ok": True, "prediction": self._prediction(updated), "accuracy": round(accuracy, 6), "learned_memory_id": memory_id, "revision": revision}
 
     def state(self, *, limit: int = 50) -> dict[str, Any]:
         limit = max(1, min(200, int(limit)))

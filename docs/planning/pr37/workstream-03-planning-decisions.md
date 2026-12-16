@@ -36,8 +36,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-124 | Deferred decision queue | Resume on verified dependency and current grant only. | PARTIAL_VALIDATION_PENDING |
 | PR37-125 | Decision rejection receipts | Exact denied proposal cannot silently reappear unchanged. | PARTIAL_VALIDATION_PENDING |
 | PR37-126 | Decision correction chain | Supersede incorrect outcome while retaining audit. | PARTIAL_VALIDATION_PENDING |
-| PR37-127 | Plan checkpoints | Resume only from durable verified step; uncertain effect reconciled. | OPEN |
-| PR37-128 | Conditional branch rules | Unknown predicate holds rather than choosing guessed path. | OPEN |
+| PR37-127 | Plan checkpoints | Resume only from durable verified step; uncertain effect reconciled. | PARTIAL_VALIDATION_PENDING |
+| PR37-128 | Conditional branch rules | Unknown predicate holds rather than choosing guessed path. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-129 | Compensation registry | Compensating action bound to actual completed effect. | OPEN |
 | PR37-130 | Optional branch failure isolation | Independent required branches proceed; mandatory failure propagates. | OPEN |
 | PR37-131 | Parallel plan safety | Concurrent steps have no conflicting read/write dependencies. | OPEN |
@@ -212,3 +212,10 @@ Next scoped transaction: PR37-125 (Decision rejection receipts).
 PR37-125 `e27f3ca`: durable rejection fingerprints bind stable scope/objective/graph and retained native evidence, ignoring per-run and caller-only changes; exact review denial receipts, unchanged rejection gate and deferred-entry invalidation. PARTIAL: candidate generation/history may still expose deferred proposals; semantic equivalence, external evidence authentication and actual operation-denial adapters remain absent. PR37-126 `944354e`: append-only authenticated review correction chain with changed material, native causal ordering, fork and competing supersession guards, live source revalidation, old-review denial and targeted deferred/wake invalidation. Original outcome/rejection history retained. PARTIAL: no verified external operation correction, transitive cross-store invalidation or decision-matrix current-status overlay. Fifteen synthetic regression methods added, unexecuted; full checkout/runtime verification not performed. Additive tables/indexes require migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122 and 124–126 remain partial.
 
 Next scoped transaction: PR37-127 (Plan checkpoints).
+
+
+## PR37 implementation batch 127–128
+
+PR37-127 `a4e6e58`: durable revision-bound step checkpoint baselines, append-only operator uncertainty reports, dependency-propagated reconciliation holds, idempotent initialization and non-authorizing crash model. PARTIAL: no native pre-effect intent adapter, independent actual effect verification, verified step completion or executable resume path. PR37-128 `d65c101`: bounded three-valued conditional predicates over admitted projections, missing/type-mismatch/scope-unknown holds, mutually exclusive optional branches, mandatory closure protection, dependency propagation and filtering before native alternative scoring; core/executive verification and revision binding. External predicate truth and actual dispatch remain unverified. Fifteen regression methods added, unexecuted; full checkout/runtime verification not performed. Additive checkpoint tables require migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122 and 124–127 remain partial.
+
+Next scoped transaction: PR37-129 (Compensation registry).

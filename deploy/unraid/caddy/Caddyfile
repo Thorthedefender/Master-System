@@ -3,10 +3,11 @@
 
     # The public edge never exposes Connector internals. Device enrollment is
     # additionally denied by Connector when this trusted edge marker is present.
-    @internal path /internal/*
+    @internal path /internal /internal/*
     respond @internal 404
 
     reverse_proxy msc-secure-connector:8443 {
+        header_up -X-MSC-Internal-Token
         header_up X-Forwarded-Proto https
         header_up X-Forwarded-Host {host}
         header_up X-Forwarded-For {http.request.remote.host}

@@ -172,7 +172,13 @@ class SecureConnectorTests(unittest.TestCase):
         finally:
             server.server_close()
 
+    def test_private_overlay_denies_enrollment_but_allows_enrolled_key_auth(self):
+        self._exercise_remote_enrollment_and_auth("private-overlay")
+
     def test_public_https_edge_denies_enrollment_but_allows_enrolled_key_auth(self):
+        self._exercise_remote_enrollment_and_auth("public-https")
+
+    def _exercise_remote_enrollment_and_auth(self, marker):
         server = ConnectorServer(("127.0.0.1", 0), H, self.store)
         server.edge_token = "e" * 64
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -184,7 +190,7 @@ class SecureConnectorTests(unittest.TestCase):
             raw = json.dumps(body).encode("utf-8")
             conn.request("POST", path, body=raw, headers={
                 "Content-Type": "application/json",
-                "X-MSC-Remote-Edge": "public-https",
+                "X-MSC-Remote-Edge": marker,
                 "X-MSC-Edge-Token": "e" * 64,
                 "X-Forwarded-Proto": "https",
             })

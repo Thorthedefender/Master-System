@@ -1,0 +1,27 @@
+{
+    auto_https off
+    admin off
+}
+
+:8080 {
+    @internal path /internal /internal/*
+    respond @internal 404
+    reverse_proxy msc-secure-connector:8443 {
+        header_up -X-MSC-Internal-Token
+        header_up X-MSC-Remote-Edge private-overlay
+        header_up X-MSC-Edge-Token {$MSC_CONNECTOR_EDGE_TOKEN}
+        header_up X-Forwarded-Proto https
+        header_up X-Forwarded-For {http.request.remote.host}
+        header_up -Tailscale-User-Login
+        header_up -Tailscale-User-Name
+        header_up -Tailscale-User-Profile-Pic
+        header_up -Tailscale-App-Capabilities
+    }
+    header {
+        Strict-Transport-Security "max-age=31536000"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "no-referrer"
+        X-Frame-Options "SAMEORIGIN"
+        -Server
+    }
+}

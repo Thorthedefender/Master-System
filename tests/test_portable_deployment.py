@@ -66,7 +66,7 @@ class PortableDeploymentTests(unittest.TestCase):
         self.assertIn("443", config["TCP"])
         self.assertTrue(config["TCP"]["443"]["HTTPS"])
         key = "${TS_CERT_DOMAIN}:443"
-        self.assertEqual(config["Web"][key]["Handlers"]["/"]["Proxy"], "http://msc-secure-connector:8443")
+        self.assertEqual(config["Web"][key]["Handlers"]["/"]["Proxy"], "http://msc-private-edge:8080")
         self.assertFalse(config["AllowFunnel"][key])
 
     def test_unraid_compose_keeps_core_private_and_connector_at_edge(self):

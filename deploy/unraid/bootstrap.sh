@@ -54,6 +54,16 @@ MSC_LAN_URL="${MSC_LAN_URL:-}"
 PROJECT="${MSC_COMPOSE_PROJECT:-msc}"
 compose=(docker compose --env-file "$ENV_FILE" -p "$PROJECT" -f "$COMPOSE_FILE")
 
+if $ENABLE_TAILSCALE && ! $VALIDATE_ONLY; then
+  if $ENABLE_PUBLIC_EDGE || [[ "${MSC_REMOTE_PUBLIC:-false}" != false || "${MSC_REMOTE_ACCESS_MODE:-}" != tailscale ]]; then
+    echo "Private remote requires MSC_REMOTE_ACCESS_MODE=tailscale and MSC_REMOTE_PUBLIC=false; do not combine with --public-edge." >&2
+    exit 1
+  fi
+  if [[ "${MSC_CONNECTOR_ALLOW_REMOTE_ENROLLMENT:-false}" != false ]]; then
+    echo "Keep remote enrollment disabled for private access." >&2; exit 1
+  fi
+fi
+
 if $VALIDATE_ONLY; then
   "${compose[@]}" config >/dev/null
   echo "MSC Unraid compose validated."
@@ -172,7 +182,7 @@ if $ENABLE_TAILSCALE; then
     exit 1
   fi
   "${compose[@]}" --profile remote up -d msc-remote-access
-  echo "Optional Tailscale profile started."
+  echo "Private overlay containers started; run bash remote-check.sh to verify the local route and discover its HTTPS URL."
 fi
 
 if [[ -n "$MSC_LAN_URL" && "$MSC_LAN_URL" != *"YOUR-"* ]]; then

@@ -20,7 +20,7 @@ Unraid:8010 -> Secure Connector:8443
  Docker-private          Docker-private
 
 optional private remote:
-Tailscale HTTPS -> Secure Connector:8443 -> Master
+Tailscale HTTPS -> private Caddy gateway -> Secure Connector:8443 -> Master
 
 optional public edge:
 Caddy HTTPS -> Secure Connector:8443 -> Master
@@ -255,17 +255,42 @@ It verifies the package against the exact installed source SHA before creating G
 
 Host-local `deploy/unraid/.env` and `runtime/` are ignored by Git.
 
-## Private remote access
+## Private remote access (LTE, 5G, other Wi-Fi)
 
-The optional `remote` profile runs Tailscale. Configure the local `.env`, then:
+Recommended for owner access without router forwarding or public exposure.
+The optional remote profile runs Tailscale Serve with HTTPS, a private
+Caddy gateway and the same Secure Connector device-key authentication used
+on the LAN. Tailnet membership is not MSC enrollment.
 
-```bash
-./bootstrap.sh --remote
-```
+1. Enroll and approve the phone/desktop on the LAN first. Enable MagicDNS
+   and HTTPS certificates in your Tailscale admin console. Restrict tailnet
+   grants to your authorized devices/users and TCP 443 on the MSC node.
+2. Edit the existing host-local .env (do not replace it):
+   MSC_REMOTE_ACCESS_MODE=tailscale, MSC_REMOTE_PUBLIC=false,
+   MSC_TAILSCALE_HOSTNAME=msc-control, MSC_CONNECTOR_ALLOW_REMOTE_ENROLLMENT=false.
+   Supply a host-local first-join TS_AUTHKEY if the node has no persisted
+   state. Do not paste keys into chat, logs or Git.
+3. Run `bash bootstrap.sh --remote`, then `bash remote-check.sh`.
+   If the node is not authorized or Serve is unavailable, complete tailnet
+   setup before proceeding. Set MSC_REMOTE_ACCESS_URL to the reported
+   HTTPS address ending in /msc, and recreate Master to refresh its
+   configuration-only status.
+4. Install/activate Tailscale on your already MSC-enrolled phone, join the
+   same authorized tailnet, and set the MSC app server URL to that HTTPS URL.
+   Turn Wi-Fi off, use cellular data and verify MSC key authentication,
+   page loading and permitted operations. The existing LAN URL remains valid.
+   No automatic fallback to an insecure or alternate server is added.
 
-Use the private HTTPS MSC URL ending in `/msc` on enrolled clients.
-
-No public Funnel endpoint is enabled by the default private profile.
+No host port is published by the private gateway or Tailscale service.
+No Funnel, exit node or subnet router is configured. Do not forward 8010,
+8000, 8443, 8085 or 8090 from the internet. Tailscale coordination and
+relay connectivity are external dependencies; a working LAN is not proof
+of remote connectivity. The local diagnostic does not prove cellular reachability.
+To disable the private route, run
+`docker compose --profile remote stop msc-remote-access msc-private-edge`
+from this directory. Keep persistent node state for later use.
+The public edge is separate; if previously running, explicitly stop it
+before relying on private-only access and remove its router forwarding.
 
 ## Public HTTPS edge
 

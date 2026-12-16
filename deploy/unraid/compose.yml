@@ -218,15 +218,29 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  msc-private-edge:
+    image: "${MSC_CADDY_IMAGE:-caddy:2-alpine}"
+    profiles: ["remote"]
+    environment:
+      MSC_CONNECTOR_EDGE_TOKEN: "${MSC_CONNECTOR_EDGE_TOKEN:-}"
+    volumes:
+      - "./caddy/PrivateCaddyfile:/etc/caddy/Caddyfile:ro"
+    networks:
+      - msc-edge
+    depends_on:
+      msc-secure-connector:
+        condition: service_healthy
+    restart: unless-stopped
+
   msc-remote-access:
     image: "${MSC_TAILSCALE_IMAGE:-tailscale/tailscale:latest}"
     profiles: ["remote"]
-    hostname: "${MSC_REMOTE_HOSTNAME:-msc-control}"
+    hostname: "${MSC_TAILSCALE_HOSTNAME:-msc-control}"
     environment:
       TS_AUTHKEY: "${TS_AUTHKEY:-}"
       TS_AUTH_ONCE: "true"
       TS_STATE_DIR: "/var/lib/tailscale"
-      TS_HOSTNAME: "${MSC_REMOTE_HOSTNAME:-msc-control}"
+      TS_HOSTNAME: "${MSC_TAILSCALE_HOSTNAME:-msc-control}"
       TS_ACCEPT_DNS: "true"
       TS_USERSPACE: "true"
       TS_SERVE_CONFIG: "/config/serve.json"
@@ -239,8 +253,8 @@ services:
     networks:
       - msc-edge
     depends_on:
-      msc-secure-connector:
-        condition: service_healthy
+      msc-private-edge:
+        condition: service_started
     healthcheck:
       test: ["CMD", "tailscale", "status"]
       interval: 30s

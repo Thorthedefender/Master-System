@@ -661,7 +661,7 @@ class H(BaseHTTPRequestHandler):
 
     @property
     def edge_claimed(self) -> bool:
-        return self.headers.get("X-MSC-Remote-Edge", "").strip().lower() == "public-https"
+        return self.headers.get("X-MSC-Remote-Edge", "").strip().lower() in {"public-https", "private-overlay"}
 
     @property
     def is_remote_edge(self) -> bool:
@@ -760,6 +760,9 @@ class H(BaseHTTPRequestHandler):
         return session
 
     def require_internal(self) -> bool:
+        if self.is_remote_edge:
+            self.send_json(403, {"ok":False,"error":"remote_internal_denied"})
+            return False
         if self.server.store.verify_internal_token(self.headers.get("X-MSC-Internal-Token")):
             return True
         self.server.store._audit("INTERNAL_AUTH_DENIED", remote_addr=self.remote_addr, result="denied")
@@ -1012,6 +1015,7 @@ class H(BaseHTTPRequestHandler):
                                         "fingerprint": "sha256-spki", "private_keys_received": False,
                                         "stable_entrypoint": "/msc", "server_time": _now_epoch(),
                                         "remote_edge": self.is_remote_edge,
+                                        "remote_transport": self.headers.get("X-MSC-Remote-Edge") if self.is_remote_edge else None,
                                         "remote_enrollment_allowed": (not self.is_remote_edge) or self.server.allow_remote_enrollment})
         if path == "/api/connector/session/bootstrap":
             qs = urllib.parse.parse_qs(parsed.query)

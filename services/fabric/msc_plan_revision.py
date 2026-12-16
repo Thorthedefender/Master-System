@@ -69,6 +69,8 @@ def snapshot(cycle):
         result["decision_validity_sha256"]=digest(ev["decision_validity"])
     if "plan_branches" in ev:
         result["branch_receipt_sha256"]=digest(ev["plan_branches"])
+    if "parallel_plan" in ev:
+        result["parallel_receipt_sha256"]=digest(ev["parallel_plan"])
     return {**result, "revision_sha256":digest(result)}
 
 def verify_cycle_plan_revision(cycle):

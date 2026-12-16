@@ -30,8 +30,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-118 | Hard constraint optimization | Soft objectives optimized only after all hard constraints. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-119 | Risk tier model | Reversibility, scope and external impact classified; unknown held. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-120 | Rollback feasibility | Reversible action has tested compensation; irreversible explicitly marked. | PARTIAL_VALIDATION_PENDING |
-| PR37-121 | Decision scope preview | Affected record counts and effects verified; unbounded target blocks. | OPEN |
-| PR37-122 | Execution preconditions | Current revision, health and grant rechecked before dispatch. | OPEN |
+| PR37-121 | Decision scope preview | Affected record counts and effects verified; unbounded target blocks. | PARTIAL_VALIDATION_PENDING |
+| PR37-122 | Execution preconditions | Current revision, health and grant rechecked before dispatch. | PARTIAL_VALIDATION_PENDING |
 | PR37-123 | Decision validity window | Stale time-sensitive proposal cannot execute. | OPEN |
 | PR37-124 | Deferred decision queue | Resume on verified dependency and current grant only. | OPEN |
 | PR37-125 | Decision rejection receipts | Exact denied proposal cannot silently reappear unchanged. | OPEN |
@@ -191,3 +191,10 @@ Next scoped transaction: PR37-119 (Risk tier model).
 PR37-119 `361476c`: versioned risk classification with mutation and irreversible/cross-project/external risk floors, unknown-effect holds, mandatory/full-graph rollups, core/executive verification, evidence sufficiency escalation and revision binding. Actual effect and project isolation remain unverified. PR37-120 `7c25eec`: exact compensation catalog binding, bounded isolated compare-and-swap restoration and stale-state checks, explicit irreversible and missing-compensation dispositions, reverse dependency review order and native receipt verification. PARTIAL: isolated integer model is not a native rollback test; actual target snapshots, compensation grants, native adapter execution and independent postcondition verification remain outstanding. Seventeen synthetic regression methods added, unexecuted; full local checkout/runtime verification not performed. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117 and 120 remain partial.
 
 Next scoped transaction: PR37-121 (Decision scope preview).
+
+
+## PR37 implementation batch 121–122
+
+PR37-121 `0c3e73f`: bounded exact target declarations, retained fresh World Model record matching, distinct target cap, native snapshot revision and projection invalidation, scope receipt and immutable revision binding. PARTIAL: actual affected-set inventory and effect adapters are not implemented; matched retained records are not a verified affected count or project isolation. PR37-122 `225089a`: internal non-dispatching execution preflight, exact stored revision and review grant reauthentication, supersession checks, live native source revalidation, read-only store probes, catalog checks, and runtime context repair for review/supersession fences. PARTIAL: actual execution grant, cross-store atomic dispatch fence, target effects and live capacity remain absent. Fourteen regression methods added, unexecuted; full local checkout/runtime verification not performed. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117 and 120–122 remain partial.
+
+Next scoped transaction: PR37-123 (Decision validity window).

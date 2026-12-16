@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115 and 118–119 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117 and 120 partially implemented, validation pending; 121–500 remain OPEN. No transaction formally accepted.
+Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115 and 118–119 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117 and 120–122 partially implemented, validation pending; 123–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -157,8 +157,8 @@ Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 11
 | PR37-118 | IMPLEMENTED_VALIDATION_PENDING | Hard constraint optimization |
 | PR37-119 | IMPLEMENTED_VALIDATION_PENDING | Risk tier model |
 | PR37-120 | PARTIAL_VALIDATION_PENDING | Rollback feasibility |
-| PR37-121 | OPEN | Decision scope preview |
-| PR37-122 | OPEN | Execution preconditions |
+| PR37-121 | PARTIAL_VALIDATION_PENDING | Decision scope preview |
+| PR37-122 | PARTIAL_VALIDATION_PENDING | Execution preconditions |
 | PR37-123 | OPEN | Decision validity window |
 | PR37-124 | OPEN | Deferred decision queue |
 | PR37-125 | OPEN | Decision rejection receipts |
@@ -903,3 +903,10 @@ Next scoped transaction: PR37-119 (Risk tier model).
 PR37-119 `361476c`: versioned risk classification with mutation and irreversible/cross-project/external risk floors, unknown-effect holds, mandatory/full-graph rollups, core/executive verification, evidence sufficiency escalation and revision binding. Actual effect and project isolation remain unverified. PR37-120 `7c25eec`: exact compensation catalog binding, bounded isolated compare-and-swap restoration and stale-state checks, explicit irreversible and missing-compensation dispositions, reverse dependency review order and native receipt verification. PARTIAL: isolated integer model is not a native rollback test; actual target snapshots, compensation grants, native adapter execution and independent postcondition verification remain outstanding. Seventeen synthetic regression methods added, unexecuted; full local checkout/runtime verification not performed. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117 and 120 remain partial.
 
 Next scoped transaction: PR37-121 (Decision scope preview).
+
+
+## PR37 implementation batch 121–122
+
+PR37-121 `0c3e73f`: bounded exact target declarations, retained fresh World Model record matching, distinct target cap, native snapshot revision and projection invalidation, scope receipt and immutable revision binding. PARTIAL: actual affected-set inventory and effect adapters are not implemented; matched retained records are not a verified affected count or project isolation. PR37-122 `225089a`: internal non-dispatching execution preflight, exact stored revision and review grant reauthentication, supersession checks, live native source revalidation, read-only store probes, catalog checks, and runtime context repair for review/supersession fences. PARTIAL: actual execution grant, cross-store atomic dispatch fence, target effects and live capacity remain absent. Fourteen regression methods added, unexecuted; full local checkout/runtime verification not performed. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117 and 120–122 remain partial.
+
+Next scoped transaction: PR37-123 (Decision validity window).

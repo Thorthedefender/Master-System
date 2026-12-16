@@ -17,7 +17,7 @@ from msc_ingest_route_contract import route_parts, registered_prefix_matches
 from msc_ingest_integrity import inspect_source, SourceIntegrityError
 from msc_ingest_handoff_contract import configured_contract, validate_capability, validate_receipt, identity, census
 from msc_ingest_delivery_recovery import (install as install_recovery, request_json, DeliveryFailure,
-    destination_key, sha as payload_sha, reserve, finish, reconcile_receipt)
+    destination_key, sha as payload_sha, reserve, finish, reconcile_receipt, heartbeat, begin_send)
 
 
 @dataclass(frozen=True)
@@ -238,6 +238,8 @@ class IngestDelivery:
             if timeout_seconds is not None
             else os.environ.get("MSC_INGEST_DELIVERY_TIMEOUT_SECONDS", "10")
         )
+        if not 0 < self.timeout_seconds <= 30:
+            raise ValueError("delivery_timeout_must_be_between_zero_and_30_seconds")
         self.initialize()
 
     def initialize(self) -> None:
@@ -1010,6 +1012,8 @@ class IngestDelivery:
             raise ValueError("receipt_query_origin_mismatch")
         url=lookup+"?"+urlencode({"idempotency_key":row["operation_key"],"payload_sha256":row["payload_sha256"]})
         _,headers=configured_contract(adapter.adapter_id,endpoint)
+        capability,_=configured_contract(adapter.adapter_id,endpoint)
+        validate_capability(request_json(capability,None,min(5,self.timeout_seconds),method="GET",headers=headers),adapter.adapter_id)
         result=request_json(url,None,self.timeout_seconds,method="GET",headers=headers)
         if result.get("status")=="delivered":
             validate_receipt(result,{"idempotency_key":row["operation_key"],"payload_sha256":row["payload_sha256"],
@@ -1178,8 +1182,25 @@ class IngestDelivery:
                 raise DeliveryFailure("unauthorized" if exc.code=="unauthorized" else "destination_health_unavailable") from None
             except ValueError:
                 raise DeliveryFailure("destination_contract_unsupported") from None
+            with self.store.connect() as c:
+                c.execute("BEGIN IMMEDIATE")
+                if not heartbeat(c,key,claim["token"]):
+                    return {"ok":False,"error":"delivery_lease_lost"}
             if claim.get("half_open"):
                 self._probe_half_open(adapter,endpoint)
+            with self.store.connect() as c:
+                c.execute("BEGIN IMMEDIATE")
+                gate=c.execute("""SELECT a.status,a.sha256,a.staged_path,j.status,w.work_state,
+                    (SELECT decision_id FROM artifact_decisions WHERE artifact_id=a.id ORDER BY seq DESC LIMIT 1)
+                    FROM artifacts a JOIN jobs j ON j.id=a.job_id LEFT JOIN artifact_workflow w ON w.artifact_id=a.id
+                    WHERE a.id=? AND a.job_id=?
+                    AND NOT EXISTS(SELECT 1 FROM ingest_operator_hold h WHERE h.artifact_id=a.id)
+                    AND NOT EXISTS(SELECT 1 FROM ingest_source_integrity_hold h WHERE h.artifact_id=a.id)""",
+                    (envelope["artifact_id"],envelope["job_id"])).fetchone()
+                if not gate or gate[0]!="APPROVED" or gate[1]!=digest or gate[2]!=artifact["staged_path"] or gate[3] in {"FAILED","PROCESSING","REJECTED","SUPERSEDED"} or gate[4] not in {"active","completed"} or gate[5]!=decision_id:
+                    raise DeliveryFailure("approval_changed_before_send")
+                if not begin_send(c,key,claim["token"]):
+                    return {"ok":False,"error":"delivery_lease_lost"}
             response=(self.transport(endpoint,payload,self.timeout_seconds) if self._custom_transport
                       else request_json(endpoint,payload,self.timeout_seconds,headers=headers))
             try:

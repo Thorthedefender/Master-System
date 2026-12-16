@@ -15,6 +15,29 @@ EDGES={
 }
 
 
+def install_intent_outbox(conn):
+    """Approval and durable handoff intent share the decision transaction."""
+    conn.executescript("""
+        BEGIN IMMEDIATE;
+        CREATE TABLE IF NOT EXISTS ingest_handoff_intent(
+            decision_id TEXT PRIMARY KEY, artifact_id TEXT NOT NULL,
+            job_id TEXT NOT NULL, state TEXT NOT NULL,
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL, next_check_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_handoff_intent_job ON ingest_handoff_intent(job_id,state,next_check_at,decision_id);
+        CREATE TRIGGER IF NOT EXISTS ingest_handoff_intent_decision
+        AFTER INSERT ON artifact_decisions
+        BEGIN
+            UPDATE ingest_handoff_intent SET state='superseded',updated_at=NEW.created_at
+              WHERE artifact_id=NEW.artifact_id AND state='pending' AND decision_id<>NEW.decision_id;
+            INSERT INTO ingest_handoff_intent(decision_id,artifact_id,job_id,state,created_at,updated_at,next_check_at)
+              SELECT NEW.decision_id,NEW.artifact_id,NEW.job_id,'pending',NEW.created_at,NEW.created_at,NEW.created_at
+              WHERE NEW.action='APPROVE';
+        END;
+        COMMIT;
+    """)
+
+
 def install_state_guard(conn):
     # Existing historical rows remain unchanged; new transitions fail closed.
     conn.execute("""CREATE TRIGGER IF NOT EXISTS ingest_delivery_state_insert
@@ -110,7 +133,11 @@ def census(conn,job_id,*,as_of=None):
                        "operations":count,"attempts":attempts,"oldest_unresolved_age_seconds":age})
     legacy=conn.execute("""SELECT COUNT(*) FROM delivery_attempts d WHERE d.job_id=?
         AND NOT EXISTS(SELECT 1 FROM ingest_delivery_operation o WHERE o.artifact_id=d.artifact_id AND o.decision_id=d.decision_id)""",(job_id,)).fetchone()[0]
-    return {"schema":"MSC-INGEST-HANDOFF-CENSUS-1.0","as_of":ts.isoformat(),
+    intents=[]
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ingest_handoff_intent'").fetchone():
+        intents=[{"state":state,"count":count} for state,count in conn.execute(
+            "SELECT state,COUNT(*) FROM ingest_handoff_intent WHERE job_id=? GROUP BY state ORDER BY state",(job_id,))]
+    return {"schema":"MSC-INGEST-HANDOFF-CENSUS-1.0","as_of":ts.isoformat(),"intent_counts":intents,
             "groups":groups,"operations":sum(x["operations"] for x in groups),
             "stopped_operations":sum(x["operations"] for x in groups if x["state"] in {"held","uncertain","exhausted"}),
             "legacy_attempt_rows_without_operation":legacy,"age_basis":"first recorded operation event; legacy age unknown"}

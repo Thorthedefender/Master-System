@@ -254,6 +254,11 @@ class IngestStore:
                 install_staging_journal(c)
                 install_retry_controls(c)
                 install_recovery_control(c)
+                if __package__:
+                    from .msc_ingest_handoff_contract import install_intent_outbox
+                else:
+                    from msc_ingest_handoff_contract import install_intent_outbox
+                install_intent_outbox(c)
                 # Historical artifact/workflow backfill is intentionally NOT
                 # performed here. IngestStore is constructed during module
                 # import, before the HTTP listener exists. An unbounded

@@ -1,12 +1,12 @@
 """Explicit recovery permissions, durable holds and bounded fair recovery scanning."""
 import json
 import os
-from datetime import datetime,timezone
+from datetime import datetime,timezone,timedelta
 
 SCHEMA="MSC-INGEST-RECOVERY-CONTROL-1.0"
 ACTIONS=frozenset({"retry","hold","dismiss","release"})
 RETRYABLE=frozenset({"connect_timeout","connect_refused","dns_unavailable","http_429",
-    "destination_health_unavailable","remote_same_key_retry_safe"})
+    "destination_health_unavailable","remote_same_key_retry_safe","reservation_expired_unsent"})
 
 
 def authorize_action(authorization,job_id,action,authorize_job):
@@ -121,6 +121,22 @@ def next_recovery_page(conn,*,limit=20,as_of=None):
             (ident,*args)).fetchone()
         if row:
             result.append({"job_id":ident,"artifact_id":row[0],"operation_key":row[1],"due_at":row[2]})
+        elif table_exists(conn,"ingest_handoff_intent"):
+            pending=conn.execute("""SELECT i.artifact_id,i.decision_id,i.next_check_at
+                FROM ingest_handoff_intent i JOIN artifacts a ON a.id=i.artifact_id
+                JOIN artifact_workflow w ON w.artifact_id=a.id
+                WHERE i.job_id=? AND i.state='pending' AND i.next_check_at<=? AND a.status='APPROVED'
+                AND a.disposition='APPROVED_FOR_DOWNSTREAM_IMPORT' AND w.work_state='active'
+                AND i.decision_id=(SELECT decision_id FROM artifact_decisions WHERE artifact_id=a.id ORDER BY seq DESC LIMIT 1)
+                AND NOT EXISTS(SELECT 1 FROM ingest_operator_hold h WHERE h.artifact_id=a.id)
+                AND NOT EXISTS(SELECT 1 FROM ingest_source_integrity_hold h WHERE h.artifact_id=a.id)
+                AND NOT EXISTS(SELECT 1 FROM ingest_delivery_operation o WHERE o.artifact_id=a.id AND o.decision_id=i.decision_id)
+                ORDER BY i.next_check_at,i.decision_id LIMIT 1""",(ident,ts)).fetchone()
+            if pending:
+                # A crash after selection delays, but does not lose, pending work.
+                due=(datetime.fromisoformat(ts)+timedelta(seconds=60)).isoformat(timespec="seconds")
+                conn.execute("UPDATE ingest_handoff_intent SET next_check_at=? WHERE decision_id=? AND state='pending'",(due,pending[1]))
+                result.append({"job_id":ident,"artifact_id":pending[0],"operation_key":None,"due_at":pending[2]})
     last=jobs[-1][0] if jobs else ""
     conn.execute("""INSERT INTO ingest_recovery_scan_cursor VALUES(1,?,?)
         ON CONFLICT(singleton) DO UPDATE SET last_job_id=excluded.last_job_id,updated_at=excluded.updated_at""",(last,ts))

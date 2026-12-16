@@ -15,10 +15,12 @@ else:
 
 SCHEMA="MSC-INGEST-DELIVERY-RECOVERY-1.0"
 MAX_ATTEMPTS=5
+MAX_DESTINATION_IN_FLIGHT=4
+MAX_LEASE_SECONDS=180
 MAX_RESPONSE=1048576
 CIRCUIT_THRESHOLD=3
 COOLDOWN=60
-SAFE_RETRY={"connect_timeout","connect_refused","dns_unavailable","http_429","destination_health_unavailable"}
+SAFE_RETRY={"connect_timeout","connect_refused","dns_unavailable","http_429","destination_health_unavailable","reservation_expired_unsent"}
 AMBIGUOUS={"upload_timeout","receipt_timeout","upload_failed","receipt_failed","invalid_receipt","unknown_delivery_outcome",
            "http_500","http_502","http_503","http_504"}
 
@@ -135,11 +137,24 @@ def install(conn):
             attempt_no INTEGER NOT NULL, state TEXT NOT NULL,
             reason_code TEXT NOT NULL, created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS ingest_delivery_lease_phase(
+            operation_key TEXT PRIMARY KEY, token TEXT NOT NULL,
+            phase TEXT NOT NULL CHECK(phase IN ('reserved','dispatched')),
+            hard_deadline TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_delivery_destination_capacity ON ingest_delivery_operation(destination_key,state,expires_at);
         CREATE INDEX IF NOT EXISTS idx_delivery_operation_artifact ON ingest_delivery_operation(artifact_id,state);
         CREATE INDEX IF NOT EXISTS idx_delivery_operation_event_key ON ingest_delivery_operation_event(operation_key,created_at);
         COMMIT;
     """)
     install_state_guard(conn)
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ingest_handoff_intent'").fetchone():
+        for event_name in ("INSERT","UPDATE OF state"):
+            name="insert" if event_name=="INSERT" else "update"
+            conn.execute(f"""CREATE TRIGGER IF NOT EXISTS ingest_handoff_intent_operation_{name}
+                AFTER {event_name} ON ingest_delivery_operation
+                BEGIN UPDATE ingest_handoff_intent SET state=NEW.state,updated_at=CURRENT_TIMESTAMP
+                WHERE decision_id=NEW.decision_id AND artifact_id=NEW.artifact_id; END""")
 
 
 def event(conn,key,attempt,state,code,now):
@@ -159,9 +174,17 @@ def reserve(conn,*,key,artifact_id,decision_id,envelope_hash,payload_hash,dest,n
         if row["state"]=="in_flight":
             if row["expires_at"]>ts:
                 return {"state":"deferred","reason":"operation_in_flight"}
-            conn.execute("UPDATE ingest_delivery_operation SET state='uncertain',reason_code='unknown_delivery_outcome',token=NULL WHERE operation_key=?",(key,))
-            event(conn,key,row["attempts"],"uncertain","unknown_delivery_outcome",ts)
-            return {"state":"held","reason":"receipt_reconciliation_required"}
+            phase=conn.execute("SELECT phase FROM ingest_delivery_lease_phase WHERE operation_key=? AND token=?",(key,row["token"])).fetchone()
+            if not phase or phase[0]!="reserved":
+                conn.execute("UPDATE ingest_delivery_operation SET state='uncertain',reason_code='unknown_delivery_outcome',token=NULL WHERE operation_key=?",(key,))
+                conn.execute("DELETE FROM ingest_delivery_lease_phase WHERE operation_key=?",(key,))
+                event(conn,key,row["attempts"],"uncertain","unknown_delivery_outcome",ts)
+                return {"state":"held","reason":"receipt_reconciliation_required"}
+            state="exhausted" if row["attempts"]>=MAX_ATTEMPTS else "retry_wait"
+            conn.execute("UPDATE ingest_delivery_operation SET state=?,reason_code='reservation_expired_unsent',token=NULL,expires_at=NULL,due_at=? WHERE operation_key=?",(state,ts,key))
+            conn.execute("DELETE FROM ingest_delivery_lease_phase WHERE operation_key=?",(key,))
+            event(conn,key,row["attempts"],state,"reservation_expired_unsent",ts)
+            row=conn.execute("SELECT * FROM ingest_delivery_operation WHERE operation_key=?",(key,)).fetchone()
         if row["state"] in {"held","uncertain","exhausted"}:
             return {"state":"held","reason":row["reason_code"]}
         if row["due_at"]>ts:
@@ -172,8 +195,13 @@ def reserve(conn,*,key,artifact_id,decision_id,envelope_hash,payload_hash,dest,n
     if circuit and circuit["state"] in {"open","half_open"}:
         if circuit["open_until"]>ts or (circuit["probe_token"] and circuit["probe_until"]>ts):
             return {"state":"deferred","reason":"destination_circuit_open","due_at":circuit["open_until"]}
+    count=conn.execute("""SELECT COUNT(*) FROM ingest_delivery_operation
+        WHERE destination_key=? AND state='in_flight' AND expires_at>?""",(dest,ts)).fetchone()[0]
+    if count>=MAX_DESTINATION_IN_FLIGHT:
+        return {"state":"deferred","reason":"destination_capacity_reached"}
     token="send_"+uuid.uuid4().hex
-    expires=stamp(now_dt+timedelta(seconds=max(60,min(600,int(lease_seconds)))))
+    expires=stamp(now_dt+timedelta(seconds=max(30,min(90,int(lease_seconds)))))
+    hard=stamp(now_dt+timedelta(seconds=MAX_LEASE_SECONDS))
     attempts=(row["attempts"] if row else 0)+1
     if circuit and circuit["state"] in {"open","half_open"}:
         conn.execute("UPDATE ingest_delivery_circuit SET state='half_open',probe_token=?,probe_until=? WHERE destination_key=?",(token,expires,dest))
@@ -181,15 +209,55 @@ def reserve(conn,*,key,artifact_id,decision_id,envelope_hash,payload_hash,dest,n
         ON CONFLICT(operation_key) DO UPDATE SET state='in_flight',attempts=excluded.attempts,
           token=excluded.token,expires_at=excluded.expires_at,reason_code=''""",
         (key,artifact_id,decision_id,envelope_hash,payload_hash,dest,attempts,ts,token,expires))
+    conn.execute("""INSERT INTO ingest_delivery_lease_phase VALUES(?,?,'reserved',?)
+        ON CONFLICT(operation_key) DO UPDATE SET token=excluded.token,phase='reserved',hard_deadline=excluded.hard_deadline""",(key,token,hard))
     event(conn,key,attempts,"in_flight","reserved",ts)
     return {"state":"claimed","token":token,"attempts":attempts,"half_open":bool(circuit and circuit["state"] in {"open","half_open"})}
+
+
+def heartbeat(conn,key,token,*,now=None):
+    """Only reserved work can renew; never past the original hard deadline."""
+    now_dt=now or datetime.now(timezone.utc)
+    ts=stamp(now_dt)
+    lease=conn.execute("""SELECT p.hard_deadline,o.expires_at,o.destination_key FROM ingest_delivery_lease_phase p
+        JOIN ingest_delivery_operation o ON o.operation_key=p.operation_key
+        WHERE p.operation_key=? AND p.token=? AND p.phase='reserved'
+          AND o.token=? AND o.state='in_flight' AND o.expires_at>? AND p.hard_deadline>?""",(key,token,token,ts,ts)).fetchone()
+    if not lease:
+        return False
+    expires=min(lease[0],max(lease[1],stamp(now_dt+timedelta(seconds=60))))
+    conn.execute("UPDATE ingest_delivery_operation SET expires_at=? WHERE operation_key=? AND token=?",(expires,key,token))
+    conn.execute("UPDATE ingest_delivery_circuit SET probe_until=? WHERE destination_key=? AND probe_token=?",(expires,lease[2],token))
+    return True
+
+
+def begin_send(conn,key,token,*,now=None):
+    now_dt=now or datetime.now(timezone.utc)
+    ts=stamp(now_dt)
+    row=conn.execute("""SELECT o.artifact_id,o.attempts,p.hard_deadline,o.destination_key
+        FROM ingest_delivery_operation o JOIN ingest_delivery_lease_phase p ON p.operation_key=o.operation_key
+        WHERE o.operation_key=? AND o.token=? AND p.token=? AND p.phase='reserved'
+          AND o.state='in_flight' AND o.expires_at>? AND p.hard_deadline>?""",(key,token,token,ts,ts)).fetchone()
+    if not row:
+        return False
+    # Require an unexpired lease for the full bounded send window. No heartbeat
+    # is permitted after dispatch; expired sends require remote reconciliation.
+    expires=min(row[2],stamp(now_dt+timedelta(seconds=90)))
+    conn.execute("UPDATE ingest_delivery_lease_phase SET phase='dispatched' WHERE operation_key=? AND token=?",(key,token))
+    conn.execute("UPDATE ingest_delivery_operation SET expires_at=? WHERE operation_key=? AND token=?",(expires,key,token))
+    conn.execute("UPDATE ingest_delivery_circuit SET probe_until=? WHERE destination_key=? AND probe_token=?",(expires,row[3],token))
+    event(conn,key,row[1],"in_flight","dispatched",ts)
+    return True
 
 
 def finish(conn,key,token,*,code,receipt_id=None,delay=None,now=None):
     now_dt=now or datetime.now(timezone.utc)
     ts=stamp(now_dt)
     row=conn.execute("SELECT * FROM ingest_delivery_operation WHERE operation_key=?",(key,)).fetchone()
-    if not row or row["state"]!="in_flight" or row["token"]!=token:
+    phase=conn.execute("SELECT phase FROM ingest_delivery_lease_phase WHERE operation_key=? AND token=?",(key,token)).fetchone()
+    if not row or row["state"]!="in_flight" or row["token"]!=token or row["expires_at"]<=ts or not phase:
+        return {"state":"ignored"}
+    if receipt_id and phase[0]!="dispatched":
         return {"state":"ignored"}
     attempts=row["attempts"]
     if receipt_id:
@@ -208,6 +276,7 @@ def finish(conn,key,token,*,code,receipt_id=None,delay=None,now=None):
     due=stamp(now_dt+timedelta(seconds=wait))
     conn.execute("""UPDATE ingest_delivery_operation SET state=?,reason_code=?,due_at=?,token=NULL,expires_at=NULL,receipt_id=?
         WHERE operation_key=? AND token=?""",(state,code,due,receipt_id,key,token))
+    conn.execute("DELETE FROM ingest_delivery_lease_phase WHERE operation_key=? AND token=?",(key,token))
     dest=row["destination_key"]
     circuit=conn.execute("SELECT * FROM ingest_delivery_circuit WHERE destination_key=?",(dest,)).fetchone()
     if receipt_id:

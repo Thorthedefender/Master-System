@@ -3,6 +3,7 @@ name: PR36 Transactions 00-500 Full Verification
 # Explicit owner-requested verification trigger: only a change to this file on
 # the PR36 branch launches validation. No deployment or live corpus access.
 # Verification round 2: rerun all jobs after round 1 failure repairs at 3893b1a.
+# Verification round 3: rerun all jobs after round 2 repairs at 458f1c8.
 on:
   push:
     branches:

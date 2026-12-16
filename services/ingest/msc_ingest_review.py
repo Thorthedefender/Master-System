@@ -395,7 +395,13 @@ class IngestReview:
             raise ValueError("destination is not person scoped")
         # Calibration cannot escape its candidate lane. Other detected
         # protected evidence requires the owner's individual decision.
-        if row["domain"] == "calibration" and destination != "calibration":
+        try:
+            metadata = json.loads(row["metadata_json"] or "{}")
+        except (TypeError, ValueError):
+            metadata = {}
+        trace = metadata.get("route_trace") if isinstance(metadata,dict) else None
+        observed = trace.get("observed_domain_codes") if isinstance(trace,dict) else None
+        if (row["domain"] == "calibration" or (isinstance(observed,list) and "calibration" in observed)) and destination != "calibration":
             raise ValueError("calibration candidates must remain in calibration review")
         if row["status"] != "STAGED" or row["disposition"] not in {"REVIEW_REQUIRED","QUARANTINE"}:
             raise ValueError("not_active_review")
@@ -415,8 +421,10 @@ class IngestReview:
                     "writes_performed":False,"approval_granted":False}
 
     def guided_reroute(self, job_id, artifact_id, destination, person_ref, *, expected_revision, idempotency_key, note):
+        # Guided destination selection is explicit: an omitted person means
+        # unassigned, not reuse of a previous classifier or owner association.
         return self.decide(artifact_id,action="REROUTE",route=route_for_destination(destination,person_ref),
-            person_ref=person_ref,actor="owner-scoped-review",note=note,
+            person_ref=person_ref if person_ref is not None else "",actor="owner-scoped-review",note=note,
             expected_revision=expected_revision,idempotency_key=idempotency_key,
             scoped_job_id=job_id,guided_destination=destination)
 
@@ -467,11 +475,14 @@ class IngestReview:
         fingerprint = None
         if idempotency_key is not None:
             validate_request_key(idempotency_key)
-            fingerprint = request_fingerprint({"action": action, "route": route,
+            payload = {"action": action, "route": route,
                 "person_ref": requested_person, "person_ref_supplied": person_ref is not None,
                 "actor": actor, "note": note,
-                "expected_revision": expected_revision, "batch_job_id": batch_job_id,
-                "scoped_job_id": scoped_job_id, "guided_destination": guided_destination})
+                "expected_revision": expected_revision, "batch_job_id": batch_job_id}
+            # Retain the previous fingerprint for existing unscoped requests.
+            if scoped_job_id is not None or guided_destination is not None:
+                payload.update(scoped_job_id=scoped_job_id, guided_destination=guided_destination)
+            fingerprint = request_fingerprint(payload)
         if (batch_job_id is not None or scoped_job_id is not None) and (idempotency_key is None or expected_revision is None):
             raise ValueError("scoped decision requires revision and idempotency key")
 

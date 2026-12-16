@@ -60,6 +60,12 @@ class QueueRecoveryTests(unittest.TestCase):
         self.assertFalse(preview["writes_performed"])
         result=self.review.guided_reroute("j","a","archive",None,expected_revision=preview["expected_revision"],idempotency_key="route",note="fixture")
         self.assertEqual(result["disposition"],"QUARANTINE")
+        self.add("person")
+        self.store.replace_artifact_people("person",[{"person_ref":"fixture","relationship_role":"subject"}])
+        preview=self.review.guided_reroute_preview("j","person","knowledge")
+        result=self.review.guided_reroute("j","person","knowledge",None,expected_revision=preview["expected_revision"],idempotency_key="unassigned",note="fixture")
+        self.assertEqual(result["effective_route"],"knowledge/unassigned")
+        self.assertIsNone(result["effective_person_ref"])
         self.add("b","calibration")
         with self.assertRaises(ValueError):
             self.review.guided_reroute_preview("j","b","archive")

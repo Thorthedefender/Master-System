@@ -42,7 +42,9 @@ def post(handler,store,route):
             "technical/reference":structured_reference,"technical/orphan/preview":orphan_preview,
             "technical/correction/preview":correction_preview,"technical/correction/commit":correction_commit,
             "technical/memory/intake":technical_memory.intake,"technical/memory/decide":technical_memory.decide,
-            "technical/memory/status":technical_memory.candidate_status}
+            "technical/memory/status":technical_memory.candidate_status,
+            "technical/memory/preview":technical_memory.preview,"technical/memory/history":technical_memory.history,
+            "technical/memory/acknowledge":technical_memory.acknowledge}
         if action.startswith("technical/"):
             operation=technical_posts.get(action)
             if operation is None:
@@ -139,7 +141,7 @@ def post(handler,store,route):
 
 def get(handler,store,route,query_string):
     try:
-        query=parse_qs(query_string,keep_blank_values=True,max_num_fields=5)
+        query=parse_qs(query_string,keep_blank_values=True,max_num_fields=6)
         if any(len(x)!=1 for x in query.values()):
             raise ValueError("invalid_query")
         action=route[len(PREFIX):]
@@ -149,7 +151,10 @@ def get(handler,store,route,query_string):
                 "technical/walk":({"project","start"},{"depth","limit"}),
                 "technical/metrics":({"project"},set()),"technical/integrity":({"project"},set()),
                 "technical/audit":({"project"},set()),"technical/legacy":({"project"},{"after","limit"}),
-                "technical/memory/lookup":({"project","destination"},{"effective_on","known_at"})}
+                "technical/memory/lookup":({"project","destination"},{"effective_on","known_at","after","limit"}),
+                "technical/memory/candidates":({"project","destination"},{"after","limit"}),
+                "technical/memory/reconciliation":({"project","destination"},set()),
+                "technical/memory/notifications":({"project","destination"},{"limit"})}
             if action not in route_fields:
                 return handler.json(404,{"ok":False,"error":"technical_route_not_found"})
             required,optional=route_fields[action]
@@ -171,7 +176,16 @@ def get(handler,store,route,query_string):
                 result=legacy_page(store,technical_scope,query.get("after",[""])[0],int(query.get("limit",["50"])[0]))
             elif action=="technical/memory/lookup":
                 result=technical_memory.lookup(store,technical_scope,query["destination"][0],
-                    effective_on=query.get("effective_on",[None])[0],known_at=query.get("known_at",[None])[0])
+                    effective_on=query.get("effective_on",[None])[0],known_at=query.get("known_at",[None])[0],
+                    after=query.get("after",[""])[0],limit=int(query.get("limit",["100"])[0]))
+            elif action=="technical/memory/candidates":
+                result=technical_memory.candidates(store,technical_scope,query["destination"][0],
+                    after=query.get("after",[""])[0],limit=int(query.get("limit",["50"])[0]))
+            elif action=="technical/memory/reconciliation":
+                result=technical_memory.reconciliation(store,technical_scope,query["destination"][0])
+            elif action=="technical/memory/notifications":
+                result=technical_memory.notifications(store,technical_scope,query["destination"][0],
+                    limit=int(query.get("limit",["50"])[0]))
             else:
                 result=integrity_scan(store,technical_scope)
             return handler.json(200,{"ok":True,"result":result})

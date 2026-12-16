@@ -97,6 +97,7 @@ from services.fabric import msc_plan_cancellation as cancellation
 from services.fabric import msc_plan_pause as pause_control
 from services.fabric.msc_completion_aggregation import from_evidence as aggregate_completion, verify_cycle_completion
 from services.fabric.msc_manual_handoff import assess as assess_handoff, verify_cycle_handoff
+from services.fabric import msc_planning_fairness as fairness
 from services.fabric.msc_plan_approval import DDL as PLAN_REVIEW_DDL, authorize as authorize_plan_review, review_receipt as plan_review_receipt, store_or_check as store_or_check_plan_review
 from services.fabric.msc_source_dependencies import index as source_index, validate_current, verify_current_cycle
 from services.fabric.msc_replay_cache import bind_dependencies
@@ -214,6 +215,7 @@ class CognitiveCycleEngine:
             con.execute(local_postconditions.DDL)
             con.execute(cancellation.DDL)
             con.execute(pause_control.DDL)
+            con.executescript(fairness.DDL)
 
     @staticmethod
     def _observation_facts(observations: dict[str, Any]) -> dict[str, Any]:
@@ -1342,6 +1344,49 @@ class CognitiveCycleEngine:
         with self._lock, self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             return {"expired_count":deferred.expire(con,datetime.now(timezone.utc),limit),"execution_allowed":False}
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def nominate_fair_review(self,requests):
+        """Internal review nomination only. Every item requires its own current grant."""
+        if type(requests) is not list or not 1<=len(requests)<=fairness.MAX_BATCH:
+            raise ValueError("fair_review_batch_invalid")
+        if any(type(item) is not dict or set(item)!={"headers","body"} for item in requests):
+            raise ValueError("fair_review_batch_invalid")
+        reviews=[self.recheck_plan_review(item["headers"],item["body"]) for item in requests]
+        if len({r["cycle_id"] for r in reviews})!=len(reviews):
+            raise ValueError("fair_review_batch_invalid")
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            candidates=[]
+            for item,review in zip(requests,reviews):
+                row=con.execute("""SELECT c.result_json,c.created_at,s.sequence FROM cognitive_cycles c
+                    JOIN cognitive_causal_sequence s ON s.operation_id=c.cycle_id AND s.operation='cycle'
+                    WHERE c.cycle_id=?""",(review["cycle_id"],)).fetchone()
+                if row is None:
+                    raise PermissionError("fair_review_candidate_unavailable")
+                stored=json.loads(row[0])
+                verify_context(stored,stored["context_compression"])
+                cancellation.require_active(con,stored["cycle_id"])
+                pause_control.require_unpaused(con,stored["cycle_id"])
+                rejections.require_not_rejected(con,stored)
+                corrections.require_not_corrected(con,stored["cycle_id"])
+                verify_current_cycle(self,stored)
+                grant=authorize_plan_review(item["headers"],item["body"])
+                if plan_review_receipt(stored,grant)!=review:
+                    raise PermissionError("plan_review_grant_changed")
+                now=datetime.now(timezone.utc)
+                require_current_validity(stored,now)
+                store_or_check_plan_review(con,review,record=False,now=now)
+                candidates.append(fairness.candidate(stored,review,row[1],row[2],now))
+            # No earlier batch member may expire while later members are checked.
+            for item,review in zip(requests,reviews):
+                grant=authorize_plan_review(item["headers"],item["body"])
+                if grant["grant_id"]!=review["grant_id"] or checkpoints.digest(grant)!=review["grant_fingerprint"]:
+                    raise PermissionError("plan_review_grant_changed")
+                row=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(review["cycle_id"],)).fetchone()
+                require_current_validity(json.loads(row[0]),datetime.now(timezone.utc))
+            return fairness.nominate(con,candidates,datetime.now(timezone.utc))
 
     def recent(self, limit: int = 20) -> list[dict[str, Any]]:
         limit = max(1, min(100, int(limit)))

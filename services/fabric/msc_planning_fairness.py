@@ -1,0 +1,93 @@
+"""PR37-144: bounded age-aware review nomination, never execution scheduling."""
+import json
+from services.fabric.msc_goal_normalization import digest
+from services.fabric.msc_plan_timing import instant
+from services.fabric.msc_plan_revision import verify_cycle_plan_revision
+
+SCHEMA="MSC-PLANNING-FAIRNESS-1.0"
+MAX_BATCH=32
+AGE_SECONDS=60
+SAFETY=frozenset({"constraint","conflict","context_authority","plan_risk","plan_rollback","decision_scope","completion_aggregation"})
+DDL="""CREATE TABLE IF NOT EXISTS cognitive_fair_review_nominations(
+    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+    cycle_id TEXT NOT NULL UNIQUE REFERENCES cognitive_cycles(cycle_id),
+    revision_sha256 TEXT NOT NULL, project_sha256 TEXT NOT NULL,
+    receipt_json TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_fair_review_project ON cognitive_fair_review_nominations(project_sha256,sequence);"""
+
+def candidate(cycle,review,created_at,sequence,now):
+    rev=verify_cycle_plan_revision(cycle)
+    if (not rev["declared"] or rev["scope_admitted"] is not True
+        or review["cycle_id"]!=cycle["cycle_id"] or review["revision_sha256"]!=rev["revision_sha256"]
+        or review["scope_sha256"]!=rev["scope_sha256"] or review["operator_review_attested"] is not True
+        or review["execution_approval"] is not False):
+        raise PermissionError("fair_review_binding_denied")
+    start=instant(created_at)
+    if start>now or type(sequence) is not int or sequence<1:
+        raise ValueError("fair_review_creation_invalid")
+    ev=cycle["evidence"]
+    categories={r["category"] for r in ev["missing_information"]["checklist"]}
+    # Safety work here means remediation review, never activation of risky work.
+    tier=0 if categories & SAFETY else 2 if categories else 1
+    return {"cycle_id":cycle["cycle_id"],"revision_sha256":rev["revision_sha256"],
+        "project_sha256":digest(cycle["runtime_context"]["project"]),
+        "scope_sha256":rev["scope_sha256"],"review_receipt_sha256":review["receipt_sha256"],
+        "sequence":sequence,"base_tier":tier,
+        "aged":(now-start).total_seconds()>=AGE_SECONDS}
+
+def choose(rows,last_served):
+    """Tier zero is strict; aged ordinary work competes in tier one.
+    Within a tier, prefer the least recently nominated admitted project, then
+    oldest native causal sequence. No ineligible or blocked execution is made eligible.
+    """
+    if type(rows) is not list or len(rows)>MAX_BATCH or len({r["cycle_id"] for r in rows})!=len(rows):
+        raise ValueError("fair_review_batch_invalid")
+    if not rows:
+        return None
+    def rank(r):
+        tier=r["base_tier"]
+        if type(tier) is not int or tier not in (0,1,2,3) or type(r["aged"]) is not bool:
+            raise ValueError("fair_review_tier_invalid")
+        effective=1 if tier>1 and r["aged"] else tier
+        return (effective,last_served.get(r["project_sha256"],0),r["sequence"],r["cycle_id"])
+    return min(rows,key=rank)
+
+def verify_saved(row):
+    seq,cid,revision,project,raw=row
+    r=json.loads(raw)
+    if (r.get("schema")!=SCHEMA or (r.get("cycle_id"),r.get("revision_sha256"),r.get("project_sha256"))!=(cid,revision,project)
+        or r.get("nomination_sha256")!=digest({k:v for k,v in r.items() if k!="nomination_sha256"})
+        or r.get("execution_allowed") is not False or r.get("grants_authority") is not False):
+        raise ValueError("fair_review_receipt_mismatch")
+    return seq,r
+
+def nominate(con,rows,now):
+    if not con.in_transaction:
+        raise RuntimeError("fair_review_transaction_required")
+    if type(rows) is not list or len(rows)>MAX_BATCH or len({r["cycle_id"] for r in rows})!=len(rows):
+        raise ValueError("fair_review_batch_invalid")
+    eligible=[]
+    last={}
+    for r in rows:
+        saved=con.execute("SELECT sequence,cycle_id,revision_sha256,project_sha256,receipt_json FROM cognitive_fair_review_nominations WHERE cycle_id=?",(r["cycle_id"],)).fetchone()
+        if saved:
+            _,receipt=verify_saved(saved)
+            if receipt["revision_sha256"]!=r["revision_sha256"] or receipt["scope_sha256"]!=r["scope_sha256"]:
+                raise PermissionError("fair_review_revision_changed")
+            continue
+        project=r["project_sha256"]
+        if project not in last:
+            previous=con.execute("SELECT sequence,cycle_id,revision_sha256,project_sha256,receipt_json FROM cognitive_fair_review_nominations WHERE project_sha256=? ORDER BY sequence DESC LIMIT 1",(project,)).fetchone()
+            last[project]=verify_saved(previous)[0] if previous else 0
+        eligible.append(r)
+    selected=choose(eligible,last)
+    if selected is None:
+        return {"schema":SCHEMA,"status":"no_new_review_nomination","execution_allowed":False}
+    receipt={"schema":SCHEMA,**selected,"status":"review_nominated",
+        "eligible_batch_count":len(eligible),"age_threshold_seconds":AGE_SECONDS,
+        "safety_priority_preserved":True,"actual_service_verified":False,
+        "execution_allowed":False,"grants_authority":False}
+    receipt["nomination_sha256"]=digest(receipt)
+    con.execute("INSERT INTO cognitive_fair_review_nominations(cycle_id,revision_sha256,project_sha256,receipt_json,created_at) VALUES(?,?,?,?,?)",
+        (receipt["cycle_id"],receipt["revision_sha256"],receipt["project_sha256"],json.dumps(receipt,sort_keys=True),now.isoformat()))
+    return receipt

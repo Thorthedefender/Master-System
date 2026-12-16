@@ -3,6 +3,7 @@ SCHEMA="MSC-MISSING-INFORMATION-1.0"
 
 # Fixed messages only; untrusted observation text cannot become a lookup request.
 ACTIONS={
+    "planning_horizon":("owner","Review the retained planning checkpoint, reduce excessive scope or obtain a fresh bounded revision; do not automatically expand the plan."),
     "deadline_feasibility":("owner","Review critical-path duration estimates, missed-deadline risk and actual capacity; do not promise completion from reported estimates."),
     "parallel_plan":("owner","Verify native read/write coverage, resource availability and cross-cycle contention before approving concurrent work."),
     "plan_branches":("owner","Verify conditional predicates and dependency availability; unknown predicates must hold both branches."),
@@ -73,6 +74,8 @@ def missing_information(*,manifest,observations,claim_receipt,identity,relations
             groups.add("goal_decomposition")
         elif gap=="goal_normalization_review_required":
             groups.add("goal_normalization")
+        elif gap=="planning_horizon_review_required":
+            groups.add("planning_horizon")
         elif gap=="deadline_feasibility_review_required":
             groups.add("deadline_feasibility")
         elif gap=="parallel_plan_review_required":

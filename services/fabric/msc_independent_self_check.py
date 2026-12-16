@@ -31,6 +31,7 @@ HOLDS={
     "plan_branches":"plan_branches_review_required",
     "parallel_plan":"parallel_plan_review_required",
     "deadline_feasibility":"deadline_feasibility_review_required",
+    "planning_horizon":"planning_horizon_review_required",
     "normalized_goal":"goal_normalization_review_required",
     "goal_decomposition":"goal_decomposition_review_required",
     "plan_graph":"plan_graph_review_required",

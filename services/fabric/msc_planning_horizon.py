@@ -1,0 +1,91 @@
+"""PR37-134: bounded planning horizon and immutable continuation checkpoints."""
+from services.fabric.msc_goal_normalization import digest
+from services.fabric.msc_context_budget import canonical
+from services.fabric.msc_plan_graph import validate
+from services.fabric.msc_goal_decomposition import normalize_tree
+from services.fabric.msc_plan_resources import parse as resource_contract
+
+SCHEMA="MSC-PLANNING-HORIZON-1.0"
+FIELD="planning_horizon"
+HARD_LIMITS={"max_goal_depth":8,"max_goal_nodes":32,"max_steps":32,
+             "max_dependency_depth":32,"max_edges":128,"max_elapsed_ms":86400000}
+
+def limits(observations,graph):
+    if FIELD not in observations:
+        return dict(HARD_LIMITS)
+    raw=observations[FIELD]
+    if (not graph["declared"] or type(raw) is not dict or set(raw)!={"schema",*HARD_LIMITS}
+        or raw["schema"]!=SCHEMA
+        or any(type(raw[k]) is not int or not 1<=raw[k]<=n for k,n in HARD_LIMITS.items())):
+        raise ValueError("invalid_planning_horizon")
+    return {k:raw[k] for k in HARD_LIMITS}
+
+def measures(graph,nodes,resources):
+    goal_depth=0
+    for key in nodes:
+        depth=0
+        while key!="root":
+            depth+=1
+            key=nodes[key]["parent"]
+        goal_depth=max(goal_depth,depth)
+    steps={s["id"]:s for s in graph["steps"]}
+    depths={}
+    for key in graph["order"]:
+        depths[key]=1+max((depths[d] for d in steps[key]["depends_on"]),default=0)
+    demands=resources[1] if resources is not None else {}
+    elapsed=None
+    if steps and all(k in demands and demands[k]["elapsed_ms"]>0 for k in steps):
+        elapsed=sum(demands[k]["elapsed_ms"] for k in steps)
+    return {"max_goal_depth":goal_depth,"max_goal_nodes":len(nodes),"max_steps":len(steps),
+            "max_dependency_depth":max(depths.values(),default=0),
+            "max_edges":sum(len(s["depends_on"]) for s in steps.values()),"max_elapsed_ms":elapsed}
+
+def assess(goal,observations,constraints,scoped):
+    graph=validate(goal,observations,constraints,scoped)
+    nodes=normalize_tree(goal,observations,constraints,scoped) or {}
+    cap=limits(observations,graph)
+    actual=measures(graph,nodes,resource_contract(observations,graph))
+    exceeded=sorted(k for k,v in actual.items() if v is not None and v>cap[k])
+    missing=["max_elapsed_ms"] if graph["declared"] and actual["max_elapsed_ms"] is None else []
+    reasons=[]
+    if exceeded: reasons.append("planning_horizon_exceeded")
+    if missing: reasons.append("planning_horizon_duration_unknown")
+    if (graph["declared"] or nodes) and scoped is not True: reasons.append("planning_horizon_scope_unadmitted")
+    receipt={"schema":SCHEMA,"declared":graph["declared"] or bool(nodes),
+        "graph_sha256":graph.get("graph_sha256"),"goal_tree_sha256":digest(nodes),
+        "constraints_sha256":digest(constraints),"scope_admitted":scoped is True,
+        "limits":cap,"measures":actual,"exceeded_dimensions":exceeded,"unknown_dimensions":missing,
+        "review_hold":bool(reasons),"blockers":reasons,
+        "checkpoint_required_before_expansion":True,"recursive_expansion_performed":False,
+        "mandatory_steps_truncated":False,"actual_runtime_verified":False,
+        "execution_allowed":False,"grants_authority":False}
+    return {**receipt,"horizon_sha256":digest(receipt)}
+
+def verify_cycle_horizon(cycle):
+    expected=assess(cycle["goal"],cycle["observations"],cycle["constraints"],
+        cycle["context_manifest"]["scope_admission_checked"])
+    if canonical(expected)!=canonical(cycle["evidence"]["planning_horizon"]):
+        raise ValueError("planning_horizon_receipt_mismatch")
+    return expected
+
+def expansion(previous,current):
+    """Require a fresh reviewed revision rather than silently widening a checkpoint."""
+    a,b=verify_cycle_horizon(previous),verify_cycle_horizon(current)
+    from services.fabric.msc_plan_revision import verify_cycle_plan_revision
+    old,new=verify_cycle_plan_revision(previous),verify_cycle_plan_revision(current)
+    if (not a["declared"] or not b["declared"] or old["cycle_id"]==new["cycle_id"]
+        or old["scope_admitted"] is not True or new["scope_admitted"] is not True
+        or old["scope_sha256"]!=new["scope_sha256"] or old["objective_sha256"]!=new["objective_sha256"]):
+        raise PermissionError("planning_continuation_binding_denied")
+    wider=[k for k in HARD_LIMITS if b["limits"][k]>a["limits"][k]]
+    growth=[k for k in HARD_LIMITS if b["measures"][k] is not None
+            and (a["measures"][k] is None or b["measures"][k]>a["measures"][k])]
+    changed=(a["graph_sha256"]!=b["graph_sha256"] or a["goal_tree_sha256"]!=b["goal_tree_sha256"]
+             or a["constraints_sha256"]!=b["constraints_sha256"] or bool(wider or growth))
+    receipt={"schema":SCHEMA,"previous_cycle_id":old["cycle_id"],"current_cycle_id":new["cycle_id"],
+        "previous_revision_sha256":old["revision_sha256"],"current_revision_sha256":new["revision_sha256"],
+        "previous_horizon_sha256":a["horizon_sha256"],"current_horizon_sha256":b["horizon_sha256"],
+        "expanded_limits":sorted(wider),"expanded_measures":sorted(growth),"material_changed":changed,
+        "fresh_review_required":changed,"current_budget_held":b["review_hold"],
+        "automatic_continuation_allowed":False,"execution_allowed":False,"grants_authority":False}
+    return {**receipt,"continuation_sha256":digest(receipt)}

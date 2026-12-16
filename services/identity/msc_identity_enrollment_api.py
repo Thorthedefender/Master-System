@@ -9,6 +9,7 @@ from .msc_technical_relationships import (authorize_technical, declare, ontology
 from services.relational import msc_technical_relational_memory as technical_memory
 from services.fabric import msc_technical_semantic_memory as technical_semantic
 from services.fabric import msc_technical_learning_review as technical_learning
+from services.fabric import msc_technical_event_journal as technical_events
 
 PREFIX="/api/identity/enrollment/"
 MAX_BODY=256*1024
@@ -40,6 +41,13 @@ def post(handler,store,route):
             raise ValueError("invalid_request")
         project=body.pop("project",None)
         action=route[len(PREFIX):]
+        if action.startswith("events/"):
+            operations={"events/append":technical_events.append,"events/consume":technical_events.consume}
+            operation=operations.get(action)
+            if operation is None:
+                return handler.json(404,{"ok":False,"error":"event_route_not_found"})
+            event_scope=technical_events.authorize(handler.headers.get("Authorization"),project)
+            return handler.json(200,{"ok":True,"result":operation(store,event_scope,body)})
         if action.startswith("learning/"):
             operations={"learning/submit":technical_learning.submit,"learning/preview":technical_learning.preview,
                 "learning/decide":technical_learning.decide,"learning/batch/preview":technical_learning.batch_preview,
@@ -168,9 +176,20 @@ def get(handler,store,route,query_string):
         if any(len(x)!=1 for x in query.values()):
             raise ValueError("invalid_query")
         action=route[len(PREFIX):]
+        if action.startswith("events/"):
+            routes={"events/census":({"project"},set()),"events/pending":({"project","consumer","stream"},{"limit"})}
+            if action not in routes:
+                return handler.json(404,{"ok":False,"error":"event_route_not_found"})
+            required,optional=routes[action]
+            if required-set(query) or set(query)-required-optional:
+                raise ValueError("invalid_query")
+            event_scope=technical_events.authorize(handler.headers.get("Authorization"),query["project"][0])
+            result=technical_events.census(store,event_scope) if action=="events/census" else technical_events.pending(
+                store,event_scope,query["consumer"][0],query["stream"][0],int(query.get("limit",["50"])[0]))
+            return handler.json(200,{"ok":True,"result":result})
         if action.startswith("learning/"):
             routes={"learning/inventory":{"project","after","limit"},"learning/notifications":{"project","limit"},
-                "learning/retry/inventory":{"project"},"learning/automation":{"project"}}
+                "learning/retry/inventory":{"project"},"learning/automation":{"project"},"learning/audit":{"project"}}
             if action not in routes:
                 return handler.json(404,{"ok":False,"error":"learning_route_not_found"})
             if "project" not in query or set(query)-routes[action]:
@@ -180,6 +199,8 @@ def get(handler,store,route,query_string):
                 result=technical_learning.inventory(store,learning_scope,query.get("after",[""])[0],int(query.get("limit",["50"])[0]))
             elif action=="learning/notifications":
                 result=technical_learning.notifications(store,learning_scope,int(query.get("limit",["50"])[0]))
+            elif action=="learning/audit":
+                result=technical_learning.audit(store,learning_scope)
             elif action=="learning/retry/inventory":
                 result=technical_learning.retry_inventory(store,learning_scope)
             else:

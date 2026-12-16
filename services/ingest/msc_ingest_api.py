@@ -19,6 +19,7 @@ from msc_ingest_package_repair import (
 )
 from msc_ingest_review import IngestReview, routing_options
 from msc_ingest_review_control import authorize_job
+from msc_ingest_block_recovery import probe_dependency
 from msc_ingest_upload import (
     UploadError,
     UploadStorageInsufficient,
@@ -650,6 +651,23 @@ class Handler(runtime.Handler):
                     "authoritative_writes": False,
                 },
             )
+            return
+
+        if path in {"/api/ingest/blocked-inventory","/api/ingest/dependency-probe"}:
+            try:
+                job_id=query.get("job_id",[""])[0]
+                authorize_job(self.headers.get("Authorization"),job_id)
+                if path.endswith("dependency-probe"):
+                    # Never accept a client-supplied URL or credential.
+                    result=probe_dependency(runtime.MASTER_CALLBACK_URL,token=runtime.MASTER_CALLBACK_TOKEN)
+                else:
+                    result=runtime.STORE.blocked_inventory(job_id,limit=int(query.get("limit",["100"])[0]),
+                        after_id=query.get("after_id",[""])[0],overdue_seconds=int(query.get("overdue_seconds",["86400"])[0]))
+                self._send(HTTPStatus.OK,{"ok":True,"result":result})
+            except PermissionError as exc:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":str(exc)})
+            except (ValueError,TypeError) as exc:
+                self._send(HTTPStatus.BAD_REQUEST,{"ok":False,"error":str(exc)})
             return
 
         if path == "/api/ingest/review-queue/export":

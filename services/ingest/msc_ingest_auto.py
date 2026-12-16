@@ -29,6 +29,8 @@ def auto_resolve_job(store: IngestStore, job_id: str) -> dict[str, Any]:
     job = store.get_job(job_id, include_artifacts=True)
     if not job:
         raise KeyError(job_id)
+    if job.get("status") in {"FAILED","PROCESSING"}:
+        return {"job_id":job_id,"handoff_status":"SOURCE_NOT_READY","approved":[],"retried":[],"skipped":[]}
 
     approved: list[str] = []
     retried: list[str] = []

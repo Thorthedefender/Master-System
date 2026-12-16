@@ -13,11 +13,13 @@ if __package__:
     from .msc_ingest_queue_metrics import active_queue_fields
     from .msc_ingest_backlog_detail import install_transition_journal
     from .msc_ingest_review_control import install_review_controls
+    from .msc_ingest_block_recovery import install_block_receipts, block_inventory
 else:
     from msc_ingest_classifier import classification_reason_fields
     from msc_ingest_queue_metrics import active_queue_fields
     from msc_ingest_backlog_detail import install_transition_journal
     from msc_ingest_review_control import install_review_controls
+    from msc_ingest_block_recovery import install_block_receipts, block_inventory
 
 
 def utc_now() -> str:
@@ -240,6 +242,7 @@ class IngestStore:
                 # Additive journal; no historical scan or inferred arrivals.
                 install_transition_journal(c)
                 install_review_controls(c)
+                install_block_receipts(c)
                 # Historical artifact/workflow backfill is intentionally NOT
                 # performed here. IngestStore is constructed during module
                 # import, before the HTTP listener exists. An unbounded
@@ -695,6 +698,9 @@ class IngestStore:
             if row is None:
                 raise KeyError(artifact_id)
             current = dict(row)
+            gate = c.execute("SELECT a.status,a.disposition,j.status FROM artifacts a JOIN jobs j ON j.id=a.job_id WHERE a.id=?",(artifact_id,)).fetchone()
+            if gate is None or gate[0] in {"REJECTED","SUPERSEDED"} or gate[1] in {"QUARANTINE","REVIEW_REQUIRED"} or gate[2]=="FAILED":
+                raise ValueError("owner-held or failed source requires explicit recovery before recycle")
             if str(current.get("work_state") or "") == "retired":
                 raise ValueError("retired artifacts cannot be recycled")
 
@@ -818,6 +824,11 @@ class IngestStore:
         result["recycle_started"] = True
         result["recycle_reason"] = outcome
         return result
+
+    def blocked_inventory(self, job_id, *, limit=100, after_id="", overdue_seconds=86400):
+        with self.connect() as c:
+            c.execute("BEGIN")
+            return block_inventory(c,job_id,limit=limit,after_id=after_id,overdue_seconds=overdue_seconds)
 
     def workflow_inventory(
         self,

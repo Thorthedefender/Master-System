@@ -60,6 +60,8 @@ from services.fabric.msc_long_context_preservation import check as check_long_co
 from services.fabric.msc_reasoning_intent import inspect as inspect_intent, verify_cycle_intent
 from services.fabric.msc_multi_goal_context import inspect as inspect_goals, filter_goal_metadata, verify_cycle_goals
 from services.fabric.msc_independent_self_check import assess as assess_self_check, verify_cycle_self_check
+from services.fabric.msc_source_dependencies import index as source_index, validate_current, verify_current_cycle
+from services.fabric.msc_replay_cache import bind_dependencies
 from services.fabric.msc_context_manifest import explicit_scope
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
@@ -345,6 +347,9 @@ class CognitiveCycleEngine:
         evidence["reasoning_deadline_policy"]=policy_receipt()
         evidence["reasoning_termination"]=logical["reasoning_termination"]
         evidence["replay_cache_policy"]=replay_cache_receipt({"goal":goal,"observations":observations,"constraints":constraints},current_context().receipt(),explicit_scope())
+        source_args={"goal":goal,"memory":memory_recall,"world":world_context,"reasoning":reasoning,"logical":logical}
+        evidence["source_dependencies"]=source_index(**source_args)
+        bind_dependencies(evidence["source_dependencies"],lambda:validate_current(self,**source_args))
         evidence["rule_revision_replay"]=verify_replay(logical,facts)
         contradiction_graph=build_graph(evidence,world_context)
         if contradiction_graph["count"]:
@@ -552,6 +557,7 @@ class CognitiveCycleEngine:
         verify_candidate(result,current_context().run_id)
         checkpoint()
         enter_stage("disposition")
+        verify_current_cycle(self,result)
         now = _now()
         with self._lock, self._connect() as con:
             con.execute("BEGIN IMMEDIATE")

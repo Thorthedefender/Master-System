@@ -44,6 +44,7 @@ from services.fabric.msc_long_context_preservation import verify_cycle_long_cont
 from services.fabric.msc_reasoning_intent import verify_cycle_intent
 from services.fabric.msc_multi_goal_context import verify_cycle_goals
 from services.fabric.msc_independent_self_check import verify_cycle_self_check
+from services.fabric.msc_source_dependencies import verify_current_cycle
 from services.fabric.msc_context_manifest import explicit_scope
 
 SCHEMA = "MSC-COGNITIVE-RUNTIME-1.5"
@@ -126,6 +127,7 @@ class CognitiveRuntimeCoordinator:
         verify_cycle_self_check(cycle)
         verify_cycle_inference(cycle)
         checkpoint()
+        verify_current_cycle(self.cycle_engine,cycle)
         memory=retained["memory_recall"]
         world=retained["world_context"]
 
@@ -218,6 +220,7 @@ class CognitiveRuntimeCoordinator:
         verify_candidate(cycle,current_context().run_id)
         checkpoint()
         enter_stage("disposition")
+        verify_current_cycle(self.cycle_engine,cycle)
         cycle["executive_lifecycle"]=journal.advance("disposition",cycle["cycle_id"])
         return {**result, "schema": SCHEMA, "cycle": cycle, "conflicts": conflicts,
                 "attention": attention, "curiosity": curiosity, "decision_matrix": decision,

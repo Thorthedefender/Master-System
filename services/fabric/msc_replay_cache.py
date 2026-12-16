@@ -35,7 +35,7 @@ def cache_scope(inputs,runtime,scoped):
             raise ValueError("replay_cache_scope_replacement_denied")
         yield
         return
-    state={"key":key,"entries":OrderedDict(),"bytes":0}
+    state={"key":key,"entries":OrderedDict(),"bytes":0,"dependency_key":None,"guard":None,"invalidated":False}
     token=_ACTIVE.set(state)
     try:
         yield
@@ -43,6 +43,34 @@ def cache_scope(inputs,runtime,scoped):
         state["entries"].clear()
         state["bytes"]=0
         _ACTIVE.reset(token)
+
+def bind_dependencies(dependencies,guard):
+    state=_ACTIVE.get()
+    if state is None or not callable(guard):
+        raise ValueError("replay_dependency_scope_missing")
+    key=digest(dependencies)
+    if state["dependency_key"] is not None and state["dependency_key"]!=key:
+        raise ValueError("replay_dependency_replacement_denied")
+    # Drop any pure evaluation verification entries computed before source binding.
+    if state["dependency_key"] is None:
+        state["entries"].clear()
+        state["bytes"]=0
+    state["dependency_key"]=key
+    state["guard"]=guard
+    check_dependencies(state)
+
+def check_dependencies(state):
+    from services.fabric.msc_context_manifest import ContextHold
+    if state["invalidated"]:
+        raise ContextHold(["replay_source_dependencies_invalidated"])
+    if state["guard"] is not None:
+        try:
+            state["guard"]()
+        except Exception:
+            state["invalidated"]=True
+            state["entries"].clear()
+            state["bytes"]=0
+            raise
 
 def verified_outcome(snapshot,compute):
     # The first verification is independent of the initial inference. Later
@@ -52,8 +80,9 @@ def verified_outcome(snapshot,compute):
     state=_ACTIVE.get()
     if state is None:
         return compute(snapshot)
+    check_dependencies(state)
     raw=canonical(snapshot)
-    key=(state["key"],hashlib.sha256(raw).hexdigest())
+    key=(state["key"],state["dependency_key"],hashlib.sha256(raw).hexdigest())
     entries=state["entries"]
     if key in entries:
         data=entries[key]
@@ -63,6 +92,7 @@ def verified_outcome(snapshot,compute):
         return result
     result=compute(snapshot)
     checkpoint()
+    check_dependencies(state)
     data=canonical(result)
     if len(data)<=MAX_ENTRY_BYTES:
         while entries and (len(entries)>=MAX_ENTRIES or state["bytes"]+len(data)>MAX_BYTES):

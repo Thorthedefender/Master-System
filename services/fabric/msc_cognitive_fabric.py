@@ -432,6 +432,22 @@ class CognitiveFabricStore:
                         payload={"run_id": run_id, "goal": goal, "associations": len(associations)})
         return {"ok": True, "reasoning": result, "created_at": now}
 
+    def recheck_context_associations(self, goal, records):
+        if type(records) is not list or len(records)>10:
+            return False
+        with self._lock, self._connect() as con:
+            con.execute("BEGIN")
+            for old in records:
+                row=con.execute("SELECT memory_id,subject,content,tags_json,importance FROM fabric_memories WHERE memory_id=?",
+                    (old["memory_id"],)).fetchone()
+                if row is None:
+                    return False
+                current={"memory_id":row["memory_id"],"subject":row["subject"],"content":row["content"],
+                    "tags":json.loads(row["tags_json"] or "[]"),"importance":row["importance"]}
+                if not scope_allowed(current) or not objective_overlap(goal,current) or any(current[k]!=old.get(k) for k in current):
+                    return False
+        return True
+
     def reset_activation(self) -> dict[str, Any]:
         with self._lock, self._connect() as con:
             now = _utcnow()

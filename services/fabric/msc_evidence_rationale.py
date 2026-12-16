@@ -78,4 +78,5 @@ def history_preview(cycle,created_at,stages):
             "confidence":rationale.get("planning_score_ceiling",0),
             "evidence_rationale":rationale,"cognitive_lifecycle":safe_stages,
             "action":{"status":"candidate_only","requires_human_approval":True,"may_execute":False,"external_execution_performed":False},
-            "final_conclusion_verified":False,"trace":[],"raw_history_redacted":True}
+            "final_conclusion_verified":False,"trace":[],"raw_history_redacted":True,
+            "historical_only":True,"current_evidence_verified":False}

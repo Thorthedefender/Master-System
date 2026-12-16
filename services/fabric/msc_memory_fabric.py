@@ -280,6 +280,24 @@ class MemoryFabricStore:
             row = con.execute("SELECT * FROM memories WHERE memory_id=?", (str(memory_id),)).fetchone()
         return self._record(row) if row else None
 
+    def recheck_context_records(self, goal, records):
+        """Read exact retained records and native ancestor lineage in one read transaction."""
+        if type(records) is not list or len(records)>10:
+            return False
+        with self._lock, self._connect() as con:
+            con.execute("BEGIN")
+            for old in records:
+                row=con.execute("SELECT * FROM memories WHERE memory_id=? AND status='active' AND person_ref IS NULL AND session_ref IS NULL",
+                    (old["memory_id"],)).fetchone()
+                if row is None:
+                    return False
+                current=self._record(row)
+                if (not scope_allowed(current) or not objective_overlap(goal,current)
+                        or any(current[k]!=old.get(k) for k in current)
+                        or native_lineage(con,current)!=old.get("native_lineage")):
+                    return False
+        return True
+
     def by_source_refs(
         self,
         source_kind: str,

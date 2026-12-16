@@ -21,6 +21,7 @@ from pathlib import Path
 
 from services.storage.msc_sqlite import durable_connect
 from services.fabric.msc_observation_freshness import ObservationFreshness
+from services.fabric import msc_world_subscription as subscription
 from typing import Any, Iterable
 
 
@@ -168,6 +169,16 @@ class WorldModelStore:
                         AFTER {action} ON {table} BEGIN
                         UPDATE world_snapshot_revision SET revision=revision+1 WHERE singleton=1;
                         END""")
+
+            subscription.install(con)
+
+    def subscription_status(self):
+        return subscription.read_status(self.db_path)
+
+    def advance_subscription(self, *, expected_cursor, limit=50):
+        with self._lock, closing(self._connect()) as con, con:
+            con.execute('BEGIN IMMEDIATE')
+            return subscription.advance(con, expected_cursor=expected_cursor, limit=limit)
 
     @staticmethod
     def _snapshot_revision(con):

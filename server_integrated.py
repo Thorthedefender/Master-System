@@ -42,6 +42,7 @@ from services.fabric.msc_extended_fabrics import ExpandedCognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
 from services.fabric.msc_memory_fabric import MemoryFabricStore
 from services.fabric.msc_world_model import WorldModelStore, StateRevisionConflict
+from services.fabric.msc_world_subscription import SubscriptionIntegrityError
 from services.system.msc_master_inventory import component_inventory
 from services.system.msc_master_degraded_policy import proxy_write_held
 
@@ -367,6 +368,11 @@ class H(master.H):
     def _world_post(self, route: str) -> None:
         try:
             body = self._body_json()
+            if route == "/api/world/subscription/advance":
+                if set(body) - {"expected_cursor", "limit"} or "expected_cursor" not in body:
+                    raise ValueError("invalid_subscription_request")
+                result = WORLD_STORE.advance_subscription(expected_cursor=body["expected_cursor"], limit=body.get("limit", 50))
+                return self.json(200 if result["ok"] else 409, result)
             expected = body.get("expected_revision")
             if "expected_revision" in body and (type(expected) is not int or expected < 0):
                 raise ValueError("invalid_expected_revision")
@@ -411,6 +417,8 @@ class H(master.H):
             else:
                 return self.json(404, {"ok": False, "error": "world_route_not_found"})
             return self.json(200, result)
+        except SubscriptionIntegrityError:
+            return self.json(409, {"ok": False, "error": "subscription_integrity_hold", "mutation_held": True})
         except StateRevisionConflict as exc:
             return self.json(409, exc.receipt())
         except (TypeError, ValueError) as exc:
@@ -626,6 +634,11 @@ class H(master.H):
             if not item:
                 return self.json(404, {"ok": False, "error": "memory_not_found"})
             return self.json(200, {"ok": True, "memory": item, "links": MEMORY_STORE.links_for(memory_id)})
+        if parsed.path == "/api/world/subscription":
+            try:
+                return self.json(200, WORLD_STORE.subscription_status())
+            except (sqlite3.Error, SubscriptionIntegrityError):
+                return self.json(503, {"ok": False, "error": "subscription_unavailable"})
         if parsed.path == "/api/world/state":
             query = parse_qs(parsed.query)
             try:

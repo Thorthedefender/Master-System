@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from services.system.msc_master_lifecycle import LifecycleCoordinator
+from services.system.msc_master_lifecycle import LifecycleCoordinator, JOURNAL_LIMIT, TIMELINE_LIMIT
 
 
 class LifecycleTests(unittest.TestCase):
@@ -42,3 +42,72 @@ class LifecycleTests(unittest.TestCase):
             lifecycle.begin_drain()
             lifecycle.finish(worker_stopped=False)
             self.assertEqual(lifecycle.snapshot()["stage"], "interrupted")
+
+    def test_journal_retention_restart_and_duplicate_start(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "master.db"
+            sqlite3.connect(path).close()
+            for _ in range(JOURNAL_LIMIT // 4 + 2):
+                lifecycle = LifecycleCoordinator(tmp, "server")
+                lifecycle.start(True)
+                with self.assertRaisesRegex(RuntimeError, "invalid_lifecycle_transition"):
+                    lifecycle.start(True)
+                lifecycle.begin_drain()
+                lifecycle.finish(worker_stopped=True)
+            timeline = lifecycle.snapshot()["timeline"]
+            self.assertEqual(len(timeline["receipts"]), TIMELINE_LIMIT)
+            self.assertTrue(timeline["more_retained"])
+            self.assertEqual(timeline["receipts"][0]["reason"], "clean_shutdown")
+            with sqlite3.connect(path) as con:
+                count, distinct = con.execute("SELECT count(*), count(DISTINCT receipt_id) FROM master_lifecycle_journal").fetchone()
+                self.assertEqual(count, JOURNAL_LIMIT)
+                self.assertEqual(distinct, count)
+                self.assertEqual(con.execute("SELECT count(*) FROM master_lifecycle_journal WHERE generation=? AND stage='running'", (lifecycle.generation,)).fetchone()[0], 1)
+
+    def test_fault_receipt_survives_restart_and_legacy_migration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "master.db"
+            with sqlite3.connect(path) as con:
+                con.execute("CREATE TABLE master_lifecycle (singleton INTEGER PRIMARY KEY, generation INTEGER, entrypoint TEXT, stage TEXT, recovered_stage TEXT)")
+                con.execute("INSERT INTO master_lifecycle VALUES(1,7,'server','running',NULL)")
+            lifecycle = LifecycleCoordinator(tmp, "server")
+            lifecycle.begin_drain(fault="bind_failed")
+            lifecycle.finish(worker_stopped=True, fault="bind_failed")
+            self.assertEqual(lifecycle.snapshot()["stage"], "interrupted")
+            restarted = LifecycleCoordinator(tmp, "server")
+            rows = restarted.snapshot()["timeline"]["receipts"]
+            self.assertEqual([row["stage"] for row in rows], ["booting", "interrupted", "draining", "booting"])
+            self.assertEqual(rows[0]["recovered_stage"], "interrupted")
+            self.assertEqual(rows[1]["reason"], "bind_failed")
+            self.assertEqual(rows[-1]["recovered_stage"], "running")
+            self.assertEqual(rows[-1]["generation"], 8)
+
+    def test_receipt_failure_rolls_back_stage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "master.db"
+            sqlite3.connect(path).close()
+            lifecycle = LifecycleCoordinator(tmp, "server")
+            with sqlite3.connect(path) as con:
+                con.execute("CREATE TRIGGER reject_receipt BEFORE INSERT ON master_lifecycle_journal WHEN NEW.stage='running' BEGIN SELECT RAISE(ABORT,'fault'); END")
+            with self.assertRaises(sqlite3.IntegrityError):
+                lifecycle.start(True)
+            self.assertEqual(lifecycle.snapshot()["stage"], "booting")
+            self.assertFalse(lifecycle.admit())
+            with sqlite3.connect(path) as con:
+                self.assertEqual(con.execute("SELECT stage FROM master_lifecycle").fetchone()[0], "booting")
+            lifecycle.begin_drain()
+            lifecycle.finish(worker_stopped=True)
+
+    def test_readiness_and_failed_drain_reasons(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sqlite3.connect(Path(tmp) / "master.db").close()
+            lifecycle = LifecycleCoordinator(tmp, "server")
+            lifecycle.start(False, reason="local_store_check_timeout")
+            self.assertTrue(lifecycle.admit())
+            lifecycle.begin_drain()
+            lifecycle.finish(worker_stopped=False, timeout=0)
+            rows = lifecycle.snapshot()["timeline"]["receipts"]
+            self.assertEqual(rows[0]["reason"], "request_and_worker_timeout")
+            self.assertEqual(rows[0]["active_requests"], 1)
+            self.assertEqual(rows[2]["reason"], "local_store_check_timeout")
+            lifecycle.release()

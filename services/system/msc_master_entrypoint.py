@@ -54,8 +54,10 @@ def serve_master(host, port, handler, *, server_factory=ThreadingHTTPServer, mon
     # Binding failures must not leave a monitor running.
     lifecycle = LifecycleCoordinator(state_dir, handler.runtime_entrypoint) if state_dir is not None else None
     readiness = None
+    fault = "bind_failed"
     try:
       with server_factory((host, port), handler) as server:
+        fault = "startup_failed"
         try:
             if lifecycle is not None:
                 server.master_lifecycle = lifecycle
@@ -63,7 +65,7 @@ def serve_master(host, port, handler, *, server_factory=ThreadingHTTPServer, mon
                 readiness = BootReadiness(handler.runtime_entrypoint, state_dir)
                 server.master_readiness = readiness
                 readiness.start()
-                lifecycle.start(readiness.allows_local_mutation())
+                lifecycle.start(readiness.allows_local_mutation(), reason=readiness.snapshot()["reason"])
                 config, identity = startup_snapshot()
                 if config is not None and handler.runtime_entrypoint != 'server':
                     server.master_config_rollout_required = True
@@ -79,19 +81,26 @@ def serve_master(host, port, handler, *, server_factory=ThreadingHTTPServer, mon
                 worker = threading.Thread(target=monitor, args=(stop,),
                                           name="msc-host-notification-monitor", daemon=True)
                 worker.start()
+            fault = "serve_failed"
             server.serve_forever()
+            fault = None
+        except KeyboardInterrupt:
+            # An operator interrupt while serving is a normal cooperative stop.
+            if fault == "serve_failed":
+                fault = None
+            raise
         finally:
             if readiness is not None:
                 readiness.stop()
             stop.set()
             if lifecycle is not None:
-                lifecycle.begin_drain()
+                lifecycle.begin_drain(fault=fault)
             if worker is not None and worker.ident is not None:
                 worker.join(timeout=2.0)
             if lifecycle is not None:
-                lifecycle.finish(worker_stopped=worker is None or not worker.is_alive())
+                lifecycle.finish(worker_stopped=worker is None or not worker.is_alive(), fault=fault)
     finally:
         # Bind failure precedes worker creation but still closes the generation.
         if lifecycle is not None and lifecycle.stage == "booting":
-            lifecycle.begin_drain()
-            lifecycle.finish(worker_stopped=True)
+            lifecycle.begin_drain(fault=fault)
+            lifecycle.finish(worker_stopped=True, fault=fault)

@@ -1,0 +1,130 @@
+"""PR37-127: durable candidate checkpoints; unresolved effects forbid retry.
+
+No native execution adapter exists in this lane. A review grant cannot record
+an actual completed effect or start dispatch. An isolated reconciliation model
+is available for testing the failure boundary without a live side effect.
+"""
+import json
+from services.fabric.msc_goal_normalization import digest
+from services.fabric.msc_plan_revision import verify_cycle_plan_revision
+
+SCHEMA="MSC-PLAN-CHECKPOINT-1.0"
+DDL="""
+CREATE TABLE IF NOT EXISTS cognitive_plan_checkpoints(
+    cycle_id TEXT NOT NULL REFERENCES cognitive_cycles(cycle_id),
+    step_id TEXT NOT NULL, revision_sha256 TEXT NOT NULL,
+    receipt_json TEXT NOT NULL, created_at TEXT NOT NULL,
+    PRIMARY KEY(cycle_id,step_id));
+CREATE TABLE IF NOT EXISTS cognitive_checkpoint_uncertainties(
+    cycle_id TEXT NOT NULL, step_id TEXT NOT NULL,
+    receipt_json TEXT NOT NULL, created_at TEXT NOT NULL,
+    PRIMARY KEY(cycle_id,step_id),
+    FOREIGN KEY(cycle_id,step_id) REFERENCES cognitive_plan_checkpoints(cycle_id,step_id));
+"""
+
+def seal(material):
+    return {**material,"checkpoint_sha256":digest(material)}
+
+def verify(receipt):
+    if (type(receipt) is not dict or receipt.get("schema")!=SCHEMA
+        or receipt.get("checkpoint_sha256")!=digest({k:v for k,v in receipt.items() if k!="checkpoint_sha256"})
+        or receipt.get("execution_allowed") is not False or receipt.get("grants_authority") is not False):
+        raise ValueError("plan_checkpoint_receipt_mismatch")
+    return receipt
+
+def baseline(cycle):
+    rev=verify_cycle_plan_revision(cycle)
+    graph=cycle["evidence"]["plan_graph"]
+    if not rev["declared"] or rev["scope_admitted"] is not True:
+        raise PermissionError("plan_checkpoint_scope_denied")
+    steps={r["id"]:r for r in graph["steps"]}
+    order=graph["order"]
+    if len(steps)!=len(order) or not 1<=len(order)<=32 or set(steps)!=set(order):
+        raise ValueError("plan_checkpoint_graph_invalid")
+    return [seal({"schema":SCHEMA,"cycle_id":cycle["cycle_id"],"step_id":key,
+        "revision_sha256":rev["revision_sha256"],"step_sha256":digest(steps[key]),
+        "depends_on":steps[key]["depends_on"],"status":"not_dispatched",
+        "execution_confirmed":False,"postcondition_verified":False,
+        "execution_allowed":False,"grants_authority":False}) for key in order]
+
+def load(con,cycle):
+    expected=baseline(cycle)
+    rows=con.execute("SELECT step_id,revision_sha256,receipt_json FROM cognitive_plan_checkpoints WHERE cycle_id=? LIMIT 33",
+        (cycle["cycle_id"],)).fetchall()
+    if not rows:
+        return None
+    saved={}
+    for key,revision,raw in rows:
+        receipt=verify(json.loads(raw))
+        if receipt["step_id"]!=key or receipt["revision_sha256"]!=revision:
+            raise ValueError("plan_checkpoint_binding_mismatch")
+        saved[key]=receipt
+    if saved!={r["step_id"]:r for r in expected}:
+        raise ValueError("plan_checkpoint_set_mismatch")
+    return expected
+
+def initialize(con,cycle,now):
+    expected=baseline(cycle)
+    stored=load(con,cycle)
+    if stored is None:
+        con.executemany("INSERT INTO cognitive_plan_checkpoints VALUES(?,?,?,?,?)",
+            [(r["cycle_id"],r["step_id"],r["revision_sha256"],json.dumps(r,sort_keys=True),now.isoformat()) for r in expected])
+    return recovery(con,cycle)
+
+def report_uncertain(con,cycle,step_id,now):
+    """Record an operator's uncertainty report, never a claim of actual dispatch."""
+    rows=load(con,cycle)
+    matches=[r for r in rows or [] if r["step_id"]==step_id]
+    if len(matches)!=1:
+        raise ValueError("plan_checkpoint_unavailable")
+    base=matches[0]
+    receipt=seal({"schema":SCHEMA,"cycle_id":base["cycle_id"],"step_id":step_id,
+        "revision_sha256":base["revision_sha256"],"baseline_sha256":base["checkpoint_sha256"],
+        "status":"uncertain","operator_uncertainty_reported":True,"execution_confirmed":False,
+        "postcondition_verified":False,"retry_allowed":False,"execution_allowed":False,"grants_authority":False})
+    row=con.execute("SELECT receipt_json FROM cognitive_checkpoint_uncertainties WHERE cycle_id=? AND step_id=?",
+        (cycle["cycle_id"],step_id)).fetchone()
+    if row:
+        if verify(json.loads(row[0]))!=receipt:
+            raise ValueError("plan_checkpoint_uncertainty_mismatch")
+    else:
+        con.execute("INSERT INTO cognitive_checkpoint_uncertainties VALUES(?,?,?,?)",
+            (cycle["cycle_id"],step_id,json.dumps(receipt,sort_keys=True),now.isoformat()))
+    return receipt
+
+def recovery(con,cycle):
+    rows=load(con,cycle)
+    if rows is None:
+        raise ValueError("plan_checkpoint_unavailable")
+    base={r["step_id"]:r for r in rows}
+    held={}
+    for key,raw in con.execute("SELECT step_id,receipt_json FROM cognitive_checkpoint_uncertainties WHERE cycle_id=? LIMIT 33",(cycle["cycle_id"],)):
+        receipt=verify(json.loads(raw))
+        if (key not in base or receipt.get("cycle_id")!=cycle["cycle_id"] or receipt.get("step_id")!=key
+            or receipt.get("baseline_sha256")!=base[key]["checkpoint_sha256"] or receipt.get("status")!="uncertain"
+            or receipt.get("retry_allowed") is not False or receipt.get("postcondition_verified") is not False):
+            raise ValueError("plan_checkpoint_uncertainty_mismatch")
+        held[key]=receipt
+    affected=set(held)
+    for row in rows:
+        if affected.intersection(row["depends_on"]):
+            affected.add(row["step_id"])
+    return {"schema":SCHEMA,"cycle_id":cycle["cycle_id"],"revision_sha256":rows[0]["revision_sha256"],
+        "checkpoints":rows,"uncertainties":[held[key] for key in sorted(held)],
+        "reconciliation_held_steps":sorted(affected),"verified_completed_steps":[],
+        "resume_step":None,"native_reconciliation_adapter_available":False,
+        "automatic_retry_allowed":False,"execution_allowed":False,"grants_authority":False}
+
+def reconciliation_model(intent_persisted,independent_result):
+    """Pure model for a crash after intent; never a native reconciliation receipt."""
+    if type(intent_persisted) is not bool or independent_result not in ("applied","not_applied","unknown"):
+        raise ValueError("invalid_checkpoint_model")
+    if not intent_persisted:
+        state="not_dispatched" if independent_result=="unknown" else "inconsistent"
+    elif independent_result=="applied":
+        state="model_effect_confirmed"
+    elif independent_result=="not_applied":
+        state="model_no_effect_confirmed"
+    else:
+        state="uncertain"
+    return {"model_state":state,"native_effect_verified":False,"retry_allowed":False,"execution_allowed":False}

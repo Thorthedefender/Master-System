@@ -82,6 +82,7 @@ from services.fabric.msc_decision_validity import assess as assess_validity, par
 from services.fabric import msc_deferred_decisions as deferred
 from services.fabric import msc_decision_rejections as rejections
 from services.fabric import msc_decision_corrections as corrections
+from services.fabric import msc_plan_checkpoints as checkpoints
 from services.fabric.msc_plan_approval import DDL as PLAN_REVIEW_DDL, authorize as authorize_plan_review, review_receipt as plan_review_receipt, store_or_check as store_or_check_plan_review
 from services.fabric.msc_source_dependencies import index as source_index, validate_current, verify_current_cycle
 from services.fabric.msc_replay_cache import bind_dependencies
@@ -191,6 +192,7 @@ class CognitiveCycleEngine:
             con.executescript(deferred.DDL)
             con.executescript(rejections.DDL)
             con.executescript(corrections.DDL)
+            con.executescript(checkpoints.DDL)
 
     @staticmethod
     def _observation_facts(observations: dict[str, Any]) -> dict[str, Any]:
@@ -964,6 +966,32 @@ class CognitiveCycleEngine:
 
     @contextual("cycle")
     @arbitrate_cognitive_write
+    def plan_checkpoint_review(self, headers, body, *, uncertain_step_id=None):
+        """Initialize or inspect candidate checkpoints, optionally record uncertainty."""
+        review=self.recheck_plan_review(headers,body)
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            row=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(review["cycle_id"],)).fetchone()
+            if row is None:
+                raise PermissionError("plan_checkpoint_unavailable")
+            stored=json.loads(row[0])
+            verify_context(stored,stored["context_compression"])
+            current=authorize_plan_review(headers,body)
+            if plan_review_receipt(stored,current)!=review:
+                raise PermissionError("plan_review_grant_changed")
+            now=datetime.now(timezone.utc)
+            require_current_validity(stored,now)
+            store_or_check_plan_review(con,review,record=False,now=now)
+            rejections.require_not_rejected(con,stored)
+            corrections.require_not_corrected(con,stored["cycle_id"])
+            result=checkpoints.initialize(con,stored,now)
+            if uncertain_step_id is not None:
+                checkpoints.report_uncertain(con,stored,uncertain_step_id,now)
+                result=checkpoints.recovery(con,stored)
+            return result
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
     def execution_preflight(self, headers, body):
         """Internal non-dispatching preflight; review authentication is not execution authority."""
         review=self.recheck_plan_review(headers,body)
@@ -979,6 +1007,12 @@ class CognitiveCycleEngine:
                                    (review["cycle_id"],)).fetchone() is not None
             require_current_validity(stored,datetime.now(timezone.utc))
             receipt=assess_execution_preconditions(self,stored,review["revision_sha256"],review,superseded=superseded)
+            if checkpoints.load(con,stored) is not None:
+                recovery=checkpoints.recovery(con,stored)
+                if recovery["uncertainties"]:
+                    receipt["blockers"]=sorted(set(receipt["blockers"])|{"checkpoint_reconciliation_required"})
+                    receipt.pop("precondition_sha256")
+                    receipt["precondition_sha256"]=checkpoints.digest(receipt)
             current=authorize_plan_review(headers,body)
             if plan_review_receipt(stored,current)!=review:
                 raise PermissionError("plan_review_grant_changed")

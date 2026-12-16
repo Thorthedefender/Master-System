@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 from services.system.msc_master_runtime_context import contextual, current_context
+from services.system.msc_master_write_arbitration import arbitrate_cognitive_write
 
 SCHEMA = "MSC-COGNITIVE-RUNTIME-1.5"
 
@@ -32,6 +33,7 @@ class CognitiveRuntimeCoordinator:
         self.skill_store = skill_store
 
     @contextual("cycle")
+    @arbitrate_cognitive_write
     def run(self, *, goal: str, observations: dict[str, Any] | None = None,
             constraints: list[str] | None = None) -> dict[str, Any]:
         result = self.cycle_engine.run(goal=goal, observations=observations or {}, constraints=constraints or [])
@@ -86,6 +88,7 @@ class CognitiveRuntimeCoordinator:
                 "skill_selection": skills, "homeostasis": homeostasis}
 
     @contextual("feedback")
+    @arbitrate_cognitive_write
     def feedback(self, *, cycle_id: str, outcome: str, score: float, notes: str = "") -> dict[str, Any]:
         result = self.cycle_engine.feedback(cycle_id=cycle_id, outcome=outcome, score=score, notes=notes)
         attention = self.attention_store.record_outcome(cycle_id=cycle_id, outcome=outcome, score=score, notes=notes)

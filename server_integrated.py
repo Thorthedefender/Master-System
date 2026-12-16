@@ -27,6 +27,7 @@ from urllib.parse import parse_qs, urlparse
 from urllib.request import Request, urlopen
 
 from services.system.msc_master_ownership import claim_entrypoint, owned_path
+from services.system.msc_master_write_arbitration import WriteConflict
 from services.system.msc_master_entrypoint import CONTRACT_PATH, runtime_contract, serve_master
 from services.system.msc_master_runtime_context import reject_body_context
 
@@ -289,6 +290,8 @@ class H(master.H):
             else:
                 return self.json(404, {"ok": False, "error": "brain_route_not_found"})
             return self.json(200, result)
+        except WriteConflict as exc:
+            return self.json(409, exc.receipt())
         except (TypeError, ValueError) as exc:
             return self.json(400, {"ok": False, "error": "invalid_brain_request", "detail": str(exc)})
         except Exception as exc:

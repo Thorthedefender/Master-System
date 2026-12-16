@@ -19,6 +19,7 @@ from pathlib import Path
 from services.storage.msc_sqlite import durable_connect
 from typing import Any
 from services.system.msc_master_runtime_context import contextual, current_context
+from services.system.msc_master_write_arbitration import arbitrate_cognitive_write
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
@@ -158,6 +159,7 @@ class CognitiveCycleEngine:
         }
 
     @contextual("cycle")
+    @arbitrate_cognitive_write
     def run(self, *, goal: str, observations: dict[str, Any] | None = None,
             constraints: list[str] | None = None) -> dict[str, Any]:
         goal = str(goal or "").strip()
@@ -322,6 +324,7 @@ class CognitiveCycleEngine:
         return {"ok": True, "cycle": result, "created_at": now}
 
     @contextual("feedback")
+    @arbitrate_cognitive_write
     def feedback(self, *, cycle_id: str, outcome: str, score: float, notes: str = "") -> dict[str, Any]:
         cycle_id = str(cycle_id or "").strip()
         outcome = str(outcome or "").strip()[:240]

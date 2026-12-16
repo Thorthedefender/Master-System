@@ -17,6 +17,7 @@ from services.system.msc_master_runtime_context import contextual, current_conte
 from services.system.msc_master_write_arbitration import arbitrate_cognitive_write
 from services.system.msc_cross_store_snapshot import partial_read
 from services.fabric.msc_reasoning_request import validate_inputs
+from services.fabric.msc_cognitive_lifecycle import StageJournal, verify_candidate
 
 SCHEMA = "MSC-COGNITIVE-RUNTIME-1.5"
 
@@ -39,8 +40,18 @@ class CognitiveRuntimeCoordinator:
     def run(self, *, goal: str, observations: dict[str, Any] | None = None,
             constraints: list[str] | None = None) -> dict[str, Any]:
         inputs,_ = validate_inputs(goal,observations,constraints)
+        journal = StageJournal(self.cycle_engine._connect,current_context().run_id,"executive")
+        journal.advance("context")
+        try:
+            return self._run_executive(inputs,journal)
+        except BaseException:
+            journal.fail()
+            raise
+
+    def _run_executive(self,inputs,journal):
         result = self.cycle_engine.run(**inputs)
         cycle = result["cycle"]
+        journal.advance("inference",cycle["cycle_id"])
         if cycle.get("runtime_context") != current_context().receipt():
             raise ValueError("runtime_context_receipt_mismatch")
         memory = cycle.get("memory_recall") or {}
@@ -86,6 +97,9 @@ class CognitiveRuntimeCoordinator:
             "skill_match_invokes_capability": False,
             "homeostasis_retroactively_rewrites_decision": False,
         })
+        journal.advance("verification",cycle["cycle_id"])
+        verify_candidate(cycle,current_context().run_id)
+        cycle["executive_lifecycle"]=journal.advance("disposition",cycle["cycle_id"])
         return {**result, "schema": SCHEMA, "cycle": cycle, "conflicts": conflicts,
                 "attention": attention, "curiosity": curiosity, "decision_matrix": decision,
                 "skill_selection": skills, "homeostasis": homeostasis}

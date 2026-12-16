@@ -23,6 +23,7 @@ from services.system.msc_cross_store_snapshot import partial_read, store_availab
 from services.fabric.msc_evidence_envelope import evidence_envelope, SAFETY_KEYS
 from services.system.msc_master_write_arbitration import arbitrate_cognitive_write
 from services.fabric.msc_reasoning_request import validate_inputs
+from services.fabric.msc_cognitive_lifecycle import DDL as STAGE_DDL, StageJournal, verify_candidate, read_receipts, recent_receipts
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
@@ -113,6 +114,7 @@ class CognitiveCycleEngine:
                 CREATE INDEX IF NOT EXISTS idx_feedback_cycle ON cognitive_feedback(cycle_id, created_at DESC);
                 """
             )
+            con.executescript(STAGE_DDL)
 
     @staticmethod
     def _observation_facts(observations: dict[str, Any]) -> dict[str, Any]:
@@ -193,8 +195,16 @@ class CognitiveCycleEngine:
         inputs,_ = validate_inputs(goal,observations,constraints)
         goal,observations,constraints = inputs["goal"],inputs["observations"],inputs["constraints"]
         observations = self._observation_facts(observations)
-
         cycle_id = str(uuid.uuid4())
+        journal = StageJournal(self._connect,current_context().run_id,"core")
+        journal.advance("context",cycle_id)
+        try:
+            return self._run_candidate(goal,observations,constraints,cycle_id,journal)
+        except BaseException:
+            journal.fail()
+            raise
+
+    def _run_candidate(self,goal,observations,constraints,cycle_id,journal):
         trace: list[dict[str, Any]] = []
         self._phase(trace, "perception", "sensory", "sensor_fusion", 0.74, "Normalized heterogeneous observations into shared evidence.")
         self._phase(trace, "attention", "sensor_fusion", "attention", 0.80, "Moved fused evidence into the attention lane.")
@@ -233,6 +243,7 @@ class CognitiveCycleEngine:
             f"Read {len(world_context['relevant_entities'])} relevant World Model entities and {len(world_context['relevant_relations'])} relations without mutating world state.",
         )
 
+        journal.advance("inference",cycle_id)
         associative = self.fabric.reason(goal=goal, premises=premises, limit=10)
         reasoning = associative["reasoning"]
         associative_matches = len(reasoning.get("associations") or [])
@@ -340,8 +351,12 @@ class CognitiveCycleEngine:
             "feedback_expected": True,
             "world_state_mutated": False,
         }
+        journal.advance("verification",cycle_id)
+        verify_candidate(result,current_context().run_id)
         now = _now()
         with self._lock, self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            result["cognitive_lifecycle"]=journal.advance("disposition",cycle_id,con=con)
             sequence = con.execute("INSERT INTO cognitive_causal_sequence(operation_id,operation,parent_cycle_id) VALUES(?,'cycle',NULL)", (cycle_id,)).lastrowid
             result["causal_order"] = {"sequence": sequence, "scope": "native_cycle_store", "wall_time_is_order": False}
             con.execute(
@@ -437,6 +452,8 @@ class CognitiveCycleEngine:
                     "evidence": result.get("evidence"),
                     "causal_order": result.get("causal_order"),
                     "lineage": result.get("lineage"),
+                    "cognitive_lifecycle": read_receipts(con,(result.get("runtime_context") or {}).get("run_id")),
+                    "final_conclusion_verified": False,
                     "trace": result.get("trace", []),
                 })
             return output
@@ -448,6 +465,7 @@ class CognitiveCycleEngine:
         with self._lock, self._connect() as con:
             cycles = con.execute("SELECT COUNT(*) FROM cognitive_cycles").fetchone()[0]
             feedback = con.execute("SELECT COUNT(*) FROM cognitive_feedback").fetchone()[0]
+            lifecycle_receipts = recent_receipts(con)
         failures = []
         memory_summary = None
         if self.memory is not None:
@@ -462,6 +480,7 @@ class CognitiveCycleEngine:
             "schema": SCHEMA,
             "summary": {"cycles": cycles, "feedback": feedback, "memory_v2": memory_summary, "world_model": world_summary},
             "recent": self.recent(20),
+            "cognitive_stage_receipts": lifecycle_receipts,
             "_snapshot_read_failures": failures,
             "safety": {
                 "external_execution": False,

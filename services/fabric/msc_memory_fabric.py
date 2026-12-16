@@ -24,6 +24,7 @@ from pathlib import Path
 
 from services.storage.msc_sqlite import durable_connect
 from services.fabric.msc_context_relevance import scope_allowed, overlap as objective_overlap, receipt as relevance_receipt
+from services.fabric.msc_semantic_selection import Selector, SCAN_LIMIT, ROW_BYTES
 from typing import Any, Iterable
 
 
@@ -498,9 +499,34 @@ class MemoryFabricStore:
         if session_ref:
             sql += " AND (session_ref=? OR session_ref IS NULL)"
             params.append(str(session_ref))
-        sql += " ORDER BY updated_at DESC LIMIT 2000"
+        if context_goal is not None:
+            sql += " AND kind IN ("+",".join("?" for _ in sorted(wanted))+")"
+            params.extend(sorted(wanted))
+            sql += " AND length(CAST(content AS BLOB))+length(CAST(subject AS BLOB))+length(CAST(tags_json AS BLOB))<=?"
+            params.append(ROW_BYTES)
+            sql += " ORDER BY updated_at DESC,memory_id LIMIT "+str(SCAN_LIMIT+1)
+        else:
+            sql += " ORDER BY updated_at DESC LIMIT 2000"
         with self._lock, self._connect() as con:
             rows = con.execute(sql, params).fetchall()
+
+        if context_goal is not None:
+            selector=Selector(context_goal)
+            selector.scan_truncated=len(rows)>SCAN_LIMIT
+            for row in rows[:SCAN_LIMIT]:
+                try:
+                    rec=self._record(row)
+                except (ValueError,TypeError,OverflowError):
+                    selector.reject("malformed")
+                    continue
+                selector.offer(rec)
+            chosen,selection=selector.finish(limit)
+            items=[{**rec,"retrieval_score":match["score"],"semantic_selection":match} for match,rec in chosen]
+            confidence=sum(x["confidence"]*x["retrieval_score"] for x in items)/max(0.0001,sum(x["retrieval_score"] for x in items))
+            return {"ok":True,"query":query,"items":items,"count":len(items),
+                    "retrieval_confidence":round(_clamp(confidence),6),"kinds":sorted(wanted),
+                    "context_relevance":relevance_receipt(selection["rejected"].get("scope",0),selection["rejected"].get("irrelevant",0),len(items)),
+                    "semantic_selection":selection}
 
         ranked: list[tuple[float, dict[str, Any]]] = []
         scope_excluded = irrelevant_excluded = 0

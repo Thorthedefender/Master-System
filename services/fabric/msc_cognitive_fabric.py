@@ -29,6 +29,7 @@ from pathlib import Path
 
 from services.storage.msc_sqlite import durable_connect
 from services.fabric.msc_context_relevance import scope_allowed, overlap as objective_overlap, receipt as relevance_receipt
+from services.fabric.msc_semantic_selection import Selector, SCAN_LIMIT, ROW_BYTES
 from typing import Any, Iterable
 
 
@@ -343,19 +344,27 @@ class CognitiveFabricStore:
         now = _utcnow()
 
         with self._lock, self._connect() as con:
-            rows = con.execute("SELECT * FROM fabric_memories ORDER BY created_at DESC LIMIT 500").fetchall()
+            if context_goal is not None:
+                rows=con.execute("SELECT * FROM fabric_memories WHERE length(CAST(content AS BLOB))+length(CAST(subject AS BLOB))+length(CAST(tags_json AS BLOB))<=? ORDER BY created_at DESC,memory_id LIMIT ?",(ROW_BYTES,SCAN_LIMIT+1)).fetchall()
+            else:
+                rows = con.execute("SELECT * FROM fabric_memories ORDER BY created_at DESC LIMIT 500").fetchall()
             scored: list[dict[str, Any]] = []
             scope_excluded = irrelevant_excluded = 0
-            for row in rows:
-                tags = json.loads(row["tags_json"] or "[]")
-                if context_goal is not None:
-                    record={"subject":row["subject"],"content":row["content"],"tags":tags}
-                    if not scope_allowed(record):
-                        scope_excluded += 1
-                        continue
-                    if not objective_overlap(context_goal,record):
-                        irrelevant_excluded += 1
-                        continue
+            selector=Selector(context_goal) if context_goal is not None else None
+            if selector is not None:
+                selector.scan_truncated=len(rows)>SCAN_LIMIT
+            for row in rows[:SCAN_LIMIT]:
+                try:
+                    tags = json.loads(row["tags_json"] or "[]")
+                except (ValueError,TypeError):
+                    if selector is None:
+                        raise
+                    selector.reject("malformed")
+                    continue
+                if selector is not None:
+                    selector.offer({"memory_id":row["memory_id"],"subject":row["subject"],"content":row["content"],
+                                    "tags":tags,"importance":row["importance"]})
+                    continue
                 mem_tokens = _tokens(f"{row['subject']} {row['content']} {' '.join(tags)}")
                 overlap = len(query_tokens & mem_tokens)
                 if query_tokens:
@@ -376,7 +385,14 @@ class CognitiveFabricStore:
                 })
             scored.sort(key=lambda item: (item["score"], item["importance"]), reverse=True)
             associations = scored[:limit]
-            if associations:
+            selection=None
+            if selector is not None:
+                chosen,selection=selector.finish(limit)
+                associations=[{**record,"score":match["score"],"overlap":match["objective_matches"],
+                               "semantic_selection":match} for match,record in chosen]
+                scope_excluded=selection["rejected"].get("scope",0)
+                irrelevant_excluded=selection["rejected"].get("irrelevant",0)
+            if associations and selector is None:
                 ids = [x["memory_id"] for x in associations]
                 placeholders = ",".join("?" for _ in ids)
                 con.execute(
@@ -391,11 +407,12 @@ class CognitiveFabricStore:
                 "premises": premise_list,
                 "associations": associations,
                 **({"context_relevance":relevance_receipt(scope_excluded,irrelevant_excluded,len(associations))} if context_goal is not None else {}),
+                **({"semantic_selection":selection} if selection is not None else {}),
                 "confidence": confidence,
                 "steps": [
                     "Loaded active goal and premises into working memory.",
                     f"Compared query tokens against {len(rows)} stored memories.",
-                    f"Selected {len(associations)} strongest associations by transparent overlap + importance scoring.",
+                    f"Selected {len(associations)} strongest associations by "+("bounded objective content scoring." if selector is not None else "transparent overlap + importance scoring."),
                     "Forwarded the result toward evaluation; no external action was executed.",
                 ],
             }

@@ -115,6 +115,9 @@ def build_manifest(*,goal,constraints,observations,memory,world,reasoning,logica
     if type(items) is not list or len(items)>10:
         raise ContextHold(["memory_projection_invalid"])
     if not items: gaps.add("memory_evidence_missing")
+    for selection in (memory.get("semantic_selection"),reasoning.get("semantic_selection")):
+        if type(selection) is dict and selection.get("scan_truncated") is True:
+            gaps.add("semantic_scan_incomplete")
     if type(memory.get("count")) is not int or memory["count"]!=len(items):
         raise ContextHold(["memory_count_mismatch"])
     for item in items:
@@ -125,7 +128,7 @@ def build_manifest(*,goal,constraints,observations,memory,world,reasoning,logica
             gaps.add("memory_origin_missing")
         # updated_at changes during recall; it is not a content revision.
         add("memory",_label(item.get("memory_id")),item,origin if ref else None,None,"unknown",
-            {"kind":"native_retrieval_score","score":_score(item.get("retrieval_score"))},source_ref=ref)
+            {"kind":"objective_content_score" if item.get("semantic_selection") else "native_retrieval_score","score":_score(item.get("retrieval_score"))},source_ref=ref)
     snapshot=world.get("snapshot")
     rev=snapshot.get("revision") if type(snapshot) is dict else None
     revision={"kind":"world_snapshot","value":rev} if type(rev) is int and rev>=0 else None

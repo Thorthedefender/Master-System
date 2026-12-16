@@ -77,7 +77,6 @@ def kwargs(**overrides):
                 "MUTUAL": 0,
             },
             "smoothing_prior": 0.25,
-            "historical_transfer_weight": 0.25,
             "evidence_status": "TEST_FIXTURE",
             "mechanics_evidence_status": {
                 "independent_reinitiation": "NOT_DEMONSTRATED",
@@ -152,6 +151,14 @@ class RelationalSimulatorTests(unittest.TestCase):
         self.assertFalse(assertions["formal_wall_mutated"])
         self.assertFalse(assertions["source_evidence_mutated"])
         self.assertTrue(assertions["gate_evidence_overrides_model"])
+
+    def test_production_release_remains_blocked_without_native_transfer_validation(self):
+        from unittest.mock import patch
+
+        with patch("services.relational.msc_relational_simulator.SIMULATION_COUNT_REQUIRED", 100):
+            result = run_full_simulation(**kwargs(simulation_count=100, test_mode=False))
+        self.assertFalse(result["release_valid"])
+        self.assertIn("native_historical_transfer_validation", result["release_requirements_missing"])
 
     def test_simulation_is_reproducible_for_same_evidence_and_config(self):
         config = kwargs(

@@ -24,6 +24,19 @@ from services.relational.msc_relational_simulator import (
     SEED_POLICY,
     evidence_seed,
     run_full_simulation,
+    require_no_legacy_v3_build,
+    require_no_legacy_v3_protocol,
+    require_no_v31_protocol,
+    require_no_v31_build,
+    require_no_v31_replay_integration,
+    require_no_v31_event_registry,
+    require_no_v31_dual_calibration,
+    require_no_unverified_v31_replay,
+    require_no_unverified_v31_historical_transfer,
+    require_no_uncensored_source_gap,
+    require_no_unverified_v31_run_count,
+    require_no_unverified_v31_readiness,
+    require_no_multiday_colocation_mode,
 )
 
 
@@ -336,6 +349,19 @@ class NaughtyTestSeededMonteCarloEngine:
                 + "compatible heads"
             )
 
+        require_no_legacy_v3_build(provenance=dependency)
+        require_no_legacy_v3_protocol(provenance=dependency.get("dependencies"))
+        require_no_v31_protocol(provenance=dependency)
+        require_no_v31_build(provenance=dependency)
+        require_no_v31_replay_integration(provenance=dependency)
+        require_no_v31_event_registry(provenance=dependency)
+        require_no_v31_dual_calibration(provenance=dependency)
+        require_no_unverified_v31_replay(provenance=dependency)
+        require_no_unverified_v31_historical_transfer(provenance=dependency)
+        require_no_uncensored_source_gap(provenance=dependency)
+        require_no_unverified_v31_run_count(provenance=dependency)
+        require_no_unverified_v31_readiness(provenance=dependency)
+        require_no_multiday_colocation_mode(provenance=dependency)
         state_basis = self._state_basis(dependency)
         state_fingerprint = _sha(state_basis)
         seed_material = self._seed_material(state_fingerprint)

@@ -30,12 +30,40 @@
       $('plan-title').textContent=`${p.migration_type} · ${p.status}`;
       $('plan-summary').innerHTML=`<b>${esc(planSummary(p))}</b><br><span class="mono">${esc(p.bundle_sha256)}</span><br>created by ${esc(p.created_by)} · ${esc(p.created_at)}${p.failure?'<br><span class="bad">'+esc(p.failure)+'</span>':''}`;
       $('approval-hash').value=p.bundle_sha256||'';
-      $('targets').innerHTML=(p.targets||[]).length?(p.targets||[]).map(t=>`<div class="target"><strong>${esc(t.target_kind)}</strong><span class="mono">${esc(t.target_ref)}</span><small>${esc(JSON.stringify(t.metadata||{}))}</small></div>`).join(''):'<div class="notice">No applied targets yet.</div>';
+      $('targets').innerHTML=(p.targets||[]).length?(p.targets||[]).map(t=>`<div class="target"><strong>${esc(t.target_kind)}</strong><span class="mono">${esc(t.target_ref)}</span><small>${esc(JSON.stringify(t.metadata||{}))}</small>${p.migration_type==='learning_thor'&&t.target_kind==='ingest_job'&&t.target_ref?`<a class="btn" href="/master/ingest?job_id=${encodeURIComponent(t.target_ref)}">Review job artifacts, routes and delivery receipts</a>`:''}</div>`).join(''):'<div class="notice">No applied targets yet.</div>';
       $('audit').innerHTML=(p.audit||[]).length?(p.audit||[]).map(a=>`<div class="audit"><strong>${esc(a.event_type)}</strong><span>${esc(a.actor)} · ${esc(a.created_at)}</span><small>${esc(JSON.stringify(a.detail||{}))}</small></div>`).join(''):'<div class="notice">No audit entries.</div>';
       renderActions(p);
+      renderReconciliation(p);
       await renderLearningThorProject(p);
     }catch(e){$('status').textContent='Plan load failed: '+e.message}
   }
+  function renderReconciliation(p){
+    const root=$('lt-reconciliation');
+    if(!root)return;
+    root.hidden=p?.migration_type!=='learning_thor';
+    if(root.hidden){root.innerHTML='';return}
+    const entry=(p.audit||[]).find(a=>['LEARNING_THOR_RECONCILED_COMPLETE','LEARNING_THOR_RECONCILED'].includes(a.event_type));
+    if(!entry){root.innerHTML='<div class="notice">No saved reconciliation for this plan yet.</div>';return}
+    const d=entry.detail||{}, s=d.summary||{};
+    const counts=[
+      ['Artifacts observed',s.artifacts_observed],['Artifacts expected',s.artifacts_expected],
+      ['Native core complete',s.native_core_complete],['Native core incomplete',s.native_core_incomplete],
+      ['Native missing',s.native_missing],['Owner review',s.owner_review],
+      ['Unresolved identities',s.identity_unresolved],['Learning pending',s.learning_pending],
+      ['System failures',s.system_failed],['Native domain pending',s.native_domain_pending]
+    ];
+    const rows=counts.map(([label,value])=>'<div class="source-item"><strong>'+esc(label)+'</strong><small>'+esc(value??'unknown')+'</small></div>').join('');
+    const domainRows=Object.entries(s.native_domain_pending_by_domain||{}).sort(([a],[b])=>a.localeCompare(b)).map(([domain,count])=>'<li>'+esc(domain)+' · '+esc(count)+'</li>').join('');
+    const reasons=(values,empty)=>Array.isArray(values)&&values.length?'<ul>'+values.map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul>':'<p>'+esc(empty)+'</p>';
+    root.innerHTML='<h3>Latest saved reconciliation</h3><p>'+esc(d.status||'UNKNOWN')+' · job '+esc(d.job_id||'unknown')+' · '+esc(entry.created_at||'unknown')+'</p>'+
+      '<p>Snapshot only; use Reconcile migration to refresh. Missing values are not zero.</p>'+
+      ((p.targets||[]).some(t=>t.target_kind==='ingest_job'&&t.target_ref===d.job_id)?'<p><a class="btn" href="/master/ingest?job_id='+encodeURIComponent(d.job_id)+'">Open this job in Ingest for artifact review and owner-gated reroute / retry</a></p>':'')+
+      '<div class="source-list">'+rows+'</div><h4>Blocking reasons</h4>'+reasons(d.blockers,'No blockers listed in this receipt.')+
+      '<h4>Owner attention</h4>'+reasons(d.attention,'No attention items listed in this receipt.')+
+      (domainRows?'<h4>Pending by native domain</h4><ul>'+domainRows+'</ul>':'')+
+      '<p>Native runtime: '+esc(s.native_runtime_state||'unknown')+' · latest '+esc(s.native_runtime_latest_status||'unknown')+'</p>';
+  }
+
   function renderActions(p){
     const root=$('plan-actions');const buttons=[];
     if(p.status==='draft')buttons.push('<button class="btn primary" id="approve-plan">Approve locked hash</button>','<button class="btn" id="cancel-plan">Cancel</button>');
@@ -121,10 +149,13 @@
       $('lt-bind-project').disabled=!canBind;
       $('lt-bind-project').textContent=bound?'Project already bound':canBind?'Bind Learning Thor project':'Start migration before binding project';
       const runtime=(p.targets||[]).filter(x=>x.target_kind==='relational_runtime_run').slice(-1)[0];
-      $('lt-start-runtime').disabled=!bound||!!runtime||gaps.length>0;
-      $('lt-start-runtime').textContent=runtime?'Native runtime bootstrapped':'Start native V2.2 runtime';
+      const recordedStatus=String(runtime?.metadata?.status||'UNKNOWN').toUpperCase();
+      const failed=['FAIL','FAILED','ERROR','BLOCKED'].includes(recordedStatus);
+      const mayStart=['running','applied'].includes(p.status)&&bound&&gaps.length===0&&(!runtime||failed);
+      $('lt-start-runtime').disabled=!mayStart;
+      $('lt-start-runtime').textContent=failed?'Retry failed native runtime':runtime?'Recorded attempt — reconcile to verify':'Start native V2.2 runtime';
       $('lt-runtime-status').innerHTML=runtime
-        ? '<span class="good">V2.2 runtime bootstrap recorded · '+esc(runtime.target_ref)+' · '+esc((runtime.metadata||{}).status||'unknown')+'</span>'
+        ? '<span class="'+(failed?'bad':'warn')+'">Recorded runtime attempt · '+esc(runtime.target_ref)+' · '+esc(recordedStatus)+'</span> · '+(failed?'Explicit retry available when prerequisites are ready.':'Saved status is not current readback verification; reconcile migration.')
         : gaps.length
           ? '<span class="bad">Runtime bootstrap blocked by '+esc(gaps.length)+' required project source gap(s).</span>'
           : bound
@@ -188,9 +219,11 @@
       const x=await post('/api/migrations/plans/'+encodeURIComponent(p.plan_id)+'/runtime-start',{actor:'owner-admin'});
       const run=x.runtime?.run||{};
       await selectPlan(p.plan_id);
-      $('status').textContent=x.deduplicated
-        ? 'Learning Thor native runtime was already bootstrapped · '+(x.run_id||'recorded run')
-        : 'Learning Thor native V2.2 runtime '+(run.status||x.status||'started')+' · '+(run.run_id||x.run_id||'run recorded');
+      $('status').textContent=x.ok!==true
+        ? 'Runtime bootstrap not verified · '+(x.status||run.status||'UNKNOWN')+' · '+(x.detail||x.error||'Review reconciliation before retrying.')
+        : x.deduplicated
+          ? 'Learning Thor native runtime readback verified · '+(x.run_id||'recorded run')
+          : 'Learning Thor native V2.2 runtime '+(x.status||run.status||'UNKNOWN')+' · '+(run.run_id||x.run_id||'run recorded');
     }catch(e){
       $('lt-runtime-status').textContent='Runtime bootstrap blocked: '+e.message;
       $('status').textContent='Learning Thor runtime bootstrap blocked: '+e.message;

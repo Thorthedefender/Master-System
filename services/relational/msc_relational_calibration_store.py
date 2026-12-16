@@ -27,6 +27,14 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from services.storage.msc_sqlite import durable_connect
 from services.ingest.msc_dashboard_evidence_guard import require_non_dashboard_evidence
+from services.ingest.msc_source_tier import (STORY_AVAILABILITY_ERROR, story_availability_provenance,
+    require_offline_ui_telemetry, require_nonrelational_chat_ui,
+    require_nonrelational_morphology, require_no_personal_receive_frontier,
+    require_no_personal_r8_adjacency, require_no_personal_r9_choice_topic,
+    require_no_personal_rc_initiation,
+    require_no_personal_rc_escalation,
+    require_no_personal_high_r_reciprocity,
+    require_no_personal_expressive_high_r_initiation)
 from services.storage.msc_ingest_candidates import (
     ensure_ingest_candidate_schema,
     ingest_candidate_counts,
@@ -2268,6 +2276,9 @@ class RelationalCalibrationStore:
             )
         ):
             raise ValueError("required evidence episode fields are missing")
+        require_offline_ui_telemetry(source_kind, provenance=metadata)
+        if story_availability_provenance(source_kind, provenance=metadata):
+            raise ValueError(STORY_AVAILABILITY_ERROR + ": availability has no episode credit")
         count = int(member_count)
         if count < 1:
             raise ValueError("evidence episode member_count must be positive")
@@ -2466,6 +2477,29 @@ class RelationalCalibrationStore:
         event_time = str(clock["event_time"])
         available = str(clock["available_to_engine_at"])
         event_metadata = dict(metadata or {})
+        require_offline_ui_telemetry(source_kind, modality, provenance={
+            "metadata": metadata, "coverage": coverage, "source_cursor": source_cursor})
+        story_only = story_availability_provenance(source_kind, modality, provenance={
+            "metadata": metadata, "coverage": coverage, "source_cursor": source_cursor})
+        if story_only:
+            if episode_id:
+                raise ValueError(STORY_AVAILABILITY_ERROR + ": availability has no episode credit")
+            if supersedes_event_id:
+                raise ValueError(STORY_AVAILABILITY_ERROR + ": availability cannot supersede evidence")
+            # Native callers must not attach a separate message/view receipt
+            # to this availability-only event. Retain the source separately.
+            for container in (coverage, metadata, source_cursor):
+                if not isinstance(container, dict):
+                    continue
+                for field in ("seen_at", "seen_by", "seen_receipts", "telegram_seen_at",
+                              "telegram_read_receipts", "telegram_delivery",
+                              "story_viewed", "viewed_at", "viewed_by", "story_view_receipt",
+                              "telegram_story_view_receipt", "story_reaction_receipt"):
+                    value = container.get(field)
+                    if value is not None and value != "" and value != [] and value != {}:
+                        raise ValueError(STORY_AVAILABILITY_ERROR + ": separate availability from " + field)
+            runtime_eligible = False
+            event_metadata["contextual_telemetry_kind"] = "story_availability"
         event_metadata["bitemporal_clock"] = clock
         with self.connect() as c:
             if c.execute(
@@ -2481,6 +2515,12 @@ class RelationalCalibrationStore:
                 (source_kind, source_ref, source_revision_id, evidence_unit_id),
             ).fetchone()
             if existing is not None:
+                if story_only and (existing["relation_id"] != relation_id
+                        or existing["runtime_eligible"] or existing["episode_id"]
+                        or not story_availability_provenance(
+                            existing["source_kind"], existing["modality"],
+                            provenance=_decode(existing["metadata_json"], {}))):
+                    raise ValueError(STORY_AVAILABILITY_ERROR + ": conflicting existing event; review required")
                 return self._event(existing, deduplicated=True)
             if supersedes_event_id:
                 prior = c.execute(
@@ -2625,6 +2665,8 @@ class RelationalCalibrationStore:
     ) -> dict[str, Any]:
         """Persist exact decoded source text without trimming or normalization."""
         require_non_dashboard_evidence(content_origin=content_origin)
+        require_nonrelational_chat_ui(content_origin)
+        require_nonrelational_morphology(content_origin)
         relation_id = _clean(relation_id, 300)
         event_id = _clean(event_id, 300)
         content_origin = _clean(content_origin, 300)
@@ -2670,7 +2712,7 @@ class RelationalCalibrationStore:
             event = c.execute(
                 """
                 SELECT relation_id,source_kind,source_ref,source_revision_id,
-                       evidence_unit_id,metadata_json,source_cursor_json
+                       evidence_unit_id,metadata_json,source_cursor_json,modality,coverage_json
                 FROM evidence_events
                 WHERE event_id=?
                 """,
@@ -2682,6 +2724,14 @@ class RelationalCalibrationStore:
                 raise ValueError(
                     "text evidence event belongs to another relation"
                 )
+            require_nonrelational_chat_ui(event["source_kind"], event["modality"], provenance={
+                "metadata": _decode(event["metadata_json"], {}),
+                "coverage": _decode(event["coverage_json"], {}),
+                "source_cursor": _decode(event["source_cursor_json"], {})})
+            require_nonrelational_morphology(event["source_kind"], event["modality"], provenance={
+                "metadata": _decode(event["metadata_json"], {}),
+                "coverage": _decode(event["coverage_json"], {}),
+                "source_cursor": _decode(event["source_cursor_json"], {})})
             require_non_dashboard_evidence(
                 source_kind=event["source_kind"], source_ref=event["source_ref"],
                 provenance={"metadata": _decode(event["metadata_json"], {}),
@@ -6167,6 +6217,8 @@ class RelationalCalibrationStore:
         note: str = "",
         actor: str = "system",
     ) -> dict[str, Any]:
+        require_no_personal_expressive_high_r_initiation(provenance=source_controlled)
+        require_no_personal_rc_initiation(provenance=source_controlled)
         relation_id = _clean(relation_id, 300)
         if not relation_id:
             raise ValueError(
@@ -6798,6 +6850,7 @@ class RelationalCalibrationStore:
         note: str = "",
         actor: str = "system",
     ) -> dict[str, Any]:
+        require_no_personal_high_r_reciprocity(provenance=response_semantics)
         relation_id = _clean(relation_id, 300)
         probe_event_id = _clean(probe_event_id, 300)
         response_event_id = (
@@ -8334,6 +8387,8 @@ class RelationalCalibrationStore:
         note: str = "",
         actor: str = "system",
     ) -> dict[str, Any]:
+        require_no_personal_expressive_high_r_initiation(provenance=separation_semantics)
+        require_no_personal_rc_initiation(provenance=separation_semantics)
         relation_id = _clean(relation_id, 300)
         if not relation_id:
             raise ValueError(
@@ -9098,6 +9153,7 @@ class RelationalCalibrationStore:
         note: str = "",
         actor: str = "system",
     ) -> dict[str, Any]:
+        require_no_personal_rc_escalation(provenance=directionality_semantics)
         relation_id = _clean(relation_id, 300)
         prior_assessment_id = _clean(
             prior_assessment_id,
@@ -9906,6 +9962,7 @@ class RelationalCalibrationStore:
         note: str = "",
         actor: str = "system",
     ) -> dict[str, Any]:
+        require_no_personal_high_r_reciprocity(provenance=receive_semantics)
         relation_id = _clean(relation_id, 300)
         if not relation_id:
             raise ValueError(
@@ -10759,6 +10816,11 @@ class RelationalCalibrationStore:
         note: str = "",
         actor: str = "system",
     ) -> dict[str, Any]:
+        if isinstance(action_history, list):
+            for item in action_history:
+                require_no_personal_r9_choice_topic(provenance=item)
+                require_no_personal_r8_adjacency(provenance=item)
+                require_no_personal_receive_frontier(provenance=item)
         relation_id = _clean(relation_id, 300)
         (
             normalized_history,
@@ -15511,6 +15573,9 @@ class RelationalCalibrationStore:
         actor: str = "system",
     ) -> dict[str, Any]:
         require_non_dashboard_evidence(provenance=metadata)
+        require_offline_ui_telemetry(provenance=metadata)
+        if story_availability_provenance(provenance=metadata):
+            raise ValueError(STORY_AVAILABILITY_ERROR + ": availability cannot create action evidence")
         confidence = _clamp01(confidence)
         if reciprocity_level is not None and not 0 <= int(reciprocity_level) <= 5:
             raise ValueError("reciprocity_level must be 0..5")
@@ -15530,11 +15595,20 @@ class RelationalCalibrationStore:
             metadata["source_action_key"] = source_action_key
         with self.connect() as c:
             event = c.execute(
-                "SELECT relation_id,source_kind,source_ref,metadata_json,source_cursor_json "
+                "SELECT relation_id,source_kind,source_ref,modality,metadata_json,source_cursor_json,coverage_json "
                 "FROM evidence_events WHERE event_id=?", (event_id,)
             ).fetchone()
             if event is None or event["relation_id"] != relation_id:
                 raise KeyError(event_id)
+            require_offline_ui_telemetry(event["source_kind"], event["modality"], provenance={
+                "metadata": _decode(event["metadata_json"], {}),
+                "coverage": _decode(event["coverage_json"], {}),
+                "source_cursor": _decode(event["source_cursor_json"], {})})
+            if story_availability_provenance(event["source_kind"], event["modality"], provenance={
+                    "metadata": _decode(event["metadata_json"], {}),
+                    "coverage": _decode(event["coverage_json"], {}),
+                    "source_cursor": _decode(event["source_cursor_json"], {})}):
+                raise ValueError(STORY_AVAILABILITY_ERROR + ": availability cannot create action evidence")
             require_non_dashboard_evidence(
                 source_kind=event["source_kind"], source_ref=event["source_ref"],
                 provenance={"metadata": _decode(event["metadata_json"], {}),
@@ -22806,6 +22880,24 @@ class RelationalCalibrationStore:
             item["coordinates"].append(value)
         return item
 
+    @staticmethod
+    def _require_morphology_safe_source_event(c, relation_id, event_id, *, required=False):
+        """Check declared provenance even on an already persisted source event."""
+        row = c.execute(
+            """SELECT source_kind, modality, metadata_json, coverage_json, source_cursor_json
+               FROM evidence_events WHERE event_id=? AND relation_id=?""",
+            (event_id, relation_id),
+        ).fetchone()
+        if row is None:
+            if required:
+                raise KeyError(event_id)
+            return
+        require_nonrelational_morphology(row["source_kind"], row["modality"], provenance={
+            "metadata": _decode(row["metadata_json"], {}),
+            "coverage": _decode(row["coverage_json"], {}),
+            "source_cursor": _decode(row["source_cursor_json"], {}),
+        })
+
     def record_calibration(
         self,
         *,
@@ -22830,6 +22922,8 @@ class RelationalCalibrationStore:
         confidence = _clamp01(confidence)
         calibration_id = "rel-cal-" + uuid.uuid4().hex
         with self.connect() as c:
+            if event_id:
+                self._require_morphology_safe_source_event(c, relation_id, event_id)
             snapshots = c.execute(
                 """
                 SELECT snapshot_id,relation_id FROM snapshots
@@ -22890,6 +22984,8 @@ class RelationalCalibrationStore:
         tier = _clean(source_tier, 20).lower()
         if tier not in SOURCE_TIERS:
             raise ValueError("unsupported source_tier")
+        require_nonrelational_chat_ui(source_kind, context_key, provenance=value)
+        require_nonrelational_morphology(source_kind, context_key, provenance=value)
         context_id = "rel-context-" + uuid.uuid4().hex
         ts = now()
         with self.connect() as c:
@@ -22934,6 +23030,8 @@ class RelationalCalibrationStore:
         tier = _clean(source_tier, 20).lower()
         if tier not in SOURCE_TIERS:
             raise ValueError("unsupported source_tier")
+        require_nonrelational_chat_ui(source_kind, metric_key, provenance=value)
+        require_nonrelational_morphology(source_kind, metric_key, provenance=value)
         telemetry_id = "rel-telemetry-" + uuid.uuid4().hex
         with self.connect() as c:
             c.execute(
@@ -23976,14 +24074,8 @@ class RelationalCalibrationStore:
                 "positive formal/enactment state requires evidence-hard source"
             )
         with self.connect() as c:
-            if source_event_id and c.execute(
-                """
-                SELECT 1 FROM evidence_events
-                WHERE event_id=? AND relation_id=?
-                """,
-                (source_event_id, relation_id),
-            ).fetchone() is None:
-                raise KeyError(source_event_id)
+            if source_event_id:
+                self._require_morphology_safe_source_event(c, relation_id, source_event_id, required=True)
             if source_decision_id and c.execute(
                 """
                 SELECT 1 FROM derived_decisions

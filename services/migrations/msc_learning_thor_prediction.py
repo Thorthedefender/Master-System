@@ -11,9 +11,39 @@ import datetime
 import re
 from typing import Any
 
+from services.ingest.msc_source_tier import (
+    require_no_stage_match_probability,
+    require_no_personal_hypothesis_register_v2,
+)
+
 
 CANDIDATE_SCHEMA = "MSC-LT-PREDICTION-REGISTER-CANDIDATE-1.0"
 MATERIALIZATION_SCHEMA = "MSC-LT-PREDICTION-MATERIALIZATION-1.0"
+
+
+HYPOTHESIS_LIFECYCLE_ERROR = "MSC-HYPOTHESIS-LIFECYCLE-322"
+_NONACTIVE_HYPOTHESIS_STATES = frozenset({
+    "retired", "rescoped", "retired_rescoped", "retired_and_rescoped",
+    "superseded", "withdrawn",
+})
+
+
+def require_active_hypothesis_candidate(row: Any) -> None:
+    """Prevent replay of explicitly nonactive hypotheses as new predictions.
+
+    A new scope requires a separately preregistered entry, not rewriting an
+    original. Unknown lifecycle state is not inferred from free text.
+    """
+    if not isinstance(row, dict):
+        return
+    for key in ("status", "state", "state_label", "hypothesis_status", "lifecycle_status"):
+        value = row.get(key)
+        if isinstance(value, str):
+            normalized = re.sub(r"[^a-z0-9]+", "_", value.casefold()).strip("_")
+            if normalized in _NONACTIVE_HYPOTHESIS_STATES:
+                raise ValueError(HYPOTHESIS_LIFECYCLE_ERROR + ": nonactive hypothesis cannot be re-registered")
+    if row.get("retired") is True or row.get("superseded") is True or row.get("rescoped") is True:
+        raise ValueError(HYPOTHESIS_LIFECYCLE_ERROR + ": nonactive hypothesis cannot be re-registered")
 
 
 def _normalized_cutoff(raw: Any, *, relative_path: str) -> str:
@@ -76,6 +106,15 @@ def materialize_learning_thor_predictions(
         raise ValueError(
             "Learning Thor prediction candidate is not a naturalistic preregistered source"
         )
+
+    # Preflight the entire declared forecast basis before binding or writes.
+    for row in (candidate, payload, parsed):
+        require_no_stage_match_probability(provenance=row)
+        require_no_personal_hypothesis_register_v2(provenance=row)
+    for item in (parsed.get("predictions") or []):
+        require_no_stage_match_probability(provenance=item)
+        require_no_personal_hypothesis_register_v2(provenance=item)
+        require_active_hypothesis_candidate(item)
 
     job_id = str(candidate.get("job_id") or "").strip()
     binding = migration_store.learning_thor_project_binding_for_job(job_id) or {}

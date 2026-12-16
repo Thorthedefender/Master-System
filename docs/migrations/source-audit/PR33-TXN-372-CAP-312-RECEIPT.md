@@ -1,0 +1,7 @@
+# Transaction 372 — LT-FS02-CAP-312
+
+Baseline 43081eef1783d7633bab691b7dbc5eac5abfca79.
+
+`IMPLEMENTED_DECLARED_PERSONAL_HIGH_R_RECIPROCITY_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Official Sept. 29 calibration source previously retrieved as Library v1 matching inventory file ID and reported size; no locked version or hash. Sections 1, 6–8 explicitly distinguish receive/access from same-code reciprocity and report the latter as not established. Added exact declared source-specific personal high-R reciprocity authority exclusion to shared evidence guard, merged-channel decoder, overlay setter and native reciprocity/receive-reciprocity classifiers before projection or store access. No installation of personal status, inference of reciprocal desire, collection, scoring or state mutation. Eight synthetic regression methods authored, not executed. Decision: exclude declared personal authority rather than reproduce person-specific status adjudication; generic reciprocity and explicit boundaries remain unaffected by this guard. Absence of proof is not promoted to a negative or positive personal conclusion. Unlabeled provenance, referenced manifests, direct writes and downstream paths unaudited. Original native parity not implemented. Receipt `docs/migrations/source-audit/PR33-TXN-372-CAP-312-RECEIPT.md`. CAP-313 not started; no GitHub Actions.
+
+Source inventory match: official calibration file_00000000cb8c81f5b9b2117edc2fa5bc, 4494 reported bytes, Library v1 previously retrieved. No locked version or independent hash.

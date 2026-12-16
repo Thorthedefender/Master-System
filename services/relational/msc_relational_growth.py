@@ -11,6 +11,7 @@ import uuid
 from typing import Any
 
 from services.relational.msc_relational_calibration_store import RelationalCalibrationStore, now
+from services.relational.msc_growth_trace_mode import project_trace_mode
 
 GROWTH_STATUSES = {"ACTIVE", "WATCH", "INTEGRATION", "MAINTENANCE", "RESOLVED"}
 ENVELOPES = {"B0", "B1", "B2", "B3", "B4", "BLOCKED"}
@@ -947,6 +948,11 @@ class RelationalGrowthEngine:
             "live_candidate_created": False,
             "live_selection_created": False,
         }
+
+    @staticmethod
+    def trace_mode(*, requested: bool, steps: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        """Return an explicit diagnostic checklist without accessing the store."""
+        return project_trace_mode(requested=requested, steps=steps)
 
     def state(self, relation_id: str, *, limit: int = 100) -> dict[str, Any]:
         limit = max(1, min(500, int(limit)))

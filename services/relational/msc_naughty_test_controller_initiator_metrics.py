@@ -26,6 +26,11 @@ from services.relational.msc_naughty_test_seeded_monte_carlo import (
     NaughtyTestSeededMonteCarloEngine,
 )
 
+from services.relational.msc_relational_simulator import (
+    V31_HISTORICAL_TRANSFER_ERROR,
+    require_no_unverified_v31_historical_transfer,
+)
+
 
 SCHEMA = "MSC-NAUGHTY-TEST-CONTROLLER-INITIATOR-METRICS-1.0"
 ERROR = "MSC-NAUGHTY-TEST-CONTROLLER-INITIATOR-METRICS-001"
@@ -38,7 +43,6 @@ R_LEVELS = [f"R{i}" for i in range(11)]
 DIRECTIONALITY_EVIDENCE_KEYS = {
     "raw_current_episode_counts",
     "smoothing_prior",
-    "historical_transfer_weight",
     "evidence_status",
 }
 
@@ -335,6 +339,10 @@ class NaughtyTestControllerInitiatorMetricsEngine:
         if not isinstance(evidence, dict):
             errors.append("directionality_evidence_requires_object")
         else:
+            try:
+                require_no_unverified_v31_historical_transfer(provenance=evidence)
+            except ValueError:
+                errors.append(V31_HISTORICAL_TRANSFER_ERROR)
             missing = sorted(DIRECTIONALITY_EVIDENCE_KEYS - set(evidence))
             for key in missing:
                 errors.append("directionality_evidence_missing_" + key)

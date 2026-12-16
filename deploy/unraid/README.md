@@ -103,6 +103,8 @@ MSC_MIGRATION_SOURCE_ROOT
 
 Master sees that directory as read-only `/migration-sources`.
 
+Optional owner-controlled discovery concurrency is configured in the host-local `.env`: `MSC_MIGRATION_DISCOVERY_WORKERS=1` (default), `auto`, or a positive integer. `MSC_MIGRATION_RESOURCE_POLICY` is blank by default; setting its JSON value enables normal/high-power worker limits and RAM reserves during owner-selected local-time windows. Both values are passed to Master by Compose. Recreate Master through the normal deployment procedure to apply changes. See `docs/migrations/source-audit/PR33-TXN-315-RESOURCE-POLICY.md` for the policy fields. This controls read-only discovery only; it does not start migrations, enforce exclusive host reservations, or enable GPU execution.
+
 For the Learning Thor full-ingest corpus, use the hash-verified staging helper instead of an ad-hoc copy:
 
 ```bash

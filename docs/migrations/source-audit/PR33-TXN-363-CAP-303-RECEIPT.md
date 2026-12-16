@@ -1,0 +1,7 @@
+# Transaction 363 — LT-FS02-CAP-303
+
+Baseline 167d17f11391a5bef3585b4ad7ffbcd178b57e1d; Relationship State / Action Sensor.
+
+`IMPLEMENTED_DECLARED_PERSONAL_CONSTRUCTION_DEPTH_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Locked Daily Growth Tracker 2026-09-12 v2 retrieved by exact version and matching file ID/reported size; lines 603 and 700 distinguish historical construction from present selection or availability. Added exact D_construction provenance exclusion to shared evidence guard, merged-channel decoder, FrontierModel and InspectableDepth new-evaluation entries. No inferred historical personal topology, present availability, scoring, activity acquisition or state mutation. Seven synthetic regression methods authored, not executed. Decision: exclude declared personal construction-depth authority rather than reproduce behavioral inference; ordinary historical evidence and generic historical frontier calculations remain unchanged. Existing receipt verification unchanged. Unlabeled provenance, stored snapshot contents, direct writes, historical records and other downstream paths unaudited; original depth calculation not implemented. Receipt `docs/migrations/source-audit/PR33-TXN-363-CAP-303-RECEIPT.md`. CAP-304 not started; no GitHub Actions.
+
+Locked source: Daily Growth Tracker 2026-09-12.md, file_00000000413481f58cda81fde4503516, v2, 47111 reported bytes, lines 603 and 700. Exact version retrieval succeeded; no independent byte hash supplied. CAP-297–302 exclusions preserved. No historical reconstruction or live state promotion performed.

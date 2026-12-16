@@ -4,11 +4,17 @@ from __future__ import annotations
 import hashlib
 from typing import Any
 
-from services.ingest.msc_source_tier import assign_source_tier, authoritative_source_tier, govern_contextual_telemetry
+from services.ingest.msc_source_tier import (
+    assign_source_tier, authoritative_source_tier, govern_contextual_telemetry,
+    story_availability_provenance, require_offline_ui_telemetry,
+    require_nonrelational_chat_ui,
+)
 from services.ingest.msc_dashboard_evidence_guard import dashboard_provenance
 from services.relational.msc_interaction_decoder import (
     decode_channel_classification,
     decode_interaction_observation,
+    decode_story_availability,
+    require_separate_story_availability,
     decode_text_correction_sequence,
 )
 
@@ -479,6 +485,9 @@ def materialize_learning_thor_interaction_candidate(
         if isinstance(interaction.get("source_policy"), dict)
         else {}
     )
+    require_nonrelational_chat_ui(interaction.get("source_kind"), payload.get("replay_role"),
+                                 provenance=payload)
+    require_nonrelational_chat_ui(provenance=interaction)
     runtime_eligible = bool(policy.get("runtime_eligible"))
     raw_source = bool(policy.get("raw_source"))
     event_origin = str(
@@ -536,12 +545,23 @@ def materialize_learning_thor_interaction_candidate(
         if isinstance(interaction.get("episodes"), list)
         else []
     )
+    # Availability-only source rows never enter message adjacency, correction,
+    # episode-credit or action creation. Validate mixed claims before writes.
+    for definition in episode_definitions:
+        require_nonrelational_chat_ui(provenance=definition)
+    for source in observations[:500]:
+        require_offline_ui_telemetry(provenance=source)
+        if isinstance(source, dict) and story_availability_provenance(provenance=source):
+            require_separate_story_availability(source)
+            decode_story_availability(source.get("story_availability") or {})
     text_correction_candidates: list[dict[str, Any]] = []
     correction_membership: dict[str, list[dict[str, Any]]] = {}
     for current_index in range(1, len(observations)):
         prior = observations[current_index - 1]
         current = observations[current_index]
         if not isinstance(prior, dict) or not isinstance(current, dict):
+            continue
+        if any(story_availability_provenance(provenance=row) for row in (prior, current)):
             continue
         decoded_correction = decode_text_correction_sequence(
             prior,
@@ -589,7 +609,7 @@ def materialize_learning_thor_interaction_candidate(
     adjacency_by_key: dict[str, dict[str, Any]] = {}
     for current_index in range(1, len(observations)):
         current = observations[current_index]
-        if not isinstance(current, dict):
+        if not isinstance(current, dict) or story_availability_provenance(provenance=current):
             continue
         if (
             current.get("explicit_reply_metadata")
@@ -614,7 +634,7 @@ def materialize_learning_thor_interaction_candidate(
         candidates: list[str] = []
         for prior_index in range(current_index - 1, -1, -1):
             prior = observations[prior_index]
-            if not isinstance(prior, dict):
+            if not isinstance(prior, dict) or story_availability_provenance(provenance=prior):
                 break
             prior_channel = str(
                 prior.get("channel") or ""
@@ -659,6 +679,7 @@ def materialize_learning_thor_interaction_candidate(
         and str(item.get("episode_id") or "").strip()
     }
     events = []
+    story_context_count = 0
     actions = []
     text_records = []
     text_correction_records = []
@@ -675,6 +696,44 @@ def materialize_learning_thor_interaction_candidate(
             source.get("observation_key") or f"interaction-{index}"
         ).strip()[:500]
         event_time = str(source.get("event_time") or "").strip()
+        if story_availability_provenance(provenance=source):
+            if not key or not event_time:
+                continue
+            availability = decode_story_availability(source.get("story_availability") or {})
+            if availability.get("observed_at") is not None:
+                event_time = availability["observed_at"]
+            governance = govern_contextual_telemetry(
+                telemetry_kind="story_availability", source_tier_assignment=source_tier_assignment)
+            # Keep reviewed context separate even from prior incorrectly
+            # classified interaction identities. No action, episode or text row.
+            event = relational_store.record_event(
+                relation_id=relation_id,
+                source_kind="telegram_story_availability",
+                source_ref=artifact_id,
+                source_revision_id=sha256,
+                evidence_unit_id=key,
+                event_time=event_time,
+                available_to_engine_at=reviewed_at or event_time,
+                event_timezone=source.get("source_timezone"),
+                source_tier=source_tier,
+                modality="story_availability",
+                summary="Reviewed Telegram Story availability context",
+                event_origin=event_origin,
+                runtime_eligible=False,
+                coverage={"telegram_story_availability": availability,
+                          "contextual_telemetry_governance": governance},
+                source_cursor={"artifact_id": artifact_id, "job_id": job_id,
+                               "relative_path": relative_path, "observation_key": key},
+                metadata={"source_project": "Learning Thor",
+                          "telegram_story_availability": availability,
+                          "contextual_telemetry_governance": governance,
+                          "owner_approved_source": True,
+                          "live_runtime_exclusion_reason": "availability only; not view evidence"},
+                actor=str(actor or "owner-admin"),
+            )
+            events.append(event)
+            story_context_count += 1
+            continue
         speaker_label = str(source.get("speaker_label") or "").strip()
         speaker_id = _resolve_person(speaker_label, label_bindings)
         if not key or not event_time or not speaker_id:
@@ -1222,12 +1281,14 @@ def materialize_learning_thor_interaction_candidate(
     return {
         "ok": True,
         "schema": SCHEMA,
-        "status": "materialized_action_sensor_observations",
+        "status": ("materialized_story_availability_context" if story_context_count == len(events)
+                   else "materialized_action_sensor_observations"),
         "materialized": True,
         "relation_id": relation_id,
         "artifact_id": artifact_id,
         "event_count": len(events),
         "action_observation_count": len(actions),
+        "story_availability_context_count": story_context_count,
         "text_payload_count": len(text_records),
         "text_correction_sequence_count": len(
             text_correction_records
@@ -1260,13 +1321,13 @@ def materialize_learning_thor_interaction_candidate(
         "source_policy": policy,
         "writes": {
             "relational_evidence_events": True,
-            "relational_evidence_episodes": True,
-            "relational_action_observations": True,
+            "relational_evidence_episodes": bool(episode_records),
+            "relational_action_observations": bool(actions),
             "exact_raw_text_payloads": bool(text_records),
             "text_correction_sequences": bool(
                 text_correction_records
             ),
-            "live_runtime_evidence": runtime_eligible,
+            "live_runtime_evidence": any(item.get("runtime_eligible") for item in events),
             "wall_state": False,
             "calibration_state": False,
             "gate_state": False,

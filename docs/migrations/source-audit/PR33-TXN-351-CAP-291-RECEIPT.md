@@ -1,0 +1,7 @@
+# Transaction 351 — LT-FS02-CAP-291
+
+Baseline 7ff9aa89b88c13452bb8abc15dd155da59ecd4f7; Evidence Governor.
+
+`IMPLEMENTED_OFFLINE_DECLARED_MIRROR_PAYLOAD_DEDUPLICATION / LOCKED_SOURCE_AND_EXECUTABLE_VERIFICATION_PENDING`. Telegram Decoder.md recovered v1 (matching file ID/reported size; locked v12 unavailable), lines 748–754 states mirrored payloads should not multiply independent event credit. Existing Historian episode independence keys inspected; they are not explicit payload deduplication. Added a separate offline inventory over caller-declared event references and exact opaque payload digests: one content unit per declared event/digest pair, with all placements and their original source provenance retained. Missing grouping is unresolved; no claim of verified independence, relational magnitude or separately credited actions. Six synthetic regression methods authored, not executed. No content matching, person-specific analysis, cross-channel collection, time-window inference, source-tier promotion, persistence or state mutation. Exact digest grouping does not establish substantial semantic similarity, validate event boundaries or authenticate source; native evidence-governor integration and locked-source parity remain pending. Receipt `docs/migrations/source-audit/PR33-TXN-351-CAP-291-RECEIPT.md`. CAP-292 not started; no GitHub Actions.
+
+Source lock: file_00000000b64481f5b6ee3146da072700, 35119 reported bytes; recovered v1, locked v12. Scope is generic offline content-unit inventory, not relational scoring. CAP-292 remains unstarted.

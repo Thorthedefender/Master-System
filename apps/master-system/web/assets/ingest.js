@@ -8,6 +8,11 @@
     nativeSummary: {}, acceptance: null, selectedJob: null, selectedArtifact: null, nativeProjection: null, selectedAdapter: null
   };
 
+  const linkedParams = new URLSearchParams(window.location.search);
+  let pendingLink = linkedParams.get('job_id') ? {jobId:linkedParams.get('job_id'),artifactId:linkedParams.get('artifact_id')} : null;
+  let selectionEpoch = 0;
+  let scopedReview = null;
+
   function setStatus(text) { $('status').textContent = text; }
   function setMode(mode) {
     state.mode = mode;
@@ -148,18 +153,29 @@
   async function refresh() {
     const priorJob = state.selectedJob?.id;
     const priorArtifact = state.selectedArtifact?.id;
+    const priorMode = state.mode;
+    ++selectionEpoch;
     try { await loadLive(); }
     catch (_) { await loadFixture(); }
     state.selectedJob = null;
     state.selectedArtifact = null;
+    state.nativeProjection = null;
+    scopedReview = null;
     renderAll();
-    if (
-      priorJob
-      && (
-        state.jobs.some(j => j.id === priorJob)
-        || state.allJobs.some(j => j.id === priorJob)
-      )
-    ) await selectJob(priorJob, priorArtifact);
+    if (pendingLink) {
+      if (state.mode !== 'live') {
+        setStatus('Linked migration job requires the live Ingest API. Refresh to retry.');
+        return;
+      }
+      const target = pendingLink;
+      await selectJob(target.jobId, target.artifactId);
+    } else if (priorJob && state.mode !== 'live' && priorMode === 'live') {
+      pendingLink = {jobId:priorJob,artifactId:priorArtifact};
+      setStatus('Live job unavailable. Refresh to retry; no fixture substituted.');
+    } else if (priorJob && (state.mode === 'live' ||
+        state.jobs.some(j => j.id === priorJob) || state.allJobs.some(j => j.id === priorJob))) {
+      await selectJob(priorJob, priorArtifact);
+    }
   }
 
   function n(...keys) {
@@ -696,16 +712,34 @@
   }
 
   async function selectJob(jobId, artifactId = null) {
-    let job = state.jobs.find(j => j.id === jobId) || state.allJobs.find(j => j.id === jobId) || {id:jobId,source_name:jobId};
+    pendingLink = null;
+    const epoch = ++selectionEpoch;
+    state.selectedJob = null;
+    state.selectedArtifact = null;
+    state.nativeProjection = null;
+    scopedReview = null;
+    renderQueue(); renderJob(); renderArtifact(); renderHandoff(); renderDeliveries();
+    let job = state.jobs.find(j => j.id === jobId) || state.allJobs.find(j => j.id === jobId);
     if (state.mode === 'live') {
-      try { job = (await request(`${API}/jobs/${encodeURIComponent(jobId)}`)).job || job; }
-      catch (e) { setStatus(`Job detail failed: ${e.message}`); }
+      try { job = (await request(`${API}/jobs/${encodeURIComponent(jobId)}`)).job; }
+      catch (e) {
+        if(epoch===selectionEpoch) setStatus(`Job detail failed: ${e.message}`);
+        return;
+      }
     }
-    state.selectedJob = job; state.selectedArtifact = null;
+    if(epoch!==selectionEpoch)return;
+    if(!job || job.id!==jobId){setStatus('Requested job is unavailable.');return}
+    state.selectedJob = job;
     renderQueue(); renderJob();
     await loadEvents(jobId);
-    if (artifactId && job.artifacts?.some(a => a.id === artifactId)) await selectArtifact(artifactId);
-    else if (job.artifacts?.length) await selectArtifact(job.artifacts[0].id);
+    if(epoch!==selectionEpoch)return;
+    if(artifactId){
+      if(!job.artifacts?.some(a=>a.id===artifactId)){
+        setStatus('Requested artifact does not belong to the selected job. No substitute selected.');
+        return;
+      }
+      await selectArtifact(artifactId);
+    }else if(job.artifacts?.length)await selectArtifact(job.artifacts[0].id);
   }
 
   function renderJob() {
@@ -730,15 +764,48 @@
   }
 
   async function selectArtifact(id) {
-    let a = state.selectedJob?.artifacts?.find(x => x.id === id); if (!a) return;
+    const jobId = state.selectedJob?.id;
+    let artifact = state.selectedJob?.artifacts?.find(x => x.id === id);
+    if (!artifact) return;
+    const epoch = ++selectionEpoch;
+    state.selectedArtifact = null;
     state.nativeProjection = null;
+    scopedReview = null;
+    renderJob(); renderArtifact(); renderHandoff(); renderDeliveries();
+    let nativeProjection = null;
+    let review = null;
     if (state.mode === 'live') {
-      try { a = (await request(`${API}/artifacts/${encodeURIComponent(id)}`)).artifact || a; }
-      catch (e) { setStatus(`Artifact detail failed: ${e.message}`); }
-      try { state.nativeProjection = await request(`/api/native-ingest/projections?artifact_id=${encodeURIComponent(id)}`); }
-      catch (_) { state.nativeProjection = null; }
+      const base = encodeURIComponent(id);
+      try {
+        artifact = (await request(`${API}/artifacts/${base}`)).artifact;
+        if(!artifact || artifact.id!==id || (artifact.job_id && artifact.job_id!==jobId))
+          throw new Error('Artifact identity mismatch');
+      } catch(e){
+        if(epoch===selectionEpoch)setStatus(`Artifact detail failed: ${e.message}`);
+        return;
+      }
+      const [native, promotion, deliveries] = await Promise.allSettled([
+        request(`/api/native-ingest/projections?artifact_id=${base}`),
+        request(`${API}/promotions/${base}`),
+        request(`${API}/deliveries?artifact_id=${base}&limit=500`)
+      ]);
+      nativeProjection = native.status==='fulfilled' ? native.value : null;
+      const envelope = promotion.status==='fulfilled' ? promotion.value.promotion : null;
+      const approved = envelope?.artifact_id===id ? envelope : null;
+      review = {
+        artifactId:id,
+        promotion:approved,
+        promotionStatus:approved?'loaded':promotion.status==='rejected' &&
+          promotion.reason?.payload?.error==='approved_promotion_not_found'?'not_approved':'unavailable',
+        deliveries:deliveries.status==='fulfilled' && Array.isArray(deliveries.value.deliveries)
+          ? deliveries.value.deliveries.filter(d=>d.artifact_id===id) : null
+      };
     }
-    state.selectedArtifact = a; renderJob(); renderArtifact(); renderHandoff(); renderDeliveries();
+    if(epoch!==selectionEpoch || state.selectedJob?.id!==jobId)return;
+    state.selectedArtifact = artifact;
+    state.nativeProjection = nativeProjection;
+    scopedReview = review;
+    renderJob(); renderArtifact(); renderHandoff(); renderDeliveries();
   }
 
   function routeForPerson(a, personId) {
@@ -899,7 +966,8 @@
 
   function currentPromotion() {
     const id=state.selectedArtifact?.id; if (!id) return null;
-    return state.ready.find(x=>x.artifact_id===id) || (state.mode==='fixture' ? fixturePromotion(state.selectedArtifact) : null);
+    if(state.mode==='live')return scopedReview?.artifactId===id ? scopedReview.promotion : null;
+    return state.ready.find(x=>x.artifact_id===id) || fixturePromotion(state.selectedArtifact);
   }
 
   function renderHandoff() {
@@ -927,6 +995,8 @@
       box.innerHTML=native?.core_projection_complete
         ? '<b>Native MSC intake is stored.</b> This artifact is not yet approved for optional external handoff.'
         : '<b>Native MSC projection is incomplete or pending.</b> Review the destination ledger below.';
+      const unknown=state.mode==='live' && scopedReview?.promotionStatus==='unavailable';
+      if(unknown)box.innerHTML='<b>Approved handoff status unavailable.</b> Refresh this artifact before validating or retrying.';
       inspector.innerHTML=`<dt>Native destinations</dt><dd>${nativeRows}</dd>`;
       $('validate').disabled=true;
       $('dispatch').disabled=true;
@@ -942,10 +1012,10 @@
     const externalState=configured?'configured':(a.adapter_id?'not configured':'no matching external adapter');
     inspector.innerHTML=[
       ['Native destinations',nativeRows],
-      ['External adapter',a.title || a.adapter_id || 'None required for native MSC'],
-      ['External state',externalState],
-      ['Decision',promotion.approval?.decision_id],
-      ['Effective person',promotion.approval?.effective_person_ref],
+      ['External adapter',esc(a.title || a.adapter_id || 'None required for native MSC')],
+      ['External state',esc(externalState)],
+      ['Decision',esc(promotion.approval?.decision_id)],
+      ['Effective person',esc(promotion.approval?.effective_person_ref)],
       ['Effective route',`<span class="mono">${esc(promotion.approval?.effective_route)}</span>`]
     ].map(([k,v])=>`<dt>${esc(k)}</dt><dd>${v ?? '—'}</dd>`).join('');
     $('validate').disabled = state.mode!=='live' || !a.adapter_id;
@@ -954,17 +1024,29 @@
 
   function renderDeliveries() {
     const id=state.selectedArtifact?.id;
-    const rows=state.deliveries.filter(d=>!id || d.artifact_id===id);
+    if(!id && state.selectedJob){
+      $('deliveries').innerHTML='<div class="notice">Select an artifact to see its delivery history.</div>';
+      return;
+    }
+    if(id && state.mode==='live' && (scopedReview?.artifactId!==id || scopedReview.deliveries===null)){
+      $('deliveries').innerHTML='<div class="notice">Artifact delivery history unavailable. Refresh to retry the lookup.</div>';
+      return;
+    }
+    const rows=id && state.mode==='live' ? scopedReview.deliveries : state.deliveries.filter(d=>!id || d.artifact_id===id);
     $('deliveries').innerHTML = rows.length ? rows.map(d=>{
       const inner=`<strong class="${dispositionClass(d.status)}">${esc(d.status)} · ${esc(d.adapter_id || 'no adapter')}</strong><span>${esc(d.created_at || '')}${d.receipt_id?` · receipt=${esc(d.receipt_id)}`:''}</span>${d.error?`<small class="bad">${esc(d.error)}</small>`:''}`;
       return d.receipt_id ? `<a class="item node-link" href="/master/node?node=receipt&id=${encodeURIComponent(d.receipt_id)}">${inner}</a>` : `<div class="item">${inner}</div>`;
-    }).join('') : '<div class="notice">No delivery attempts for this selection.</div>';
+    }).join('') : '<div class="notice">No delivery attempts returned for this selection.</div>';
+    if(id && state.mode==='live' && rows.length===500)$('deliveries').innerHTML+='<div class="notice">Showing up to 500 latest attempts.</div>';
   }
 
   async function loadEvents(jobId) {
     if (state.mode==='live') {
-      try { state.events=(await request(`${API}/events?job_id=${encodeURIComponent(jobId)}`)).events || []; }
-      catch (_) { state.events=[]; }
+      let events=[];
+      try { events=(await request(`${API}/events?job_id=${encodeURIComponent(jobId)}`)).events || []; }
+      catch (_) {}
+      if(state.selectedJob?.id!==jobId)return;
+      state.events=events;
     }
     renderAudit();
   }
@@ -1195,15 +1277,25 @@
   }
 
   async function handoff(action) {
-    const a=state.selectedArtifact; if(!a || state.mode!=='live')return;
+    const artifact=state.selectedArtifact;
+    const promotion=currentPromotion();
+    if(!artifact || state.mode!=='live' || !promotion?.adapter?.adapter_id)return;
+    if(action==='dispatch' && !promotion.adapter.configured)return;
+    const epoch=selectionEpoch;
+    const jobId=state.selectedJob?.id;
+    let status;
     try {
-      const result=await post(`${API}/promotions/${encodeURIComponent(a.id)}/${action}`,{});
+      const result=await post(`${API}/promotions/${encodeURIComponent(artifact.id)}/${action}`,{});
       const receipt=result.delivery?.receipt_id;
-      setStatus(action==='validate'?'Adapter validation passed.':`Delivered${receipt?` · receipt ${receipt} · open from the delivery ledger`:''}.`);
-      const fresh=await request(`${API}/deliveries?limit=100`); state.deliveries=fresh.deliveries || []; renderCounts(); renderDeliveries(); renderHandoff(); await loadEvents(state.selectedJob?.id);
+      status=action==='validate'?'Adapter validation request succeeded.':`Handoff result: ${result.delivery?.status||'see delivery history'}${receipt?` · receipt ${receipt}`:''}.`;
     } catch(e) {
-      setStatus(`${action} blocked: ${e.message}`);
-      try { const fresh=await request(`${API}/deliveries?limit=100`); state.deliveries=fresh.deliveries || []; renderDeliveries(); } catch(_) {}
+      status=`${action} blocked: ${e.message}`;
+    }
+    if(epoch!==selectionEpoch || state.selectedJob?.id!==jobId)return;
+    await selectArtifact(artifact.id);
+    if(state.selectedArtifact?.id===artifact.id && state.selectedJob?.id===jobId){
+      setStatus(status);
+      await loadEvents(jobId);
     }
   }
 

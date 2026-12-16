@@ -15,6 +15,12 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
+from services.ingest.msc_source_tier import (
+    require_no_flow_depth_frontier, require_no_selectable_depth_frontier,
+    require_no_selected_depth_frontier, require_no_enacted_depth_frontier,
+    require_no_floor_depth_frontier, require_no_construction_depth_frontier,
+)
+
 
 SCHEMA = "MSC-FRONTIER-MODEL-1.0"
 ERROR = "MSC-RC-FRONTIER-MODEL-001"
@@ -398,6 +404,20 @@ class FrontierModelEngine:
             raise ValueError(
                 ERROR + ": relation_id, R|S domain_key, and frontier_lane are required"
             )
+        require_no_construction_depth_frontier(frontier_lane)
+        require_no_floor_depth_frontier(frontier_lane)
+        require_no_enacted_depth_frontier(frontier_lane)
+        require_no_selected_depth_frontier(frontier_lane)
+        require_no_selectable_depth_frontier(frontier_lane)
+        require_no_flow_depth_frontier(frontier_lane)
+        if isinstance(frontier_records, list):
+            for raw in frontier_records:
+                require_no_construction_depth_frontier(provenance=raw)
+                require_no_floor_depth_frontier(provenance=raw)
+                require_no_enacted_depth_frontier(provenance=raw)
+                require_no_selected_depth_frontier(provenance=raw)
+                require_no_selectable_depth_frontier(provenance=raw)
+                require_no_flow_depth_frontier(provenance=raw)
         self.store.get_relation(relation_id)
         records = self._normalize_records(frontier_records)
         projected = self._project(

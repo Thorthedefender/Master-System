@@ -13,6 +13,8 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
+from services.ingest.msc_source_tier import require_no_floor_depth_frontier
+
 
 SCHEMA = "MSC-STRUCTURAL-FLOOR-LEVEL-1.0"
 ERROR = "MSC-RC-STRUCTURAL-FLOOR-LEVEL-001"
@@ -345,6 +347,7 @@ class StructuralFloorLevelEngine:
                 ERROR
                 + ": relation_id, node_key, and coordinate_key are required"
             )
+        require_no_floor_depth_frontier(node_key, coordinate_key)
         self.store.get_relation(relation_id)
         history = self._normalize_history(
             relation_id=relation_id,

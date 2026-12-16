@@ -514,7 +514,7 @@ class LearningThorReplayProjectionTests(unittest.TestCase):
                     {"metadata": {"status": "PASS"}},
                 ]
             )["state"],
-            "PASS",
+            "UNVERIFIED",
         )
 
     def test_non_learning_thor_job_does_not_cross_project(self):

@@ -11,6 +11,11 @@ import json
 import uuid
 from typing import Any
 
+from services.ingest.msc_source_tier import (
+    require_no_stage_match_probability,
+    require_no_personal_hypothesis_register_v2,
+)
+
 from services.relational.msc_relational_calibration_store import (
     RelationalCalibrationStore,
     now,
@@ -105,6 +110,8 @@ class RelationalPredictionRegister:
         source_ref: str | None = None,
         actor: str = "system",
     ) -> dict[str, Any]:
+        require_no_stage_match_probability(source_ref, model_epoch)
+        require_no_personal_hypothesis_register_v2(source_ref, model_epoch)
         if not naturalistic_only:
             raise ValueError("relational predictions must be naturalistic-only")
         if not isinstance(hit_conditions, list) or not isinstance(miss_conditions, list):

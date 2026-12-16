@@ -15,6 +15,26 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
+from services.relational.msc_relational_simulator import (
+    LEGACY_V3_PROTOCOL_ERROR, require_no_legacy_v3_protocol,
+    LEGACY_V3_BUILD_ERROR, require_no_legacy_v3_build,
+    LEGACY_V3_RUN_CALIBRATION_ERROR, require_no_legacy_v3_run_calibration,
+    LEGACY_V3_MANIFEST_ERROR, require_no_legacy_v3_manifest,
+    LEGACY_V3_SUPERSESSION_ERROR, require_no_legacy_v3_supersession,
+    LEGACY_V3_RECLASSIFICATION_ERROR, require_no_legacy_v3_reclassification,
+    V31_PROTOCOL_ERROR, require_no_v31_protocol,
+    V31_BUILD_ERROR, require_no_v31_build,
+    V31_REPLAY_INTEGRATION_ERROR, require_no_v31_replay_integration,
+    V31_EVENT_REGISTRY_ERROR, require_no_v31_event_registry,
+    V31_DUAL_CALIBRATION_ERROR, require_no_v31_dual_calibration,
+    V31_REPLAY_PREREQUISITE_ERROR, require_no_unverified_v31_replay,
+    V31_HISTORICAL_TRANSFER_ERROR, require_no_unverified_v31_historical_transfer,
+    V31_SOURCE_GAP_ERROR, require_no_uncensored_source_gap,
+    V31_RUN_COUNT_ERROR, require_no_unverified_v31_run_count,
+    V31_READINESS_ERROR, require_no_unverified_v31_readiness,
+    MULTIDAY_COLOCATION_MODE_ERROR, require_no_multiday_colocation_mode,
+)
+
 
 SCHEMA = "MSC-NAUGHTY-TEST-DEPENDENCY-RESOLVER-1.0"
 ERROR = "MSC-NAUGHTY-TEST-DEPENDENCY-RESOLVER-001"
@@ -31,7 +51,6 @@ NT_LEVELS = {f"NT{i}" for i in range(8)}
 DIRECTIONALITY_KEYS = {
     "raw_current_episode_counts",
     "smoothing_prior",
-    "historical_transfer_weight",
     "evidence_status",
 }
 
@@ -272,6 +291,74 @@ class NaughtyTestDependencyResolver:
             )
 
         dependencies = cls._dependency_snapshot(payload)
+        try:
+            require_no_legacy_v3_protocol(provenance=profile)
+        except ValueError:
+            incompatible.append(LEGACY_V3_PROTOCOL_ERROR)
+        try:
+            require_no_legacy_v3_build(provenance=profile)
+        except ValueError:
+            incompatible.append(LEGACY_V3_BUILD_ERROR)
+        try:
+            require_no_legacy_v3_run_calibration(provenance=profile)
+        except ValueError:
+            incompatible.append(LEGACY_V3_RUN_CALIBRATION_ERROR)
+        try:
+            require_no_legacy_v3_manifest(provenance=profile)
+        except ValueError:
+            incompatible.append(LEGACY_V3_MANIFEST_ERROR)
+        try:
+            require_no_legacy_v3_supersession(provenance=profile)
+        except ValueError:
+            incompatible.append(LEGACY_V3_SUPERSESSION_ERROR)
+        try:
+            require_no_legacy_v3_reclassification(provenance=profile)
+        except ValueError:
+            incompatible.append(LEGACY_V3_RECLASSIFICATION_ERROR)
+        try:
+            require_no_v31_protocol(provenance=profile)
+        except ValueError:
+            incompatible.append(V31_PROTOCOL_ERROR)
+        try:
+            require_no_v31_build(provenance=profile)
+        except ValueError:
+            incompatible.append(V31_BUILD_ERROR)
+        try:
+            require_no_v31_replay_integration(provenance=profile)
+        except ValueError:
+            incompatible.append(V31_REPLAY_INTEGRATION_ERROR)
+        try:
+            require_no_v31_event_registry(provenance=profile)
+        except ValueError:
+            incompatible.append(V31_EVENT_REGISTRY_ERROR)
+        try:
+            require_no_v31_dual_calibration(provenance=profile)
+        except ValueError:
+            incompatible.append(V31_DUAL_CALIBRATION_ERROR)
+        try:
+            require_no_unverified_v31_replay(provenance=profile)
+        except ValueError:
+            incompatible.append(V31_REPLAY_PREREQUISITE_ERROR)
+        try:
+            require_no_unverified_v31_historical_transfer(provenance=profile)
+        except ValueError:
+            incompatible.append(V31_HISTORICAL_TRANSFER_ERROR)
+        try:
+            require_no_uncensored_source_gap(provenance=profile)
+        except ValueError:
+            incompatible.append(V31_SOURCE_GAP_ERROR)
+        try:
+            require_no_unverified_v31_run_count(provenance=profile)
+        except ValueError:
+            incompatible.append(V31_RUN_COUNT_ERROR)
+        try:
+            require_no_unverified_v31_readiness(provenance=profile)
+        except ValueError:
+            incompatible.append(V31_READINESS_ERROR)
+        try:
+            require_no_multiday_colocation_mode(provenance=profile)
+        except ValueError:
+            incompatible.append(MULTIDAY_COLOCATION_MODE_ERROR)
 
         for key in (
             "s_lattice",

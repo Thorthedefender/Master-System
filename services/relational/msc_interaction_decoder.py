@@ -13,6 +13,36 @@ import datetime
 import re
 from typing import Any, Iterable
 
+from services.ingest.msc_source_tier import (
+    STORY_AVAILABILITY_ERROR, story_availability_provenance, require_offline_ui_telemetry,
+    require_no_attention_switch_candidate,
+    require_no_multichat_sustain_weighting,
+    require_no_halo_icon_only_authority,
+    require_no_attention_allocation_prior,
+    require_no_observable_depth_frontier,
+    require_no_flow_depth_frontier,
+    require_no_selectable_depth_frontier,
+    require_no_selected_depth_frontier,
+    require_no_enacted_depth_frontier, require_no_floor_depth_frontier,
+    require_no_construction_depth_frontier,
+    require_no_state_return_authority,
+    require_no_constraint_return_authority,
+    require_no_personal_recalibration,
+    require_no_personal_receive_frontier,
+    require_no_personal_r8_adjacency,
+    require_no_personal_r9_choice_topic,
+    require_no_personal_rc_initiation,
+    require_no_personal_rc_escalation,
+    require_no_personal_high_r_reciprocity,
+    require_no_personal_expressive_high_r_initiation,
+    require_no_personal_c_to_d_stage,
+    require_no_personal_c1_partner_viability,
+    require_no_personal_c2_emerging_behavioral_selection,
+    require_no_personal_c3_durable_behavioral_selection,
+    require_no_personal_c4_unofficial_bilateral_partner_role_frontier,
+    require_no_personal_d_durable_enacted_partnership_stage,
+)
+
 SCHEMA = "MSC-INTERACTION-DECODER-1.0"
 TEXT_CORRECTION_SCHEMA = "MSC-TEXT-CORRECTION-SEQUENCE-1.0"
 TELEGRAM_DELIVERY_SCHEMA = "MSC-TELEGRAM-DELIVERY-1.0"
@@ -22,6 +52,7 @@ TELEGRAM_ADJACENCY_SCHEMA = "MSC-TELEGRAM-AMBIGUOUS-ADJACENCY-1.0"
 CHANNEL_CLASSIFICATION_SCHEMA = "MSC-CHANNEL-CLASSIFICATION-1.0"
 TELEGRAM_EXPOSURE_SCHEMA = "MSC-TELEGRAM-EXPOSURE-1.0"
 TELEGRAM_PRESENCE_SCHEMA = "MSC-TELEGRAM-PRESENCE-1.0"
+TELEGRAM_STORY_AVAILABILITY_SCHEMA = "MSC-TELEGRAM-STORY-AVAILABILITY-1.0"
 
 
 def _dt(value: str | None) -> datetime.datetime | None:
@@ -668,6 +699,57 @@ def decode_exposure_context(
     }
 
 
+CROSS_CHAT_REPLY_CONFLICT = "MSC-CROSS-CHAT-REPLY-EXCLUDED-284"
+_CROSS_CHAT_DERIVED_LABELS = frozenset({
+    "derived", "candidate", "derived_cross_chat_link",
+    "strong_derived_cross_chat_link", "candidate_cross_chat_link",
+    "derived_referent", "derived_referent_cross_chat_link",
+    "cross_chat_inference", "cross_chat_derived",
+})
+
+
+def require_cross_chat_reply_separation(record: dict[str, Any]) -> None:
+    """Reject explicit derived-only provenance mixed with formal reply claims.
+
+    A derived referent is not source-native reply metadata. A separately
+    observed formal reply belongs in its own independently sourced record.
+    Only structured declarations are inspected; no text or identity inference.
+    """
+    def normalize(value):
+        if not isinstance(value, str):
+            return ""
+        return re.sub(r"[^a-z0-9]+", "_", value.casefold()).strip("_")
+
+    labels = (record.get("cross_chat_link"), record.get("reply_target_basis"),
+              record.get("referent_basis"))
+    declared = any(normalize(value) in _CROSS_CHAT_DERIVED_LABELS
+                   for value in labels)
+    # A candidate antecedent alone is separate data, not a formal claim.
+    # Without explicit source metadata, do not allow a legacy reply alias
+    # on that same record to manufacture formal evidence.
+    candidate = record.get("candidate_cross_chat_antecedent") is not None
+    if not declared and not (candidate and record.get("explicit_reply_metadata") is not True):
+        return
+    nested = record.get("reply_target")
+    if not isinstance(nested, dict):
+        nested = {}
+    claim = (
+        any(record.get(key) for key in (
+            "formal_reply_target", "reply_to", "reply_target_message_key",
+            "formal_reply", "explicit_reply_metadata",
+            "formal_reply_is_direct_evidence", "response_linkage_established",
+            "directed_target_established"))
+        or normalize(record.get("response_mode")) == "formal_reply"
+        or any(nested.get(key) for key in (
+            "established", "formal_reply", "explicit_reply_metadata",
+            "formal_reply_is_direct_evidence", "response_linkage_established",
+            "directed_target_established", "target_message_resolved"))
+    )
+    if claim:
+        raise ValueError(CROSS_CHAT_REPLY_CONFLICT +
+                         ": derived referent cannot establish formal reply")
+
+
 def decode_reply_target(
     *,
     formal_reply: bool | None = None,
@@ -916,10 +998,14 @@ def decode_delivery_state(
         "seen_precision": seen_precision,
         "eventual_seen_established": eventual_seen,
         "eventual_seen_basis": eventual_seen_basis,
-        "no_response_inference_allowed": not eventual_seen,
-        "no_response_inference_allowed_at_capture": (
-            seen_at_capture is not True
-        ),
+        # CAP-288: delivery state alone never authorizes a nonresponse
+        # inference. The legacy keys previously had inverted semantics.
+        "no_response_inference_allowed": False,
+        "no_response_inference_allowed_at_capture": False,
+        "unseen_at_capture": seen_at_capture is False,
+        "capture_exposure_unresolved": seen_at_capture is None,
+        "unseen_elapsed_is_response_latency": False,
+        "delivery_establishes_nonresponse": False,
         "sent_or_delivered_proves_seen": False,
         "seen_proves_replied": False,
         "delivery_ui_moves_relational_state": False,
@@ -979,31 +1065,182 @@ def decode_presence(
     }
 
 
+def require_separate_story_availability(observation: dict[str, Any]) -> None:
+    """Require separate source rows for availability and message/view claims."""
+    if not story_availability_provenance(provenance=observation):
+        return
+    claim_keys = (
+        "checkmarks", "delivery_ui_signal", "seen_at", "seen_by", "seen_receipts",
+        "reply_at", "reply_to", "formal_reply_target", "formal_reply", "response_mode",
+        "explicit_reply_metadata", "response_occurred", "raw_text", "text",
+        "story_viewed", "viewed_at", "viewed_by", "story_view_receipt",
+        "story_reacted", "reaction", "reactions", "initiator", "sustain",
+        "reinitiation", "escalation", "directedness", "reciprocity_level",
+        "semantic_valence", "content_intensity", "dyadic_intensity", "gate_effect",
+    )
+    for key in claim_keys:
+        value = observation.get(key)
+        # False is still a claim for explicit response/view/action states.
+        if value is not None and value != "" and value != [] and value != {}:
+            if key in ("formal_reply", "explicit_reply_metadata") and value is False:
+                continue
+            raise ValueError(STORY_AVAILABILITY_ERROR + ": separate availability from " + key)
+
+
+def decode_story_availability(observation: dict[str, Any]) -> dict[str, Any]:
+    """CAP-262: capture-scoped availability from explicit Telegram UI metadata.
+
+    Input is a structured source observation, not a pixel classifier or a
+    verified evidence receipt. Missing signals do not establish absence.
+    This context-only decoder does not create a viewing or reaction record.
+    """
+    if not isinstance(observation, dict):
+        raise ValueError("Story availability observation must be an object")
+    allowed = {"ui_signal", "account_ref", "observer_account_ref", "post_count",
+               "specific_story_ref", "observed_at", "source_ref", "era",
+               "audience_label"}
+    if set(observation) - allowed:
+        raise ValueError("unsupported Story availability fields")
+
+    def optional_text(key):
+        value = observation.get(key)
+        if value is None:
+            return None
+        if not isinstance(value, str) or not value.strip() or len(value) > 300:
+            raise ValueError("invalid Story availability " + key)
+        return value.strip()
+
+    signal = optional_text("ui_signal")
+    if signal not in (None, "green_avatar_ring", "expanded_story_strip_account",
+                      "account_story_navigation"):
+        raise ValueError("unrecognized Story availability signal")
+    account = optional_text("account_ref")
+    observer = optional_text("observer_account_ref")
+    source = optional_text("source_ref")
+    observed = optional_text("observed_at")
+    era = optional_text("era") or "unknown"
+    if era not in ("historical", "current", "unknown"):
+        raise ValueError("invalid Story availability era")
+    if observed is not None:
+        clock = _dt(observed)
+        if clock is None or clock.utcoffset() is None:
+            raise ValueError("Story observed_at requires an offset timestamp")
+    count = observation.get("post_count")
+    if count is not None and (type(count) is not int or not 1 <= count <= 10000):
+        raise ValueError("Story post_count must be a positive bounded integer")
+    story = optional_text("specific_story_ref")
+    audience = optional_text("audience_label")
+    if signal is None and any(v is not None for v in (count, story, audience)):
+        raise ValueError("Story details require an explicit availability signal")
+    if signal is None:
+        state = "UNKNOWN"
+    elif not all((account, observer, source)):
+        state = "UNBOUND_AVAILABILITY_SIGNAL"
+    else:
+        state = "AVAILABLE_AT_SOURCE_CAPTURE"
+    bound = state == "AVAILABLE_AT_SOURCE_CAPTURE"
+    # CAP-266: the count is the explicitly visible account-level total in
+    # this capture, not a count of viewers, reactions, or posts opened.
+    # A ring or expanded strip alone does not prove navigation occurred.
+    navigation = None
+    if signal == "account_story_navigation":
+        navigation = {
+            "schema": "MSC-TELEGRAM-STORY-ACCOUNT-NAVIGATION-1.0",
+            "source_capability": "CAP-266",
+            "state": "BOUND_ACCOUNT_NAVIGATION" if bound else "UNBOUND_NAVIGATION_SIGNAL",
+            "account_ref": account if bound else None,
+            "observer_account_ref": observer if bound else None,
+            "source_ref": source if bound else None,
+            "observed_at": observed if bound else None,
+            "era": era,
+            "post_count": count if bound else None,
+            "specific_story_ref": story if bound else None,
+            "post_count_basis": "explicit_account_navigation" if bound and count is not None else "unknown",
+            "specific_story_basis": "explicit_source_reference" if bound and story else "unknown",
+            "count_is_capture_scoped": True,
+            "count_is_lifetime_total": False,
+            "count_inferred_from_story_reference": False,
+            "viewing_established": False,
+            "reaction_established": False,
+            "source_tier_promoted": False,
+            "context_only": True,
+            "live_runtime_eligible": False,
+        }
+    return {
+        "schema": TELEGRAM_STORY_AVAILABILITY_SCHEMA,
+        "platform": "telegram",
+        "source_capability": "CAP-262",
+        **({"account_navigation": navigation} if navigation is not None else {}),
+        "state": state,
+        "ui_signal": signal,
+        "account_ref": account,
+        "observer_account_ref": observer,
+        "source_ref": source,
+        "observed_at": observed,
+        "era": era,
+        "story_available": True if bound else None,
+        "post_count": count if bound else None,
+        "specific_story_ref": story if bound else None,
+        "audience_label": audience if bound else None,
+        "audience_inferred": False,
+        "absence_established": False,
+        "availability_is_account_and_capture_scoped": True,
+        "source_authenticity_verified": False,
+        "source_tier_promoted": False,
+        "context_only": True,
+        "story_viewed": None,
+        "story_reacted": None,
+        "creates_view_receipt": False,
+        "creates_reaction_receipt": False,
+        "moves_relational_state": False,
+        "moves_wall_state": False,
+        "moves_gate_state": False,
+        "moves_calibration_state": False,
+        "live_runtime_eligible": False,
+    }
+
+
 def decode_response_timing(
     *,
     sent_at: str | None,
     seen_at: str | None,
     reply_at: str | None,
 ) -> dict[str, Any]:
-    sent = _dt(sent_at)
-    seen = _dt(seen_at)
-    reply = _dt(reply_at)
+    """Calculate descriptive intervals only from comparable exact timestamps.
+
+    CAP-286: unresolved clocks and contradictory chronology cannot produce a
+    valid post-view interval. No person-specific prior or state inference.
+    CAP-287: send-to-reply describes total elapsed time, not post-view
+    delay. The legacy preferred_latency selector is for display only.
+    """
+    def aware(value):
+        parsed = _dt(value)
+        return parsed if parsed is not None and parsed.utcoffset() is not None else None
+
+    sent, seen, reply = (aware(value) for value in (sent_at, seen_at, reply_at))
+    conflict = bool(
+        (sent is not None and seen is not None and seen < sent)
+        or (sent is not None and reply is not None and reply < sent)
+        or (seen is not None and reply is not None and reply < seen)
+    )
     send_to_reply = None
     post_view = None
-    if sent and reply:
-        send_to_reply = (reply - sent).total_seconds()
-    if seen and reply:
-        post_view = (reply - seen).total_seconds()
+    if not conflict:
+        if sent is not None and reply is not None:
+            send_to_reply = (reply - sent).total_seconds()
+        if seen is not None and reply is not None:
+            post_view = (reply - seen).total_seconds()
 
-    if reply is None:
-        classification = "no_reply_observed"
+    if conflict:
+        classification = "chronology_conflict"
+    elif reply is None:
+        classification = ("no_reply_observed" if reply_at is None
+                          else "reply_time_unresolved")
     elif seen is None:
         classification = "reply_observed_seen_time_unresolved"
-    elif post_view is not None and post_view < 0:
-        classification = "chronology_conflict"
-    elif post_view is not None and post_view <= 60:
+    elif post_view <= 60:
         classification = "immediate_post_view"
-    elif post_view is not None and post_view <= 300:
+    elif post_view <= 300:
         classification = "short_post_view_delay"
     else:
         classification = "deferred_post_view_response"
@@ -1015,8 +1252,60 @@ def decode_response_timing(
         "send_to_reply_seconds": send_to_reply,
         "post_view_latency_seconds": post_view,
         "classification": classification,
-        "preferred_latency": "post_view" if post_view is not None else "send_to_reply",
+        "preferred_latency": ("post_view" if post_view is not None
+                              else "send_to_reply" if send_to_reply is not None
+                              else None),
+        "post_view_latency_status": ("chronology_conflict" if conflict
+                                     else "exact_interval" if post_view is not None
+                                     else "unresolved"),
+        "send_to_reply_status": ("chronology_conflict" if conflict
+                                 else "exact_interval" if send_to_reply is not None
+                                 else "unresolved"),
+        "send_to_reply_scope": "total_send_to_reply_elapsed",
+        "post_view_latency_scope": "seen_to_reply_elapsed",
+        "preferred_latency_scope": ("seen_to_reply_elapsed" if post_view is not None
+                                    else "total_send_to_reply_elapsed"
+                                    if send_to_reply is not None else None),
+        "preferred_latency_display_only": True,
+        "send_to_reply_substitutes_for_post_view": False,
+        "unseen_elapsed_is_response_latency": False,
+        "unresolved_view_excludes_post_view_interval": seen is None,
+        "latency_establishes_relational_state": False,
         "intent_inferred": False,
+        "consent_inferred": False,
+        "relational_state_mutated": False,
+    }
+
+
+def describe_reply_observation(*, delivery: dict[str, Any],
+                               timing: dict[str, Any],
+                               reply_at: str | None) -> dict[str, Any]:
+    """CAP-289: distinguish supplied observation coverage from private intent.
+
+    Missing reply metadata is not proof of an unanswered message, even with
+    a read receipt. No elapsed-time threshold or current clock is consulted.
+    """
+    if timing.get("classification") == "chronology_conflict":
+        status = "chronology_conflict"
+    elif reply_at is not None:
+        parsed = _dt(reply_at)
+        status = ("reply_timestamp_supplied" if parsed is not None
+                  and parsed.utcoffset() is not None else "reply_time_unresolved")
+    elif delivery.get("eventual_seen_established") is True:
+        status = "seen_no_reply_timestamp_supplied"
+    elif delivery.get("unseen_at_capture") is True:
+        status = "unseen_at_capture_reply_unresolved"
+    else:
+        status = "exposure_and_reply_unresolved"
+    return {
+        "schema": "MSC-REPLY-OBSERVATION-COVERAGE-1.0",
+        "status": status,
+        "scope": "supplied_record_only",
+        "intent": "unresolved",
+        "cause": "unresolved",
+        "absence_of_reply_established": False,
+        "nonresponse_inference_allowed": False,
+        "relational_state_mutation_allowed": False,
     }
 
 
@@ -1078,7 +1367,12 @@ def decode_domain_response(
     target_class: str | None,
     gate_effect: str | None = None,
 ) -> dict[str, Any]:
-    """Keep response, valence, explicitness, directedness and consent separate."""
+    """Keep response, valence, explicitness, directedness and consent separate.
+
+    CAP-281: intensity is not polarity. These are independent supplied axes;
+    a missing value remains unknown, regardless of the other axis. Neither
+    intensity nor valence establishes consent, selection or enactment.
+    """
     if semantic_valence is not None and not -1 <= float(semantic_valence) <= 1:
         raise ValueError("semantic_valence must be -1..1")
     for name, value in (
@@ -1119,6 +1413,9 @@ def decode_interaction_observation(
     """
     if not isinstance(observation, dict):
         raise ValueError("observation must be an object")
+    require_separate_story_availability(observation)
+    require_offline_ui_telemetry(provenance=observation)
+    require_cross_chat_reply_separation(observation)
     packet = decode_packet(
         {
             "checkmarks": observation.get("checkmarks"),
@@ -1199,6 +1496,7 @@ def decode_interaction_observation(
                 "explicit_reply_metadata"
             ),
             "source_tier": observation.get("source_tier") or "tier3",
+            "story_availability": observation.get("story_availability"),
         }
     )
     response = decode_domain_response(
@@ -1216,13 +1514,17 @@ def decode_interaction_observation(
         "delivery": packet["delivery"],
         "read_receipts": packet["read_receipts"],
         "presence": packet["presence"],
+        **({"story_availability": packet["story_availability"]}
+           if "story_availability" in packet else {}),
         "timing": packet["timing"],
+        "reply_observation_coverage": packet["reply_observation_coverage"],
         "channel": packet.get("channel"),
         "channel_classification": packet.get(
             "channel_classification"
         ),
         "exposure": packet.get("exposure"),
         "formal_reply_target": observation.get("reply_to"),
+        "cross_chat_inference_is_formal_reply": False,
         "reply_target": packet.get("reply_target"),
         "adjacency": packet.get("adjacency"),
         "response": response,
@@ -1309,6 +1611,34 @@ def merge_channel_events(events: Iterable[dict[str, Any]]) -> list[dict[str, Any
 
     rows.sort(key=key)
     for item in rows:
+        require_no_personal_d_durable_enacted_partnership_stage(provenance=item)
+        require_no_personal_c4_unofficial_bilateral_partner_role_frontier(provenance=item)
+        require_no_personal_c3_durable_behavioral_selection(provenance=item)
+        require_no_personal_c2_emerging_behavioral_selection(provenance=item)
+        require_no_personal_c1_partner_viability(provenance=item)
+        require_no_personal_c_to_d_stage(provenance=item)
+        require_no_personal_expressive_high_r_initiation(provenance=item)
+        require_no_personal_high_r_reciprocity(provenance=item)
+        require_no_personal_rc_escalation(provenance=item)
+        require_no_personal_rc_initiation(provenance=item)
+        require_no_personal_r9_choice_topic(provenance=item)
+        require_no_personal_r8_adjacency(provenance=item)
+        require_no_personal_receive_frontier(provenance=item)
+        require_no_personal_recalibration(provenance=item)
+        require_no_constraint_return_authority(provenance=item)
+        require_no_state_return_authority(provenance=item)
+        require_no_construction_depth_frontier(provenance=item)
+        require_no_floor_depth_frontier(provenance=item)
+        require_no_enacted_depth_frontier(provenance=item)
+        require_no_selected_depth_frontier(provenance=item)
+        require_no_selectable_depth_frontier(provenance=item)
+        require_no_flow_depth_frontier(provenance=item)
+        require_no_observable_depth_frontier(provenance=item)
+        require_no_attention_allocation_prior(provenance=item)
+        require_no_halo_icon_only_authority(provenance=item)
+        require_no_multichat_sustain_weighting(provenance=item)
+        require_no_attention_switch_candidate(provenance=item)
+        require_cross_chat_reply_separation(item)
         item.setdefault("cross_chat_link", "unresolved")
         item.setdefault("formal_reply_target", None)
         reply_target = decode_reply_target(
@@ -1334,6 +1664,9 @@ def decode_packet(packet: dict[str, Any]) -> dict[str, Any]:
     """Produce a deterministic decoder record from structured source metadata."""
     if not isinstance(packet, dict):
         raise ValueError("packet must be an object")
+    require_separate_story_availability(packet)
+    require_offline_ui_telemetry(provenance=packet)
+    require_cross_chat_reply_separation(packet)
     channel_classification = decode_channel_classification(
         packet.get("channel"),
         channel_type=(
@@ -1416,9 +1749,14 @@ def decode_packet(packet: dict[str, Any]) -> dict[str, Any]:
         observed_at=packet.get("presence_observed_at"),
         source_confidence=packet.get("presence_source_confidence"),
     )
+    # The earliest receipt of several viewers is not a uniquely linked view.
+    # Preserve receipts separately; do not manufacture a response interval.
     timing = decode_response_timing(
         sent_at=packet.get("sent_at"),
-        seen_at=read_receipts.get("earliest_seen_at"),
+        seen_at=(read_receipts.get("earliest_seen_at")
+                 if read_receipts.get("receipt_count") == 1
+                 and read_receipts.get("earliest_seen_precision") == "exact"
+                 else None),
         reply_at=packet.get("reply_at"),
     )
     return {
@@ -1426,11 +1764,16 @@ def decode_packet(packet: dict[str, Any]) -> dict[str, Any]:
         "delivery": delivery,
         "read_receipts": read_receipts,
         "presence": presence,
+        **({"story_availability": decode_story_availability(packet["story_availability"])}
+           if packet.get("story_availability") is not None else {}),
         "timing": timing,
+        "reply_observation_coverage": describe_reply_observation(
+            delivery=delivery, timing=timing, reply_at=packet.get("reply_at")),
         "channel": packet.get("channel"),
         "channel_classification": channel_classification,
         "exposure": exposure,
         "formal_reply_target": packet.get("formal_reply_target"),
+        "cross_chat_inference_is_formal_reply": False,
         "reply_target": reply_target,
         "adjacency": adjacency,
         "source_tier": packet.get("source_tier") or "tier3",

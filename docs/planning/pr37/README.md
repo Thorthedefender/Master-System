@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112 and 115 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114 and 116 partially implemented, validation pending; 117–500 remain OPEN. No transaction formally accepted.
+Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115 and 118 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114 and 116–117 partially implemented, validation pending; 119–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -153,8 +153,8 @@ Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 11
 | PR37-114 | PARTIAL_VALIDATION_PENDING | Outcome taxonomy |
 | PR37-115 | IMPLEMENTED_VALIDATION_PENDING | Decision evidence registry |
 | PR37-116 | PARTIAL_VALIDATION_PENDING | Goal conflict arbitration |
-| PR37-117 | OPEN | Owner preference precedence |
-| PR37-118 | OPEN | Hard constraint optimization |
+| PR37-117 | PARTIAL_VALIDATION_PENDING | Owner preference precedence |
+| PR37-118 | IMPLEMENTED_VALIDATION_PENDING | Hard constraint optimization |
 | PR37-119 | OPEN | Risk tier model |
 | PR37-120 | OPEN | Rollback feasibility |
 | PR37-121 | OPEN | Decision scope preview |
@@ -889,3 +889,10 @@ Next scoped transaction: PR37-115 (Decision evidence registry).
 PR37-115 `70e7f7d`: native minimized decision evidence journal atomically persisted with matrix candidates; exact cycle/revision/outcome links, policy and candidate alternatives, bounded cycle pagination, receipt reconstruction and persisted row verification. No raw observation, goal, trace, plan-step or blocker text copied. Existing raw stores unchanged; digests are not encryption, and live cross-store revalidation is not automatic. Additive registry table/index requires historical-volume and rollback testing. PR37-116 `6fcaddb`: bounded per-request goal target and resource contention index, capacity overrun and exclusive claim detection, explicit missing coverage and no automatic winner; digest-pinned review proposal, native core/executive verification, revision binding and existing process-local writer fence extended to review/supersession. PARTIAL: actual authenticated owner arbitration, native resource identity and cross-cycle/distributed locking remain absent. Fifteen synthetic regression methods added, unexecuted; full checkout/runtime verification not performed. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114 and 116 remain partial.
 
 Next scoped transaction: PR37-117 (Owner preference precedence).
+
+
+## PR37 implementation batch 117–118
+
+PR37-117 `56c0e9c`: structured current/historical soft step preference precedence, exact override digests and revision references, scoped review-only weights, mandatory dependency exclusion guard, native verification and plan revision binding. PARTIAL: actual owner identity, authenticated learned-preference store and cross-session persistence remain outstanding; historical-only reports held. PR37-118 `94f0098`: separate projected hard constraint and dependency filter before preference comparison, exact cost/risk ceilings and cumulative resource envelope checks, rejected alternatives never scored, stable bounded review ranking with no automatic winner, native verification and revision binding. Actual plan feasibility, live capacity, and authenticated evidence remain independently held; not an arbitrary constraint solver or execution scheduler. Sixteen synthetic regression methods added, unexecuted; full local checkout/runtime verification not performed. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117 remain partial.
+
+Next scoped transaction: PR37-119 (Risk tier model).

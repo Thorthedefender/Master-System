@@ -1,0 +1,42 @@
+# PR36 — 500-transaction stabilization build ledger
+
+Status: **planned / implementation in progress; not deployed**  
+Baseline: repaired main `136fd3202b804ddd931a0a71a2b5761f84421e2b` (PR44).  
+Authorized expansion: 2026-12-15.
+
+## Scope and numbering
+
+The original ten locked workstreams each have exactly 50 distinct implementation transactions. PR36-001 through PR36-500 are new planned work, not a claim that these defects all exist. Transaction 00 (branch synchronization and baseline diagnostic) remains a separate prerequisite outside the 500, with fresh host measurement and executable verification still open. Existing capabilities should be verified and repaired where necessary, not duplicated.
+
+| Workstream | Range | Planned | Ledger |
+|---|---|---:|---|
+| Ingest review overload | 001–050 | 50 | [Workstream 1](workstream-01.md) |
+| Blocked ingest recovery | 051–100 | 50 | [Workstream 2](workstream-02.md) |
+| Stopped handoff recovery | 101–150 | 50 | [Workstream 3](workstream-03.md) |
+| People identity pipeline | 151–200 | 50 | [Workstream 4](workstream-04.md) |
+| Relationship extraction | 201–250 | 50 | [Workstream 5](workstream-05.md) |
+| Relational memory | 251–300 | 50 | [Workstream 6](workstream-06.md) |
+| Semantic memory conversion/yield | 301–350 | 50 | [Workstream 7](workstream-07.md) |
+| Learning review overload | 351–400 | 50 | [Workstream 8](workstream-08.md) |
+| Fabric event efficiency / duplicate or recycle-loop audit | 401–450 | 50 | [Workstream 9](workstream-09.md) |
+| End-to-end unattended completion and recovery | 451–500 | 50 | [Workstream 10](workstream-10.md) |
+| Total | 001–500 | 500 | 0 accepted at planning checkpoint |
+
+## Execution and acceptance
+
+1. Complete transaction 00: verify the read-only baseline audit and capture owner-authorized aggregate host metrics. September figures are historical, not current targets.
+2. Work one numbered transaction at a time unless owner explicitly changes batch size. Inspect existing implementation, tests, and dependencies before modifying. Record whether repair, upgrade, or existing capability verification is appropriate; do not implement duplicate engines.
+3. Each transaction requires a scoped implementation or existing-capability evidence, focused regression coverage (including failure paths), evidence references and explicit residual limits. Record status in the acceptance register. A planned criterion is not a test result.
+4. Preserve scope permissions, explicit consent, human review, source provenance, retention, and withdrawal. Never use backlog reduction as justification for bypassing review. No covert surveillance, inferred private interpersonal states, sensitive profiling, or unauthorized identity/relationship linking. Workstreams 4–6 focus on explicitly authorized identity records, technical entity links, and supported declared relationships.
+5. Prefer additive versioned schema changes, legacy persisted-state tests, idempotency, bounded retries, atomic receipts, and isolated rollback/restore drills. Never automatically restore or overwrite live databases. Keep PR44 startup and deployment safeguards intact.
+6. Verify each workstream's dependencies before acceptance. Baseline instrumentation precedes routing changes; blocked ingest and handoff state contracts precede downstream completion; authorized identity and explicit relationship contracts precede relational memory; semantic provenance precedes learning; event invariants span all stages; final end-to-end tests depend on all earlier blocking items. Cross-cutting work may be brought forward only with documented dependency rationale.
+7. Distinguish synthetic validation, repository implementation, owner-approved host pilot, and production acceptance. Keep the original PR33/43 migration acceptance gates separate; this ledger does not certify them.
+8. No manual GitHub Actions, merge into main, production deployment, or actual corpus execution without owner instruction. Before release require the applicable legacy-database upgrade test, CI checks, verified backup, isolated rollback evidence, controlled host pilot and owner sign-off.
+
+## Acceptance register
+
+Start at 0/500 accepted. Every transaction listed in the ten workstream files is open by default until an evidence-backed acceptance entry is recorded. An implementation-only receipt does not satisfy live acceptance.
+
+| Transaction | Status | Implementation / existing capability | Test evidence | Host/owner acceptance or rationale | Residual blockers |
+|---|---|---|---|---|---|
+| 00 (prerequisite; not counted) | In progress | 7619aed | Pending | Fresh aggregate host baseline pending | No host measurement |

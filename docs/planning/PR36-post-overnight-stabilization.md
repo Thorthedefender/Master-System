@@ -78,3 +78,7 @@ Owner authorized implementation on 2026-12-15 after PR44 recovery. Preserve the 
 
 Run locally on a verified ingest SQLite database with `python ops/maintenance/msc_ingest_review_audit.py /path/to/ingest.sqlite3`. The tool opens an existing database read-only, does not initialize a store, and refuses missing schemas. Unknown reasons require investigation; protected review gates are not candidates for automatic approval. No runtime acceptance is implied by adding the tool.
 
+
+## Expanded build ledger — 500 transactions
+
+Owner requested fifty distinct major repair and upgrade transactions for each of the ten locked scope items. See [the master build ledger](pr36/README.md) for ranges, individual acceptance criteria, dependency ordering and the acceptance register. Transaction 00 is a separate prerequisite; all 500 new transactions are open. No scope item is removed. The work is planned, not implemented or verified by this expansion.

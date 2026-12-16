@@ -91,6 +91,7 @@ from services.fabric.msc_deadline_feasibility import assess as assess_deadlines,
 from services.fabric.msc_planning_horizon import assess as assess_horizon, verify_cycle_horizon
 from services.fabric import msc_selective_replanning as replanning
 from services.fabric import msc_effect_divergence as divergence
+from services.fabric import msc_decision_idempotency as decision_operations
 from services.fabric.msc_plan_approval import DDL as PLAN_REVIEW_DDL, authorize as authorize_plan_review, review_receipt as plan_review_receipt, store_or_check as store_or_check_plan_review
 from services.fabric.msc_source_dependencies import index as source_index, validate_current, verify_current_cycle
 from services.fabric.msc_replay_cache import bind_dependencies
@@ -204,6 +205,7 @@ class CognitiveCycleEngine:
             con.execute(compensation_registry.DDL)
             con.executescript(reservations.DDL)
             con.execute(divergence.DDL)
+            con.executescript(decision_operations.DDL)
 
     @staticmethod
     def _observation_facts(observations: dict[str, Any]) -> dict[str, Any]:
@@ -891,7 +893,7 @@ class CognitiveCycleEngine:
 
     @contextual("cycle")
     @arbitrate_cognitive_write
-    def _plan_review(self, headers, body, *, record, rejection_recording=False):
+    def _plan_review(self, headers, body, *, record, rejection_recording=False, operation_key=None):
         """Internal only: bind review to a stored completed candidate, never dispatch."""
         from datetime import datetime, timezone
         if not explicit_scope():
@@ -953,10 +955,23 @@ class CognitiveCycleEngine:
             corrections.require_not_corrected(con,stored["cycle_id"])
             if not rejection_recording or record:
                 rejections.require_not_rejected(con,stored)
-            return store_or_check_plan_review(con,receipt,record=record,now=datetime.now(timezone.utc))
+            now=datetime.now(timezone.utc)
+            if operation_key is None:
+                return store_or_check_plan_review(con,receipt,record=record,now=now)
+            if not record or rejection_recording:
+                raise ValueError("decision_operation_record_only")
+            binding=decision_operations.bind(operation_key,"record_plan_review",receipt,{})
+            saved=decision_operations.lookup(con,binding)
+            if saved is not None:
+                current_receipt=store_or_check_plan_review(con,receipt,record=False,now=now)
+                if saved["result"]!=current_receipt:
+                    raise ValueError("decision_operation_native_receipt_mismatch")
+                return saved
+            result=store_or_check_plan_review(con,receipt,record=True,now=now)
+            return decision_operations.record(con,binding,result,now)
 
-    def record_plan_review(self, headers, body):
-        return self._plan_review(headers,body,record=True)
+    def record_plan_review(self, headers, body, *, operation_key=None):
+        return self._plan_review(headers,body,record=True,operation_key=operation_key)
 
     def recheck_plan_review(self, headers, body):
         return self._plan_review(headers,body,record=False)

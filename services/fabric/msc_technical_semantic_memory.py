@@ -16,6 +16,7 @@ import json
 import os
 import re
 import time
+import sqlite3
 
 from services.identity.msc_identity_enrollment import opaque, fields, digest, stamp
 
@@ -29,7 +30,7 @@ TIME_BUDGET=0.5
 CLASSES={"technical_manifest","technical_measurement","protected_review"}
 FORMATS={"jsonl","csv","fact_lines"}
 PROPERTIES={"version","status","enabled","component_count","port_count"}
-ACTIONS={"stage","review","view","remove"}
+ACTIONS={"stage","review","view","remove","index"}
 KEY_FIELDS={"source_id","source_revision"}
 VERSION=re.compile(r"[0-9]{1,8}(?:\.[0-9]{1,8}){0,3}\Z")
 SHA=re.compile(r"[a-f0-9]{64}\Z")
@@ -138,6 +139,31 @@ def install(conn):
             reason TEXT NOT NULL, recorded_at TEXT NOT NULL,
             PRIMARY KEY(candidate_id,revision),
             FOREIGN KEY(candidate_id) REFERENCES technical_semantic_candidate(candidate_id)
+        );
+        CREATE TABLE IF NOT EXISTS technical_semantic_receipt(
+            candidate_id TEXT NOT NULL, operation_key TEXT NOT NULL, request_digest TEXT NOT NULL,
+            receipt_json TEXT NOT NULL, PRIMARY KEY(candidate_id,operation_key),
+            FOREIGN KEY(candidate_id) REFERENCES technical_semantic_candidate(candidate_id)
+        );
+        CREATE TABLE IF NOT EXISTS technical_semantic_index_generation(
+            project TEXT NOT NULL, principal TEXT NOT NULL, scope_digest TEXT NOT NULL,
+            generation TEXT NOT NULL, config TEXT NOT NULL, created_at TEXT NOT NULL,
+            PRIMARY KEY(project,principal,scope_digest)
+        );
+        CREATE TABLE IF NOT EXISTS technical_semantic_index_entry(
+            project TEXT NOT NULL, principal TEXT NOT NULL, scope_digest TEXT NOT NULL,
+            generation TEXT NOT NULL, candidate_id TEXT NOT NULL, candidate_revision INTEGER NOT NULL,
+            content_id TEXT NOT NULL, subject_id TEXT NOT NULL, property TEXT NOT NULL,
+            PRIMARY KEY(project,principal,scope_digest,candidate_id),
+            FOREIGN KEY(candidate_id) REFERENCES technical_semantic_candidate(candidate_id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_semantic_lookup
+            ON technical_semantic_index_entry(project,principal,scope_digest,subject_id,property);
+        CREATE TABLE IF NOT EXISTS technical_semantic_attempt(
+            project TEXT NOT NULL, principal TEXT NOT NULL, source_id TEXT NOT NULL,
+            source_revision TEXT NOT NULL, grant_digest TEXT NOT NULL, attempts INTEGER NOT NULL,
+            state TEXT NOT NULL, reason TEXT NOT NULL, changed_at TEXT NOT NULL,
+            PRIMARY KEY(project,principal,source_id,source_revision,grant_digest)
         );
         COMMIT;
     """)
@@ -453,7 +479,7 @@ def preview(store,scope,body):
 
 def review(store,scope,body):
     scope.require("review")
-    fields(body,KEY_FIELDS|{"candidate_id","action","revision","preview_token","confirm"})
+    fields(body,KEY_FIELDS|{"candidate_id","action","revision","preview_token","confirm"},{"operation_key"})
     action=body["action"]
     if action not in ("accept","decline") or body["confirm"] is not True or type(body["revision"]) is not int:
         raise ValueError("invalid_semantic_review")
@@ -461,6 +487,15 @@ def review(store,scope,body):
     with closing(store.connect()) as c,c:
         c.execute("BEGIN IMMEDIATE")
         key,source,row=_selected(c,scope,body,now[:10])
+        operation=opaque(body.get("operation_key",body["preview_token"]))
+        request_digest=digest([SCHEMA,scope.project,scope.principal,key,source["grant_digest"],
+            row["candidate_id"],action,body["revision"],body["preview_token"]])
+        previous=c.execute("SELECT request_digest,receipt_json FROM technical_semantic_receipt WHERE candidate_id=? AND operation_key=?",
+            (row["candidate_id"],operation)).fetchone()
+        if previous:
+            if previous["request_digest"]!=request_digest:
+                raise ValueError("semantic_operation_key_conflict")
+            return {**json.loads(previous["receipt_json"]),"idempotent_replay":True}
         conflict=_conflict(c,scope,row,now[:10])
         token=digest([SCHEMA,scope.project,scope.principal,key,source["grant_digest"],row["candidate_id"],
             row["revision"],row["changed_at"],action,conflict])
@@ -474,11 +509,16 @@ def review(store,scope,body):
         c.execute("UPDATE technical_semantic_candidate SET status=?,reason=?,revision=?,changed_at=? WHERE candidate_id=?",
             (status,reason,rev,now,row["candidate_id"]))
         c.execute("INSERT INTO technical_semantic_review VALUES(?,?,?,?,?)",(row["candidate_id"],rev,status,reason,now))
-        return {**_public(key,{**row,"status":status,"reason":reason,"revision":rev}),"automatic_accepted":False}
+        receipt={**_public(key,{**row,"status":status,"reason":reason,"revision":rev}),"automatic_accepted":False}
+        c.execute("INSERT INTO technical_semantic_receipt VALUES(?,?,?,?)",
+            (row["candidate_id"],operation,request_digest,json.dumps(receipt,sort_keys=True,separators=(",",":"))))
+        return {**receipt,"idempotent_replay":False}
 
 
 def _purge(c,scope,key,reason):
     args=(scope.project,scope.principal,*key)
+    c.execute("""DELETE FROM technical_semantic_receipt WHERE candidate_id IN (SELECT candidate_id
+        FROM technical_semantic_candidate WHERE project=? AND principal=? AND source_id=? AND source_revision=?)""",args)
     c.execute("""DELETE FROM technical_semantic_review WHERE candidate_id IN (SELECT candidate_id
         FROM technical_semantic_candidate WHERE project=? AND principal=? AND source_id=? AND source_revision=?)""",args)
     count=c.execute("DELETE FROM technical_semantic_candidate WHERE project=? AND principal=? AND source_id=? AND source_revision=?",args).rowcount
@@ -613,3 +653,193 @@ def accepted_page(store,scope,after="",limit=50):
         return {"schema":SCHEMA,"items":[facts[k] for k in ids[:limit]],
             "next":ids[limit-1] if len(ids)>limit else None,"visible_unique_records":len(facts),
             "current_scope_enforced":True,"native_index_used":False}
+
+
+INDEX_CONFIG="technical-exact-subject-property-v1"
+MAX_BATCH=10
+MAX_RETRIES=3
+
+
+def _scope_digest(scope):
+    return digest([scope.project,scope.principal,sorted((list(k),v) for k,v in scope.sources.items())])
+
+
+def _index_rows(c,scope,today):
+    return sorted((r["candidate_id"],r["revision"],r["content_id"],r["subject_id"],r["property"])
+        for _,_,r in _rows(c,scope,today) if r["status"]=="accepted" and not _conflict(c,scope,r,today))
+
+
+def _index_plan(c,scope,today):
+    rows=_index_rows(c,scope,today)
+    sd=_scope_digest(scope)
+    token=digest([INDEX_CONFIG,CONFIG,sd,rows])
+    return sd,token,rows
+
+
+def index_preview(store,scope):
+    scope.require("index")
+    with closing(store.connect()) as c,c:
+        c.execute("BEGIN")
+        sd,token,rows=_index_plan(c,scope,stamp()[:10])
+        return {"schema":SCHEMA,"preview_token":token,"candidate_count":len(rows),
+            "unique_count":len({r[2] for r in rows}),"index_config":INDEX_CONFIG,
+            "external_embedding":False,"read_only":True}
+
+
+def index_commit(store,scope,body):
+    scope.require("index")
+    fields(body,{"preview_token","confirm"})
+    if body["confirm"] is not True:
+        raise ValueError("confirmation_required")
+    with closing(store.connect()) as c,c:
+        c.execute("BEGIN IMMEDIATE")
+        sd,token,rows=_index_plan(c,scope,stamp()[:10])
+        if opaque(body["preview_token"])!=token:
+            raise ValueError("semantic_index_preview_changed")
+        args=(scope.project,scope.principal,sd)
+        c.execute("DELETE FROM technical_semantic_index_entry WHERE project=? AND principal=? AND scope_digest=?",args)
+        c.executemany("INSERT INTO technical_semantic_index_entry VALUES(?,?,?,?,?,?,?,?,?)",
+            [(*args,token,*r) for r in rows])
+        c.execute("""INSERT INTO technical_semantic_index_generation VALUES(?,?,?,?,?,?)
+            ON CONFLICT(project,principal,scope_digest) DO UPDATE SET generation=excluded.generation,
+            config=excluded.config,created_at=excluded.created_at""",(*args,token,INDEX_CONFIG,stamp()))
+        return {"schema":SCHEMA,"generation":token,"candidate_count":len(rows),
+            "external_embedding":False,"index_config":INDEX_CONFIG}
+
+
+def search(store,scope,subject,prop,limit=50):
+    scope.require("view")
+    subject=opaque(subject)
+    if prop not in PROPERTIES or type(limit) is not int or not 1<=limit<=100:
+        raise ValueError("invalid_semantic_search")
+    today=stamp()[:10]
+    with closing(store.connect()) as c,c:
+        c.execute("BEGIN")
+        sd,token,rows=_index_plan(c,scope,today)
+        args=(scope.project,scope.principal,sd)
+        generation=c.execute("SELECT generation,config FROM technical_semantic_index_generation WHERE project=? AND principal=? AND scope_digest=?",args).fetchone()
+        use_index=bool(generation and tuple(generation)==(token,INDEX_CONFIG))
+        expected={r[0] for r in rows if r[3:]==(subject,prop)}
+        if use_index:
+            indexed={r[0] for r in c.execute("""SELECT candidate_id FROM technical_semantic_index_entry
+                WHERE project=? AND principal=? AND scope_digest=? AND generation=? AND subject_id=? AND property=?""",
+                (*args,token,subject,prop))}
+            use_index=indexed==expected
+        # The index is advisory, not authority. A stale or corrupted index
+        # falls back to the current independently verified canonical snapshot.
+        items={}
+        for key,source,row in _rows(c,scope,today):
+            if row["candidate_id"] not in expected:
+                continue
+            public=_public(key,row)
+            item=items.setdefault(row["content_id"],{"content_id":row["content_id"],"subject":subject,
+                "property":prop,"value":public["value"],"provenance":[]})
+            item["provenance"].append(public)
+        return {"schema":SCHEMA,"items":[items[k] for k in sorted(items)[:limit]],
+            "visible_unique_records":len(items),"index_current":use_index,
+            "external_embedding":False,"current_scope_enforced":True}
+
+
+def reprocess_preview(store,scope,body):
+    scope.require("stage")
+    fields(body,KEY_FIELDS|{"content_base64"})
+    key=_key(body)
+    grant=_grant(scope,key)
+    encoded=body["content_base64"]
+    if not isinstance(encoded,str) or len(encoded)>((MAX_BYTES+2)//3)*4:
+        raise ValueError("source_size_limit")
+    raw=base64.b64decode(encoded,validate=True)
+    if _sha(raw)!=grant["sha256"] or stamp()[:10]>=grant["retain_until"]:
+        raise PermissionError("semantic_source_not_authorized")
+    try:
+        units,_=extract(raw,grant)
+    except Abstain as exc:
+        return {"schema":SCHEMA,"held":True,"reason":str(exc),"read_only":True}
+    with closing(store.connect()) as c,c:
+        c.execute("BEGIN")
+        known={r["content_id"] for _,_,r in _rows(c,scope,stamp()[:10])}
+        ids={_content_id(scope,u) for u in units}
+        stale=0
+        prior=grant["supersedes_revision"]
+        if prior:
+            old=_source(c,scope,(key[0],prior))
+            if old and old["disposition"]=="staged":
+                stale=sum(1 for k,_,_ in _rows(c,scope,stamp()[:10]) if k==(key[0],prior))
+        return {"schema":SCHEMA,"held":False,"units":len(units),"new_unique":len(ids-known),
+            "duplicate_unique":len(ids&known),"prior_units_to_invalidate":stale,"config":CONFIG,"read_only":True}
+
+
+def batch_stage(store,scope,body):
+    """Explicit bounded submission, round-robin by permitted source class.
+    No unattended worker; caller retains source bytes and retries explicitly.
+    """
+    scope.require("stage")
+    fields(body,{"items","confirm"})
+    if body["confirm"] is not True or not isinstance(body["items"],list) or not 1<=len(body["items"])<=MAX_BATCH:
+        raise ValueError("invalid_semantic_batch")
+    groups={}
+    seen=set()
+    for item in body["items"]:
+        fields(item,KEY_FIELDS|{"content_base64"})
+        key=_key(item)
+        grant=_grant(scope,key)
+        if key in seen:
+            raise ValueError("duplicate_batch_source")
+        seen.add(key)
+        groups.setdefault(grant["source_class"],[]).append(item)
+    results=[]
+    while any(groups.values()):
+        for kind in sorted(groups):
+            if not groups[kind]:
+                continue
+            item=groups[kind].pop(0)
+            key=_key(item)
+            grant=_grant(scope,key)
+            args=(scope.project,scope.principal,*key,digest(grant))
+            try:
+                with closing(store.connect()) as c,c:
+                    c.execute("BEGIN IMMEDIATE")
+                    row=c.execute("""SELECT attempts,state FROM technical_semantic_attempt
+                        WHERE project=? AND principal=? AND source_id=? AND source_revision=? AND grant_digest=?""",args).fetchone()
+                    attempts=row["attempts"] if row else 0
+                    if attempts>=MAX_RETRIES and row["state"]=="retryable":
+                        results.append({**dict(zip(("source_id","source_revision"),key)),"state":"held","reason":"retry_budget_exhausted"})
+                        continue
+                try:
+                    outcome=stage(store,scope,{**item,"confirm":True})
+                    state,reason="completed",outcome["reason"]
+                except sqlite3.OperationalError as exc:
+                    if getattr(exc,"sqlite_errorcode",0)&255 not in (sqlite3.SQLITE_BUSY,sqlite3.SQLITE_LOCKED):
+                        raise
+                    state,reason="retryable","database_busy"
+                except (ValueError,PermissionError):
+                    state,reason="held","source_request_rejected"
+                with closing(store.connect()) as c,c:
+                    c.execute("BEGIN IMMEDIATE")
+                    c.execute("""INSERT INTO technical_semantic_attempt VALUES(?,?,?,?,?,?,?,?,?)
+                        ON CONFLICT(project,principal,source_id,source_revision,grant_digest) DO UPDATE SET
+                        attempts=technical_semantic_attempt.attempts+excluded.attempts,state=excluded.state,
+                        reason=excluded.reason,changed_at=excluded.changed_at""",
+                        (*args,int(state=="retryable"),state,reason,stamp()))
+                results.append({"source_id":key[0],"source_revision":key[1],"state":state,"reason":reason})
+            except sqlite3.Error:
+                results.append({"source_id":key[0],"source_revision":key[1],"state":"unavailable",
+                    "reason":"attempt_storage_unavailable"})
+    return {"schema":SCHEMA,"items":results,"external_transfer":False,"automatic_acceptance":False}
+
+
+def diagnostics(store,scope):
+    scope.require("view")
+    result=inventory(store,scope,limit=1)
+    counts={}
+    with closing(store.connect()) as c,c:
+        c.execute("BEGIN")
+        for key,grant in scope.sources.items():
+            row=c.execute("""SELECT state,reason,attempts FROM technical_semantic_attempt WHERE project=? AND principal=?
+                AND source_id=? AND source_revision=? AND grant_digest=?""",(scope.project,scope.principal,*key,digest(grant))).fetchone()
+            if row:
+                reason="retry_budget_exhausted" if row["state"]=="retryable" and row["attempts"]>=MAX_RETRIES else row["reason"]
+                counts[reason]=counts.get(reason,0)+1
+    result.pop("items",None)
+    result.pop("next",None)
+    return {**result,"attempt_reasons":counts,"external_embedding":"disabled","worker":"explicit_batch_only"}

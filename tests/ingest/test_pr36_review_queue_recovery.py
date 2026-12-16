@@ -17,6 +17,7 @@ class QueueRecoveryTests(unittest.TestCase):
         self.review=IngestReview(self.store,reconcile_existing=False)
         self.store.create_job(job_id="j",source_name="fixture",source_path="/fixture",
             source_sha256="a"*64,size_bytes=1,source_project=None)
+        self.store.finish_job("j",status="STAGED",disposition="REVIEW_REQUIRED",summary={})
 
     def add(self,ident,domain="archive",lane="REVIEW_REQUIRED"):
         self.store.add_artifact({"id":ident,"job_id":"j","relative_path":ident+".txt",

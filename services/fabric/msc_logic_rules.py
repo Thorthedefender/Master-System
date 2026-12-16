@@ -241,6 +241,8 @@ class LogicRuleStore:
         if len(facts)>300 or not rule_projection["complete"]:
             raise ValueError("native_rule_input_budget_exceeded")
         seed=original if preserve_conflicts else current
+        from services.fabric.msc_reasoning_deadline import checkpoint
+        checkpoint()
         snapshot=pin(seed,rules,max_rounds,protected,blocked_key,bool(preserve_conflicts))
         outcome=compute(snapshot)
         evaluation_id = str(uuid.uuid4())
@@ -253,7 +255,9 @@ class LogicRuleStore:
             "external_execution": False,
         }
         verify_replay(result,seed)
+        checkpoint()
         with self._lock, self._connect() as con:
+            checkpoint()
             con.execute(
                 "INSERT INTO logic_evaluations VALUES(?,?,?,?)",
                 (evaluation_id, json.dumps(facts, sort_keys=True), json.dumps(result, sort_keys=True), _now()),

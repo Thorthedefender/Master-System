@@ -50,6 +50,7 @@ from services.fabric.msc_context_authority_boundary import assess as assess_boun
 from services.fabric.msc_model_response_validation import assess_cycle as assess_model_response, verify_cycle_model_response
 from services.fabric.msc_reasoning_model_registry import verify_cycle_selection
 from services.fabric.msc_inference_fallback import configured_fallback, verify_cycle_fallback
+from services.fabric.msc_reasoning_deadline import deadline_scope, enter_stage, checkpoint, policy_receipt
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
@@ -226,12 +227,14 @@ class CognitiveCycleEngine:
         budget=ContextBudget(goal,observations,constraints)
         cycle_id = str(uuid.uuid4())
         journal = StageJournal(self._connect,current_context().run_id,"core")
-        journal.advance("context",cycle_id)
-        try:
-            return self._run_candidate(goal,observations,constraints,cycle_id,journal,budget)
-        except BaseException:
-            journal.fail()
-            raise
+        with deadline_scope():
+            enter_stage("context")
+            journal.advance("context",cycle_id)
+            try:
+                return self._run_candidate(goal,observations,constraints,cycle_id,journal,budget)
+            except BaseException:
+                journal.fail()
+                raise
 
     def _run_candidate(self,goal,observations,constraints,cycle_id,journal,budget):
         require_sources(self.memory,self.world,observations)
@@ -280,6 +283,8 @@ class CognitiveCycleEngine:
             f"Read {len(world_context['relevant_entities'])} relevant World Model entities and {len(world_context['relevant_relations'])} relations without mutating world state.",
         )
 
+        checkpoint()
+        enter_stage("inference")
         journal.advance("inference",cycle_id)
         associative = self.fabric.reason(goal=goal, premises=premises, limit=10, context_goal=goal)
         reasoning = allocate_associations(budget,associative["reasoning"])
@@ -318,6 +323,7 @@ class CognitiveCycleEngine:
         evidence=evidence_envelope(observations,runtime_facts,logical)
         evidence["model_selection"]=model_selection
         evidence["inference_fallback"]=fallback_receipt
+        evidence["reasoning_deadline_policy"]=policy_receipt()
         evidence["rule_revision_replay"]=verify_replay(logical,facts)
         contradiction_graph=build_graph(evidence,world_context)
         if contradiction_graph["count"]:
@@ -474,29 +480,48 @@ class CognitiveCycleEngine:
             "feedback_expected": True,
             "world_state_mutated": False,
         }
+        checkpoint()
+        enter_stage("verification")
         journal.advance("verification",cycle_id)
         verify_cycle_ledger(result)
+        checkpoint()
         verify_cycle_alternatives(result)
+        checkpoint()
         verify_cycle_causality(result)
+        checkpoint()
         verify_cycle_steps(result)
+        checkpoint()
         verify_cycle_replay(result)
+        checkpoint()
         verify_cycle_constraints(result)
+        checkpoint()
         verify_cycle_numerics(result)
+        checkpoint()
         verify_cycle_temporal(result)
+        checkpoint()
         verify_cycle_calibration(result)
+        checkpoint()
         verify_cycle_boundary(result)
+        checkpoint()
         verify_cycle_selection(result)
+        checkpoint()
         verify_cycle_fallback(result)
+        checkpoint()
         evidence["model_response_validation"]=assess_model_response(result)
         verify_cycle_model_response(result)
+        checkpoint()
         evidence["structured_inference"]=build_inference(result)
         verify_cycle_inference(result)
+        checkpoint()
         result["context_compression"]=compress_context(result)
         verify_context(result,result["context_compression"])
         verify_candidate(result,current_context().run_id)
+        checkpoint()
+        enter_stage("disposition")
         now = _now()
         with self._lock, self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
+            checkpoint()
             result["cognitive_lifecycle"]=journal.advance("disposition",cycle_id,con=con)
             sequence = con.execute("INSERT INTO cognitive_causal_sequence(operation_id,operation,parent_cycle_id) VALUES(?,'cycle',NULL)", (cycle_id,)).lastrowid
             result["causal_order"] = {"sequence": sequence, "scope": "native_cycle_store", "wall_time_is_order": False}
@@ -504,6 +529,7 @@ class CognitiveCycleEngine:
                 "INSERT INTO cognitive_cycles VALUES(?,?,?,?,?,?)",
                 (cycle_id, goal, json.dumps(observations, sort_keys=True), json.dumps(constraints), json.dumps(result, sort_keys=True), now),
             )
+            checkpoint()
         return {"ok": True, "cycle": result, "created_at": now}
 
     @contextual("feedback")

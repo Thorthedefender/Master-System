@@ -34,6 +34,7 @@ from services.fabric.msc_context_authority_boundary import verify_cycle_boundary
 from services.fabric.msc_model_response_validation import verify_cycle_model_response
 from services.fabric.msc_reasoning_model_registry import verify_cycle_selection
 from services.fabric.msc_inference_fallback import verify_cycle_fallback
+from services.fabric.msc_reasoning_deadline import deadline_scope, enter_stage, checkpoint, policy_receipt
 
 SCHEMA = "MSC-COGNITIVE-RUNTIME-1.5"
 
@@ -57,34 +58,55 @@ class CognitiveRuntimeCoordinator:
             constraints: list[str] | None = None) -> dict[str, Any]:
         inputs,_ = validate_inputs(goal,observations,constraints)
         journal = StageJournal(self.cycle_engine._connect,current_context().run_id,"executive")
-        journal.advance("context")
-        try:
-            return self._run_executive(inputs,journal)
-        except BaseException:
-            journal.fail()
-            raise
+        with deadline_scope():
+            enter_stage("context")
+            journal.advance("context")
+            try:
+                return self._run_executive(inputs,journal)
+            except BaseException:
+                journal.fail()
+                raise
 
     def _run_executive(self,inputs,journal):
+        checkpoint()
         result = self.cycle_engine.run(**inputs)
+        enter_stage("inference")
         cycle = result["cycle"]
         journal.advance("inference",cycle["cycle_id"])
         if cycle.get("runtime_context") != current_context().receipt():
             raise ValueError("runtime_context_receipt_mismatch")
         retained=verify_context(cycle,cycle["context_compression"])
+        if retained["evidence"]["reasoning_deadline_policy"]!=policy_receipt():
+            raise ValueError("reasoning_deadline_policy_mismatch")
+        checkpoint()
         verify_cycle_ledger(cycle)
+        checkpoint()
         verify_cycle_alternatives(cycle)
+        checkpoint()
         verify_cycle_causality(cycle)
+        checkpoint()
         verify_cycle_steps(cycle)
+        checkpoint()
         verify_cycle_replay(cycle)
+        checkpoint()
         verify_cycle_constraints(cycle)
+        checkpoint()
         verify_cycle_numerics(cycle)
+        checkpoint()
         verify_cycle_temporal(cycle)
+        checkpoint()
         verify_cycle_calibration(cycle)
+        checkpoint()
         verify_cycle_boundary(cycle)
+        checkpoint()
         verify_cycle_selection(cycle)
+        checkpoint()
         verify_cycle_fallback(cycle)
+        checkpoint()
         verify_cycle_model_response(cycle)
+        checkpoint()
         verify_cycle_inference(cycle)
+        checkpoint()
         memory=retained["memory_recall"]
         world=retained["world_context"]
 
@@ -133,23 +155,41 @@ class CognitiveRuntimeCoordinator:
             "skill_match_invokes_capability": False,
             "homeostasis_retroactively_rewrites_decision": False,
         })
+        checkpoint()
+        enter_stage("verification")
         journal.advance("verification",cycle["cycle_id"])
         verify_cycle_ledger(cycle)
+        checkpoint()
         verify_cycle_alternatives(cycle)
+        checkpoint()
         verify_cycle_causality(cycle)
+        checkpoint()
         verify_cycle_steps(cycle)
+        checkpoint()
         verify_cycle_replay(cycle)
+        checkpoint()
         verify_cycle_constraints(cycle)
+        checkpoint()
         verify_cycle_numerics(cycle)
+        checkpoint()
         verify_cycle_temporal(cycle)
+        checkpoint()
         verify_cycle_calibration(cycle)
+        checkpoint()
         verify_cycle_boundary(cycle)
+        checkpoint()
         verify_cycle_selection(cycle)
+        checkpoint()
         verify_cycle_fallback(cycle)
+        checkpoint()
         verify_cycle_model_response(cycle)
+        checkpoint()
         verify_cycle_inference(cycle)
+        checkpoint()
         verify_context(cycle,cycle["context_compression"])
         verify_candidate(cycle,current_context().run_id)
+        checkpoint()
+        enter_stage("disposition")
         cycle["executive_lifecycle"]=journal.advance("disposition",cycle["cycle_id"])
         return {**result, "schema": SCHEMA, "cycle": cycle, "conflicts": conflicts,
                 "attention": attention, "curiosity": curiosity, "decision_matrix": decision,

@@ -26,7 +26,7 @@ def pin(seed,rules,max_rounds,protected,blocked_key,native):
     data["snapshot_sha256"]=digest(data)
     return data
 
-def compute(snapshot):
+def _compute(snapshot):
     if (type(snapshot) is not dict or snapshot.get("schema")!=SCHEMA or snapshot.get("engine")!=ENGINE
             or len(canonical(snapshot))>MAX_BYTES+128
             or snapshot.get("snapshot_sha256")!=digest({k:v for k,v in snapshot.items() if k!="snapshot_sha256"})):
@@ -52,6 +52,18 @@ def compute(snapshot):
             "all_rule_derivations_held":held,"automatic_winner":None},
         "rule_precedence":precedence_receipt(trace,contested,held),
         **({"counterexample_search":search(rules,facts,None)} if snapshot["native"] else {})}
+
+def compute(snapshot):
+    from services.fabric.msc_reasoning_deadline import active, compute_worker, checkpoint
+    if not active():
+        return _compute(snapshot)
+    checkpoint()
+    raw=canonical(snapshot)
+    if len(raw)>MAX_BYTES+128:
+        raise ValueError("rule_replay_snapshot_budget")
+    result=json.loads(compute_worker(raw))
+    checkpoint()
+    return result
 
 def verify(logical,expected_seed=None):
     snapshot=logical["rule_replay_snapshot"]

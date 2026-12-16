@@ -1,0 +1,3 @@
+# PR37-086 Reasoning timeout
+
+Monotonic shared 90-second budget and context/inference/verification/disposition deadlines (20/30/30/10 seconds). Nested core cannot extend executive total. Pure pinned rule evaluation/replay runs in a fixed subprocess when deadline active; timeout kills and reaps child; no DB writes by worker. Other native operations have cooperative checkpoints, including prior to candidate commit; SQLite locks, system calls and noncooperative adapter code can exceed time budgets. Timeout is a ContextHold with incomplete receipt, manual fresh run only, no automatic retry or partial-state resume; prior internal writes may remain. Six regression methods including slow worker and real replay parity. No hard end-to-end guarantee or external model adapter.

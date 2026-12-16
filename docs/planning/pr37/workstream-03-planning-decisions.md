@@ -58,8 +58,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-146 | Deterministic planning replay | Fixed goal and environment revision reproduce graph and policy result. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-147 | Adversarial plan tests | Cycles, stale approval, fabricated capabilities and conflicts denied. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-148 | Decision performance profile | Measure plan and validator cost under declared workload. | IMPLEMENTED_VALIDATION_PENDING |
-| PR37-149 | Decision timeline UI | Show revision, approval, dependency and actual verified outcomes. | OPEN |
-| PR37-150 | Planning acceptance | Synthetic completion, pause, cancellation, replan and recovery all evidenced. | OPEN |
+| PR37-149 | Decision timeline UI | Show revision, approval, dependency and actual verified outcomes. | PARTIAL_VALIDATION_PENDING |
+| PR37-150 | Planning acceptance | Synthetic completion, pause, cancellation, replan and recovery all evidenced. | PARTIAL_VALIDATION_PENDING |
 
 ## Evidence
 
@@ -289,3 +289,10 @@ Next scoped transaction: PR37-147 (Adversarial plan tests).
 PR37-147 `8c3ac37`: adversarial graph, capability, condition, priority, grant, clock and deferred replay regressions; repaired malformed reasoning outcome allowlist syntax, exact indexed approval binding and receipt integrity, ambiguous bearer headers and deferred wake replay integrity. PR37-148 `2812989`: bounded synthetic planning profiler across 15 graph workloads, measured stage latency reporting harness, deterministic output checks, early closure-search pruning at existing candidate cap, one capability reason calculation per step and cooperative replay deadlines. IMPLEMENTED_VALIDATION_PENDING for both scoped transactions; actual test execution, measured profiler output and production performance verification remain pending. Twenty-five new test methods submitted (18 adversarial, 7 profiling). No new database schema, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142 and 144–145 remain partial.
 
 Next scoped transaction: PR37-149 (Decision timeline UI).
+
+
+## PR37 implementation batch 149–150
+
+PR37-149 `a6ffb70`: redacted decision timeline in existing Brain Center history and UI, current local revision/validity/denial/correction/supersession/pause/cancellation/deferred status, numbered dependencies, recorded versus configured-unexpired review grant counts, checkpoint holds and explicit unverified outcome. Corrected declared-plan feedback learning message. PARTIAL: live source revalidation, independent effect evidence and browser execution remain unverified; no new authorization route. PR37-150 `5eb319b`: ten-case isolated native policy and temporary SQLite lifecycle acceptance matrix, exact review grant, local postcondition, pause/resume, replan, defer/wake, restart uncertainty, cancellation, synthetic completion and rollback. PARTIAL: no full engine/HTTP/browser integration, actual native execution or independent effect evidence; gate not executed. Eight regression test methods and ten harness cases added, unexecuted. No new database schema, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–150 remain partial.
+
+Next scoped transaction: PR37-151 (Autonomy modes).

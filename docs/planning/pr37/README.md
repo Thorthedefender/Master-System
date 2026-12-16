@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128, 137, 143 and 146–148 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142 and 144–145 partially implemented, validation pending; 149–500 remain OPEN. No transaction formally accepted.
+Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128, 137, 143 and 146–148 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–150 partially implemented, validation pending; 151–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -185,8 +185,8 @@ Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 11
 | PR37-146 | IMPLEMENTED_VALIDATION_PENDING | Deterministic planning replay |
 | PR37-147 | IMPLEMENTED_VALIDATION_PENDING | Adversarial plan tests |
 | PR37-148 | IMPLEMENTED_VALIDATION_PENDING | Decision performance profile |
-| PR37-149 | OPEN | Decision timeline UI |
-| PR37-150 | OPEN | Planning acceptance |
+| PR37-149 | PARTIAL_VALIDATION_PENDING | Decision timeline UI |
+| PR37-150 | PARTIAL_VALIDATION_PENDING | Planning acceptance |
 | PR37-151 | OPEN | Autonomy modes |
 | PR37-152 | OPEN | Autonomy action allowlist |
 | PR37-153 | OPEN | Run budget envelope |
@@ -1001,3 +1001,10 @@ Next scoped transaction: PR37-147 (Adversarial plan tests).
 PR37-147 `8c3ac37`: adversarial graph, capability, condition, priority, grant, clock and deferred replay regressions; repaired malformed reasoning outcome allowlist syntax, exact indexed approval binding and receipt integrity, ambiguous bearer headers and deferred wake replay integrity. PR37-148 `2812989`: bounded synthetic planning profiler across 15 graph workloads, measured stage latency reporting harness, deterministic output checks, early closure-search pruning at existing candidate cap, one capability reason calculation per step and cooperative replay deadlines. IMPLEMENTED_VALIDATION_PENDING for both scoped transactions; actual test execution, measured profiler output and production performance verification remain pending. Twenty-five new test methods submitted (18 adversarial, 7 profiling). No new database schema, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142 and 144–145 remain partial.
 
 Next scoped transaction: PR37-149 (Decision timeline UI).
+
+
+## PR37 implementation batch 149–150
+
+PR37-149 `a6ffb70`: redacted decision timeline in existing Brain Center history and UI, current local revision/validity/denial/correction/supersession/pause/cancellation/deferred status, numbered dependencies, recorded versus configured-unexpired review grant counts, checkpoint holds and explicit unverified outcome. Corrected declared-plan feedback learning message. PARTIAL: live source revalidation, independent effect evidence and browser execution remain unverified; no new authorization route. PR37-150 `5eb319b`: ten-case isolated native policy and temporary SQLite lifecycle acceptance matrix, exact review grant, local postcondition, pause/resume, replan, defer/wake, restart uncertainty, cancellation, synthetic completion and rollback. PARTIAL: no full engine/HTTP/browser integration, actual native execution or independent effect evidence; gate not executed. Eight regression test methods and ten harness cases added, unexecuted. No new database schema, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–150 remain partial.
+
+Next scoped transaction: PR37-151 (Autonomy modes).

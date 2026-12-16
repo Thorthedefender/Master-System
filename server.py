@@ -17,6 +17,7 @@ from services.system.msc_master_record_integrity import inspect_record, repair_p
 from services.system.msc_master_reconstruction import RECONSTRUCTION_PATH, reconstruction_http
 from services.system.msc_master_lab_registry import LAB_REGISTRY_PATH, registry_report
 from services.system.msc_master_lab_request import LAB_REQUEST_PATH, request_http
+from services.system.msc_master_lab_result import LAB_RESULT_PATH, result_http
 
 from services.system.msc_master_ownership import claim_entrypoint, owned_path, state_root, OwnershipError
 from services.system.msc_master_startup_migrations import BASE, apply_startup_migrations
@@ -387,6 +388,8 @@ def safe_path(rel):
     return p if p==ROOT or ROOT in p.parents else None
 
 def api(method,path,body,query=""):
+    if path == LAB_RESULT_PATH:
+        return (403 if method == 'POST' else 405), {'ok':False,'error':'lab_result_review_http_only'}
     if path == LAB_REQUEST_PATH:
         return (403 if method == 'POST' else 405), {'ok':False,'error':'lab_request_preview_http_only'}
     if path == LAB_REGISTRY_PATH:
@@ -664,6 +667,8 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         if self._boot_write_held(): return
         u=urlparse(self.path)
+        if u.path == LAB_RESULT_PATH:
+            return result_http(self, u.query)
         if u.path == LAB_REQUEST_PATH:
             return request_http(self, u.query)
         n=int(self.headers.get('Content-Length','0'))

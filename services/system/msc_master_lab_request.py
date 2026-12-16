@@ -61,6 +61,11 @@ def _canonical(value):
 
 def preview_request(raw, header, *, environ=None):
     authorize_preview(header,environ=environ)
+    return validate_request(raw,environ=environ)
+
+
+def validate_request(raw, *, environ=None):
+    """Pure contract validation; not an authorization or dispatch receipt."""
     if type(raw) is not bytes or not 1<=len(raw)<=MAX_BYTES:
         raise ValueError("invalid_lab_request_size")
     try:

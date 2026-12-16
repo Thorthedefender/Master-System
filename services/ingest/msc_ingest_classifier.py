@@ -429,8 +429,9 @@ def classify_artifact(
     if unsupported:
         if disposition != "QUARANTINE":
             disposition = "REVIEW_REQUIRED"
-        route = "review/unsupported-destination"
-        routing_status = "unresolved_unsupported_destination"
+        if not conflict:
+            route = "review/unsupported-destination"
+            routing_status = "unresolved_unsupported_destination"
         reason += "; unsupported destination requires owner review"
 
     # Explicitly non-person-scoped archive proposals can be retained without

@@ -185,6 +185,42 @@ class IngestPreflightTests(unittest.TestCase):
                     for job in n.STORE.list_jobs(limit=20)
                 )
 
+                # Malformed sidecar must fail before any new job or source movement.
+                bad = drop / "person__alice__growth.txt"
+                original = b"growth fixture remains intact"
+                bad.write_bytes(original)
+                sidecar = bad.with_name(bad.name + ".ingest.json")
+                sidecar.write_text(json.dumps({
+                    "schema": "MSC-INGEST-MANIFEST-1.0",
+                    "defaults": {"require_review": "false"},
+                }), encoding="utf-8")
+                before = n.STORE.queue_counts()
+                pre = n.preflight_source(bad, assume_settled=True)
+                assert not pre["accepted"], pre
+                assert pre["manifest"]["error"] == {
+                    "field": "defaults.require_review", "code": "expected_boolean"
+                }, pre
+                try:
+                    n.process_source(bad, assume_settled=True)
+                    raise AssertionError("invalid manifest unexpectedly processed")
+                except ValueError as exc:
+                    assert "defaults.require_review" in str(exc)
+                assert bad.read_bytes() == original
+                assert n.STORE.queue_counts() == before
+
+                # Corrected sidecar: artifact-level false cannot cancel default true.
+                sidecar.write_text(json.dumps({
+                    "schema": "MSC-INGEST-MANIFEST-1.0",
+                    "defaults": {"require_review": True},
+                    "artifacts": [{"path": bad.name, "require_review": False}],
+                }), encoding="utf-8")
+                result = n.process_source(bad, assume_settled=True)
+                artifact = result["job"]["artifacts"][0]
+                assert artifact["status"] == "STAGED", artifact
+                assert artifact["disposition"] == "REVIEW_REQUIRED", artifact
+                assert "manifest requested review" in artifact["reason"], artifact
+                assert pathlib.Path(artifact["staged_path"]).read_bytes() == original
+
                 print("MSC_INGEST_PREFLIGHT_PASS")
                 '''
             )

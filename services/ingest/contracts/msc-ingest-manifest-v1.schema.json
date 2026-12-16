@@ -3,10 +3,15 @@
   "$id": "urn:msc:ingest:manifest:1.0",
   "title": "MSC Ingest Manifest 1.0",
   "type": "object",
-  "required": ["schema"],
+  "required": [
+    "schema"
+  ],
   "properties": {
     "schema": {
-      "const": "MSC-INGEST-MANIFEST-1.0"
+      "enum": [
+        "MSC-INGEST-MANIFEST-1.0",
+        "msc-ingest-manifest-1.0"
+      ]
     },
     "source_project": {
       "type": "string",
@@ -28,21 +33,100 @@
     "artifacts": {
       "type": "array",
       "items": {
-        "allOf": [
-          {"$ref": "#/$defs/routingHints"},
-          {
-            "type": "object",
-            "required": ["path"],
-            "properties": {
-              "path": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 1000
-              }
-            }
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "domain": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "artifact_type": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "person_ref": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "destination": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "require_review": {
+            "type": "boolean"
+          },
+          "proposed_route": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "source_project": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "artifact_class": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "source_tier": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "telemetry_kind": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "contextual_telemetry_kind": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "source_kind": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "content_origin": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "raw_source": {
+            "type": "boolean"
+          },
+          "project_scoped": {
+            "type": "boolean"
+          },
+          "related_person_refs": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+            },
+            "description": "Unverified declarations trigger owner review; no automatic association."
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
           }
-        ]
-      }
+        },
+        "additionalProperties": false
+      },
+      "maxItems": 50000
+    },
+    "require_review": {
+      "type": "boolean"
     }
   },
   "$defs": {
@@ -70,10 +154,66 @@
         },
         "require_review": {
           "type": "boolean"
+        },
+        "proposed_route": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "source_project": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "artifact_class": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "source_tier": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "telemetry_kind": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "contextual_telemetry_kind": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "source_kind": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "content_origin": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "raw_source": {
+          "type": "boolean"
+        },
+        "project_scoped": {
+          "type": "boolean"
+        },
+        "related_person_refs": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "description": "Unverified declarations trigger owner review; no automatic association."
         }
       },
-      "additionalProperties": true
+      "additionalProperties": false
     }
   },
-  "additionalProperties": true
+  "additionalProperties": false,
+  "description": "Generic manifest routing hints are proposals, not authorization. Reserved internal package provenance fields are not accepted. Runtime validation additionally checks normalized paths, duplicate keys and paths, byte limits and inherited review."
 }

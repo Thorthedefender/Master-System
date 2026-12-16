@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–020 implementation submitted, validation pending; 021–500 remain OPEN. No transaction formally accepted.
+Transactions 001–022 implementation submitted, validation pending; 023–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -57,8 +57,8 @@ Transactions 001–020 implementation submitted, validation pending; 021–500 r
 | PR37-018 | IMPLEMENTED_VALIDATION_PENDING | Degraded-mode mapping |
 | PR37-019 | IMPLEMENTED_VALIDATION_PENDING | State subscription checkpoints |
 | PR37-020 | IMPLEMENTED_VALIDATION_PENDING | Reconciliation sweep |
-| PR37-021 | OPEN | Configuration schema |
-| PR37-022 | OPEN | Configuration provenance |
+| PR37-021 | IMPLEMENTED_VALIDATION_PENDING | Configuration schema |
+| PR37-022 | IMPLEMENTED_VALIDATION_PENDING | Configuration provenance |
 | PR37-023 | OPEN | Config rollout preview |
 | PR37-024 | OPEN | Atomic config activation |
 | PR37-025 | OPEN | Feature dependency matrix |
@@ -625,3 +625,13 @@ Two native implementations, a follow-up integrity hardening commit and targeted 
 - **PR37-020** — `0d2ff1930f33e2815070ab6ae29f44e8b99dd525`; shared integrity hardening above. Added bounded indexed keyset feed/receipt sweep with fixed upper watermark, read-only preview of gaps, missing/mismatched native events, missing receipts and orphan/inconsistent receipts; explicit native-only repair of derived missing receipts behind an unchanged committed cursor, exact source revalidation, atomic batch, distinct reconstructed disposition, idempotent replay and no external effects. GET /api/world/reconciliation previews only; no HTTP repair route or automatic repair. Catalog descriptors added for subscription and reconciliation. Fixtures cover concurrent append outside page window, missing receipt, source deletion, mismatched receipt, repeated repair and stale repair. Limits: stable page boundary not a global immutable snapshot; scope limited to native subscription metadata, not whole project; missing native events, feed gaps and orphan/mismatched receipts held for review rather than repaired; no authority to recreate authoritative state. Additive SQLite tables/triggers need historical migration, crash and rollback validation; growth/retention not yet implemented.
 
 Next transaction: PR37-021 (Configuration schema).
+
+
+## PR37 implementation batch 021–022
+
+Two implementation commits and targeted regression fixtures submitted. Repository read-back confirms native startup, configuration binding, inventory and provenance route wiring. Local git ls-remote failed with exit 128 (Could not resolve host: github.com); executable repository validation not performed. No intentional Actions dispatch, merge, deployment, live-state access or Lab internal changes.
+
+- **PR37-021** — `fc9c97e39f86276a1f031de0af351b603a6fecc5`. Added versioned critical Master startup parser, strict typed numeric/boolean values, finite timeout, URL origin validation, reserved namespace rejection, proxy/upload limit consistency, connector token dependency, immutable profile-scoped snapshot and sanitized errors. Validation runs before cooperative lease acquisition and native writable initialization; startup root, integrated upstream, update paths and body/timeout constants use bound values. Fixtures cover defaults, explicit values, invalid flags, numeric limits, malformed URL, unknown critical key, missing token and immutable config. Limits: declared subset only; other service/domain variables retain native parsers; strict reserved prefixes MASTER_CONFIG_, MASTER_INGEST_, MASTER_UPDATE_ (not a universal environment allowlist). Bounds and cross-limit rule are engineering defaults requiring deployment review; port zero remains supported for ephemeral binding; base URL path prefixes and credentials rejected, configured canonical connector requires nonblank token. Script boot only; imports preserve legacy behavior for fixtures. No activation API or runtime config edits.
+- **PR37-022** — `6f06117ba3a4fd0fca02a4f26933e1c635e4593b`. Added GET /api/master/configuration-provenance, sorted allowlisted public values and source (environment/default), private values represented only by configured status, redacted candidate drift comparison, deterministic public-only fingerprint and opaque startup activation identifier. Reports invalid candidate without changing active snapshot; imported unmanaged handlers do not claim activation. Bound all four script bind host/port settings, canonical covered auth flags and connector/callback credentials, and native dependency inventory to startup snapshot. Added capability descriptor and diagnostic route allowlist. Fixtures cover secret-marker exclusion, private-only change with unchanged public fingerprint, deterministic precedence/source-only drift, invalid candidate and unmanaged profile. Limits: activation identifier is process-local and not durable, fingerprint intentionally excludes private values, drift detection compares private values only in process; not a comprehensive config inventory or durable rollout/rollback mechanism; existing read boundary retained, no independent caller authorization certification. Host restart is needed to change the bound subset. No raw private values or private-value hashes in provenance response.
+
+Next transaction: PR37-023 (Config rollout preview).

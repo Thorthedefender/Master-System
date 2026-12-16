@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–087, 089–090, 092–093, 095 and 097–099 implementation submitted, validation pending; 088, 091, 094, 096 and 100 partially implemented, validation pending; 101–500 remain OPEN. No transaction formally accepted.
+Transactions 001–087, 089–090, 092–093, 095, 097–099 and 101–102 implementation submitted, validation pending; 088, 091, 094, 096 and 100 partially implemented, validation pending; 103–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -137,8 +137,8 @@ Transactions 001–087, 089–090, 092–093, 095 and 097–099 implementation s
 | PR37-098 | IMPLEMENTED_VALIDATION_PENDING | Reasoning error taxonomy |
 | PR37-099 | IMPLEMENTED_VALIDATION_PENDING | Private reasoning telemetry |
 | PR37-100 | PARTIAL_VALIDATION_PENDING | Reasoning acceptance gate |
-| PR37-101 | OPEN | Goal normalization |
-| PR37-102 | OPEN | Goal decomposition |
+| PR37-101 | IMPLEMENTED_VALIDATION_PENDING | Goal normalization |
+| PR37-102 | IMPLEMENTED_VALIDATION_PENDING | Goal decomposition |
 | PR37-103 | OPEN | Plan graph validation |
 | PR37-104 | OPEN | Alternative plan generation |
 | PR37-105 | OPEN | Feasibility assessment |
@@ -833,3 +833,10 @@ Next scoped transaction: PR37-099 (Private reasoning telemetry).
 PR37-099 `aa5965d`: privacy-minimized process-local reasoning telemetry with 512-sample bound, lazy 24-hour expiry, fixed outcome codes and monotonic stage duration aggregates; no raw request or run identifiers. Core and executive timings overlap and must not be added. Existing diagnostic/audit records unaffected. PR37-100 `ebf1843`: offline synthetic acceptance gate, pinned pre-099 baseline, identical fixture and harness in separate clean worktrees, five repetitions per case, correctness/abstention/constraint-case/latency comparison, mandatory negative cases and explicit regression failures. PARTIAL: real baseline/candidate execution and full-cycle/live acceptance outstanding. Twelve regression methods added, unexecuted; actual local git ls-remote failed DNS exit 128. Gate thresholds (2x baseline + 1 ms aggregate and 30 s sample cap) provisional engineering defaults, not validated service SLOs. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096 and 100 remain partial.
 
 Next scoped transaction: PR37-101. Workstream 02 implementation pass concluded; partial repairs and acceptance remain outstanding.
+
+
+## PR37 implementation batch 101–102
+
+PR37-101 `8fbbfbf`: explicit canonical goal contract with outcome, existing scope, allowed effect, review-only permission, original constraints and typed completion conditions. Legacy goals remain conditional; no caller approval or actual completion certification. Goal metadata excluded from inference seed and derived output. PR37-102 `85fcda3`: explicit bounded hierarchy with required/optional child edges, duplicate/orphan/cycle/depth rejection and recursively verified projected completion rollup; failed or unknown required descendants prevent parent match. No automatic prose decomposition, independent subgoal execution, persistent task scheduler or external completion proof. Fifteen regression methods added, unexecuted; local git ls-remote confirmed DNS failure exit 128. Legacy goal disposition compatibility requires UI and end-to-end tests. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096 and 100 remain partial.
+
+Next scoped transaction: PR37-103 (Plan graph validation).

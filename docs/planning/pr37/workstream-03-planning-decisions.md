@@ -1,6 +1,6 @@
 # Workstream 3 — Planning, prioritization and decision-making
 
-**PR37-101–PR37-150 · 50 major targets · OPEN**
+**PR37-101–PR37-150 · 50 major targets · IMPLEMENTATION STARTED**
 
 Original scope trace: Autonomy and decision flow; core reasoning; approval boundaries.
 
@@ -10,8 +10,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 
 | Transaction | Major fix / upgrade | Proposed minimum acceptance criterion | Status |
 |---|---|---|---|
-| PR37-101 | Goal normalization | Explicit outcome, scope, constraints and completion checks required. | OPEN |
-| PR37-102 | Goal decomposition | Parent cannot finish before required subgoals verify. | OPEN |
+| PR37-101 | Goal normalization | Explicit outcome, scope, constraints and completion checks required. | IMPLEMENTED_VALIDATION_PENDING |
+| PR37-102 | Goal decomposition | Parent cannot finish before required subgoals verify. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-103 | Plan graph validation | Reject cycles, missing prerequisites and unreachable mandatory steps. | OPEN |
 | PR37-104 | Alternative plan generation | Compare feasible alternatives on constraints and risk. | OPEN |
 | PR37-105 | Feasibility assessment | Verify capability, grant, inputs and resources for every step. | OPEN |
@@ -121,3 +121,10 @@ Each package extends, rather than replaces, its original acceptance criterion. I
 | PR37-148 | Find costly plan search and unbounded graph checks | Profile stages, add bounded pruning and scalable validation | Measure increasing graph sizes and cap worst-case work |
 | PR37-149 | Audit UI hiding denied/deferred or stale decision state | Decision timeline with live revision, dependencies and effect receipts | UI shows hold until verified postcondition |
 | PR37-150 | Find acceptance relying on plan generation alone | Native isolated execution/replan/cancel/recovery evidence matrix | End-to-end fixture demonstrates verified outcome and denied paths |
+
+
+## PR37 implementation batch 101–102
+
+PR37-101 `8fbbfbf`: explicit canonical goal contract with outcome, existing scope, allowed effect, review-only permission, original constraints and typed completion conditions. Legacy goals remain conditional; no caller approval or actual completion certification. Goal metadata excluded from inference seed and derived output. PR37-102 `85fcda3`: explicit bounded hierarchy with required/optional child edges, duplicate/orphan/cycle/depth rejection and recursively verified projected completion rollup; failed or unknown required descendants prevent parent match. No automatic prose decomposition, independent subgoal execution, persistent task scheduler or external completion proof. Fifteen regression methods added, unexecuted; local git ls-remote confirmed DNS failure exit 128. Legacy goal disposition compatibility requires UI and end-to-end tests. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096 and 100 remain partial.
+
+Next scoped transaction: PR37-103 (Plan graph validation).

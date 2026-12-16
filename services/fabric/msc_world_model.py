@@ -78,6 +78,8 @@ class WorldModelStore:
         self.memory = memory
         self._lock = threading.RLock()
         self._init_db()
+        with self._lock, self._connect() as con:
+            self._restored_revision = self._snapshot_revision(con)
 
     def _connect(self) -> sqlite3.Connection:
         return durable_connect(self.db_path, timeout=10.0)
@@ -139,6 +141,33 @@ class WorldModelStore:
                 CREATE INDEX IF NOT EXISTS idx_world_events_created ON world_events(created_at DESC);
                 """
             )
+
+            # Native rows remain the authoritative snapshot repository. Revision
+            # updates execute in the same SQLite transaction as their source rows.
+            con.execute("""CREATE TABLE IF NOT EXISTS world_snapshot_revision (
+                singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+                revision INTEGER NOT NULL CHECK(revision>=0))""")
+            con.execute("INSERT OR IGNORE INTO world_snapshot_revision VALUES(1,0)")
+            for table in ("world_entities", "world_relations", "world_predictions", "world_events"):
+                for action in ("INSERT", "UPDATE", "DELETE"):
+                    con.execute(f"""CREATE TRIGGER IF NOT EXISTS revision_{table}_{action.lower()}
+                        AFTER {action} ON {table} BEGIN
+                        UPDATE world_snapshot_revision SET revision=revision+1 WHERE singleton=1;
+                        END""")
+
+    @staticmethod
+    def _snapshot_revision(con):
+        row = con.execute("SELECT revision FROM world_snapshot_revision WHERE singleton=1").fetchone()
+        if row is None or type(row[0]) is not int or row[0] < 0:
+            raise RuntimeError("world_snapshot_revision_invalid")
+        return row[0]
+
+    def revision_matches(self, expected):
+        """Compare persisted revision; not an atomic grant for later writes."""
+        if type(expected) is not int or expected < 0:
+            return False
+        with self._lock, self._connect() as con:
+            return self._snapshot_revision(con) == expected
 
     def _pulse(self, source: str, target: str, strength: float, kind: str, payload: dict[str, Any]) -> None:
         if self.fabric is None:
@@ -380,10 +409,13 @@ class WorldModelStore:
     def state(self, *, limit: int = 50) -> dict[str, Any]:
         limit = max(1, min(200, int(limit)))
         with self._lock, self._connect() as con:
-            entities = [self._entity(r) for r in con.execute("SELECT * FROM world_entities ORDER BY salience DESC,updated_at DESC LIMIT ?", (limit,)).fetchall()]
-            relations = [dict(r) for r in con.execute("SELECT * FROM world_relations ORDER BY confidence DESC,updated_at DESC LIMIT ?", (limit,)).fetchall()]
-            predictions = [self._prediction(r) for r in con.execute("SELECT * FROM world_predictions ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()]
-            events = [{**dict(r), "payload": json.loads(r["payload_json"] or "{}")} for r in con.execute("SELECT * FROM world_events ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()]
+            # Explicit read transaction pins the revision and all projections.
+            con.execute("BEGIN")
+            revision = self._snapshot_revision(con)
+            entities = [self._entity(r) for r in con.execute("SELECT * FROM world_entities ORDER BY salience DESC,updated_at DESC,entity_id LIMIT ?", (limit,)).fetchall()]
+            relations = [dict(r) for r in con.execute("SELECT * FROM world_relations ORDER BY confidence DESC,updated_at DESC,source_id,predicate,target_id LIMIT ?", (limit,)).fetchall()]
+            predictions = [self._prediction(r) for r in con.execute("SELECT * FROM world_predictions ORDER BY created_at DESC,prediction_id LIMIT ?", (limit,)).fetchall()]
+            events = [{**dict(r), "payload": json.loads(r["payload_json"] or "{}")} for r in con.execute("SELECT * FROM world_events ORDER BY created_at DESC,event_id LIMIT ?", (limit,)).fetchall()]
             total_entities = con.execute("SELECT COUNT(*) n FROM world_entities").fetchone()["n"]
             total_relations = con.execute("SELECT COUNT(*) n FROM world_relations").fetchone()["n"]
             open_predictions = con.execute("SELECT COUNT(*) n FROM world_predictions WHERE status='open'").fetchone()["n"]
@@ -392,6 +424,11 @@ class WorldModelStore:
         return {
             "ok": True,
             "schema": SCHEMA,
+            "snapshot": {"schema": "MSC-WORLD-SNAPSHOT-1.0", "revision": revision,
+                         "restored_revision": self._restored_revision,
+                         "restored_evidence_is_current": False, "freshness_verified": False,
+                         "bounded_row_limit": limit, "atomic_within_world_store": True,
+                         "cross_store_atomic": False},
             "summary": {
                 "entities": int(total_entities),
                 "relations": int(total_relations),

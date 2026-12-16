@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–087 implementation submitted, validation pending; 088 partially implemented, validation pending; 089–500 remain OPEN. No transaction formally accepted.
+Transactions 001–087 and 089–090 implementation submitted, validation pending; 088 partially implemented, validation pending; 091–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -125,8 +125,8 @@ Transactions 001–087 implementation submitted, validation pending; 088 partial
 | PR37-086 | IMPLEMENTED_VALIDATION_PENDING | Reasoning timeout |
 | PR37-087 | IMPLEMENTED_VALIDATION_PENDING | Reasoning loop termination |
 | PR37-088 | PARTIAL_VALIDATION_PENDING | Reasoning deduplication |
-| PR37-089 | OPEN | Conclusion revision comparison |
-| PR37-090 | OPEN | Evidence rationale summary |
+| PR37-089 | IMPLEMENTED_VALIDATION_PENDING | Conclusion revision comparison |
+| PR37-090 | IMPLEMENTED_VALIDATION_PENDING | Evidence rationale summary |
 | PR37-091 | OPEN | Domain reasoning adapters |
 | PR37-092 | OPEN | Long-context evaluation |
 | PR37-093 | OPEN | Ambiguous intent handling |
@@ -791,3 +791,10 @@ Next transaction: PR37-087 (Reasoning loop termination).
 PR37-087 `24a569e`: versioned bounded progress fingerprints and stop reason; hold all rule derivations at cap or conflict; historical v1 pinned snapshot semantics preserved. PR37-088 `9779bb7`: bounded run-local verified replay cache keyed to exact request/runtime/scope and complete pinned snapshot; first verification independently computes, repeated comparisons reuse detached outcome; changes invalidate reuse, failures not cached. PARTIAL: equivalent cross-request full-cycle reuse held pending native source/grant isolation and revision equivalence. Thirteen regression methods added, unexecuted; fresh local git ls-remote failed DNS exit 128. No scheduler suppression or cross-run reuse, no performance acceptance. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE retained.
 
 Next scoped transaction: PR37-089 (Conclusion revision comparison); PR37-088 cross-request portion remains open for later repair.
+
+
+## PR37 implementation batch 089–090
+
+PR37-089 `cccf42d`: immutable per-cycle revision receipts, stable evidence and claim comparison, assumption invalidation and observed change factors; explicit internal append-only comparison requires existing explicit scope admission, supplied snapshots matching stored completed cycles and causal order. Additive idempotent comparison table; no automatic historical lookup, new HTTP route, or causal attribution. PR37-090 `1630684`: allowlisted evidence rationale and redacted core operational history, counts and fixed review categories instead of raw source references, values, goals and intermediate traces. Existing full native cycle results/audit storage and executive subsystem diagnostics remain outside this history redaction. Core recent response compatibility changes require UI/consumer testing. Twelve regression methods added, unexecuted; git ls-remote failed DNS exit 128. Additive comparison-table migration unverified on Tower. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088 remains partial pending source/grant isolation.
+
+Next scoped transaction: PR37-091 (Domain reasoning adapters).

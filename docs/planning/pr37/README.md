@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–006 implementation submitted, validation pending; 007–500 remain OPEN. No transaction formally accepted.
+Transactions 001–009 implementation submitted, validation pending; 010–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -43,9 +43,9 @@ Transactions 001–006 implementation submitted, validation pending; 007–500 r
 | PR37-004 | IMPLEMENTED_VALIDATION_PENDING | Actual component inventory |
 | PR37-005 | IMPLEMENTED_VALIDATION_PENDING | Write ownership arbitration |
 | PR37-006 | IMPLEMENTED_VALIDATION_PENDING | Topology discovery |
-| PR37-007 | OPEN | Capability registry |
-| PR37-008 | OPEN | Compatibility negotiation |
-| PR37-009 | OPEN | Boot readiness state machine |
+| PR37-007 | IMPLEMENTED_VALIDATION_PENDING | Capability registry |
+| PR37-008 | IMPLEMENTED_VALIDATION_PENDING | Compatibility negotiation |
+| PR37-009 | IMPLEMENTED_VALIDATION_PENDING | Boot readiness state machine |
 | PR37-010 | OPEN | Lifecycle coordinator |
 | PR37-011 | OPEN | Persistent world model |
 | PR37-012 | OPEN | Observation freshness |
@@ -571,3 +571,14 @@ Source changes and targeted regression fixtures submitted in three separate comm
 - **PR37-006** — `bc98de902581b21609d8ee30298a0e400fe87208`. Runtime, Docker and Unraid dependencies were declared in separate places. Added `services/system/msc_master_topology.py` and additive `GET /api/master/topology` using the component inventory, active store relationships, native proxy and optional connector configuration, and explicitly labeled checked-in deployment default edges. Bounded graph (128 nodes/256 edges), cycle detection, missing dependencies, health/disabled concerns and reverse potential-impact traversal. Fixtures cover cycles, absent nodes, unhealthy/disabled effects, node bounds and actual handler profile parity. Limits: graph is a partial declaration and observation projection, not live network discovery; other containers' effective configurations and additional adapters remain unknown, no repair dispatch or readiness grant.
 
 Next transaction: PR37-007 (Capability registry).
+
+
+## PR37 implementation batch 007–009
+
+Three transaction implementations and a degraded-boot follow-up committed. Current verification is repository read-back only; local git access independently failed DNS resolution for github.com in this batch. Executable tests and host evidence pending. No manual Actions dispatch, merge, deployment, schema change, Lab internal development or authority expansion.
+
+- **PR37-007** — `c93f352dad5ec0a11674e54ce06c33eaa652bd4b`. Existing server capability scan describes UI route files/contracts rather than operational call contracts; skill capability_ref is unrestricted evidence text and must not become an invocation key. Added immutable native capability descriptor catalog, unique ID/method-route validation, supported revision, declared store prerequisites checked against runtime profile, retirement, and explicit permission requirement labels. Eight descriptors cover existing inspection and cognitive routes plus retired/disabled Master runs. Added `GET /api/master/capability-catalog` and annotated native skill matching results with unbound/unknown/active/retired evidence; every result denies scheduling/invocation. Duplicate ID/shadow route, unsupported revision, missing prerequisite, retirement and legacy reference fixtures. Limits: partial catalog; legacy UI inventory remains separate; requirements are descriptive not authenticated grants, no general execution scheduler exists or is added, no complete tool coverage or operational acceptance.
+- **PR37-008** — `a2e70537f3ee432aeed8f93d15ec4e5c9f0084d8`. Existing native cycle/feedback handlers accepted unversioned request bodies without explicit version checks. Added `GET /api/master/compatibility`, strict per-route capability, integer contract revision and adapter matching, explicit legacy unversioned mode, positive negotiation receipts and typed HTTP 409 rejection before cycle/feedback dispatch. Integrated and executive handlers share the negotiation logic, including inherited portable profile. Fixtures cover wrong/boolean/string/null revision, cross-route ID, adapter mismatch, legacy compatibility and real-handler no-dispatch check. Limits: compatibility is not authorization, legacy unversioned requests intentionally retained, only cognitive HTTP lane covered, no external peer handshake or wider adapter version coverage.
+- **PR37-009** — `dec6b98fec0d412e5a9b33599201471d3458eb90`, follow-up `919dc208d77903f2dc80cc89154714398101b5ef`. Existing common boot binds and serves without a post-initialization schema access barrier; legacy health is liveness and several GET routes perform writes. Added bounded 5-second local store inspection worker after native initialization, per-profile declared SQLite path and read-only schema-access checks, booting/checking/ready_local/degraded/stopping states, fail-closed timeout, boot gate on all four actual script HTTP handlers, DELETE gate in portable profile, diagnostic-only GET allowlist during degraded boot, and no host monitor start when local gate is closed. `GET /api/master/boot-readiness` reports separate dependency observations and concerns via existing bounded probe cache; health adds explicit liveness and boot snapshot metadata. Fixtures for missing, empty, corrupt, healthy-schema and timed-out stores, missing external dependencies, degraded handler POST and write-on-read GET denial, and liveness diagnostics. Limits: not comprehensive schema/migration validation, continuous readiness or recovery; native initialization errors can still prevent startup before HTTP, imported/direct fixture servers explicitly unmanaged, external dependency health is observational and does not independently fence all proxy/domain effects, and full readiness/host acceptance always unverified. Failed/timed-out boot remains held until restart; no automatic repair or restart introduced.
+
+Next transaction: PR37-010 (Lifecycle coordinator).

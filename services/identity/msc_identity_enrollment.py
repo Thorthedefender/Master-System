@@ -21,7 +21,7 @@ SCHEMA = "MSC-IDENTITY-ENROLLMENT-1.0"
 KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}\Z")
 STATES = {"candidate", "confirmed", "declined", "withdrawn", "retired", "deleted", "merged"}
 SOURCE_KINDS = {"self_enrollment", "authorized_import"}
-ACTIONS = {"enroll", "review", "associate", "alias", "correct", "withdraw", "delete", "import", "view", "view_label", "expire"}
+ACTIONS = {"enroll", "review", "associate", "alias", "correct", "withdraw", "delete", "import", "view", "view_label", "expire", "validate_reference"}
 
 
 def stamp():
@@ -195,6 +195,21 @@ def install(conn):
             fingerprint TEXT NOT NULL, receipt_json TEXT NOT NULL,
             PRIMARY KEY(project,principal,request_key)
         );
+        CREATE TABLE IF NOT EXISTS identity_enrollment_import_checkpoint(
+            project TEXT NOT NULL, principal TEXT NOT NULL, batch_key TEXT NOT NULL,
+            bundle_digest TEXT NOT NULL, grant_digest TEXT NOT NULL,
+            total INTEGER NOT NULL, next_index INTEGER NOT NULL,
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+            PRIMARY KEY(project,principal,batch_key)
+        );
+        CREATE TABLE IF NOT EXISTS identity_enrollment_import_member(
+            project TEXT NOT NULL, principal TEXT NOT NULL, batch_key TEXT NOT NULL,
+            member_index INTEGER NOT NULL, identity_id TEXT NOT NULL,
+            deduplicated INTEGER NOT NULL,
+            PRIMARY KEY(project,principal,batch_key,member_index),
+            FOREIGN KEY(project,principal,batch_key) REFERENCES identity_enrollment_import_checkpoint(project,principal,batch_key),
+            FOREIGN KEY(identity_id) REFERENCES identity_enrollment(identity_id)
+        );
         CREATE TABLE IF NOT EXISTS identity_enrollment_subject(
             association_id TEXT PRIMARY KEY, project TEXT NOT NULL, principal TEXT NOT NULL,
             source_id TEXT NOT NULL, reference_digest TEXT NOT NULL,
@@ -214,6 +229,17 @@ def install(conn):
     columns={x[1] for x in conn.execute("PRAGMA table_info(identity_enrollment_subject)")}
     if "source_consent_digest" not in columns:
         conn.execute("ALTER TABLE identity_enrollment_subject ADD COLUMN source_consent_digest TEXT")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_enrollment_event_revision ON identity_enrollment_event(identity_id,revision,seq)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_enrollment_source_identity ON identity_enrollment_source(identity_id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_enrollment_subject_identity ON identity_enrollment_subject(identity_id,state)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_enrollment_page ON identity_enrollment(project,principal,identity_id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_enrollment_expiry ON identity_enrollment(project,principal,state,expires_at)")
+
+
+def grant_fingerprint(scope):
+    return digest({"project":scope.project,"principal":scope.principal,
+        "actions":sorted(scope.actions),"sources":sorted(scope.sources,key=lambda x:x["source_id"]),
+        "privacy_subjects":sorted(scope.privacy_subjects)})
 
 
 class Enrollment:
@@ -233,6 +259,8 @@ class Enrollment:
                  if x["subject_key"]==row["subject_key"] and x["identity_kind"]==row["kind"]
                  and x.get("existing_person_id")==row["existing_person_id"]}
         receipts=c.execute("SELECT source_id,registration_key,consent_digest,source_kind FROM identity_enrollment_source WHERE identity_id=?",(identity_id,)).fetchall()
+        if row["existing_person_id"] and not c.execute("SELECT 1 FROM people WHERE person_id=? AND status='active'",(row["existing_person_id"],)).fetchone():
+            return False
         return bool(receipts) and all(tuple(x) in allowed for x in receipts)
 
     def _confirmed(self,c,scope,identity_id,*,person=True):
@@ -244,15 +272,17 @@ class Enrollment:
         return row
 
     def _event(self,c,identity_id,code,revision,ts):
-        c.execute("INSERT INTO identity_enrollment_event(identity_id,event_code,revision,created_at) VALUES(?,?,?,?)",
-                  (identity_id,code,revision,ts))
+        if not c.execute("SELECT 1 FROM identity_enrollment_event WHERE identity_id=? AND revision=? AND event_code=?",
+                         (identity_id,revision,code)).fetchone():
+            c.execute("INSERT INTO identity_enrollment_event(identity_id,event_code,revision,created_at) VALUES(?,?,?,?)",
+                      (identity_id,code,revision,ts))
 
     def _minimal(self,row):
         return {"identity_id":row["identity_id"],"kind":row["kind"],"state":row["state"],"revision":row["revision"]}
 
     def _request(self,c,scope,key,body):
         key=opaque(key)
-        fp=digest(body)
+        fp=digest([grant_fingerprint(scope),body])
         prior=c.execute("SELECT fingerprint,receipt_json FROM identity_enrollment_request WHERE project=? AND principal=? AND request_key=?",
             (scope.project,scope.principal,key)).fetchone()
         if prior:
@@ -731,3 +761,153 @@ class Enrollment:
                 (original,normalized,ts,identity_id))
             self._event(c,identity_id,"display_label_corrected",revision+1,ts)
             return self._save(c,scope,key,fp,self._minimal(self._row(c,scope,identity_id)))
+
+
+    def import_checkpoint(self,scope,bundle,preview_token,batch_key,expected_index,limit=20):
+        scope.require("import")
+        scope.require("enroll")
+        opaque(batch_key)
+        if type(limit) is not int or not 1<=limit<=20 or type(expected_index) is not int or expected_index<0:
+            raise ValueError("invalid_checkpoint")
+        fields(bundle,{"schema","records"})
+        if preview_token!=digest(bundle) or bundle["schema"]!="MSC-IDENTITY-ENROLLMENT-IMPORT-1.0":
+            raise ValueError("import_payload_changed")
+        records=bundle["records"]
+        if not isinstance(records,list) or not 1<=len(records)<=100:
+            raise ValueError("invalid_import_size")
+        # Entire bundle is validated before first durable checkpoint. Later
+        # pages must present identical bytes and identical current grant.
+        with closing(self.store.connect()) as c,c:
+            c.execute("BEGIN IMMEDIATE")
+            key=(scope.project,scope.principal,batch_key)
+            row=c.execute("SELECT * FROM identity_enrollment_import_checkpoint WHERE project=? AND principal=? AND batch_key=?",key).fetchone()
+            ts=stamp()
+            gd=grant_fingerprint(scope)
+            if row is None:
+                if expected_index!=0:
+                    raise ValueError("checkpoint_not_found")
+                c.execute("SAVEPOINT validate_bundle")
+                try:
+                    self._import_rows(c,scope,bundle)
+                finally:
+                    c.execute("ROLLBACK TO validate_bundle")
+                    c.execute("RELEASE validate_bundle")
+                c.execute("INSERT INTO identity_enrollment_import_checkpoint VALUES(?,?,?,?,?,?,0,?,?)",
+                    (*key,preview_token,gd,len(records),ts,ts))
+                index=0
+            else:
+                if row["bundle_digest"]!=preview_token or row["grant_digest"]!=gd or row["total"]!=len(records):
+                    raise ValueError("checkpoint_payload_or_grant_changed")
+                index=row["next_index"]
+            if expected_index>index:
+                raise ValueError("checkpoint_position_conflict")
+            if expected_index==index and index<len(records):
+                end=min(index+limit,len(records))
+                _,items=self._import_rows(c,scope,{"schema":bundle["schema"],"records":records[index:end]})
+                for i,item in enumerate(items,index):
+                    c.execute("INSERT INTO identity_enrollment_import_member VALUES(?,?,?,?,?,?)",
+                        (*key,i,item["identity_id"],int(item["deduplicated"])))
+                c.execute("UPDATE identity_enrollment_import_checkpoint SET next_index=?,updated_at=? WHERE project=? AND principal=? AND batch_key=?",
+                    (end,ts,*key))
+                index=end
+            return {"schema":SCHEMA,"batch_key":batch_key,"next_index":index,"total":len(records),
+                "complete":index==len(records),"remaining":len(records)-index,
+                "confirmed":False,"downstream_projection":False}
+
+    def page(self,scope,*,after="",limit=50,state=None,export=False):
+        scope.require("view")
+        if type(limit) is not int or not 1<=limit<=100 or (after and not KEY.fullmatch(after)):
+            raise ValueError("invalid_page")
+        if state is not None and state not in STATES:
+            raise ValueError("invalid_state")
+        allowed=sorted({x["subject_key"] for x in scope.sources}|scope.privacy_subjects)
+        if not allowed:
+            return {"schema":SCHEMA,"items":[],"next_after":None,"complete":True}
+        with closing(self.store.connect()) as c:
+            c.execute("BEGIN")
+            sql="SELECT * FROM identity_enrollment WHERE project=? AND principal=? AND identity_id>? AND subject_key IN ("+",".join("?" for _ in allowed)+")"
+            args=[scope.project,scope.principal,after,*allowed]
+            if state:
+                sql+=" AND state=?"
+                args.append(state)
+            rows=c.execute(sql+" ORDER BY identity_id LIMIT ?",(*args,limit+1)).fetchall()
+            items=[]
+            for row in rows[:limit]:
+                item=self._minimal(row)
+                if not export and "view_label" in scope.actions and row["state"] in {"candidate","confirmed"} and self._current_sources(c,scope,row["identity_id"]):
+                    item["display_label"]=row["display_label"]
+                items.append(item)
+            return {"schema":SCHEMA,"items":items,"next_after":rows[limit-1]["identity_id"] if len(rows)>limit else None,
+                "complete":len(rows)<=limit,"redacted_export":export,"snapshot_across_pages":False}
+
+    def validate_reference(self,scope,source_id,reference):
+        """Read-only, exact association validation; never assign fallback IDs."""
+        scope.require("validate_reference")
+        source=scope.source(source_id)
+        if opaque(reference) not in source["reference_ids"]:
+            raise PermissionError("reference_not_authorized")
+        with closing(self.store.connect()) as c:
+            c.execute("BEGIN")
+            rows=c.execute("""SELECT identity_id,role,state,source_consent_digest FROM identity_enrollment_subject
+                WHERE project=? AND principal=? AND source_id=? AND reference_digest=?
+                ORDER BY identity_id,role LIMIT 101""",(scope.project,scope.principal,source_id,digest(reference))).fetchall()
+            if len(rows)>100:
+                return {"state":"held","reason":"association_limit_exceeded","subjects":[],"participants":[]}
+            active=[]
+            blocked=0
+            for row in rows:
+                if row["state"]!="active":
+                    if row["state"]=="revoked":
+                        blocked+=1
+                    continue
+                try:
+                    if row["source_consent_digest"]!=digest(source["consent_ref"]):
+                        raise PermissionError()
+                    person=self._confirmed(c,scope,row["identity_id"])
+                    allowed={source["subject_key"]} if row["role"]=="subject" else set(source["participant_subject_keys"])
+                    if person["subject_key"] not in allowed:
+                        raise PermissionError()
+                    active.append((row["identity_id"],row["role"]))
+                except (PermissionError,KeyError):
+                    blocked+=1
+            subjects=sorted({i for i,r in active if r=="subject"})
+            participants=sorted({i for i,r in active if r=="participant"})
+            if blocked or len(subjects)>1:
+                return {"state":"held","reason":"revoked_or_unverified_reference","subjects":[],"participants":[]}
+            return {"state":"confirmed" if active else "unresolved","subjects":subjects,"participants":participants,
+                "primary_subject":subjects[0] if len(subjects)==1 else None,"fallback_used":False,
+                "legacy_projection_permitted":False}
+
+    def reconciliation(self,scope):
+        scope.require("view")
+        allowed=sorted({x["subject_key"] for x in scope.sources}|scope.privacy_subjects)
+        counts={"candidate":0,"confirmed":0,"declined":0,"withdrawn":0,"retired":0,"deleted":0,"merged":0,"legacy_unknown":0}
+        eligible=0
+        oldest=None
+        expired=0
+        with closing(self.store.connect()) as c:
+            c.execute("BEGIN")
+            if allowed:
+                rows=c.execute("SELECT * FROM identity_enrollment WHERE project=? AND principal=? AND subject_key IN ("+
+                    ",".join("?" for _ in allowed)+")",(scope.project,scope.principal,*allowed))
+                now=datetime.now(timezone.utc)
+                for row in rows:
+                    state=row["state"]
+                    counts[state if state in STATES else "legacy_unknown"]+=1
+                    if state=="candidate":
+                        try:
+                            age=max(0,int((now-datetime.fromisoformat(row["created_at"])).total_seconds()))
+                            oldest=age if oldest is None else max(oldest,age)
+                            expired+=int(bool(row["expires_at"] and row["expires_at"]<=stamp()))
+                        except (ValueError,TypeError):
+                            pass
+                    if state=="confirmed":
+                        try:
+                            self._confirmed(c,scope,row["identity_id"],person=False)
+                            eligible+=1
+                        except (PermissionError,KeyError):
+                            pass
+            return {"schema":"MSC-IDENTITY-RECONCILIATION-1.0","counts":counts,"total":sum(counts.values()),
+                "current_confirmed":eligible,"confirmed_held":counts["confirmed"]-eligible,
+                "oldest_candidate_seconds":oldest,"expired_candidates":expired,"captured_at":stamp(),
+                "legacy_certified":False,"writes_performed":False}

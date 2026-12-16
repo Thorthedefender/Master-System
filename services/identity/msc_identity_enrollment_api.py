@@ -1,5 +1,6 @@
 """Strict HTTP adapter for the consent-scoped enrollment extension."""
 import json
+import sqlite3
 from urllib.parse import parse_qs
 from .msc_identity_enrollment import authorize, fields
 
@@ -83,6 +84,14 @@ def post(handler,store,route):
             if body["confirm"] is not True:
                 raise ValueError("confirmation_required")
             result=e.expire_candidates(scope,limit=body["limit"])
+        elif action=="reference/validate":
+            fields(body,{"source_id","reference"})
+            result=e.validate_reference(scope,**body)
+        elif action=="import/checkpoint":
+            fields(body,{"bundle","preview_token","batch_key","expected_index","limit","confirm"})
+            if body.pop("confirm") is not True:
+                raise ValueError("confirmation_required")
+            result=e.import_checkpoint(scope,**body)
         elif action=="import/preview":
             fields(body,{"bundle"})
             result=e.import_preview(scope,body["bundle"])
@@ -99,24 +108,46 @@ def post(handler,store,route):
         return handler.json(403,{"ok":False,"error":"enrollment_scope_denied"})
     except KeyError:
         return handler.json(404,{"ok":False,"error":"enrollment_record_not_found"})
-    except (ValueError,TypeError,UnicodeError,RecursionError):
+    except sqlite3.Error:
         handler.close_connection=True
-        return handler.json(409,{"ok":False,"error":"enrollment_request_rejected"})
+        return handler.json(503,{"ok":False,"error":"enrollment_unavailable"})
+    except (ValueError,TypeError,UnicodeError,RecursionError) as exc:
+        handler.close_connection=True
+        # Only stable codes; no user-supplied strings or raw exception text.
+        code=str(exc)
+        allowed={"ambiguous_identifier_requires_review","alias_collision_requires_review","invalid_request_fields",
+            "unsupported_import_schema","candidate_revision_or_state_changed","stale_identity_revision",
+            "checkpoint_payload_or_grant_changed","registration_conflict","invalid_or_unauthorized_identity_kind"}
+        return handler.json(409,{"ok":False,"error":code if code in allowed else "enrollment_request_rejected"})
 
 
 def get(handler,store,route,query_string):
     try:
-        query=parse_qs(query_string,keep_blank_values=True,max_num_fields=3)
+        query=parse_qs(query_string,keep_blank_values=True,max_num_fields=5)
         if any(len(x)!=1 for x in query.values()):
             raise ValueError("invalid_query")
         action=route[len(PREFIX):]
-        if set(query)!=({"project"} if action=="inventory" else {"project","identity_id"}):
+        if action in {"inventory","reconciliation"}:
+            required={"project"}
+            optional=set()
+        elif action in {"page","export"}:
+            required={"project"}
+            optional={"after","limit","state"}
+        else:
+            required={"project","identity_id"}
+            optional=set()
+        if required-set(query) or set(query)-required-optional:
             raise ValueError("invalid_query")
         scope=authorize(handler.headers.get("Authorization"),query["project"][0])
         if action=="inventory":
             result=store.enrollment.inventory(scope)
         elif action=="record":
             result=store.enrollment.get(scope,query["identity_id"][0])
+        elif action=="reconciliation":
+            result=store.enrollment.reconciliation(scope)
+        elif action in {"page","export"}:
+            result=store.enrollment.page(scope,after=query.get("after",[""])[0],
+                limit=int(query.get("limit",["50"])[0]),state=query.get("state",[None])[0],export=action=="export")
         else:
             return handler.json(404,{"ok":False,"error":"enrollment_route_not_found"})
         return handler.json(200,{"ok":True,"result":result})
@@ -124,5 +155,7 @@ def get(handler,store,route,query_string):
         return handler.json(403,{"ok":False,"error":"enrollment_scope_denied"})
     except KeyError:
         return handler.json(404,{"ok":False,"error":"enrollment_record_not_found"})
+    except sqlite3.Error:
+        return handler.json(503,{"ok":False,"error":"enrollment_unavailable"})
     except (ValueError,TypeError):
         return handler.json(400,{"ok":False,"error":"invalid_enrollment_query"})

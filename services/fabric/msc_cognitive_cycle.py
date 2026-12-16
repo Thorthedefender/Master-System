@@ -37,6 +37,7 @@ from services.fabric.msc_missing_information import missing_information, informa
 from services.fabric.msc_abstention import native_disposition
 from services.fabric.msc_assumption_ledger import build_ledger, verify_cycle_ledger
 from services.fabric.msc_counterexample_search import disposition as counterexample_disposition
+from services.fabric.msc_alternative_hypotheses import compare as compare_alternatives, verify_cycle_alternatives
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
@@ -312,8 +313,11 @@ class CognitiveCycleEngine:
             observations=observations,runtime_facts=runtime_facts,claim_receipt=claim_receipt)
         counterexamples=counterexample_disposition(logical.get("counterexample_search"),contradiction_graph,logical)
         evidence["counterexample_search"]=counterexamples
+        alternatives=compare_alternatives(manifest=manifest,constraints=constraints,claims=claim_receipt,
+            graph=contradiction_graph,counterexamples=counterexamples)
+        evidence["alternative_hypotheses"]=alternatives
         # Preserve the manifest already bound to the claim receipt; use a derived checklist view.
-        review_manifest={**manifest,"gaps":sorted(set(manifest["gaps"])|({"opposing_evidence_review_required"} if counterexamples["review_hold"] else set()))}
+        review_manifest={**manifest,"gaps":sorted(set(manifest["gaps"])|({"opposing_evidence_review_required"} if counterexamples["review_hold"] else set())|({"alternative_hypotheses_review_required"} if alternatives["review_hold"] else set()))}
         information=missing_information(manifest=review_manifest,observations=observations,claim_receipt=claim_receipt,
                                         identity=identity_grounding,relationship=relationship_grounding)
         evidence["missing_information"]=information
@@ -436,6 +440,7 @@ class CognitiveCycleEngine:
         }
         journal.advance("verification",cycle_id)
         verify_cycle_ledger(result)
+        verify_cycle_alternatives(result)
         result["context_compression"]=compress_context(result)
         verify_context(result,result["context_compression"])
         verify_candidate(result,current_context().run_id)

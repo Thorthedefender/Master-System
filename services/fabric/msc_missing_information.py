@@ -25,7 +25,7 @@ def missing_information(*,manifest,observations,claim_receipt,identity,relations
     for gap in gaps:
         if gap=="caller_observations_missing":
             groups.add("caller_input")
-        elif gap in {"unresolved_competing_claims","opposing_evidence_review_required"}:
+        elif gap in {"unresolved_competing_claims","opposing_evidence_review_required","alternative_hypotheses_review_required"}:
             groups.add("conflict")
         elif gap=="optional_context_omitted_by_budget" or gap=="semantic_scan_incomplete":
             groups.add("budget")

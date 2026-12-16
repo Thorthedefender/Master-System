@@ -22,7 +22,8 @@ class ConfigRolloutTests(unittest.TestCase):
             self.assertEqual(store.snapshot()["revision"],1)
             receipt = store.activate(first)
             self.assertEqual(receipt["revision"],2)
-            self.assertEqual(receipt["last_known_good_revision"],1)
+            self.assertEqual(receipt["previous_committed_revision"],1)
+            self.assertIsNone(receipt["last_host_verified_revision"])
             with self.assertRaises(RolloutConflict):
                 store.activate(competitor)
             rollback = store.preview_rollback(expected_revision=2,target_revision=1)

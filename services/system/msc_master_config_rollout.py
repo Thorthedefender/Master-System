@@ -75,9 +75,9 @@ class ConfigRolloutStore:
             row = self._read(con)
             limits = validated_limits(json.loads(row[1]), self.ceilings)
         return {"schema": SCHEMA, "revision": row[0], "limits": limits,
-                "last_known_good_revision": row[2], "action": row[3], "rollback_target": row[4],
+                "previous_committed_revision": row[2], "action": row[3], "rollback_target": row[4],
                 "durable": True, "applies_to_new_proxy_requests": True,
-                "host_acceptance_verified": False, "grants_authority": False}
+                "last_host_verified_revision": None, "host_acceptance_verified": False, "grants_authority": False}
 
     def preview(self, patch, *, expected_revision):
         with closing(self._connect(readonly=True)) as con, con:
@@ -123,7 +123,7 @@ class ConfigRolloutStore:
                                   (revision,self.profile,row[0])).rowcount
             if changed != 1:
                 raise RolloutConflict("rollout_compare_and_swap_failed")
-        return {"schema": SCHEMA, "revision": revision, "last_known_good_revision": row[0],
+        return {"schema": SCHEMA, "revision": revision, "previous_committed_revision": row[0],
                 "action": preview.action, "rollback_target": preview.rollback_target,
-                "limits": limits, "activation_performed": True, "host_acceptance_verified": False,
+                "limits": limits, "activation_performed": True, "last_host_verified_revision": None, "host_acceptance_verified": False,
                 "grants_authority": False}

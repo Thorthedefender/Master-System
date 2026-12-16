@@ -6,6 +6,7 @@ startup ceilings. No secret, destination, identity or permission edits.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from collections.abc import Mapping
 import math
 import time
 from types import MappingProxyType
@@ -22,7 +23,7 @@ class RolloutConflict(RuntimeError):
 
 
 def validated_limits(values, ceilings):
-    if set(values) != set(KEYS):
+    if not isinstance(values, Mapping) or set(values) != set(KEYS):
         raise ValueError("invalid_rollout_keys")
     result = {}
     for key in KEYS:

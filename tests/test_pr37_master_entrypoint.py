@@ -87,6 +87,7 @@ for mode in ENTRYPOINTS:
         assert health["runtime_contract"] == contract, (health, contract)
         assert contract["entrypoint"] == mode, contract
         assert get("/api/master/boot-readiness")["stage"] == "unmanaged"
+        assert get("/api/master/configuration-rollout")["status"] == "unavailable_or_unmanaged"
         assert health["boot_readiness"]["boot_managed"] is False
         inventory = get("/api/master/component-inventory")
         topology = get("/api/master/topology")

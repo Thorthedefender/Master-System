@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–070 implementation submitted, validation pending; 071–500 remain OPEN. No transaction formally accepted.
+Transactions 001–072 implementation submitted, validation pending; 073–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -107,8 +107,8 @@ Transactions 001–070 implementation submitted, validation pending; 071–500 r
 | PR37-068 | IMPLEMENTED_VALIDATION_PENDING | Abstention calibration |
 | PR37-069 | IMPLEMENTED_VALIDATION_PENDING | Assumption ledger |
 | PR37-070 | IMPLEMENTED_VALIDATION_PENDING | Counterexample search |
-| PR37-071 | OPEN | Alternative hypotheses |
-| PR37-072 | OPEN | Causal reasoning safeguards |
+| PR37-071 | IMPLEMENTED_VALIDATION_PENDING | Alternative hypotheses |
+| PR37-072 | IMPLEMENTED_VALIDATION_PENDING | Causal reasoning safeguards |
 | PR37-073 | OPEN | Multi-step consistency |
 | PR37-074 | OPEN | Rule applicability |
 | PR37-075 | OPEN | Rule precedence |
@@ -715,3 +715,10 @@ Next transaction: PR37-069 (Assumption ledger).
 PR37-069 `41240ff`: immutable run-bound assumption ledger with exact typed revisions, transitive premise dependencies, explicit snapshot comparison and core/executive integrity checks. No cross-run automatic lookup or mutation of historical outcomes. PR37-070 `fe69fc7`: bounded opposing-rule search on the actual native rule snapshot, typed opposing values and retained contradiction references, fail-closed review for opposition or incomplete search. This is rule-projection search only, not additional memory/world retrieval or semantic disconfirmation. Twelve regression methods added; fresh local git ls-remote failed DNS (exit 128), tests unexecuted. No manual Actions dispatch, merge or deployment. Native candidate review only; no source authentication or factual certification.
 
 Next transaction: PR37-071 (Alternative hypotheses).
+
+
+## PR37 implementation batch 071–072
+
+PR37-071 `8b8a38f`: common-context structured alternative comparison, distinct rule paths, competing values and bounded omission holds; core/executive replay. PR37-072 `cc16a20`: structured causal claim guard, nested observation/candidate filtering, top-level rule holds, association/precedence labels and explicit causal evidence checklist. Causal proposals and retained world reports remain unverified; nested rule proposals are inspected after inference and hold review, not a general semantic filter. Twelve regression methods added. Fresh local git ls-remote failed DNS (exit 128); tests unexecuted. No free-text hypothesis generation or causality verification, intervention, production calibration, new permissions, manual Actions dispatch, merge or deployment.
+
+Next transaction: PR37-073 (Multi-step consistency).

@@ -56,7 +56,7 @@ def compare(*,manifest,constraints,claims,graph,counterexamples):
             "selected_candidate":None})
     hold=bool(omitted or counterexamples["review_hold"] or any(g["distinct_value_count"]>1 for g in comparisons))
     result={"schema":SCHEMA,"common_context":context,"groups":comparisons,"retained_count":retained,
-            "omitted_count":omitted,"comparison_complete_for_input":not omitted and not counterexamples["omitted_opposing_rules"],
+            "omitted_count":omitted,"comparison_complete_for_input":not omitted and not counterexamples["omitted_opposing_rules"] and counterexamples.get("rule_search_bound") is True,
             "review_hold":hold,"constraints_verified":False,"probabilities_assigned":False,
             "external_lookup_dispatched":False,"grants_authority":False}
     if len(canonical(result))>MAX_BYTES*2:

@@ -91,6 +91,7 @@ def guarded_rounds(facts,rules,max_rounds,protected,blocked_key,compare):
     fired=set()
     contested=set()
     proposed_count=0
+    trace_bytes=0
     for round_no in range(1,max_rounds+1):
         proposals={}
         new_rows=[]
@@ -100,7 +101,10 @@ def guarded_rounds(facts,rules,max_rounds,protected,blocked_key,compare):
             checks=[]
             for condition in rule["when"]:
                 actual=current.get(condition["fact"])
-                checks.append({**condition,"actual":actual,"passed":compare(actual,condition["op"],condition.get("value"))})
+                op,expected=condition["op"],condition.get("value")
+                passed=(typed_equal(actual,expected) if op=="eq" else not typed_equal(actual,expected) if op=="neq" else
+                        any(typed_equal(actual,v) for v in expected) if op=="in" and type(expected) is list else compare(actual,op,expected))
+                checks.append({**condition,"actual":actual,"passed":passed})
             if not all(x["passed"] for x in checks):
                 continue
             proposed=dict(rule["then"])
@@ -109,10 +113,13 @@ def guarded_rounds(facts,rules,max_rounds,protected,blocked_key,compare):
                 raise ValueError("native_rule_proposal_budget_exceeded")
             row={"round":round_no,"rule_id":rule["rule_id"],"name":rule["name"],"priority":rule["priority"],
                  "checks":checks,"proposed":proposed,"derived":{},"held":{}}
+            trace_bytes+=len(canonical(row))
+            if trace_bytes>MAX_BYTES:
+                raise ValueError("native_rule_trace_budget_exceeded")
             new_rows.append(row)
             fired.add(rule["rule_id"])
             for key,value in proposed.items():
-                if blocked_key is not None and blocked_key(key):
+                if (blocked_key is not None and blocked_key(key)) or (key in protected and key not in current):
                     row["held"][key]=value
                     continue
                 proposals.setdefault(key,[]).append((row,value))
@@ -128,6 +135,8 @@ def guarded_rounds(facts,rules,max_rounds,protected,blocked_key,compare):
             for row in trace:
                 row["held"]={**row["held"],**row["proposed"]}
                 row["derived"]={}
+            if len(canonical(trace))>MAX_BYTES:
+                raise ValueError("native_rule_trace_budget_exceeded")
             return seed,trace,sorted(contested),True
         changed=False
         for key,items in proposals.items():
@@ -141,4 +150,6 @@ def guarded_rounds(facts,rules,max_rounds,protected,blocked_key,compare):
         trace.extend(new_rows)
         if not changed:
             break
+    if len(canonical(trace))>MAX_BYTES:
+        raise ValueError("native_rule_trace_budget_exceeded")
     return current,trace,[],False

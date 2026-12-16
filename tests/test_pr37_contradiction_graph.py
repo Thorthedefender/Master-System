@@ -59,3 +59,13 @@ class ContradictionGraphTests(unittest.TestCase):
             self.assertEqual(result["count"],1)
             self.assertEqual(result["conflicts"][0]["status"],"open")
             self.assertEqual({x["origin"]["kind"] for x in result["conflicts"][0]["candidates"]},{"observation","runtime"})
+
+    def test_native_rule_equality_distinguishes_bool_and_number(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            logic=LogicRuleStore(Path(tmp)/"logic.sqlite3")
+            logic.create_rule(name="typed",when=[{"fact":"trigger","op":"eq","value":True}],then={"typed_match":True})
+            logic.create_rule(name="protected",when=[{"fact":"trigger","op":"eq","value":1}],then={"protected_missing":True})
+            result=logic.evaluate({"trigger":1},preserve_conflicts=True,protected_keys={"protected_missing"})
+            self.assertNotIn("typed_match",result["facts"])
+            self.assertNotIn("protected_missing",result["facts"])
+            self.assertTrue(any("protected_missing" in r["held"] for r in result["trace"]))

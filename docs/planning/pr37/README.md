@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–074 implementation submitted, validation pending; 075–500 remain OPEN. No transaction formally accepted.
+Transactions 001–076 implementation submitted, validation pending; 077–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -111,8 +111,8 @@ Transactions 001–074 implementation submitted, validation pending; 075–500 r
 | PR37-072 | IMPLEMENTED_VALIDATION_PENDING | Causal reasoning safeguards |
 | PR37-073 | IMPLEMENTED_VALIDATION_PENDING | Multi-step consistency |
 | PR37-074 | IMPLEMENTED_VALIDATION_PENDING | Rule applicability |
-| PR37-075 | OPEN | Rule precedence |
-| PR37-076 | OPEN | Rule revision replay |
+| PR37-075 | IMPLEMENTED_VALIDATION_PENDING | Rule precedence |
+| PR37-076 | IMPLEMENTED_VALIDATION_PENDING | Rule revision replay |
 | PR37-077 | OPEN | Constraint verification |
 | PR37-078 | OPEN | Numerical reasoning checks |
 | PR37-079 | OPEN | Temporal reasoning checks |
@@ -742,3 +742,10 @@ Owner correction: direct HTTPS only for the active LTE design. `a15abb8` makes r
 PR37-073 `61a8d9d`: replay raw applied steps and exact premise references, assumption revisions and earlier-round dependencies; propagate invalidation across co-derivations and downstream claims, filter core/executive facts, hold review and recheck receipts. PR37-074 `e2a4abb`: shared typed three-valued applicability for guarded and legacy evaluation, counterexample and claim replay, optional scope and unless predicates persisted in existing when_json. Unknown does not pass even negative predicates; exceptions must be known false; numeric coercion removed. Scope is a data predicate, not an authorization grant. Existing rules relying on coercion or absence-as-false may need review. Twelve regression methods added, full checkout DNS failed (exit 128), tests unexecuted. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE interjection preserved.
 
 Next transaction: PR37-075 (Rule precedence).
+
+
+## PR37 implementation batch 075–076
+
+PR37-075 `7f20371`: deterministic priority/rule-ID ordering and frozen rounds in both evaluation modes, conflict receipts preserve competing proposals with no automatic winner, prior seed preserved. PR37-076 `942dcdf`: immutable canonical rule revision and effective seed, pinned protected/blocked policy and engine version, historical read-only replay from stored result; core/executive verify compact evidence receipt. Follow-up hardens canonical legacy normalization and checks native replay policy. Twelve regression methods added, unexecuted; fresh git ls-remote exit 128 DNS failure. Legacy overwrite behavior intentionally replaced by conservative conflict hold; older evaluations lack snapshots and cannot replay, future incompatible engines require versioned support. Rule snapshots add bounded storage and repeated replay cost; no performance acceptance or factual proof. No schema migration, manual Actions, merge or deployment; direct HTTPS/no-VPN LTE changes preserved.
+
+Next transaction: PR37-077 (Constraint verification).

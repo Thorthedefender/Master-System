@@ -219,7 +219,9 @@ class LogicRuleStore:
         if not isinstance(facts, dict):
             raise ValueError("facts must be an object")
         max_rounds = max(1, min(16, int(max_rounds)))
-        current = {str(k)[:120]: _json_value(v) for k, v in list(facts.items())[:300]}
+        # Canonical input order also makes legacy truncation replayable from SQLite.
+        original=json.loads(json.dumps(facts,sort_keys=True,ensure_ascii=True,allow_nan=False))
+        current = {str(k)[:120]: _json_value(v) for k, v in list(original.items())[:300]}
         protected = frozenset(protected_keys)
         trace: list[dict[str, Any]] = []
         fired: set[str] = set()
@@ -238,7 +240,7 @@ class LogicRuleStore:
         # to overwrite competing facts. All evaluations use frozen rounds.
         if len(facts)>300 or not rule_projection["complete"]:
             raise ValueError("native_rule_input_budget_exceeded")
-        seed=facts if preserve_conflicts else current
+        seed=original if preserve_conflicts else current
         snapshot=pin(seed,rules,max_rounds,protected,blocked_key,bool(preserve_conflicts))
         outcome=compute(snapshot)
         evaluation_id = str(uuid.uuid4())

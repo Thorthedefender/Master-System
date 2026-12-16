@@ -34,8 +34,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-072 | Causal reasoning safeguards | Correlation and precedence not labeled causation without justification. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-073 | Multi-step consistency | Invalid dependency blocks final conclusion. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-074 | Rule applicability | Check premises, scope and exceptions; unknown not true. | IMPLEMENTED_VALIDATION_PENDING |
-| PR37-075 | Rule precedence | Conflicts resolve explicitly or hold. | OPEN |
-| PR37-076 | Rule revision replay | Same evidence and version reproduce structured result. | OPEN |
+| PR37-075 | Rule precedence | Conflicts resolve explicitly or hold. | IMPLEMENTED_VALIDATION_PENDING |
+| PR37-076 | Rule revision replay | Same evidence and version reproduce structured result. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-077 | Constraint verification | Independent deterministic check of all hard constraints. | OPEN |
 | PR37-078 | Numerical reasoning checks | Recompute totals, units and ranges. | OPEN |
 | PR37-079 | Temporal reasoning checks | DST, duration and event order fixtures pass. | OPEN |
@@ -242,3 +242,10 @@ Next transaction: PR37-073 (Multi-step consistency).
 PR37-073 `61a8d9d`: replay raw applied steps and exact premise references, assumption revisions and earlier-round dependencies; propagate invalidation across co-derivations and downstream claims, filter core/executive facts, hold review and recheck receipts. PR37-074 `e2a4abb`: shared typed three-valued applicability for guarded and legacy evaluation, counterexample and claim replay, optional scope and unless predicates persisted in existing when_json. Unknown does not pass even negative predicates; exceptions must be known false; numeric coercion removed. Scope is a data predicate, not an authorization grant. Existing rules relying on coercion or absence-as-false may need review. Twelve regression methods added, full checkout DNS failed (exit 128), tests unexecuted. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE interjection preserved.
 
 Next transaction: PR37-075 (Rule precedence).
+
+
+## PR37 implementation batch 075–076
+
+PR37-075 `7f20371`: deterministic priority/rule-ID ordering and frozen rounds in both evaluation modes, conflict receipts preserve competing proposals with no automatic winner, prior seed preserved. PR37-076 `942dcdf`: immutable canonical rule revision and effective seed, pinned protected/blocked policy and engine version, historical read-only replay from stored result; core/executive verify compact evidence receipt. Follow-up hardens canonical legacy normalization and checks native replay policy. Twelve regression methods added, unexecuted; fresh git ls-remote exit 128 DNS failure. Legacy overwrite behavior intentionally replaced by conservative conflict hold; older evaluations lack snapshots and cannot replay, future incompatible engines require versioned support. Rule snapshots add bounded storage and repeated replay cost; no performance acceptance or factual proof. No schema migration, manual Actions, merge or deployment; direct HTTPS/no-VPN LTE changes preserved.
+
+Next transaction: PR37-077 (Constraint verification).

@@ -66,14 +66,20 @@ def verify(logical,expected_seed=None):
             "external_truth_verified":False,"grants_authority":False}
 
 def verify_cycle_replay(cycle):
-    from services.fabric.msc_identity_grounding import split_identity_claims
-    from services.fabric.msc_relationship_grounding import split_relationship_claims
-    from services.fabric.msc_causal_guard import strip_claims
+    from services.fabric.msc_identity_grounding import split_identity_claims, identity_key
+    from services.fabric.msc_relationship_grounding import split_relationship_claims, relationship_key
+    from services.fabric.msc_causal_guard import strip_claims, causal_key
+    from services.fabric.msc_evidence_envelope import SAFETY_KEYS
     evidence=cycle["evidence"]
     obs,_=split_identity_claims(cycle["observations"])
     obs,_=split_relationship_claims(obs)
     obs,_=strip_claims(obs)
     seed={**obs,**{x["key"]:x["value"] for x in evidence["declarations"]}}
+    snapshot=cycle["logic"]["rule_replay_snapshot"]
+    blocked=sorted({k for r in snapshot["rules"] for k in r["then"] if identity_key(k) or relationship_key(k) or causal_key(k)})
+    if (snapshot["native"] is not True or snapshot["max_rounds"]!=8 or snapshot["protected_keys"]!=sorted(set(seed)|SAFETY_KEYS)
+            or snapshot["blocked_keys"]!=blocked):
+        raise ValueError("rule_replay_native_policy_mismatch")
     expected=verify(cycle["logic"],seed)
     if expected!=evidence["rule_revision_replay"]:
         raise ValueError("rule_replay_receipt_stale")

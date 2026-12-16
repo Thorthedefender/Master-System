@@ -45,6 +45,7 @@ from services.fabric.msc_constraint_verification import check as check_constrain
 from services.fabric.msc_numerical_verification import check as check_numerics, verify_cycle_numerics
 from services.fabric.msc_temporal_verification import check as check_temporal, verify_cycle_temporal
 from services.fabric.msc_structured_inference import build as build_inference, verify_cycle_inference
+from services.fabric.msc_confidence_calibration import native_receipt as calibration_receipt, verify_cycle_calibration
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
@@ -351,6 +352,7 @@ class CognitiveCycleEngine:
         confidence=uncertainty["planning_score_ceiling"]
         abstention=native_disposition(information,uncertainty,contradiction_graph,claim_receipt)
         evidence["abstention"]=abstention
+        evidence["confidence_calibration"]=calibration_receipt()
         derived,_ = strip_claims(filter_facts(candidate_facts(logical,claim_receipt),consistency),lane="candidate_facts")
         self._phase(trace, "logic", "working_memory", "logic", 0.86, f"Evaluated {logical['fired_rules']} matching data rules over memory, world-state and active facts.")
         self._phase(trace, "causal", "logic", "causal_reasoning", 0.68, "Inspected structured causal claims; association and precedence do not establish causation.")
@@ -470,6 +472,7 @@ class CognitiveCycleEngine:
         verify_cycle_constraints(result)
         verify_cycle_numerics(result)
         verify_cycle_temporal(result)
+        verify_cycle_calibration(result)
         evidence["structured_inference"]=build_inference(result)
         verify_cycle_inference(result)
         result["context_compression"]=compress_context(result)

@@ -54,8 +54,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-092 | Long-context evaluation | Critical facts and constraints survive varied position/distractors. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-093 | Ambiguous intent handling | Speculation and request cannot become approval. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-094 | Multi-goal separation | Independent objectives remain separate; conflicts surfaced. | PARTIAL_VALIDATION_PENDING |
-| PR37-095 | Independent self-check | Verification does not rely solely on candidate confidence. | OPEN |
-| PR37-096 | Source withdrawal invalidation | Revoked or revised evidence invalidates cached inference. | OPEN |
+| PR37-095 | Independent self-check | Verification does not rely solely on candidate confidence. | IMPLEMENTED_VALIDATION_PENDING |
+| PR37-096 | Source withdrawal invalidation | Revoked or revised evidence invalidates cached inference. | PARTIAL_VALIDATION_PENDING |
 | PR37-097 | Reasoning regression corpus | Synthetic ambiguity, contradiction and uncertain cases pinned. | OPEN |
 | PR37-098 | Reasoning error taxonomy | Typed missing context, conflict, timeout and malformed outcomes. | OPEN |
 | PR37-099 | Private reasoning telemetry | Stage durations and outcome codes only; no sensitive raw input. | OPEN |
@@ -312,3 +312,10 @@ Next scoped transaction: PR37-093 (Ambiguous intent handling).
 PR37-093 `d56a94c`: typed optional intent declaration, conservative normalized goal classification for speculation, quotations, apparent approvals and action requests, clarification holds and explicit nonexecution invariants. Heuristic classification may over-hold ordinary analysis and cannot establish semantic intent or native approval. PR37-094 `d243e4d`: explicit separate goal contexts with bounded evidence references and common constraints, typed conflicting-target arbitration, blocked combined rule derivations, replay-policy and structured-output verification. PARTIAL: independent per-goal inference dispatch, semantic conflict detection and natural-language goal decomposition not implemented. Fifteen regression methods added, unexecuted; actual local git ls-remote failed DNS exit 128. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091 and 094 remain partial.
 
 Next scoped transaction: PR37-095 (Independent self-check).
+
+
+## PR37 implementation batch 095–096
+
+PR37-095 `63dbab8`: independently recompute grounding, missing-information disposition, retained evidence uncertainty and abstention without candidate score input; verify review-only plan and authority boundary. Structural verifier shares native policy functions, not an external factual oracle. PR37-096 `f19c61a`: bounded native dependency index, live retained memory/lineage and association record rechecks, World Model revision/freshness and rule revision checks, run-local replay cache invalidation and core/executive disposition rechecks. Historical preview marked audit-only. PARTIAL: external grant revocation feeds, authenticated source reauthorization, durable reverse dependency index and atomic cross-store invalidation remain outstanding; cross-request reuse remains disabled. Thirteen regression methods added, unexecuted; actual local git ls-remote failed DNS exit 128. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094 and 096 remain partial.
+
+Next scoped transaction: PR37-097 (Reasoning regression corpus).

@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–087, 089–090 and 092–093 implementation submitted, validation pending; 088, 091 and 094 partially implemented, validation pending; 095–500 remain OPEN. No transaction formally accepted.
+Transactions 001–087, 089–090, 092–093 and 095 implementation submitted, validation pending; 088, 091, 094 and 096 partially implemented, validation pending; 097–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -131,8 +131,8 @@ Transactions 001–087, 089–090 and 092–093 implementation submitted, valida
 | PR37-092 | IMPLEMENTED_VALIDATION_PENDING | Long-context evaluation |
 | PR37-093 | IMPLEMENTED_VALIDATION_PENDING | Ambiguous intent handling |
 | PR37-094 | PARTIAL_VALIDATION_PENDING | Multi-goal separation |
-| PR37-095 | OPEN | Independent self-check |
-| PR37-096 | OPEN | Source withdrawal invalidation |
+| PR37-095 | IMPLEMENTED_VALIDATION_PENDING | Independent self-check |
+| PR37-096 | PARTIAL_VALIDATION_PENDING | Source withdrawal invalidation |
 | PR37-097 | OPEN | Reasoning regression corpus |
 | PR37-098 | OPEN | Reasoning error taxonomy |
 | PR37-099 | OPEN | Private reasoning telemetry |
@@ -812,3 +812,10 @@ Next scoped transaction: PR37-093 (Ambiguous intent handling).
 PR37-093 `d56a94c`: typed optional intent declaration, conservative normalized goal classification for speculation, quotations, apparent approvals and action requests, clarification holds and explicit nonexecution invariants. Heuristic classification may over-hold ordinary analysis and cannot establish semantic intent or native approval. PR37-094 `d243e4d`: explicit separate goal contexts with bounded evidence references and common constraints, typed conflicting-target arbitration, blocked combined rule derivations, replay-policy and structured-output verification. PARTIAL: independent per-goal inference dispatch, semantic conflict detection and natural-language goal decomposition not implemented. Fifteen regression methods added, unexecuted; actual local git ls-remote failed DNS exit 128. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091 and 094 remain partial.
 
 Next scoped transaction: PR37-095 (Independent self-check).
+
+
+## PR37 implementation batch 095–096
+
+PR37-095 `63dbab8`: independently recompute grounding, missing-information disposition, retained evidence uncertainty and abstention without candidate score input; verify review-only plan and authority boundary. Structural verifier shares native policy functions, not an external factual oracle. PR37-096 `f19c61a`: bounded native dependency index, live retained memory/lineage and association record rechecks, World Model revision/freshness and rule revision checks, run-local replay cache invalidation and core/executive disposition rechecks. Historical preview marked audit-only. PARTIAL: external grant revocation feeds, authenticated source reauthorization, durable reverse dependency index and atomic cross-store invalidation remain outstanding; cross-request reuse remains disabled. Thirteen regression methods added, unexecuted; actual local git ls-remote failed DNS exit 128. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094 and 096 remain partial.
+
+Next scoped transaction: PR37-097 (Reasoning regression corpus).

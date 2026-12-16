@@ -50,6 +50,7 @@ def auto_resolve_job(store: IngestStore, job_id: str) -> dict[str, Any]:
                 artifact_id,
                 action="approve",
                 actor=AUTO_ACTOR,
+                expected_revision=artifact.get("review_revision"),
                 note="Automatic approval: deterministic classifier produced AUTO_STAGE.",
             )
             approved.append(artifact_id)

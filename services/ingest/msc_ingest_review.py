@@ -7,6 +7,8 @@ from typing import Any, Optional
 
 from msc_ingest_store import IngestStore, utc_now
 from msc_ingest_duplicate_review import duplicate_review_context
+from msc_ingest_review_control import (revision_for, check_revision, validate_request_key,
+    request_fingerprint, batch_exclusion, batch_items, preview, queue_page)
 
 
 _ALLOWED_ACTIONS = {"APPROVE", "REROUTE", "REJECT"}
@@ -228,6 +230,7 @@ class IngestReview:
             artifact = self.store._row(row)
             latest = self._latest_decision(c, artifact_id)
             artifact["duplicate_review_context"] = duplicate_review_context(c, artifact_id)
+            artifact["review_revision"] = revision_for(c, artifact_id)
         people = self.store.artifact_people(artifact_id)
         artifact["latest_decision"] = latest
         artifact["people"] = people
@@ -316,6 +319,8 @@ class IngestReview:
         person_ref: Optional[str] = None,
         actor: str = "operator",
         note: str = "",
+        expected_revision=None,
+        idempotency_key=None,
     ) -> dict[str, Any]:
         return self.decide(
             artifact_id,
@@ -324,7 +329,36 @@ class IngestReview:
             person_ref=person_ref,
             actor=actor,
             note=note,
+            expected_revision=expected_revision,
+            idempotency_key=idempotency_key,
         )
+
+    def batch_preview(self, job_id, items):
+        with self.store.connect() as c:
+            c.execute("BEGIN")
+            return preview(c, job_id, items)
+
+    def batch_commit(self, job_id, items):
+        # Authentication and scope must be enforced by the caller before entry.
+        validated = batch_items(items, commit=True)
+        results = []
+        for item in validated:
+            try:
+                decision = self.decide(item["artifact_id"], action=item["action"],
+                    actor="owner-batch-review", expected_revision=item["expected_revision"],
+                    idempotency_key=item["idempotency_key"], batch_job_id=job_id)
+                results.append({"artifact_id": item["artifact_id"], "ok": True, "decision": decision})
+            except (KeyError, ValueError) as exc:
+                results.append({"artifact_id": item["artifact_id"], "ok": False,
+                                "error": str(exc)})
+        return {"schema": "MSC-INGEST-BATCH-RESULT-1.0", "job_id": job_id,
+                "items": results, "succeeded": sum(item["ok"] for item in results),
+                "failed": sum(not item["ok"] for item in results),
+                "atomic_per_item": True, "direct_handoff_performed": False}
+
+    def review_queue(self, job_id, *, limit=50, cursor=None):
+        with self.store.connect() as c:
+            return queue_page(c, job_id, limit=limit, cursor=cursor)
 
     def list_decisions(self, artifact_id: str, *, limit: int = 100) -> list[dict[str, Any]]:
         limit = max(1, min(int(limit), 500))
@@ -349,6 +383,9 @@ class IngestReview:
         person_ref: Optional[str] = None,
         actor: str = "operator",
         note: str = "",
+        expected_revision=None,
+        idempotency_key=None,
+        batch_job_id=None,
     ) -> dict[str, Any]:
         action = str(action or "").strip().upper()
         if action not in _ALLOWED_ACTIONS:
@@ -359,8 +396,18 @@ class IngestReview:
         requested_person = normalize_person_ref(person_ref)
         now = utc_now()
         decision_id = "dec_" + uuid.uuid4().hex
+        fingerprint = None
+        if idempotency_key is not None:
+            validate_request_key(idempotency_key)
+            fingerprint = request_fingerprint({"action": action, "route": route,
+                "person_ref": requested_person, "actor": actor, "note": note,
+                "expected_revision": expected_revision, "batch_job_id": batch_job_id})
+        if batch_job_id is not None and (idempotency_key is None or expected_revision is None):
+            raise ValueError("batch decision requires revision and idempotency key")
 
         with self.store.connect() as c:
+            # Acquire the write lock before reading revision, state or request receipt.
+            c.execute("BEGIN IMMEDIATE")
             artifact_row = c.execute(
                 "SELECT * FROM artifacts WHERE id=?", (artifact_id,)
             ).fetchone()
@@ -368,6 +415,24 @@ class IngestReview:
                 raise KeyError("artifact_not_found")
 
             artifact = self.store._row(artifact_row)
+            if batch_job_id is not None and artifact["job_id"] != batch_job_id:
+                raise KeyError("artifact_not_found")
+            if idempotency_key is not None:
+                prior = c.execute("SELECT payload_sha256,result_json FROM ingest_review_request WHERE artifact_id=? AND request_key=?",
+                                  (artifact_id, idempotency_key)).fetchone()
+                if prior:
+                    if prior[0] != fingerprint:
+                        raise ValueError("idempotency_key_conflict")
+                    return {**json.loads(prior[1]), "idempotent_replay": True}
+            if expected_revision is not None:
+                check_revision(expected_revision, revision_for(c, artifact_id))
+            if batch_job_id is not None:
+                excluded = batch_exclusion(c, artifact_row, action, batch_job_id)
+                if excluded:
+                    raise ValueError(excluded)
+            if actor == "msc-auto-router" and (action != "APPROVE" or artifact["status"] != "STAGED"
+                    or artifact["disposition"] != "AUTO_STAGE" or route is not None or person_ref is not None):
+                raise ValueError("automatic review eligibility changed")
             latest = self._latest_decision(c, artifact_id)
 
             current_route = (
@@ -375,7 +440,8 @@ class IngestReview:
                 if latest and latest.get("route")
                 else artifact["proposed_route"]
             )
-            current_people = self.store.artifact_people(artifact_id)
+            current_people = [dict(row) for row in c.execute(
+                "SELECT person_ref,relationship_role FROM artifact_people WHERE artifact_id=?", (artifact_id,))]
             if decision_person_is_authoritative(latest):
                 current_person = latest.get("person_ref")
             else:
@@ -462,34 +528,35 @@ class IngestReview:
                 (now, artifact["job_id"]),
             )
 
-        detail = {
-            "decision_id": decision_id,
-            "action": action,
-            "effective_route": effective_route,
-            "effective_person_ref": effective_person,
-            "actor": actor,
-            "note": note,
-            "authoritative_write_performed": False,
-        }
-        self.store.event(
-            job_id=artifact["job_id"],
-            artifact_id=artifact_id,
-            event_type="ARTIFACT_REVIEW_DECISION",
-            detail=detail,
-        )
+            detail = {
+                "decision_id": decision_id, "action": action,
+                "effective_route": effective_route, "effective_person_ref": effective_person,
+                "actor": actor, "note": note, "authoritative_write_performed": False,
+            }
+            result = {**detail, "artifact_id": artifact_id, "job_id": artifact["job_id"],
+                      "status": new_status, "disposition": new_disposition, "created_at": now,
+                      "review_revision": revision_for(c, artifact_id), "idempotent_replay": False}
+            c.execute("""INSERT INTO audit_events(job_id,artifact_id,event_type,detail_json,created_at)
+                VALUES(?,?,?,?,?)""", (artifact["job_id"], artifact_id, "ARTIFACT_REVIEW_DECISION",
+                                       json.dumps(detail, sort_keys=True), now))
+            # Persist projection intent with the decision; retries never reset its budget.
+            c.execute("""INSERT INTO projection_outbox(
+                job_id,generation,reason,status,attempts,max_attempts,next_attempt_at,last_error,created_at,updated_at,delivered_at)
+                VALUES(?,1,'owner ingest review decision','pending',0,12,?,'',?,?,NULL)
+                ON CONFLICT(job_id) DO UPDATE SET generation=projection_outbox.generation+1,
+                reason=excluded.reason,status='pending',attempts=0,max_attempts=excluded.max_attempts,
+                next_attempt_at=excluded.next_attempt_at,last_error='',updated_at=excluded.updated_at,delivered_at=NULL
+                """, (artifact["job_id"], now, now, now))
+            generation = c.execute("SELECT generation FROM projection_outbox WHERE job_id=?",
+                                   (artifact["job_id"],)).fetchone()[0]
+            c.execute("""INSERT INTO audit_events(job_id,artifact_id,event_type,detail_json,created_at)
+                VALUES(?,?,?,?,?)""", (artifact["job_id"], None, "MASTER_PROJECTION_QUEUED",
+                json.dumps({"reason": "owner ingest review decision", "generation": generation}, sort_keys=True), now))
+            if idempotency_key is not None:
+                c.execute("INSERT INTO ingest_review_request VALUES(?,?,?,?)",
+                          (artifact_id, idempotency_key, fingerprint, json.dumps(result, sort_keys=True)))
         self.store.reconcile_job(artifact["job_id"])
-        self.store.queue_projection_job(
-            artifact["job_id"],
-            reason="owner ingest review decision",
-        )
-        return {
-            **detail,
-            "artifact_id": artifact_id,
-            "job_id": artifact["job_id"],
-            "status": new_status,
-            "disposition": new_disposition,
-            "created_at": now,
-        }
+        return result
 
     def _promotion_envelope_from_row(
         self,

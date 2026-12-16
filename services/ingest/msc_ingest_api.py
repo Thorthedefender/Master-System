@@ -18,6 +18,7 @@ from msc_ingest_package_repair import (
     repair_learning_thor_split,
 )
 from msc_ingest_review import IngestReview, routing_options
+from msc_ingest_review_control import authorize_job
 from msc_ingest_upload import (
     UploadError,
     UploadStorageInsufficient,
@@ -651,6 +652,19 @@ class Handler(runtime.Handler):
             )
             return
 
+        if path == "/api/ingest/review-queue":
+            try:
+                job_id = query.get("job_id", [""])[0]
+                authorize_job(self.headers.get("Authorization"), job_id)
+                result = REVIEW.review_queue(job_id, limit=int(query.get("limit", ["50"])[0]),
+                                             cursor=query.get("cursor", [None])[0])
+                self._send(HTTPStatus.OK, {"ok": True, **result})
+            except PermissionError as exc:
+                self._send(HTTPStatus.FORBIDDEN, {"ok": False, "error": str(exc)})
+            except (ValueError, TypeError) as exc:
+                self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+            return
+
         if path == "/api/ingest/routing-options":
             destinations = list(routing_options())
             for adapter in DELIVERY.adapter_status():
@@ -954,13 +968,19 @@ class Handler(runtime.Handler):
     def _review_decision(self, artifact_id: str, action: str, body: dict[str, Any]) -> None:
         try:
             destination = str(body.get("destination") or "").strip().lower()
+            actor = str(body.get("actor", "control-center")).strip()
+            if actor in {AUTO_ACTOR, "owner-batch-review"}:
+                raise ValueError("reserved review actor")
+            review_controls = {"expected_revision": body.get("expected_revision"),
+                               "idempotency_key": body.get("idempotency_key")}
             if action == "reroute" and destination:
                 decision = REVIEW.decide_destination(
                     artifact_id,
                     destination=destination,
                     person_ref=body.get("person_ref"),
-                    actor=str(body.get("actor", "control-center")),
+                    actor=actor,
                     note=str(body.get("note", "")),
+                    **review_controls,
                 )
             else:
                 decision = REVIEW.decide(
@@ -968,8 +988,9 @@ class Handler(runtime.Handler):
                     action=action,
                     route=body.get("route"),
                     person_ref=body.get("person_ref"),
-                    actor=str(body.get("actor", "control-center")),
+                    actor=actor,
                     note=str(body.get("note", "")),
+                    **review_controls,
                 )
         except KeyError:
             self._send(
@@ -987,7 +1008,7 @@ class Handler(runtime.Handler):
         promotion = _promotion_envelope(artifact_id)
         handoff = (
             _automatic_handoff_after_approval(promotion)
-            if action == "approve"
+            if action == "approve" and not decision.get("idempotent_replay")
             else None
         )
         self._send(
@@ -1288,6 +1309,24 @@ class Handler(runtime.Handler):
         path = parsed.path.rstrip("/") or "/"
         query = parse_qs(parsed.query)
         parts = [p for p in path.split("/") if p]
+
+        if path in {"/api/ingest/review-batch/preview", "/api/ingest/review-batch/commit"}:
+            try:
+                body = runtime._json_body(self)
+                if not isinstance(body, dict) or set(body) != {"job_id", "items"}:
+                    raise ValueError("batch requires only job_id and items")
+                job_id = body["job_id"]
+                authorize_job(self.headers.get("Authorization"), job_id)
+                if path.endswith("/preview"):
+                    result = REVIEW.batch_preview(job_id, body["items"])
+                else:
+                    result = REVIEW.batch_commit(job_id, body["items"])
+                self._send(HTTPStatus.OK, {"ok": True, **result})
+            except PermissionError as exc:
+                self._send(HTTPStatus.FORBIDDEN, {"ok": False, "error": str(exc)})
+            except (ValueError, TypeError) as exc:
+                self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+            return
 
         if path == "/api/ingest/reanalyze":
             try:

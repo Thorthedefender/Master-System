@@ -12,10 +12,12 @@ if __package__:
     from .msc_ingest_classifier import classification_reason_fields
     from .msc_ingest_queue_metrics import active_queue_fields
     from .msc_ingest_backlog_detail import install_transition_journal
+    from .msc_ingest_review_control import install_review_controls
 else:
     from msc_ingest_classifier import classification_reason_fields
     from msc_ingest_queue_metrics import active_queue_fields
     from msc_ingest_backlog_detail import install_transition_journal
+    from msc_ingest_review_control import install_review_controls
 
 
 def utc_now() -> str:
@@ -237,6 +239,7 @@ class IngestStore:
                     )
                 # Additive journal; no historical scan or inferred arrivals.
                 install_transition_journal(c)
+                install_review_controls(c)
                 # Historical artifact/workflow backfill is intentionally NOT
                 # performed here. IngestStore is constructed during module
                 # import, before the HTTP listener exists. An unbounded

@@ -7,6 +7,7 @@ from .msc_technical_relationships import (authorize_technical, declare, ontology
     structured_reference, graph_page, graph_walk, graph_metrics, integrity_scan, orphan_preview,
     correction_preview, correction_commit, audit_export, legacy_page)
 from services.relational import msc_technical_relational_memory as technical_memory
+from services.fabric import msc_technical_semantic_memory as technical_semantic
 
 PREFIX="/api/identity/enrollment/"
 MAX_BODY=256*1024
@@ -38,6 +39,14 @@ def post(handler,store,route):
             raise ValueError("invalid_request")
         project=body.pop("project",None)
         action=route[len(PREFIX):]
+        if action.startswith("semantic/"):
+            operations={"semantic/stage":technical_semantic.stage,"semantic/preview":technical_semantic.preview,
+                "semantic/review":technical_semantic.review,"semantic/remove":technical_semantic.remove}
+            operation=operations.get(action)
+            if operation is None:
+                return handler.json(404,{"ok":False,"error":"semantic_route_not_found"})
+            semantic_scope=technical_semantic.authorize(handler.headers.get("Authorization"),project)
+            return handler.json(200,{"ok":True,"result":operation(store,semantic_scope,body)})
         technical_posts={"technical/declare":declare,"technical/retire":retire,
             "technical/reference":structured_reference,"technical/orphan/preview":orphan_preview,
             "technical/correction/preview":correction_preview,"technical/correction/commit":correction_commit,
@@ -145,6 +154,15 @@ def get(handler,store,route,query_string):
         if any(len(x)!=1 for x in query.values()):
             raise ValueError("invalid_query")
         action=route[len(PREFIX):]
+        if action.startswith("semantic/"):
+            if action!="semantic/inventory":
+                return handler.json(404,{"ok":False,"error":"semantic_route_not_found"})
+            if "project" not in query or set(query)-{"project","after","limit"}:
+                raise ValueError("invalid_query")
+            semantic_scope=technical_semantic.authorize(handler.headers.get("Authorization"),query["project"][0])
+            result=technical_semantic.inventory(store,semantic_scope,query.get("after",[""])[0],
+                int(query.get("limit",["50"])[0]))
+            return handler.json(200,{"ok":True,"result":result})
         if action.startswith("technical/"):
             route_fields={"technical/ontology":({"project"},set()),
                 "technical/page":({"project"},{"after","limit"}),

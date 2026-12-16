@@ -15,6 +15,8 @@ from urllib.request import Request, urlopen
 from msc_ingest_store import IngestStore, utc_now
 from msc_ingest_route_contract import route_parts, registered_prefix_matches
 from msc_ingest_integrity import inspect_source, SourceIntegrityError
+from msc_ingest_delivery_recovery import (install as install_recovery, request_json, DeliveryFailure,
+    destination_key, sha as payload_sha, reserve, finish, reconcile_receipt)
 
 
 @dataclass(frozen=True)
@@ -203,23 +205,7 @@ def validate_envelope(envelope: dict[str, Any]) -> tuple[AdapterSpec, list[str]]
 
 
 def default_transport(url: str, payload: dict[str, Any], timeout: float) -> dict[str, Any]:
-    raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    request = Request(
-        url,
-        data=raw,
-        method="POST",
-        headers={"Content-Type": "application/json", "Accept": "application/json"},
-    )
-    with urlopen(request, timeout=timeout) as response:
-        body = response.read(1_048_577)
-        if len(body) > 1_048_576:
-            raise ValueError("destination response exceeds 1 MiB")
-        if not body:
-            return {}
-        result = json.loads(body.decode("utf-8"))
-        if not isinstance(result, dict):
-            raise ValueError("destination response must be a JSON object")
-        return result
+    return request_json(url,payload,timeout)
 
 
 class IngestDelivery:
@@ -311,6 +297,7 @@ class IngestDelivery:
                 ON adapter_registry(enabled, updated_at DESC);
                 """
             )
+            install_recovery(c)
         self._bootstrap_adapter_registry()
 
     def _bootstrap_adapter_registry(self) -> None:
@@ -1045,67 +1032,63 @@ class IngestDelivery:
             },
         }
 
-        claim = self._claim_dispatch(
-            envelope,
-            adapter_id=adapter.adapter_id,
-        )
-        if claim.get("state") == "delivered":
-            return {
-                "ok": True,
-                "deduplicated": True,
-                "delivery": claim.get("delivery"),
-            }
-        if claim.get("state") != "claimed":
-            return {
-                "ok": False,
-                "deferred": True,
-                "retryable": True,
-                "error": "delivery already in progress for this approval",
-                "claim_expires_at": claim.get("expires_at"),
-            }
-
-        owner_token = str(claim.get("owner_token") or "")
+        key=payload["idempotency_key"]
+        ph=payload_sha(payload)
+        dest=destination_key(adapter.adapter_id,endpoint)
+        with self.store.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            # Current approval and source gate, not merely caller-supplied envelope.
+            current=c.execute("""SELECT a.status,a.sha256,a.staged_path,j.status AS job_status,
+                (SELECT decision_id FROM artifact_decisions WHERE artifact_id=a.id ORDER BY seq DESC LIMIT 1) AS latest_decision,
+                EXISTS(SELECT 1 FROM ingest_source_integrity_hold h WHERE h.artifact_id=a.id) AS held
+                FROM artifacts a JOIN jobs j ON j.id=a.job_id WHERE a.id=? AND a.job_id=?""",
+                (envelope.get("artifact_id"),envelope.get("job_id"))).fetchone()
+            if not current or current["status"]!="APPROVED" or current["job_status"] in {"FAILED","PROCESSING","REJECTED","SUPERSEDED"} or current["held"] or current["latest_decision"]!=decision_id or current["sha256"]!=digest or current["staged_path"]!=artifact["staged_path"]:
+                return {"ok":False,"error":"current_approval_or_source_changed"}
+            # Legacy ambiguous attempt/claim cannot be blindly adopted.
+            existing=c.execute("SELECT 1 FROM ingest_delivery_operation WHERE artifact_id=? AND decision_id=?",(envelope.get("artifact_id"),decision_id)).fetchone()
+            if not existing and c.execute("""SELECT 1 FROM delivery_attempts WHERE artifact_id=? AND decision_id=? AND status='FAILED'
+                    UNION ALL SELECT 1 FROM delivery_claims WHERE artifact_id=? AND decision_id=? LIMIT 1""",
+                    (envelope.get("artifact_id"),decision_id,envelope.get("artifact_id"),decision_id)).fetchone():
+                return {"ok":False,"error":"legacy_delivery_requires_reconciliation"}
+            claim=reserve(c,key=key,artifact_id=envelope["artifact_id"],decision_id=decision_id,
+                envelope_hash=envelope_hash,payload_hash=ph,dest=dest,lease_seconds=int(self.timeout_seconds*4)+30)
+        if claim["state"]=="delivered":
+            # Operation ledger is authoritative for the exact same payload;
+            # rebuild the compatibility receipt only if missing.
+            prior=self._already_delivered(envelope)
+            if not prior:
+                prior=self._insert_attempt(envelope,adapter_id=adapter.adapter_id,endpoint=endpoint,
+                    status="DELIVERED",receipt_id=claim["receipt_id"])
+            return {"ok":True,"deduplicated":True,"delivery":prior}
+        if claim["state"]!="claimed":
+            return {"ok":False,"deferred":claim["state"]=="deferred","error":claim["reason"],
+                    "retryable":claim["state"]=="deferred","due_at":claim.get("due_at")}
+        response=None
+        receipt_id=None
+        code="unknown_delivery_outcome"
+        delay=None
         try:
-            try:
-                response = self.transport(endpoint, payload, self.timeout_seconds)
-                receipt_id = response.get("receipt_id") or response.get("id")
-                if not receipt_id:
-                    raise ValueError("destination returned no receipt_id or id")
-            except Exception as exc:
-                error = str(exc)
-                attempt = self._insert_attempt(
-                    envelope,
-                    adapter_id=adapter.adapter_id,
-                    endpoint=endpoint,
-                    status="FAILED",
-                    error=error,
-                )
-                self.store.event(
-                    job_id=envelope.get("job_id"),
-                    artifact_id=envelope.get("artifact_id"),
-                    event_type="ARTIFACT_DELIVERY_FAILED",
-                    detail={"adapter_id": adapter.adapter_id, "error": error},
-                )
-                return {"ok": False, "delivery": attempt, "error": error}
-
-            attempt = self._insert_attempt(
-                envelope,
-                adapter_id=adapter.adapter_id,
-                endpoint=endpoint,
-                status="DELIVERED",
-                receipt_id=str(receipt_id),
-                response=response,
-            )
-            self.store.event(
-                job_id=envelope.get("job_id"),
-                artifact_id=envelope.get("artifact_id"),
-                event_type="ARTIFACT_DELIVERED",
-                detail={
-                    "adapter_id": adapter.adapter_id,
-                    "attempt_id": attempt.get("attempt_id"),
-                    "receipt_id": str(receipt_id),
-                },
-            )
-            return {"ok": True, "deduplicated": False, "delivery": attempt}
-        finally:
-            self._release_dispatch_claim(envelope, owner_token)
+            response=self.transport(endpoint,payload,self.timeout_seconds)
+            receipt_id=response.get("receipt_id") or response.get("id")
+            if not isinstance(receipt_id,str) or not receipt_id or len(receipt_id)>256 or response.get("ok") is False:
+                receipt_id=None
+                raise DeliveryFailure("invalid_receipt")
+            code="delivered"
+        except DeliveryFailure as exc:
+            code,delay=exc.code,exc.delay
+        except Exception:
+            pass
+        with self.store.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            outcome=finish(c,key,claim["token"],code=code,receipt_id=receipt_id,delay=delay)
+        if outcome["state"]=="ignored":
+            return {"ok":False,"error":"delivery_acknowledgement_ignored"}
+        attempt=self._insert_attempt(envelope,adapter_id=adapter.adapter_id,endpoint=endpoint,
+            status="DELIVERED" if receipt_id else "FAILED",receipt_id=receipt_id,
+            error=None if receipt_id else code,response=response if receipt_id else None)
+        self.store.event(job_id=envelope["job_id"],artifact_id=envelope["artifact_id"],
+            event_type="ARTIFACT_DELIVERED" if receipt_id else "ARTIFACT_DELIVERY_FAILED",
+            detail={"adapter_id":adapter.adapter_id,"reason_code":code,"attempt_id":attempt.get("attempt_id")})
+        return {"ok":bool(receipt_id),"deduplicated":False,"delivery":attempt,
+                "error":None if receipt_id else code,"retryable":outcome["state"]=="retry_wait","due_at":outcome.get("due_at")}

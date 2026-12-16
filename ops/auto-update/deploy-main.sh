@@ -377,18 +377,20 @@ done
 # container. Never mount live production state into a candidate container.
 legacy_relational_probe(){
   local target_image="$1" scratch="$2" previous_image="${PREVIOUS_IMAGES[master-system]:-}"
-  mkdir -p "$scratch"
+  mkdir -m 700 -p "$scratch"
   if ! "${compose[@]}" exec -T master-system python - <<'PY' >"$scratch/relational-calibration.sqlite3"
-import os, sqlite3, sys, tempfile
+import os, shutil, sqlite3, sys, tempfile
+from contextlib import closing
 from pathlib import Path
 source = Path(os.environ.get("MASTER_DATA_DIR", "/data")) / "relational-calibration.sqlite3"
 with tempfile.TemporaryDirectory() as tmp:
     copy = Path(tmp) / "copy.sqlite3"
-    with sqlite3.connect(source.as_uri() + "?mode=ro", uri=True) as src, sqlite3.connect(copy) as dst:
+    with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as src, closing(sqlite3.connect(copy)) as dst:
         src.backup(dst)
         if dst.execute("PRAGMA quick_check").fetchone()[0] != "ok":
             raise RuntimeError("Relational snapshot integrity check failed")
-    sys.stdout.buffer.write(copy.read_bytes())
+    with copy.open("rb") as handle:
+        shutil.copyfileobj(handle, sys.stdout.buffer)
 PY
   then
     return 1
@@ -523,20 +525,25 @@ deploy_stack(){
   done
 }
 
-git_root checkout main
-git_root reset --hard "$TARGET"
-[[ "$(git_root rev-parse HEAD)" == "$TARGET" ]] || { echo "Deployment checkout does not match approved target." >&2; exit 1; }
-
-"${compose[@]}" config >/dev/null
+checkout_ready(){
+  git_root checkout main &&
+    git_root reset --hard "$1" &&
+    [[ "$(git_root rev-parse HEAD)" == "$1" ]] &&
+    "${compose[@]}" config >/dev/null
+}
 
 echo "Deploying CI-approved MSC commit $TARGET"
 echo "origin/main: $REMOTE_MAIN_SHA"
 echo "Compose: $COMPOSE_FILE"
 
 DEPLOY_READY=false
-DEPLOY_FAILURE_PHASE="compose_up"
-DEPLOY_FAILURE_DETAIL="docker compose up/build failed"
-if deploy_stack; then
+DEPLOY_FAILURE_PHASE="checkout_or_config"
+DEPLOY_FAILURE_DETAIL="target checkout or Compose validation failed"
+if checkout_ready "$TARGET"; then
+  DEPLOY_FAILURE_PHASE="compose_up"
+  DEPLOY_FAILURE_DETAIL="docker compose up or image identity verification failed"
+fi
+if [[ "$DEPLOY_FAILURE_PHASE" == "compose_up" ]] && deploy_stack; then
   DEPLOY_FAILURE_PHASE="health"
   DEPLOY_FAILURE_DETAIL="Master or Secure Connector health check failed"
   if health_ok 45; then
@@ -565,13 +572,11 @@ if $DEPLOY_READY; then
     if $EXERCISE_ROLLBACK; then
       write_state "$TARGET" "$COMPOSE_FILE" "ROLLBACK_TEST_TARGET_VALIDATED"
       echo "Approved target is healthy and continuity passed. Exercising explicit rollback to $PREVIOUS_SHA..."
-      git_root reset --hard "$PREVIOUS_SHA"
-      [[ "$(git_root rev-parse HEAD)" == "$PREVIOUS_SHA" ]] || {
+      checkout_ready "$PREVIOUS_SHA" || {
         write_state "$TARGET" "$COMPOSE_FILE" "ROLLBACK_TEST_CHECKOUT_FAILED"
         echo "CRITICAL: rollback exercise could not restore previous code SHA." >&2
         exit 2
       }
-      "${compose[@]}" config >/dev/null
       if deploy_stack rollback && health_ok 45 && readiness_ok \
         && connector_snapshot "$ROLLBACK_CONNECTOR_SNAPSHOT" \
         && connector_continuity_ok "$PRE_CONNECTOR_SNAPSHOT" "$ROLLBACK_CONNECTOR_SNAPSHOT" >"$STATE_ROOT/rollback-test-continuity.json"; then
@@ -602,10 +607,7 @@ printf '%s\n' "$TARGET" >"$FAILED_TARGET_FILE"
 write_state "$TARGET" "$COMPOSE_FILE" "DEPLOY_FAILED" "${DEPLOY_FAILURE_PHASE:-unknown}" "$DEPLOY_ERROR" "$TARGET" "$PREVIOUS_SHA"
 echo "Deployment failed during ${DEPLOY_FAILURE_PHASE:-unknown}; rolling back to $PREVIOUS_SHA" >&2
 echo "Failure diagnostics captured at $FAILURE_DIAGNOSTICS" >&2
-git_root reset --hard "$PREVIOUS_SHA"
-"${compose[@]}" config >/dev/null
-
-if deploy_stack rollback && health_ok 45 && readiness_ok \
+if checkout_ready "$PREVIOUS_SHA" && deploy_stack rollback && health_ok 45 && readiness_ok \
   && connector_snapshot "$ROLLBACK_CONNECTOR_SNAPSHOT" \
   && [[ "$PRE_STACK_HEALTHY" == "true" ]] \
   && connector_continuity_ok "$PRE_CONNECTOR_SNAPSHOT" "$ROLLBACK_CONNECTOR_SNAPSHOT" >"$STATE_ROOT/rollback-continuity.json"; then

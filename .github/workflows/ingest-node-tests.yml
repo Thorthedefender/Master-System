@@ -21,6 +21,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -152,6 +154,10 @@ jobs:
 
       - name: Build integrated Master image
         run: docker build -t master-system:test .
+
+      - name: Upgrade and rollback startup against persisted legacy databases
+        timeout-minutes: 12
+        run: bash ops/auto-update/ci-legacy-upgrade.sh master-system:test
 
       - name: Smoke test portable Master entrypoints
         run: |

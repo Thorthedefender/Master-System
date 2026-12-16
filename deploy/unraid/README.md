@@ -230,7 +230,12 @@ The shared deployment engine:
 - runs Unraid readiness;
 - verifies previously active enrolled devices survived unchanged;
 - records continuity evidence;
-- restores the previous code SHA when deployment/readiness/continuity fails.
+- resolves isolated prebuilt images by ID instead of inspecting running live containers;
+- tests candidate and prior Master startup on a private SQLite backup of the live relational store before switching images (healthy-stack updates);
+- pins exact prior core image IDs and verifies the actual running image IDs after deployment or rollback;
+- restores the previous checkout and pinned images when deployment/readiness/continuity fails, then requires health, readiness and enrollment continuity before reporting rollback success.
+
+A successful image rollback does **not** prove compatibility of every older database write path. Do not automatically restore all appdata or claim data rollback: later writes could be lost. Keep the verified pre-update archive and the failed-state diagnostics. If rollback is unhealthy, stop automated retries, preserve both states, and obtain owner approval for any targeted database recovery. The checkout SHA and prior running image IDs are recorded separately in `update-state/pre-update-images.txt`. The relational probe only tests a copy of that database, not every live store; unhealthy recovery cannot perform the prior running-stack probe. Pinned rollback and staged image tags consume disk until explicitly retired after verified deployment.
 
 The updater does **not** enroll, approve, revoke, or repair devices.
 

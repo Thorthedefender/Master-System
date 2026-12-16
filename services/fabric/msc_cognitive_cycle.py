@@ -53,6 +53,7 @@ from services.fabric.msc_inference_fallback import configured_fallback, verify_c
 from services.fabric.msc_reasoning_deadline import deadline_scope, enter_stage, checkpoint, policy_receipt
 from services.fabric.msc_reasoning_termination import verify_cycle_termination
 from services.fabric.msc_replay_cache import cache_scope, receipt as replay_cache_receipt, verify_cycle_cache
+from services.fabric.msc_conclusion_revision import snapshot as conclusion_snapshot, verify_cycle_revision, compare as compare_conclusions
 from services.fabric.msc_context_manifest import explicit_scope
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
@@ -145,6 +146,9 @@ class CognitiveCycleEngine:
                 """
             )
             con.executescript(STAGE_DDL)
+            con.execute("""CREATE TABLE IF NOT EXISTS cognitive_conclusion_comparisons (
+                comparison_sha256 TEXT PRIMARY KEY, previous_cycle_id TEXT NOT NULL,
+                current_cycle_id TEXT NOT NULL, comparison_json TEXT NOT NULL, created_at TEXT NOT NULL)""")
 
     @staticmethod
     def _observation_facts(observations: dict[str, Any]) -> dict[str, Any]:
@@ -517,6 +521,8 @@ class CognitiveCycleEngine:
         evidence["model_response_validation"]=assess_model_response(result)
         verify_cycle_model_response(result)
         checkpoint()
+        evidence["conclusion_revision"]=conclusion_snapshot(result)
+        verify_cycle_revision(result)
         evidence["structured_inference"]=build_inference(result)
         verify_cycle_inference(result)
         checkpoint()
@@ -613,6 +619,36 @@ class CognitiveCycleEngine:
             "memory_v2_id": memory_v2_id,
             "created_at": now,
         }
+
+    def record_conclusion_comparison(self, previous, current):
+        """Internal explicit comparison of already supplied, admitted snapshots.
+        No new HTTP route, implicit historical discovery or source grant.
+        """
+        if not explicit_scope():
+            raise PermissionError("explicit_reasoning_scope_required")
+        comparison=compare_conclusions(previous,current)
+        with self._lock, self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            sequences=[]
+            for cycle in (previous,current):
+                row=con.execute("SELECT c.result_json,s.sequence FROM cognitive_cycles c JOIN cognitive_causal_sequence s ON s.operation_id=c.cycle_id AND s.operation='cycle' WHERE c.cycle_id=?",
+                    (cycle["cycle_id"],)).fetchone()
+                if row is None:
+                    raise ValueError("conclusion_revision_unavailable")
+                stored=json.loads(row["result_json"])
+                if (stored["context_manifest"]["scope_admission_checked"] is not True
+                        or verify_cycle_revision(stored)!=verify_cycle_revision(cycle)):
+                    raise ValueError("conclusion_revision_unavailable")
+                verify_context(stored,stored["context_compression"])
+                stages=read_receipts(con,stored["runtime_context"]["run_id"])
+                if stages.get("core",{}).get("status")!="candidate_complete" or ("executive" in stages and stages["executive"]["status"]!="candidate_complete"):
+                    raise ValueError("conclusion_revision_incomplete")
+                sequences.append(row["sequence"])
+            if sequences[0]>=sequences[1]:
+                raise ValueError("conclusion_revision_order_invalid")
+            con.execute("INSERT OR IGNORE INTO cognitive_conclusion_comparisons VALUES(?,?,?,?,?)",
+                (comparison["comparison_sha256"],comparison["previous_cycle_id"],comparison["current_cycle_id"],json.dumps(comparison,sort_keys=True),_now()))
+        return comparison
 
     def recent(self, limit: int = 20) -> list[dict[str, Any]]:
         limit = max(1, min(100, int(limit)))

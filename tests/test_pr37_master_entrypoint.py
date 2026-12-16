@@ -142,6 +142,15 @@ for mode in ENTRYPOINTS:
             exc.close()
         else:
             raise AssertionError('degraded boot admitted mutation')
+        assert get('/api/health')['boot_readiness']['stage'] == 'degraded'
+        assert get('/api/master/boot-readiness')['local_mutation_boot_gate_open'] is False
+        try:
+            get('/api/master/work')
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 503 and json.load(exc)['error'] == 'boot_diagnostic_only'
+            exc.close()
+        else:
+            raise AssertionError('legacy write-on-read route admitted in degraded boot')
         out.append(mode)
     finally:
         server.shutdown()

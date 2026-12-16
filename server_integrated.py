@@ -551,6 +551,8 @@ class H(master.H):
         self.wfile.write(raw)
 
     def do_GET(self) -> None:
+        if self._boot_read_held():
+            return
         parsed = urlparse(self.path)
         route = parsed.path.rstrip("/")
         if route == "/master/dashboard":

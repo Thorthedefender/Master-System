@@ -538,7 +538,20 @@ class H(BaseHTTPRequestHandler):
             self.json(503, {'ok': False, 'error': 'boot_write_unavailable', 'readiness': readiness.snapshot()})
             return True
         return False
+    def _boot_read_held(self):
+        readiness = getattr(self.server, 'master_readiness', None)
+        if readiness is None or readiness.allows_local_mutation():
+            return False
+        # Legacy GET routes can synchronize work or initialize records.
+        # Only explicitly read-only diagnostics remain available in degraded boot.
+        safe = {'/api/health', CONTRACT_PATH, INVENTORY_PATH, TOPOLOGY_PATH,
+                CATALOG_PATH, COMPATIBILITY_PATH, READINESS_PATH}
+        if urlparse(self.path).path in safe:
+            return False
+        self.json(503, {'ok': False, 'error': 'boot_diagnostic_only', 'readiness': readiness.snapshot()})
+        return True
     def do_GET(self):
+        if self._boot_read_held(): return
         u=urlparse(self.path)
         if u.path == READINESS_PATH:
             readiness = getattr(self.server, 'master_readiness', None)
@@ -556,7 +569,7 @@ class H(BaseHTTPRequestHandler):
             return self.json(200, runtime_contract(self.runtime_entrypoint))
         if u.path == '/api/health':
             status, payload = api('GET', u.path, {})
-            return self.json(status, {**payload, 'runtime_contract': runtime_contract(self.runtime_entrypoint), 'boot_readiness': self._boot_snapshot()})
+            return self.json(status, {**payload, 'runtime_contract': runtime_contract(self.runtime_entrypoint), 'boot_readiness': self._boot_snapshot(), 'health_is_liveness': True})
         if u.path.startswith('/api/'):
             status,p=api('GET',u.path,{}); return self.json(status,p)
         if u.path.startswith('/assets/'):

@@ -127,6 +127,8 @@ class H(integrated.H):
         except Exception as exc: return self.json(500, {"ok": False, "error": "skills_runtime_error", "detail": str(exc)})
 
     def do_GET(self) -> None:
+        if self._boot_read_held():
+            return
         parsed = urlparse(self.path); route = parsed.path.rstrip("/")
         if route == "/master/attention": return self._send_augmented_page(ATTENTION_PAGE, ["/assets/attention-curiosity.js", "/assets/attention-conflicts.js"])
         if route == "/master/decision": return self._send_file(DECISION_PAGE, "text/html; charset=utf-8")

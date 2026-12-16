@@ -84,7 +84,8 @@ class BootReadiness:
             rows = outcome[0] if outcome else None
             required = {name for owner in ENTRYPOINTS[:ENTRYPOINTS.index(self.entrypoint) + 1]
                         for name in STORES[owner]}
-            if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+            if (not isinstance(rows, list) or any(not isinstance(row, dict)
+                    or type(row.get("store")) is not str or type(row.get("status")) is not str for row in rows)):
                 self._stage, self._reason = "degraded", "local_store_check_failed"
                 return
             self._rows = [{"store": row.get("store"), "status": row.get("status")} for row in rows]
@@ -123,8 +124,12 @@ class BootReadiness:
                     for row in dependencies
                     if (row["id"] in required or row["configured"]) and
                     (row["reachability"] != "reachable" or row["health"] != "healthy")]
+        required_healthy = not any(row["required"] for row in concerns)
+        operational_stage = ("degraded_local" if not result["local_mutation_boot_gate_open"]
+                             else "local_ready_dependency_unverified" if not required_healthy
+                             else "local_ready_dependencies_observed")
         return {**result, "external_dependencies": dependencies, "dependency_concerns": concerns,
-                "required_dependencies_healthy": not any(row["required"] for row in concerns),
+                "operational_stage": operational_stage, "required_dependencies_healthy": required_healthy,
                 "external_dispatch_verified": False, "boot_evidence_is_not_continuous": True}
 
 

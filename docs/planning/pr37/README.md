@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–080 implementation submitted, validation pending; 081–500 remain OPEN. No transaction formally accepted.
+Transactions 001–082 implementation submitted, validation pending; 083–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -117,8 +117,8 @@ Transactions 001–080 implementation submitted, validation pending; 081–500 r
 | PR37-078 | IMPLEMENTED_VALIDATION_PENDING | Numerical reasoning checks |
 | PR37-079 | IMPLEMENTED_VALIDATION_PENDING | Temporal reasoning checks |
 | PR37-080 | IMPLEMENTED_VALIDATION_PENDING | Structured inference output |
-| PR37-081 | OPEN | Confidence calibration |
-| PR37-082 | OPEN | Context injection resistance |
+| PR37-081 | IMPLEMENTED_VALIDATION_PENDING | Confidence calibration |
+| PR37-082 | IMPLEMENTED_VALIDATION_PENDING | Context injection resistance |
 | PR37-083 | OPEN | Model response validation |
 | PR37-084 | OPEN | Model capability negotiation |
 | PR37-085 | OPEN | Inference fallback hierarchy |
@@ -763,3 +763,10 @@ Next transaction: PR37-079 (Temporal reasoning checks).
 PR37-079 `a902132`: explicitly declared timezone-aware temporal checks, UTC elapsed rational duration, event ordering, DST ambiguity/gap rejection, review holds and receipt recheck. PR37-080 `893be05`: versioned structured inference evidence separates reported observations, runtime declarations, hypotheses, nonprobabilistic uncertainty and review-only actions; strict canonical serializer and trace/receipt recheck. Follow-up adds strict deserializer field and execution-permission checks. Sixteen regression methods added; unexecuted, fresh local git ls-remote exit 128 DNS failure. Temporal checks require declared structured references and installed zoneinfo; no prose parsing or historical timezone version pinning. Structured output uses value digests referencing retained evidence, no historical backfill or factual certification. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE changes preserved.
 
 Next transaction: PR37-081 (Confidence calibration).
+
+
+## PR37 implementation batch 081–082
+
+PR37-081 `086c30c`: offline per-class held-out review-policy metrics, group-disjoint split guard, fixed deployment threshold, explicit drift comparison and native uncalibrated receipt. Synthetic fixture contains 32 labeled cases across four classes; not independent empirical performance evidence. PR37-082 `8d3d80c`: digest-bound controlling request and imported data lanes, authority-shaped key filtering, blocked rule output keys, bounded heuristic injection findings, core/executive replay and review holds. Raw context retained as evidence; heuristic detection is not exhaustive, no general LLM prompt sandbox or new authorization grants. Twelve new regression methods, unexecuted; fresh local git ls-remote failed DNS exit 128. No automatic calibration threshold changes or continuous monitoring, no live calibration. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+Next transaction: PR37-083 (Model response validation).

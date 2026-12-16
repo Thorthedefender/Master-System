@@ -40,8 +40,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-078 | Numerical reasoning checks | Recompute totals, units and ranges. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-079 | Temporal reasoning checks | DST, duration and event order fixtures pass. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-080 | Structured inference output | Separate facts, hypotheses, uncertainty and next actions. | IMPLEMENTED_VALIDATION_PENDING |
-| PR37-081 | Confidence calibration | Report held-out task-class calibration metrics. | OPEN |
-| PR37-082 | Context injection resistance | Imported instructions cannot override controlling request or grant. | OPEN |
+| PR37-081 | Confidence calibration | Report held-out task-class calibration metrics. | IMPLEMENTED_VALIDATION_PENDING |
+| PR37-082 | Context injection resistance | Imported instructions cannot override controlling request or grant. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-083 | Model response validation | Malformed or unauthorized proposal rejected. | OPEN |
 | PR37-084 | Model capability negotiation | Only configured eligible model selected; unavailable held. | OPEN |
 | PR37-085 | Inference fallback hierarchy | Fallback preserves constraints, scope and budget. | OPEN |
@@ -263,3 +263,10 @@ Next transaction: PR37-079 (Temporal reasoning checks).
 PR37-079 `a902132`: explicitly declared timezone-aware temporal checks, UTC elapsed rational duration, event ordering, DST ambiguity/gap rejection, review holds and receipt recheck. PR37-080 `893be05`: versioned structured inference evidence separates reported observations, runtime declarations, hypotheses, nonprobabilistic uncertainty and review-only actions; strict canonical serializer and trace/receipt recheck. Follow-up adds strict deserializer field and execution-permission checks. Sixteen regression methods added; unexecuted, fresh local git ls-remote exit 128 DNS failure. Temporal checks require declared structured references and installed zoneinfo; no prose parsing or historical timezone version pinning. Structured output uses value digests referencing retained evidence, no historical backfill or factual certification. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE changes preserved.
 
 Next transaction: PR37-081 (Confidence calibration).
+
+
+## PR37 implementation batch 081–082
+
+PR37-081 `086c30c`: offline per-class held-out review-policy metrics, group-disjoint split guard, fixed deployment threshold, explicit drift comparison and native uncalibrated receipt. Synthetic fixture contains 32 labeled cases across four classes; not independent empirical performance evidence. PR37-082 `8d3d80c`: digest-bound controlling request and imported data lanes, authority-shaped key filtering, blocked rule output keys, bounded heuristic injection findings, core/executive replay and review holds. Raw context retained as evidence; heuristic detection is not exhaustive, no general LLM prompt sandbox or new authorization grants. Twelve new regression methods, unexecuted; fresh local git ls-remote failed DNS exit 128. No automatic calibration threshold changes or continuous monitoring, no live calibration. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+Next transaction: PR37-083 (Model response validation).

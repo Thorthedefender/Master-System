@@ -12,6 +12,7 @@ from http.server import ThreadingHTTPServer
 
 from services.system.msc_master_ownership import ENTRYPOINTS, STORES
 from services.system.msc_master_readiness import BootReadiness
+from services.system.msc_master_lifecycle import LifecycleCoordinator
 
 SCHEMA = "MSC-MASTER-ENTRYPOINT-1.0"
 CONTRACT_PATH = "/api/master/runtime-contract"
@@ -46,13 +47,18 @@ def serve_master(host, port, handler, *, server_factory=ThreadingHTTPServer, mon
     stop = threading.Event()
     worker = None
     # Binding failures must not leave a monitor running.
-    with server_factory((host, port), handler) as server:
-        readiness = None
+    lifecycle = LifecycleCoordinator(state_dir, handler.runtime_entrypoint) if state_dir is not None else None
+    readiness = None
+    try:
+      with server_factory((host, port), handler) as server:
         try:
+            if lifecycle is not None:
+                server.master_lifecycle = lifecycle
             if state_dir is not None:
                 readiness = BootReadiness(handler.runtime_entrypoint, state_dir)
                 server.master_readiness = readiness
                 readiness.start()
+                lifecycle.start(readiness.allows_local_mutation())
             if monitor is not None and (readiness is None or readiness.allows_local_mutation()):
                 worker = threading.Thread(target=monitor, args=(stop,),
                                           name="msc-host-notification-monitor", daemon=True)
@@ -62,5 +68,14 @@ def serve_master(host, port, handler, *, server_factory=ThreadingHTTPServer, mon
             if readiness is not None:
                 readiness.stop()
             stop.set()
+            if lifecycle is not None:
+                lifecycle.begin_drain()
             if worker is not None and worker.ident is not None:
                 worker.join(timeout=2.0)
+            if lifecycle is not None:
+                lifecycle.finish(worker_stopped=worker is None or not worker.is_alive())
+    finally:
+        # Bind failure precedes worker creation but still closes the generation.
+        if lifecycle is not None and lifecycle.stage == "booting":
+            lifecycle.begin_drain()
+            lifecycle.finish(worker_stopped=True)

@@ -17,6 +17,7 @@ from services.system.msc_master_topology import TOPOLOGY_PATH, topology_report
 from services.system.msc_master_capabilities import CATALOG_PATH, REGISTRY
 from services.system.msc_master_compatibility import COMPATIBILITY_PATH, compatibility_report
 from services.system.msc_master_readiness import READINESS_PATH, unmanaged_snapshot
+from services.system.msc_master_lifecycle import LIFECYCLE_PATH, unmanaged_lifecycle
 
 ROOT = Path(__file__).resolve().parent
 if __name__ == "__main__":
@@ -528,6 +529,17 @@ class H(BaseHTTPRequestHandler):
         raw=json.dumps(obj,indent=2,default=str).encode(); self.send_response(status); self.send_header('Content-Type','application/json'); self.send_header('Cache-Control','no-store'); self.send_header('Content-Length',str(len(raw))); self.end_headers(); self.wfile.write(raw)
     def page(self):
         raw=HTML.encode(); self.send_response(200); self.send_header('Content-Type','text/html; charset=utf-8'); self.send_header('Content-Length',str(len(raw))); self.end_headers(); self.wfile.write(raw)
+    def handle_one_request(self):
+        lifecycle = getattr(self.server, 'master_lifecycle', None)
+        if lifecycle is None:
+            return super().handle_one_request()
+        if not lifecycle.admit():
+            self.close_connection = True
+            return
+        try:
+            return super().handle_one_request()
+        finally:
+            lifecycle.release()
     def _boot_snapshot(self):
         readiness = getattr(self.server, 'master_readiness', None)
         return readiness.snapshot() if readiness is not None else unmanaged_snapshot(self.runtime_entrypoint)
@@ -545,7 +557,7 @@ class H(BaseHTTPRequestHandler):
         # Legacy GET routes can synchronize work or initialize records.
         # Only explicitly read-only diagnostics remain available in degraded boot.
         safe = {'/api/health', CONTRACT_PATH, INVENTORY_PATH, TOPOLOGY_PATH,
-                CATALOG_PATH, COMPATIBILITY_PATH, READINESS_PATH}
+                CATALOG_PATH, COMPATIBILITY_PATH, READINESS_PATH, LIFECYCLE_PATH}
         if urlparse(self.path).path in safe:
             return False
         self.json(503, {'ok': False, 'error': 'boot_diagnostic_only', 'readiness': readiness.snapshot()})
@@ -553,6 +565,9 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         if self._boot_read_held(): return
         u=urlparse(self.path)
+        if u.path == LIFECYCLE_PATH:
+            lifecycle = getattr(self.server, 'master_lifecycle', None)
+            return self.json(200, lifecycle.snapshot() if lifecycle else unmanaged_lifecycle(self.runtime_entrypoint))
         if u.path == READINESS_PATH:
             readiness = getattr(self.server, 'master_readiness', None)
             result = readiness.report() if readiness is not None else unmanaged_snapshot(self.runtime_entrypoint)

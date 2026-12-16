@@ -647,6 +647,8 @@ class IngestReview:
                 "actor": actor, "note": note, "authoritative_write_performed": False,
                 "schema": AUDIT_SCHEMA, "outcome": "committed",
                 "review_revision": revision_for(c, artifact_id),
+                "prior_status": artifact["status"], "prior_disposition": artifact["disposition"],
+                "resulting_status": new_status, "resulting_disposition": new_disposition,
             }
             if action == "RECONSIDER":
                 detail["prior_rejection_decision_id"] = latest["decision_id"]

@@ -15,6 +15,11 @@ NOTIFICATION_SCHEMA = "MSC-INGEST-REVIEW-NOTIFICATION-1.0"
 
 
 def install_notification_receipts(conn):
+    conn.execute("""CREATE TABLE IF NOT EXISTS ingest_review_reconcile_checkpoint (
+        singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+        last_job_id TEXT NOT NULL, complete INTEGER NOT NULL CHECK(complete IN (0,1)),
+        updated_at TEXT NOT NULL
+    )""")
     conn.execute("""CREATE TABLE IF NOT EXISTS ingest_review_notification (
         artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
         state_key TEXT NOT NULL, window_utc TEXT NOT NULL,
@@ -78,3 +83,53 @@ def record_notification(conn, job_id, artifact_id, *, now=None):
         WHERE artifact_id=? AND state_key=? AND window_utc=?""",(artifact_id,key,window)).fetchone()
     return {"schema":NOTIFICATION_SCHEMA,"notification_id":receipt[0],"created_at":receipt[1],
             "window_utc":window,"created":cur.rowcount==1,"external_notification_sent":False}
+
+
+def review_clearance_metrics(conn, *, since=None, until=None):
+    """Observed decision cohort only; never estimate historical approval rate.
+    Count first qualifying resolution per artifact in the window, not replays.
+    Previously quarantined, auto-staged and retired rows are excluded.
+    """
+    from collections import Counter
+    counts=Counter()
+    seen=set()
+    first=None
+    args=[]
+    where="event_type='ARTIFACT_REVIEW_DECISION'"
+    if since is not None:
+        where+=" AND created_at>=?"
+        args.append(since)
+    if until is not None:
+        where+=" AND created_at<?"
+        args.append(until)
+    for ident, raw, stamp in conn.execute(
+            "SELECT artifact_id,detail_json,created_at FROM audit_events WHERE "+where+" ORDER BY seq",args):
+        try:
+            detail=json.loads(raw or "{}")
+        except (ValueError,TypeError):
+            counts["unknown_legacy"]+=1
+            continue
+        if (not isinstance(detail,dict) or detail.get("schema")!=AUDIT_SCHEMA
+                or "prior_status" not in detail or "prior_disposition" not in detail):
+            counts["unknown_legacy"]+=1
+            continue
+        if detail.get("outcome")!="committed" or detail.get("action") not in {"APPROVE","REJECT"}:
+            continue
+        if detail.get("prior_status")!="STAGED" or detail.get("prior_disposition")!="REVIEW_REQUIRED":
+            counts["excluded_not_active_review"]+=1
+            continue
+        if not ident or ident in seen:
+            counts["excluded_repeat_resolution"]+=1
+            continue
+        seen.add(ident)
+        first=first or stamp
+        counts["approved" if detail["action"]=="APPROVE" else "rejected"]+=1
+    denominator=counts["approved"]+counts["rejected"]
+    return {"schema":"MSC-INGEST-REVIEW-CLEARANCE-1.0",
+            "basis":"first recorded resolution from STAGED/REVIEW_REQUIRED per artifact within window",
+            "since":since,"until_exclusive":until,"first_eligible_event_at":first,
+            "approved":counts["approved"],"rejected":counts["rejected"],"eligible_resolutions":denominator,
+            "approval_rate":counts["approved"]/denominator if denominator else None,
+            "excluded_not_active_review":counts["excluded_not_active_review"],
+            "excluded_repeat_resolution":counts["excluded_repeat_resolution"],
+            "unknown_legacy":counts["unknown_legacy"],"historical_coverage_claimed":False}

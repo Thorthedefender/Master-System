@@ -12,6 +12,7 @@ import sys
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from services.ingest.msc_ingest_review_evidence import review_clearance_metrics
 from services.ingest.msc_ingest_queue_metrics import (
     active_backlog, active_reason_counts, classify_reason,
 )
@@ -61,7 +62,7 @@ def audit(db: Path, *, as_of=None, hours=24) -> dict:
         captured_at = datetime.now(timezone.utc)
         snapshot_time = as_of or captured_at
         return {
-            "schema": "MSC-PR36-REVIEW-AUDIT-1.5",
+            "schema": "MSC-PR36-REVIEW-AUDIT-1.6",
             "baseline_comparison": baseline_comparison(totals, captured_at=captured_at),
             "historical_disposition_counts": historical,
             "current_staged_totals": totals,
@@ -75,6 +76,7 @@ def audit(db: Path, *, as_of=None, hours=24) -> dict:
             "confidence_distribution": confidence_distribution(conn),
             "review_gate_breakdown": review_gate_breakdown(conn),
             "extraction_coverage": extraction_coverage_breakdown(conn),
+            "clearance_metrics": (review_clearance_metrics(conn) if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='audit_events'").fetchone() else {"available":False,"reason":"audit_events_unavailable"}),
             "automatic_approval_performed": False,
             "database_write_performed": False,
         }

@@ -2015,6 +2015,11 @@ class LegacyWorkflowBootstrapThread(threading.Thread):
         job_cursor = ""
         jobs_complete = False
         workflow_complete = False
+        try:
+            STORE.start_review_reconciliation_pass()
+        except Exception as exc:
+            print("MSC ingest reconciliation checkpoint unavailable: " + type(exc).__name__,flush=True)
+            return
         for batch_no in range(1, LEGACY_BOOTSTRAP_MAX_BATCHES + 1):
             if STOP.is_set():
                 return
@@ -2032,8 +2037,7 @@ class LegacyWorkflowBootstrapThread(threading.Thread):
                     }
 
                 if not jobs_complete:
-                    jobs = STORE.reconcile_jobs_batch(
-                        after_id=job_cursor,
+                    jobs = STORE.reconcile_jobs_checkpointed(
                         limit=LEGACY_RECONCILE_JOB_BATCH_SIZE,
                     )
                     job_cursor = str(jobs.get("last_id") or job_cursor)

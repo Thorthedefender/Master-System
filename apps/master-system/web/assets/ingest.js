@@ -267,7 +267,13 @@
 
   function renderCounts() {
     $('jobs-total').textContent = n('jobs_total');
-    $('review-total').textContent = n('artifacts_active_review_required','artifacts_review_required');
+    // Do not silently substitute historical disposition totals for active work.
+    const count = key => Object.prototype.hasOwnProperty.call(state.summary,key)
+      && typeof state.summary[key] === 'number' && Number.isSafeInteger(state.summary[key])
+      && state.summary[key]>=0 ? String(state.summary[key]) : '—';
+    $('review-total').textContent = count('artifacts_active_review_required');
+    if($('quarantine-total')) $('quarantine-total').textContent = count('artifacts_active_quarantine');
+    if($('historical-review-total')) $('historical-review-total').textContent = count('artifacts_review_required');
     if($('native-total')) $('native-total').textContent = Number(state.nativeSummary?.core_complete || 0);
     $('ready-total').textContent = state.ready.filter(row => row.adapter?.configured).length;
     $('delivered-total').textContent = state.deliveries.filter(d => d.status === 'DELIVERED').length;

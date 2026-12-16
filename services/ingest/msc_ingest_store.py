@@ -1854,6 +1854,7 @@ class IngestStore:
         """
         now = utc_now()
         with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
             job_row = c.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
             if job_row is None:
                 raise KeyError(job_id)
@@ -1971,6 +1972,44 @@ class IngestStore:
             if isinstance(artifact, dict) and artifact.get("id"):
                 self.reconcile_artifact_workflow(str(artifact["id"]))
         return result
+
+    def start_review_reconciliation_pass(self):
+        """Resume incomplete pass; begin a new pass only after prior completion."""
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            c.execute("""INSERT INTO ingest_review_reconcile_checkpoint VALUES(1,'',0,?)
+                ON CONFLICT(singleton) DO UPDATE SET last_job_id='',complete=0,updated_at=excluded.updated_at
+                WHERE complete=1""",(utc_now(),))
+
+    def reconcile_jobs_checkpointed(self, *, limit=100):
+        """Checkpoint only after successful job reconciliation. Replay is safe."""
+        limit=max(1,min(int(limit),1000))
+        with self.connect() as c:
+            checkpoint=c.execute("SELECT last_job_id,complete FROM ingest_review_reconcile_checkpoint WHERE singleton=1").fetchone()
+            if checkpoint is None:
+                raise ValueError("reconciliation pass not initialized")
+            cursor=str(checkpoint[0])
+            if checkpoint[1]:
+                return {"reconciled":0,"last_id":cursor,"complete":True}
+            ids=[str(row[0]) for row in c.execute("SELECT id FROM jobs WHERE id>? ORDER BY id LIMIT ?",(cursor,limit))]
+        count=0
+        for ident in ids:
+            self.reconcile_job(ident)
+            with self.connect() as c:
+                changed=c.execute("""UPDATE ingest_review_reconcile_checkpoint SET last_job_id=?,updated_at=?
+                    WHERE singleton=1 AND last_job_id=? AND complete=0""",(ident,utc_now(),cursor)).rowcount
+                if changed != 1:
+                    raise RuntimeError("reconciliation checkpoint changed concurrently")
+            cursor=ident
+            count+=1
+        complete=len(ids)<limit
+        if complete:
+            with self.connect() as c:
+                changed=c.execute("""UPDATE ingest_review_reconcile_checkpoint SET complete=1,updated_at=?
+                    WHERE singleton=1 AND last_job_id=? AND complete=0""",(utc_now(),cursor)).rowcount
+                if changed != 1:
+                    raise RuntimeError("reconciliation checkpoint changed concurrently")
+        return {"reconciled":count,"last_id":cursor,"complete":complete}
 
     def reconcile_jobs_batch(
         self,

@@ -27,6 +27,7 @@ from urllib.parse import parse_qs, urlparse
 from urllib.request import Request, urlopen
 
 from services.system.msc_master_ownership import claim_entrypoint, owned_path
+from services.system.msc_master_runtime_context import reject_body_context
 
 if __name__ == "__main__":
     claim_entrypoint("server_integrated", Path(__file__).resolve().parent)
@@ -266,6 +267,7 @@ class H(master.H):
     def _brain_post(self, route: str) -> None:
         try:
             body = self._body_json()
+            reject_body_context(body)
             if route == "/api/brain/cycle":
                 observations = body.get("observations") or {}
                 constraints = body.get("constraints") or []

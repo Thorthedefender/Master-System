@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from services.system.msc_master_ownership import claim_entrypoint, owned_path
+from services.system.msc_master_runtime_context import reject_body_context
 
 if __name__ == "__main__":
     claim_entrypoint("server_attention_integrated", Path(__file__).resolve().parent)
@@ -63,6 +64,7 @@ class H(integrated.H):
             return super()._brain_post(route)
         try:
             body = self._body_json()
+            reject_body_context(body)
             if route == "/api/brain/cycle":
                 result = COGNITIVE_RUNTIME.run(goal=body.get("goal"), observations=body.get("observations") or {}, constraints=body.get("constraints") or [])
             else:

@@ -13,6 +13,7 @@ of retroactively rewriting the decision that produced it.
 from __future__ import annotations
 
 from typing import Any
+from services.system.msc_master_runtime_context import contextual, current_context
 
 SCHEMA = "MSC-COGNITIVE-RUNTIME-1.5"
 
@@ -30,10 +31,13 @@ class CognitiveRuntimeCoordinator:
         self.homeostasis_store = homeostasis_store
         self.skill_store = skill_store
 
+    @contextual("cycle")
     def run(self, *, goal: str, observations: dict[str, Any] | None = None,
             constraints: list[str] | None = None) -> dict[str, Any]:
         result = self.cycle_engine.run(goal=goal, observations=observations or {}, constraints=constraints or [])
         cycle = result["cycle"]
+        if cycle.get("runtime_context") != current_context().receipt():
+            raise ValueError("runtime_context_receipt_mismatch")
         memory = cycle.get("memory_recall") or {}
         world = cycle.get("world_context") or {}
 
@@ -81,6 +85,7 @@ class CognitiveRuntimeCoordinator:
                 "attention": attention, "curiosity": curiosity, "decision_matrix": decision,
                 "skill_selection": skills, "homeostasis": homeostasis}
 
+    @contextual("feedback")
     def feedback(self, *, cycle_id: str, outcome: str, score: float, notes: str = "") -> dict[str, Any]:
         result = self.cycle_engine.feedback(cycle_id=cycle_id, outcome=outcome, score=score, notes=notes)
         attention = self.attention_store.record_outcome(cycle_id=cycle_id, outcome=outcome, score=score, notes=notes)

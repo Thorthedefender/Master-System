@@ -18,6 +18,7 @@ from pathlib import Path
 
 from services.storage.msc_sqlite import durable_connect
 from typing import Any
+from services.system.msc_master_runtime_context import contextual, current_context
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
@@ -94,6 +95,10 @@ class CognitiveCycleEngine:
                     notes TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS cognitive_feedback_context (
+                    feedback_id TEXT PRIMARY KEY REFERENCES cognitive_feedback(feedback_id),
+                    context_json TEXT NOT NULL
+                );
                 CREATE INDEX IF NOT EXISTS idx_cycles_created ON cognitive_cycles(created_at DESC);
                 CREATE INDEX IF NOT EXISTS idx_feedback_cycle ON cognitive_feedback(cycle_id, created_at DESC);
                 """
@@ -105,7 +110,7 @@ class CognitiveCycleEngine:
 
     def _phase(self, trace: list[dict[str, Any]], name: str, source: str, target: str,
                strength: float, detail: str) -> None:
-        signal = self.fabric.pulse(source, target, strength=strength, kind=f"cycle:{name}", payload={"detail": detail})
+        signal = self.fabric.pulse(source, target, strength=strength, kind=f"cycle:{name}", payload={"detail": detail, "runtime_run_id": current_context().run_id})
         trace.append({"phase": name, "source": source, "target": target, "strength": strength,
                       "detail": detail, "event_id": signal["event_id"]})
 
@@ -152,6 +157,7 @@ class CognitiveCycleEngine:
             "read_only": True,
         }
 
+    @contextual("cycle")
     def run(self, *, goal: str, observations: dict[str, Any] | None = None,
             constraints: list[str] | None = None) -> dict[str, Any]:
         goal = str(goal or "").strip()
@@ -286,6 +292,7 @@ class CognitiveCycleEngine:
         result = {
             "schema": SCHEMA,
             "cycle_id": cycle_id,
+            "runtime_context": current_context().receipt(),
             "goal": goal,
             "observations": observations,
             "constraints": constraints,
@@ -314,6 +321,7 @@ class CognitiveCycleEngine:
             )
         return {"ok": True, "cycle": result, "created_at": now}
 
+    @contextual("feedback")
     def feedback(self, *, cycle_id: str, outcome: str, score: float, notes: str = "") -> dict[str, Any]:
         cycle_id = str(cycle_id or "").strip()
         outcome = str(outcome or "").strip()[:240]
@@ -330,6 +338,8 @@ class CognitiveCycleEngine:
             feedback_id = str(uuid.uuid4())
             now = _now()
             con.execute("INSERT INTO cognitive_feedback VALUES(?,?,?,?,?,?)", (feedback_id, cycle_id, outcome, score, notes, now))
+            con.execute("INSERT INTO cognitive_feedback_context(feedback_id,context_json) VALUES(?,?)",
+                        (feedback_id, json.dumps(current_context().receipt(), sort_keys=True)))
 
         importance = min(0.95, 0.45 + abs(score) * 0.45)
         learned = self.fabric.learn(
@@ -363,6 +373,7 @@ class CognitiveCycleEngine:
         return {
             "ok": True,
             "feedback_id": feedback_id,
+            "runtime_context": current_context().receipt(),
             "cycle_id": cycle_id,
             "score": score,
             "learned_memory_id": learned["memory"]["memory_id"],

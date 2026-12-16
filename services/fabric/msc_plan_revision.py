@@ -5,10 +5,10 @@ from services.fabric.msc_goal_normalization import digest
 SCHEMA = "MSC-PLAN-REVISION-1.0"
 IMPACT_SCHEMA = "MSC-PLAN-REVISION-2.0"
 REASONS = frozenset({"goal_contract_changed", "constraint_changed", "graph_changed",
-                     "evidence_changed", "candidate_changed", "impact_changed", "resources_changed", "timing_changed"})
+                     "evidence_changed", "candidate_changed", "impact_changed", "resources_changed", "timing_changed", "preferences_changed"})
 MATERIAL = {"goal_contract_changed":"goal_contract_sha256", "constraint_changed":"constraints_sha256",
             "graph_changed":"graph_sha256", "evidence_changed":"preflight_sha256",
-            "candidate_changed":"candidate_plan_sha256","impact_changed":"impact_sha256","resources_changed":"resources_material_sha256","timing_changed":"timing_material_sha256"}
+            "candidate_changed":"candidate_plan_sha256","impact_changed":"impact_sha256","resources_changed":"resources_material_sha256","timing_changed":"timing_material_sha256","preferences_changed":"preferences_material_sha256"}
 
 def snapshot(cycle):
     ev = cycle["evidence"]
@@ -47,6 +47,10 @@ def snapshot(cycle):
         result["evidence_sufficiency_sha256"]=digest(ev["evidence_sufficiency"])
     if "goal_arbitration" in ev:
         result["goal_arbitration_sha256"]=digest(ev["goal_arbitration"])
+    if "plan_preferences" in ev:
+        result["preferences_receipt_sha256"]=digest(ev["plan_preferences"])
+        if ev["plan_preferences"].get("declared"):
+            result["preferences_material_sha256"]=digest(ev["plan_preferences"])
     return {**result, "revision_sha256":digest(result)}
 
 def verify_cycle_plan_revision(cycle):

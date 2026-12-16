@@ -312,10 +312,22 @@ def inventory(store,scope,after="",limit=50):
         ages=[]
         for item in items.values():
             state=item["state"]
-            policy=_proposal(c,scope,item["candidate_id"],today,require_complete=False)
+            try:
+                policy=_proposal(c,scope,item["candidate_id"],today,require_complete=False)
+            except PermissionError:
+                holds+=1
+                item["policy"]={"eligible":False,"reason":"observation_integrity_hold","urgency":"routine"}
+                item["effective_state"]="held"
+                states["held"]=states.get("held",0)+1
+                ages.append(_age(now,item["first_visible_observation_at"]))
+                continue
             item["policy"]=policy["policy"]
             item["review_revision"]=policy["sequence"]
-            if state=="pending" and not policy["eligible"]:
+            if state=="accepted" and not _accepted_integrity(c,scope,policy):
+                state="held"
+                item["policy"]={**item["policy"],"eligible":False,"reason":"accepted_projection_mismatch"}
+                holds+=1
+            if state in ("pending","accepted") and not policy["eligible"]:
                 state="held"
             item["effective_state"]=state
             states[state]=states.get(state,0)+1
@@ -792,3 +804,44 @@ def automation_status(store,scope):
         return {"schema":SCHEMA,"enabled":bool(row["enabled"]) if row else False,
             "revision":row["revision"] if row else 0,"automatic_worker_active":False,
             "protected_approval_required":True}
+
+
+def _accepted_integrity(c,scope,p):
+    cid=p["candidate"]["candidate_id"]
+    last=c.execute("""SELECT event_type,evidence_digest FROM technical_learning_event
+        WHERE candidate_id=? ORDER BY sequence DESC LIMIT 1""",(cid,)).fetchone()
+    if last is None or tuple(last)!=("review_accepted",p["evidence_digest"]):
+        return False
+    if p["parameter"] is None:
+        return True
+    row=c.execute("""SELECT new_value,candidate_id,action FROM technical_learning_config_history
+        WHERE project=? AND principal=? AND subject=? AND parameter=? AND version=?""",
+        (scope.project,scope.principal,p["candidate"]["subject"],p["parameter"],p["config_version"])).fetchone()
+    return row is not None and tuple(row)==(p["current_value"],cid,"approve")
+
+
+def audit(store,scope):
+    """Aggregate only; same read snapshot as inventory, no candidate/evidence IDs."""
+    result=inventory(store,scope,limit=1)
+    allowed=("states","active_review_count","accepted_count","retired_count","visible_observation_count",
+        "reason_counts","integrity_holds","age_profile","legacy_queue_count","automatic_effects")
+    return {"schema":SCHEMA,"read_only":True,"scope":"exact_current_grants",
+        **{k:result[k] for k in allowed}}
+
+
+def routine_pass(store,scope,items):
+    """Explicit bounded synthetic-safe intake pass; never approves or applies effects."""
+    scope.require("submit")
+    if not isinstance(items,list) or not 1<=len(items)<=MAX_BATCH:
+        raise ValueError("invalid_learning_batch")
+    results=[]
+    for body in items:
+        key=_key(body)
+        grant=_grant(scope,key)
+        if (grant.get("impact")!="read_only" or grant.get("automation_allowed") is not True
+            or grant["lesson"][3]!="technical_error"):
+            results.append({"state":"held","reason":"protected_review_required"})
+            continue
+        result=submit(store,scope,body)
+        results.append({"state":result["state"],"observation_created":result["observation_created"]})
+    return {"schema":SCHEMA,"items":results,"native_effect":False,"automatic_approval":False}

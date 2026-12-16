@@ -44,3 +44,16 @@ class ConflictTests(unittest.TestCase):
         self.claim();self.con.rollback();self.con.execute("BEGIN IMMEDIATE")
         self.assertEqual(t.load(self.con,self.task["task_id"]),self.task)
         self.assertIsNone(c.load(self.con,self.task["task_id"]))
+    def test_same_target_next_nomination_waits_for_old_reservation_recovery(self):
+        from datetime import timedelta
+        from services.fabric import msc_autonomy_scheduler as s
+        from services.fabric import msc_autonomy_review_leases as leases
+        old=self.claim()["task"]
+        self.now+=timedelta(seconds=60)
+        pin=s.schedule_row(self.con,old["schedule_id"])[0]
+        nom=s.nominate(self.con,old["schedule_id"],1,pin["schedule_sha256"],self.now,environ=self.e)
+        new=t.materialize(self.con,nom,self.now)
+        with self.assertRaises(PermissionError):self.claim(new)
+        leases.recover(self.con,old["task_id"],old["revision"],old["task_sha256"],self.now,environ=self.e)
+        self.assertIsNone(c.load(self.con,old["task_id"]))
+        self.assertEqual(self.claim(new)["task"]["state"],"RESERVED")

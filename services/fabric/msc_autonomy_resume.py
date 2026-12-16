@@ -50,7 +50,8 @@ def preview(con,now,*,environ=None):
     for table,key in (("cognitive_autonomy_attempts","attempt_id"),("cognitive_autonomy_attempt_acks","attempt_id"),
                       ("cognitive_autonomy_dispatch_holds","task_id"),("cognitive_autonomy_retry_debits","attempt_id"),
                       ("cognitive_autonomy_retry_classifications","attempt_id"),("cognitive_autonomy_cancellations","task_id"),
-                      ("cognitive_autonomy_dependencies","child_task_id")):
+                      ("cognitive_autonomy_dependencies","child_task_id"),("cognitive_autonomy_conflict_locks","task_id"),
+                      ("cognitive_autonomy_review_leases","task_id")):
         rows=con.execute("SELECT "+key+",receipt_json FROM "+table+" ORDER BY "+key+" LIMIT 32769").fetchall()
         if len(rows)>32768:
             raise ValueError("autonomy_resume_evidence_limit")

@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128, 137, 143, 146–148 and 156–157 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–155 and 158–172 partially implemented, validation pending; 173–500 remain OPEN. No transaction formally accepted.
+Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128, 137, 143, 146–148 and 156–157 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–155 and 158–174 partially implemented, validation pending; 175–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -209,8 +209,8 @@ Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 11
 | PR37-170 | PARTIAL_VALIDATION_PENDING | Emergency stop |
 | PR37-171 | PARTIAL_VALIDATION_PENDING | Emergency resume |
 | PR37-172 | PARTIAL_VALIDATION_PENDING | Task dependencies |
-| PR37-173 | OPEN | Cross-run conflict locks |
-| PR37-174 | OPEN | Resource admission |
+| PR37-173 | PARTIAL_VALIDATION_PENDING | Cross-run conflict locks |
+| PR37-174 | PARTIAL_VALIDATION_PENDING | Resource admission |
 | PR37-175 | OPEN | Active run deduplication |
 | PR37-176 | OPEN | Task expiry |
 | PR37-177 | OPEN | Recurring schedule revision |
@@ -1063,4 +1063,8 @@ PR37-169 `fc79f34`: durable revision-bound pause, admission fence for nomination
 
 PR37-171 `ab11c37`: separately authenticated exact-revision resume grant, stable readiness preview with task/evidence/config/mode pins, unresolved local work and retained schedule hold rejection, preserved historical emergency latch and explicit stop/resume history. PARTIAL: local review admission only, physical worker quiescence and external dispatch readiness cannot be verified; no actual execution grant. PR37-172 `6ac9a32`: immutable pre-claim same-owner/project dependency manifest and event pin, strict creation ordering prevents cycles, typed parent outcome checks at revalidation, fair selection, reservation and attempt start, explicit local review acknowledgment versus unavailable independent actual-outcome verifier, terminal failure and uncertainty holds. PARTIAL: local review prerequisite only can be satisfied, native successful execution and verified external outcomes unavailable; no automatic dependency declaration from task plans or background propagation. Sixteen new regression methods submitted but unexecuted. Provisional maximum eight parents and 32 traversal depth, additive dependency table migration/rollback and concurrency/load testing outstanding. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
 
-Next scoped transaction: PR37-173 (Cross-run conflict locks).
+## PR37 implementation batch 173–174
+
+PR37-173 `084d60a`: server-derived project/capability conflict key, atomic unique lock acquisition at reservation, lifecycle event and exact reservation digest binding, conflict checks in fairness and new attempt start, conservative retained locks for unresolved work, explicit legacy fallback. PARTIAL: local review capability scope only; no arbitrary target mutation, cross-process external-send adapter, or actual multi-project support (native registry remains legacy-shared). PR37-174 `5c471da`: Linux CPU affinity/cgroup-v2 quota and load proxy, host/cgroup memory headroom, actual SQLite-volume free disk, logical active reservation accounting, pre-claim capacity denial and lease-bound measurement receipt. PARTIAL: no native worker quota reservation, live resource-pressure validation, continuous measurement at dispatch or cgroup-v1 support. Eighteen new regression methods submitted but unexecuted. Provisional two active reservations, 250 millicores/128 MiB memory/64 MiB disk per review, baseline 256 MiB memory and 512 MiB free disk. Unknown metrics fail closed; host load is not CPU utilization and may conservatively deny container admission. Additive conflict-lock table and prior lease reconciliation, migrations/rollback, load and real target race tests outstanding. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+Next scoped transaction: PR37-175 (Active run deduplication).

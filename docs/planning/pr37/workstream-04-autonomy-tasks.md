@@ -32,8 +32,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-170 | Emergency stop | Authenticated stop persists across restart. | PARTIAL_VALIDATION_PENDING |
 | PR37-171 | Emergency resume | Explicit authority, readiness and unresolved-effect checks. | PARTIAL_VALIDATION_PENDING |
 | PR37-172 | Task dependencies | Children await verified prerequisites; failure holds. | PARTIAL_VALIDATION_PENDING |
-| PR37-173 | Cross-run conflict locks | Competing mutations serialized; independent work continues. | OPEN |
-| PR37-174 | Resource admission | CPU/memory/disk reserve checked before claim. | OPEN |
+| PR37-173 | Cross-run conflict locks | Competing mutations serialized; independent work continues. | PARTIAL_VALIDATION_PENDING |
+| PR37-174 | Resource admission | CPU/memory/disk reserve checked before claim. | PARTIAL_VALIDATION_PENDING |
 | PR37-175 | Active run deduplication | Equivalent objective/scope/revision yields one active run. | OPEN |
 | PR37-176 | Task expiry | Expired tasks cannot execute after outage. | OPEN |
 | PR37-177 | Recurring schedule revision | Changes only future runs; past receipts immutable. | OPEN |
@@ -176,4 +176,8 @@ PR37-169 `fc79f34`: durable revision-bound pause, admission fence for nomination
 
 PR37-171 `ab11c37`: separately authenticated exact-revision resume grant, stable readiness preview with task/evidence/config/mode pins, unresolved local work and retained schedule hold rejection, preserved historical emergency latch and explicit stop/resume history. PARTIAL: local review admission only, physical worker quiescence and external dispatch readiness cannot be verified; no actual execution grant. PR37-172 `6ac9a32`: immutable pre-claim same-owner/project dependency manifest and event pin, strict creation ordering prevents cycles, typed parent outcome checks at revalidation, fair selection, reservation and attempt start, explicit local review acknowledgment versus unavailable independent actual-outcome verifier, terminal failure and uncertainty holds. PARTIAL: local review prerequisite only can be satisfied, native successful execution and verified external outcomes unavailable; no automatic dependency declaration from task plans or background propagation. Sixteen new regression methods submitted but unexecuted. Provisional maximum eight parents and 32 traversal depth, additive dependency table migration/rollback and concurrency/load testing outstanding. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
 
-Next scoped transaction: PR37-173 (Cross-run conflict locks).
+## PR37 implementation batch 173–174
+
+PR37-173 `084d60a`: server-derived project/capability conflict key, atomic unique lock acquisition at reservation, lifecycle event and exact reservation digest binding, conflict checks in fairness and new attempt start, conservative retained locks for unresolved work, explicit legacy fallback. PARTIAL: local review capability scope only; no arbitrary target mutation, cross-process external-send adapter, or actual multi-project support (native registry remains legacy-shared). PR37-174 `5c471da`: Linux CPU affinity/cgroup-v2 quota and load proxy, host/cgroup memory headroom, actual SQLite-volume free disk, logical active reservation accounting, pre-claim capacity denial and lease-bound measurement receipt. PARTIAL: no native worker quota reservation, live resource-pressure validation, continuous measurement at dispatch or cgroup-v1 support. Eighteen new regression methods submitted but unexecuted. Provisional two active reservations, 250 millicores/128 MiB memory/64 MiB disk per review, baseline 256 MiB memory and 512 MiB free disk. Unknown metrics fail closed; host load is not CPU utilization and may conservatively deny container admission. Additive conflict-lock table and prior lease reconciliation, migrations/rollback, load and real target race tests outstanding. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+Next scoped transaction: PR37-175 (Active run deduplication).

@@ -87,6 +87,7 @@ def drain(con,now,*,after="",limit=8):
     from services.fabric import msc_autonomy_attempts as attempts
     from services.fabric import msc_autonomy_dispatch_uncertainty as uncertainty
     from services.fabric import msc_autonomy_cancellation as cancellation
+    from services.fabric import msc_autonomy_conflict_locks as conflicts
     scheduler.tx(con);current=clock(now);control=load(con)
     if type(after) is not str or (after and (len(after)!=64 or any(c not in "0123456789abcdef" for c in after))) or type(limit) is not int or not 1<=limit<=32:
         raise ValueError("autonomy_drain_page_invalid")
@@ -99,6 +100,7 @@ def drain(con,now,*,after="",limit=8):
     for (tid,) in ids:
         task=tasks.load(con,tid)
         hold=uncertainty.load(con,tid)
+        lock=conflicts.load(con,tid)
         if task["state"]=="CANCELLED":
             cancellation.status(con,tid)  # Validate retained cancellation evidence before reporting quiescence.
         rows=con.execute("SELECT attempt_id FROM cognitive_autonomy_attempts WHERE task_id=? ORDER BY generation LIMIT ?",(tid,attempts.MAX_ATTEMPTS+1)).fetchall()
@@ -113,9 +115,10 @@ def drain(con,now,*,after="",limit=8):
                 pending.append(aid)
         if current<expiry(task["changed_at"]) or (hold and current<expiry(hold["reported_at"])):
             raise PermissionError("autonomy_drain_clock_regressed")
-        if task["state"]=="RESERVED" or pending or hold:
+        if task["state"]=="RESERVED" or pending or hold or lock:
             unresolved.append({"task_id":tid,"state":task["state"],"task_sha256":task["task_sha256"],
-                "pending_attempt_ids":pending,"hold_sha256":hold["receipt_sha256"] if hold else None})
+                "pending_attempt_ids":pending,"hold_sha256":hold["receipt_sha256"] if hold else None,
+                "conflict_lock_sha256":lock["lock_sha256"] if lock else None})
     timed_out=control["state"]!="OPEN" and current>=expiry(control["drain_deadline"])
     state="OPEN" if control["state"]=="OPEN" else ("DRAINED_LOCAL" if not unresolved else ("HELD_UNRESOLVED" if timed_out else "DRAINING"))
     page=[r for r in unresolved if r["task_id"]>after][:limit+1]

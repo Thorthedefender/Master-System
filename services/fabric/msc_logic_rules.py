@@ -202,11 +202,12 @@ class LogicRuleStore:
                 "SELECT * FROM logic_rules ORDER BY enabled DESC, priority DESC, created_at ASC"
             ).fetchall()]
 
-    def evaluate(self, facts: dict[str, Any], *, max_rounds: int = 8) -> dict[str, Any]:
+    def evaluate(self, facts: dict[str, Any], *, max_rounds: int = 8, protected_keys=()) -> dict[str, Any]:
         if not isinstance(facts, dict):
             raise ValueError("facts must be an object")
         max_rounds = max(1, min(16, int(max_rounds)))
         current = {str(k)[:120]: _json_value(v) for k, v in list(facts.items())[:300]}
+        protected = frozenset(protected_keys)
         trace: list[dict[str, Any]] = []
         fired: set[str] = set()
         rules = self.rules()
@@ -226,9 +227,14 @@ class LogicRuleStore:
                         matched = False
                 if not matched:
                     continue
-                derived = {}
-                for key, value in rule["then"].items():
-                    if current.get(key) != value:
+                derived, held = {}, {}
+                proposed = dict(rule["then"])
+                for key, value in proposed.items():
+                    if key in protected:
+                        if key not in current or current[key] != value:
+                            held[key] = value
+                        continue
+                    if key not in current or current[key] != value:
                         current[key] = value
                         derived[key] = value
                         changed = True
@@ -240,6 +246,8 @@ class LogicRuleStore:
                     "priority": rule["priority"],
                     "checks": checks,
                     "derived": derived,
+                    "proposed": proposed,
+                    "held": held,
                 })
             if not changed:
                 break

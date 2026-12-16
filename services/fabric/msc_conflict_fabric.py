@@ -111,7 +111,7 @@ class ConflictResolutionStore:
 
         for row in (cycle.get("logic") or {}).get("trace") or []:
             rule = str(row.get("name") or row.get("rule_id") or "logic-rule")
-            for key, value in (row.get("derived") or {}).items():
+            for key, value in (row.get("proposed", row.get("derived")) or {}).items():
                 self._claim(claims, key, value, f"logic:{rule}", 0.8)
 
         world = cycle.get("world_context") or {}

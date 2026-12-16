@@ -19,6 +19,7 @@ from pathlib import Path
 from services.storage.msc_sqlite import durable_connect
 from typing import Any
 from services.system.msc_master_runtime_context import contextual, current_context
+from services.fabric.msc_evidence_envelope import evidence_envelope, SAFETY_KEYS
 from services.system.msc_master_write_arbitration import arbitrate_cognitive_write
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
@@ -243,7 +244,7 @@ class CognitiveCycleEngine:
             confidence = associative_confidence
         confidence = max(0.0, min(1.0, confidence * (1.0 - 0.25 * world_error)))
 
-        facts = {
+        runtime_facts = {
             "goal": goal,
             "memory_matches": memory_matches,
             "differentiated_memory_matches": differentiated_matches,
@@ -257,9 +258,9 @@ class CognitiveCycleEngine:
             "confidence": confidence,
             "requires_human_approval": True,
             "may_execute": False,
-            **observations,
         }
-        logical = self.logic.evaluate(facts)
+        facts = {**observations, **runtime_facts}
+        logical = self.logic.evaluate(facts, protected_keys=set(facts) | SAFETY_KEYS)
         derived = logical["facts"]
         self._phase(trace, "logic", "working_memory", "logic", 0.86, f"Evaluated {logical['fired_rules']} matching data rules over memory, world-state and active facts.")
         self._phase(trace, "causal", "logic", "causal_reasoning", 0.68, "Separated candidate cause/effect structure from simple association.")
@@ -321,13 +322,14 @@ class CognitiveCycleEngine:
             "world_context": world_context,
             "associative_reasoning": reasoning,
             "logic": logical,
+            "evidence": evidence_envelope(observations, runtime_facts, logical),
             "candidate_plan": plan,
             "risks": risks,
             "confidence": confidence,
             "trace": trace,
             "action": {
                 "status": "candidate_only",
-                "requires_human_approval": bool(derived.get("requires_human_approval", True)),
+                "requires_human_approval": True,
                 "may_execute": False,
                 "external_execution_performed": False,
             },

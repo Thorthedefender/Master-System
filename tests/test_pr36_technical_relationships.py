@@ -253,6 +253,9 @@ class TechnicalRelationshipTests(unittest.TestCase):
         pair,permission,_=self.scope.declarations[key]
         eid="tech-"+digest([self.scope.project,self.scope.principal,ONTOLOGY,*pair])
         with self.store.connect() as c:
+            c.execute("DROP TABLE technical_memory_outbox")
+            c.execute("DROP TABLE technical_memory_decision_receipt")
+            c.execute("DROP TABLE technical_memory_hold")
             c.execute("DROP TABLE technical_memory_event")
             c.execute("DROP TABLE technical_memory_source")
             c.execute("DROP TABLE technical_memory_item")

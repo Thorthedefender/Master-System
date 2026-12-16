@@ -320,7 +320,7 @@ def declare(store,scope,body):
         elif sibling and prior is None:
             status,reason="held","revision_requires_supersession"
         elif options["retain_until"] and options["retain_until"]<=today:
-            status,reason="held","retention_expired"
+            status,reason="rejected","retention_expired"
         if eligible and status in ("active","negative"):
             opposite="negative" if positive else "positive"
             # Hold conflicting evidence rather than choosing a winner. All retained
@@ -391,42 +391,44 @@ def graph_snapshot(store,scope):
     scope.require("view_graph")
     with closing(store.connect()) as c,c:
         c.execute("BEGIN")
-        rows=_visible_rows(c,scope)
-        today=stamp()[:10]
-        # A narrower credential cannot bypass a recorded contradiction.
-        # Scope filters still govern all disclosed rows and provenance.
-        blocked=set()
-        for edge_id in {r["edge_id"] for r in rows if r["status"]=="active"}:
-            if c.execute("""SELECT 1 FROM technical_relationship_assertion WHERE project=? AND principal=?
-                AND edge_id=? AND polarity='negative' AND (status='negative' OR
-                (status='held' AND reason='contradictory_assertion'))
-                AND (valid_from IS NULL OR valid_from<=?) AND (valid_to IS NULL OR valid_to>?)
-                AND (retain_until IS NULL OR retain_until>?) LIMIT 1""",
-                (scope.project,scope.principal,edge_id,today,today,today)).fetchone():
-                blocked.add(edge_id)
-        groups={}
-        for r in rows:
-            if r["status"]!="active" or not _effective(r,today) or r["edge_id"] in blocked:
-                continue
-            e=c.execute("""SELECT * FROM technical_relationship_edge WHERE edge_id=? AND project=? AND principal=?""",
-                (r["edge_id"],scope.project,scope.principal)).fetchone()
-            o=c.execute("""SELECT edge_id,permission_digest,declaration_digest FROM technical_relationship_occurrence WHERE project=? AND principal=?
-                AND source_id=? AND occurrence_id=? AND source_revision=?""",
-                (scope.project,scope.principal,r["source_id"],r["occurrence_id"],r["source_revision"])).fetchone()
-            pair=tuple(json.loads(r["pair_json"]))
-            key=(r["source_id"],r["occurrence_id"],r["source_revision"])
-            if e is None or o is None or tuple(o)!=(r["edge_id"],r["permission_digest"],digest([ONTOLOGY,*key,*pair,r["permission_digest"]])):
-                continue
-            edge=dict(e)
-            if pair!=(edge["predicate"],edge["from_id"],edge["from_kind"],edge["to_id"],edge["to_kind"]) or edge["ontology"]!=ONTOLOGY:
-                continue
-            if edge["edge_id"]!="tech-"+digest([scope.project,scope.principal,ONTOLOGY,*pair]):
-                continue
-            if scope.endpoints.get(edge["from_id"])!=edge["from_kind"] or scope.endpoints.get(edge["to_id"])!=edge["to_kind"]:
-                continue
-            item=groups.setdefault(edge["edge_id"],{k:edge[k] for k in ("edge_id","predicate","from_id","from_kind","to_id","to_kind","ontology")})
-            item.setdefault("provenance",[]).append({k:r[k] for k in ("assertion_id","source_id","occurrence_id","source_revision","valid_from","valid_to","retain_until")})
-        return [groups[k] for k in sorted(groups)]
+        return _graph_snapshot(c,scope,_visible_rows(c,scope),stamp()[:10])
+
+
+def _graph_snapshot(c,scope,rows,today):
+    # A narrower credential cannot bypass a recorded contradiction.
+    # Scope filters still govern all disclosed rows and provenance.
+    blocked=set()
+    for edge_id in {r["edge_id"] for r in rows if r["status"]=="active"}:
+        if c.execute("""SELECT 1 FROM technical_relationship_assertion WHERE project=? AND principal=?
+            AND edge_id=? AND polarity='negative' AND (status='negative' OR
+            (status='held' AND reason='contradictory_assertion'))
+            AND (valid_from IS NULL OR valid_from<=?) AND (valid_to IS NULL OR valid_to>?)
+            AND (retain_until IS NULL OR retain_until>?) LIMIT 1""",
+            (scope.project,scope.principal,edge_id,today,today,today)).fetchone():
+            blocked.add(edge_id)
+    groups={}
+    for r in rows:
+        if r["status"]!="active" or not _effective(r,today) or r["edge_id"] in blocked:
+            continue
+        e=c.execute("""SELECT * FROM technical_relationship_edge WHERE edge_id=? AND project=? AND principal=?""",
+            (r["edge_id"],scope.project,scope.principal)).fetchone()
+        o=c.execute("""SELECT edge_id,permission_digest,declaration_digest FROM technical_relationship_occurrence WHERE project=? AND principal=?
+            AND source_id=? AND occurrence_id=? AND source_revision=?""",
+            (scope.project,scope.principal,r["source_id"],r["occurrence_id"],r["source_revision"])).fetchone()
+        pair=tuple(json.loads(r["pair_json"]))
+        key=(r["source_id"],r["occurrence_id"],r["source_revision"])
+        if e is None or o is None or tuple(o)!=(r["edge_id"],r["permission_digest"],digest([ONTOLOGY,*key,*pair,r["permission_digest"]])):
+            continue
+        edge=dict(e)
+        if pair!=(edge["predicate"],edge["from_id"],edge["from_kind"],edge["to_id"],edge["to_kind"]) or edge["ontology"]!=ONTOLOGY:
+            continue
+        if edge["edge_id"]!="tech-"+digest([scope.project,scope.principal,ONTOLOGY,*pair]):
+            continue
+        if scope.endpoints.get(edge["from_id"])!=edge["from_kind"] or scope.endpoints.get(edge["to_id"])!=edge["to_kind"]:
+            continue
+        item=groups.setdefault(edge["edge_id"],{k:edge[k] for k in ("edge_id","predicate","from_id","from_kind","to_id","to_kind","ontology")})
+        item.setdefault("provenance",[]).append({k:r[k] for k in ("assertion_id","source_id","occurrence_id","source_revision","valid_from","valid_to","retain_until")})
+    return [groups[k] for k in sorted(groups)]
 
 
 def graph_page(store,scope,after="",limit=50):
@@ -486,9 +488,19 @@ def graph_metrics(store,scope):
         counts={}
         for row in rows:
             counts[row["status"]]=counts.get(row["status"],0)+1
+        today=stamp()[:10]
+        visible=_graph_snapshot(c,scope,rows,today)
+        valid=sum(len(e["provenance"]) for e in visible)
+        # A recorded active assertion can still be blocked by conflict, validity,
+        # retention or missing evidence. Keep that distinction observable.
         return {"schema":SCHEMA,"authorized_assertions":len(rows),"states":counts,
-            "effective_positive_assertions":sum(r["status"]=="active" and _effective(r,stamp()[:10]) for r in rows),
-            "unsubmitted_grants":len(scope.declarations)-len(rows),"no_inference":True}
+            "valid_visible_edges":len(visible),"valid_visible_assertions":valid,
+            "unresolved_assertions":counts.get("held",0),
+            "active_but_not_visible":counts.get("active",0)-valid,
+            "policy_rejected_assertions":counts.get("rejected",0),
+            "negative_assertions":counts.get("negative",0),
+            "unsubmitted_or_unverified_grants":len(scope.declarations)-len(rows),
+            "unauthorized_attempt_count":None,"no_inference":True}
 
 
 def structured_reference(store,scope,body):

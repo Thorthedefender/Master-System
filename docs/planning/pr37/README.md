@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128, 137, 143 and 146–148 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–150 partially implemented, validation pending; 151–500 remain OPEN. No transaction formally accepted.
+Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128, 137, 143 and 146–148 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–152 partially implemented, validation pending; 153–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -187,8 +187,8 @@ Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 11
 | PR37-148 | IMPLEMENTED_VALIDATION_PENDING | Decision performance profile |
 | PR37-149 | PARTIAL_VALIDATION_PENDING | Decision timeline UI |
 | PR37-150 | PARTIAL_VALIDATION_PENDING | Planning acceptance |
-| PR37-151 | OPEN | Autonomy modes |
-| PR37-152 | OPEN | Autonomy action allowlist |
+| PR37-151 | PARTIAL_VALIDATION_PENDING | Autonomy modes |
+| PR37-152 | PARTIAL_VALIDATION_PENDING | Autonomy action allowlist |
 | PR37-153 | OPEN | Run budget envelope |
 | PR37-154 | OPEN | Durable run record |
 | PR37-155 | OPEN | Scheduler registry |
@@ -1008,3 +1008,10 @@ Next scoped transaction: PR37-149 (Decision timeline UI).
 PR37-149 `a6ffb70`: redacted decision timeline in existing Brain Center history and UI, current local revision/validity/denial/correction/supersession/pause/cancellation/deferred status, numbered dependencies, recorded versus configured-unexpired review grant counts, checkpoint holds and explicit unverified outcome. Corrected declared-plan feedback learning message. PARTIAL: live source revalidation, independent effect evidence and browser execution remain unverified; no new authorization route. PR37-150 `5eb319b`: ten-case isolated native policy and temporary SQLite lifecycle acceptance matrix, exact review grant, local postcondition, pause/resume, replan, defer/wake, restart uncertainty, cancellation, synthetic completion and rollback. PARTIAL: no full engine/HTTP/browser integration, actual native execution or independent effect evidence; gate not executed. Eight regression test methods and ten harness cases added, unexecuted. No new database schema, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–150 remain partial.
 
 Next scoped transaction: PR37-151 (Autonomy modes).
+
+
+## PR37 implementation batch 151–152
+
+PR37-151 `04023a7`: durable OFF/OBSERVE/PROPOSE/SCOPED_EXECUTE mode journal, separate exact operator transition grant, chained receipts, atomic revision checks, effective OFF on missing/revoked/expired/invalid authorization, read-only status. PR37-152 `a0bdf8f`: closed mode-specific action allowlist with exact native catalog capability/action/revision/method/route binding, pinned plan step, scope and mode digest, current review authorization and lifecycle/source checks. Both PARTIAL: no native autonomous dispatcher, execution grant, run claim or scheduler; SCOPED_EXECUTE does not authorize mutation. Existing operator-initiated routes unchanged. Eighteen regression methods submitted, unexecuted; additive mode table requires migration verification. Mode journal bounded to 256 transitions; exhaustion holds pending reviewed archival procedure. Validation run 49922536708 passed all ten jobs for 001–150 at dde5094 (7,508 passed, 1 skipped, zero failures); this does not certify new commits or native execution/host acceptance. Existing 001–150 validation workflow checks that 151–500 are OPEN; future full-range workflow must update scope before running. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+Next scoped transaction: PR37-153 (Run budget envelope).

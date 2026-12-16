@@ -10,8 +10,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 
 | Transaction | Major fix / upgrade | Proposed minimum acceptance criterion | Status |
 |---|---|---|---|
-| PR37-151 | Autonomy modes | Off, observe, propose and scoped execute; absent config nonmutating. | OPEN |
-| PR37-152 | Autonomy action allowlist | Unknown or broader action rejected. | OPEN |
+| PR37-151 | Autonomy modes | Off, observe, propose and scoped execute; absent config nonmutating. | PARTIAL_VALIDATION_PENDING |
+| PR37-152 | Autonomy action allowlist | Unknown or broader action rejected. | PARTIAL_VALIDATION_PENDING |
 | PR37-153 | Run budget envelope | Enforce runtime, steps, resource and effect caps. | OPEN |
 | PR37-154 | Durable run record | Objective, policy, plan digest and terminal reason survive restart. | OPEN |
 | PR37-155 | Scheduler registry | Bounded cadence and ownership; unknown schedules disabled. | OPEN |
@@ -121,3 +121,10 @@ Each package extends, rather than replaces, its original acceptance criterion. I
 | PR37-198 | Find scheduler implementation only tested with mocks | Wire verified native registered adapter through approved isolated execution | Native call and effect receipt traced end-to-end |
 | PR37-199 | Audit forged scope and emergency control bypass | Composite authorization, stop and lease fault regression suite | Stop while grant changes; all future writes denied |
 | PR37-200 | Find acceptance claiming unattended success from standalone harness | Mode-specific native evidence, resource measurements and host-proof checklist | All unresolved real integration gaps documented as partial/blocked |
+
+
+## PR37 implementation batch 151–152
+
+PR37-151 `04023a7`: durable OFF/OBSERVE/PROPOSE/SCOPED_EXECUTE mode journal, separate exact operator transition grant, chained receipts, atomic revision checks, effective OFF on missing/revoked/expired/invalid authorization, read-only status. PR37-152 `a0bdf8f`: closed mode-specific action allowlist with exact native catalog capability/action/revision/method/route binding, pinned plan step, scope and mode digest, current review authorization and lifecycle/source checks. Both PARTIAL: no native autonomous dispatcher, execution grant, run claim or scheduler; SCOPED_EXECUTE does not authorize mutation. Existing operator-initiated routes unchanged. Eighteen regression methods submitted, unexecuted; additive mode table requires migration verification. Mode journal bounded to 256 transitions; exhaustion holds pending reviewed archival procedure. Validation run 49922536708 passed all ten jobs for 001–150 at dde5094 (7,508 passed, 1 skipped, zero failures); this does not certify new commits or native execution/host acceptance. Existing 001–150 validation workflow checks that 151–500 are OPEN; future full-range workflow must update scope before running. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+Next scoped transaction: PR37-153 (Run budget envelope).

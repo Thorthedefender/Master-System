@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–068 implementation submitted, validation pending; 069–500 remain OPEN. No transaction formally accepted.
+Transactions 001–070 implementation submitted, validation pending; 071–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -105,8 +105,8 @@ Transactions 001–068 implementation submitted, validation pending; 069–500 r
 | PR37-066 | IMPLEMENTED_VALIDATION_PENDING | Claim verification |
 | PR37-067 | IMPLEMENTED_VALIDATION_PENDING | Missing-information strategy |
 | PR37-068 | IMPLEMENTED_VALIDATION_PENDING | Abstention calibration |
-| PR37-069 | OPEN | Assumption ledger |
-| PR37-070 | OPEN | Counterexample search |
+| PR37-069 | IMPLEMENTED_VALIDATION_PENDING | Assumption ledger |
+| PR37-070 | IMPLEMENTED_VALIDATION_PENDING | Counterexample search |
 | PR37-071 | OPEN | Alternative hypotheses |
 | PR37-072 | OPEN | Causal reasoning safeguards |
 | PR37-073 | OPEN | Multi-step consistency |
@@ -708,3 +708,10 @@ Next transaction: PR37-067 (Missing-information strategy).
 Transactions 067–068: `346a8c3` adds fixed-category missing-information checklists, conditional planning, source-scope preservation and downstream hold; `f2860d1` adds provisional 0.35 ordinal abstention threshold, hard evidence-gap overrides, decision/skill holds and synthetic labeled tradeoff evaluator. Twelve regression methods added, not executed. Git checkout DNS failed (exit 128). Synthetic cases deliberately include indistinguishable hidden unknown; no production calibration or factual verification claimed. Conservative policy treats all manifest gaps as unresolved, including legacy provenance gaps. No manual Actions dispatch, merge or deployment.
 
 Next transaction: PR37-069 (Assumption ledger).
+
+
+## PR37 implementation batch 069–070
+
+PR37-069 `41240ff`: immutable run-bound assumption ledger with exact typed revisions, transitive premise dependencies, explicit snapshot comparison and core/executive integrity checks. No cross-run automatic lookup or mutation of historical outcomes. PR37-070 `fe69fc7`: bounded opposing-rule search on the actual native rule snapshot, typed opposing values and retained contradiction references, fail-closed review for opposition or incomplete search. This is rule-projection search only, not additional memory/world retrieval or semantic disconfirmation. Twelve regression methods added; fresh local git ls-remote failed DNS (exit 128), tests unexecuted. No manual Actions dispatch, merge or deployment. Native candidate review only; no source authentication or factual certification.
+
+Next transaction: PR37-071 (Alternative hypotheses).

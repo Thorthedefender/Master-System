@@ -28,8 +28,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-066 | Claim verification | Material claim links to admissible evidence or is marked hypothesis. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-067 | Missing-information strategy | Clarification or safe conditional outcome when prerequisite absent. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-068 | Abstention calibration | Measure unsupported conclusions on labeled unknown cases. | IMPLEMENTED_VALIDATION_PENDING |
-| PR37-069 | Assumption ledger | Changed assumptions invalidate dependent outcomes. | OPEN |
-| PR37-070 | Counterexample search | Bounded opposing evidence check retains material disconfirmers. | OPEN |
+| PR37-069 | Assumption ledger | Changed assumptions invalidate dependent outcomes. | IMPLEMENTED_VALIDATION_PENDING |
+| PR37-070 | Counterexample search | Bounded opposing evidence check retains material disconfirmers. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-071 | Alternative hypotheses | Compare plausible explanations on same evidence. | OPEN |
 | PR37-072 | Causal reasoning safeguards | Correlation and precedence not labeled causation without justification. | OPEN |
 | PR37-073 | Multi-step consistency | Invalid dependency blocks final conclusion. | OPEN |
@@ -221,3 +221,10 @@ Next transaction: PR37-067 (Missing-information strategy).
 Transactions 067–068: `346a8c3` adds fixed-category missing-information checklists, conditional planning, source-scope preservation and downstream hold; `f2860d1` adds provisional 0.35 ordinal abstention threshold, hard evidence-gap overrides, decision/skill holds and synthetic labeled tradeoff evaluator. Twelve regression methods added, not executed. Git checkout DNS failed (exit 128). Synthetic cases deliberately include indistinguishable hidden unknown; no production calibration or factual verification claimed. Conservative policy treats all manifest gaps as unresolved, including legacy provenance gaps. No manual Actions dispatch, merge or deployment.
 
 Next transaction: PR37-069 (Assumption ledger).
+
+
+## PR37 implementation batch 069–070
+
+PR37-069 `41240ff`: immutable run-bound assumption ledger with exact typed revisions, transitive premise dependencies, explicit snapshot comparison and core/executive integrity checks. No cross-run automatic lookup or mutation of historical outcomes. PR37-070 `fe69fc7`: bounded opposing-rule search on the actual native rule snapshot, typed opposing values and retained contradiction references, fail-closed review for opposition or incomplete search. This is rule-projection search only, not additional memory/world retrieval or semantic disconfirmation. Twelve regression methods added; fresh local git ls-remote failed DNS (exit 128), tests unexecuted. No manual Actions dispatch, merge or deployment. Native candidate review only; no source authentication or factual certification.
+
+Next transaction: PR37-071 (Alternative hypotheses).

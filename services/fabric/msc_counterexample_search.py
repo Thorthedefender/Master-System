@@ -50,7 +50,7 @@ def search(rules,facts,compare):
             applicable=bool(conditions) and all(x["passed"] for x in conditions)
             if not applicable:
                 continue
-            row={"key":key,"rule_id":rule["rule_id"],"opposing_value_sha256":digest(value),
+            row={"key":key,"rule_id":rule["rule_id"],"opposing_value":value,"opposing_value_sha256":digest(value),
                  "retained_value_sha256":digest(facts[key]),"premises":conditions,
                  "status":"applicable_opposing_rule_candidate","externally_verified":False}
             if len(retained)>=MAX_OPPOSITIONS or len(canonical(retained+[row]))>MAX_BYTES:

@@ -15,6 +15,7 @@ class CounterexampleTests(unittest.TestCase):
         self.assertTrue(r["opposition_found"])
         self.assertEqual([x["rule_id"] for x in r["opposing_rules"]],["2"])
         self.assertFalse(r["external_lookup_dispatched"])
+        self.assertIs(r["opposing_rules"][0]["opposing_value"],False)
 
     def test_missing_and_wrong_typed_premises_not_applicable(self):
         self.assertFalse(run([rule(1,False)],{"x":True})["opposition_found"])

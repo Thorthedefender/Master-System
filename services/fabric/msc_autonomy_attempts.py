@@ -65,6 +65,8 @@ def pending(con,tid,generation):
 
 def start(con,tid,generation,holder,token,now,*,environ=None):
     scheduler.tx(con);current=clock(now)
+    from services.fabric import msc_autonomy_cancellation as cancellation
+    cancellation.require_not_cancelled(con,tasks.load(con,tid))
     lease=uncertainty.authenticate(con,tid,generation,holder,token)
     aid=identity(tid,generation);prior=load(con,aid)
     if prior:

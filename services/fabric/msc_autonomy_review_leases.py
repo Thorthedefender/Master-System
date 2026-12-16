@@ -35,6 +35,8 @@ def claim(con,tid,revision,task_sha,holder,seconds,now,*,environ=None):
     if type(holder) is not str or not ID.fullmatch(holder) or type(seconds) is not int or not 1<=seconds<=MAX_SECONDS:
         raise ValueError("autonomy_lease_claim_invalid")
     task=tasks.load(con,tid);prior=load(con,tid)
+    from services.fabric import msc_autonomy_cancellation as cancellation
+    cancellation.require_not_cancelled(con,task)
     if task["state"]!="QUEUED":
         raise PermissionError("autonomy_lease_task_not_queued")
     until=min(current+timedelta(seconds=seconds),expiry(task["expires_at"]))

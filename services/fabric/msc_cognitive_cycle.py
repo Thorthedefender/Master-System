@@ -113,6 +113,7 @@ from services.fabric import msc_autonomy_retry_classification as autonomy_retry_
 from services.fabric import msc_autonomy_retry_backoff as autonomy_retry_backoff
 from services.fabric import msc_autonomy_dead_letters as autonomy_dead_letters
 from services.fabric import msc_autonomy_scoped_replay as autonomy_scoped_replay
+from services.fabric import msc_autonomy_cancellation as autonomy_cancellation
 from services.fabric.msc_plan_approval import policy as autonomy_review_policy, expiry as autonomy_expiry
 from services.fabric import msc_decision_feedback as decision_feedback
 from services.fabric import msc_decision_timeline as decision_timeline
@@ -1679,6 +1680,11 @@ class CognitiveCycleEngine:
         with self._lock,self._connect() as con:
             con.execute("BEGIN")
             return autonomy_retry_backoff.inspect(con,schedule_id,datetime.now(timezone.utc))
+
+    def autonomy_task_cancellation_status(self,task_id):
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN")
+            return autonomy_cancellation.status(con,task_id)
 
     def preview_autonomy_scoped_replay(self,task_id):
         with self._lock,self._connect() as con:

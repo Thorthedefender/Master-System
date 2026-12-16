@@ -68,6 +68,9 @@ CREATE TABLE IF NOT EXISTS cognitive_autonomy_retry_debits(
 CREATE TABLE IF NOT EXISTS cognitive_autonomy_replay_reviews(
     idempotency_key TEXT PRIMARY KEY,grant_id TEXT NOT NULL UNIQUE,
     task_id TEXT NOT NULL REFERENCES cognitive_autonomy_tasks(task_id),
+    receipt_json TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS cognitive_autonomy_cancellations(
+    task_id TEXT PRIMARY KEY REFERENCES cognitive_autonomy_tasks(task_id),
     receipt_json TEXT NOT NULL);"""
 
 def seal(value,key):
@@ -230,6 +233,9 @@ def transition(con,task_id,expected_revision,expected_task_sha256,target,reason,
         or expected_task_sha256!=task["task_sha256"]):
         raise PermissionError("autonomy_task_revision_changed")
     state=task["state"]
+    if target in ("RESERVED","QUEUED"):
+        from services.fabric import msc_autonomy_cancellation as cancellation
+        cancellation.require_not_cancelled(con,task)
     if type(target) is not str or target not in LEGAL[state]:
         raise PermissionError("autonomy_task_illegal_transition")
     if type(reason) is not str or reason not in NATIVE_REASONS.get((state,target),()):
@@ -258,4 +264,7 @@ def transition(con,task_id,expected_revision,expected_task_sha256,target,reason,
         (rev,target,json.dumps(new,sort_keys=True),task_id,expected_revision,json.dumps(task,sort_keys=True))).rowcount!=1:
         raise PermissionError("autonomy_task_revision_changed")
     persist_event(con,e)
+    if target=="CANCELLED":
+        from services.fabric import msc_autonomy_cancellation as cancellation
+        cancellation.record_transition(con,task,new,current)
     return new

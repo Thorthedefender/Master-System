@@ -41,6 +41,11 @@ def inspect_task(con,tid,now,*,schedule_cache=None):
     state=task["state"]
     if state in STOPPED:
         reasons.add(state.lower())
+    if state=="CANCELLED":
+        from services.fabric import msc_autonomy_cancellation as cancellation
+        fence=cancellation.status(con,tid)
+        if fence["receipt"] is not None:
+            evidence.append(fence["receipt"]["receipt_sha256"])
     if state not in tasks.TERMINAL and current>=expiry(task["expires_at"]):
         reasons.add("task_window_elapsed")
     hold=uncertainty.load(con,tid)

@@ -31,6 +31,7 @@ from msc_ingest_content_analysis import analyze_content
 from msc_ingest_integrity import storage_preflight, inspect_source, SourceIntegrityError
 from msc_ingest_staging import new_work, mark_work_verified, publish_work, discard_work, cleanup_owned_work, fsync_dir
 from msc_ingest_projection_retry import http_reason
+from msc_ingest_delivery_recovery import retry_after
 import socket
 from urllib.error import URLError
 from functools import wraps
@@ -2020,6 +2021,7 @@ def _dispatch_master_projection(item: dict[str, Any]) -> bool:
         return False
     ok=False
     code="unknown_delivery_outcome"
+    retry_delay=None
     failed=[]
     try:
         with urlopen(request,timeout=30) as response:
@@ -2032,6 +2034,7 @@ def _dispatch_master_projection(item: dict[str, Any]) -> bool:
             failed=_projection_failed_artifact_ids(body)
     except HTTPError as exc:
         code=http_reason(exc.code)
+        retry_delay=retry_after(exc.headers.get("Retry-After")) if exc.headers and exc.code==429 else None
         exc.close()
     except URLError as exc:
         if isinstance(exc.reason,ConnectionRefusedError):
@@ -2042,7 +2045,7 @@ def _dispatch_master_projection(item: dict[str, Any]) -> bool:
         # Ambiguous network/receipt failure is never an automatic resend.
         pass
     result=STORE.record_projection_outbox_attempt(job_id,generation=generation,ok=ok,
-        reason_code=code,lease_token=token,failed_artifact_ids=failed)
+        reason_code=code,lease_token=token,failed_artifact_ids=failed,retry_after_seconds=retry_delay)
     return ok and not result.get("acknowledgement_ignored")
 
 

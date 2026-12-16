@@ -120,7 +120,7 @@ def begin_dispatch(conn, job_id, generation, token, *, now=None):
         (job_id,generation,token,stamp,job_id,generation)).rowcount==1
 
 
-def acknowledge(conn, job_id, generation, token, *, ok, reason_code, failed_ids=(), now=None):
+def acknowledge(conn, job_id, generation, token, *, ok, reason_code, failed_ids=(), retry_after_seconds=None, now=None):
     now_dt=now or datetime.now(timezone.utc)
     stamp=utc(now_dt)
     row=conn.execute("SELECT * FROM projection_outbox WHERE job_id=?",(job_id,)).fetchone()
@@ -145,7 +145,10 @@ def acknowledge(conn, job_id, generation, token, *, ok, reason_code, failed_ids=
     elif code not in TRANSIENT or row["attempts"]>=row["max_attempts"]:
         stop(conn,row,code,stamp,failed_ids=failed_ids)
     else:
-        due=utc(now_dt+timedelta(seconds=backoff_seconds(row["attempts"],token)))
+        delay=backoff_seconds(row["attempts"],token)
+        if retry_after_seconds is not None:
+            delay=max(delay,min(3600,max(0,int(retry_after_seconds))))
+        due=utc(now_dt+timedelta(seconds=delay))
         conn.execute("""UPDATE projection_outbox SET last_error=?,updated_at=?,next_attempt_at=?,delivered_at=NULL
             WHERE job_id=? AND generation=?""",(code,stamp,due,job_id,generation))
     return dict(conn.execute("SELECT * FROM projection_outbox WHERE job_id=?",(job_id,)).fetchone())

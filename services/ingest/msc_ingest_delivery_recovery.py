@@ -14,7 +14,7 @@ MAX_ATTEMPTS=5
 MAX_RESPONSE=1048576
 CIRCUIT_THRESHOLD=3
 COOLDOWN=60
-SAFE_RETRY={"connect_timeout","connect_refused","dns_unavailable","http_429"}
+SAFE_RETRY={"connect_timeout","connect_refused","dns_unavailable","http_429","destination_health_unavailable"}
 AMBIGUOUS={"upload_timeout","receipt_timeout","upload_failed","receipt_failed","invalid_receipt","unknown_delivery_outcome",
            "http_500","http_502","http_503","http_504"}
 
@@ -176,7 +176,7 @@ def reserve(conn,*,key,artifact_id,decision_id,envelope_hash,payload_hash,dest,n
           token=excluded.token,expires_at=excluded.expires_at,reason_code=''""",
         (key,artifact_id,decision_id,envelope_hash,payload_hash,dest,attempts,ts,token,expires))
     event(conn,key,attempts,"in_flight","reserved",ts)
-    return {"state":"claimed","token":token,"attempts":attempts}
+    return {"state":"claimed","token":token,"attempts":attempts,"half_open":bool(circuit and circuit["state"] in {"open","half_open"})}
 
 
 def finish(conn,key,token,*,code,receipt_id=None,delay=None,now=None):
@@ -205,10 +205,13 @@ def finish(conn,key,token,*,code,receipt_id=None,delay=None,now=None):
     dest=row["destination_key"]
     circuit=conn.execute("SELECT * FROM ingest_delivery_circuit WHERE destination_key=?",(dest,)).fetchone()
     if receipt_id:
-        # A concurrent success must not close someone else's half-open probe.
-        if not circuit or not circuit["probe_token"] or circuit["probe_token"]==token:
+        # A concurrent success must not close a newer open circuit or probe.
+        if not circuit or circuit["state"]=="closed" or circuit["probe_token"]==token:
             conn.execute("""INSERT INTO ingest_delivery_circuit VALUES(?,0,'closed',?,NULL,NULL)
                 ON CONFLICT(destination_key) DO UPDATE SET failures=0,state='closed',open_until=excluded.open_until,probe_token=NULL,probe_until=NULL""",(dest,ts))
+    elif circuit and circuit["state"]=="half_open" and circuit["probe_token"]!=token:
+        # A stale completion cannot steal the half-open lease.
+        pass
     elif code in SAFE_RETRY or code in AMBIGUOUS or code=="unauthorized":
         failures=(circuit["failures"] if circuit else 0)+1
         opened=failures>=CIRCUIT_THRESHOLD or code in {"unauthorized","http_429"} or bool(circuit and circuit["state"]=="half_open")
@@ -231,7 +234,7 @@ def reconcile_receipt(conn,key,payload_hash,result,*,now=None):
     if not isinstance(result,dict) or result.get("idempotency_key")!=key or result.get("payload_sha256")!=payload_hash:
         raise ValueError("receipt_identity_mismatch")
     ts=stamp(now)
-    if result.get("status")=="delivered" and isinstance(result.get("receipt_id"),str) and result["receipt_id"]:
+    if result.get("status")=="delivered" and isinstance(result.get("receipt_id"),str) and 1<=len(result["receipt_id"])<=256:
         state,code,receipt="delivered","reconciled_receipt",result["receipt_id"]
     elif result.get("status")=="absent" and result.get("atomic_same_key_retry_safe") is True and row["attempts"]<MAX_ATTEMPTS:
         state,code,receipt="retry_wait","remote_same_key_retry_safe",None

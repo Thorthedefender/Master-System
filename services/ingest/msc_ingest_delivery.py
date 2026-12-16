@@ -962,6 +962,21 @@ class IngestDelivery:
             "problems": [] if endpoint else [error],
         }
 
+    def _probe_half_open(self, adapter, endpoint):
+        try:
+            configured=json.loads(os.getenv("MSC_INGEST_ADAPTER_HEALTH_URLS","{}"))
+            health=configured.get(adapter.adapter_id) if isinstance(configured,dict) else None
+            if not isinstance(health,str) or not health:
+                raise ValueError("health_not_configured")
+            original,probe=urlparse(endpoint),urlparse(health)
+            if (original.scheme,original.hostname,original.port)!=(probe.scheme,probe.hostname,probe.port):
+                raise ValueError("health_origin_mismatch")
+            result=request_json(health,None,min(self.timeout_seconds,5),method="GET")
+            if result.get("ok") is not True:
+                raise ValueError("health_not_ready")
+        except Exception:
+            raise DeliveryFailure("destination_health_unavailable") from None
+
     def recover_receipt(self, envelope):
         adapter=self.select_adapter(envelope)
         endpoint=self._endpoint_for(adapter)
@@ -1135,6 +1150,8 @@ class IngestDelivery:
         code="unknown_delivery_outcome"
         delay=None
         try:
+            if claim.get("half_open"):
+                self._probe_half_open(adapter,endpoint)
             response=self.transport(endpoint,payload,self.timeout_seconds)
             receipt_id=response.get("receipt_id") or response.get("id")
             if not isinstance(receipt_id,str) or not receipt_id or len(receipt_id)>256 or response.get("ok") is False:

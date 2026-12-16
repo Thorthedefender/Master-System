@@ -2270,7 +2270,7 @@ class IngestStore:
             return begin_dispatch(c,job_id,generation,token)
 
     def record_projection_outbox_attempt(self,job_id,*,generation,ok,error="",failed_artifact_ids=None,
-                                         lease_token=None,reason_code="legacy_unknown"):
+                                         lease_token=None,reason_code="legacy_unknown",retry_after_seconds=None):
         # Legacy callers cannot acknowledge a real leased worker's attempt.
         with self.connect() as c:
             c.execute("BEGIN IMMEDIATE")
@@ -2280,7 +2280,7 @@ class IngestStore:
                     raise KeyError(job_id)
                 return {**dict(row),"acknowledgement_ignored":True,"reason":"lease_required"}
             result=acknowledge(c,job_id,generation,lease_token,ok=ok,reason_code=reason_code,
-                               failed_ids=tuple(sorted(set(failed_artifact_ids or [])))[:500])
+                               failed_ids=tuple(sorted(set(failed_artifact_ids or [])))[:500],retry_after_seconds=retry_after_seconds)
             if not result.get("acknowledgement_ignored"):
                 event_type={"delivered":"MASTER_PROJECTION_DELIVERED","dead_letter":"MASTER_PROJECTION_DEAD_LETTER"}.get(result["status"],"MASTER_PROJECTION_RETRY_SCHEDULED")
                 c.execute("INSERT INTO audit_events(job_id,artifact_id,event_type,detail_json,created_at) VALUES(?,?,?,?,?)",

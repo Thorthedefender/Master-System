@@ -422,6 +422,11 @@ class IngestReview:
         if (row["domain"] == "calibration" or (isinstance(observed,list) and "calibration" in observed)) and destination != "calibration":
             raise ValueError("calibration candidates must remain in calibration review")
         if recovery:
+            protected={"financial","medical","calendar","relational","multimodal"}
+            detected=({row["domain"]} | set(x for x in (observed if isinstance(observed,list) else []) if isinstance(x,str))) & protected
+            if detected and detected!={destination}:
+                raise ValueError("protected_candidate_route_requires_individual_review")
+        if recovery:
             if row["status"]!="APPROVED":
                 raise ValueError("approved_failed_delivery_required")
             if c.execute("SELECT 1 FROM ingest_source_integrity_hold WHERE artifact_id=?",(row["id"],)).fetchone():

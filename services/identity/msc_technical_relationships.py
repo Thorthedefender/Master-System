@@ -118,7 +118,7 @@ def authorize_technical(header,project):
         g=matches[0]
         principal=opaque(g["principal"])
         actions=g["actions"]
-        if not isinstance(actions,list) or any(x not in {"declare","view_ontology","view_graph","withdraw","delete","memory_intake","memory_review","memory_view","memory_remove"} for x in actions):
+        if not isinstance(actions,list) or any(x not in {"declare","view_ontology","view_graph","withdraw","delete","memory_intake","memory_review","memory_view","memory_remove","memory_dispatch"} for x in actions):
             raise ValueError()
         endpoints={}
         if not isinstance(g["endpoints"],list) or len(g["endpoints"])>1000:

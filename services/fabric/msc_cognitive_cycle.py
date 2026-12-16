@@ -112,6 +112,7 @@ from services.fabric import msc_autonomy_attempts as autonomy_attempts
 from services.fabric import msc_autonomy_retry_classification as autonomy_retry_classification
 from services.fabric import msc_autonomy_retry_backoff as autonomy_retry_backoff
 from services.fabric import msc_autonomy_dead_letters as autonomy_dead_letters
+from services.fabric import msc_autonomy_scoped_replay as autonomy_scoped_replay
 from services.fabric.msc_plan_approval import policy as autonomy_review_policy, expiry as autonomy_expiry
 from services.fabric import msc_decision_feedback as decision_feedback
 from services.fabric import msc_decision_timeline as decision_timeline
@@ -1678,6 +1679,18 @@ class CognitiveCycleEngine:
         with self._lock,self._connect() as con:
             con.execute("BEGIN")
             return autonomy_retry_backoff.inspect(con,schedule_id,datetime.now(timezone.utc))
+
+    def preview_autonomy_scoped_replay(self,task_id):
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN")
+            return autonomy_scoped_replay.preview(con,task_id,datetime.now(timezone.utc))
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def record_autonomy_scoped_replay_review(self,task_id,preview_sha256,idempotency_key,token):
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            return autonomy_scoped_replay.request(con,task_id,preview_sha256,idempotency_key,token,datetime.now(timezone.utc))
 
     def inventory_autonomy_dead_letters(self,*,after="",limit=8):
         """Internal diagnostic inventory only; no recovery or reopening."""

@@ -64,7 +64,11 @@ CREATE TABLE IF NOT EXISTS cognitive_autonomy_retry_debits(
     schedule_id TEXT NOT NULL REFERENCES cognitive_autonomy_schedules(schedule_id),
     ordinal INTEGER NOT NULL CHECK(ordinal BETWEEN 1 AND 4),
     attempt_id TEXT NOT NULL UNIQUE REFERENCES cognitive_autonomy_attempts(attempt_id),
-    receipt_json TEXT NOT NULL,PRIMARY KEY(schedule_id,ordinal));"""
+    receipt_json TEXT NOT NULL,PRIMARY KEY(schedule_id,ordinal));
+CREATE TABLE IF NOT EXISTS cognitive_autonomy_replay_reviews(
+    idempotency_key TEXT PRIMARY KEY,grant_id TEXT NOT NULL UNIQUE,
+    task_id TEXT NOT NULL REFERENCES cognitive_autonomy_tasks(task_id),
+    receipt_json TEXT NOT NULL);"""
 
 def seal(value,key):
     return {**value,key:digest(value)}

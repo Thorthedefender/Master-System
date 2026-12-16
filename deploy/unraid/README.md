@@ -19,10 +19,7 @@ Unraid:8010 -> Secure Connector:8443
  ingest-node:8085       receipt-sandbox:8090
  Docker-private          Docker-private
 
-optional private remote:
-Tailscale HTTPS -> private Caddy gateway -> Secure Connector:8443 -> Master
-
-optional public edge:
+optional direct remote (owner-selected, no VPN):
 Caddy HTTPS -> Secure Connector:8443 -> Master
 ```
 
@@ -255,9 +252,55 @@ It verifies the package against the exact installed source SHA before creating G
 
 Host-local `deploy/unraid/.env` and `runtime/` are ignored by Git.
 
-## Private remote access (LTE, 5G, other Wi-Fi)
+## Direct remote access (LTE, 5G, external Wi-Fi) — no VPN
 
-Recommended for owner access without router forwarding or public exposure.
+The owner-selected remote path is direct HTTPS: phone → public DNS address →
+home router → self-hosted Caddy → MSC Secure Connector → Master. No overlay,
+relay, VPN application or third-party tunnel is required. Only Caddy is public;
+the existing LAN route and device enrollment are unchanged. The public edge
+is explicitly opt-in and still requires MSC device-key authentication.
+
+1. Enroll and approve the phone on the LAN first. Obtain a publicly routable
+   home IP from your ISP and a DNS hostname you control (use DNS-only A/AAAA
+   records; dynamic DNS can update a changing public IP). Carrier-grade NAT
+   or ISP-blocked inbound ports cannot be repaired by MSC; request public IP
+   service, or a working public IPv6 path with the correct firewall rules.
+2. Edit the existing host-local .env without replacing tokens or appdata:
+   `MSC_REMOTE_ACCESS_MODE=direct-https`, `MSC_REMOTE_PUBLIC=true`,
+   `MSC_PUBLIC_HOSTNAME=<your real hostname>`,
+   `MSC_REMOTE_HOSTNAME=<same hostname>`,
+   `MSC_REMOTE_ACCESS_URL=https://<same hostname>/msc`,
+   `MSC_CONNECTOR_ALLOW_REMOTE_ENROLLMENT=false`.
+3. Forward external TCP 80 and 443 to Caddy's published host ports on Tower.
+   If Unraid already owns host ports 80/443, set MSC_PUBLIC_HTTP_PORT=18080
+   and MSC_PUBLIC_HTTPS_PORT=18443 and forward WAN TCP 80 to Tower:18080,
+   WAN TCP 443 to Tower:18443. UDP 443 is optional. Do not forward the
+   Unraid administration UI, LAN 8010, Master 8000, Connector 8443, ingest
+   8085 or sandbox 8090. Do not enable UPnP or DMZ.
+4. After the approved code is deployed and LAN health is confirmed, run
+   `bash remote-enable.sh` from deploy/unraid. This starts only Caddy,
+   checks the running Connector and compares its edge token without printing
+   it, then verifies a publicly trusted TLS certificate for the configured
+   hostname and unauthenticated denial boundaries. A failed new activation
+   stops only Caddy; existing certificate data and LAN remain intact.
+   `bash bootstrap.sh --remote` (or --public-edge) is the fresh-install path.
+5. Set the enrolled MSC Android app's Server address to the printed HTTPS
+   URL, disable Wi-Fi and verify connection with mobile data and no VPN.
+   The local check intentionally bypasses router hairpin NAT; it is not WAN
+   or cellular acceptance. If DNS uses IPv6, ensure that address actually
+   reaches the edge, or omit the incorrect AAAA record. On LAN, a router
+   with hairpin NAT or split DNS can make the same hostname usable; otherwise
+   keep the existing LAN address.
+
+Run `bash remote-check.sh` for a local recheck. To disable direct access,
+stop only msc-public-edge using the public-edge Compose profile, remove the
+router forwarding, and set MSC_REMOTE_PUBLIC=false in the host-local .env.
+Master configuration-only status may not refresh until its next approved restart.
+Never use a certificate bypass or public HTTP for authenticated MSC traffic.
+
+## Legacy optional private overlay (not used for direct access)
+
+This compatibility profile is not required or enabled by the direct path.
 The optional remote profile runs Tailscale Serve with HTTPS, a private
 Caddy gateway and the same Secure Connector device-key authentication used
 on the LAN. Tailnet membership is not MSC enrollment.
@@ -271,13 +314,13 @@ on the LAN. Tailnet membership is not MSC enrollment.
    Supply a host-local first-join TS_AUTHKEY if the node has no persisted
    state. Do not paste keys into chat, logs or Git.
 3. After the approved upgrade is deployed and the LAN stack is healthy, run
-   `bash remote-enable.sh`. This starts only the two optional remote containers,
+   `bash private-remote-enable.sh`. This starts only the two optional remote containers,
    verifies the running Connector supports the private boundary, and retries
    local readiness checks. A failed first activation stops only that optional
    pair and preserves persisted state. The diagnostic binds the Serve route
    to the node’s actual tailnet DNS name and prints the URL only after all
    local checks pass. For a fresh MSC install use
-   `bash bootstrap.sh --remote` instead, then `bash remote-check.sh`.
+   `bash bootstrap.sh --private-overlay` instead, then `bash private-remote-check.sh`.
    If the node is not authorized or Serve is unavailable, complete tailnet
    setup before proceeding. Set MSC_REMOTE_ACCESS_URL to the reported
    HTTPS address ending in /msc, and recreate Master to refresh its
@@ -310,10 +353,10 @@ bootstrap generates separately from the Connector internal-admin token. The
 Connector ignores forwarded client-address metadata unless that edge token is
 valid.
 
-Public Caddy exposure is intentionally separate and opt-in:
+For direct remote activation of an already deployed stack, run:
 
 ```bash
-./bootstrap.sh --public-edge
+bash remote-enable.sh
 ```
 
 The script refuses that path unless public exposure was explicitly enabled and a real hostname was configured. Secure Connector remains between Caddy and Master.

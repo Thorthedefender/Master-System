@@ -24,8 +24,5 @@
         -Server
     }
 
-    log {
-        output stdout
-        format console
-    }
+    # Do not enable access logging of one-time web bootstrap query codes.
 }

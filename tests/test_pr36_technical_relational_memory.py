@@ -1,4 +1,6 @@
 """Synthetic scoped relational memory fixtures; never reads a live corpus."""
+from concurrent.futures import ThreadPoolExecutor
+import sqlite3
 import hashlib
 import json
 import os
@@ -9,7 +11,8 @@ from unittest.mock import patch
 
 from services.identity.msc_identity_store import HumanIdentityStore
 from services.identity.msc_technical_relationships import authorize_technical, declare, retire, graph_page
-from services.relational.msc_technical_relational_memory import intake, decide, lookup, candidate_status
+from services.relational.msc_technical_relational_memory import (intake, decide, lookup, candidate_status, preview,
+    notifications, acknowledge, reconciliation, candidates, history)
 
 
 class TechnicalMemoryTests(unittest.TestCase):
@@ -20,7 +23,7 @@ class TechnicalMemoryTests(unittest.TestCase):
         self.token="technical-memory-fixture-"+"x"*32
         self.grant={"token_sha256":hashlib.sha256(self.token.encode()).hexdigest(),
             "project":"project-fixture","principal":"principal-fixture",
-            "actions":["declare","view_graph","withdraw","memory_intake","memory_review","memory_view","memory_remove"],
+            "actions":["declare","view_graph","withdraw","memory_intake","memory_review","memory_view","memory_remove","memory_dispatch"],
             "endpoints":[{"endpoint_id":x,"kind":"service"} for x in ("service-a","service-b","service-c")],
             "declarations":[],"memory_grants":[]}
         self.add_grant("first")
@@ -53,8 +56,11 @@ class TechnicalMemoryTests(unittest.TestCase):
             "from_id":"service-a","to_id":right,"confirm":True,**override})
 
     def decision(self,occ="first",revision="v1",action="accept",version=1,scope=None):
-        return decide(self.store,scope or self.scope,{**self.key(occ,revision),"action":action,
-            "revision":version,"confirm":True})
+        active=scope or self.scope
+        key=self.key(occ,revision)
+        p=preview(self.store,active,{**key,"action":action})
+        return decide(self.store,active,{**key,"action":action,"revision":version,
+            "preview_token":p["preview_token"],"operation_key":f"op-{action}-{version}","confirm":True})
 
     def visible(self,**options):
         return lookup(self.store,self.scope,"memory-owner",**options)["items"]
@@ -170,6 +176,190 @@ class TechnicalMemoryTests(unittest.TestCase):
         self.declare("contradiction")
         self.assertEqual(self.visible(),[])
         self.assertFalse(candidate_status(self.store,self.scope,self.key())["active_now"])
+
+
+    def approval_body(self,occ="first"):
+        key=self.key(occ)
+        p=preview(self.store,self.scope,{**key,"action":"accept"})
+        return {**key,"action":"accept","revision":p["revision"],"preview_token":p["preview_token"],
+            "operation_key":"fixture-approve","confirm":True}
+
+    def test_concurrent_approval_receipt_and_outbox_restart(self):
+        self.declare()
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results=list(pool.map(lambda _:self.submit(),range(6)))
+        self.assertEqual(sum(x["created"] for x in results),1)
+        body=self.approval_body()
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results=list(pool.map(lambda _:decide(self.store,self.scope,body),range(6)))
+        self.assertEqual(sum(not x["idempotent_replay"] for x in results),1)
+        self.assertEqual(len({x["memory_id"] for x in results}),1)
+        self.store=HumanIdentityStore(self.store.db_path)
+        self.assertEqual(len(self.visible()),1)
+        events=notifications(self.store,self.scope,"memory-owner")["items"]
+        self.assertEqual(len(events),1)
+        ack={**self.key(),"event_id":events[0]["event_id"],"confirm":True}
+        self.assertFalse(acknowledge(self.store,self.scope,ack)["idempotent_replay"])
+        self.assertTrue(acknowledge(self.store,self.scope,ack)["idempotent_replay"])
+        self.assertEqual(notifications(self.store,self.scope,"memory-owner")["items"],[])
+        self.assertTrue(decide(self.store,self.scope,body)["idempotent_replay"])
+        with self.assertRaises(ValueError):
+            decide(self.store,self.scope,{**body,"revision":2})
+
+    def test_atomic_intake_and_approval_faults(self):
+        self.declare()
+        with self.store.connect() as c:
+            c.execute("""CREATE TRIGGER fixture_fail_intake BEFORE INSERT ON technical_memory_event
+                BEGIN SELECT RAISE(ABORT,'fixture fault'); END""")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.submit()
+        with self.store.connect() as c:
+            self.assertEqual(c.execute("SELECT count(*) FROM technical_memory_item").fetchone()[0],0)
+            c.execute("DROP TRIGGER fixture_fail_intake")
+        self.submit()
+        body=self.approval_body()
+        with self.store.connect() as c:
+            c.execute("""CREATE TRIGGER fixture_fail_outbox BEFORE INSERT ON technical_memory_outbox
+                BEGIN SELECT RAISE(ABORT,'fixture fault'); END""")
+        with self.assertRaises(sqlite3.IntegrityError):
+            decide(self.store,self.scope,body)
+        self.assertEqual(candidate_status(self.store,self.scope,self.key())["status"],"pending")
+        self.assertEqual(self.visible(),[])
+        with self.store.connect() as c:
+            c.execute("DROP TRIGGER fixture_fail_outbox")
+        self.store=HumanIdentityStore(self.store.db_path)
+        self.assertEqual(decide(self.store,self.scope,body)["status"],"accepted")
+
+    def test_unsupported_predicate_durable_hold(self):
+        self.add_grant("unknown",hold="unsupported_predicate")
+        self.grant["declarations"][-1]["predicate"]="unsupported-tech"
+        self.scope=self.authorize()
+        self.declare("unknown")
+        result=self.submit("unknown",predicate="unsupported-tech")
+        self.assertEqual(result["status"],"held")
+        self.assertTrue(result["created"])
+        self.assertFalse(self.submit("unknown",predicate="unsupported-tech")["created"])
+        self.assertEqual(candidates(self.store,self.scope,"memory-owner")["items"][0]["reason"],"unsupported_predicate")
+        self.assertEqual(self.visible(),[])
+
+    def test_preview_scope_and_revocation_fence(self):
+        self.declare()
+        self.submit()
+        body=self.approval_body()
+        denied={**self.grant,"actions":["memory_view"]}
+        with self.assertRaises(PermissionError):
+            decide(self.store,self.authorize(denied),body)
+        changed={**self.grant,"memory_grants":[{**g,"permission_ref":"changed"} for g in self.grant["memory_grants"]]}
+        with self.assertRaises(PermissionError):
+            decide(self.store,self.authorize(changed),body)
+        key={k:v for k,v in self.key().items() if k!="destination"}
+        retire(self.store,self.scope,{**key,"action":"withdraw","confirm":True})
+        with self.assertRaises(ValueError):
+            decide(self.store,self.scope,body)
+        self.assertEqual(self.visible(),[])
+
+    def test_pagination_history_and_reconciliation(self):
+        self.declare()
+        self.declare("second")
+        self.submit()
+        self.submit("second")
+        self.decision()
+        self.decision("second")
+        self.declare("first","v2")
+        self.submit("first","v2","service-c")
+        self.decision("first","v2")
+        a=lookup(self.store,self.scope,"memory-owner",limit=1)
+        self.assertIsNotNone(a["next"])
+        b=lookup(self.store,self.scope,"memory-owner",after=a["next"],limit=1)
+        self.assertIsNone(b["next"])
+        self.assertNotEqual(a["items"][0]["memory_id"],b["items"][0]["memory_id"])
+        metrics=reconciliation(self.store,self.scope,"memory-owner")
+        self.assertEqual(metrics["eligible_unique_assertions"],2)
+        self.assertEqual(metrics["accepted_eligible_unique_assertions"],2)
+        self.assertEqual(metrics["eligible_conversion_rate"],1)
+        self.assertEqual(sum(metrics["states"].values()),metrics["grant_count"])
+        self.assertEqual([x["status"] for x in history(self.store,self.scope,self.key())["events"]],["pending","accepted"])
+        with self.assertRaises(ValueError):
+            lookup(self.store,self.scope,"memory-owner",limit=101)
+
+    def test_integrity_holds_corrupt_event(self):
+        self.declare()
+        self.submit()
+        self.decision()
+        with self.store.connect() as c:
+            c.execute("UPDATE technical_memory_event SET reason='corrupted' WHERE revision=2")
+        self.assertEqual(self.visible(),[])
+        self.assertEqual(notifications(self.store,self.scope,"memory-owner")["items"],[])
+        self.assertEqual(reconciliation(self.store,self.scope,"memory-owner")["findings"]["candidate_event_mismatch"],1)
+
+    def test_notification_revocation_and_cross_scope(self):
+        self.declare()
+        self.submit()
+        self.decision()
+        event=notifications(self.store,self.scope,"memory-owner")["items"][0]
+        other={**self.grant,"project":"other-project"}
+        scope=self.authorize(other,"other-project")
+        self.assertEqual(lookup(self.store,scope,"memory-owner")["items"],[])
+        self.assertEqual(notifications(self.store,scope,"memory-owner")["items"],[])
+        key={k:v for k,v in self.key().items() if k!="destination"}
+        retire(self.store,self.scope,{**key,"action":"withdraw","confirm":True})
+        self.assertEqual(notifications(self.store,self.scope,"memory-owner")["items"],[])
+        with self.assertRaises(PermissionError):
+            acknowledge(self.store,self.scope,{**self.key(),"event_id":event["event_id"],"confirm":True})
+
+    def test_additive_memory_schema_two_startups(self):
+        self.declare()
+        self.submit()
+        self.decision()
+        with self.store.connect() as c:
+            c.execute("DROP TABLE technical_memory_outbox")
+            c.execute("DROP TABLE technical_memory_decision_receipt")
+            c.execute("DROP TABLE technical_memory_hold")
+        for _ in range(2):
+            self.store=HumanIdentityStore(self.store.db_path)
+            self.assertEqual(len(self.visible()),1)
+            self.assertEqual(reconciliation(self.store,self.scope,"memory-owner")["findings"]["missing_acceptance_notification"],1)
+            self.assertEqual(notifications(self.store,self.scope,"memory-owner")["items"],[])
+            with self.store.connect() as c:
+                self.assertEqual(c.execute("PRAGMA quick_check").fetchone()[0],"ok")
+
+    def test_http_declared_link_to_memory_receipt_and_lookup(self):
+        from io import BytesIO
+        from services.identity.msc_identity_enrollment_api import post,get,PREFIX
+        active=self
+        class Handler:
+            def __init__(self,body=None):
+                raw=json.dumps(body).encode() if body is not None else b""
+                self.headers={"Authorization":"Bearer "+active.token,"Content-Type":"application/json",
+                    "Content-Length":str(len(raw))}
+                self.rfile=BytesIO(raw)
+                self.close_connection=False
+            def json(self,status,payload):
+                return status,payload
+        project=self.grant["project"]
+        key=self.key()
+        base={**key,"project":project}
+        with patch.dict(os.environ,{"MSC_TECHNICAL_RELATIONSHIP_GRANTS":json.dumps([self.grant])}):
+            reference={k:v for k,v in base.items() if k!="destination"}
+            reference.update(schema="MSC-TECHNICAL-REFERENCE-1.0",kind="service_dependency",
+                from_id="service-a",to_id="service-b",confirm=True)
+            code,_=post(Handler(reference),self.store,PREFIX+"technical/reference")
+            self.assertEqual(code,200)
+            code,result=post(Handler({**base,"predicate":"depends_on","from_id":"service-a",
+                "to_id":"service-b","confirm":True}),self.store,PREFIX+"technical/memory/intake")
+            self.assertEqual(code,200)
+            self.assertEqual(result["result"]["status"],"pending")
+            code,p=post(Handler({**base,"action":"accept"}),self.store,PREFIX+"technical/memory/preview")
+            self.assertEqual(code,200)
+            code,accepted=post(Handler({**base,"action":"accept","revision":1,"confirm":True,
+                "preview_token":p["result"]["preview_token"],"operation_key":"fixture-http"}),
+                self.store,PREFIX+"technical/memory/decide")
+            self.assertEqual(code,200)
+            code,found=get(Handler(),self.store,PREFIX+"technical/memory/lookup",
+                "project="+project+"&destination=memory-owner")
+            self.assertEqual(code,200)
+            self.assertEqual(found["result"]["items"][0]["memory_id"],accepted["result"]["memory_id"])
+            self.assertEqual(found["result"]["items"][0]["provenance"][0]["source_revision"],"v1")
 
 
 if __name__=="__main__":

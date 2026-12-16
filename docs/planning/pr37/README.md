@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–037 implementation submitted, validation pending; 038–500 remain OPEN. No transaction formally accepted.
+Transactions 001–039 implementation submitted, validation pending; 040–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -74,8 +74,8 @@ Transactions 001–037 implementation submitted, validation pending; 038–500 r
 | PR37-035 | IMPLEMENTED_VALIDATION_PENDING | Inspection endpoint boundaries |
 | PR37-036 | IMPLEMENTED_VALIDATION_PENDING | State export schema |
 | PR37-037 | IMPLEMENTED_VALIDATION_PENDING | Corruption detection |
-| PR37-038 | OPEN | Missing-state reconstruction |
-| PR37-039 | OPEN | Topology Control Center |
+| PR37-038 | IMPLEMENTED_VALIDATION_PENDING | Missing-state reconstruction |
+| PR37-039 | IMPLEMENTED_VALIDATION_PENDING | Topology Control Center |
 | PR37-040 | OPEN | Cross-version compatibility |
 | PR37-041 | OPEN | Environment separation |
 | PR37-042 | OPEN | Lab interface registry |

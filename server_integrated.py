@@ -454,19 +454,38 @@ class H(master.H):
                     break
                 self.wfile.write(chunk)
 
-    def _proxy_stream_upload(self, upstream: str, *, label: str) -> None:
+    def _proxy_resource_limits(self):
+        rollout = getattr(self.server, 'master_config_rollout', None)
+        if rollout is not None:
+            try:
+                return rollout.snapshot()["limits"]
+            except (OSError, ValueError, RuntimeError, sqlite3.Error):
+                pass
+        elif not getattr(self.server, 'master_config_rollout_required', False):
+            return {"MASTER_INGEST_PROXY_MAX_BODY": PROXY_MAX_BODY,
+                    "MASTER_INGEST_UPLOAD_MAX_BODY": INGEST_UPLOAD_MAX_BODY,
+                    "MASTER_INGEST_PROXY_TIMEOUT_SECONDS": PROXY_TIMEOUT}
+        self.close_connection = True
+        self.json(503, {"ok": False, "error": "rollout_envelope_unavailable", "mutation_dispatched": False})
+        return None
+
+    def _proxy_stream_upload(self, upstream: str, *, label: str, limits=None) -> None:
         """Stream a browser ingest upload to the ingest node without RAM buffering."""
+        if limits is None:
+            limits = self._proxy_resource_limits()
+            if limits is None:
+                return
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             return self.json(400, {"ok": False, "error": "invalid Content-Length"})
         if length <= 0:
             return self.json(400, {"ok": False, "error": "empty upload"})
-        if length > INGEST_UPLOAD_MAX_BODY:
+        if length > limits["MASTER_INGEST_UPLOAD_MAX_BODY"]:
             return self.json(413, {
                 "ok": False,
                 "error": "payload too large",
-                "max_bytes": INGEST_UPLOAD_MAX_BODY,
+                "max_bytes": limits["MASTER_INGEST_UPLOAD_MAX_BODY"],
             })
 
         target = urlparse(upstream + self.path)
@@ -483,7 +502,7 @@ class H(master.H):
         connection = connection_cls(
             target.hostname,
             target.port,
-            timeout=PROXY_TIMEOUT,
+            timeout=limits["MASTER_INGEST_PROXY_TIMEOUT_SECONDS"],
         )
         headers = {
             "Accept": self.headers.get("Accept", "application/json"),
@@ -528,6 +547,9 @@ class H(master.H):
             connection.close()
 
     def _proxy(self, method: str, upstream: str, *, label: str, allow_body: bool) -> None:
+        limits = self._proxy_resource_limits()
+        if limits is None:
+            return
         if method in {"POST", "DELETE"} and label in {"ingest", "sandbox"}:
             evidence = component_inventory(self.runtime_entrypoint, master.STATE_DIR)
             if proxy_write_held(method, label, evidence):
@@ -539,7 +561,7 @@ class H(master.H):
             and upstream == INGEST_UPSTREAM
             and (urlparse(self.path).path.rstrip("/") or "/") == "/api/ingest/upload"
         ):
-            return self._proxy_stream_upload(upstream, label=label)
+            return self._proxy_stream_upload(upstream, label=label, limits=limits)
 
         body = None
         if method == "POST":
@@ -549,7 +571,7 @@ class H(master.H):
                 length = int(self.headers.get("Content-Length", "0"))
             except ValueError:
                 return self.json(400, {"ok": False, "error": "invalid Content-Length"})
-            if length > PROXY_MAX_BODY:
+            if length > limits["MASTER_INGEST_PROXY_MAX_BODY"]:
                 return self.json(413, {"ok": False, "error": "payload too large"})
             body = self.rfile.read(length) if length else b"{}"
 
@@ -560,7 +582,7 @@ class H(master.H):
         request = Request(target, data=body, method=method, headers=headers)
 
         try:
-            with urlopen(request, timeout=PROXY_TIMEOUT) as response:
+            with urlopen(request, timeout=limits["MASTER_INGEST_PROXY_TIMEOUT_SECONDS"]) as response:
                 self._relay(response.status, response.headers.get("Content-Type"), response.read())
         except HTTPError as exc:
             self._relay(exc.code, exc.headers.get("Content-Type"), exc.read())

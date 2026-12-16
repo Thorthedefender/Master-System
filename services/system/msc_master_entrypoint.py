@@ -8,11 +8,16 @@ The contract describes wired routes, not observed health or authorization.
 from __future__ import annotations
 
 import threading
+import sqlite3
 from http.server import ThreadingHTTPServer
 
 from services.system.msc_master_ownership import ENTRYPOINTS, STORES
 from services.system.msc_master_readiness import BootReadiness
 from services.system.msc_master_lifecycle import LifecycleCoordinator
+from services.system.msc_master_config import startup_snapshot
+from services.system.msc_master_inventory import component_inventory
+from services.system.msc_config_rollout_preview import dependency_signature
+from services.system.msc_master_config_rollout import ConfigRolloutStore
 
 SCHEMA = "MSC-MASTER-ENTRYPOINT-1.0"
 CONTRACT_PATH = "/api/master/runtime-contract"
@@ -59,6 +64,17 @@ def serve_master(host, port, handler, *, server_factory=ThreadingHTTPServer, mon
                 server.master_readiness = readiness
                 readiness.start()
                 lifecycle.start(readiness.allows_local_mutation())
+                config, identity = startup_snapshot()
+                if config is not None and handler.runtime_entrypoint != 'server':
+                    server.master_config_rollout_required = True
+                    if readiness.allows_local_mutation():
+                        try:
+                            server.master_config_rollout = ConfigRolloutStore(
+                                state_dir, config, identity,
+                                lambda: dependency_signature(readiness.snapshot(), component_inventory(handler.runtime_entrypoint, state_dir)))
+                        except (OSError, ValueError, RuntimeError, sqlite3.Error):
+                            # Hold managed proxies rather than silently ignoring a damaged envelope.
+                            server.master_config_rollout = None
             if monitor is not None and (readiness is None or readiness.allows_local_mutation()):
                 worker = threading.Thread(target=monitor, args=(stop,),
                                           name="msc-host-notification-monitor", daemon=True)

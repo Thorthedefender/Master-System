@@ -13,6 +13,7 @@ import json, os, sqlite3, uuid, datetime, hashlib, re, shutil, subprocess
 from services.system.msc_master_ownership import claim_entrypoint, owned_path, state_root
 from services.system.msc_master_config import startup_value
 from services.system.msc_master_config_provenance import PROVENANCE_PATH, configuration_provenance
+from services.system.msc_master_config_rollout import ROLLOUT_PATH
 from services.system.msc_master_entrypoint import CONTRACT_PATH, runtime_contract, serve_master
 from services.system.msc_master_inventory import INVENTORY_PATH, component_inventory
 from services.system.msc_master_topology import TOPOLOGY_PATH, topology_report
@@ -561,7 +562,7 @@ class H(BaseHTTPRequestHandler):
         # Legacy GET routes can synchronize work or initialize records.
         # Only explicitly read-only diagnostics remain available in degraded boot.
         safe = {'/api/health', CONTRACT_PATH, INVENTORY_PATH, TOPOLOGY_PATH,
-                CATALOG_PATH, COMPATIBILITY_PATH, READINESS_PATH, LIFECYCLE_PATH, HEALTH_MATRIX_PATH, POLICY_PATH, PROVENANCE_PATH}
+                CATALOG_PATH, COMPATIBILITY_PATH, READINESS_PATH, LIFECYCLE_PATH, HEALTH_MATRIX_PATH, POLICY_PATH, PROVENANCE_PATH, ROLLOUT_PATH}
         route = urlparse(self.path).path
         if route in safe:
             return False
@@ -572,6 +573,15 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         if self._boot_read_held(): return
         u=urlparse(self.path)
+        if u.path == ROLLOUT_PATH:
+            rollout = getattr(self.server, 'master_config_rollout', None)
+            if rollout is None:
+                return self.json(503 if getattr(self.server, 'master_config_rollout_required', False) else 200,
+                                 {'ok': False, 'status': 'unavailable_or_unmanaged', 'grants_authority': False})
+            try:
+                return self.json(200, rollout.snapshot())
+            except (OSError, ValueError, RuntimeError, sqlite3.Error):
+                return self.json(503, {'ok': False, 'error': 'rollout_envelope_unavailable'})
         if u.path == PROVENANCE_PATH:
             return self.json(200, configuration_provenance(self.runtime_entrypoint, ROOT))
         if u.path == POLICY_PATH:

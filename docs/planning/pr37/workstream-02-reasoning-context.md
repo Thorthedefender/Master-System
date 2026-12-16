@@ -58,8 +58,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-096 | Source withdrawal invalidation | Revoked or revised evidence invalidates cached inference. | PARTIAL_VALIDATION_PENDING |
 | PR37-097 | Reasoning regression corpus | Synthetic ambiguity, contradiction and uncertain cases pinned. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-098 | Reasoning error taxonomy | Typed missing context, conflict, timeout and malformed outcomes. | IMPLEMENTED_VALIDATION_PENDING |
-| PR37-099 | Private reasoning telemetry | Stage durations and outcome codes only; no sensitive raw input. | OPEN |
-| PR37-100 | Reasoning acceptance gate | Measured correctness, abstention and constraint adherence versus baseline. | OPEN |
+| PR37-099 | Private reasoning telemetry | Stage durations and outcome codes only; no sensitive raw input. | IMPLEMENTED_VALIDATION_PENDING |
+| PR37-100 | Reasoning acceptance gate | Measured correctness, abstention and constraint adherence versus baseline. | PARTIAL_VALIDATION_PENDING |
 
 ## Evidence
 
@@ -326,3 +326,10 @@ Next scoped transaction: PR37-097 (Reasoning regression corpus).
 PR37-097 `c6ebc52`: versioned 18-case synthetic reasoning corpus across seven categories, positive/negative coverage, actual native checker calls and redacted result matrix, corpus digest. PR37-098 `c08cb58`: fixed reasoning outcome taxonomy in both native cycle HTTP handlers, distinguishes 12 failure categories and completed review states; suppresses raw exception and gap text, preserves fixed recovery guidance and nonexecution. Twelve regression methods added, unexecuted; local git ls-remote confirmed DNS failure exit 128. Corpus is unit-level synthetic evaluation, not live or end-to-end acceptance evidence. Error response changes (verification 409, resource 503, raw detail/gaps removed) need client/route compatibility tests; unknown runtime ValueError/TypeError conservatively classified as verifier failure. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094 and 096 remain partial.
 
 Next scoped transaction: PR37-099 (Private reasoning telemetry).
+
+
+## PR37 implementation batch 099–100
+
+PR37-099 `aa5965d`: privacy-minimized process-local reasoning telemetry with 512-sample bound, lazy 24-hour expiry, fixed outcome codes and monotonic stage duration aggregates; no raw request or run identifiers. Core and executive timings overlap and must not be added. Existing diagnostic/audit records unaffected. PR37-100 `ebf1843`: offline synthetic acceptance gate, pinned pre-099 baseline, identical fixture and harness in separate clean worktrees, five repetitions per case, correctness/abstention/constraint-case/latency comparison, mandatory negative cases and explicit regression failures. PARTIAL: real baseline/candidate execution and full-cycle/live acceptance outstanding. Twelve regression methods added, unexecuted; actual local git ls-remote failed DNS exit 128. Gate thresholds (2x baseline + 1 ms aggregate and 30 s sample cap) provisional engineering defaults, not validated service SLOs. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096 and 100 remain partial.
+
+Next scoped transaction: PR37-101. Workstream 02 implementation pass concluded; partial repairs and acceptance remain outstanding.

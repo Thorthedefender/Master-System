@@ -27,6 +27,7 @@ from services.fabric.msc_reasoning_request import validate_inputs
 from services.fabric.msc_cognitive_lifecycle import DDL as STAGE_DDL, StageJournal, verify_candidate, read_receipts, recent_receipts
 from services.fabric.msc_context_manifest import build_manifest, require_sources
 from services.fabric.msc_identity_grounding import split_identity_claims, identity_key
+from services.fabric.msc_relationship_grounding import split_relationship_claims, relationship_key, hold_legacy_edges
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
@@ -175,14 +176,14 @@ class CognitiveCycleEngine:
         ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
         relevant = [item[2] for item in ranked if item[0] > 0][:10]
         ids = {x.get("entity_id") for x in relevant}
-        relations = [
-            relation for relation in current_relations
-            if relation.get("source_id") in ids and relation.get("target_id") in ids
-        ][:24]
+        candidates = [relation for relation in current_relations
+                      if relation.get("source_id") in ids and relation.get("target_id") in ids]
+        relations,relationship_context=hold_legacy_edges(candidates)
         return {
             "summary": state.get("summary") or empty["summary"],
             "relevant_entities": relevant,
             "relevant_relations": relations,
+            "relationship_grounding": relationship_context,
             "snapshot": state.get("snapshot"),
             "context_relevance": relevance_receipt(scope_excluded,irrelevant_excluded,len(relevant)),
             "relations_omitted_outside_selected_context": len(current_relations)-len(relations),
@@ -218,6 +219,7 @@ class CognitiveCycleEngine:
         self._phase(trace, "retrieval", "working_memory", "retrieval", 0.82, "Requested relevant semantic, episodic, procedural, relational and provenance memory.")
 
         grounded_observations,identity_grounding = split_identity_claims(observations)
+        grounded_observations,relationship_grounding = split_relationship_claims(grounded_observations)
         premises = [*constraints]
         premises.extend(f"{key}={value}" for key, value in grounded_observations.items())
         recall_query = "\n".join([goal, *premises])
@@ -225,7 +227,7 @@ class CognitiveCycleEngine:
         if self.memory is not None:
             memory_recall = self.memory.recall(
                 query=recall_query,
-                kinds=["semantic", "episodic", "procedural", "relational", "provenance"],
+                kinds=["semantic", "episodic", "procedural", "provenance"],
                 limit=10,
                 touch=False,
                 context_goal=goal,
@@ -281,7 +283,7 @@ class CognitiveCycleEngine:
             "may_execute": False,
         }
         facts = {**grounded_observations, **runtime_facts}
-        logical = self.logic.evaluate(facts, protected_keys=set(facts) | SAFETY_KEYS, blocked_key=identity_key)
+        logical = self.logic.evaluate(facts, protected_keys=set(facts) | SAFETY_KEYS, blocked_key=lambda key: identity_key(key) or relationship_key(key))
         manifest = build_manifest(goal=goal,constraints=constraints,observations=observations,
             memory=memory_recall,world=world_context,reasoning=reasoning,logical=logical,
             memory_available=self.memory is not None,world_available=self.world is not None,
@@ -295,6 +297,8 @@ class CognitiveCycleEngine:
         self._phase(trace, "uncertainty", "logic", "uncertainty", 0.66, "Carried confidence, prediction calibration and missing-evidence signals into arbitration.")
 
         risks = []
+        if relationship_grounding["held_claim_count"] or world_context.get("relationship_grounding",{}).get("candidate_edges_held"):
+            risks.append("Unreviewed relationship claims are held; scoped declaration review is required.")
         if identity_grounding["held_claim_count"]:
             risks.append("Structured identity claims remain unresolved; scoped identity confirmation is required.")
         risk = str(derived.get("risk_level") or "unknown").lower()
@@ -315,7 +319,7 @@ class CognitiveCycleEngine:
         plan = [
             "Maintain the goal, provenance and relevant observations in working memory.",
             "Use retrieved memory and rule-derived facts as evidence, not as unquestioned truth.",
-            "Use explicit World Model entities and relationships as read-only evidence during this thought pass.",
+            "Use selected World Model entities as read-only evidence; unreviewed relationship edges remain held.",
             "Compare predicted and counterfactual consequences before selecting a candidate plan.",
         ]
         if differentiated_matches:
@@ -354,6 +358,7 @@ class CognitiveCycleEngine:
             "evidence": evidence_envelope(observations, runtime_facts, logical),
             "context_manifest": manifest,
             "identity_grounding": identity_grounding,
+            "relationship_grounding": relationship_grounding,
             "candidate_plan": plan,
             "risks": risks,
             "confidence": confidence,
@@ -476,6 +481,7 @@ class CognitiveCycleEngine:
                     "evidence": result.get("evidence"),
                     "context_manifest": result.get("context_manifest"),
                     "identity_grounding": result.get("identity_grounding"),
+                    "relationship_grounding": result.get("relationship_grounding"),
                     "causal_order": result.get("causal_order"),
                     "lineage": result.get("lineage"),
                     "cognitive_lifecycle": read_receipts(con,(result.get("runtime_context") or {}).get("run_id")),

@@ -136,6 +136,8 @@ def build_manifest(*,goal,constraints,observations,memory,world,reasoning,logica
     if type(entities) is not list or len(entities)>10 or type(relations) is not list or len(relations)>24:
         raise ContextHold(["world_projection_invalid"])
     if not entities: gaps.add("world_evidence_missing")
+    if world.get("relationship_grounding",{}).get("candidate_edges_held"):
+        gaps.add("world_relationship_acceptance_unverified")
     add("world_summary","summary",world.get("summary"),"world_model" if world_available else None,
         revision,"historical",{"kind":"aggregate_context"})
     for item in entities:

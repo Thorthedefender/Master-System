@@ -12,6 +12,7 @@ import json, os, sqlite3, uuid, datetime, hashlib, re, shutil, subprocess
 from contextlib import closing
 from contextvars import ContextVar
 from services.system.msc_master_inspection import INSPECTION_PATH, inspect_status
+from services.system.msc_master_state_export import EXPORT_PATH, export_http
 
 from services.system.msc_master_ownership import claim_entrypoint, owned_path, state_root, OwnershipError
 from services.system.msc_master_startup_migrations import BASE, apply_startup_migrations
@@ -378,6 +379,8 @@ def safe_path(rel):
     return p if p==ROOT or ROOT in p.parents else None
 
 def api(method,path,body,query=""):
+    if path == EXPORT_PATH:
+        return 403 if method == 'GET' else 405, {'ok':False,'error':'export_http_authorization_required' if method == 'GET' else 'export_read_only'}
     if method != 'GET':
         if path == INSPECTION_PATH:
             return 405, {'ok':False,'error':'inspection_read_only'}
@@ -574,6 +577,8 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         if self._boot_read_held(): return
         u=urlparse(self.path)
+        if u.path == EXPORT_PATH:
+            return export_http(self, DB, u.query)
         if u.path == COMPONENT_CONTRACT_PATH:
             return self.json(200, contract_report(self.runtime_entrypoint))
         if u.path == FEATURE_PATH:

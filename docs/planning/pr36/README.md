@@ -151,10 +151,16 @@ Start at 0/500 accepted. Every transaction listed in the ten workstream files is
 | PR36-090 | Implemented; validation pending | Explicit bounded artifact subset recovery; skip delivered and exclude held/uncertain siblings | DeliveryRecoveryTests | Host pending | No automatic job-wide resend |
 
 | PR36-091 | Implemented; validation pending | Durable operator hold and checksum/revision-guarded release; integrity restoration returns to review | Fixtures pending | Host pending | No approval or silent release |
-| PR36-092 | Implementation pending API follow-up | Terminal rejection uses existing decision ledger; scoped dismiss action forthcoming | Fixtures pending | Owner scope pending | No deletion |
+| PR36-092 | Implemented; validation pending | Scoped dismissal appends rejection and retires workflow; no source deletion | Fixtures pending | Owner scope pending | No deletion |
 | PR36-093 | Implemented; validation pending | Opt-in restart-safe job cursor and due operation selection | Fixtures pending | Host pending | No terminal or unknown automatic retry |
 | PR36-094 | Implemented; validation pending | One due operation per job per bounded cursor page | Fixtures pending | Host pending | Job rotation, not global SLA |
 | PR36-095 | Implemented; validation pending | Scoped typed outcome, attempt and first-event age telemetry | Fixtures pending | Host pending | No inferred legacy ages |
+
+| PR36-096 | Implemented; validation pending | Independent scoped retry/hold/release/dismiss permissions default deny | Recovery control fixtures pending | Owner scope pending | Existing general review routes retain their separate contract |
+| PR36-097 | Implemented; validation pending | Additive receipt history captures replaced/removed block records; legacy unknowns remain unknown | Migration fixtures pending | Host pending | No backfill or automatic retry |
+| PR36-098 | Fixtures pending follow-up | Network/storage/crash fault suite | Execution pending | Host pending | No live injection |
+| PR36-099 | Harness pending follow-up | Large queue bounded page and restart benchmark | Execution pending | Host pending | No host SLA |
+| PR36-100 | Report committed; acceptance pending | Read-only blocked audit and explicit historical comparison limitations | workstream-02-acceptance.md | Owner/host pending | 17 historical not fresh count |
 
 Batch 001–003: local Python unittest discovery ran six focused tests on exact source blobs (queue metrics `abda7fe`, audit `31cdd3f`, tests `dc4d524`); all passed. Repository-wide, Docker and real store integration tests have not been run. Owner requested batches of three; transaction 00 remains open for host baseline. 3/500 implemented with focused evidence; 0/500 formally accepted until applicable remaining gates pass.
 
@@ -227,3 +233,5 @@ Batch 086–090: scoped adapter receipt reconciliation queries only operator-con
 081–090 follow-up: half-open adapter probe requires a configured same-origin health URL and positive ok response before sending; stale concurrent completions cannot steal a newer probe. Added guarded protected-domain reroute rule, projection 429 Retry-After support, and six clock-controlled delivery recovery fixtures. Production receipt/health URLs require operator configuration; sandbox lookup supports exact payload binding, production projection callback receipt reconciliation remains separate and pending. Tests not yet executed. Three adapter tables and one additive sandbox receipt column require migration verification. No manual Actions, merge or deployment.
 
 Batch 091–095: durable operator hold and guarded release, reconciliation preserves blocked workflow, approval and dispatch gates respect hold. Integrity release requires verified original bytes and returns to individual review. Opt-in restart-safe fair scanner persists job cursor and selects one due operation per job per page, excludes terminal/policy/held/uncertain work. Scoped aggregate recovery telemetry separates adapter and projection attempt reservations. Dismiss API and validation fixtures follow. Two additive tables, no deployment.
+
+Batch 096–100 initial: independent recovery action authorization, scoped confirmed retry/hold/release/dismiss API, append-only block receipt history on changes/removal, read-only legacy census and acceptance report. Legacy unknowns fail closed. Dismiss records rejection and retires workflow without deleting source or claiming reversal of remote work; in-flight adapter operations excluded. Fault and benchmark fixtures follow. No host acceptance or deployment.

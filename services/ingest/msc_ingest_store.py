@@ -628,7 +628,7 @@ class IngestStore:
                 (current_state in {"dead_letter", "retired"} and work_state != current_state)
                 or (work_state in {"active","completed"} and not active_gate(c,artifact_id)
                     and current_state in {"blocked","review","dead_letter","retired"})
-                or (current_state=="blocked" and work_state=="active")
+                or (current_state=="blocked" and work_state in {"active","completed"})
             ):
                 result = dict(current)
                 result["transition_ignored"] = True
@@ -965,7 +965,8 @@ class IngestStore:
                     completed_at=NULL,retired_at=NULL,updated_at=? WHERE artifact_id=?""",(stage,state,now,artifact_id))
             result={"schema":"MSC-INGEST-RECOVERY-CONTROL-1.0","job_id":job_id,"artifact_id":artifact_id,
                 "action":action,"work_state":state,"review_revision":revision_for(c,artifact_id),
-                "approval_granted":False,"idempotent_replay":False}
+                "approval_granted":False,"idempotent_replay":False,
+                "already_dispatched_operation_may_complete":action=="hold"}
             c.execute("INSERT INTO ingest_review_request VALUES(?,?,?,?)",(artifact_id,operation_key,fp,json.dumps(result,sort_keys=True)))
             c.execute("INSERT INTO audit_events(job_id,artifact_id,event_type,detail_json,created_at) VALUES(?,?,?,?,?)",
                 (job_id,artifact_id,"ARTIFACT_RECOVERY_"+action.upper(),json.dumps(result,sort_keys=True),now))

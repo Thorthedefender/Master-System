@@ -259,7 +259,8 @@ def replay_snapshot(conn,job_id,generation):
         raise ValueError("failure_requires_separate_reconciliation")
     artifacts=[dict(x) for x in conn.execute("""SELECT a.id,a.status,a.disposition,a.sha256,a.size_bytes,a.staged_path,
         COALESCE(r.revision,0) AS review_revision,w.stage,w.work_state,
-        EXISTS(SELECT 1 FROM ingest_source_integrity_hold h WHERE h.artifact_id=a.id) AS integrity_held
+        EXISTS(SELECT 1 FROM ingest_source_integrity_hold h WHERE h.artifact_id=a.id) AS integrity_held,
+        EXISTS(SELECT 1 FROM ingest_operator_hold h WHERE h.artifact_id=a.id) AS operator_held
         FROM artifacts a LEFT JOIN artifact_workflow w ON w.artifact_id=a.id
         LEFT JOIN ingest_review_revision r ON r.artifact_id=a.id
         WHERE a.job_id=? AND (a.status='APPROVED' OR (a.status='STAGED' AND a.disposition='AUTO_STAGE'))
@@ -268,7 +269,7 @@ def replay_snapshot(conn,job_id,generation):
     if not artifacts or len(artifacts)>100:
         raise ValueError("replay_scope_empty_or_over_limit")
     for art in artifacts:
-        if art["integrity_held"] or not art["staged_path"] or art["work_state"] not in {"active","dead_letter"} or (
+        if art["integrity_held"] or art["operator_held"] or not art["staged_path"] or art["work_state"] not in {"active","dead_letter"} or (
                 art["work_state"]=="dead_letter" and art["stage"]!="projection_handoff_stopped"):
             raise ValueError("artifact_requires_individual_recovery")
     snapshot={"job_id":job_id,"generation":generation,"attempts":row["attempts"],

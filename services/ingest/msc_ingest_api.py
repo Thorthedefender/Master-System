@@ -1381,6 +1381,48 @@ class Handler(runtime.Handler):
         query = parse_qs(parsed.query)
         parts = [p for p in path.split("/") if p]
 
+        if path in {"/api/ingest/recovery/retry","/api/ingest/recovery/hold","/api/ingest/recovery/release","/api/ingest/recovery/dismiss"}:
+            try:
+                body=runtime._json_body(self)
+                if not isinstance(body,dict):
+                    raise ValueError("invalid_recovery_request")
+                job_id,artifact_id=body.get("job_id"),body.get("artifact_id")
+                action=path.rsplit("/",1)[-1]
+                authorize_action(self.headers.get("Authorization"),job_id,action,authorize_job)
+                if body.get("confirm") is not True:
+                    raise ValueError("confirmation_required")
+                if not isinstance(artifact_id,str) or not 1<=len(artifact_id)<=128:
+                    raise ValueError("invalid_artifact_id")
+                if action=="retry":
+                    result=DELIVERY.partial_recover(job_id,[artifact_id],REVIEW)
+                elif action=="dismiss":
+                    result=REVIEW.decide(artifact_id,action="REJECT",actor="owner-scoped-review",
+                        note="owner dismissed blocked recovery",expected_revision=body.get("expected_revision"),
+                        idempotency_key=body.get("operation_key"),scoped_job_id=job_id,recovery_dismiss=True)
+                else:
+                    verified_sha=verified_path=None
+                    if action=="release":
+                        artifact=REVIEW.get_artifact(artifact_id)
+                        if not artifact or artifact["job_id"]!=job_id:
+                            raise KeyError("artifact_not_found")
+                        verified_path=artifact.get("staged_path")
+                        if not verified_path:
+                            raise ValueError("staged_file_missing")
+                        receipt,_=inspect_source(Path(verified_path),artifact["sha256"],
+                            expected_size=artifact["size_bytes"],root=runtime.STAGE_DIR)
+                        verified_sha=receipt["sha256"]
+                    result=runtime.STORE.recovery_transition(job_id,artifact_id,action=action,
+                        expected_revision=body.get("expected_revision"),operation_key=body.get("operation_key"),
+                        verified_sha=verified_sha,verified_path=verified_path)
+                self._send(HTTPStatus.OK,{"ok":True,"result":result})
+            except PermissionError:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":"not_authorized"})
+            except KeyError:
+                self._send(HTTPStatus.NOT_FOUND,{"ok":False,"error":"artifact_not_found"})
+            except (ValueError,TypeError,OSError):
+                self._send(HTTPStatus.CONFLICT,{"ok":False,"error":"recovery_request_rejected"})
+            return
+
         if path in {"/api/ingest/delivery-recovery/reconcile","/api/ingest/delivery-recovery/partial",
                     "/api/ingest/delivery-recovery/reroute/preview","/api/ingest/delivery-recovery/reroute/commit"}:
             try:
@@ -1390,6 +1432,7 @@ class Handler(runtime.Handler):
                 if not path.endswith("/preview") and body.get("confirm") is not True:
                     raise ValueError("confirmation_required")
                 if path.endswith("/partial"):
+                    authorize_action(self.headers.get("Authorization"),job_id,"retry",authorize_job)
                     result=DELIVERY.partial_recover(job_id,body.get("artifact_ids"),REVIEW)
                 else:
                     artifact_id=body.get("artifact_id")
@@ -1424,11 +1467,13 @@ class Handler(runtime.Handler):
                 if type(generation) is not int or generation<1:
                     raise ValueError("invalid_generation")
                 if path.endswith("/cancel"):
+                    authorize_action(self.headers.get("Authorization"),job_id,"hold",authorize_job)
                     if body.get("confirm") is not True:
                         raise ValueError("confirmation_required")
                     result=runtime.STORE.cancel_projection(job_id,generation,body.get("operation_key"))
                 else:
                     if path.endswith("/replay"):
+                        authorize_action(self.headers.get("Authorization"),job_id,"retry",authorize_job)
                         if body.get("confirm") is not True:
                             raise ValueError("confirmation_required")
                         prior=runtime.STORE.projection_replay_receipt(job_id,generation,body.get("operation_key"),body.get("preview_token"))

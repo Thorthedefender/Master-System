@@ -509,6 +509,7 @@ class IngestReview:
         scoped_job_id=None,
         guided_destination=None,
         recovery_reroute=False,
+        recovery_dismiss=False,
     ) -> dict[str, Any]:
         action = str(action or "").strip().upper()
         if action not in _ALLOWED_ACTIONS and not (action == "RECONSIDER" and scoped_job_id is not None):
@@ -531,6 +532,8 @@ class IngestReview:
                 payload.update(scoped_job_id=scoped_job_id, guided_destination=guided_destination)
             if recovery_reroute:
                 payload["recovery_reroute"]=True
+            if recovery_dismiss:
+                payload["recovery_dismiss"]=True
             fingerprint = request_fingerprint(payload)
         if (batch_job_id is not None or scoped_job_id is not None) and (idempotency_key is None or expected_revision is None):
             raise ValueError("scoped decision requires revision and idempotency key")
@@ -557,6 +560,15 @@ class IngestReview:
                     return {**json.loads(prior[1]), "idempotent_replay": True}
             if expected_revision is not None:
                 check_revision(expected_revision, revision_for(c, artifact_id))
+            if recovery_dismiss:
+                if action!="REJECT" or scoped_job_id is None:
+                    raise ValueError("scoped_recovery_dismiss_required")
+                workflow=c.execute("SELECT work_state FROM artifact_workflow WHERE artifact_id=?",(artifact_id,)).fetchone()
+                if not workflow or workflow[0] not in {"blocked","dead_letter","review"}:
+                    raise ValueError("blocked_workflow_required")
+                if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ingest_delivery_operation'").fetchone():
+                    if c.execute("SELECT 1 FROM ingest_delivery_operation WHERE artifact_id=? AND state='in_flight'",(artifact_id,)).fetchone():
+                        raise ValueError("in_flight_delivery_requires_reconciliation")
             if action in {"APPROVE","REROUTE"}:
                 if c.execute("SELECT 1 FROM ingest_operator_hold WHERE artifact_id=?",(artifact_id,)).fetchone():
                     raise ValueError("operator_recovery_hold")
@@ -690,6 +702,11 @@ class IngestReview:
                 "prior_status": artifact["status"], "prior_disposition": artifact["disposition"],
                 "resulting_status": new_status, "resulting_disposition": new_disposition,
             }
+            if recovery_dismiss:
+                detail["recovery_dismiss"]=True
+                detail["source_deleted"]=False
+                c.execute("""UPDATE artifact_workflow SET stage='retired',work_state='retired',
+                    retired_at=?,updated_at=? WHERE artifact_id=?""",(now,now,artifact_id))
             if action == "RECONSIDER":
                 detail["prior_rejection_decision_id"] = latest["decision_id"]
             if recovery_reroute:

@@ -23,6 +23,24 @@ def install(conn):
             artifact_id TEXT PRIMARY KEY REFERENCES artifacts(id) ON DELETE CASCADE,
             reason TEXT NOT NULL, entered_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS ingest_block_receipt_history(
+            seq INTEGER PRIMARY KEY AUTOINCREMENT,artifact_id TEXT NOT NULL,
+            code TEXT NOT NULL,category TEXT NOT NULL,stage TEXT NOT NULL,
+            entered_at TEXT NOT NULL,recorded_at TEXT NOT NULL
+        );
+        CREATE TRIGGER IF NOT EXISTS ingest_block_receipt_history_update
+        BEFORE UPDATE ON ingest_block_receipt
+        WHEN OLD.code<>NEW.code OR OLD.stage<>NEW.stage OR OLD.category<>NEW.category
+        BEGIN
+            INSERT INTO ingest_block_receipt_history(artifact_id,code,category,stage,entered_at,recorded_at)
+            VALUES(OLD.artifact_id,OLD.code,OLD.category,OLD.stage,OLD.entered_at,CURRENT_TIMESTAMP);
+        END;
+        CREATE TRIGGER IF NOT EXISTS ingest_block_receipt_history_delete
+        BEFORE DELETE ON ingest_block_receipt
+        BEGIN
+            INSERT INTO ingest_block_receipt_history(artifact_id,code,category,stage,entered_at,recorded_at)
+            VALUES(OLD.artifact_id,OLD.code,OLD.category,OLD.stage,OLD.entered_at,CURRENT_TIMESTAMP);
+        END;
         CREATE TABLE IF NOT EXISTS ingest_recovery_scan_cursor(
             singleton INTEGER PRIMARY KEY CHECK(singleton=1),
             last_job_id TEXT NOT NULL, updated_at TEXT NOT NULL
@@ -74,8 +92,8 @@ def next_recovery_page(conn,*,limit=20,as_of=None):
     cursor=cursor[0] if cursor else ""
     codes=sorted(RETRYABLE)
     marks=",".join("?" for _ in codes)
-    # Select bounded job keys first; per-job indexed lookup avoids scanning
-    # every operation of a single large failing job on each tick.
+    # Select bounded job keys first; per-job lookup emits at most one operation.
+    # SQL may inspect more rows inside a large job; benchmark separately.
     eligible=f"""FROM ingest_delivery_operation o JOIN artifacts a ON a.id=o.artifact_id
         JOIN artifact_workflow w ON w.artifact_id=a.id
         LEFT JOIN ingest_delivery_circuit c ON c.destination_key=o.destination_key

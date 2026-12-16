@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119 and 123 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122 and 124 partially implemented, validation pending; 125–500 remain OPEN. No transaction formally accepted.
+Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119 and 123 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122 and 124–126 partially implemented, validation pending; 127–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -161,8 +161,8 @@ Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 11
 | PR37-122 | PARTIAL_VALIDATION_PENDING | Execution preconditions |
 | PR37-123 | IMPLEMENTED_VALIDATION_PENDING | Decision validity window |
 | PR37-124 | PARTIAL_VALIDATION_PENDING | Deferred decision queue |
-| PR37-125 | OPEN | Decision rejection receipts |
-| PR37-126 | OPEN | Decision correction chain |
+| PR37-125 | PARTIAL_VALIDATION_PENDING | Decision rejection receipts |
+| PR37-126 | PARTIAL_VALIDATION_PENDING | Decision correction chain |
 | PR37-127 | OPEN | Plan checkpoints |
 | PR37-128 | OPEN | Conditional branch rules |
 | PR37-129 | OPEN | Compensation registry |
@@ -917,3 +917,10 @@ Next scoped transaction: PR37-123 (Decision validity window).
 PR37-123 `eb9e0e4`: server-anchored immutable validity window, default 900 seconds and shorter explicit or mandatory-deadline cap, exclusive expiry, backward-clock hold, source-dependency binding and native review/preflight rechecks. Historical replay never renews validity; older receipts cannot be used for current review. Wall-clock monotonicity across restarts is not established. PR37-124 `fedae7f`: durable dependency-indexed deferred review queue, exact revision/scope/objective binding, bounded waiting capacity and expiry sweeps, idempotent enqueue, one-shot changed-dependency wake with current review grant and live native source revalidation. PARTIAL: wake requests a fresh review, not execution; no verified resolution of all prerequisites, autonomous scheduler, execution-grant adapter or cross-store atomicity. Additive queue tables/indexes require historical-volume and rollback tests. Fifteen regression methods added, unexecuted; full local checkout/runtime verification not performed. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122 and 124 remain partial.
 
 Next scoped transaction: PR37-125 (Decision rejection receipts).
+
+
+## PR37 implementation batch 125–126
+
+PR37-125 `e27f3ca`: durable rejection fingerprints bind stable scope/objective/graph and retained native evidence, ignoring per-run and caller-only changes; exact review denial receipts, unchanged rejection gate and deferred-entry invalidation. PARTIAL: candidate generation/history may still expose deferred proposals; semantic equivalence, external evidence authentication and actual operation-denial adapters remain absent. PR37-126 `944354e`: append-only authenticated review correction chain with changed material, native causal ordering, fork and competing supersession guards, live source revalidation, old-review denial and targeted deferred/wake invalidation. Original outcome/rejection history retained. PARTIAL: no verified external operation correction, transitive cross-store invalidation or decision-matrix current-status overlay. Fifteen synthetic regression methods added, unexecuted; full checkout/runtime verification not performed. Additive tables/indexes require migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122 and 124–126 remain partial.
+
+Next scoped transaction: PR37-127 (Plan checkpoints).

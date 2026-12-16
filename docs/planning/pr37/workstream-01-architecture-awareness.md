@@ -10,9 +10,9 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 
 | Transaction | Major fix / upgrade | Proposed minimum acceptance criterion | Status |
 |---|---|---|---|
-| PR37-001 | Runtime ownership map | Trace deployed entrypoints to authoritative owners; no overlapping write authority. | OPEN |
-| PR37-002 | Canonical runtime context | Version project, principal, run, policy and component revision; reject incomplete context. | OPEN |
-| PR37-003 | Entrypoint consistency | Supported entrypoints expose equivalent health and decision contracts. | OPEN |
+| PR37-001 | Runtime ownership map | Trace deployed entrypoints to authoritative owners; no overlapping write authority. | IMPLEMENTED_VALIDATION_PENDING |
+| PR37-002 | Canonical runtime context | Version project, principal, run, policy and component revision; reject incomplete context. | IMPLEMENTED_VALIDATION_PENDING |
+| PR37-003 | Entrypoint consistency | Supported entrypoints expose equivalent health and decision contracts. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-004 | Actual component inventory | Distinguish configured, implemented, reachable and placeholder capabilities. | OPEN |
 | PR37-005 | Write ownership arbitration | Conflicting owners hold mutation and produce typed conflict. | OPEN |
 | PR37-006 | Topology discovery | Map configured dependencies and missing, disabled or unhealthy nodes. | OPEN |
@@ -121,3 +121,14 @@ Each package extends, rather than replaces, its original acceptance criterion. I
 | PR37-048 | Find invariants violated by stale or missing dependencies | Cross-service invariant validators and composite fault fixtures | Simultaneous stale state and denied grant blocks effect |
 | PR37-049 | Audit migration against actual historical schema and rollback compatibility | Isolated historical/candidate startup and data identity verification | Restart both versions; no lost record or silent schema regression |
 | PR37-050 | Find unresolved owner/contract gaps hidden in architecture status | Publish evidence matrix and remediation backlog with explicit release blockers | Every active capability maps to real owner or documented gap |
+
+
+## PR37 implementation batch 001–003
+
+Owner directed implementation of first three transactions. Source changes and regression fixtures are committed. Read-back review verified four entrypoint bindings, 25 declared SQLite store paths, canonical world dependency injection, context decorators/receipts and bootstrap wiring. Local private repository clone failed DNS resolution; no executable repository tests or GitHub Actions run in this batch. All three are IMPLEMENTED_VALIDATION_PENDING, with partial scope limitations below; no formal acceptance. No merge, deployment or live-state access.
+
+- **PR37-001** — `872563cea5c0ee5fe9fff178c30d89bfbe69e1cc`. Confirmed duplicate WorldModelStore construction: integrated runtime now injects its canonical WORLD_STORE into CYCLE_ENGINE. Added 25-file ownership inventory across four script layers, pre-open path validation and cooperative local OS process lease before lower-layer DB initialization; decision uncertainty is documented as a shared extension, external service storage stays separate. Tests cover duplicate owners, hardlink aliases, concurrent process lock/release, all four script contenders blocked before DB creation, canonical world identity. Limits: lock is cooperative and local-filesystem only, not protection against legacy versions, direct imports, maintenance writers or untested shared/network filesystems; not a complete non-SQLite resource ownership audit.
+- **PR37-002** — `d48a36f16fa3355706522aa062c9fd71ce7ae029`. Confirmed missing canonical run metadata in the cognitive cycle/coordinator. Added immutable validated runtime context, unique run IDs, ContextVar propagation, nested replacement rejection, server-generated-only request metadata, cycle result persistence and additive feedback context receipt table. Actual phase events carry run ID; recent-cycle reads expose persisted metadata, older rows remain null. Tests cover immutable scope, wrong operation, nested replacement, concurrent isolation, cleanup, persisted cycle/feedback receipts and HTTP body injection. Limits: legacy-shared project and unattributed-local principal explicitly do not establish tenant isolation, authentication or authorization; context-contract revision is not deployed Git SHA. Wider subsystem scope propagation and actual identity/permission enforcement remain open, including transactions 028–030 and 401–450.
+- **PR37-003** — `3ee3214c42d95efdf44410150622de12c5853d51`. Confirmed duplicated HTTP startup paths and portable host monitor starting before successful socket bind. Shared serve_master bootstrap binds before monitor, stops it on exit and closes server. All four actual handler classes expose additive common health/runtime-contract metadata and preserve distinct wired profile capabilities; candidate decision routes remain non-executing. Tests cover monitor cleanup/bind failure and disposable local HTTP health, runtime-contract, supported brain cycle and forged-context parity. Limits: compatibility profiles intentionally retain different capabilities; full route parity, actual script startup/migration smoke and Windows host verification require executable evidence. No change to Docker CMD or existing host deployment scripts.
+
+Follow-up test hardening in this batch adds actual script ownership contention and native HTTP candidate-route/injection parity fixtures. Next transaction: PR37-004.

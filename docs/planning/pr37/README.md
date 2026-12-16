@@ -1,6 +1,6 @@
 # PR37 — Master AI major fixes and upgrades
 
-**Status: planning only.** 500 numbered transactions, ten workstreams of 50, plus Transaction 00.
+**Status: implementation started.** 500 numbered transactions, ten workstreams of 50, plus Transaction 00.
 
 Master AI is the active system-wide intelligence responsible for the entire operational MSC project, not a parallel AI service. Lab AI is the separate sandbox for simulators, experiments and eventual self-building. PR37 includes Master-side Lab discovery, authorized request/response contracts, evidence review and promotion governance only; Lab internal development is out of scope. No unapproved production self-modification, expanded data access, autonomous approval, or weakened PR36 safeguards. Proposed repair targets are not assertions of confirmed defects. Inspect native implementation first; if existing behavior satisfies the criterion, verify and document rather than duplicate it.
 
@@ -33,13 +33,13 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-All 500 numbered transactions OPEN, awaiting explicit implementation direction.
+Transactions 001–003 implementation submitted, validation pending; 004–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
-| PR37-001 | OPEN | Runtime ownership map |
-| PR37-002 | OPEN | Canonical runtime context |
-| PR37-003 | OPEN | Entrypoint consistency |
+| PR37-001 | IMPLEMENTED_VALIDATION_PENDING | Runtime ownership map |
+| PR37-002 | IMPLEMENTED_VALIDATION_PENDING | Canonical runtime context |
+| PR37-003 | IMPLEMENTED_VALIDATION_PENDING | Entrypoint consistency |
 | PR37-004 | OPEN | Actual component inventory |
 | PR37-005 | OPEN | Write ownership arbitration |
 | PR37-006 | OPEN | Topology discovery |
@@ -549,3 +549,14 @@ All 500 numbered transactions now contain individualized repair investigations a
 For implementation, inspect real native call paths first, reproduce and fix confirmed defects, implement missing upgrades, preserve existing verified behavior, and verify the listed adverse case plus relevant positive, regression, permission, persistence, compatibility and rollback tests. Record before/after metrics and evidence, actual changed paths and commit(s), dependencies, and explicit partial/blocked status where proof is missing. Do not force redundant rewrites of working features, fabricate defects, bypass approval or introduce an alternate Master AI. Keep Lab AI internal development out of scope. Transaction 00 remains branch synchronization complete, with live baseline measurements pending. No implementation or executable verification is implied by this expansion.
 
 Read-back planning verification at `af261051227b2d2e4525fbeda04bb83b8673486c`: 500 sequential original IDs, 500 matching heavy packages, ten workstreams with 50 each, all three added fields nonempty for every package. All numbered items remain OPEN. Planning commits: `3f3a06f` (001–100), `eeb9b2c` (101–200), `91d5006` (201–300), `9be63a6` (301–400), `af26105` (401–500). No intentional Actions trigger, implementation, merge, or deployment.
+
+
+## PR37 implementation batch 001–003
+
+Owner directed implementation of first three transactions. Source changes and regression fixtures are committed. Read-back review verified four entrypoint bindings, 25 declared SQLite store paths, canonical world dependency injection, context decorators/receipts and bootstrap wiring. Local private repository clone failed DNS resolution; no executable repository tests or GitHub Actions run in this batch. All three are IMPLEMENTED_VALIDATION_PENDING, with partial scope limitations below; no formal acceptance. No merge, deployment or live-state access.
+
+- **PR37-001** — `872563cea5c0ee5fe9fff178c30d89bfbe69e1cc`. Confirmed duplicate WorldModelStore construction: integrated runtime now injects its canonical WORLD_STORE into CYCLE_ENGINE. Added 25-file ownership inventory across four script layers, pre-open path validation and cooperative local OS process lease before lower-layer DB initialization; decision uncertainty is documented as a shared extension, external service storage stays separate. Tests cover duplicate owners, hardlink aliases, concurrent process lock/release, all four script contenders blocked before DB creation, canonical world identity. Limits: lock is cooperative and local-filesystem only, not protection against legacy versions, direct imports, maintenance writers or untested shared/network filesystems; not a complete non-SQLite resource ownership audit.
+- **PR37-002** — `d48a36f16fa3355706522aa062c9fd71ce7ae029`. Confirmed missing canonical run metadata in the cognitive cycle/coordinator. Added immutable validated runtime context, unique run IDs, ContextVar propagation, nested replacement rejection, server-generated-only request metadata, cycle result persistence and additive feedback context receipt table. Actual phase events carry run ID; recent-cycle reads expose persisted metadata, older rows remain null. Tests cover immutable scope, wrong operation, nested replacement, concurrent isolation, cleanup, persisted cycle/feedback receipts and HTTP body injection. Limits: legacy-shared project and unattributed-local principal explicitly do not establish tenant isolation, authentication or authorization; context-contract revision is not deployed Git SHA. Wider subsystem scope propagation and actual identity/permission enforcement remain open, including transactions 028–030 and 401–450.
+- **PR37-003** — `3ee3214c42d95efdf44410150622de12c5853d51`. Confirmed duplicated HTTP startup paths and portable host monitor starting before successful socket bind. Shared serve_master bootstrap binds before monitor, stops it on exit and closes server. All four actual handler classes expose additive common health/runtime-contract metadata and preserve distinct wired profile capabilities; candidate decision routes remain non-executing. Tests cover monitor cleanup/bind failure and disposable local HTTP health, runtime-contract, supported brain cycle and forged-context parity. Limits: compatibility profiles intentionally retain different capabilities; full route parity, actual script startup/migration smoke and Windows host verification require executable evidence. No change to Docker CMD or existing host deployment scripts.
+
+Follow-up test hardening in this batch adds actual script ownership contention and native HTTP candidate-route/injection parity fixtures. Next transaction: PR37-004.

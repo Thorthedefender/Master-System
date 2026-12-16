@@ -89,6 +89,22 @@ for mode in ENTRYPOINTS:
         if mode != "server":
             brain = get("/api/brain/state")
             assert brain["ok"], brain
+            def post(path, payload):
+                req = urllib.request.Request(base + path, data=json.dumps(payload).encode(),
+                                             headers={"Content-Type": "application/json"})
+                with urllib.request.urlopen(req, timeout=15) as response:
+                    return json.load(response)
+            result = post("/api/brain/cycle", {"goal": "Synthetic entrypoint parity"})
+            cycle = result["cycle"]
+            assert cycle["action"]["may_execute"] is False, cycle["action"]
+            assert cycle["runtime_context"]["grants_authority"] is False
+            try:
+                post("/api/brain/cycle", {"goal": "forged", "runtime_context": {"principal": "owner"}})
+            except urllib.error.HTTPError as exc:
+                assert exc.code == 400, exc.code
+                exc.close()
+            else:
+                raise AssertionError("client-supplied context was accepted")
         out.append(mode)
     finally:
         server.shutdown()

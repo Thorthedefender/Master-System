@@ -52,6 +52,22 @@ class MasterOwnershipTests(unittest.TestCase):
             allowed = subprocess.run(args, capture_output=True, text=True, timeout=10)
             self.assertEqual(allowed.returncode, 0, allowed.stderr)
 
+    def test_all_script_entrypoints_fail_before_store_initialization_when_root_owned(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            env = os.environ.copy()
+            env.update(MASTER_DATA_DIR=tmp, MASTER_HOST="127.0.0.1", MASTER_PORT="0")
+            with RuntimeLease(root):
+                for mode in ENTRYPOINTS:
+                    with self.subTest(mode=mode):
+                        result = subprocess.run(
+                            [sys.executable, mode + ".py"], env=env,
+                            capture_output=True, text=True, timeout=15)
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn("master_state_already_owned_or_lock_unavailable", result.stderr)
+                        self.assertFalse(list(root.glob("*.db")))
+                        self.assertFalse(list(root.glob("*.sqlite3")))
+
     def test_native_cycle_uses_canonical_world_instance(self):
         import server_integrated as integrated
         self.assertIs(integrated.CYCLE_ENGINE.world, integrated.WORLD_STORE)

@@ -15,12 +15,8 @@ compose=(docker compose --env-file "$envfile" -p "${MSC_COMPOSE_PROJECT:-msc}" -
 [[ "${MSC_CONNECTOR_ALLOW_REMOTE_ENROLLMENT:-false}" == false ]] || { echo "Remote enrollment must be disabled" >&2; exit 1; }
 [[ "${MSC_CONNECTOR_EDGE_TOKEN:-}" =~ ^[a-fA-F0-9]{64}$ ]] || { echo "Missing generated 64-hex edge token; use the normal approved deployment/bootstrap first" >&2; exit 1; }
 command -v docker >/dev/null || { echo "Docker is required" >&2; exit 1; }
+command -v timeout >/dev/null || { echo "timeout is required for bounded diagnostics" >&2; exit 1; }
 "${compose[@]}" config --quiet
-running() {
-  local id
-  id=$("${compose[@]}" ps --status running -q "$1") || return 2
-  [[ -n "$id" ]]
-}
 # Do not treat a failed Docker inspection as proof a service is absent.
 public_id=$("${compose[@]}" ps --status running -q msc-public-edge)
 [[ -z "$public_id" ]] || { echo "Public edge is running; stop it explicitly before private activation" >&2; exit 1; }
@@ -41,7 +37,7 @@ if not (m.get("remote_edge") is True and m.get("remote_transport")=="private-ove
 remote_id=$("${compose[@]}" ps --status running -q msc-remote-access)
 edge_id=$("${compose[@]}" ps --status running -q msc-private-edge)
 if [[ -n "$remote_id" && -n "$edge_id" ]]; then
-  exec bash remote-check.sh
+  exec timeout 20 bash remote-check.sh
 fi
 [[ -z "$remote_id" && -z "$edge_id" ]] || { echo "Partial remote stack; inspect or explicitly stop both optional services before retrying" >&2; exit 1; }
 state_dir="${MSC_DATA_ROOT:-/mnt/user/appdata/msc}/tailscale"
@@ -61,7 +57,7 @@ trap cleanup EXIT
 started=true
 "${compose[@]}" up -d --no-deps --no-build --force-recreate msc-remote-access msc-private-edge
 for attempt in {1..15}; do
-  if result=$(bash remote-check.sh 2>&1); then
+  if result=$(timeout 20 bash remote-check.sh 2>&1); then
     printf '%s\n' "$result"
     started=false
     echo "Private route enabled. Record the reported HTTPS URL in your existing .env and MSC client. Cellular acceptance is still required."

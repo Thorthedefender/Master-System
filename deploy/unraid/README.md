@@ -274,7 +274,9 @@ on the LAN. Tailnet membership is not MSC enrollment.
    `bash remote-enable.sh`. This starts only the two optional remote containers,
    verifies the running Connector supports the private boundary, and retries
    local readiness checks. A failed first activation stops only that optional
-   pair and preserves persisted state. For a fresh MSC install use
+   pair and preserves persisted state. The diagnostic binds the Serve route
+   to the node’s actual tailnet DNS name and prints the URL only after all
+   local checks pass. For a fresh MSC install use
    `bash bootstrap.sh --remote` instead, then `bash remote-check.sh`.
    If the node is not authorized or Serve is unavailable, complete tailnet
    setup before proceeding. Set MSC_REMOTE_ACCESS_URL to the reported

@@ -28,4 +28,10 @@ class RemoteActivationTests(unittest.TestCase):
         self.assertIn("Public edge is running",text)
         self.assertIn("Partial remote stack",text)
         self.assertIn("Remote enrollment must be disabled",text)
-        self.assertIn("exec bash remote-check.sh",text)
+        self.assertIn("exec timeout 20 bash remote-check.sh",text)
+
+    def test_https_url_printed_only_after_boundary_checks(self):
+        text=(ROOT/"remote-check.sh").read_text()
+        self.assertIn('host!=sys.argv[1]+":443"',text)
+        self.assertGreater(text.index("Private MSC URL:"),text.index("Private gateway and connector boundary checks passed."))
+        self.assertIn("timeout 20 bash remote-check.sh",(ROOT/"remote-enable.sh").read_text())

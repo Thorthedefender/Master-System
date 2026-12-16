@@ -80,6 +80,7 @@ from services.fabric.msc_decision_scope import assess as assess_targets, parse a
 from services.fabric.msc_execution_preconditions import assess as assess_execution_preconditions
 from services.fabric.msc_decision_validity import assess as assess_validity, parse as validate_validity, verify_cycle_validity, require_current as require_current_validity
 from services.fabric import msc_deferred_decisions as deferred
+from services.fabric import msc_decision_rejections as rejections
 from services.fabric.msc_plan_approval import DDL as PLAN_REVIEW_DDL, authorize as authorize_plan_review, review_receipt as plan_review_receipt, store_or_check as store_or_check_plan_review
 from services.fabric.msc_source_dependencies import index as source_index, validate_current, verify_current_cycle
 from services.fabric.msc_replay_cache import bind_dependencies
@@ -187,6 +188,7 @@ class CognitiveCycleEngine:
 
             con.execute(PLAN_REVIEW_DDL)
             con.executescript(deferred.DDL)
+            con.executescript(rejections.DDL)
 
     @staticmethod
     def _observation_facts(observations: dict[str, Any]) -> dict[str, Any]:
@@ -835,7 +837,7 @@ class CognitiveCycleEngine:
 
     @contextual("cycle")
     @arbitrate_cognitive_write
-    def _plan_review(self, headers, body, *, record):
+    def _plan_review(self, headers, body, *, record, rejection_recording=False):
         """Internal only: bind review to a stored completed candidate, never dispatch."""
         from datetime import datetime, timezone
         if not explicit_scope():
@@ -886,6 +888,8 @@ class CognitiveCycleEngine:
                 raise PermissionError("plan_review_grant_changed")
             require_current_validity(stored,datetime.now(timezone.utc))
             receipt=plan_review_receipt(stored,current)
+            if not rejection_recording or record:
+                rejections.require_not_rejected(con,stored)
             return store_or_check_plan_review(con,receipt,record=record,now=datetime.now(timezone.utc))
 
     def record_plan_review(self, headers, body):
@@ -893,6 +897,26 @@ class CognitiveCycleEngine:
 
     def recheck_plan_review(self, headers, body):
         return self._plan_review(headers,body,record=False)
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def reject_decision(self, headers, body, reason):
+        """Record an explicit denial using a current existing review attestation."""
+        review=self._plan_review(headers,body,record=False,rejection_recording=True)
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            row=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(review["cycle_id"],)).fetchone()
+            if row is None:
+                raise PermissionError("plan_review_revision_unavailable")
+            stored=json.loads(row[0])
+            verify_context(stored,stored["context_compression"])
+            current=authorize_plan_review(headers,body)
+            if plan_review_receipt(stored,current)!=review:
+                raise PermissionError("plan_review_grant_changed")
+            now=datetime.now(timezone.utc)
+            require_current_validity(stored,now)
+            store_or_check_plan_review(con,review,record=False,now=now)
+            return rejections.record(con,stored,review,reason,now)
 
     @contextual("cycle")
     @arbitrate_cognitive_write

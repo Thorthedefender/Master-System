@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128, 137, 143, 146–148 and 156–157 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–155 and 158–164 partially implemented, validation pending; 165–500 remain OPEN. No transaction formally accepted.
+Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128, 137, 143, 146–148 and 156–157 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–155 and 158–166 partially implemented, validation pending; 167–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -201,8 +201,8 @@ Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 11
 | PR37-162 | PARTIAL_VALIDATION_PENDING | Attempt receipt identity |
 | PR37-163 | PARTIAL_VALIDATION_PENDING | Retry classification |
 | PR37-164 | PARTIAL_VALIDATION_PENDING | Backoff and jitter |
-| PR37-165 | OPEN | Retry budget preservation |
-| PR37-166 | OPEN | Dead-letter inventory |
+| PR37-165 | PARTIAL_VALIDATION_PENDING | Retry budget preservation |
+| PR37-166 | PARTIAL_VALIDATION_PENDING | Dead-letter inventory |
 | PR37-167 | OPEN | Scoped replay |
 | PR37-168 | OPEN | Cancellation fence |
 | PR37-169 | OPEN | Pause and drain |
@@ -1047,4 +1047,8 @@ PR37-161 `30691ca`: typed, generation-bound uncertainty evidence intake, atomic 
 
 PR37-163 `d302bca`: closed typed local-failure taxonomy, exact lease/start binding, append-only classification and acknowledgment, unknown/transport reconciliation quarantine, permanent permission/integrity/policy holds, and local-only transient candidacy. PARTIAL: evidence intake is trusted internal reporting, not verified native exception classification; no external retries or automatic clearance. PR37-164 `9deb798`: deterministic bounded exponential delay with attempt/schedule-derived jitter, retained classification history, exact not-before admission fence in fair selection, reservation and nomination/materialization, and provisional four-transient-failure lifetime schedule cap. PARTIAL: no native dispatcher, actual concurrent workload measurements, scheduler wakeup, or reviewed reset/archival policy. Fifteen new regression methods submitted but unexecuted. Backoff base 4 seconds, cap 30 seconds, maximum four retained transient failures, no success reset; policy constants provisional. Additive classification table requires migration/rollback testing; retained-history scan cost and deletion resilience remain outstanding. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
 
-Next scoped transaction: PR37-165 (Retry budget preservation).
+## PR37 implementation batch 165–166
+
+PR37-165 `588bb2a`: independent chained retry debit journal, one charge per classified transient attempt, immutable schedule owner/project/action and task grant-mode/config/expiry pins, validated receipt-to-debit correspondence at review admission and attempt start, atomic debit/classification/ack transaction, no refund or reset. PARTIAL: current authority checks remain review-only; no actual retry adapter or operator reset/migration reconciliation workflow. Existing transient histories without matching debits fail closed rather than silently replenishing the budget. PR37-166 `141a571`: bounded read-only task-ID keyset inventory of terminal, held, elapsed, uncertain, permanent-failure and budget-exhausted review work, typed failure reasons, evidence digests and explicit recovery prerequisites. PARTIAL: no native failed-effect adapter, external reconciliation or scoped replay; inventory covers retained local tasks, not a distributed dead-letter broker. Sixteen new regression methods submitted but unexecuted. Additive debit table requires migration/rollback verification; retained history integrity checks are not deletion-proof, and pagination is not a frozen multi-page snapshot. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+Next scoped transaction: PR37-167 (Scoped replay).

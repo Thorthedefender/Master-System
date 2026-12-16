@@ -1463,12 +1463,13 @@ def ingest_acceptance_state() -> dict:
                     }
                 )
 
+    # An explicit active zero must not fall back to historical review counts.
     review_required = int(
-        queue.get("artifacts_review_required")
-        or routing_summary.get("review_required")
-        or 0
+        queue["artifacts_active_review_required"]
+        if "artifacts_active_review_required" in queue
+        else (queue.get("artifacts_review_required") or routing_summary.get("review_required") or 0)
     )
-    quarantine = int(queue.get("artifacts_quarantine") or 0)
+    quarantine = int(queue.get("artifacts_active_quarantine", queue.get("artifacts_quarantine")) or 0)
     failed_jobs = int(queue.get("jobs_failed") or 0)
     workflow_reporting_available = any(
         key in queue

@@ -12,6 +12,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY services/ingest/msc_ingest_node.py ./msc_ingest_node.py
 COPY services/ingest/msc_ingest_auto.py ./msc_ingest_auto.py
 COPY services/ingest/msc_ingest_store.py ./msc_ingest_store.py
+COPY services/ingest/msc_ingest_queue_metrics.py ./msc_ingest_queue_metrics.py
 COPY services/ingest/msc_ingest_classifier.py ./msc_ingest_classifier.py
 COPY services/ingest/msc_ingest_content_analysis.py ./msc_ingest_content_analysis.py
 COPY services/ingest/msc_ingest_package.py ./msc_ingest_package.py

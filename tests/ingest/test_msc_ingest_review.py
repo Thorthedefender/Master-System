@@ -51,6 +51,22 @@ class IngestReviewTests(unittest.TestCase):
         )
         return store, IngestReview(store)
 
+    def test_active_queue_metrics_follow_review_without_rewriting_history(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-review-") as td:
+            store, review = self._build_store(Path(td))
+            counts = store.queue_counts()
+            self.assertEqual(counts["artifacts_review_required"], 1)
+            self.assertEqual(counts["artifacts_active_review_required"], 1)
+            self.assertEqual(counts["jobs_active_review_or_quarantine"], 1)
+            review.decide(
+                "art_calibration", action="approve",
+                actor="control-center", note="approved as candidate only",
+            )
+            counts = store.queue_counts()
+            self.assertEqual(counts["artifacts_review_required"], 1)
+            self.assertEqual(counts["artifacts_active_review_required"], 0)
+            self.assertEqual(counts["jobs_active_review_or_quarantine"], 0)
+
     def test_reroute_then_approve_builds_handoff_without_mutating_classifier_output(self):
         with tempfile.TemporaryDirectory(prefix="msc-ingest-review-") as td:
             store, review = self._build_store(Path(td))

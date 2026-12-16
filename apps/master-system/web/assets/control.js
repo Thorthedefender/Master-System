@@ -38,7 +38,7 @@
 
     $('master-state').textContent=m?'ONLINE':'OFFLINE'; $('master-state').className=`value ${m?'status-good':'status-bad'}`;
     $('ingest-state').textContent=i?'ONLINE':'OFFLINE'; $('ingest-state').className=`value ${i?'status-good':'status-warn'}`;
-    $('review-count').textContent=i?.queue?.artifacts_review_required ?? 0;
+    $('review-count').textContent=i?.queue?.artifacts_active_review_required ?? i?.queue?.artifacts_review_required ?? 0;
     $('adapter-count').textContent=`${a.filter(x=>x.configured).length}/${a.length || 5}`;
     if($('update-state')){
       const state=u?.status||'NOT CONNECTED';

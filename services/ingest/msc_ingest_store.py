@@ -8,6 +8,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
+if __package__:
+    from .msc_ingest_queue_metrics import active_queue_fields
+else:
+    from msc_ingest_queue_metrics import active_queue_fields
+
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -2596,16 +2601,21 @@ class IngestStore:
 
     def queue_counts(self) -> dict[str, int]:
         with self.connect() as c:
+            # Historical and active artifact metrics share one SQLite snapshot.
+            c.execute("BEGIN")
             rows = c.execute(
                 "SELECT status, COUNT(*) AS n FROM jobs GROUP BY status"
             ).fetchall()
             arows = c.execute(
                 "SELECT disposition, COUNT(*) AS n FROM artifacts GROUP BY disposition"
             ).fetchall()
+            active = active_queue_fields(c)
         return {
             "jobs_total": sum(int(r["n"]) for r in rows),
             **{f"jobs_{r['status'].lower()}": int(r["n"]) for r in rows},
+            # Keep historical fields for older clients. New active fields are explicit.
             **{f"artifacts_{r['disposition'].lower()}": int(r["n"]) for r in arows},
+            **active,
             **self.workflow_counts(),
             **self.projection_outbox_counts(),
         }

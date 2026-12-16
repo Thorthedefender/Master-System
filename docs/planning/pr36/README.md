@@ -39,4 +39,9 @@ Start at 0/500 accepted. Every transaction listed in the ten workstream files is
 
 | Transaction | Status | Implementation / existing capability | Test evidence | Host/owner acceptance or rationale | Residual blockers |
 |---|---|---|---|---|---|
-| 00 (prerequisite; not counted) | In progress | 7619aed | Pending | Fresh aggregate host baseline pending | No host measurement |
+| 00 (prerequisite; not counted) | In progress | 7619aed; shared read-only audit 1.1 | Focused replacement audit tests executed locally (6 pass) | Fresh aggregate host baseline pending | No host measurement; original audit suite pending |
+| PR36-001 | Implemented; focused validation passed | Explicit active counters in IngestStore and first-party views; historical fields unchanged | QueueMetricsTests: active/history and zero backlog pass; real store integration fixture added, not executed | Host/CI pending | Full runtime and UI regression pending |
+| PR36-002 | Implemented; focused validation passed | Shared versioned reason taxonomy for recorded classifier clauses; unknowns visible; no automatic approval | QueueMetricsTests: taxonomy, unknowns and redacted aggregate output pass | Host reason inventory pending | Unknown legacy reasons require review; not a decision engine |
+| PR36-003 | Implemented; focused validation passed | Distinct job counts by disposition and combined union from one snapshot; audit/API shared SQL | QueueMetricsTests: overlapping jobs and zero backlog pass; integration fixture added | Host reconciliation pending | Full CI/host verification pending |
+
+Batch 001–003: local Python unittest discovery ran six focused tests on exact source blobs (queue metrics `abda7fe`, audit `31cdd3f`, tests `dc4d524`); all passed. Repository-wide, Docker and real store integration tests have not been run. Owner requested batches of three; transaction 00 remains open for host baseline. 3/500 implemented with focused evidence; 0/500 formally accepted until applicable remaining gates pass.

@@ -267,7 +267,7 @@
 
   function renderCounts() {
     $('jobs-total').textContent = n('jobs_total');
-    $('review-total').textContent = n('artifacts_review_required');
+    $('review-total').textContent = n('artifacts_active_review_required','artifacts_review_required');
     if($('native-total')) $('native-total').textContent = Number(state.nativeSummary?.core_complete || 0);
     $('ready-total').textContent = state.ready.filter(row => row.adapter?.configured).length;
     $('delivered-total').textContent = state.deliveries.filter(d => d.status === 'DELIVERED').length;

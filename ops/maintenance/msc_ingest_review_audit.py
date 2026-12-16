@@ -63,7 +63,7 @@ def audit(db: Path, *, as_of=None, hours=24) -> dict:
         snapshot_time = as_of or captured_at
         return {
             "schema": "MSC-PR36-REVIEW-AUDIT-1.6",
-            "baseline_comparison": baseline_comparison(totals, captured_at=captured_at),
+            "baseline_comparison": baseline_comparison(totals, captured_at=snapshot_time),
             "historical_disposition_counts": historical,
             "current_staged_totals": totals,
             "current_staged_combined": combined,
@@ -86,8 +86,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("db", type=Path)
     parser.add_argument("--hours", type=int, choices=range(1, 169), default=24, metavar="1..168")
+    parser.add_argument("--as-of", help="Explicit ISO-8601 snapshot reference time (with timezone)")
     args = parser.parse_args()
-    print(json.dumps(audit(args.db, hours=args.hours), indent=2, sort_keys=True))
+    as_of = datetime.fromisoformat(args.as_of) if args.as_of else None
+    if as_of is not None and as_of.tzinfo is None:
+        parser.error("--as-of requires timezone")
+    print(json.dumps(audit(args.db, hours=args.hours, as_of=as_of), indent=2, sort_keys=True))
 
 
 if __name__ == "__main__":

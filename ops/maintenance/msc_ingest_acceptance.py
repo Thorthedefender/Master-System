@@ -509,6 +509,10 @@ def _receipt_state(sandbox_db: Path, job_id: str) -> dict[str, Any] | None:
                 "SELECT artifact_id," + receipt_expr + " FROM receipts WHERE job_id=?",
                 (job_id,),
             ).fetchall()
+            # Exact receipt identities must remain one-to-one. A set comparison
+            # alone silently collapses duplicate recorded receipts.
+            raw_pairs = [(row[0], row[1]) for row in rows]
+            duplicate_identity_rows = len(raw_pairs) - len(set(raw_pairs))
             return {
                 "artifact_ids": {str(row[0]) for row in rows if row[0] is not None},
                 "receipt_pairs": {(str(row[0]), str(row[1])) for row in rows
@@ -516,6 +520,7 @@ def _receipt_state(sandbox_db: Path, job_id: str) -> dict[str, Any] | None:
                 "identity_columns_available": "receipt_id" in columns,
                 "invalid_identity_rows": sum(not str(row[0] or "").strip()
                                              or not str(row[1] or "").strip() for row in rows),
+                "duplicate_identity_rows": duplicate_identity_rows,
             }
     except sqlite3.Error:
         return None
@@ -979,6 +984,8 @@ def inspect_latest_project(
                 failures.append("receipt artifact identities do not match delivered external artifacts")
             if not receipt_state["identity_columns_available"] or receipt_state["invalid_identity_rows"]:
                 failures.append("receipt identity columns or values are unavailable")
+            if receipt_state["duplicate_identity_rows"]:
+                failures.append("receipt sandbox has duplicate artifact/receipt identity rows")
             elif receipt_state["receipt_pairs"] != external["delivered_receipt_pairs"]:
                 failures.append("receipt IDs do not match recorded delivered artifact receipt IDs")
 
@@ -1033,6 +1040,7 @@ def inspect_latest_project(
             "external_delivered_without_receipt": int(external["delivered_without_receipt"]),
             "receipt_sandbox": receipt_count,
             "receipt_sandbox_identity_pairs": len(receipt_state["receipt_pairs"]) if receipt_state is not None else None,
+            "receipt_sandbox_duplicate_identity_rows": receipt_state["duplicate_identity_rows"] if receipt_state is not None else None,
         },
         "handoff": handoff,
         "corpus_identity": corpus,

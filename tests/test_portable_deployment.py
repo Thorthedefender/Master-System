@@ -176,7 +176,8 @@ class PortableDeploymentTests(unittest.TestCase):
         ingest_node = (
             ROOT / "services" / "ingest" / "msc_ingest_node.py"
         ).read_text(encoding="utf-8")
-        self.assertIn("STORE.reconcile_jobs_batch(", ingest_node)
+        self.assertIn("STORE.reconcile_jobs_checkpointed(", ingest_node)
+        self.assertIn("STORE.start_review_reconciliation_pass()", ingest_node)
         self.assertIn("LEGACY_RECONCILE_JOB_BATCH_SIZE", ingest_node)
 
     def test_ingest_container_liveness_does_not_depend_on_queue_analytics(self):

@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–018 implementation submitted, validation pending; 019–500 remain OPEN. No transaction formally accepted.
+Transactions 001–020 implementation submitted, validation pending; 021–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -55,8 +55,8 @@ Transactions 001–018 implementation submitted, validation pending; 019–500 r
 | PR37-016 | IMPLEMENTED_VALIDATION_PENDING | State revision fences |
 | PR37-017 | IMPLEMENTED_VALIDATION_PENDING | Capability health matrix |
 | PR37-018 | IMPLEMENTED_VALIDATION_PENDING | Degraded-mode mapping |
-| PR37-019 | OPEN | State subscription checkpoints |
-| PR37-020 | OPEN | Reconciliation sweep |
+| PR37-019 | IMPLEMENTED_VALIDATION_PENDING | State subscription checkpoints |
+| PR37-020 | IMPLEMENTED_VALIDATION_PENDING | Reconciliation sweep |
 | PR37-021 | OPEN | Configuration schema |
 | PR37-022 | OPEN | Configuration provenance |
 | PR37-023 | OPEN | Config rollout preview |
@@ -615,3 +615,13 @@ Three native implementation commits and targeted regression fixtures submitted. 
 - **PR37-018** — `9120622ec559d1e8afd3475896452fc2273c668e`. Added GET /api/master/degraded-policy, explicit independent world state read eligibility when boot is degraded but its native store was verified readable and remains present, native SQLite mode=ro snapshot reads, typed unavailable-world response, and known-failed ingest/sandbox proxy write hold with no fallback write or automatic retry. Preserves global local-write hold during degraded boot and holds unclassified GET routes. Fixtures cover missing/readable world store, stopped profile, peer-specific outage and unaffected read/other peer. Limits: independent read limited to world state; local writes still held globally when boot fails; proxy hold only for explicit observed failure, unknown peer health retains existing transport boundary; not a full dependency graph dispatch fence, no automatic recovery, and no live acceptance.
 
 Next transaction: PR37-019.
+
+
+## PR37 implementation batch 019–020
+
+Two native implementations, a follow-up integrity hardening commit and targeted regression fixtures submitted. Branch read-back confirms native world-store and handler wiring. Local git ls-remote returned exit 128, Could not resolve host: github.com; executable repository validation not performed. No intentional Actions dispatch, merge, deployment, live-state access, or Lab internal work.
+
+- **PR37-019** — `1176049e350ead7d6197387334fff0d89b7d1f3d`; hardening `9cff988bbcfd5a34bea1f9eaf185e42be4a97f8a`. Existing technical fabric event journal remains separate; native world events lacked subscription delivery/checkpoint accounting. Added atomic trigger capture to existing world database, durable allocated sequence, fixed master.world.audit consumer, strict bounded advance with expected-cursor compare-and-swap, unique local metadata receipts and same-transaction cursor advancement. Holds gaps, missing/mismatched native events, receipt drift and stale cursor. GET /api/world/subscription and POST /api/world/subscription/advance use existing native read/write boundaries and boot mutation gate. Fixtures cover rollback between receipt and cursor, restart, stale replay, bounded input, deleted tail. Limits: no historical backfill, automatic scheduler, external subscription or exactly-once external effects; local receipts only; no independently certified caller authorization; retention and historical schema migrations pending.
+- **PR37-020** — `0d2ff1930f33e2815070ab6ae29f44e8b99dd525`; shared integrity hardening above. Added bounded indexed keyset feed/receipt sweep with fixed upper watermark, read-only preview of gaps, missing/mismatched native events, missing receipts and orphan/inconsistent receipts; explicit native-only repair of derived missing receipts behind an unchanged committed cursor, exact source revalidation, atomic batch, distinct reconstructed disposition, idempotent replay and no external effects. GET /api/world/reconciliation previews only; no HTTP repair route or automatic repair. Catalog descriptors added for subscription and reconciliation. Fixtures cover concurrent append outside page window, missing receipt, source deletion, mismatched receipt, repeated repair and stale repair. Limits: stable page boundary not a global immutable snapshot; scope limited to native subscription metadata, not whole project; missing native events, feed gaps and orphan/mismatched receipts held for review rather than repaired; no authority to recreate authoritative state. Additive SQLite tables/triggers need historical migration, crash and rollback validation; growth/retention not yet implemented.
+
+Next transaction: PR37-021 (Configuration schema).

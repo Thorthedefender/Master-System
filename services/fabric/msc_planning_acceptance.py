@@ -1,0 +1,237 @@
+"""PR37-150: offline native planning-policy and SQLite lifecycle acceptance.
+
+No production database, worker, network, credential or external effect is used.
+A successful local gate is not a deployment or native execution certificate.
+"""
+import argparse
+import hashlib
+import json
+import sqlite3
+import tempfile
+from datetime import datetime,timezone,timedelta
+from pathlib import Path
+from services.fabric import msc_plan_graph as graph, msc_goal_normalization as goal_policy
+from services.fabric import msc_goal_decomposition as decomposition
+from services.fabric import msc_plan_alternatives as alternatives, msc_plan_feasibility as feasibility
+from services.fabric import msc_plan_impact as impact, msc_plan_revision as revisions
+from services.fabric import msc_plan_approval as approval, msc_decision_validity as validity
+from services.fabric import msc_plan_checkpoints as checkpoints, msc_plan_pause as pause
+from services.fabric import msc_plan_cancellation as cancellation, msc_deferred_decisions as deferred
+from services.fabric import msc_resource_reservations as reservations, msc_selective_replanning as replan
+from services.fabric import msc_completion_aggregation as completion, msc_decision_outcomes as outcomes
+from services.fabric import msc_decision_idempotency as operations, msc_local_postconditions as postconditions
+from services.fabric import msc_decision_rejections as rejections, msc_decision_corrections as corrections
+from services.fabric import msc_decision_timeline as timeline
+from services.fabric.msc_goal_normalization import digest
+
+SCHEMA="MSC-PLANNING-ACCEPTANCE-1.0"
+NOW=datetime(2026,1,1,tzinfo=timezone.utc)
+TOKEN="synthetic-local-test-only-"+"x"*32
+CASES=("graph_and_candidate_hold","grant_and_local_postcondition","pause_resume_and_stale_pin",
+       "selective_replan","deferred_review_wake","restart_uncertainty_and_no_retry",
+       "cancel_fences_and_queue_cleanup","synthetic_completion_boundary","rollback_atomicity",
+       "redacted_timeline_hold")
+
+def require(condition):
+    if condition is not True:
+        raise AssertionError("planning_acceptance_assertion_failed")
+
+def denies(fn,expected=PermissionError):
+    try:
+        fn()
+    except expected:
+        return True
+    raise AssertionError("planning_acceptance_expected_denial_missing")
+
+def fixture(cid,changed=False):
+    goal="Assess evidence"
+    def step(key,deps,required):
+        return {"id":key,"goal_ref":"root","required":required,"depends_on":deps,
+            "capability_id":None,"capability_revision":None,"cost_ref":key+"_cost","risk_ref":key+"_risk"}
+    o={"goal_contract":{"schema":goal_policy.SCHEMA,"outcome":goal,"scope":"legacy-shared",
+        "effect":"read_only","permission":"review_only","completion_checks":[{"fact":"ready","op":"eq","value":True}]},
+        "ready":True,"plan_graph":{"schema":graph.SCHEMA,"entry_steps":["a","c"] if changed else ["a"],
+        "steps":[step("a",[],True),step("b",["a"],True),step("c",[] if changed else ["b"],False)]}}
+    for k in ("a","b","c"):
+        o[k+"_cost"]={"value":"1","unit":"USD"}
+        o[k+"_risk"]="low"
+    facts={k:v for k,v in o.items() if k not in ("goal_contract","plan_graph")}
+    args=(goal,o,[],True)
+    source={"dependencies":[{"lane":"world","reference":"synthetic-source","projection_sha256":digest("new" if changed else "old")}],
+            "world_revision":2 if changed else 1,"rule_revision":"synthetic"}
+    ev={"plan_graph":graph.validate(*args),"plan_alternatives":alternatives.generate(*args,facts),
+        "plan_feasibility":feasibility.assess(*args,facts),"plan_impact":impact.preview(*args,facts),
+        "normalized_goal":goal_policy.assess(*args,facts),"goal_decomposition":decomposition.assess(*args,facts),
+        "source_dependencies":source,"decision_validity":validity.assess(*args,NOW.isoformat(),source),
+        "missing_information":{"prerequisites_unresolved":True},"abstention":{"candidate_review_permitted":False},
+        "evidence_sufficiency":{"review_hold":True}}
+    c={"cycle_id":cid,"goal":goal,"observations":o,"constraints":[],"candidate_plan":["Review evidence"],
+        "runtime_context":{"project":"legacy-shared","principal":"unattributed-local","policy_revision":"synthetic","run_id":"run-"+cid},
+        "context_manifest":{"scope_admission_checked":True},"contradiction_graph":{"count":0},
+        "action":{"status":"candidate_only","requires_human_approval":True,"may_execute":False,"external_execution_performed":False},
+        "evidence":ev}
+    ev["decision_outcome"]=outcomes.cycle_outcome(c)
+    ev["completion_aggregation"]=completion.from_evidence(ev)
+    ev["plan_revision"]=revisions.snapshot(c)
+    return c
+
+def connect(path):
+    con=sqlite3.connect(path)
+    con.execute("PRAGMA foreign_keys=ON")
+    return con
+
+def init(path,cycles):
+    with connect(path) as con:
+        con.executescript("""CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY);
+        CREATE TABLE cognitive_plan_supersessions(previous_cycle_id TEXT PRIMARY KEY,current_cycle_id TEXT UNIQUE,
+            supersession_sha256 TEXT UNIQUE,receipt_json TEXT,created_at TEXT);""")
+        for ddl in (approval.DDL,deferred.DDL,rejections.DDL,corrections.DDL,checkpoints.DDL,
+                    reservations.DDL,operations.DDL,postconditions.DDL,cancellation.DDL,pause.DDL):
+            con.executescript(ddl)
+        con.executemany("INSERT INTO cognitive_cycles VALUES(?)",[(c["cycle_id"],) for c in cycles])
+    con.close()
+
+def authorize(c,now=NOW):
+    r=c["evidence"]["plan_revision"]
+    body={"cycle_id":c["cycle_id"],"project":"legacy-shared","scope_sha256":r["scope_sha256"],
+          "revision_sha256":r["revision_sha256"],"action":approval.ACTION}
+    grant={**body,"grant_id":"grant-"+c["cycle_id"],"reviewer":"synthetic-operator",
+        "token_sha256":hashlib.sha256(TOKEN.encode()).hexdigest(),"expires_at":(NOW+timedelta(minutes=5)).isoformat()}
+    env={approval.ENV:json.dumps([grant])}
+    headers={"Authorization":"Bearer "+TOKEN}
+    receipt=approval.review_receipt(c,approval.authorize(headers,body,environ=env,now=now))
+    return receipt,headers,body,env
+
+def run():
+    old,new=fixture("old"),fixture("new",True)
+    rev,headers,body,env=authorize(old)
+    fresh,_,_,_=authorize(new)
+    results=[]
+    def stage(name,fn):
+        try:
+            fn()
+        except Exception as exc:
+            # Fixed exception category only, not raw receipt, token, SQL or input.
+            results.append({"case":name,"passed":False,"failure_type":type(exc).__name__})
+        else:
+            results.append({"case":name,"passed":True,"failure_type":None})
+    with tempfile.TemporaryDirectory(prefix="msc-planning-acceptance-") as tmp:
+        path=Path(tmp)/"local.sqlite3"
+        init(path,[old,new])
+        con=connect(path)
+        def transaction(fn):
+            with con:
+                con.execute("BEGIN IMMEDIATE")
+                fn()
+        def graph_case():
+            require(old["evidence"]["plan_graph"]["required_closure"]==["a","b"])
+            require(old["evidence"]["plan_feasibility"]["review_hold"] is True)
+            require(outcomes.verify_cycle_outcome(old)["success_verified"] is False)
+        stage(CASES[0],graph_case)
+        def grant_case():
+            require(denies(lambda:approval.authorize(headers,body,environ={},now=NOW)))
+            require(denies(lambda:approval.authorize(headers,body,environ=env,now=NOW+timedelta(minutes=5))))
+            binding=operations.bind("synthetic-review-operation","record_plan_review",rev,{})
+            def work():
+                approval.store_or_check(con,rev,record=True,now=NOW)
+                approval.store_or_check(con,fresh,record=True,now=NOW)
+                op=operations.record(con,binding,rev,NOW)
+                check=postconditions.require_verified(con,binding,old,rev,NOW)
+                require(check["local_postcondition_verified"] is True)
+                require(check["external_effect_verified"] is False)
+                require(operations.lookup(con,binding)==op)
+            transaction(work)
+        stage(CASES[1],grant_case)
+        def pause_case():
+            def work():
+                p=pause.pause(con,old,rev,NOW)
+                require(denies(lambda:pause.require_unpaused(con,"old")))
+                require(denies(lambda:pause.resume(con,old,rev,"wrong",NOW)))
+                require(pause.resume(con,old,rev,p["pause_sha256"],NOW)["external_execution_resumed"] is False)
+                pause.require_unpaused(con,"old")
+            transaction(work)
+        stage(CASES[2],pause_case)
+        def replan_case():
+            r=replan.checked(con,old,new)
+            require(r["changed_steps"]==["c"])
+            require(r["fresh_review_required"] is True)
+            require(r["automatic_retry_allowed"] is False)
+        stage(CASES[3],replan_case)
+        def deferred_case():
+            def work():
+                require(deferred.enqueue(con,old,rev,NOW)["status"]=="waiting")
+                r=deferred.wake(con,"old",new,fresh,NOW)
+                require(r["status"]=="review_requested")
+                require(r["execution_allowed"] is False)
+                require(deferred.wake(con,"old",new,fresh,NOW)["duplicate"] is True)
+            transaction(work)
+        stage(CASES[4],deferred_case)
+        def restart_case():
+            nonlocal con
+            def work():
+                checkpoints.initialize(con,old,NOW)
+                checkpoints.report_uncertain(con,old,"a",NOW)
+            transaction(work)
+            con.close()
+            con=connect(path)
+            r=checkpoints.recovery(con,old)
+            require(r["reconciliation_held_steps"]==["a","b","c"])
+            require(r["verified_completed_steps"]==[])
+            require(r["automatic_retry_allowed"] is False)
+            require(denies(lambda:replan.checked(con,old,new)))
+            def paused_work():
+                p=pause.pause(con,old,rev,NOW)
+                require(denies(lambda:pause.resume(con,old,rev,p["pause_sha256"],NOW)))
+            transaction(paused_work)
+        stage(CASES[5],restart_case)
+        def cancel_case():
+            def work():
+                r=cancellation.cancel(con,old,rev,"operator_cancelled",NOW)
+                require(r["reported_uncertain_steps"]==["a"])
+                require(r["external_effects_reversed"] is False)
+                require(con.execute("SELECT status FROM cognitive_deferred_decisions WHERE cycle_id='old'").fetchone()[0]=="superseded")
+                require(denies(lambda:cancellation.require_active(con,"old")))
+                require(denies(lambda:pause.pause(con,old,rev,NOW)))
+            transaction(work)
+        stage(CASES[6],cancel_case)
+        def completion_case():
+            ev=new["evidence"]
+            a=(ev["plan_graph"],ev["goal_decomposition"],ev["normalized_goal"],{})
+            partial=completion.aggregate(*a,isolated_model=True,model_completed=["a"])
+            require(partial["model_parent_complete"] is False)
+            require(partial["model_partial_completion"] is True)
+            full=completion.aggregate(*a,isolated_model=True,model_completed=["a","b"])
+            require(full["model_parent_complete"] is True)
+            require(full["parent_completion_verified"] is False)
+            require(denies(lambda:completion.aggregate(*a,model_completed=["a","b"])))
+            require(outcomes.transport_observation(acknowledged=True)["success_verified"] is False)
+        stage(CASES[7],completion_case)
+        def rollback_case():
+            bind=operations.bind("synthetic-rollback-operation","plan_checkpoint_review",fresh,{"uncertain_step_id":None})
+            con.execute("BEGIN IMMEDIATE")
+            try:
+                operations.atomic_local(con,bind,lambda:checkpoints.initialize(con,new,NOW),
+                    lambda result:operations.reconcile_checkpoints(con,new,result),NOW)
+            finally:
+                con.rollback()
+            require(operations.lookup(con,bind) is None)
+            require(checkpoints.load(con,new) is None)
+        stage(CASES[8],rollback_case)
+        def timeline_case():
+            p=timeline.project(con,old,NOW,environ=env)
+            require(p["status"]=="cancelled")
+            require(p["actual_outcome_verified"] is False)
+            require(p["native_verified_completed_count"]==0)
+            require(TOKEN not in json.dumps(p))
+        stage(CASES[9],timeline_case)
+        con.close()
+    passed=len(results)==len(CASES) and all(r["passed"] for r in results)
+    return {"schema":SCHEMA,"cases":results,"local_synthetic_gate_passed":passed,
+        "actual_external_execution_verified":False,"independent_native_effect_verified":False,
+        "live_runtime_acceptance_granted":False,"deployment_authorized":False,"grants_authority":False}
+
+if __name__=="__main__":
+    argparse.ArgumentParser(description="Run isolated planning acceptance matrix").parse_args()
+    report=run()
+    print(json.dumps(report,indent=2,sort_keys=True))
+    raise SystemExit(0 if report["local_synthetic_gate_passed"] else 1)

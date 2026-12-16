@@ -1,0 +1,3 @@
+# PR37-084 Model capability negotiation
+
+Server-owned immutable model registry and host setting MSC_MASTER_REASONING_MODEL (default native-symbolic-v1). Only the wired deterministic symbolic reasoning adapter is eligible; unknown/empty or unavailable selection and incompatible capabilities/budget hold before inference. Generation providers and placeholder models are not selectable. Receipt binds exact request, registry and engine revision and is checked against pinned replay in core/executive. No model call during selection, no external provider integration, fallback or authorization. Six regression methods. Compose exposes host-local setting without changing direct HTTPS ports or routing.

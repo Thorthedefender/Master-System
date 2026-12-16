@@ -139,6 +139,10 @@ def _candidate(c,scope,key,destination):
             or row["assertion_digest"]!=source["assertion_digest"] or row["destination_permission_digest"]!=grant[1]
             or any(row[k]!=source[k] for k in ("valid_from","valid_to","retain_until"))):
         raise PermissionError("memory_provenance_changed")
+    event=c.execute("SELECT status,reason,recorded_at FROM technical_memory_event WHERE candidate_id=? AND revision=?",
+        (cid,row["revision"])).fetchone()
+    if event is None or (event["status"],event["reason"],event["recorded_at"])!=(row["status"],row["reason"],row["changed_at"]):
+        raise PermissionError("memory_event_integrity_hold")
     return source,row
 
 
@@ -243,7 +247,7 @@ def decide(store,scope,body):
         if action in ("accept","decline") and row["status"]!="pending":
             raise ValueError("memory_candidate_not_pending")
         if action in ("retire","minimize") and row["status"]=="retired":
-            return _receipt(row)
+            raise ValueError("memory_already_retired")
         now=stamp()
         if action=="accept":
             eligible,reason=_eligible(c,scope,source,now[:10])
@@ -367,7 +371,7 @@ def candidate_status(store,scope,body):
 
 def _hold(c,scope,key,destination,source,grant,reason,now):
     hid="hold-"+digest([SCHEMA,scope.project,scope.principal,destination,key,source["assertion_digest"],grant[1]])
-    created=c.execute("INSERT OR IGNORE INTO technical_memory_hold VALUES(?,?,?,?,?,?,?,?,?,?)",
+    created=c.execute("INSERT OR IGNORE INTO technical_memory_hold VALUES(?,?,?,?,?,?,?,?,?,?,?)",
         (hid,scope.project,scope.principal,destination,*key,source["assertion_digest"],grant[1],reason,now)).rowcount==1
     return {"schema":SCHEMA,"hold_id":hid,"status":"held","reason":reason,"created":created}
 
@@ -523,8 +527,8 @@ def reconciliation(store,scope,destination):
                         state,reason="failed","candidate_index_mismatch"
                     elif eligible:
                         state,reason="eligible","not_submitted"
-                except PermissionError:
-                    state,reason="failed","candidate_provenance_mismatch"
+                except PermissionError as exc:
+                    state,reason="failed",("candidate_event_mismatch" if str(exc)=="memory_event_integrity_hold" else "candidate_provenance_mismatch")
                 else:
                     last=c.execute("""SELECT status,reason,recorded_at FROM technical_memory_event WHERE candidate_id=? AND revision=?""",
                         (row["candidate_id"],row["revision"])).fetchone()

@@ -107,5 +107,10 @@ REGISTRY = CapabilityRegistry((
     Capability("brain.state", 1, "GET", "/api/brain/state", 1, _CORE, "existing_native_read_boundary"),
     Capability("brain.cycle", 1, "POST", "/api/brain/cycle", 1, _CORE, "native_candidate_only_no_external_execution"),
     Capability("brain.feedback", 1, "POST", "/api/brain/feedback", 1, _CORE, "native_feedback_boundary_no_external_execution"),
+    Capability("world.state", 1, "GET", "/api/world/state", 1, ("world-model.sqlite3",), "existing_native_read_boundary"),
+    Capability("world.observe", 1, "POST", "/api/world/observe", 1, ("world-model.sqlite3",), "existing_native_write_boundary"),
+    Capability("world.relate", 1, "POST", "/api/world/relate", 1, ("world-model.sqlite3",), "existing_native_write_boundary"),
+    Capability("world.predict", 1, "POST", "/api/world/predict", 1, ("world-model.sqlite3",), "existing_native_write_boundary"),
+    Capability("world.resolve", 1, "POST", "/api/world/resolve", 1, ("world-model.sqlite3", "memory-fabric.sqlite3", "cognitive-fabric.sqlite3"), "existing_native_write_boundary"),
     Capability("master.runs", 1, "POST", "/api/master/runs", 0, (), "execution_disabled", "retired"),
 ))

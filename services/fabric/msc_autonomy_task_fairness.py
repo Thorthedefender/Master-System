@@ -34,6 +34,9 @@ def inspect(con,now,*,environ=None):
             continue
         if current<expiry(task["changed_at"]):
             raise PermissionError("autonomy_fairness_clock_regressed")
+        # Leave room for a release or uncertainty hold plus a terminal event.
+        if task["revision"]>tasks.MAX_EVENTS-3:
+            held+=1;continue
         try:
             tasks.require_current(con,task,current,environ)
         except PermissionError:

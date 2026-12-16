@@ -3,11 +3,14 @@ from datetime import timedelta
 from services.fabric import msc_autonomy_task_fairness as f
 from services.fabric import msc_autonomy_tasks as t
 from services.fabric import msc_autonomy_scheduler as s
-from tests.test_pr37_autonomy_tasks import TaskTests
+import unittest
+from tests import test_pr37_autonomy_tasks as fixtures
 from tests.test_pr37_autonomy_scheduler import definition
-from tests.test_pr37_autonomy_modes import NOW,env
+from tests.test_pr37_autonomy_modes import NOW,env,change
 
-class FairnessTests(TaskTests):
+class FairnessTests(unittest.TestCase):
+    setUp=fixtures.TaskTests.setUp
+    transition=fixtures.TaskTests.transition
     def reserve(self,task=None):
         p=task or self.task
         return f.reserve(self.con,p["task_id"],p["revision"],p["task_sha256"],self.now,environ=self.e)
@@ -26,3 +29,28 @@ class FairnessTests(TaskTests):
         self.con.commit();self.con.execute("BEGIN IMMEDIATE")
         self.reserve();self.con.rollback();self.con.execute("BEGIN IMMEDIATE")
         self.assertEqual(f.inspect(self.con,self.now,environ=self.e)["selected"],self.task)
+    def test_three_tasks_two_owners_capacity_and_progress(self):
+        self.con.rollback();self.con.execute("BEGIN IMMEDIATE")
+        change(self.con,self.g)
+        rows=[definition(),definition(schedule_id="schedule-two",action="inspect_component_contracts"),
+              definition(schedule_id="schedule-three",owner="operator-two",action="inspect_feature_matrix")]
+        self.e={**env(self.g),s.ENV:json.dumps(rows)}
+        s.reconcile(self.con,0,NOW,environ=self.e)
+        for row in rows:
+            sid=row["schedule_id"];pin=s.schedule_row(self.con,sid)[0]
+            nom=s.nominate(self.con,sid,1,pin["schedule_sha256"],self.now,environ=self.e)
+            t.materialize(self.con,nom,self.now)
+        a=f.inspect(self.con,self.now,environ=self.e)["selected"]
+        first=self.reserve(a)
+        b=f.inspect(self.con,self.now,environ=self.e)["selected"]
+        self.assertNotEqual(a["owner"],b["owner"])
+        second=self.reserve(b)
+        self.assertIsNone(f.inspect(self.con,self.now,environ=self.e)["selected"])
+        one=first if first["owner"]=="operator-one" else second
+        self.transition("CANCELLED","operator_cancelled",one)
+        next_task=f.inspect(self.con,self.now,environ=self.e)["selected"]
+        self.assertEqual(next_task["owner"],"operator-one")
+        self.assertNotEqual(next_task["task_id"],one["task_id"])
+    def test_corrupt_history_fails_closed(self):
+        self.con.execute("DELETE FROM cognitive_autonomy_task_events")
+        with self.assertRaises(ValueError):f.inspect(self.con,self.now,environ=self.e)

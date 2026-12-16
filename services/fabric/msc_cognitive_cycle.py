@@ -96,6 +96,7 @@ from services.fabric import msc_local_postconditions as local_postconditions
 from services.fabric import msc_plan_cancellation as cancellation
 from services.fabric import msc_plan_pause as pause_control
 from services.fabric.msc_completion_aggregation import from_evidence as aggregate_completion, verify_cycle_completion
+from services.fabric.msc_manual_handoff import assess as assess_handoff, verify_cycle_handoff
 from services.fabric.msc_plan_approval import DDL as PLAN_REVIEW_DDL, authorize as authorize_plan_review, review_receipt as plan_review_receipt, store_or_check as store_or_check_plan_review
 from services.fabric.msc_source_dependencies import index as source_index, validate_current, verify_current_cycle
 from services.fabric.msc_replay_cache import bind_dependencies
@@ -494,6 +495,7 @@ class CognitiveCycleEngine:
         information=missing_information(manifest=review_manifest,observations=observations,claim_receipt=claim_receipt,
                                         identity=identity_grounding,relationship=relationship_grounding)
         evidence["missing_information"]=information
+        evidence["manual_handoff"]=assess_handoff(evidence,explicit_scope())
         claim_gaps=list(manifest["gaps"])
         if information["prerequisites_unresolved"]:
             claim_gaps.append("missing_information_checklist")
@@ -663,6 +665,7 @@ class CognitiveCycleEngine:
         verify_cycle_goal(result)
         verify_cycle_decomposition(result)
         verify_cycle_completion(result)
+        verify_cycle_handoff(result)
         verify_cycle_plan_graph(result)
         verify_cycle_branches(result)
         verify_cycle_parallel(result)
@@ -957,6 +960,8 @@ class CognitiveCycleEngine:
                 verify_cycle_horizon(stored)
             if "completion_aggregation" in stored["evidence"]:
                 verify_cycle_completion(stored)
+            if "manual_handoff" in stored["evidence"]:
+                verify_cycle_handoff(stored)
             require_current_validity(stored,datetime.now(timezone.utc))
             verify_cycle_plan_revision(stored)
             stages=read_receipts(con,stored["runtime_context"]["run_id"])

@@ -18,6 +18,7 @@ from services.system.msc_master_reconstruction import RECONSTRUCTION_PATH, recon
 from services.system.msc_master_lab_registry import LAB_REGISTRY_PATH, registry_report
 from services.system.msc_master_lab_request import LAB_REQUEST_PATH, request_http
 from services.system.msc_master_lab_result import LAB_RESULT_PATH, result_http
+from services.system.msc_master_coverage import COVERAGE_PATH, coverage_report
 
 from services.system.msc_master_ownership import claim_entrypoint, owned_path, state_root, OwnershipError
 from services.system.msc_master_startup_migrations import BASE, apply_startup_migrations
@@ -388,6 +389,10 @@ def safe_path(rel):
     return p if p==ROOT or ROOT in p.parents else None
 
 def api(method,path,body,query=""):
+    if path == COVERAGE_PATH:
+        if method != 'GET': return 405, {'ok':False,'error':'coverage_read_only'}
+        try: return 200, coverage_report('server', ROOT, query)
+        except ValueError: return 400, {'ok':False,'error':'invalid_coverage_query'}
     if path == LAB_RESULT_PATH:
         return (403 if method == 'POST' else 405), {'ok':False,'error':'lab_result_review_http_only'}
     if path == LAB_REQUEST_PATH:
@@ -589,7 +594,7 @@ class H(BaseHTTPRequestHandler):
             return False
         # Only explicitly approved read-only diagnostics remain available in degraded boot.
         safe = {'/api/health', CONTRACT_PATH, INVENTORY_PATH, TOPOLOGY_PATH,
-                CATALOG_PATH, COMPATIBILITY_PATH, READINESS_PATH, LIFECYCLE_PATH, HEALTH_MATRIX_PATH, POLICY_PATH, PROVENANCE_PATH, ROLLOUT_PATH, FEATURE_PATH, COMPONENT_CONTRACT_PATH, INSPECTION_PATH, INTEGRITY_PATH, LAB_REGISTRY_PATH}
+                CATALOG_PATH, COMPATIBILITY_PATH, READINESS_PATH, LIFECYCLE_PATH, HEALTH_MATRIX_PATH, POLICY_PATH, PROVENANCE_PATH, ROLLOUT_PATH, FEATURE_PATH, COMPONENT_CONTRACT_PATH, INSPECTION_PATH, INTEGRITY_PATH, LAB_REGISTRY_PATH, COVERAGE_PATH}
         route = urlparse(self.path).path
         if route in safe:
             return False
@@ -600,6 +605,9 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         if self._boot_read_held(): return
         u=urlparse(self.path)
+        if u.path == COVERAGE_PATH:
+            try: return self.json(200, coverage_report(self.runtime_entrypoint, ROOT, u.query))
+            except ValueError: return self.json(400, {'ok':False,'error':'invalid_coverage_query'})
         if u.path == RECONSTRUCTION_PATH:
             return reconstruction_http(self, DB, u.query)
         if u.path == EXPORT_PATH:

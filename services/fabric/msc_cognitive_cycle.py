@@ -99,6 +99,7 @@ from services.fabric.msc_completion_aggregation import from_evidence as aggregat
 from services.fabric.msc_manual_handoff import assess as assess_handoff, verify_cycle_handoff
 from services.fabric import msc_planning_fairness as fairness
 from services.fabric import msc_autonomy_modes as autonomy_modes
+from services.fabric import msc_autonomy_allowlist as autonomy_allowlist
 from services.fabric import msc_decision_feedback as decision_feedback
 from services.fabric import msc_decision_timeline as decision_timeline
 import os
@@ -1433,6 +1434,32 @@ class CognitiveCycleEngine:
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             return autonomy_modes.transition(con,headers,body)
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def autonomy_action_preflight(self,headers,body,request):
+        """Review classification only; no invocation or claim."""
+        autonomy_allowlist.precheck(request)
+        review=self.recheck_plan_review(headers,body)
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            row=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(review["cycle_id"],)).fetchone()
+            if row is None:
+                raise PermissionError("autonomy_candidate_unavailable")
+            stored=json.loads(row[0])
+            cancellation.require_active(con,stored["cycle_id"])
+            pause_control.require_unpaused(con,stored["cycle_id"])
+            rejections.require_not_rejected(con,stored)
+            corrections.require_not_corrected(con,stored["cycle_id"])
+            verify_context(stored,stored["context_compression"])
+            verify_current_cycle(self,stored)
+            grant=authorize_plan_review(headers,body)
+            if plan_review_receipt(stored,grant)!=review:
+                raise PermissionError("plan_review_grant_changed")
+            now=datetime.now(timezone.utc)
+            require_current_validity(stored,now)
+            store_or_check_plan_review(con,review,record=False,now=now)
+            return autonomy_allowlist.assess(con,stored,review,request,now=now)
 
     def autonomy_status(self):
         with self._lock,self._connect() as con:

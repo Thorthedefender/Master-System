@@ -78,6 +78,8 @@ def status(con,*,environ=None,now=None):
         r=stored(con)
         result.update(configured_mode=r["mode"],revision=r["revision"],mode_sha256=r["mode_sha256"])
         if not r["revision"] or r["mode"]=="OFF":
+            if r["revision"]:
+                result["status"]="configured_off"
             return result
         matches=[g for g in policy(os.environ if environ is None else environ)
                  if digest(g)==r["grant_fingerprint"] and g["target_mode"]==r["mode"]

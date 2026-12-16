@@ -418,7 +418,7 @@ prebuild_target(){
     return 1
   fi
   local staged_compose="$build_root/deploy/unraid/compose.yml"
-  local stage_project="$PROJECT-preflight-$"
+  local stage_project="$PROJECT-preflight-$$"
   local staged=(docker compose --env-file "$ENV_FILE" -p "$stage_project" -f "$staged_compose")
   if ! "${staged[@]}" config >/dev/null 2>>"$PREBUILD_LOG"; then
     PREBUILD_FAILURE_PHASE="compose_config"

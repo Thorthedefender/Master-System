@@ -587,3 +587,29 @@ def inventory(store,scope,after="",limit=50):
             "automatic_accepted":0,"automatic_yield":0 if eligible else None,
             "items":page[:limit],"next":page[limit-1]["candidate_id"] if len(page)>limit else None,
             "read_only":True,"legacy_or_native_count":None}
+
+
+def accepted_page(store,scope,after="",limit=50):
+    """Canonical exact-content projection, not a native Memory Fabric index."""
+    scope.require("view")
+    if type(limit) is not int or not 1<=limit<=100:
+        raise ValueError("invalid_semantic_limit")
+    if after:
+        opaque(after)
+    today=stamp()[:10]
+    with closing(store.connect()) as c,c:
+        c.execute("BEGIN")
+        facts={}
+        for key,source,row in _rows(c,scope,today):
+            if row["status"]!="accepted" or _conflict(c,scope,row,today):
+                continue
+            public=_public(key,row)
+            item=facts.setdefault(row["content_id"],{"content_id":row["content_id"],"subject":public["subject"],
+                "property":public["property"],"value":public["value"],"provenance":[],"truth_confidence":None})
+            item["provenance"].append({k:public[k] for k in ("candidate_id","source_id","source_revision",
+                "start_byte","end_byte","span_sha256","transformation","revision","extraction_quality")})
+            item["provenance"][-1]["source_sha256"]=source["source_sha256"]
+        ids=[k for k in sorted(facts) if k>after]
+        return {"schema":SCHEMA,"items":[facts[k] for k in ids[:limit]],
+            "next":ids[limit-1] if len(ids)>limit else None,"visible_unique_records":len(facts),
+            "current_scope_enforced":True,"native_index_used":False}

@@ -63,6 +63,7 @@ from services.fabric.msc_independent_self_check import assess as assess_self_che
 from services.fabric.msc_goal_normalization import normalize as normalize_goal, assess as assess_goal, verify_cycle_goal
 from services.fabric.msc_goal_decomposition import normalize_tree, assess as assess_decomposition, verify_cycle_decomposition
 from services.fabric.msc_plan_graph import validate as validate_plan_graph, verify_cycle_plan_graph
+from services.fabric.msc_plan_alternatives import generate as generate_plan_alternatives, verify_cycle_plan_alternatives
 from services.fabric.msc_source_dependencies import index as source_index, validate_current, verify_current_cycle
 from services.fabric.msc_replay_cache import bind_dependencies
 from services.fabric.msc_private_reasoning_telemetry import measure, completed, summary as telemetry_summary
@@ -377,6 +378,8 @@ class CognitiveCycleEngine:
         decomposition_receipt=assess_decomposition(goal,observations,constraints,explicit_scope(),constraint_projection(logical,evidence,contradiction_graph,observations))
         evidence["goal_decomposition"]=decomposition_receipt
         evidence["plan_graph"]=graph_receipt
+        plan_alternatives=generate_plan_alternatives(goal,observations,constraints,explicit_scope(),constraint_projection(logical,evidence,contradiction_graph,observations))
+        evidence["plan_alternatives"]=plan_alternatives
         numerical_receipt=check_numerics(observations,constraint_projection(logical,evidence,contradiction_graph,observations))
         evidence["numerical_verification"]=numerical_receipt
         temporal_receipt=check_temporal(observations,constraint_projection(logical,evidence,contradiction_graph,observations))
@@ -391,7 +394,7 @@ class CognitiveCycleEngine:
         boundary=assess_boundary(goal=goal,constraints=constraints,observations=observations,memory=memory_recall,world=world_context,reasoning=reasoning,logical=logical)
         evidence["context_authority_boundary"]=boundary
         # Preserve the manifest already bound to the claim receipt; use a derived checklist view.
-        review_manifest={**manifest,"gaps":sorted(set(manifest["gaps"])|({"opposing_evidence_review_required"} if counterexamples["review_hold"] else set())|({"alternative_hypotheses_review_required"} if alternatives["review_hold"] else set())|({"causal_evidence_review_required"} if causal_guard["review_hold"] else set())|({"step_dependency_review_required"} if consistency["review_hold"] else set())|({"hard_constraint_review_required"} if constraint_receipt["review_hold"] else set())|({"numerical_review_required"} if numerical_receipt["review_hold"] else set())|({"temporal_review_required"} if temporal_receipt["review_hold"] else set())|({"context_authority_review_required"} if boundary["review_hold"] else set())|({"reasoning_termination_review_required"} if logical["reasoning_termination"]["review_hold"] else set())|({"domain_review_required"} if domain_receipt["review_hold"] else set())|({"intent_review_required"} if intent_receipt["review_hold"] else set())|({"multi_goal_review_required"} if multi_goal_receipt["review_hold"] else set())|({"goal_normalization_review_required"} if goal_receipt["review_hold"] else set())|({"goal_decomposition_review_required"} if decomposition_receipt["review_hold"] else set())|({"plan_graph_review_required"} if graph_receipt["review_hold"] else set()))}
+        review_manifest={**manifest,"gaps":sorted(set(manifest["gaps"])|({"opposing_evidence_review_required"} if counterexamples["review_hold"] else set())|({"alternative_hypotheses_review_required"} if alternatives["review_hold"] else set())|({"causal_evidence_review_required"} if causal_guard["review_hold"] else set())|({"step_dependency_review_required"} if consistency["review_hold"] else set())|({"hard_constraint_review_required"} if constraint_receipt["review_hold"] else set())|({"numerical_review_required"} if numerical_receipt["review_hold"] else set())|({"temporal_review_required"} if temporal_receipt["review_hold"] else set())|({"context_authority_review_required"} if boundary["review_hold"] else set())|({"reasoning_termination_review_required"} if logical["reasoning_termination"]["review_hold"] else set())|({"domain_review_required"} if domain_receipt["review_hold"] else set())|({"intent_review_required"} if intent_receipt["review_hold"] else set())|({"multi_goal_review_required"} if multi_goal_receipt["review_hold"] else set())|({"goal_normalization_review_required"} if goal_receipt["review_hold"] else set())|({"goal_decomposition_review_required"} if decomposition_receipt["review_hold"] else set())|({"plan_graph_review_required"} if graph_receipt["review_hold"] else set())|({"plan_alternatives_review_required"} if plan_alternatives["review_hold"] else set()))}
         information=missing_information(manifest=review_manifest,observations=observations,claim_receipt=claim_receipt,
                                         identity=identity_grounding,relationship=relationship_grounding)
         evidence["missing_information"]=information
@@ -563,6 +566,7 @@ class CognitiveCycleEngine:
         verify_cycle_goal(result)
         verify_cycle_decomposition(result)
         verify_cycle_plan_graph(result)
+        verify_cycle_plan_alternatives(result)
         verify_cycle_self_check(result)
         evidence["structured_inference"]=build_inference(result)
         verify_cycle_inference(result)

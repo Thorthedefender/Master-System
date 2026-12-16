@@ -7,6 +7,7 @@ free-text entailment, automatic winner or confidence aggregation.
 import hashlib
 import json
 from services.fabric.msc_context_budget import canonical
+from services.fabric.msc_rule_applicability import check_condition, applicable
 from services.fabric.msc_source_authority import source_descriptor
 
 SCHEMA="MSC-COGNITIVE-CONTRADICTION-GRAPH-1.0"
@@ -98,14 +99,8 @@ def guarded_rounds(facts,rules,max_rounds,protected,blocked_key,compare):
         for rule in rules:
             if not rule["enabled"] or rule["rule_id"] in fired:
                 continue
-            checks=[]
-            for condition in rule["when"]:
-                actual=current.get(condition["fact"])
-                op,expected=condition["op"],condition.get("value")
-                passed=(typed_equal(actual,expected) if op=="eq" else not typed_equal(actual,expected) if op=="neq" else
-                        any(typed_equal(actual,v) for v in expected) if op=="in" and type(expected) is list else compare(actual,op,expected))
-                checks.append({**condition,"actual":actual,"passed":passed})
-            if not all(x["passed"] for x in checks):
+            checks=[check_condition(current,condition) for condition in rule["when"]]
+            if not applicable(checks):
                 continue
             proposed=dict(rule["then"])
             proposed_count+=len(proposed)

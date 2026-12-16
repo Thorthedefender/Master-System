@@ -18,6 +18,7 @@ from pathlib import Path
 from services.storage.msc_sqlite import durable_connect
 from services.fabric.msc_contradiction_graph import guarded_rounds
 from services.fabric.msc_counterexample_search import search as search_counterexamples
+from services.fabric.msc_rule_applicability import check_condition, applicable, KINDS
 from typing import Any
 
 
@@ -150,7 +151,14 @@ class LogicRuleStore:
                 raise ValueError("condition fact is required")
             if op not in ALLOWED_OPS:
                 raise ValueError(f"unsupported operator: {op}")
-            out.append({"fact": fact, "op": op, "value": _json_value(raw.get("value"))})
+            kind=raw.get("kind","premise")
+            if type(kind) is not str or kind not in KINDS:
+                raise ValueError("invalid rule condition kind")
+            if op=="exists" and type(raw.get("value")) is not bool:
+                raise ValueError("exists requires a boolean operand")
+            out.append({"fact": fact, "op": op, "value": _json_value(raw.get("value")), **({"kind":kind} if kind!="premise" else {})})
+        if not any(x.get("kind","premise")=="premise" for x in out):
+            raise ValueError("rule requires at least one positive premise")
         return out
 
     def _validate_conclusions(self, conclusions: Any) -> dict[str, Any]:
@@ -236,15 +244,8 @@ class LogicRuleStore:
                 for rule in rules:
                     if not rule["enabled"] or rule["rule_id"] in fired:
                         continue
-                    checks = []
-                    matched = True
-                    for condition in rule["when"]:
-                        actual = current.get(condition["fact"])
-                        passed = _compare(actual, condition["op"], condition.get("value"))
-                        checks.append({**condition, "actual": actual, "passed": passed})
-                        if not passed:
-                            matched = False
-                    if not matched:
+                    checks = [check_condition(current,condition) for condition in rule["when"]]
+                    if not applicable(checks):
                         continue
                     derived, held = {}, {}
                     proposed = dict(rule["then"])

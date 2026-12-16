@@ -2,7 +2,7 @@
 import hashlib
 import re
 from services.fabric.msc_context_budget import canonical
-from services.fabric.msc_logic_rules import _compare
+from services.fabric.msc_rule_applicability import check_condition, truth
 
 SCHEMA="MSC-MATERIAL-CLAIM-VERIFICATION-1.0"
 MAX_CLAIMS=512
@@ -14,18 +14,7 @@ def digest(value):
     return hashlib.sha256(canonical(value)).hexdigest()
 
 def matches(actual,op,expected):
-    if op=="eq":
-        return canonical(actual)==canonical(expected)
-    if op=="neq":
-        return canonical(actual)!=canonical(expected)
-    if op=="in":
-        return type(expected) is list and any(canonical(actual)==canonical(v) for v in expected)
-    if op not in {"gt","gte","lt","lte","contains","exists"}:
-        return False
-    try:
-        return _compare(actual,op,expected)
-    except (TypeError,ValueError,OverflowError):
-        return False
+    return truth(actual,op,expected) is True
 
 def verify_claims(*,manifest,observations,runtime_facts,seed,logical,graph):
     """Resolve exact local references; no caller-supplied citation is trusted.
@@ -80,6 +69,8 @@ def verify_claims(*,manifest,observations,runtime_facts,seed,logical,graph):
         if type(checks) is not list or not 1<=len(checks)<=32:
             reasons.add("missing_or_invalid_premises")
             checks=[]
+        if not any(type(x) is dict and x.get("kind","premise")=="premise" for x in checks):
+            reasons.add("missing_positive_premise")
         for check in checks:
             if type(check) is not dict or type(check.get("fact")) is not str:
                 reasons.add("invalid_premise")
@@ -92,7 +83,7 @@ def verify_claims(*,manifest,observations,runtime_facts,seed,logical,graph):
             value,ref=source
             if ("actual" not in check or check.get("passed") is not True
                     or digest(value)!=digest(check["actual"])
-                    or not matches(value,check.get("op"),check.get("value"))):
+                    or not check_condition({key:value},check)["passed"]):
                 reasons.add("premise_value_or_condition_mismatch")
                 continue
             refs.append(ref)

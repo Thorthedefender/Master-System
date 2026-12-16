@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128 and 137 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136 and 138–142 partially implemented, validation pending; 143–500 remain OPEN. No transaction formally accepted.
+Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128, 137 and 143 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142 and 144 partially implemented, validation pending; 145–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -179,8 +179,8 @@ Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 11
 | PR37-140 | PARTIAL_VALIDATION_PENDING | Completion aggregation |
 | PR37-141 | PARTIAL_VALIDATION_PENDING | Plan cancellation |
 | PR37-142 | PARTIAL_VALIDATION_PENDING | Pause/resume verification |
-| PR37-143 | OPEN | Manual handoff |
-| PR37-144 | OPEN | Planning fairness |
+| PR37-143 | IMPLEMENTED_VALIDATION_PENDING | Manual handoff |
+| PR37-144 | PARTIAL_VALIDATION_PENDING | Planning fairness |
 | PR37-145 | OPEN | Decision feedback |
 | PR37-146 | OPEN | Deterministic planning replay |
 | PR37-147 | OPEN | Adversarial plan tests |
@@ -980,3 +980,10 @@ Next scoped transaction: PR37-141 (Plan cancellation).
 PR37-141 `efd8b93`: durable revision-bound cancellation fence, retained uncertainty inventory, targeted deferred-review invalidation and logical reservation release under the same SQLite transaction. PARTIAL: no native external worker stop, complete effect inventory or reversal verification; cancellation requires a current existing review grant. PR37-142 `3ffd17f`: bounded durable pause generation journal, exact checkpoint pin, current authorization and source/validity checks for review-only resume, pause fences in local write paths, stale checkpoint/uncertainty denial. Also corrects correction-loop indentation introduced in 141. PARTIAL: no external worker pause/resume adapter or independent effect reconciliation. Fifteen regression methods added, unexecuted; full checkout/runtime verification not performed. Additive cancellation/pause tables require migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136 and 138–142 remain partial.
 
 Next scoped transaction: PR37-143 (Manual handoff).
+
+
+## PR37 implementation batch 143–144
+
+PR37-143 `7afe23c`: fixed structured prerequisite checklist, exact native step-blocker recovery codes, non-executing recovery choices, scoped target-count preview and immutable core/executive verification. No raw credentials requested or arbitrary blocker text echoed; no new owner authentication or intervention endpoint. PR37-144 `71c0870`: bounded explicit current-grant review nominations, strict safety-remediation priority, 60-second ordinary-work aging, least-recently-nominated project ordering, native sequence tie break, durable single nomination per cycle. PARTIAL: live runtime admits legacy-shared only; multi-project fairness is a synthetic policy model, not verified isolation or guaranteed service. Continuous safety work may delay ordinary work. No autonomous worker/queue discovery. Fourteen regression methods added, unexecuted; full checkout/runtime verification not performed. Additive nomination table/index requires migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142 and 144 remain partial.
+
+Next scoped transaction: PR37-145 (Decision feedback).

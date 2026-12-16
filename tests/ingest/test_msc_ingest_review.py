@@ -63,9 +63,20 @@ class IngestReviewTests(unittest.TestCase):
                 actor="control-center", note="approved as candidate only",
             )
             counts = store.queue_counts()
-            self.assertEqual(counts["artifacts_review_required"], 1)
+            # Approval changes the stored disposition. The legacy counters
+            # group all statuses, not an immutable original-classifier history.
+            self.assertEqual(counts.get("artifacts_review_required", 0), 0)
+            self.assertEqual(counts["artifacts_approved_for_downstream_import"], 1)
             self.assertEqual(counts["artifacts_active_review_required"], 0)
             self.assertEqual(counts["jobs_active_review_or_quarantine"], 0)
+            with store.connect() as conn:
+                receipts = conn.execute(
+                    "SELECT from_lane,to_lane,change_kind FROM ingest_queue_transitions ORDER BY seq"
+                ).fetchall()
+            self.assertEqual([tuple(row) for row in receipts], [
+                ("", "REVIEW_REQUIRED", "insert"),
+                ("REVIEW_REQUIRED", "", "update"),
+            ])
 
     def test_reroute_then_approve_builds_handoff_without_mutating_classifier_output(self):
         with tempfile.TemporaryDirectory(prefix="msc-ingest-review-") as td:

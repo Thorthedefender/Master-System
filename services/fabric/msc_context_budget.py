@@ -42,7 +42,12 @@ class ContextBudget:
             if type(item) is not dict:
                 self.omitted[lane]["invalid_record"]+=1
                 continue
-            self.payload[lane].append(item)
+            try:
+                detached=json.loads(canonical(item))
+            except (ValueError,TypeError,UnicodeError,RecursionError,OverflowError):
+                self.omitted[lane]["invalid_record"]+=1
+                continue
+            self.payload[lane].append(detached)
             try:
                 fits=len(canonical(self.payload))<=self.limit
             except (ValueError,TypeError,UnicodeError,RecursionError,OverflowError):
@@ -53,7 +58,7 @@ class ContextBudget:
                 self.payload[lane].pop()
                 self.omitted[lane]["byte_budget"]+=1
         self.accepted[lane]=len(self.payload[lane])
-        return list(self.payload[lane])
+        return json.loads(canonical(self.payload[lane]))
 
     def receipt(self):
         if self._next!=len(LANES):

@@ -56,6 +56,7 @@ from services.fabric.msc_replay_cache import cache_scope, receipt as replay_cach
 from services.fabric.msc_conclusion_revision import snapshot as conclusion_snapshot, verify_cycle_revision, compare as compare_conclusions
 from services.fabric.msc_evidence_rationale import build as build_rationale, verify_cycle_rationale, history_preview
 from services.fabric.msc_domain_reasoning import inspect as inspect_domain, verify_cycle_domain
+from services.fabric.msc_long_context_preservation import check as check_long_context, verify_cycle_long_context
 from services.fabric.msc_context_manifest import explicit_scope
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
@@ -527,6 +528,8 @@ class CognitiveCycleEngine:
         checkpoint()
         evidence["conclusion_revision"]=conclusion_snapshot(result)
         verify_cycle_revision(result)
+        evidence["long_context_preservation"]=check_long_context(result)
+        verify_cycle_long_context(result)
         evidence["evidence_rationale"]=build_rationale(result)
         verify_cycle_rationale(result)
         verify_cycle_domain(result)

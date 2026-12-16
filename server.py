@@ -13,6 +13,7 @@ from contextlib import closing
 from contextvars import ContextVar
 from services.system.msc_master_inspection import INSPECTION_PATH, inspect_status
 from services.system.msc_master_state_export import EXPORT_PATH, export_http
+from services.system.msc_master_record_integrity import inspect_record, repair_preview, INTEGRITY_PATH
 
 from services.system.msc_master_ownership import claim_entrypoint, owned_path, state_root, OwnershipError
 from services.system.msc_master_startup_migrations import BASE, apply_startup_migrations
@@ -135,7 +136,7 @@ def scan_capabilities():
     rows=capability_registry(); ts=now()
     # Enrich with latest health observations where the target is the route.
     latest=latest_health() or {}; checks=latest.get('checks',[])
-    health_by_target={x.get('target'):x.get('status') for x in checks}
+    health_by_target={x.get('target'):x.get('status') for x in checks if x.get('integrity_status') == 'validated'}
     for r in rows:
         r['health_status']=health_by_target.get(r['route'],'unknown')
     c=db()
@@ -150,10 +151,7 @@ def scan_capabilities():
 
 def latest_capabilities(*, limit=None):
     rows=q('SELECT * FROM capabilities ORDER BY route' + (' LIMIT ?' if limit is not None else ''), (limit,) if limit is not None else ())
-    for r in rows:
-        try:r['evidence']=json.loads(r['evidence'])
-        except Exception:pass
-    return rows
+    return [inspect_record('capabilities', r) for r in rows]
 
 def roadmap_snapshot():
     r=load_json(ROOT/'full-roadmap.json',{}) or {}
@@ -296,7 +294,12 @@ def run_health():
 def latest_health(*, limit=None):
     run=one('SELECT * FROM health_runs ORDER BY created_at DESC LIMIT 1')
     if not run: return None
-    return {'run':run,'checks':q('SELECT * FROM health_checks WHERE run_id=? ORDER BY name,id' + (' LIMIT ?' if limit is not None else ''),(run['id'],limit) if limit is not None else (run['id'],))}
+    checked_run = inspect_record('health_runs', run)
+    if checked_run['integrity_status'] != 'validated':
+        return {'run':None,'checks':[],'status':'integrity_held','quarantine':checked_run,
+                'refresh_required':True}
+    checks = q('SELECT * FROM health_checks WHERE run_id=? ORDER BY name,id' + (' LIMIT ?' if limit is not None else ''),(run['id'],limit) if limit is not None else (run['id'],))
+    return {'run':checked_run,'checks':[inspect_record('health_checks', row) for row in checks]}
 
 
 def sync_work():
@@ -306,6 +309,7 @@ def sync_work():
     # Capability gaps -> issues. Keep existing manually-created issues intact.
     caps=latest_capabilities()
     for c in caps:
+        if c.get('integrity_status') != 'validated': continue
         impl=c.get('implementation_status','unknown')
         contract=c.get('contract_status','')
         if impl in {'implemented','healthy'} and contract not in {'placeholder_contract','planned_structure_only','deferred_roadmap_drift'}:
@@ -322,6 +326,7 @@ def sync_work():
     lh=latest_health()
     if lh:
         for h in lh['checks']:
+            if h.get('integrity_status') != 'validated': continue
             if h.get('status') in {'warn','fail'}:
                 code='health_'+h.get('name','unknown').replace(':','_').replace('/','_')
                 create_issue('critical' if h.get('status')=='fail' and h.get('severity')=='critical' else 'warning',
@@ -379,6 +384,8 @@ def safe_path(rel):
     return p if p==ROOT or ROOT in p.parents else None
 
 def api(method,path,body,query=""):
+    if path == INTEGRITY_PATH and method != 'GET':
+        return 405, {'ok':False,'error':'integrity_preview_read_only'}
     if path == EXPORT_PATH:
         return 403 if method == 'GET' else 405, {'ok':False,'error':'export_http_authorization_required' if method == 'GET' else 'export_read_only'}
     if method != 'GET':
@@ -387,6 +394,8 @@ def api(method,path,body,query=""):
         return _api(method,path,body)
     token = _INSPECTION_READ.set(True)
     try:
+        if path == INTEGRITY_PATH:
+            return 200, repair_preview(DB, query)
         if path == INSPECTION_PATH:
             return 200, inspect_status(DB, query)
         return _api(method,path,body)
@@ -566,7 +575,7 @@ class H(BaseHTTPRequestHandler):
             return False
         # Only explicitly approved read-only diagnostics remain available in degraded boot.
         safe = {'/api/health', CONTRACT_PATH, INVENTORY_PATH, TOPOLOGY_PATH,
-                CATALOG_PATH, COMPATIBILITY_PATH, READINESS_PATH, LIFECYCLE_PATH, HEALTH_MATRIX_PATH, POLICY_PATH, PROVENANCE_PATH, ROLLOUT_PATH, FEATURE_PATH, COMPONENT_CONTRACT_PATH, INSPECTION_PATH}
+                CATALOG_PATH, COMPATIBILITY_PATH, READINESS_PATH, LIFECYCLE_PATH, HEALTH_MATRIX_PATH, POLICY_PATH, PROVENANCE_PATH, ROLLOUT_PATH, FEATURE_PATH, COMPONENT_CONTRACT_PATH, INSPECTION_PATH, INTEGRITY_PATH}
         route = urlparse(self.path).path
         if route in safe:
             return False

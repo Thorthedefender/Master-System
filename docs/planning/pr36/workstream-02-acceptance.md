@@ -33,3 +33,17 @@ Do not deploy or clear quarantine based solely on implementation status.
 ## Validation status at implementation checkpoint
 
 Regression fixtures: `tests/ingest/test_pr36_recovery_controls.py` (permissions, restart/fairness, legacy history, network/crash/storage). Load harness: `ops/maintenance/msc_ingest_recovery_load.py` (100,000 synthetic operations in 100 jobs, skewed distribution, restart each page). Both are added but unexecuted; do not report benchmark performance until run. Full historical database migration and production reconciliation gates remain open.
+
+## Isolated synthetic selector evidence
+
+Local checkout remains blocked by GitHub DNS resolution. A manually copied selector and minimal supporting definitions ran against a synthetic indexed SQLite database with 100,000 operations, 100 jobs, and 99,901 operations in the largest job. SQLite was reopened for every page. All 100 distinct jobs were reached in five pages of 20, without duplicate job selection within the traversal. No network dispatch occurred.
+
+| Page | Latency (ms) | Selected jobs |
+|---:|---:|---:|
+| 1 | 222.585 | 20 |
+| 2 | 4.186 | 20 |
+| 3 | 2.530 | 20 |
+| 4 | 2.599 | 20 |
+| 5 | 2.929 | 20 |
+
+Median 2.929 ms, max 222.585 ms, peak Python allocation 13,376 bytes (SQLite native memory excluded). The first skewed job page is materially slower. This reproduction does not establish actual service throughput, full benchmark parity, migration safety or production SLA. See [isolated evidence](workstream-02-isolated-load-evidence.json).

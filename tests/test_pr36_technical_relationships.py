@@ -1,4 +1,5 @@
 """Synthetic non-person explicit technical declarations; no corpus analysis."""
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -7,7 +8,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 from services.identity.msc_identity_store import HumanIdentityStore
-from services.identity.msc_technical_relationships import authorize_technical,declare,ontology
+from services.identity.msc_technical_relationships import (authorize_technical,declare,ontology,retire,structured_reference,
+    graph_page,graph_walk,graph_metrics,integrity_scan,orphan_preview)
 
 
 TOKEN="technical-fixture-token-"+"x"*32
@@ -24,9 +26,10 @@ class TechnicalRelationshipTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.store=HumanIdentityStore(Path(temp.name)/"fixture.sqlite3")
         self.grant={"token_sha256":hashlib.sha256(TOKEN.encode()).hexdigest(),
-            "project":"fixture-project","principal":"fixture-principal","actions":["declare","view_ontology"],
+            "project":"fixture-project","principal":"fixture-principal","actions":["declare","view_ontology","view_graph","withdraw","delete"],
             "endpoints":[{"endpoint_id":i,"kind":k} for i,k in
-                [("service-a","service"),("service-b","service"),("file-a","file"),("file-b","file")]],
+                [("service-a","service"),("service-b","service"),("file-a","file"),("file-b","file"),("doc-a","document"),("doc-b","document"),("project-a","project"),
+                 ("artifact-a","artifact"),("artifact-b","artifact"),("package-a","package"),("package-b","package")]],
             "declarations":[{**d,"permission_ref":"explicit-fixture-authorization"} for d in
                 [declaration("one"),declaration("two"),declaration("reverse","depends_on","service-b","service-a"),
                  declaration("sym","equivalent_version","file-a","file-b")]]}
@@ -84,6 +87,147 @@ class TechnicalRelationshipTests(unittest.TestCase):
                 authorize_technical("Bearer "+TOKEN,"fixture-project")
         self.assertFalse(ontology(self.scope)["inference_permitted"])
         self.assertFalse(ontology(self.scope)["person_endpoints_permitted"])
+
+
+    def grant_more(self,*declarations):
+        self.grant["declarations"].extend({**d,"permission_ref":"explicit-fixture-authorization"} for d in declarations)
+        with patch.dict(os.environ,{"MSC_TECHNICAL_RELATIONSHIP_GRANTS":json.dumps([self.grant])}):
+            self.scope=authorize_technical("Bearer "+TOKEN,"fixture-project")
+
+    def page(self):
+        return graph_page(self.store,self.scope)["items"]
+
+    def test_conflict_negation_and_unknown_candidate(self):
+        negative={**declaration("neg"),"polarity":"negative"}
+        unknown={**declaration("unknown-kind","custom-predicate"),"hold":"unsupported_predicate"}
+        ambiguous={**declaration("ambiguous"),"hold":"ambiguous_endpoint"}
+        self.grant_more(negative,unknown,ambiguous)
+        self.add(declaration("one"))
+        self.assertEqual(self.add(negative)["status"],"held")
+        self.assertEqual(self.add(unknown)["status"],"held")
+        self.assertEqual(self.add(ambiguous)["status"],"held")
+        self.assertEqual(self.counts(),(1,1))
+        self.assertEqual(self.page(),[])
+        self.assertEqual(graph_metrics(self.store,self.scope)["unresolved_assertions"],3)
+        # A narrower grant must not bypass the negative assertion.
+        narrow={**self.grant,"declarations":[self.grant["declarations"][0]]}
+        with patch.dict(os.environ,{"MSC_TECHNICAL_RELATIONSHIP_GRANTS":json.dumps([narrow])}):
+            scope=authorize_technical("Bearer "+TOKEN,"fixture-project")
+            self.assertEqual(graph_page(self.store,scope)["items"],[])
+
+    def test_negative_first_has_no_positive_edge(self):
+        neg={**declaration("neg"),"polarity":"negative"}
+        self.grant_more(neg)
+        self.assertEqual(self.add(neg)["status"],"negative")
+        self.assertEqual(self.add(declaration("one"))["status"],"held")
+        self.assertEqual(self.counts(),(0,0))
+
+    def test_dates_supersession_and_retirement(self):
+        future={**declaration("future"),"valid_from":"9999-01-01","valid_to":"9999-12-31"}
+        expired={**declaration("expired"),"retain_until":"2000-01-01"}
+        revised={**declaration("one","depends_on","service-b","service-a"),"source_revision":"v2","supersedes_revision":"v1"}
+        self.grant_more(future,expired,revised)
+        first=self.add(declaration("one"))
+        self.add(future)
+        self.assertEqual(self.add(expired)["status"],"rejected")
+        self.assertEqual(len(self.page()),1)
+        new=self.add(revised)
+        self.assertNotEqual(first["edge_id"],new["edge_id"])
+        self.assertEqual([x["edge_id"] for x in self.page()],[new["edge_id"]])
+        key={k:revised[k] for k in ("source_id","occurrence_id","source_revision")}
+        self.assertEqual(retire(self.store,self.scope,{**key,"action":"withdraw","confirm":True})["status"],"withdrawn")
+        self.assertEqual(self.page(),[])
+        self.assertTrue(self.add(revised)["idempotent_replay"])
+        self.assertEqual(self.add(revised)["status"],"withdrawn")
+        with self.assertRaises(ValueError):
+            self.add({**declaration("one"),"valid_from":"2027-02-30"})
+        with self.assertRaises(ValueError):
+            self.add({**declaration("one"),"valid_from":"2027-01-02","valid_to":"2027-01-01"})
+
+    def test_structured_reference_types(self):
+        items=[
+            ("doc","document_citation","references","doc-a","doc-b"),
+            ("member","project_member","contains","project-a","file-a"),
+            ("build","build_input","derived_from","artifact-a","file-a"),
+            ("package","package_dependency","depends_on","package-a","package-b"),
+            ("file","file_dependency","depends_on","file-a","file-b"),
+            ("service","service_dependency","depends_on","service-a","service-b"),
+            ("attachment","evidence_attachment","attached_to","doc-a","artifact-b")]
+        self.grant_more(*(declaration(o,p,l,r) for o,k,p,l,r in items))
+        for o,k,p,l,r in items:
+            body=declaration(o,p,l,r)
+            body.pop("predicate")
+            result=structured_reference(self.store,self.scope,{**body,"schema":"MSC-TECHNICAL-REFERENCE-1.0","kind":k,"confirm":True})
+            self.assertEqual(result["status"],"active")
+        self.assertEqual(self.counts(),(7,7))
+        self.assertEqual(len(self.page()),7)
+        with self.assertRaises(PermissionError):
+            structured_reference(self.store,self.scope,{"schema":"MSC-TECHNICAL-REFERENCE-1.0","kind":"document_citation",
+                "source_id":"fixture-manifest","occurrence_id":"doc","source_revision":"v1",
+                "from_id":"service-a","to_id":"service-b","confirm":True})
+
+    def test_pagination_cycle_provenance_and_scope(self):
+        self.add(declaration("one"))
+        self.add(declaration("two"))
+        self.add(declaration("reverse","depends_on","service-b","service-a"))
+        p1=graph_page(self.store,self.scope,limit=1)
+        p2=graph_page(self.store,self.scope,after=p1["next"],limit=1)
+        self.assertIsNone(p2["next"])
+        self.assertNotEqual(p1["items"][0]["edge_id"],p2["items"][0]["edge_id"])
+        self.assertEqual(sum(len(e["provenance"]) for e in self.page()),3)
+        self.assertTrue(any(e["cycle"] for e in graph_walk(self.store,self.scope,"service-a")["items"]))
+        self.assertTrue(graph_walk(self.store,self.scope,"service-a",limit=1)["truncated"])
+        with self.assertRaises(PermissionError):
+            graph_walk(self.store,self.scope,"not-authorized")
+        with self.assertRaises(ValueError):
+            graph_page(self.store,self.scope,limit=101)
+
+    def test_integrity_and_explicit_orphan_preview(self):
+        replacement={**declaration("one","depends_on","service-b","service-a"),"source_revision":"v2","supersedes_revision":"v1"}
+        self.grant_more(replacement)
+        self.add(declaration("one"))
+        with self.store.connect() as c:
+            c.execute("DELETE FROM technical_relationship_occurrence")
+        self.assertEqual(self.page(),[])
+        self.assertEqual(integrity_scan(self.store,self.scope)["findings"],{"missing_occurrence":1})
+        result=orphan_preview(self.store,self.scope,{"source_id":"fixture-manifest","occurrence_id":"one","source_revision":"v1","replacement_revision":"v2"})
+        self.assertTrue(result["read_only"])
+        self.assertEqual(result["replacement"]["to_id"],"service-a")
+        self.assertEqual(self.counts(),(1,0))
+        with self.assertRaises(PermissionError):
+            orphan_preview(self.store,self.scope,{"source_id":"fixture-manifest","occurrence_id":"one","source_revision":"v1","replacement_revision":"v3"})
+
+    def test_concurrent_declaration_and_event_dedup(self):
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results=list(pool.map(lambda _:self.add(declaration("one")),range(8)))
+        self.assertEqual(sum(x["edge_created"] for x in results),1)
+        self.assertEqual(sum(x["occurrence_created"] for x in results),1)
+        self.assertEqual(self.counts(),(1,1))
+        with self.store.connect() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM technical_relationship_event").fetchone()[0],1)
+
+    def test_atomic_rollback_and_delete_gate(self):
+        with self.store.connect() as c:
+            c.execute("""CREATE TRIGGER fixture_failure BEFORE INSERT ON technical_relationship_event
+                BEGIN SELECT RAISE(ABORT,'synthetic failure'); END""")
+        import sqlite3
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.add(declaration("one"))
+        self.assertEqual(self.counts(),(0,0))
+        with self.store.connect() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM technical_relationship_assertion").fetchone()[0],0)
+            c.execute("DROP TRIGGER fixture_failure")
+        self.add(declaration("one"))
+        key={k:declaration("one")[k] for k in ("source_id","occurrence_id","source_revision")}
+        restricted={**self.grant,"actions":["declare","view_graph"]}
+        with patch.dict(os.environ,{"MSC_TECHNICAL_RELATIONSHIP_GRANTS":json.dumps([restricted])}):
+            scope=authorize_technical("Bearer "+TOKEN,"fixture-project")
+            with self.assertRaises(PermissionError):
+                retire(self.store,scope,{**key,"action":"delete","confirm":True})
+        self.assertEqual(len(self.page()),1)
+        self.assertEqual(retire(self.store,self.scope,{**key,"action":"delete","confirm":True})["status"],"deleted")
+        self.assertEqual(self.page(),[])
+        self.assertEqual(self.counts(),(1,1))
 
 
 if __name__=="__main__":

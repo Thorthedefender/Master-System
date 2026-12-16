@@ -57,3 +57,9 @@ Evidence: `docs/migrations/source-audit/PR33-TXN-297-COVERAGE-AUDIT.json`, `docs
 
 - Optional owner deployment JSON policy selects normal/high-power worker and RAM-reserve budgets in an explicit local-time window; rechecks CPU and memory at bounded read-batch boundaries. CPU affinity now also respects detected cgroup v2 quota. Unknown or inadequate configured RAM headroom stops new batches. Existing default serial discovery and no automatic imports retained.
 - GPU execution remains disabled for read-only discovery; actual GPU/native write scheduling, global resource reservations and host throughput acceptance remain open. See `docs/migrations/source-audit/PR33-TXN-315-RESOURCE-POLICY.md`. Seven synthetic regression cases authored, not executed. No GitHub Actions.
+
+## Final release prerequisite inventory (316)
+
+- Historical TX001 executable debt verified against its original 00–81 receipt; run #20 also explicitly passed both named TX001 runtime tests. Later implementation changes require new verification. PR43 reported mergeable at c55d2d2; no merge performed.
+- Added final release preflight covering every 297–315 acceptance row plus current TX001, capability parity/dispositions, overlay and gap reconciliation, authority boundaries, executable shards and mergeability review. It checks local receipt hashes and pinned build/inventory identity without authenticating source or granting acceptance. TX316 is not its own prerequisite; the existing final CI ledger gate remains intact. See `docs/migrations/source-audit/PR33-TXN-316-RELEASE-PREFLIGHT.md`.
+- Eight synthetic tests authored, not executed. All 20 acceptance rows remain open. No Actions triggered, no release or merge authorized.

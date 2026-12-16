@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–087, 089–090, 092–093, 095, 097–099 and 101–103 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–106 partially implemented, validation pending; 107–500 remain OPEN. No transaction formally accepted.
+Transactions 001–087, 089–090, 092–093, 095, 097–099 and 101–103 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–108 partially implemented, validation pending; 109–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -143,8 +143,8 @@ Transactions 001–087, 089–090, 092–093, 095, 097–099 and 101–103 imple
 | PR37-104 | PARTIAL_VALIDATION_PENDING | Alternative plan generation |
 | PR37-105 | PARTIAL_VALIDATION_PENDING | Feasibility assessment |
 | PR37-106 | PARTIAL_VALIDATION_PENDING | Immutable plan revisions |
-| PR37-107 | OPEN | Plan impact preview |
-| PR37-108 | OPEN | Plan approval binding |
+| PR37-107 | PARTIAL_VALIDATION_PENDING | Plan impact preview |
+| PR37-108 | PARTIAL_VALIDATION_PENDING | Plan approval binding |
 | PR37-109 | OPEN | Priority policy |
 | PR37-110 | OPEN | Urgency versus importance |
 | PR37-111 | OPEN | Resource-aware scoring |
@@ -854,3 +854,10 @@ Next scoped transaction: PR37-105 (Feasibility assessment).
 PR37-105 `a8d1587`: native per-step feasibility receipts with descriptor revision, admitted estimate references, missing grant/input/live capacity blockers and dependency propagation; mandatory holds feed core and executive conditional review. PARTIAL: authenticated grants, live capability/input and resource reservation integration absent; all declared steps remain held. PR37-106 `00c3a68`: persisted canonical candidate revision, exact digest pin guard, explicit material-change supersession and atomic append-only linkage of completed admitted cycles. PARTIAL: no actual dispatcher or approval binding exists; legacy shared scope is not authenticated ownership. Additive cognitive_plan_supersessions table requires historical-volume/rollback verification. Fourteen regression methods added, unexecuted; fresh local git ls-remote failed DNS exit 128. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104, 105 and 106 remain partial.
 
 Next scoped transaction: PR37-107 (Plan impact preview).
+
+
+## PR37 implementation batch 107–108
+
+PR37-107 `e441bfd`: bounded pure impact preview of mandatory/full graph variants, declared read/potential mutation/unknown effects, catalog prerequisites, exact admitted reported costs and risk, and explicit unresolved target/resource/effect blockers; core and executive verification, v2 plan revision binds preview. PARTIAL: actual affected-record enumeration, authenticated affected scope, resource demand and native effect verification unavailable. Normal cycle persistence is unchanged; preview itself does not mutate stores. PR37-108 `93f1b55`: separate default-deny exact operator review grants, revision/scope/project/action/expiry binding, stored completed-cycle verification, transaction-scoped supersession and idempotency fences, current-policy recheck for revocation. PARTIAL: only review attestation, no operational execution approval or dispatcher, no authenticated multi-project ownership or live grant provisioning. Fourteen regression methods added, unexecuted; fresh local git ls-remote failed DNS exit 128. Additive cognitive_plan_review_approvals table requires historical-volume/rollback verification. Existing v1 revisions remain readable but cannot use new review contract. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–108 remain partial.
+
+Next scoped transaction: PR37-109 (Priority policy).

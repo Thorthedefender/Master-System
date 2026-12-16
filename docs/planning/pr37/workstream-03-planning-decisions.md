@@ -16,8 +16,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-104 | Alternative plan generation | Compare feasible alternatives on constraints and risk. | PARTIAL_VALIDATION_PENDING |
 | PR37-105 | Feasibility assessment | Verify capability, grant, inputs and resources for every step. | PARTIAL_VALIDATION_PENDING |
 | PR37-106 | Immutable plan revisions | Pin execution to plan digest and change reason. | PARTIAL_VALIDATION_PENDING |
-| PR37-107 | Plan impact preview | Show affected scope, expected effect, cost and blockers without mutation. | OPEN |
-| PR37-108 | Plan approval binding | Exact digest, project, action and expiry; edits need fresh approval. | OPEN |
+| PR37-107 | Plan impact preview | Show affected scope, expected effect, cost and blockers without mutation. | PARTIAL_VALIDATION_PENDING |
+| PR37-108 | Plan approval binding | Exact digest, project, action and expiry; edits need fresh approval. | PARTIAL_VALIDATION_PENDING |
 | PR37-109 | Priority policy | Safety and explicit owner objectives before discretionary work; stable tie-break. | OPEN |
 | PR37-110 | Urgency versus importance | Urgency never bypasses authorization. | OPEN |
 | PR37-111 | Resource-aware scoring | Estimate CPU, disk, time and effect limits; infeasible plan rejected. | OPEN |
@@ -142,3 +142,10 @@ Next scoped transaction: PR37-105 (Feasibility assessment).
 PR37-105 `a8d1587`: native per-step feasibility receipts with descriptor revision, admitted estimate references, missing grant/input/live capacity blockers and dependency propagation; mandatory holds feed core and executive conditional review. PARTIAL: authenticated grants, live capability/input and resource reservation integration absent; all declared steps remain held. PR37-106 `00c3a68`: persisted canonical candidate revision, exact digest pin guard, explicit material-change supersession and atomic append-only linkage of completed admitted cycles. PARTIAL: no actual dispatcher or approval binding exists; legacy shared scope is not authenticated ownership. Additive cognitive_plan_supersessions table requires historical-volume/rollback verification. Fourteen regression methods added, unexecuted; fresh local git ls-remote failed DNS exit 128. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104, 105 and 106 remain partial.
 
 Next scoped transaction: PR37-107 (Plan impact preview).
+
+
+## PR37 implementation batch 107–108
+
+PR37-107 `e441bfd`: bounded pure impact preview of mandatory/full graph variants, declared read/potential mutation/unknown effects, catalog prerequisites, exact admitted reported costs and risk, and explicit unresolved target/resource/effect blockers; core and executive verification, v2 plan revision binds preview. PARTIAL: actual affected-record enumeration, authenticated affected scope, resource demand and native effect verification unavailable. Normal cycle persistence is unchanged; preview itself does not mutate stores. PR37-108 `93f1b55`: separate default-deny exact operator review grants, revision/scope/project/action/expiry binding, stored completed-cycle verification, transaction-scoped supersession and idempotency fences, current-policy recheck for revocation. PARTIAL: only review attestation, no operational execution approval or dispatcher, no authenticated multi-project ownership or live grant provisioning. Fourteen regression methods added, unexecuted; fresh local git ls-remote failed DNS exit 128. Additive cognitive_plan_review_approvals table requires historical-volume/rollback verification. Existing v1 revisions remain readable but cannot use new review contract. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–108 remain partial.
+
+Next scoped transaction: PR37-109 (Priority policy).

@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–057 implementation submitted, validation pending; 058–500 remain OPEN. No transaction formally accepted.
+Transactions 001–058 implementation submitted, validation pending; 059–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -94,7 +94,7 @@ Transactions 001–057 implementation submitted, validation pending; 058–500 r
 | PR37-055 | IMPLEMENTED_VALIDATION_PENDING | Temporal context integrity |
 | PR37-056 | IMPLEMENTED_VALIDATION_PENDING | Identity grounding |
 | PR37-057 | IMPLEMENTED_VALIDATION_PENDING | Relationship grounding |
-| PR37-058 | OPEN | Semantic context selection |
+| PR37-058 | IMPLEMENTED_VALIDATION_PENDING | Semantic context selection |
 | PR37-059 | OPEN | Working-memory isolation |
 | PR37-060 | OPEN | Context budget allocation |
 | PR37-061 | OPEN | Compression fidelity |

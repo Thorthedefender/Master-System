@@ -19,6 +19,7 @@ from services.identity.msc_identity_enrollment import Enrollment, install as ins
 from services.identity.msc_technical_relationships import install as install_technical_relationships
 from services.relational.msc_technical_relational_memory import install as install_technical_memory
 from services.fabric.msc_technical_semantic_memory import install as install_technical_semantic
+from services.fabric.msc_technical_learning_review import install as install_technical_learning
 
 
 EVIDENCE_CLASSES = {
@@ -200,6 +201,7 @@ class HumanIdentityStore:
             install_technical_relationships(c)
             install_technical_memory(c)
             install_technical_semantic(c)
+            install_technical_learning(c)
 
     @staticmethod
     def _json_value(raw: str) -> Any:

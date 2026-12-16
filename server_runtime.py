@@ -21,6 +21,7 @@ from http.server import ThreadingHTTPServer
 
 from pathlib import Path
 from services.system.msc_master_ownership import claim_entrypoint, owned_path
+from services.system.msc_master_config import startup_value
 from services.system.msc_master_entrypoint import CONTRACT_PATH, runtime_contract, serve_master
 
 if __name__ == "__main__":
@@ -911,10 +912,14 @@ def storage_health_state() -> dict:
 
 
 def _bool_env(name: str, default: bool = False) -> bool:
-    value = os.environ.get(name)
-    if value is None:
-        return default
-    return value.strip().lower() in {"1", "true", "yes", "on"}
+    def legacy():
+        value = os.environ.get(name)
+        if value is None:
+            return default
+        return value.strip().lower() in {"1", "true", "yes", "on"}
+    if name in {"MSC_REQUIRE_CONNECTOR_ADMIN_ROLE", "MSC_REQUIRE_PERSON_AUTH", "MSC_REMOTE_PUBLIC"}:
+        return startup_value(name, legacy)
+    return legacy()
 
 
 def remote_status() -> dict:
@@ -926,7 +931,7 @@ def remote_status() -> dict:
     direct_modes = {"secure-connector", "connector", "direct-https", "https-device-key"}
     public_enabled = _bool_env("MSC_REMOTE_PUBLIC", False) and mode in direct_modes
     private_overlay = mode in {"tailscale", "tailnet"}
-    connector_configured = bool(os.environ.get("MSC_CONNECTOR_INTERNAL_URL", "").strip())
+    connector_configured = bool(startup_value("MSC_CONNECTOR_INTERNAL_URL", lambda: os.environ.get("MSC_CONNECTOR_INTERNAL_URL", "")).strip())
     configured = public_enabled if mode in direct_modes else (private_overlay and bool(remote_url))
     return {
         "ok": True,
@@ -3366,8 +3371,8 @@ def learning_thor_migration_reconcile(
 
 
 def connector_admin_request(method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
-    base = os.environ.get("MSC_CONNECTOR_INTERNAL_URL", "").strip().rstrip("/")
-    token = os.environ.get("MSC_CONNECTOR_INTERNAL_TOKEN", "")
+    base = startup_value("MSC_CONNECTOR_INTERNAL_URL", lambda: os.environ.get("MSC_CONNECTOR_INTERNAL_URL", "")).strip().rstrip("/")
+    token = startup_value("MSC_CONNECTOR_INTERNAL_TOKEN", lambda: os.environ.get("MSC_CONNECTOR_INTERNAL_TOKEN", ""))
     if not base or not token:
         return 503, {"ok": False, "error": "connector_admin_not_configured"}
     url = base + path
@@ -8987,8 +8992,8 @@ class H(cognitive.H):
 
     def _ingest_callback_allowed(self) -> bool:
         expected = (
-            os.environ.get("MSC_INGEST_MASTER_CALLBACK_TOKEN", "").strip()
-            or os.environ.get("MSC_CONNECTOR_INTERNAL_TOKEN", "").strip()
+            startup_value("MSC_INGEST_MASTER_CALLBACK_TOKEN", lambda: os.environ.get("MSC_INGEST_MASTER_CALLBACK_TOKEN", "")).strip()
+            or startup_value("MSC_CONNECTOR_INTERNAL_TOKEN", lambda: os.environ.get("MSC_CONNECTOR_INTERNAL_TOKEN", "")).strip()
         )
         supplied = self.headers.get("X-MSC-Internal-Token", "")
         return bool(expected) and bool(supplied) and hmac.compare_digest(
@@ -22863,8 +22868,8 @@ class H(cognitive.H):
 
 
 if __name__ == "__main__":
-    host = os.environ.get("MASTER_HOST", "0.0.0.0")
-    port = int(os.environ.get("MASTER_PORT", "8000"))
+    host = startup_value("MASTER_HOST", lambda: os.environ.get("MASTER_HOST", "0.0.0.0"))
+    port = startup_value("MASTER_PORT", lambda: int(os.environ.get("MASTER_PORT", "8000")))
     print(f"MSC portable runtime: http://{host}:{port}/msc")
     print(f"Dashboard: http://{host}:{port}/master/dashboard")
     print(f"Remote access: http://{host}:{port}/master/remote")

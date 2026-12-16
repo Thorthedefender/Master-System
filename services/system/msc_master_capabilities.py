@@ -100,6 +100,7 @@ class CapabilityRegistry:
 _CORE = ("cognitive-cycles.sqlite3", "cognitive-fabric.sqlite3", "logic-fabric.sqlite3",
          "memory-fabric.sqlite3", "world-model.sqlite3")
 REGISTRY = CapabilityRegistry((
+    Capability("master.configuration-provenance", 1, "GET", "/api/master/configuration-provenance", 0, (), "existing_inspection_boundary"),
     Capability("master.health", 1, "GET", "/api/health", 0, ("master.db",), "existing_health_boundary"),
     Capability("master.runtime-contract", 1, "GET", "/api/master/runtime-contract", 0, (), "existing_inspection_boundary"),
     Capability("master.component-inventory", 1, "GET", "/api/master/component-inventory", 0, (), "existing_inspection_boundary"),

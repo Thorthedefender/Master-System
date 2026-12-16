@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from services.system.msc_master_ownership import claim_entrypoint, owned_path
+from services.system.msc_master_config import startup_value
 from services.system.msc_master_write_arbitration import WriteConflict
 from services.system.msc_master_compatibility import CompatibilityError, ROUTES, negotiate
 from services.system.msc_master_entrypoint import CONTRACT_PATH, runtime_contract, serve_master
@@ -157,7 +158,7 @@ class H(integrated.H):
 
 
 if __name__ == "__main__":
-    host = os.environ.get("MASTER_HOST", "0.0.0.0"); port = int(os.environ.get("MASTER_PORT", "8000"))
+    host = startup_value("MASTER_HOST", lambda: os.environ.get("MASTER_HOST", "0.0.0.0")); port = startup_value("MASTER_PORT", lambda: int(os.environ.get("MASTER_PORT", "8000")))
     print(f"Master System: http://{host}:{port}/master"); print(f"Brain Center: http://{host}:{port}/master/brain")
     print(f"Attention Center: http://{host}:{port}/master/attention"); print(f"Decision Center: http://{host}:{port}/master/decision")
     print(f"Homeostasis: http://{host}:{port}/master/homeostasis"); print(f"Skills: http://{host}:{port}/master/skills")

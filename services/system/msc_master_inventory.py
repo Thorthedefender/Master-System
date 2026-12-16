@@ -18,6 +18,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from services.system.msc_master_ownership import ENTRYPOINTS, STORES, owned_path, OwnershipError
+from services.system.msc_master_config import startup_value
 
 SCHEMA = "MSC-MASTER-COMPONENT-INVENTORY-1.0"
 INVENTORY_PATH = "/api/master/component-inventory"
@@ -115,6 +116,7 @@ _CACHE = ProbeCache()
 def component_inventory(entrypoint, root, *, environ=None, cache=None):
     if entrypoint not in ENTRYPOINTS:
         raise ValueError("unknown_master_entrypoint")
+    use_startup = environ is None
     environ = os.environ if environ is None else environ
     cache = _CACHE if cache is None else cache
     layer = ENTRYPOINTS.index(entrypoint)
@@ -134,7 +136,7 @@ def component_inventory(entrypoint, root, *, environ=None, cache=None):
                          "reachability": "not_applicable", "health": "unknown",
                          "evidence": "local_path_inspection", "evidence_age_seconds": 0})
     for name, (key, default, minimum) in _EXTERNAL.items():
-        base = environ.get(key, default).strip() if layer >= minimum else ""
+        base = (startup_value(key, lambda: environ.get(key, default)) if use_startup else environ.get(key, default)).strip() if layer >= minimum else ""
         status = cache.observe(name, base) if base else {
             "reachability": "disabled", "health": "unknown", "evidence": "configuration",
             "evidence_age_seconds": None}

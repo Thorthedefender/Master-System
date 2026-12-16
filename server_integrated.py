@@ -702,8 +702,8 @@ class H(master.H):
 
 
 if __name__ == "__main__":
-    host = os.environ.get("MASTER_HOST", "0.0.0.0")
-    port = int(os.environ.get("MASTER_PORT", "8000"))
+    host = startup_value("MASTER_HOST", lambda: os.environ.get("MASTER_HOST", "0.0.0.0"))
+    port = startup_value("MASTER_PORT", lambda: int(os.environ.get("MASTER_PORT", "8000")))
     print(f"Master System: http://{host}:{port}/master")
     print(f"Dashboard UI: http://{host}:{port}/master/dashboard")
     print(f"Brain Center: http://{host}:{port}/master/brain")

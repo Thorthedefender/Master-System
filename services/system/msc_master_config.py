@@ -9,6 +9,7 @@ from dataclasses import dataclass
 import math
 import os
 import re
+import uuid
 from pathlib import Path
 from types import MappingProxyType
 from urllib.parse import urlsplit
@@ -145,16 +146,23 @@ def parse_master_config(entrypoint, root, environ=None):
 
 
 _STARTUP = None
+_STARTUP_REVISION = None
 
 
 def bind_startup_config(config):
-    global _STARTUP
+    global _STARTUP, _STARTUP_REVISION
     if _STARTUP is not None:
         raise ConfigError("startup_config_already_bound")
     _STARTUP = config
+    _STARTUP_REVISION = uuid.uuid4().hex
 
 
 def startup_value(key, fallback):
     if _STARTUP is not None and key in _STARTUP.values:
         return _STARTUP.values[key]
     return fallback()
+
+
+def startup_snapshot():
+    """Internal only; never serialize the raw config or use its repr."""
+    return _STARTUP, _STARTUP_REVISION

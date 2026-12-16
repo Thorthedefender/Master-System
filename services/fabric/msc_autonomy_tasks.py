@@ -26,8 +26,8 @@ LEGAL=MappingProxyType({
 })
 NATIVE_REASONS=MappingProxyType({
     ("QUEUED","RESERVED"):frozenset({"review_reservation"}),
-    ("QUEUED","HELD"):frozenset({"review_hold","mode_changed","schedule_changed"}),
-    ("RESERVED","HELD"):frozenset({"review_hold","mode_changed","schedule_changed"}),
+    ("QUEUED","HELD"):frozenset({"review_hold","mode_changed","schedule_changed","dispatch_uncertain"}),
+    ("RESERVED","HELD"):frozenset({"review_hold","mode_changed","schedule_changed","dispatch_uncertain"}),
     ("RESERVED","QUEUED"):frozenset({"reservation_released"}),
     ("HELD","QUEUED"):frozenset({"review_revalidated"}),
     **{(k,"CANCELLED"):frozenset({"operator_cancelled"}) for k in ("QUEUED","RESERVED","HELD")},
@@ -42,7 +42,12 @@ CREATE TABLE IF NOT EXISTS cognitive_autonomy_task_events(
     task_id TEXT NOT NULL REFERENCES cognitive_autonomy_tasks(task_id),
     revision INTEGER NOT NULL CHECK(revision BETWEEN 1 AND 64),
     receipt_json TEXT NOT NULL,PRIMARY KEY(task_id,revision));
-CREATE INDEX IF NOT EXISTS idx_autonomy_tasks_state ON cognitive_autonomy_tasks(state,task_id);"""
+CREATE INDEX IF NOT EXISTS idx_autonomy_tasks_state ON cognitive_autonomy_tasks(state,task_id);
+CREATE TABLE IF NOT EXISTS cognitive_autonomy_dispatch_holds(
+    task_id TEXT PRIMARY KEY REFERENCES cognitive_autonomy_tasks(task_id),
+    schedule_id TEXT NOT NULL REFERENCES cognitive_autonomy_schedules(schedule_id),
+    receipt_json TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_autonomy_dispatch_holds_schedule ON cognitive_autonomy_dispatch_holds(schedule_id);"""
 
 def seal(value,key):
     return {**value,key:digest(value)}
@@ -119,6 +124,7 @@ def materialize(con,nomination,now):
         if saved["nomination_sha256"]!=nomination["nomination_sha256"]:
             raise ValueError("autonomy_task_nomination_changed")
         return saved
+    require_no_dispatch_hold(con,sid)
     if con.execute("SELECT COUNT(*) FROM cognitive_autonomy_tasks").fetchone()[0]>=MAX_TASKS:
         raise PermissionError("autonomy_task_registry_capacity")
     if not expiry(nomination["nominated_at"])<=current<expiry(r["next_due"]):
@@ -139,7 +145,12 @@ def materialize(con,nomination,now):
     persist_event(con,e)
     return task
 
+def require_no_dispatch_hold(con,sid):
+    if con.execute("SELECT 1 FROM cognitive_autonomy_dispatch_holds WHERE schedule_id=? LIMIT 1",(sid,)).fetchone():
+        raise PermissionError("autonomy_dispatch_reconciliation_required")
+
 def require_current(con,task,now,environ):
+    require_no_dispatch_hold(con,task["schedule_id"])
     cfg=scheduler.config(con)
     desired=scheduler.policy(environ)
     mode=status(con,environ=environ,now=now)
@@ -167,6 +178,10 @@ def transition(con,task_id,expected_revision,expected_task_sha256,target,reason,
     if target=="EXPIRED" and current<expiry(task["expires_at"]):
         raise PermissionError("autonomy_task_not_expired")
     if target in ("RESERVED","QUEUED"):
+        # The retained event chain independently fences this task even if its hold row disappears.
+        for (raw,) in con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=?",(task_id,)):
+            if verify(raw,"event_sha256")["reason"]=="dispatch_uncertain":
+                raise PermissionError("autonomy_dispatch_reconciliation_required")
         require_current(con,task,current,environ)
     rev=task["revision"]+1
     # Preserve one final transition slot even if a local reservation oscillates.

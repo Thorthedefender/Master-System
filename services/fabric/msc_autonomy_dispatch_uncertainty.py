@@ -1,0 +1,86 @@
+"""PR37-161: durable uncertainty quarantine for the local review lane.
+
+A report is not proof that an external send occurred. No dispatch, retry,
+clearance or completion authority is implemented.
+"""
+import json
+import hmac
+from services.fabric import msc_autonomy_tasks as tasks
+from services.fabric import msc_autonomy_review_leases as leases
+from services.fabric import msc_autonomy_scheduler as scheduler
+from services.fabric.msc_autonomy_modes import clock
+from services.fabric.msc_plan_approval import expiry
+from services.fabric.msc_goal_normalization import digest
+
+SCHEMA="MSC-AUTONOMY-DISPATCH-UNCERTAINTY-1.0"
+REASONS=frozenset({"transport_timeout","connection_lost","process_interrupted","acknowledgment_missing"})
+
+def load(con,tid):
+    row=con.execute("SELECT schedule_id,receipt_json FROM cognitive_autonomy_dispatch_holds WHERE task_id=?",(tid,)).fetchone()
+    if row is None:
+        return None
+    sid,raw=row;r=json.loads(raw)
+    if (type(r) is not dict or r.get("schema")!=SCHEMA or (r.get("task_id"),r.get("schedule_id"))!=(tid,sid)
+        or r.get("receipt_sha256")!=digest({k:v for k,v in r.items() if k!="receipt_sha256"})
+        or r.get("reason") not in REASONS or r.get("execution_allowed") is not False
+        or r.get("grants_authority") is not False or r.get("external_effect_verified") is not False
+        or r.get("retry_allowed") is not False or r.get("reconciliation_required") is not True):
+        raise ValueError("autonomy_dispatch_hold_invalid")
+    expiry(r["reported_at"])
+    return r
+
+def authenticate(con,tid,generation,holder,token):
+    """Evidence intake permits an expired latest lease; it grants no work."""
+    lease=leases.load(con,tid)
+    if (lease is None or type(generation) is not int or generation!=lease["generation"]
+        or holder!=lease["holder"] or type(token) is not str or len(token)!=64
+        or not hmac.compare_digest(digest(token),lease["token_sha256"])):
+        raise PermissionError("autonomy_dispatch_report_lease_denied")
+    return lease
+
+def record_bound(con,task,lease,reason,now):
+    """Trusted internal intake only; caller must authenticate or recover a stored attempt."""
+    scheduler.tx(con);current=clock(now)
+    if type(reason) is not str or reason not in REASONS:
+        raise ValueError("autonomy_dispatch_reason_invalid")
+    tid=task["task_id"];prior=load(con,tid)
+    if prior:
+        if (prior["lease_sha256"],prior["reason"])!=(lease["lease_sha256"],reason):
+            raise PermissionError("autonomy_dispatch_report_conflict")
+        return prior
+    if tasks.load(con,tid)!=task or leases.load(con,tid)!=lease or lease["task_id"]!=tid:
+        raise PermissionError("autonomy_dispatch_report_stale")
+    if current<max(expiry(lease["issued_at"]),expiry(task["changed_at"])):
+        raise PermissionError("autonomy_dispatch_report_clock_regressed")
+    if task["revision"]<lease["task_revision"]:
+        raise PermissionError("autonomy_dispatch_report_task_binding")
+    row=con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? AND revision=?",(tid,lease["task_revision"])).fetchone()
+    if row is None or tasks.verify(row[0],"event_sha256")["to_state"]!="RESERVED":
+        raise ValueError("autonomy_dispatch_report_reservation_missing")
+    result=task
+    if task["state"] in ("QUEUED","RESERVED") and task["revision"]<tasks.MAX_EVENTS-1:
+        result=tasks.transition(con,tid,task["revision"],task["task_sha256"],"HELD","dispatch_uncertain",current)
+    material={"schema":SCHEMA,"task_id":tid,"schedule_id":task["schedule_id"],
+        "nomination_sha256":task["nomination_sha256"],"generation":lease["generation"],
+        "lease_sha256":lease["lease_sha256"],"observed_task_sha256":task["task_sha256"],
+        "held_task_sha256":result["task_sha256"],"held_task_state":result["state"],
+        "reason":reason,"phase":"UNCERTAIN","reported_at":scheduler.stamp(current),
+        "external_effect_verified":False,"reconciliation_required":True,
+        "retry_allowed":False,"execution_allowed":False,"grants_authority":False}
+    receipt={**material,"receipt_sha256":digest(material)}
+    con.execute("INSERT INTO cognitive_autonomy_dispatch_holds VALUES(?,?,?)",(tid,task["schedule_id"],json.dumps(receipt,sort_keys=True)))
+    return receipt
+
+def report(con,tid,generation,holder,token,reason,now):
+    scheduler.tx(con)
+    lease=authenticate(con,tid,generation,holder,token)
+    return record_bound(con,tasks.load(con,tid),lease,reason,now)
+
+def inventory(con,*,after="",limit=8):
+    scheduler.tx(con)
+    if type(after) is not str or (after and (len(after)!=64 or any(c not in "0123456789abcdef" for c in after))) or type(limit) is not int or not 1<=limit<=32:
+        raise ValueError("autonomy_dispatch_inventory_invalid")
+    ids=con.execute("SELECT task_id FROM cognitive_autonomy_dispatch_holds WHERE task_id>? ORDER BY task_id LIMIT ?",(after,limit+1)).fetchall()
+    rows=[load(con,tid) for (tid,) in ids[:limit]]
+    return {"holds":rows,"next_after":rows[-1]["task_id"] if len(ids)>limit else None,
+            "retry_allowed":False,"execution_allowed":False,"grants_authority":False}

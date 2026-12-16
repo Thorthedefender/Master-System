@@ -70,8 +70,8 @@ class IdentityRuntimeApiTests(unittest.TestCase):
             confidence=0.99,
             provenance={"relative_path": "conversation.png"},
         )
-        self.assertEqual(resolved["status"], "resolved")
-        self.assertEqual(resolved["resolved_person_id"], "person-els-api")
+        self.assertEqual(resolved["status"], "unresolved")
+        self.assertIsNone(resolved["resolved_person_id"])
 
         unknown = server_runtime.IDENTITY_STORE.register_mention(
             "Unknown Historical Person",
@@ -86,7 +86,7 @@ class IdentityRuntimeApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(state["summary"]["people"], 1)
         self.assertEqual(state["summary"]["mentions"], 2)
-        self.assertEqual(state["summary"]["unresolved_mentions"], 1)
+        self.assertEqual(state["summary"]["unresolved_mentions"], 2)
 
         status, second = self.request("POST", "/api/identity/people", {
             "person_id": "person-history-api",
@@ -104,16 +104,12 @@ class IdentityRuntimeApiTests(unittest.TestCase):
                 "note": "owner resolved from source context",
             },
         )
-        self.assertEqual(status, 200)
-        self.assertEqual(mention["mention"]["status"], "resolved")
-        self.assertEqual(
-            mention["mention"]["resolved_person_id"],
-            "person-history-api",
-        )
+        self.assertEqual(status, 409)
+        self.assertEqual(mention["error"], "scoped_enrollment_and_consent_required")
 
         status, final_state = self.request("GET", "/api/identity/state")
         self.assertEqual(status, 200)
-        self.assertEqual(final_state["summary"]["unresolved_mentions"], 0)
+        self.assertEqual(final_state["summary"]["unresolved_mentions"], 2)
         self.assertEqual(final_state["summary"]["people"], 2)
 
     def test_create_person_from_ingest_mention_schedules_reprojection(self):
@@ -154,24 +150,11 @@ class IdentityRuntimeApiTests(unittest.TestCase):
             server_runtime._reproject_ingest_artifacts_async = original_artifacts
             server_runtime._reproject_identity_reference_async = original_reference
 
-        self.assertEqual(status, 200, created)
-        self.assertEqual(
-            created["person"]["person"]["person_id"],
-            "person-jamie-runtime",
-        )
-        self.assertEqual(
-            created["mention"]["resolved_person_id"],
-            "person-jamie-runtime",
-        )
-        self.assertTrue(created["ingest_reprojection_scheduled"])
-        self.assertEqual(
-            artifact_scheduled,
-            [["art-jamie-runtime"]],
-        )
-        self.assertEqual(
-            reference_scheduled,
-            ["Jamie Runtime", "person-jamie-runtime"],
-        )
+        self.assertEqual(status, 409, created)
+        self.assertEqual(created["error"], "scoped_enrollment_and_consent_required")
+        self.assertEqual(artifact_scheduled, [])
+        self.assertEqual(reference_scheduled, [])
+        self.assertFalse(server_runtime.IDENTITY_STORE.get_person("person-jamie-runtime"))
 
     def test_identity_resolution_schedules_exact_ingest_reprojection(self):
         status, _created = self.request("POST", "/api/identity/people", {
@@ -208,13 +191,9 @@ class IdentityRuntimeApiTests(unittest.TestCase):
         finally:
             server_runtime._reproject_ingest_artifacts_async = original
 
-        self.assertEqual(status, 200)
-        self.assertEqual(
-            resolved["mention"]["resolved_person_id"],
-            "person-identity-refresh",
-        )
-        self.assertTrue(resolved["ingest_reprojection_scheduled"])
-        self.assertEqual(scheduled, [["art-identity-refresh"]])
+        self.assertEqual(status, 409)
+        self.assertEqual(resolved["error"], "scoped_enrollment_and_consent_required")
+        self.assertEqual(scheduled, [])
 
     def test_alias_api_schedules_ingest_reference_reprojection(self):
         status, _created = self.request("POST", "/api/identity/people", {
@@ -257,11 +236,8 @@ class IdentityRuntimeApiTests(unittest.TestCase):
             for item in server_runtime.IDENTITY_STORE.list_mentions(limit=20)
             if item["mention_id"] == mention["mention_id"]
         )
-        self.assertEqual(refreshed["status"], "resolved")
-        self.assertEqual(
-            refreshed["resolved_person_id"],
-            "person-alias-refresh",
-        )
+        self.assertEqual(refreshed["status"], "unresolved")
+        self.assertIsNone(refreshed["resolved_person_id"])
 
     def test_identity_http_lifecycle(self):
         status, created = self.request("POST", "/api/identity/people", {

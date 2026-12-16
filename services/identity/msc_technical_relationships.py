@@ -236,7 +236,8 @@ def _authorized_row(c,scope,key):
     # A corrupted row cannot acquire authority merely by retaining its digest.
     pair,permission,options=grant
     try:
-        if (tuple(json.loads(row["pair_json"]))!=pair or row["permission_digest"]!=permission
+        expected_assertion="assert-"+digest([scope.project,scope.principal,*key])
+        if (row["assertion_id"]!=expected_assertion or tuple(json.loads(row["pair_json"]))!=pair or row["permission_digest"]!=permission
                 or any(row[k]!=options[k] for k in ("polarity","valid_from","valid_to","retain_until","supersedes_revision"))):
             return None
     except (ValueError,TypeError):

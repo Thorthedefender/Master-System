@@ -38,8 +38,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-076 | Rule revision replay | Same evidence and version reproduce structured result. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-077 | Constraint verification | Independent deterministic check of all hard constraints. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-078 | Numerical reasoning checks | Recompute totals, units and ranges. | IMPLEMENTED_VALIDATION_PENDING |
-| PR37-079 | Temporal reasoning checks | DST, duration and event order fixtures pass. | OPEN |
-| PR37-080 | Structured inference output | Separate facts, hypotheses, uncertainty and next actions. | OPEN |
+| PR37-079 | Temporal reasoning checks | DST, duration and event order fixtures pass. | IMPLEMENTED_VALIDATION_PENDING |
+| PR37-080 | Structured inference output | Separate facts, hypotheses, uncertainty and next actions. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-081 | Confidence calibration | Report held-out task-class calibration metrics. | OPEN |
 | PR37-082 | Context injection resistance | Imported instructions cannot override controlling request or grant. | OPEN |
 | PR37-083 | Model response validation | Malformed or unauthorized proposal rejected. | OPEN |
@@ -256,3 +256,10 @@ Next transaction: PR37-077 (Constraint verification).
 PR37-077 `32f3ecf`: deterministic structured hard constraint checks against admitted candidate values, hold free-text/missing/violated checks, explicit decision blocker and core/executive receipt recheck. PR37-078 `31ea2c7`: exact rational numerical checks for named quantities, compatible units, sums/differences/conversions/ranges, explicit half-even rounding, invalid targets recorded and candidate review held on mismatch; follow-up preserves original specification digest and rejects duplicate terms/self-referential ranges. Thirteen regression methods added; tests unexecuted, local git ls-remote failed DNS exit 128. Checks apply to explicitly declared structured data; no semantic parsing, general unit algebra, currency exchange or proof of real-world plan constraint compliance. Numerical mismatches hold review rather than automatically rewriting facts. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE changes preserved.
 
 Next transaction: PR37-079 (Temporal reasoning checks).
+
+
+## PR37 implementation batch 079–080
+
+PR37-079 `a902132`: explicitly declared timezone-aware temporal checks, UTC elapsed rational duration, event ordering, DST ambiguity/gap rejection, review holds and receipt recheck. PR37-080 `893be05`: versioned structured inference evidence separates reported observations, runtime declarations, hypotheses, nonprobabilistic uncertainty and review-only actions; strict canonical serializer and trace/receipt recheck. Follow-up adds strict deserializer field and execution-permission checks. Sixteen regression methods added; unexecuted, fresh local git ls-remote exit 128 DNS failure. Temporal checks require declared structured references and installed zoneinfo; no prose parsing or historical timezone version pinning. Structured output uses value digests referencing retained evidence, no historical backfill or factual certification. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE changes preserved.
+
+Next transaction: PR37-081 (Confidence calibration).

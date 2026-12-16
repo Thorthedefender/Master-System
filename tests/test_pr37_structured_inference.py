@@ -2,6 +2,7 @@ import copy
 import unittest
 from services.fabric.msc_structured_inference import build,verify_cycle_inference,deserialize,digest
 from services.fabric.msc_evidence_envelope import evidence_envelope
+from services.fabric.msc_context_budget import canonical
 from services.fabric.msc_abstention import native_disposition
 from services.fabric.msc_missing_information import information_steps
 
@@ -77,3 +78,9 @@ class StructuredInferenceTests(unittest.TestCase):
     def test_noncanonical_and_duplicate_json_rejected(self):
         with self.assertRaises(ValueError):
             deserialize(b'{"schema":"MSC-STRUCTURED-INFERENCE-1.0","schema":"other"}')
+
+    def test_deserializer_rejects_execution_permission(self):
+        output=build(fixture())
+        output["next_actions"][0]["execution_allowed"]=True
+        with self.assertRaises(ValueError):
+            deserialize(canonical(output))

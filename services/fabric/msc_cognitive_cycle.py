@@ -47,6 +47,7 @@ from services.fabric.msc_temporal_verification import check as check_temporal, v
 from services.fabric.msc_structured_inference import build as build_inference, verify_cycle_inference
 from services.fabric.msc_confidence_calibration import native_receipt as calibration_receipt, verify_cycle_calibration
 from services.fabric.msc_context_authority_boundary import assess as assess_boundary, strip_controls, control_key, verify_cycle_boundary
+from services.fabric.msc_model_response_validation import assess_cycle as assess_model_response, verify_cycle_model_response
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
@@ -479,6 +480,8 @@ class CognitiveCycleEngine:
         verify_cycle_temporal(result)
         verify_cycle_calibration(result)
         verify_cycle_boundary(result)
+        evidence["model_response_validation"]=assess_model_response(result)
+        verify_cycle_model_response(result)
         evidence["structured_inference"]=build_inference(result)
         verify_cycle_inference(result)
         result["context_compression"]=compress_context(result)

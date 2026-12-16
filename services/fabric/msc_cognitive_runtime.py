@@ -31,6 +31,7 @@ from services.fabric.msc_temporal_verification import verify_cycle_temporal
 from services.fabric.msc_structured_inference import verify_cycle_inference
 from services.fabric.msc_confidence_calibration import verify_cycle_calibration
 from services.fabric.msc_context_authority_boundary import verify_cycle_boundary, strip_controls
+from services.fabric.msc_model_response_validation import verify_cycle_model_response
 
 SCHEMA = "MSC-COGNITIVE-RUNTIME-1.5"
 
@@ -78,6 +79,7 @@ class CognitiveRuntimeCoordinator:
         verify_cycle_temporal(cycle)
         verify_cycle_calibration(cycle)
         verify_cycle_boundary(cycle)
+        verify_cycle_model_response(cycle)
         verify_cycle_inference(cycle)
         memory=retained["memory_recall"]
         world=retained["world_context"]
@@ -138,6 +140,7 @@ class CognitiveRuntimeCoordinator:
         verify_cycle_temporal(cycle)
         verify_cycle_calibration(cycle)
         verify_cycle_boundary(cycle)
+        verify_cycle_model_response(cycle)
         verify_cycle_inference(cycle)
         verify_context(cycle,cycle["context_compression"])
         verify_candidate(cycle,current_context().run_id)

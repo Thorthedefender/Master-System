@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–009 implementation submitted, validation pending; 010–500 remain OPEN. No transaction formally accepted.
+Transactions 001–012 implementation submitted, validation pending; 013–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -46,9 +46,9 @@ Transactions 001–009 implementation submitted, validation pending; 010–500 r
 | PR37-007 | IMPLEMENTED_VALIDATION_PENDING | Capability registry |
 | PR37-008 | IMPLEMENTED_VALIDATION_PENDING | Compatibility negotiation |
 | PR37-009 | IMPLEMENTED_VALIDATION_PENDING | Boot readiness state machine |
-| PR37-010 | OPEN | Lifecycle coordinator |
-| PR37-011 | OPEN | Persistent world model |
-| PR37-012 | OPEN | Observation freshness |
+| PR37-010 | IMPLEMENTED_VALIDATION_PENDING | Lifecycle coordinator |
+| PR37-011 | IMPLEMENTED_VALIDATION_PENDING | Persistent world model |
+| PR37-012 | IMPLEMENTED_VALIDATION_PENDING | Observation freshness |
 | PR37-013 | OPEN | Fact versus inference |
 | PR37-014 | OPEN | Source authority hierarchy |
 | PR37-015 | OPEN | Cross-service clock integrity |
@@ -582,3 +582,14 @@ Three transaction implementations and a degraded-boot follow-up committed. Curre
 - **PR37-009** — `dec6b98fec0d412e5a9b33599201471d3458eb90`, follow-up `919dc208d77903f2dc80cc89154714398101b5ef`. Existing common boot binds and serves without a post-initialization schema access barrier; legacy health is liveness and several GET routes perform writes. Added bounded 5-second local store inspection worker after native initialization, per-profile declared SQLite path and read-only schema-access checks, booting/checking/ready_local/degraded/stopping states, fail-closed timeout, boot gate on all four actual script HTTP handlers, DELETE gate in portable profile, diagnostic-only GET allowlist during degraded boot, and no host monitor start when local gate is closed. `GET /api/master/boot-readiness` reports separate dependency observations and concerns via existing bounded probe cache; health adds explicit liveness and boot snapshot metadata. Fixtures for missing, empty, corrupt, healthy-schema and timed-out stores, missing external dependencies, degraded handler POST and write-on-read GET denial, and liveness diagnostics. Limits: not comprehensive schema/migration validation, continuous readiness or recovery; native initialization errors can still prevent startup before HTTP, imported/direct fixture servers explicitly unmanaged, external dependency health is observational and does not independently fence all proxy/domain effects, and full readiness/host acceptance always unverified. Failed/timed-out boot remains held until restart; no automatic repair or restart introduced.
 
 Next transaction: PR37-010 (Lifecycle coordinator).
+
+
+## PR37 implementation batch 010–012
+
+Three native implementations and targeted fixtures committed. Local GitHub DNS lookup failed again; executable repository validation not performed. No Actions manually dispatched, merge, deployment, live-state access, authority expansion or Lab internal changes. Additive SQLite schema changes require historical database and rollback regression before release.
+
+- **PR37-010** — `ad0e48864d60eea2903705c2b91f9d527ecfe3c9`. Existing bootstrap held a cooperative process lease and readiness gate, but no persistent lifecycle generation or request drain accounting. Added `services/system/msc_master_lifecycle.py`: singleton journal in existing master.db, atomic generation increment, prior interrupted-stage recovery, CAS stage transitions, serialized admission, bounded drain and explicit interrupted outcome if worker/request remains. Wired shared script bootstrap and inherited HTTP request handling; `GET /api/master/lifecycle` is diagnostic-only during degraded boot. Fixtures cover stale generation, interrupted boot/drain, duplicate transition and worker timeout. Limits: process lease remains the exclusion mechanism; journal starts after native import/initialization, no auto replay, abrupt process exit is detected on next start rather than guaranteed graceful, direct imports and maintenance writers remain unmanaged, drain is cooperative and not a guarantee of cancelling external effects. Journal failure prevents managed server startup; no new database or volume.
+- **PR37-011** — `faf2661e10386d5d352a9b5b0d18e26cd5cd59bb`. Native SQLite world rows already persisted; previous multi-query state read lacked explicit snapshot transaction and revision. Added singleton world_snapshot_revision and triggers on existing entity/relation/prediction/event tables, atomic revision changes with native mutations, bounded deterministic read projection with explicit transaction, startup restored revision and explicit not-current metadata. Added revision comparison and rollback/restart fixtures, including simulation event invalidation without entity mutation. Limits: revision is store-local, increments per row effect (not per transaction), native tables remain the sole snapshot repository rather than duplicating observations; no archive of prior versions or recovery from database corruption, row-count bound not a byte-size guarantee, no cross-store atomicity or atomic later write grant. Historical databases receive additive revision schema with baseline revision zero.
+- **PR37-012** — `a9652566e123702be7a59391033855a300650d15`. Native cognitive context previously ranked persisted observations without age checks; merged patches could refresh old fields implicitly. Added `msc_observation_freshness.py`: capped 2,048 process-local receipt digests, monotonic TTL (60s service/probe, 120s relationship, 300s default), strict timestamp/future checks, partial merge held, restored/untracked data historical. Native world state annotates freshness and native cognitive context excludes ineligible entities/relations (both endpoints must be eligible), emits explicit refresh-needed candidate plan and keeps historical totals labeled. Fixtures cover monotonic expiry, invalid/future timestamps, partial merge, full re-observation, restart and current-context exclusion. Limits: freshness is local receipt age not verified external observation time, policies are conservative engineering defaults pending owner/host calibration; receipt loss on restart or eviction deliberately requires re-observation, partial merged entities are held in full rather than per-field refresh, other memory/logic/domain/health evidence lanes and simulations not comprehensively freshness-gated. No automatic refresh dispatch or execution authority added.
+
+Next transaction: PR37-013 (Fact versus inference).

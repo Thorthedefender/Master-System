@@ -104,6 +104,7 @@ class IngestPeopleTests(unittest.TestCase):
                     "REVIEW_REQUIRED",
                 )
             )
+            store.finish_job("ing_people_route",status="STAGED",disposition="REVIEW_REQUIRED",summary={})
             review.decide(
                 "art_people_route",
                 action="reroute",

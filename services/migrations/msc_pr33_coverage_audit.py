@@ -48,6 +48,13 @@ def audit_coverage(build: str, coverage: str, inventory: dict, pat: list) -> dic
     invalid_pat = [row["id"] for row in pat if row["id"] not in expected_pat
                    or row.get("domain") != "ABCDEFGHIJKL"[(int(row["id"][4:])-1)//10]
                    or row.get("criticality") not in {"BLOCKING", "REQUIRED"}]
+    # Preserve the original PAT risk classification, not merely its vocabulary.
+    # Domains G, H and J are REQUIRED; all other domains are BLOCKING.
+    invalid_criticality = [row["id"] for row in pat
+                           if row["id"] in expected_pat and row.get("criticality") != (
+                               "REQUIRED" if (61 <= int(row["id"][4:]) <= 80
+                                              or 91 <= int(row["id"][4:]) <= 100)
+                               else "BLOCKING")]
     defects = {
         "missing_transactions": _missing(transactions, 0, 543),
         "duplicate_transactions": _duplicates(transactions),
@@ -58,6 +65,8 @@ def audit_coverage(build: str, coverage: str, inventory: dict, pat: list) -> dic
         "unchecked_capabilities": sorted(r["capability"] for r in capabilities if not r["ledger_checked"]),
         "missing_gaps": _missing(gaps, 1, 22),
         "duplicate_gaps": _duplicates(gaps),
+        "unexpected_gaps": sorted(set(gaps) - set(range(1, 23))),
+        "invalid_pat_criticality_assignments": invalid_criticality,
         "source_count_mismatch": len(source) != 569,
         "invalid_or_duplicate_source_identity": any(not isinstance(x, str) or not x for x in paths + ids)
               or len(set(paths)) != len(paths) or len(set(ids)) != len(ids),

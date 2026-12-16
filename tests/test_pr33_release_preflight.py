@@ -23,7 +23,7 @@ class ReleasePreflightTests(unittest.TestCase):
         self.inventory = json.dumps({"records": [
             {"path": str(i), "file_id": str(i)} for i in range(569)]}).encode()
         self.pat = [{"id": f"PAT-{i:03d}", "domain": "ABCDEFGHIJKL"[(i-1)//10],
-                     "criticality": "BLOCKING" if i <= 90 else "REQUIRED"} for i in range(1,121)]
+                     "criticality": "REQUIRED" if 61 <= i <= 80 or 91 <= i <= 100 else "BLOCKING"} for i in range(1,121)]
         self.manifest = {"schema": MANIFEST_SCHEMA, "project_id": "Learning Thor", "records": []}
         for gate in GATES:
             data = gate.encode()

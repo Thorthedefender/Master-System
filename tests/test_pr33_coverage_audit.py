@@ -11,7 +11,7 @@ def fixture():
         tx.append(f'- [{" " if 297 <= n <= 316 else "x"}] **{n:02d} — {tag}**')
     source = {"records": [{"path": str(n), "file_id": str(n)} for n in range(569)]}
     pat = [{"id": f"PAT-{n:03d}", "domain": "ABCDEFGHIJKL"[(n-1)//10],
-            "criticality": "BLOCKING"} for n in range(1,121)]
+            "criticality": "REQUIRED" if 61 <= n <= 80 or 91 <= n <= 100 else "BLOCKING"} for n in range(1,121)]
     return "\n".join(tx), "", source, pat
 
 
@@ -45,6 +45,15 @@ class CoverageAuditTests(unittest.TestCase):
         self.assertTrue(result['structural_defects']['source_count_mismatch'])
         self.assertEqual(result['structural_defects']['missing_pat_ids'], ['PAT-120'])
         self.assertFalse(result['repository_structure_pass'])
+
+    def test_original_pat_criticality_cannot_be_reclassified(self):
+        build, coverage, source, pat = fixture()
+        pat[0]["criticality"] = "REQUIRED"
+        pat[60]["criticality"] = "BLOCKING"
+        result = audit_coverage(build, coverage, source, pat)
+        self.assertEqual(result["structural_defects"]["invalid_pat_criticality_assignments"],
+                         ["PAT-001", "PAT-061"])
+        self.assertFalse(result["repository_structure_pass"])
 
     def test_invalid_pat_domain(self):
         build, coverage, source, pat = fixture()

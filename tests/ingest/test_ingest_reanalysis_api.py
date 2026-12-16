@@ -165,7 +165,7 @@ class IngestReanalysisApiTests(unittest.TestCase):
                 artifact = job["artifacts"][0]
                 # Explicit owner approval is required before a recycle can reopen work.
                 if artifact["disposition"] in {"REVIEW_REQUIRED", "QUARANTINE"}:
-                    api.REVIEW.decide(artifact["id"], action="APPROVE", actor="fixture-owner")
+                    api.REVIEW.decide(artifact["id"], action="APPROVE", route="knowledge/fixture", actor="fixture-owner")
                 runtime.STORE.transition_artifact_workflow(
                     artifact["id"],
                     stage="verified",
@@ -295,7 +295,7 @@ class IngestReanalysisApiTests(unittest.TestCase):
                 artifact = job["artifacts"][0]
                 # Explicit owner approval is required before a recycle can reopen work.
                 if artifact["disposition"] in {"REVIEW_REQUIRED", "QUARANTINE"}:
-                    api.REVIEW.decide(artifact["id"], action="APPROVE", actor="fixture-owner")
+                    api.REVIEW.decide(artifact["id"], action="APPROVE", route="knowledge/fixture", actor="fixture-owner")
                 runtime.STORE.transition_artifact_workflow(
                     artifact["id"],
                     stage="verified",

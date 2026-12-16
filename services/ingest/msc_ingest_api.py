@@ -21,6 +21,8 @@ from msc_ingest_review import IngestReview, routing_options
 from msc_ingest_review_control import authorize_job
 from msc_ingest_projection_retry import fingerprint
 from msc_ingest_block_recovery import probe_dependency
+from msc_ingest_recovery_control import authorize_action
+import os
 from msc_ingest_integrity import inspect_source, SourceIntegrityError
 from msc_ingest_upload import (
     UploadError,
@@ -654,6 +656,15 @@ class Handler(runtime.Handler):
                     "authoritative_writes": False,
                 },
             )
+            return
+
+        if path == "/api/ingest/recovery/telemetry":
+            try:
+                job_id=query.get("job_id",[""])[0]
+                authorize_job(self.headers.get("Authorization"),job_id)
+                self._send(HTTPStatus.OK,{"ok":True,**runtime.STORE.recovery_telemetry(job_id)})
+            except PermissionError:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":"not_authorized"})
             return
 
         if path == "/api/ingest/projection-retry/dead-letters":
@@ -1971,6 +1982,24 @@ class Handler(runtime.Handler):
         )
 
 
+class RecoveryScanner(threading.Thread):
+    def __init__(self):
+        super().__init__(name="msc-ingest-recovery-scanner",daemon=True)
+
+    def run(self):
+        while not runtime.STOP.is_set():
+            try:
+                for item in runtime.STORE.recovery_page(limit=20):
+                    if runtime.STOP.is_set():
+                        break
+                    envelope=REVIEW.promotion_for_artifact(item["artifact_id"])
+                    if envelope and envelope["job_id"]==item["job_id"]:
+                        DELIVERY.dispatch(envelope)
+            except Exception as exc:
+                runtime.STORE.event(event_type="RECOVERY_SCANNER_ERROR",detail={"code":type(exc).__name__})
+            runtime.STOP.wait(10)
+
+
 def main() -> None:
     runtime.signal.signal(runtime.signal.SIGTERM, runtime._stop)
     runtime.signal.signal(runtime.signal.SIGINT, runtime._stop)
@@ -1985,11 +2014,14 @@ def main() -> None:
     scanner = runtime.ScannerThread() if runtime.AUTO_SCAN else None
     projection_outbox = runtime.ProjectionOutboxThread()
     legacy_bootstrap = runtime.LegacyWorkflowBootstrapThread()
+    recovery_scanner=RecoveryScanner() if os.getenv("MSC_INGEST_RECOVERY_SCANNER","false").lower()=="true" else None
 
     if scanner is not None:
         scanner.start()
     projection_outbox.start()
     legacy_bootstrap.start()
+    if recovery_scanner is not None:
+        recovery_scanner.start()
 
     print(
         f"MSC Ingest Node 0.4 listening on http://{runtime.HOST}:{runtime.PORT} "
@@ -2010,6 +2042,8 @@ def main() -> None:
             scanner.join(timeout=2)
         projection_outbox.join(timeout=2)
         legacy_bootstrap.join(timeout=2)
+        if recovery_scanner is not None:
+            recovery_scanner.join(timeout=2)
 
 
 if __name__ == "__main__":

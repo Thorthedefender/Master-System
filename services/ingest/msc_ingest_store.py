@@ -15,6 +15,7 @@ if __package__:
     from .msc_ingest_review_control import install_review_controls
     from .msc_ingest_block_recovery import install_block_receipts, block_inventory
     from .msc_ingest_staging import install_staging_journal
+    from .msc_ingest_recovery_control import install as install_recovery_control, active_gate, check_operation_release, next_recovery_page, telemetry
     from .msc_ingest_projection_retry import (install_retry_controls, claim, begin_dispatch, acknowledge,
         cancel, dead_letter_inventory, replay_snapshot, replay_commit, owner_request, fingerprint)
 else:
@@ -24,6 +25,7 @@ else:
     from msc_ingest_review_control import install_review_controls
     from msc_ingest_block_recovery import install_block_receipts, block_inventory
     from msc_ingest_staging import install_staging_journal
+    from msc_ingest_recovery_control import install as install_recovery_control, active_gate, check_operation_release, next_recovery_page, telemetry
     from msc_ingest_projection_retry import (install_retry_controls, claim, begin_dispatch, acknowledge,
         cancel, dead_letter_inventory, replay_snapshot, replay_commit, owner_request, fingerprint)
 
@@ -251,6 +253,7 @@ class IngestStore:
                 install_block_receipts(c)
                 install_staging_journal(c)
                 install_retry_controls(c)
+                install_recovery_control(c)
                 # Historical artifact/workflow backfill is intentionally NOT
                 # performed here. IngestStore is constructed during module
                 # import, before the HTTP listener exists. An unbounded
@@ -507,6 +510,11 @@ class IngestStore:
                 artifact["disposition"],
             )
             artifact_status = str(artifact["status"] or "").upper()
+            operator_hold=c.execute("SELECT reason FROM ingest_operator_hold WHERE artifact_id=?",(artifact_id,)).fetchone()
+            if operator_hold and artifact_status not in {"REJECTED","SUPERSEDED"} and current is not None:
+                c.execute("""UPDATE artifact_workflow SET stage='operator_recovery_hold',work_state='blocked',
+                    blocked_reason='operator_hold',last_error='',completed_at=NULL,retired_at=NULL WHERE artifact_id=?""",(artifact_id,))
+                return dict(c.execute("SELECT * FROM artifact_workflow WHERE artifact_id=?",(artifact_id,)).fetchone())
             hold = c.execute("SELECT code FROM ingest_source_integrity_hold WHERE artifact_id=?",(artifact_id,)).fetchone()
             if hold and artifact_status not in {"REJECTED","SUPERSEDED"} and current is not None:
                 c.execute("""UPDATE artifact_workflow SET stage='source_integrity_blocked',work_state='blocked',
@@ -525,7 +533,7 @@ class IngestStore:
             )
             if (
                 current is not None
-                and str(current["work_state"] or "") in {"completed", "dead_letter"}
+                and str(current["work_state"] or "") in {"completed", "dead_letter", "blocked"}
                 and operationally_projectable
             ):
                 # Verified work and safety-stopped work are terminal operational
@@ -617,8 +625,10 @@ class IngestStore:
             current = dict(row)
             current_state = str(current.get("work_state") or "")
             if (
-                current_state in {"dead_letter", "retired"}
-                and work_state != current_state
+                (current_state in {"dead_letter", "retired"} and work_state != current_state)
+                or (work_state in {"active","completed"} and not active_gate(c,artifact_id)
+                    and current_state in {"blocked","review","dead_letter","retired"})
+                or (current_state=="blocked" and work_state=="active")
             ):
                 result = dict(current)
                 result["transition_ignored"] = True
@@ -714,7 +724,7 @@ class IngestStore:
                 raise KeyError(artifact_id)
             current = dict(row)
             gate = c.execute("SELECT a.status,a.disposition,j.status FROM artifacts a JOIN jobs j ON j.id=a.job_id WHERE a.id=?",(artifact_id,)).fetchone()
-            if gate is None or gate[0] in {"REJECTED","SUPERSEDED"} or gate[1] in {"QUARANTINE","REVIEW_REQUIRED"} or gate[2]=="FAILED":
+            if gate is None or gate[0] in {"REJECTED","SUPERSEDED"} or gate[1] in {"QUARANTINE","REVIEW_REQUIRED"} or gate[2] in {"FAILED","PROCESSING"} or c.execute("SELECT 1 FROM ingest_operator_hold WHERE artifact_id=?",(artifact_id,)).fetchone():
                 raise ValueError("owner-held or failed source requires explicit recovery before recycle")
             if str(current.get("work_state") or "") == "retired":
                 raise ValueError("retired artifacts cannot be recycled")
@@ -882,6 +892,84 @@ class IngestStore:
             c.execute("UPDATE artifacts SET metadata_json=?,updated_at=? WHERE id=?",(json.dumps(metadata,sort_keys=True),utc_now(),artifact_id))
             c.execute("INSERT INTO audit_events(job_id,artifact_id,event_type,detail_json,created_at) VALUES(?,?,?,?,?)",
                 (job_id,artifact_id,"ARTIFACT_ENCODING_RECOVERY",json.dumps({"status":analysis.get("status"),"approval_granted":False}),utc_now()))
+
+    def recovery_page(self,*,limit=20):
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            return next_recovery_page(c,limit=limit)
+
+    def recovery_telemetry(self,job_id):
+        with self.connect() as c:
+            c.execute("BEGIN")
+            return telemetry(c,job_id)
+
+    def recovery_transition(self,job_id,artifact_id,*,action,expected_revision,operation_key,verified_sha=None,verified_path=None):
+        if __package__:
+            from .msc_ingest_review_control import check_revision,revision_for,validate_request_key,request_fingerprint
+        else:
+            from msc_ingest_review_control import check_revision,revision_for,validate_request_key,request_fingerprint
+        if action not in {"hold","release"}:
+            raise ValueError("invalid_recovery_transition")
+        validate_request_key(operation_key)
+        fp=request_fingerprint({"action":action,"job_id":job_id,"artifact_id":artifact_id,"revision":expected_revision})
+        now=utc_now()
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            row=c.execute("SELECT * FROM artifacts WHERE id=? AND job_id=?",(artifact_id,job_id)).fetchone()
+            if row is None:
+                raise KeyError("artifact_not_found")
+            prior=c.execute("SELECT payload_sha256,result_json FROM ingest_review_request WHERE artifact_id=? AND request_key=?",(artifact_id,operation_key)).fetchone()
+            if prior:
+                if prior[0]!=fp:
+                    raise ValueError("idempotency_key_conflict")
+                return {**json.loads(prior[1]),"idempotent_replay":True}
+            check_revision(expected_revision,revision_for(c,artifact_id))
+            if row["status"] in {"REJECTED","SUPERSEDED"}:
+                raise ValueError("terminal_artifact")
+            workflow=c.execute("SELECT * FROM artifact_workflow WHERE artifact_id=?",(artifact_id,)).fetchone()
+            if not workflow or workflow["work_state"] in {"retired","completed"}:
+                raise ValueError("not_recoverable_workflow")
+            if action=="hold":
+                c.execute("INSERT OR IGNORE INTO ingest_operator_hold VALUES(?, 'owner_hold',?)",(artifact_id,now))
+                c.execute("UPDATE artifacts SET updated_at=? WHERE id=?",(now,artifact_id))
+                c.execute("""UPDATE artifact_workflow SET stage='operator_recovery_hold',work_state='blocked',
+                    blocked_reason='operator_hold',updated_at=? WHERE artifact_id=?""",(now,artifact_id))
+                state="blocked"
+            else:
+                if verified_sha!=row["sha256"] or verified_path!=row["staged_path"]:
+                    raise ValueError("verified_source_changed")
+                parent=c.execute("SELECT status FROM jobs WHERE id=?",(job_id,)).fetchone()
+                if not parent or parent[0] in {"FAILED","PROCESSING","REJECTED","SUPERSEDED"}:
+                    raise ValueError("source_not_ready")
+                integrity=c.execute("SELECT 1 FROM ingest_source_integrity_hold WHERE artifact_id=?",(artifact_id,)).fetchone()
+                held=c.execute("SELECT 1 FROM ingest_operator_hold WHERE artifact_id=?",(artifact_id,)).fetchone()
+                if integrity:
+                    c.execute("DELETE FROM ingest_source_integrity_hold WHERE artifact_id=?",(artifact_id,))
+                    c.execute("DELETE FROM ingest_operator_hold WHERE artifact_id=?",(artifact_id,))
+                    c.execute("UPDATE artifacts SET status='STAGED',disposition='REVIEW_REQUIRED',updated_at=? WHERE id=?",(now,artifact_id))
+                    stage,state="owner_review","review"
+                elif held and row["status"]=="STAGED" and row["disposition"] in {"REVIEW_REQUIRED","QUARANTINE"}:
+                    c.execute("DELETE FROM ingest_operator_hold WHERE artifact_id=?",(artifact_id,))
+                    c.execute("UPDATE artifacts SET updated_at=? WHERE id=?",(now,artifact_id))
+                    stage,state=self._workflow_from_artifact(row["status"],row["disposition"])
+                else:
+                    if row["status"]!="APPROVED" or row["disposition"]!="APPROVED_FOR_DOWNSTREAM_IMPORT" or workflow["work_state"] not in {"blocked","dead_letter"}:
+                        raise ValueError("blocked_approved_operation_required")
+                    check_operation_release(c,artifact_id)
+                    c.execute("DELETE FROM ingest_operator_hold WHERE artifact_id=?",(artifact_id,))
+                    c.execute("UPDATE artifacts SET updated_at=? WHERE id=?",(now,artifact_id))
+                    if not active_gate(c,artifact_id):
+                        raise ValueError("approval_gate_not_satisfied")
+                    stage,state="ready_for_projection","active"
+                c.execute("""UPDATE artifact_workflow SET stage=?,work_state=?,blocked_reason='',last_error='',
+                    completed_at=NULL,retired_at=NULL,updated_at=? WHERE artifact_id=?""",(stage,state,now,artifact_id))
+            result={"schema":"MSC-INGEST-RECOVERY-CONTROL-1.0","job_id":job_id,"artifact_id":artifact_id,
+                "action":action,"work_state":state,"review_revision":revision_for(c,artifact_id),
+                "approval_granted":False,"idempotent_replay":False}
+            c.execute("INSERT INTO ingest_review_request VALUES(?,?,?,?)",(artifact_id,operation_key,fp,json.dumps(result,sort_keys=True)))
+            c.execute("INSERT INTO audit_events(job_id,artifact_id,event_type,detail_json,created_at) VALUES(?,?,?,?,?)",
+                (job_id,artifact_id,"ARTIFACT_RECOVERY_"+action.upper(),json.dumps(result,sort_keys=True),now))
+            return result
 
     def blocked_inventory(self, job_id, *, limit=100, after_id="", overdue_seconds=86400):
         with self.connect() as c:

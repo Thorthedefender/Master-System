@@ -558,6 +558,8 @@ class IngestReview:
             if expected_revision is not None:
                 check_revision(expected_revision, revision_for(c, artifact_id))
             if action in {"APPROVE","REROUTE"}:
+                if c.execute("SELECT 1 FROM ingest_operator_hold WHERE artifact_id=?",(artifact_id,)).fetchone():
+                    raise ValueError("operator_recovery_hold")
                 integrity=c.execute("SELECT 1 FROM ingest_source_integrity_hold WHERE artifact_id=?",(artifact_id,)).fetchone()
                 if integrity:
                     raise ValueError("source_integrity_recovery_required")
@@ -815,6 +817,7 @@ class IngestReview:
                 JOIN jobs j ON j.id = a.job_id
                 WHERE a.id=? AND a.status='APPROVED' AND j.status NOT IN ('FAILED','PROCESSING')
                   AND NOT EXISTS (SELECT 1 FROM ingest_source_integrity_hold h WHERE h.artifact_id=a.id)
+                  AND NOT EXISTS (SELECT 1 FROM ingest_operator_hold h WHERE h.artifact_id=a.id)
                 """,
                 (artifact_id,),
             ).fetchone()
@@ -843,6 +846,7 @@ class IngestReview:
                 JOIN jobs j ON j.id = a.job_id
                 WHERE a.status='APPROVED' AND j.status NOT IN ('FAILED','PROCESSING')
                   AND NOT EXISTS (SELECT 1 FROM ingest_source_integrity_hold h WHERE h.artifact_id=a.id)
+                  AND NOT EXISTS (SELECT 1 FROM ingest_operator_hold h WHERE h.artifact_id=a.id)
                   AND (
                       SELECT d.action
                       FROM artifact_decisions d

@@ -1120,6 +1120,8 @@ class IngestDelivery:
                 (envelope.get("artifact_id"),envelope.get("job_id"))).fetchone()
             if not current or current["status"]!="APPROVED" or current["job_status"] in {"FAILED","PROCESSING","REJECTED","SUPERSEDED"} or current["held"] or current["latest_decision"]!=decision_id or current["sha256"]!=digest or current["staged_path"]!=artifact["staged_path"]:
                 return {"ok":False,"error":"current_approval_or_source_changed"}
+            if c.execute("SELECT 1 FROM ingest_operator_hold WHERE artifact_id=?",(envelope["artifact_id"],)).fetchone():
+                return {"ok":False,"error":"operator_recovery_hold"}
             workflow=c.execute("SELECT work_state FROM artifact_workflow WHERE artifact_id=?",(envelope["artifact_id"],)).fetchone()
             if workflow and workflow[0] not in {"active","completed"}:
                 return {"ok":False,"error":"workflow_stopped"}

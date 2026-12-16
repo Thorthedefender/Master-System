@@ -132,6 +132,7 @@ def install(conn):
             reason_code TEXT NOT NULL, created_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_delivery_operation_artifact ON ingest_delivery_operation(artifact_id,state);
+        CREATE INDEX IF NOT EXISTS idx_delivery_operation_event_key ON ingest_delivery_operation_event(operation_key,created_at);
         COMMIT;
     """)
 

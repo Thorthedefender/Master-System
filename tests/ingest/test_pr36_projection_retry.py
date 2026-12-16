@@ -32,6 +32,7 @@ class ProjectionRetryTests(unittest.TestCase):
                     blocked_reason TEXT,last_error TEXT,updated_at TEXT,completed_at TEXT,retired_at TEXT);
                 CREATE TABLE ingest_review_revision(artifact_id TEXT PRIMARY KEY,revision INTEGER);
                 CREATE TABLE ingest_source_integrity_hold(artifact_id TEXT PRIMARY KEY);
+                CREATE TABLE ingest_operator_hold(artifact_id TEXT PRIMARY KEY);
                 CREATE TABLE audit_events(job_id TEXT,artifact_id TEXT,event_type TEXT,detail_json TEXT,created_at TEXT);
                 INSERT INTO jobs VALUES('j','STAGED','fixture-sha');
                 INSERT INTO artifacts VALUES('a','j','APPROVED','APPROVED_FOR_DOWNSTREAM_IMPORT','fixture-sha',1,'/fixture');

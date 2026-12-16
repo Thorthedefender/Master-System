@@ -17,6 +17,8 @@ TECHNICAL = {
     "recycle_limit_reached": "recycle_limit_reached",
     "source_integrity_blocked": "source_integrity_failed",
     "storage_blocked": "storage_unavailable",
+    "operator_recovery_hold": "operator_hold",
+    "projection_cancelled": "projection_cancelled",
 }
 STAGES = frozenset(TECHNICAL) | {"blocked","owner_review","ready_for_projection","staged","native_projection","retired","recycle_pending","verified"}
 

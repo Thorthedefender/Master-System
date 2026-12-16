@@ -29,3 +29,7 @@ The 17-block reference cannot be subtracted from current quarantine or review to
 `python ops/maintenance/msc_ingest_recovery_audit.py /path/to/authorized/ingest.sqlite3`
 
 Do not deploy or clear quarantine based solely on implementation status.
+
+## Validation status at implementation checkpoint
+
+Regression fixtures: `tests/ingest/test_pr36_recovery_controls.py` (permissions, restart/fairness, legacy history, network/crash/storage). Load harness: `ops/maintenance/msc_ingest_recovery_load.py` (100,000 synthetic operations in 100 jobs, skewed distribution, restart each page). Both are added but unexecuted; do not report benchmark performance until run. Full historical database migration and production reconciliation gates remain open.

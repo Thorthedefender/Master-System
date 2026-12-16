@@ -31,6 +31,7 @@ from services.fabric.msc_relationship_grounding import split_relationship_claims
 from services.fabric.msc_context_budget import ContextBudget, allocate_memory, allocate_world, allocate_associations
 from services.fabric.msc_context_compression import compress_context, verify_context
 from services.fabric.msc_contradiction_graph import build_graph
+from services.fabric.msc_reasoning_uncertainty import initial_support, propagate
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
@@ -265,13 +266,8 @@ class CognitiveCycleEngine:
         associative_matches = len(reasoning.get("associations") or [])
         differentiated_matches = int(memory_recall.get("count") or 0)
         memory_matches = associative_matches + differentiated_matches
-        associative_confidence = float(reasoning.get("confidence") or 0.0)
-        recall_confidence = float(memory_recall.get("retrieval_confidence") or 0.0)
-        if differentiated_matches:
-            confidence = associative_confidence * 0.55 + recall_confidence * 0.45
-        else:
-            confidence = associative_confidence
-        confidence = max(0.0, min(1.0, confidence * (1.0 - 0.25 * world_error)))
+        uncertainty_seed=initial_support(memory_recall,reasoning,world_error)
+        confidence=uncertainty_seed["initial_planning_score_ceiling"]
 
         runtime_facts = {
             "goal": goal,
@@ -303,6 +299,10 @@ class CognitiveCycleEngine:
         if contradiction_graph["count"]:
             manifest["gaps"]=sorted(set(manifest["gaps"])|{"unresolved_competing_claims"})
             manifest["status"]="context_gaps"
+        uncertainty=propagate(uncertainty_seed,gaps=manifest["gaps"],conflict_count=contradiction_graph["count"],
+                              derivations_held=logical["contradiction_guard"]["all_rule_derivations_held"])
+        # Logic saw the pre-inference ceiling. Later evidence can only lower it.
+        confidence=uncertainty["planning_score_ceiling"]
         derived = logical["facts"]
         self._phase(trace, "logic", "working_memory", "logic", 0.86, f"Evaluated {logical['fired_rules']} matching data rules over memory, world-state and active facts.")
         self._phase(trace, "causal", "logic", "causal_reasoning", 0.68, "Separated candidate cause/effect structure from simple association.")
@@ -311,7 +311,7 @@ class CognitiveCycleEngine:
         self._phase(trace, "simulation", "prediction", "simulation", 0.74, "Forwarded predictions into non-executing scenario simulation.")
         self._phase(trace, "uncertainty", "logic", "uncertainty", 0.66, "Carried confidence, prediction calibration and missing-evidence signals into arbitration.")
 
-        risks = []
+        risks = ["Planning support is an uncalibrated policy bound; no independent factual confidence is established."]
         if contradiction_graph["count"]:
             risks.append("Competing typed claims remain unresolved; both origins are retained, and no automatic winner is selected.")
         if logical["contradiction_guard"]["all_rule_derivations_held"]:
@@ -378,6 +378,7 @@ class CognitiveCycleEngine:
             "logic": logical,
             "evidence": evidence,
             "contradiction_graph": contradiction_graph,
+            "uncertainty": uncertainty,
             "context_manifest": manifest,
             "context_budget": budget_receipt,
             "identity_grounding": identity_grounding,
@@ -505,6 +506,7 @@ class CognitiveCycleEngine:
                     "runtime_context": result.get("runtime_context"),
                     "evidence": result.get("evidence"),
                     "contradiction_graph": result.get("contradiction_graph"),
+                    "uncertainty": result.get("uncertainty"),
                     "context_manifest": result.get("context_manifest"),
                     "context_budget": result.get("context_budget"),
                     "identity_grounding": result.get("identity_grounding"),

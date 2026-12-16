@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from services.storage.msc_sqlite import durable_connect
+from services.fabric.msc_reasoning_uncertainty import decision_bound
 from typing import Any
 
 
@@ -116,6 +117,9 @@ class DecisionEvidenceStore:
         logic = cycle.get("logic") or {}
         base_plan = list(cycle.get("candidate_plan") or [])
         confidence = _clamp(cycle.get("confidence") or 0.0)
+        native_bound=decision_bound(cycle)
+        if native_bound is not None:
+            confidence=native_bound
         memory_count = int(memory.get("count") or 0)
         world_entities = len(world.get("relevant_entities") or [])
         world_error = _clamp((world.get("summary") or {}).get("average_prediction_error") or 0.0)
@@ -162,6 +166,10 @@ class DecisionEvidenceStore:
 
         evidence_strength = _clamp(0.35 * confidence + 0.20 * min(1.0, memory_count / 5.0) + 0.15 * min(1.0, world_entities / 4.0) + 0.15 * min(1.0, fired_rules / 3.0) + 0.15 * (1.0 - world_error))
         uncertainty = _clamp((1.0 - confidence) * 0.45 + min(1.0, len(unresolved) / 6.0) * 0.30 + min(1.0, len(open_questions) / 6.0) * 0.25)
+        if native_bound is not None:
+            # No count-based evidence strength or calibration boost for possibly dependent records.
+            evidence_strength=native_bound
+            uncertainty=max(uncertainty,1-native_bound)
         conflict_penalty = _clamp(len(open_conflicts) * 0.18 + len(high_conflicts) * 0.35)
         calibration = _clamp(1.0 - world_error)
 
@@ -192,7 +200,11 @@ class DecisionEvidenceStore:
                 ctype = candidate["candidate_type"]
                 if ctype == "bounded_plan":
                     score = _clamp(0.58 * evidence_strength + 0.22 * calibration + 0.20 * (1.0 - uncertainty) - 0.55 * conflict_penalty)
+                    if native_bound is not None:
+                        score=min(score,native_bound)
                     blockers = []
+                    if native_bound is not None and (cycle.get("uncertainty") or {}).get("status")=="unresolved":
+                        blockers.append("Unresolved competing claims require explicit adjudication.")
                     if high_conflicts:
                         blockers.append("High-severity evidence conflict requires explicit adjudication.")
                     if confidence < 0.35:
@@ -217,6 +229,7 @@ class DecisionEvidenceStore:
                     "conflict_penalty": conflict_penalty,
                     "world_calibration": calibration,
                     "cycle_confidence": confidence,
+                    **({"planning_score_ceiling":native_bound,"calibrated_probability":False,"source_count_credit":False} if native_bound is not None else {}),
                 }
                 evidence = {
                     "memory_matches": memory_count,

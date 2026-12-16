@@ -85,8 +85,9 @@ class CognitiveRuntimeCoordinator:
         if self.skill_store is not None:
             decision_titles = [x.get("title", "") for x in (decision or {}).get("candidates", [])[:3]]
             skill_query = "\n".join([cycle.get("goal") or "", *(cycle.get("candidate_plan") or []), *decision_titles])
-            facts = dict(cycle.get("observations") or {})
-            facts.update((cycle.get("logic") or {}).get("facts") or {})
+            facts = dict((cycle.get("logic") or {}).get("facts") or {})
+            # Later uncertainty cannot be overwritten by the earlier logic seed.
+            facts["confidence"]=cycle["confidence"]
             skills = self.skill_store.match(query=skill_query, facts=facts, limit=8)
 
         homeostasis = self.homeostasis_store.assess(

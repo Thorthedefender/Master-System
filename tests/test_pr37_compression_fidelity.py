@@ -14,7 +14,7 @@ def golden():
             "associative_reasoning":{"associations":[]},"evidence":{"hypotheses":[{"status":"contested","value":True}]},
             "context_manifest":{"items":[{"reference":"m","origin":"fixture","revision":None}],"gaps":["revision_unverified"]},
             "context_budget":{"omitted":{"memory":{"byte_budget":1}}},"identity_grounding":{"confirmed_bindings":[]},
-            "relationship_grounding":{"accepted_scoped_edges":[]},"contradiction_graph":{"disagreements":[]},"risks":["uncertain"],"confidence":0.2}
+            "relationship_grounding":{"accepted_scoped_edges":[]},"contradiction_graph":{"disagreements":[]},"uncertainty":{"status":"unknown"},"risks":["uncertain"],"confidence":0.2}
 
 class CompressionTests(unittest.TestCase):
     def test_golden_round_trip_preserves_negation_types_sources_and_uncertainty(self):

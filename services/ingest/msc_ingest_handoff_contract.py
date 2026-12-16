@@ -107,6 +107,10 @@ def configured_contract(adapter_id,endpoint):
             raise ValueError("destination_auth_not_configured")
         if base.scheme!="https" and item.get("allow_internal_http") is not True:
             raise ValueError("destination_transport_not_authorized")
+        if base.scheme!="https" or item.get("require_receipt_signature") is True:
+            key_env=item.get("receipt_key_env")
+            if not isinstance(key_env,str) or not key_env.startswith("MSC_INGEST_RECEIPT_KEY_") or len(os.getenv(key_env,""))<32:
+                raise ValueError("receipt_signature_key_not_configured")
         return capability,{"Authorization":"Bearer "+token}
     except (TypeError,KeyError,json.JSONDecodeError) as exc:
         raise ValueError("destination_contract_invalid") from exc
@@ -346,8 +350,8 @@ def stopped_page(conn,job_id,*,state=None,reason=None,limit=50,after="",eligibil
         raise ValueError("invalid_reason")
     if eligibility not in {None,"retry","reconcile","held"}:
         raise ValueError("invalid_eligibility")
-    expr="""CASE WHEN x.decision_id IS NOT NULL THEN 'held'
-        WHEN o.state='uncertain' THEN 'reconcile'
+    expr="""CASE WHEN o.state='uncertain' THEN 'reconcile'
+        WHEN x.decision_id IS NOT NULL THEN 'held'
         WHEN o.state='retry_wait' AND o.attempts<5 AND a.status='APPROVED'
           AND a.disposition='APPROVED_FOR_DOWNSTREAM_IMPORT' AND j.status NOT IN ('FAILED','PROCESSING','REJECTED','SUPERSEDED')
           AND w.work_state='active' AND h.artifact_id IS NULL AND i.artifact_id IS NULL
@@ -462,7 +466,7 @@ def credential_snapshot(conn,job_id,artifact_id):
 
 
 def credential_rearm(conn,job_id,artifact_id,snapshot,key,stamp):
-    fp,prior=owner_request(conn,job_id,key,["credential_retry",artifact_id,snapshot])
+    fp,prior=owner_request(conn,job_id,key,["credential_retry",artifact_id,snapshot["revision"]])
     if prior:
         return prior
     live=credential_snapshot(conn,job_id,artifact_id)

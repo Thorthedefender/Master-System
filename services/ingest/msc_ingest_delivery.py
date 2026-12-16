@@ -1017,7 +1017,11 @@ class IngestDelivery:
 
     def credential_recovery(self,job_id,artifact_id,key,expected_revision):
         from msc_ingest_review import IngestReview
+        from msc_ingest_handoff_contract import owner_request
         with self.store.connect() as c:
+            _,prior=owner_request(c,job_id,key,["credential_retry",artifact_id,expected_revision])
+            if prior:
+                return prior
             snapshot=credential_snapshot(c,job_id,artifact_id)
         if type(expected_revision) is not int or snapshot["revision"]!=expected_revision:
             raise ValueError("stale_review_revision")
@@ -1128,6 +1132,14 @@ class IngestDelivery:
     def dispatch(self, envelope: dict[str, Any]) -> dict[str, Any]:
         prior = self._already_delivered(envelope)
         if prior:
+            with self.store.connect() as c:
+                evidence=c.execute("""SELECT 1 FROM ingest_handoff_receipt_evidence e JOIN ingest_delivery_operation o
+                    ON o.operation_key=e.operation_key WHERE o.artifact_id=? AND o.decision_id=?
+                    AND o.envelope_sha256=? AND o.state='delivered' AND e.receipt_id=o.receipt_id AND e.receipt_id=?
+                    AND e.payload_sha256=o.payload_sha256 AND e.destination_key=o.destination_key""",
+                    (envelope.get("artifact_id"),(envelope.get("approval") or {}).get("decision_id"),self.envelope_sha256(envelope),prior["receipt_id"])).fetchone()
+            if not evidence:
+                return {"ok":False,"error":"legacy_receipt_requires_reconciliation","deduplicated":True}
             return {"ok": True, "deduplicated": True, "delivery": prior}
         # Caller-supplied envelope must be the current owner-approved snapshot.
         from msc_ingest_review import IngestReview

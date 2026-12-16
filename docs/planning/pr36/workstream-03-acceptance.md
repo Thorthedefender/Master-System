@@ -29,3 +29,5 @@ Do not combine adapter operation counts and Master projection counts. No decreas
 `python ops/maintenance/msc_ingest_handoff_audit.py /path/to/authorized/ingest.sqlite3`
 
 All are unexecuted at this checkpoint. No deployment or production mutation authorized.
+
+Focused evidence fixture: `tests/ingest/test_pr36_handoff_evidence.py` includes clock jumps, acknowledgement rollback, cancellation, synthetic credential rotation/signature validation, two startup cycles and 20 interrupted operations across reopened SQLite connections. Added, not executed. These fixtures do not establish the remote host contract or exactly-once behavior. Latency harness is synthetic SQLite transaction/fixture lag only, not end-to-end transport.

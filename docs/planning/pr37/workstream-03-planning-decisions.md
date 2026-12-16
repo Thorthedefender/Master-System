@@ -64,3 +64,60 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 ## Evidence
 
 Record inspected baseline, observed defect or upgrade rationale, changed paths or verified no-change finding, commit, test and measured result, dependencies and limitations per transaction. No live effect without authorization. See [master ledger](README.md).
+
+## Heavy engineering packages — mandatory scope per transaction
+
+Each package extends, rather than replaces, its original acceptance criterion. Investigate the named failure modes in native paths; repair confirmed defects and implement missing upgrades, preserve verified existing behavior, and run the specified negative/fault scenario. Record before/after evidence, regression and compatibility tests, affected paths, version/permission boundaries, migration or rollback impact, and measurable limits. Missing evidence remains partial or blocked.
+
+| Transaction | Repair investigation and correction | Major upgrade deliverable | Required adverse scenario / evidence |
+|---|---|---|---|
+| PR37-101 | Find implicit objectives, missing constraints and mixed scopes | Typed canonical goal parser with explicit effect, completion and permission fields | Ambiguous goal with requested write stays held |
+| PR37-102 | Audit orphan subgoals and premature parent completion | Hierarchical goal graph with required/optional edges and verified rollup | Failed mandatory child cannot complete parent |
+| PR37-103 | Find cyclic plans and missing prerequisite references | Versioned DAG validator with bounded traversal and actionable errors | Cycle, orphan and unreachable mandatory step rejected |
+| PR37-104 | Audit infeasible candidate plans and invented tools | Generate constraint-filtered alternatives with comparable risk/cost evidence | Unavailable capability excluded from all feasible plans |
+| PR37-105 | Find plans admitting unlicensed or resource-impossible steps | Preflight each step against actual capability, grant and capacity | One denied mandatory step blocks plan activation |
+| PR37-106 | Locate mutable plan payloads and revision ambiguity | Immutable plan revisions, canonical digest and supersession receipt | Altered approved plan cannot dispatch |
+| PR37-107 | Audit inaccurate preview impact and hidden side effects | Read-only effect enumeration with resource/risk estimates and unresolved dependencies | Preview leaves stores unchanged and identifies unknown impact |
+| PR37-108 | Find approval detached from exact plan or target | Digest-bound single-scope approval contract with expiry/revocation fence | Modify one target after approval; denied |
+| PR37-109 | Audit priority inversion and arbitrary ties | Versioned policy comparator with safety priority and stable ordering | Reorder mixed queue; same priorities and bounded progress |
+| PR37-110 | Find emergency labels bypassing gates | Separate urgency/deadline from authorization and hard constraints | Urgent prohibited operation held |
+| PR37-111 | Audit resource estimates omitting cumulative costs | Plan-level resource model, conservative reservations and measured estimate error | Individually feasible steps exceed aggregate cap; rejected |
+| PR37-112 | Find hidden scoring weights and unstable outcomes | Typed decision factors, versioned policy and sensitivity analysis | Small weight changes explained; hard constraints unchanged |
+| PR37-113 | Audit confident decisions based on thin evidence | Independent evidence sufficiency and impact threshold matrix | High preference with insufficient evidence stays held |
+| PR37-114 | Find executed-but-unverified success states | Typed decision transitions and explicit uncertainty/verification receipts | Transport success without postcondition remains uncertain |
+| PR37-115 | Audit missing alternative evidence and sensitive trace content | Structured redacted decision journal and bounded lineage queries | Replay exact decision reconstructs policy and alternatives |
+| PR37-116 | Find two goals competing for same resource without arbitration | Conflict index, explicit resource locks and owner resolution flow | Concurrent incompatible plans cannot both mutate |
+| PR37-117 | Audit learned stale preferences overriding current owner | Versioned preference precedence and scoped override record | New instruction changes soft preference only |
+| PR37-118 | Find optimization trading off mandatory constraints | Separate feasibility solver and preference scoring stages | Higher score cannot compensate for denied constraint |
+| PR37-119 | Audit understated irreversible or cross-project effects | Risk classification matrix and conservative unknown-impact holds | Unclassified external effect requires review |
+| PR37-120 | Find rollback promises with no viable compensation | Reversibility registry and isolated compensation verification | Nonreversible change cannot be described as reversible |
+| PR37-121 | Audit incomplete target enumeration and unbounded bulk preview | Stable scoped inventory snapshot and affected-record cap | Concurrent insert invalidates affected-set preview |
+| PR37-122 | Find time-of-check/time-of-use gaps | Atomic dispatch precondition fence on revision, health and current grant | Change dependency after preview; no effect |
+| PR37-123 | Audit stale proposals with expired source or time window | Per-decision validity policy and expiry queue | Advance synthetic clock; expired decision not dispatched |
+| PR37-124 | Find deferred decisions repeatedly polled or resumed without cause | Dependency-indexed holds with verified wakeup and budget | Duplicate wake event yields one eligible resume |
+| PR37-125 | Audit unchanged rejected proposals resurfacing | Rejection fingerprint and supersession policy requiring changed evidence | Repeated same candidate remains rejected |
+| PR37-126 | Find corrections erasing prior decisions | Append-only supersession chain with targeted dependent invalidation | Correction leaves original receipt intact |
+| PR37-127 | Audit lost completed steps or repeated work after restart | Durable plan checkpoint and effect reconciliation fence | Crash after side effect before checkpoint; no blind repeat |
+| PR37-128 | Find unknown predicate coerced true/false | Three-valued condition evaluation and explicit hold branch | Missing source leaves conditional plan waiting |
+| PR37-129 | Audit compensations targeting unrelated or newer effects | Exact-effect compensation registry with revision and permission checks | Rollback for different operation denied |
+| PR37-130 | Find optional failures cancelling independent work | Dependency-aware failure propagation and typed partial completion | Optional branch fails; mandatory independent branch succeeds |
+| PR37-131 | Audit parallel steps sharing write keys | Conflict-aware DAG scheduler and reservation constraints | Race overlapping writers; serialize or hold |
+| PR37-132 | Find resource reservation leaks after cancellation/error | Atomic reservation ledger and terminal cleanup reconciliation | Kill worker; reserved resources reconciled without double release |
+| PR37-133 | Audit unrealistic completion forecasts | Estimate remaining critical path using bounded historical metrics | Deadline impossible under capacity; explicit miss risk |
+| PR37-134 | Find recursive planning expanding without review | Depth/step/horizon caps and continuation checkpoint | Recursive subgoal explosion stops at limit |
+| PR37-135 | Audit replan rerunning committed steps | Versioned partial graph replacement preserving effect receipts | Change unfinished dependency; completed step not repeated |
+| PR37-136 | Find unexpected effect ignored in plan progression | Compare intended/observed effects and pause on divergence | Adapter writes unexpected scoped fixture; next step blocked |
+| PR37-137 | Audit operation key reused for different decision | Canonical payload fingerprint and durable idempotency registry | Same key changed payload yields conflict |
+| PR37-138 | Find restart losing decision replay fence | Persistent receipt index and atomic claim/commit reconciliation | Repeat committed decision after process restart; no new effect |
+| PR37-139 | Audit HTTP success treated as outcome proof | Per-action postcondition verifier and typed no-op receipt | 200 response without expected durable record is not success |
+| PR37-140 | Find mandatory step failures hidden in plan summary | Verified child aggregation and explicit exceptions | Partial mandatory success cannot mark parent done |
+| PR37-141 | Audit cancellation claiming external effects undone | Cancellation fence plus outstanding effect inventory | Cancel after send; reconcile uncertainty separately |
+| PR37-142 | Find paused runs resuming under revoked grant | Durable pause checkpoint, reauthorization and revision checks | Revoke while paused; resume denied |
+| PR37-143 | Audit generic blockers that owner cannot resolve | Structured prerequisite and recovery-choice handoff with scoped preview | Missing grant identifies required action, not raw secret |
+| PR37-144 | Find starvation from repeated high-priority work | Age-aware fair scheduling within hard safety priorities | Sustained mixed queue proves bounded eligible progress |
+| PR37-145 | Audit feedback mutating decision policy without approval | Predicted/verified outcome ledger and reviewable adjustment proposal | Bad outcome creates proposal only |
+| PR37-146 | Find nondeterministic plan evaluation from unordered inputs | Canonical graph ordering and pinned environment replay harness | Repeated runs compare stable graph/digest |
+| PR37-147 | Audit only happy-path planning regression tests | Adversarial graph, permission, priority and capability fixtures | Malformed/forged plan cases all fail closed |
+| PR37-148 | Find costly plan search and unbounded graph checks | Profile stages, add bounded pruning and scalable validation | Measure increasing graph sizes and cap worst-case work |
+| PR37-149 | Audit UI hiding denied/deferred or stale decision state | Decision timeline with live revision, dependencies and effect receipts | UI shows hold until verified postcondition |
+| PR37-150 | Find acceptance relying on plan generation alone | Native isolated execution/replan/cancel/recovery evidence matrix | End-to-end fixture demonstrates verified outcome and denied paths |

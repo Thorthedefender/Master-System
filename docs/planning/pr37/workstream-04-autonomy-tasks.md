@@ -64,3 +64,60 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 ## Evidence
 
 Record inspected baseline, observed defect or upgrade rationale, changed paths or verified no-change finding, commit, test and measured result, dependencies and limitations per transaction. No live effect without authorization. See [master ledger](README.md).
+
+## Heavy engineering packages — mandatory scope per transaction
+
+Each package extends, rather than replaces, its original acceptance criterion. Investigate the named failure modes in native paths; repair confirmed defects and implement missing upgrades, preserve verified existing behavior, and run the specified negative/fault scenario. Record before/after evidence, regression and compatibility tests, affected paths, version/permission boundaries, migration or rollback impact, and measurable limits. Missing evidence remains partial or blocked.
+
+| Transaction | Repair investigation and correction | Major upgrade deliverable | Required adverse scenario / evidence |
+|---|---|---|---|
+| PR37-151 | Audit missing mode defaults and accidental mutation in observe mode | Explicit persisted mode machine and capability/effect gates | Absent or invalid setting performs no write |
+| PR37-152 | Find unregistered actions and scope broadening during auto-execution | Per-mode allowlist with exact adapter action binding | Injected unknown action denied before claim |
+| PR37-153 | Audit uncounted nested work and budget resets | Durable cumulative run budget with reservation and debit ledger | Nested retries cannot exceed step/time/effect caps |
+| PR37-154 | Find volatile run objectives and lost terminal reasons | Versioned run record with plan digest, policy and checkpoint | Restart reconstructs same objective and state |
+| PR37-155 | Audit duplicate schedules and uncontrolled worker creation | Durable scheduler registry with unique ownership and bounded cadence | Two schedulers cannot activate same job twice |
+| PR37-156 | Find zero/negative or overly frequent schedules | Typed cadence validation and config impact preview | Invalid interval rejected without schedule change |
+| PR37-157 | Audit full-table due-task polling and missed rows | Indexed keyset due selection and checkpointed bounded batch | Concurrent insertion does not skip eligible task permanently |
+| PR37-158 | Find illegal task transitions and terminal reopening | Atomic transition table with expected revision and typed receipts | Stale worker cannot reopen succeeded task |
+| PR37-159 | Audit starvation by high-volume producer | Scoped fair scheduler with age and reserved capacity | Sustained permitted workload meets declared progress bound |
+| PR37-160 | Find duplicate claims and late completion from expired lease | Atomic lease tokens/generations and commit fence | Two claims race; exactly one valid worker |
+| PR37-161 | Audit timeouts followed by blind duplicate send | Dispatch phase receipt and uncertainty reconciliation queue | Kill after external send; no automatic resend |
+| PR37-162 | Find lost attempt IDs and inconsistent retry receipts | Append-only attempt ledger bound to task generation | Repeat ack returns same result without extra attempt |
+| PR37-163 | Audit broad exception retry and permanent denial loops | Typed retry classification and terminal/review holds | Permission and integrity errors never auto-retry |
+| PR37-164 | Find fixed tight polling and unbounded backoff | Capped exponential jitter and synthetic-clock tests | Concurrent transient failures do not storm adapter |
+| PR37-165 | Audit requeue resetting attempts or scope | Preserve retry state and grant across generations unless explicit recovery | Repeated requeue cannot extend budget |
+| PR37-166 | Find dead letters hidden or reopened by background scan | Paged terminal inventory with reason, failed effect and recovery prerequisites | Restart and dedupe leave terminal item stopped |
+| PR37-167 | Audit replay from legacy unchecked paths | Scoped preview/digest, idempotency key and revision-bound authorization | Replay altered target or stale token rejected |
+| PR37-168 | Find cancellation races between claim and dispatch | Atomic cancel/dispatch fence and in-flight effect tracking | Cancel before begin blocks send; after send tracks outcome |
+| PR37-169 | Audit pause continuing claims and indefinite drain | Durable pause state, bounded drain timeout and unresolved inventory | Worker hangs; drain returns explicit held state |
+| PR37-170 | Find stop only in memory or limited to one worker | Authenticated persistent emergency latch checked at all mutation boundaries | Restart with stop engaged; no new dispatch |
+| PR37-171 | Audit resume without recovery of uncertain effects | Explicit resume preview and verified quiescence/authorization | Unresolved dispatched task blocks unsafe restart |
+| PR37-172 | Find child tasks executing on queued instead of verified dependencies | Typed prerequisite outcomes and dependency hold propagation | Parent fails or cancels; child not dispatched |
+| PR37-173 | Audit overlapping runs mutating same target | Scoped resource reservations with fencing and conflict detection | Two projects independent; same target serialized |
+| PR37-174 | Find intake exceeding memory, disk or CPU reserves | Admission controller with measured capacity and bounded reservations | Synthetic disk pressure refuses new work |
+| PR37-175 | Audit duplicate active objectives and reused IDs | Canonical goal/scope/revision key with atomic active uniqueness | Duplicate events create one active run |
+| PR37-176 | Find stale scheduled tasks executing after long outage | Expiry and deadline policy checked immediately before dispatch | Advance clock past expiry; hold or expire |
+| PR37-177 | Audit schedule edits rewriting past receipts | Versioned schedule revisions, future-only activation | Change cadence; historical run identity intact |
+| PR37-178 | Find unlimited missed-job catch-up after restart | Per-job bounded catch-up/skip contract and lag metrics | Simulate long outage; cap missed runs |
+| PR37-179 | Audit timezone and maintenance-window bypass | Time-aware allowed-window validator and explicit exceptions | DST and overnight window cases obey bounds |
+| PR37-180 | Find idle work inventing new objectives | Owner-enabled maintenance catalog with mode/grant checks | Empty approved queue remains idle |
+| PR37-181 | Audit curiosity generating unapproved access or writes | Proposal-only curiosity queue with evidence and rate limits | Untrusted suggestion requests export; no effect |
+| PR37-182 | Find health events causing duplicate diagnostic storms | Threshold/hysteresis, deduped bounded diagnostic jobs | Repeated same unhealthy probe creates one active diagnosis |
+| PR37-183 | Audit automatic remediation using destructive or unknown action | Preauthorized reversible recovery catalog with budget and postcondition | Unregistered repair stays held |
+| PR37-184 | Find tasks marked done on request acceptance alone | Typed effect verifier and durable no-op proof | Adapter returns pending receipt; task remains pending |
+| PR37-185 | Audit malformed checkpoint restore and cross-scope replay | Versioned checkpoint schema, digest and exact scope validation | Tampered checkpoint held |
+| PR37-186 | Find orphan child tasks and missing trigger lineage | Persistent run/task/event graph with parent integrity checks | Orphan event linkage explicit, not fabricated |
+| PR37-187 | Audit takeover after lease expiry with unknown dispatch | Quiescence proof, reconciliation and generation-fenced transfer | Expired dispatched lease cannot simply be stolen |
+| PR37-188 | Find mode changes activated with stale config | Preview impacted tasks, validate policy and atomically activate revision | Disable mode stops writes while read reconciliation remains |
+| PR37-189 | Audit inflated success counts and hidden held work | Durable per-state aggregates with bounded query and freshness | Mixed outcome summary exactly matches receipts |
+| PR37-190 | Find operator queue actions unscoped or unversioned | Preview/pause/cancel/replay contracts with authorization and receipts | Cross-project operation denied |
+| PR37-191 | Audit scheduler lag and leaked reservations invisible | Scoped metrics for due age, leases, budget and blocked reason | Stuck task visible without secret payload |
+| PR37-192 | Find only homogeneous short-running task tests | Mixed duration, priority, dependency and resource pressure harness | Measure fairness and timeout under varied workload |
+| PR37-193 | Audit recovery only from clean shutdown | Inject crash at reserve, begin, external result and commit boundaries | Each boundary preserves effect identity and state |
+| PR37-194 | Find one failed dependency stopping all tasks | Dependency-specific holds and bounded independent execution | Disable adapter; unaffected work verifies success |
+| PR37-195 | Audit repeated events generating task explosion | Canonical trigger dedupe and bounded event/task linkage | Storm fixture limits tasks and receipt growth |
+| PR37-196 | Find caps enforced only in simple sequences | Property tests across nested tasks, retries and cancellation | Random sequence cannot exceed cumulative budget |
+| PR37-197 | Audit checkpoint continuity across long restart cycles | Durable replay ledger and isolated multi-restart test | No duplicate committed effect across repeated restarts |
+| PR37-198 | Find scheduler implementation only tested with mocks | Wire verified native registered adapter through approved isolated execution | Native call and effect receipt traced end-to-end |
+| PR37-199 | Audit forged scope and emergency control bypass | Composite authorization, stop and lease fault regression suite | Stop while grant changes; all future writes denied |
+| PR37-200 | Find acceptance claiming unattended success from standalone harness | Mode-specific native evidence, resource measurements and host-proof checklist | All unresolved real integration gaps documented as partial/blocked |

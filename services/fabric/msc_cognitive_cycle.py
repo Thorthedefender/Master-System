@@ -98,6 +98,8 @@ from services.fabric import msc_plan_pause as pause_control
 from services.fabric.msc_completion_aggregation import from_evidence as aggregate_completion, verify_cycle_completion
 from services.fabric.msc_manual_handoff import assess as assess_handoff, verify_cycle_handoff
 from services.fabric import msc_planning_fairness as fairness
+from services.fabric import msc_decision_feedback as decision_feedback
+import math
 from services.fabric.msc_plan_approval import DDL as PLAN_REVIEW_DDL, authorize as authorize_plan_review, review_receipt as plan_review_receipt, store_or_check as store_or_check_plan_review
 from services.fabric.msc_source_dependencies import index as source_index, validate_current, verify_current_cycle
 from services.fabric.msc_replay_cache import bind_dependencies
@@ -216,6 +218,7 @@ class CognitiveCycleEngine:
             con.execute(cancellation.DDL)
             con.execute(pause_control.DDL)
             con.executescript(fairness.DDL)
+            con.executescript(decision_feedback.DDL)
 
     @staticmethod
     def _observation_facts(observations: dict[str, Any]) -> dict[str, Any]:
@@ -722,7 +725,10 @@ class CognitiveCycleEngine:
             raise ValueError("cycle_id is required")
         if not outcome:
             raise ValueError("outcome is required")
-        score = max(-1.0, min(1.0, float(score)))
+        score = float(score)
+        if not math.isfinite(score):
+            raise ValueError("invalid_decision_feedback_score")
+        score = max(-1.0, min(1.0, score))
         notes = str(notes or "").strip()[:5000]
         with self._lock, self._connect() as con:
             row = con.execute("SELECT goal,result_json FROM cognitive_cycles WHERE cycle_id=?", (cycle_id,)).fetchone()
@@ -742,6 +748,15 @@ class CognitiveCycleEngine:
             con.execute("INSERT INTO cognitive_feedback VALUES(?,?,?,?,?,?)", (feedback_id, cycle_id, outcome, score, notes, now))
             con.execute("INSERT INTO cognitive_feedback_context(feedback_id,context_json) VALUES(?,?)",
                         (feedback_id, json.dumps(current_context().receipt(), sort_keys=True)))
+            if stored.get("evidence",{}).get("plan_graph",{}).get("declared") is True:
+                verify_context(stored,stored["context_compression"])
+                receipt=decision_feedback.reported(con,stored,feedback_id,score,now)
+                return {"ok":True,"feedback_id":feedback_id,"cycle_id":cycle_id,"score":score,
+                    "runtime_context":current_context().receipt(),"created_at":now,
+                    "learned_memory_id":None,"memory_v2_id":None,"decision_feedback":receipt,
+                    "causal_order":{"sequence":sequence,"scope":"native_cycle_store","parent_cycle_id":cycle_id,"wall_time_is_order":False},
+                    "lineage":{"correlation_id":current_context().run_id,"operation_id":feedback_id,
+                        "parent_operation_id":cycle_id,"parent_correlation_id":run_id,"external_dispatch_performed":False}}
 
         importance = min(0.95, 0.45 + abs(score) * 0.45)
         learned = self.fabric.learn(
@@ -1244,6 +1259,7 @@ class CognitiveCycleEngine:
             rejections.require_not_rejected(con,stored)
             corrections.require_not_corrected(con,stored["cycle_id"])
             receipt=divergence.inspect(con,self,stored,step_id,review,now)
+            decision_feedback.observed(con,stored,receipt,now.isoformat())
             current=authorize_plan_review(headers,body)
             if plan_review_receipt(stored,current)!=review:
                 raise PermissionError("plan_review_grant_changed")

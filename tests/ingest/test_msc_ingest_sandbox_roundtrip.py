@@ -1,4 +1,6 @@
 import hashlib
+import json
+from unittest.mock import patch
 import importlib.util
 import os
 import sys
@@ -21,6 +23,21 @@ from msc_ingest_store import IngestStore  # noqa: E402
 
 
 class IngestSandboxRoundTripTests(unittest.TestCase):
+    def configure_sandbox_contract(self,port,adapter):
+        base=f"http://127.0.0.1:{port}"
+        token="fixture-sandbox-token-"+"t"*32
+        key="fixture-sandbox-signing-"+"s"*32
+        env={"MSC_SANDBOX_HANDOFF_TOKEN":token,"MSC_SANDBOX_RECEIPT_KEY":key,
+            "MSC_INGEST_DESTINATION_TOKEN_FIXTURE":token,"MSC_INGEST_RECEIPT_KEY_FIXTURE":key,
+            "MSC_INGEST_HANDOFF_CONTRACTS":json.dumps({adapter:{
+                "endpoint":base+"/ingest/"+adapter,"capability_url":base+"/api/sandbox/capability/"+adapter,
+                "token_env":"MSC_INGEST_DESTINATION_TOKEN_FIXTURE","receipt_key_env":"MSC_INGEST_RECEIPT_KEY_FIXTURE",
+                "allow_internal_http":True}})}
+        for name,value in env.items():
+            previous=os.environ.get(name)
+            self.addCleanup(lambda n=name,v=previous: os.environ.pop(n,None) if v is None else os.environ.__setitem__(n,v))
+            os.environ[name]=value
+
     def test_approved_growth_artifact_completes_real_http_receipt_round_trip(self):
         saved_growth = os.environ.get("MSC_INGEST_GROWTH_URL")
         saved_data = os.environ.get("MSC_SANDBOX_DATA_DIR")
@@ -39,6 +56,7 @@ class IngestSandboxRoundTripTests(unittest.TestCase):
             thread.start()
             port = server.server_address[1]
             os.environ["MSC_INGEST_GROWTH_URL"] = f"http://127.0.0.1:{port}/ingest/growth-engine"
+            self.configure_sandbox_contract(port,"growth-engine")
 
             try:
                 root = Path(td) / "ingest"
@@ -143,6 +161,7 @@ class IngestSandboxRoundTripTests(unittest.TestCase):
             os.environ["MSC_INGEST_KNOWLEDGE_URL"] = (
                 f"http://127.0.0.1:{port}/ingest/knowledge-fabric"
             )
+            self.configure_sandbox_contract(port,"knowledge-fabric")
 
             try:
                 root = Path(td) / "ingest"

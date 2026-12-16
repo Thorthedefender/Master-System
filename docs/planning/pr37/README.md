@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–084 implementation submitted, validation pending; 085–500 remain OPEN. No transaction formally accepted.
+Transactions 001–086 implementation submitted, validation pending; 087–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -121,8 +121,8 @@ Transactions 001–084 implementation submitted, validation pending; 085–500 r
 | PR37-082 | IMPLEMENTED_VALIDATION_PENDING | Context injection resistance |
 | PR37-083 | IMPLEMENTED_VALIDATION_PENDING | Model response validation |
 | PR37-084 | IMPLEMENTED_VALIDATION_PENDING | Model capability negotiation |
-| PR37-085 | OPEN | Inference fallback hierarchy |
-| PR37-086 | OPEN | Reasoning timeout |
+| PR37-085 | IMPLEMENTED_VALIDATION_PENDING | Inference fallback hierarchy |
+| PR37-086 | IMPLEMENTED_VALIDATION_PENDING | Reasoning timeout |
 | PR37-087 | OPEN | Reasoning loop termination |
 | PR37-088 | OPEN | Reasoning deduplication |
 | PR37-089 | OPEN | Conclusion revision comparison |
@@ -777,3 +777,10 @@ Next transaction: PR37-083 (Model response validation).
 PR37-083 `87e30c4`: bounded JSON review-only proposal schema, exact run/request binding, duplicate/nonfinite rejection, independent registered read-reference policy, no response-authorized dispatch, core/executive rebuild native claim and contradiction receipts. PR37-084 `7eccc09`: immutable server-owned reasoning model registry, host-local MSC_MASTER_REASONING_MODEL setting and Compose wiring, native symbolic adapter only; hold missing/unavailable/incompatible selections before inference, pin request/model/engine and recheck at disposition. Twelve regression methods added, unexecuted; fresh local git ls-remote failed DNS exit 128. No actual external reasoning model adapter or dispatcher, availability check is callable adapter presence rather than live health; no implicit fallback, no authorization grant. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN routing unchanged.
 
 Next transaction: PR37-085 (Inference fallback hierarchy).
+
+
+## PR37 implementation batch 085–086
+
+PR37-085 `e624727`: explicit owner-configured pre-inference fallback to the only wired native symbolic adapter; preserve exact request/constraints, scope admission, source lanes, required capabilities and budget; no fallback on policy denial or after inference starts. PR37-086 `f8e06f8`: shared monotonic total and per-stage deadline, isolated pure rule compute/replay subprocess with kill/reap timeout, cooperative checks in core/executive and before commit, incomplete timeout receipt with manual fresh-run option. Twelve regression methods added, unexecuted; fresh git ls-remote DNS failure exit 128. No hard end-to-end bound on SQLite locks, blocking system calls or arbitrary adapter code; no live slow-worker acceptance, persisted partial internal effects possible, no partial-state resume. No external reasoning adapter, schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE retained.
+
+Next transaction: PR37-087 (Reasoning loop termination).

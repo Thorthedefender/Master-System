@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from services.storage.msc_sqlite import durable_connect
+from services.fabric.msc_observation_freshness import ObservationFreshness
 from typing import Any, Iterable
 
 
@@ -77,6 +78,7 @@ class WorldModelStore:
         self.fabric = fabric
         self.memory = memory
         self._lock = threading.RLock()
+        self._freshness = ObservationFreshness()
         self._init_db()
         with self._lock, self._connect() as con:
             self._restored_revision = self._snapshot_revision(con)
@@ -260,6 +262,9 @@ class WorldModelStore:
                 (str(uuid.uuid4()), "OBSERVE", eid, json.dumps({"kind": kind, "name": name, "state": _safe(state), "confidence": confidence}, sort_keys=True), now),
             )
             row = con.execute("SELECT * FROM world_entities WHERE entity_id=?", (eid,)).fetchone()
+        entity = self._entity(row)
+        # A merge must not refresh fields omitted from the latest observation.
+        self._freshness.record(("entity", eid), entity, complete=entity["state"] == _safe(state))
         self._pulse("sensor_fusion", "world_model", max(0.35, confidence), "world-observation", {"entity_id": eid, "kind": kind})
         if source_kind or source_ref:
             self._pulse("provenance", "world_model", max(0.3, confidence * 0.7), "world-provenance", {"entity_id": eid, "source_kind": source_kind, "source_ref": source_ref})
@@ -287,6 +292,9 @@ class WorldModelStore:
                 "INSERT INTO world_events VALUES(?,?,?,?,?)",
                 (str(uuid.uuid4()), "RELATE", source_id, json.dumps({"predicate": predicate, "target_id": target_id, "confidence": confidence}, sort_keys=True), now),
             )
+            relation = dict(con.execute("SELECT * FROM world_relations WHERE source_id=? AND predicate=? AND target_id=?",
+                                        (source_id, predicate, target_id)).fetchone())
+        self._freshness.record(("relation", source_id, predicate, target_id), relation)
         self._pulse("relational_memory", "world_model", max(0.3, confidence), "world-relation", {"source_id": source_id, "predicate": predicate, "target_id": target_id})
         return {"ok": True, "source_id": source_id, "predicate": predicate, "target_id": target_id, "confidence": confidence}
 
@@ -421,6 +429,12 @@ class WorldModelStore:
             open_predictions = con.execute("SELECT COUNT(*) n FROM world_predictions WHERE status='open'").fetchone()["n"]
             resolved_predictions = con.execute("SELECT COUNT(*) n FROM world_predictions WHERE status='resolved'").fetchone()["n"]
             avg_error = con.execute("SELECT AVG(error_score) v FROM world_predictions WHERE status='resolved'").fetchone()["v"]
+        for entity in entities:
+            entity["freshness"] = self._freshness.classify(("entity", entity["entity_id"]), entity, entity["kind"])
+        for relation in relations:
+            relation["freshness"] = self._freshness.classify(
+                ("relation", relation["source_id"], relation["predicate"], relation["target_id"]),
+                relation, "relationship")
         return {
             "ok": True,
             "schema": SCHEMA,

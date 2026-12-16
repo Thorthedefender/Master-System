@@ -127,6 +127,7 @@ class CognitiveCycleEngine:
             },
             "relevant_entities": [],
             "relevant_relations": [],
+            "freshness": {"excluded_entities": 0, "excluded_relations": 0, "refresh_requested": False},
             "read_only": True,
         }
         if self.world is None:
@@ -134,7 +135,16 @@ class CognitiveCycleEngine:
         state = self.world.state(limit=100)
         query_tokens = _tokens(goal + " " + json.dumps(observations, sort_keys=True, default=str))
         ranked: list[tuple[int, float, dict[str, Any]]] = []
-        for entity in state.get("entities") or []:
+        entities = state.get("entities") or []
+        all_relations = state.get("relations") or []
+        fresh_ids = {entity.get("entity_id") for entity in entities
+                     if (entity.get("freshness") or {}).get("current_evidence_eligible") is True}
+        current_relations = [relation for relation in all_relations
+                             if (relation.get("freshness") or {}).get("current_evidence_eligible") is True
+                             and relation.get("source_id") in fresh_ids and relation.get("target_id") in fresh_ids]
+        for entity in entities:
+            if entity.get("entity_id") not in fresh_ids:
+                continue
             haystack = " ".join([
                 str(entity.get("kind") or ""),
                 str(entity.get("name") or ""),
@@ -148,13 +158,18 @@ class CognitiveCycleEngine:
             relevant = [item[2] for item in ranked[:3]]
         ids = {x.get("entity_id") for x in relevant}
         relations = [
-            relation for relation in (state.get("relations") or [])
+            relation for relation in current_relations
             if relation.get("source_id") in ids or relation.get("target_id") in ids
         ][:24]
         return {
             "summary": state.get("summary") or empty["summary"],
             "relevant_entities": relevant,
             "relevant_relations": relations,
+            "snapshot": state.get("snapshot"),
+            "freshness": {"excluded_entities": len(entities) - len(fresh_ids),
+                          "excluded_relations": len(all_relations) - len(current_relations),
+                          "refresh_requested": len(entities) != len(fresh_ids) or len(all_relations) != len(current_relations),
+                          "summary_is_historical": True, "refresh_dispatched": False},
             "read_only": True,
         }
 
@@ -264,6 +279,8 @@ class CognitiveCycleEngine:
         if world_error >= 0.45:
             risks.append(f"World Model historical prediction error is {world_error:.2f}; current model confidence was calibrated downward.")
         open_predictions = int(world_summary.get("open_predictions") or 0)
+        if world_context["freshness"]["refresh_requested"]:
+            risks.append("World Model has historical, expired or incomplete evidence; refresh is needed before current-state reliance.")
         if open_predictions:
             risks.append(f"World Model has {open_predictions} unresolved prediction(s); their outcomes are not yet learning evidence.")
 
@@ -275,6 +292,8 @@ class CognitiveCycleEngine:
         ]
         if differentiated_matches:
             plan.append(f"Preserve provenance for {differentiated_matches} differentiated memory record(s) used during recall.")
+        if world_context["freshness"]["refresh_requested"]:
+            plan.append("Request fresh source observations; no refresh or external action has been dispatched.")
         if world_context["relevant_entities"]:
             plan.append(f"Preserve references to {len(world_context['relevant_entities'])} relevant World Model entity record(s) used during reasoning.")
         if derived.get("needs_more_evidence"):

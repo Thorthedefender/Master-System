@@ -39,4 +39,5 @@ class WorldSnapshotTests(unittest.TestCase):
             world.simulate(changes=[{"entity_id": item["entity_id"], "state": {"online": False}}])
             after = world.state()
             self.assertGreater(after["snapshot"]["revision"], before["snapshot"]["revision"])
-            self.assertEqual(before["entities"], after["entities"])
+            self.assertEqual([{k: v for k, v in x.items() if k != "freshness"} for x in before["entities"]],
+                             [{k: v for k, v in x.items() if k != "freshness"} for x in after["entities"]])

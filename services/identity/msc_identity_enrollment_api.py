@@ -42,7 +42,12 @@ def post(handler,store,route):
         project=body.pop("project",None)
         action=route[len(PREFIX):]
         if action.startswith("events/"):
-            operations={"events/append":technical_events.append,"events/consume":technical_events.consume}
+            operations={"events/append":technical_events.append,"events/consume":technical_events.consume,
+                "events/batch":technical_events.consume_batch,"events/lease":technical_events.acquire_lease,
+                "events/failure":technical_events.report_failure,"events/failure/preview":technical_events.failure_preview,
+                "events/failure/release":technical_events.failure_release,"events/loop/preview":technical_events.loop_preview,
+                "events/loop/release":technical_events.loop_release,"events/archive/preview":technical_events.archive_preview,
+                "events/archive/commit":technical_events.archive_commit,"events/alerts":technical_events.record_alerts}
             operation=operations.get(action)
             if operation is None:
                 return handler.json(404,{"ok":False,"error":"event_route_not_found"})
@@ -177,15 +182,20 @@ def get(handler,store,route,query_string):
             raise ValueError("invalid_query")
         action=route[len(PREFIX):]
         if action.startswith("events/"):
-            routes={"events/census":({"project"},set()),"events/pending":({"project","consumer","stream"},{"limit"})}
+            routes={"events/census":({"project"},set()),"events/pending":({"project","consumer","stream"},{"limit"}),
+                "events/metrics":({"project"},set()),"events/audit":({"project"},set()),"events/index/audit":({"project"},set())}
             if action not in routes:
                 return handler.json(404,{"ok":False,"error":"event_route_not_found"})
             required,optional=routes[action]
             if required-set(query) or set(query)-required-optional:
                 raise ValueError("invalid_query")
             event_scope=technical_events.authorize(handler.headers.get("Authorization"),query["project"][0])
-            result=technical_events.census(store,event_scope) if action=="events/census" else technical_events.pending(
-                store,event_scope,query["consumer"][0],query["stream"][0],int(query.get("limit",["50"])[0]))
+            if action=="events/pending":
+                result=technical_events.pending(store,event_scope,query["consumer"][0],query["stream"][0],int(query.get("limit",["50"])[0]))
+            else:
+                operation={"events/census":technical_events.census,"events/metrics":technical_events.metrics,
+                    "events/audit":technical_events.audit,"events/index/audit":technical_events.index_audit}[action]
+                result=operation(store,event_scope)
             return handler.json(200,{"ok":True,"result":result})
         if action.startswith("learning/"):
             routes={"learning/inventory":{"project","after","limit"},"learning/notifications":{"project","limit"},

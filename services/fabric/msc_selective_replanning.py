@@ -1,0 +1,78 @@
+"""PR37-135: selective revision diff and conservative checkpoint inheritance.
+
+Native candidates have no authenticated execution-effect receipts. Never
+promote a review checkpoint to completed, or silently discard uncertainty.
+"""
+from services.fabric.msc_goal_normalization import digest
+from services.fabric.msc_plan_revision import verify_cycle_plan_revision
+from services.fabric.msc_plan_checkpoints import load,recovery
+
+SCHEMA="MSC-SELECTIVE-REPLAN-1.0"
+
+def dependency_material(cycle):
+    source=cycle["evidence"]["source_dependencies"]
+    return digest({k:source[k] for k in ("dependencies","world_revision","rule_revision")})
+
+def downstream(graph,seeds):
+    affected=set(seeds)
+    for step_id in graph["order"]:
+        step=next(s for s in graph["steps"] if s["id"]==step_id)
+        if affected.intersection(step["depends_on"]):
+            affected.add(step_id)
+    return affected
+
+def compare(old_graph,new_graph,*,global_change,protected=()):
+    old={s["id"]:s for s in old_graph["steps"]}
+    new={s["id"]:s for s in new_graph["steps"]}
+    removed=set(old)-set(new)
+    added=set(new)-set(old)
+    changed={k for k in old.keys()&new.keys() if old[k]!=new[k]}
+    seeds=removed|added|changed
+    if global_change:
+        seeds.update(old)
+        seeds.update(new)
+    affected=downstream(old_graph,seeds)|downstream(new_graph,seeds)
+    protected=set(protected)
+    if not protected<=set(old):
+        raise ValueError("replan_unknown_checkpoint")
+    # A protected step may have taken effect. Neither changing its identity nor
+    # rerunning an unchanged step is safe without a native reconciliation.
+    return {"added_steps":sorted(added),"removed_steps":sorted(removed),
+        "changed_steps":sorted(changed),"affected_steps":sorted(affected),
+        "unaffected_retained_steps":sorted((old.keys()&new.keys())-affected),
+        "protected_steps":sorted(protected),"protected_affected_steps":sorted(protected&affected),
+        "review_hold":bool(protected),"native_completed_effects_verified":False,
+        "automatic_retry_allowed":False,"execution_allowed":False}
+
+def assess(previous,current,checkpoint_state=None):
+    a,b=verify_cycle_plan_revision(previous),verify_cycle_plan_revision(current)
+    if (not a["declared"] or not b["declared"] or a["cycle_id"]==b["cycle_id"]
+        or a["scope_admitted"] is not True or b["scope_admitted"] is not True
+        or a["scope_sha256"]!=b["scope_sha256"] or a["objective_sha256"]!=b["objective_sha256"]):
+        raise PermissionError("selective_replan_binding_denied")
+    old_source,new_source=dependency_material(previous),dependency_material(current)
+    # Except graph syntax, any changed input may affect any step. No exact
+    # per-step native source attribution is presently available.
+    def inputs(c):
+        return digest({"observations":{k:v for k,v in c["observations"].items() if k!="plan_graph"},
+                       "constraints":c["constraints"]})
+    global_change=old_source!=new_source or inputs(previous)!=inputs(current)
+    protected=[] if checkpoint_state is None else [r["step_id"] for r in checkpoint_state["uncertainties"]]
+    if checkpoint_state is not None and checkpoint_state["verified_completed_steps"]:
+        raise PermissionError("native_completed_effect_adapter_unavailable")
+    comparison=compare(previous["evidence"]["plan_graph"],current["evidence"]["plan_graph"],
+                       global_change=global_change,protected=protected)
+    result={"schema":SCHEMA,"previous_cycle_id":a["cycle_id"],"current_cycle_id":b["cycle_id"],
+        "previous_revision_sha256":a["revision_sha256"],"current_revision_sha256":b["revision_sha256"],
+        "previous_source_sha256":old_source,"current_source_sha256":new_source,
+        "global_input_or_source_change":global_change,"checkpoint_present":checkpoint_state is not None,
+        "prior_checkpoint_sha256":digest(checkpoint_state) if checkpoint_state is not None else None,
+        **comparison,"historical_checkpoints_rewritten":False,"fresh_review_required":True,"grants_authority":False}
+    return {**result,"replan_sha256":digest(result)}
+
+def checked(con,previous,current):
+    state=recovery(con,previous) if load(con,previous) is not None else None
+    receipt=assess(previous,current,state)
+    if receipt["review_hold"]:
+        raise PermissionError("selective_replan_reconciliation_required")
+    return receipt

@@ -89,6 +89,7 @@ from services.fabric.msc_parallel_plan import assess as assess_parallel, parse a
 from services.fabric import msc_resource_reservations as reservations
 from services.fabric.msc_deadline_feasibility import assess as assess_deadlines, verify_cycle_deadlines
 from services.fabric.msc_planning_horizon import assess as assess_horizon, verify_cycle_horizon
+from services.fabric import msc_selective_replanning as replanning
 from services.fabric.msc_plan_approval import DDL as PLAN_REVIEW_DDL, authorize as authorize_plan_review, review_receipt as plan_review_receipt, store_or_check as store_or_check_plan_review
 from services.fabric.msc_source_dependencies import index as source_index, validate_current, verify_current_cycle
 from services.fabric.msc_replay_cache import bind_dependencies
@@ -777,6 +778,7 @@ class CognitiveCycleEngine:
         with self._lock, self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             sequences=[]
+            stored_cycles=[]
             for cycle in (previous,current):
                 row=con.execute("SELECT c.result_json,s.sequence FROM cognitive_cycles c JOIN cognitive_causal_sequence s ON s.operation_id=c.cycle_id AND s.operation='cycle' WHERE c.cycle_id=?",
                     (cycle["cycle_id"],)).fetchone()
@@ -791,6 +793,7 @@ class CognitiveCycleEngine:
                 if stages.get("core",{}).get("status")!="candidate_complete" or ("executive" in stages and stages["executive"]["status"]!="candidate_complete"):
                     raise ValueError("conclusion_revision_incomplete")
                 sequences.append(row["sequence"])
+                stored_cycles.append(stored)
             if sequences[0]>=sequences[1]:
                 raise ValueError("conclusion_revision_order_invalid")
             con.execute("INSERT OR IGNORE INTO cognitive_conclusion_comparisons VALUES(?,?,?,?,?)",
@@ -862,9 +865,18 @@ class CognitiveCycleEngine:
             existing=con.execute("SELECT receipt_json FROM cognitive_plan_supersessions WHERE previous_cycle_id=? OR current_cycle_id=?",
                 (receipt["previous_cycle_id"],receipt["current_cycle_id"])).fetchall()
             if existing:
-                if len(existing)!=1 or json.loads(existing[0]["receipt_json"])!=receipt:
+                if len(existing)!=1:
                     raise ValueError("plan_supersession_conflict")
-                return receipt
+                saved=json.loads(existing[0]["receipt_json"])
+                prior={k:v for k,v in saved.items() if k!="selective_replan"}
+                if prior!=receipt:
+                    raise ValueError("plan_supersession_conflict")
+                if "selective_replan" in saved and saved["selective_replan"]["replan_sha256"]!=checkpoints.digest({k:v for k,v in saved["selective_replan"].items() if k!="replan_sha256"}):
+                    raise ValueError("selective_replan_receipt_mismatch")
+                return saved
+            verify_current_cycle(self,stored_cycles[1])
+            require_current_validity(stored_cycles[1],datetime.now(timezone.utc))
+            receipt={**receipt,"selective_replan":replanning.checked(con,*stored_cycles)}
             corrections.require_not_corrected(con,receipt["previous_cycle_id"])
             corrections.require_not_corrected(con,receipt["current_cycle_id"])
             if con.execute("SELECT 1 FROM cognitive_decision_corrections WHERE current_cycle_id=?",(receipt["current_cycle_id"],)).fetchone():
@@ -1002,6 +1014,7 @@ class CognitiveCycleEngine:
             store_or_check_plan_review(con,review,record=False,now=now)
             rejections.require_not_rejected(con,new)
             corrections.require_not_corrected(con,new["cycle_id"])
+            replanning.checked(con,previous,new)
             receipt=corrections.record(con,previous,new,review,reason,
                 previous_sequence=sequences[0],new_sequence=sequences[1],now=now)
             reservations.release(con,previous["cycle_id"],"corrected",now)

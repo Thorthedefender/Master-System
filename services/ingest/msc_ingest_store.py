@@ -1002,6 +1002,15 @@ class IngestStore:
                     "SELECT COUNT(*) FROM artifact_workflow w " + where
                 ).fetchone()[0]
             )
+            handoff_fields="NULL AS adapter_handoff_state,NULL AS adapter_handoff_reason"
+            handoff_joins=""
+            if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ingest_delivery_operation'").fetchone():
+                handoff_fields="COALESCE(o.state,i.state) AS adapter_handoff_state,o.reason_code AS adapter_handoff_reason"
+                handoff_joins="""LEFT JOIN ingest_handoff_intent i ON i.decision_id=(SELECT decision_id FROM artifact_decisions WHERE artifact_id=a.id ORDER BY seq DESC LIMIT 1)
+                    LEFT JOIN ingest_delivery_operation o ON o.artifact_id=a.id AND o.decision_id=(SELECT decision_id FROM artifact_decisions WHERE artifact_id=a.id ORDER BY seq DESC LIMIT 1)"""
+                if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ingest_handoff_cancel'").fetchone():
+                    handoff_fields="CASE WHEN x.decision_id IS NOT NULL AND COALESCE(o.state,'')<>'delivered' THEN 'cancelled' ELSE COALESCE(o.state,i.state) END AS adapter_handoff_state,o.reason_code AS adapter_handoff_reason"
+                    handoff_joins+=" LEFT JOIN ingest_handoff_cancel x ON x.decision_id=(SELECT decision_id FROM artifact_decisions WHERE artifact_id=a.id ORDER BY seq DESC LIMIT 1)"
             rows = c.execute(
                 """
                 SELECT
@@ -1013,12 +1022,13 @@ class IngestStore:
                     p.attempts AS projection_handoff_attempts,
                     p.max_attempts AS projection_handoff_max_attempts,
                     p.last_error AS projection_handoff_error,
-                    p.next_attempt_at AS projection_handoff_next_attempt_at
+                    p.next_attempt_at AS projection_handoff_next_attempt_at,
+                """ + handoff_fields + """
                 FROM artifact_workflow w
                 JOIN artifacts a ON a.id=w.artifact_id
                 JOIN jobs j ON j.id=w.job_id
                 LEFT JOIN projection_outbox p ON p.job_id=w.job_id
-                """
+                """ + handoff_joins + " "
                 + where
                 + """
                 ORDER BY

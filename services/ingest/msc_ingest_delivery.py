@@ -15,7 +15,7 @@ from urllib.request import Request, urlopen
 from msc_ingest_store import IngestStore, utc_now
 from msc_ingest_route_contract import route_parts, registered_prefix_matches
 from msc_ingest_integrity import inspect_source, SourceIntegrityError
-from msc_ingest_handoff_contract import configured_contract, validate_capability, validate_receipt, identity, census, install_receipt_evidence, accept_evidence, record_diagnostic, receipt_authenticity, cancel_handoff, replay_snapshot, authorize_replay, canonical_digest, stopped_page
+from msc_ingest_handoff_contract import configured_contract, validate_capability, validate_receipt, identity, census, install_receipt_evidence, accept_evidence, record_diagnostic, receipt_authenticity, cancel_handoff, replay_snapshot, authorize_replay, canonical_digest, stopped_page, receipt_scan, invariant_audit
 from msc_ingest_delivery_recovery import (install as install_recovery, request_json, DeliveryFailure,
     destination_key, sha as payload_sha, reserve, finish, reconcile_receipt, heartbeat, begin_send)
 
@@ -1015,6 +1015,18 @@ class IngestDelivery:
             c.execute("BEGIN")
             return stopped_page(c,job_id,**filters)
 
+    def receipt_page(self,job_id,*,after="",limit=100):
+        with self.store.connect() as c:
+            c.execute("BEGIN")
+            return receipt_scan(c,job_id=job_id,after=after,limit=limit)
+
+    def handoff_export(self,job_id):
+        with self.store.connect() as c:
+            c.execute("BEGIN")
+            data=census(c,job_id)
+            data["invariants"]=invariant_audit(c,job_id)
+            return data
+
     def handoff_census(self,job_id):
         with self.store.connect() as c:
             c.execute("BEGIN")
@@ -1055,9 +1067,13 @@ class IngestDelivery:
         authenticity=receipt_authenticity(result,adapter.adapter_id,endpoint)
         with self.store.connect() as c:
             c.execute("BEGIN IMMEDIATE")
+            if result.get("status")=="delivered":
+                live=c.execute("SELECT state,payload_sha256 FROM ingest_delivery_operation WHERE operation_key=?",(row["operation_key"],)).fetchone()
+                if not live or live[0]!="uncertain" or live[1]!=row["payload_sha256"]:
+                    raise ValueError("operation_state_changed")
+                accept_evidence(c,row["operation_key"],result,authenticity,utc_now())
             outcome=reconcile_receipt(c,row["operation_key"],row["payload_sha256"],result)
             if outcome["state"]=="delivered":
-                accept_evidence(c,row["operation_key"],result,authenticity,utc_now())
                 self._insert_attempt(envelope,adapter_id=adapter.adapter_id,endpoint=endpoint,status="DELIVERED",
                     receipt_id=outcome["receipt_id"],response={"reconciled":True},conn=c)
         return {"schema":"MSC-INGEST-RECEIPT-RECONCILIATION-1.0",**outcome,"direct_dispatch_performed":False}
@@ -1206,6 +1222,10 @@ class IngestDelivery:
             # rebuild the compatibility receipt only if missing.
             prior=self._already_delivered(envelope)
             if not prior:
+                with self.store.connect() as c:
+                    evidence=c.execute("SELECT receipt_id FROM ingest_handoff_receipt_evidence WHERE operation_key=?",(key,)).fetchone()
+                if not evidence or evidence[0]!=claim["receipt_id"]:
+                    return {"ok":False,"error":"legacy_receipt_requires_reconciliation"}
                 prior=self._insert_attempt(envelope,adapter_id=adapter.adapter_id,endpoint=endpoint,
                     status="DELIVERED",receipt_id=claim["receipt_id"])
             return {"ok":True,"deduplicated":True,"delivery":prior}
@@ -1248,7 +1268,7 @@ class IngestDelivery:
                 if not begin_send(c,key,claim["token"]):
                     return {"ok":False,"error":"delivery_lease_lost"}
             response=(self.transport(endpoint,payload,self.timeout_seconds) if self._custom_transport
-                      else request_json(endpoint,payload,self.timeout_seconds,headers=headers))
+                      else request_json(endpoint,payload,self.timeout_seconds,headers={**headers,"X-MSC-Handoff-Trace":hashlib.sha256(key.encode()).hexdigest()}))
             try:
                 candidate=validate_receipt(response,expected_identity)
                 authenticity=receipt_authenticity(response,adapter.adapter_id,endpoint)
@@ -1265,14 +1285,24 @@ class IngestDelivery:
         with self.store.connect() as c:
             c.execute("BEGIN IMMEDIATE")
             # Receipt, operation state and compatibility attempt commit together.
-            outcome=finish(c,key,claim["token"],code=code,receipt_id=receipt_id,delay=delay)
+            ack_now=datetime.now(timezone.utc)
+            if receipt_id:
+                live=c.execute("""SELECT 1 FROM ingest_delivery_operation o JOIN ingest_delivery_lease_phase p
+                    ON p.operation_key=o.operation_key AND p.token=o.token
+                    WHERE o.operation_key=? AND o.token=? AND o.state='in_flight' AND p.phase='dispatched'
+                    AND julianday(o.expires_at)>julianday(?)""",(key,claim["token"],ack_now.isoformat(timespec="seconds"))).fetchone()
+                if not live:
+                    record_diagnostic(c,key,response,"stale_worker_receipt",utc_now())
+                    return {"ok":False,"error":"delivery_acknowledgement_ignored"}
+                accept_evidence(c,key,response,authenticity,utc_now())
+            outcome=finish(c,key,claim["token"],code=code,receipt_id=receipt_id,delay=delay,now=ack_now)
             if outcome["state"]=="ignored":
+                if receipt_id:
+                    raise ValueError("receipt_lease_changed")
                 if response is not None:
                     record_diagnostic(c,key,response,"stale_worker_receipt",utc_now())
                 return {"ok":False,"error":"delivery_acknowledgement_ignored"}
-            if receipt_id:
-                accept_evidence(c,key,response,authenticity,utc_now())
-            elif response is not None:
+            if not receipt_id and response is not None:
                 record_diagnostic(c,key,response,code,utc_now())
             attempt=self._insert_attempt(envelope,adapter_id=adapter.adapter_id,endpoint=endpoint,
                 status="DELIVERED" if receipt_id else "FAILED",receipt_id=receipt_id,

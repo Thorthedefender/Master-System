@@ -658,6 +658,24 @@ class Handler(runtime.Handler):
             )
             return
 
+        if path in {"/api/ingest/handoff/evidence","/api/ingest/handoff/export"}:
+            try:
+                allowed={"job_id","after","limit"} if path.endswith("/evidence") else {"job_id"}
+                if set(query)-allowed or any(len(x)!=1 for x in query.values()):
+                    raise ValueError("invalid_query")
+                job_id=query.get("job_id",[""])[0]
+                authorize_job(self.headers.get("Authorization"),job_id)
+                if path.endswith("/export"):
+                    result=DELIVERY.handoff_export(job_id)
+                else:
+                    result=DELIVERY.receipt_page(job_id,after=query.get("after",[""])[0],limit=int(query.get("limit",["100"])[0]))
+                self._send(HTTPStatus.OK,{"ok":True,**result})
+            except PermissionError:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":"not_authorized"})
+            except (ValueError,TypeError):
+                self._send(HTTPStatus.BAD_REQUEST,{"ok":False,"error":"invalid_evidence_query"})
+            return
+
         if path == "/api/ingest/handoff/stopped":
             try:
                 if set(query)-{"job_id","state","reason","limit","after","eligibility"} or any(len(x)!=1 for x in query.values()):

@@ -189,6 +189,20 @@ def install_receipt_evidence(conn):
             authenticity TEXT NOT NULL, accepted_at TEXT NOT NULL,
             UNIQUE(destination_key,receipt_id)
         );
+        CREATE TRIGGER IF NOT EXISTS ingest_handoff_delivered_requires_evidence
+        BEFORE UPDATE OF state ON ingest_delivery_operation
+        WHEN NEW.state='delivered' AND OLD.state<>'delivered' AND NOT EXISTS (
+            SELECT 1 FROM ingest_handoff_receipt_evidence e WHERE e.operation_key=NEW.operation_key
+            AND e.receipt_id=NEW.receipt_id AND e.payload_sha256=NEW.payload_sha256
+            AND e.envelope_sha256=NEW.envelope_sha256 AND e.destination_key=NEW.destination_key)
+        BEGIN SELECT RAISE(ABORT,'accepted_receipt_evidence_required'); END;
+        CREATE TRIGGER IF NOT EXISTS ingest_handoff_delivered_insert_requires_evidence
+        BEFORE INSERT ON ingest_delivery_operation
+        WHEN NEW.state='delivered' AND NOT EXISTS (
+            SELECT 1 FROM ingest_handoff_receipt_evidence e WHERE e.operation_key=NEW.operation_key
+            AND e.receipt_id=NEW.receipt_id AND e.payload_sha256=NEW.payload_sha256
+            AND e.envelope_sha256=NEW.envelope_sha256 AND e.destination_key=NEW.destination_key)
+        BEGIN SELECT RAISE(ABORT,'accepted_receipt_evidence_required'); END;
         CREATE TABLE IF NOT EXISTS ingest_handoff_receipt_diagnostic(
             seq INTEGER PRIMARY KEY AUTOINCREMENT, operation_digest TEXT NOT NULL,
             receipt_digest TEXT NOT NULL, reason_code TEXT NOT NULL, observed_at TEXT NOT NULL,
@@ -353,3 +367,65 @@ def stopped_page(conn,job_id,*,state=None,reason=None,limit=50,after="",eligibil
     return {"schema":"MSC-INGEST-HANDOFF-QUEUE-1.0","items":rows[:limit],
             "next_after":rows[limit-1]["operation_key"] if len(rows)>limit else None,
             "eligibility_is_preview_not_authority":True}
+
+
+def table_exists(conn,name):
+    return bool(conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(name,)).fetchone())
+
+
+def receipt_scan(conn,*,job_id=None,after="",limit=100):
+    """Read-only diagnostic scan; no automatic attachment or legacy replay."""
+    if type(limit) is not int or not 1<=limit<=500 or not isinstance(after,str) or len(after)>512:
+        raise ValueError("invalid_receipt_scan_page")
+    if not table_exists(conn,"ingest_delivery_operation"):
+        return {"available":False,"items":[],"next_after":None}
+    evidence=table_exists(conn,"ingest_handoff_receipt_evidence")
+    fields=("e.receipt_id AS accepted_receipt_id,e.payload_sha256 AS accepted_payload,"
+            "e.envelope_sha256 AS accepted_envelope,e.destination_key AS accepted_destination") if evidence else (
+            "NULL AS accepted_receipt_id,NULL AS accepted_payload,NULL AS accepted_envelope,NULL AS accepted_destination")
+    join=" LEFT JOIN ingest_handoff_receipt_evidence e ON e.operation_key=o.operation_key " if evidence else ""
+    sql="""SELECT o.*,a.job_id,"""+fields+""" FROM ingest_delivery_operation o
+        LEFT JOIN artifacts a ON a.id=o.artifact_id """+join+" WHERE o.operation_key>?"
+    args=[after]
+    if job_id is not None:
+        sql+=" AND a.job_id=?"
+        args.append(job_id)
+    rows=conn.execute(sql+" ORDER BY o.operation_key LIMIT ?",(*args,limit+1)).fetchall()
+    result=[]
+    for row in rows[:limit]:
+        r=dict(row)
+        matched=(r["accepted_receipt_id"] is not None and r["receipt_id"]==r["accepted_receipt_id"]
+                 and r["payload_sha256"]==r["accepted_payload"] and r["envelope_sha256"]==r["accepted_envelope"]
+                 and r["destination_key"]==r["accepted_destination"])
+        if not r["job_id"]:
+            finding="orphan_operation"
+        elif r["state"]=="delivered":
+            finding="accepted_receipt_match" if matched else "delivered_without_matching_accepted_evidence"
+        elif r["accepted_receipt_id"] is not None:
+            finding="receipt_on_non_delivered_operation"
+        else:
+            finding="unresolved_or_non_delivered"
+        result.append({"operation_digest":canonical_digest(r["operation_key"]),
+            "destination_digest":canonical_digest(r["destination_key"]),"state":r["state"] if r["state"] in STATES else "legacy_unknown",
+            "finding":finding,"attempts":r["attempts"]})
+    return {"available":True,"items":result,"next_after":rows[limit-1]["operation_key"] if len(rows)>limit else None,
+            "writes_performed":False}
+
+
+def invariant_audit(conn,job_id=None):
+    from collections import Counter
+    counts=Counter()
+    after=""
+    while True:
+        page=receipt_scan(conn,job_id=job_id,after=after,limit=500)
+        if not page["available"]:
+            return {"available":False,"reason":"operation_ledger_unavailable"}
+        counts.update(item["finding"] for item in page["items"])
+        after=page["next_after"]
+        if after is None:
+            break
+    anomalies=sum(counts[k] for k in ("orphan_operation","delivered_without_matching_accepted_evidence","receipt_on_non_delivered_operation"))
+    return {"available":True,"schema":"MSC-INGEST-HANDOFF-INVARIANTS-1.0",
+            "operations":sum(counts.values()),"findings":dict(sorted(counts.items())),
+            "anomalies":anomalies,"passed":anomalies==0,"legacy_history_certified":False,
+            "writes_performed":False}

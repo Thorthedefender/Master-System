@@ -90,6 +90,7 @@ from services.fabric import msc_resource_reservations as reservations
 from services.fabric.msc_deadline_feasibility import assess as assess_deadlines, verify_cycle_deadlines
 from services.fabric.msc_planning_horizon import assess as assess_horizon, verify_cycle_horizon
 from services.fabric import msc_selective_replanning as replanning
+from services.fabric import msc_effect_divergence as divergence
 from services.fabric.msc_plan_approval import DDL as PLAN_REVIEW_DDL, authorize as authorize_plan_review, review_receipt as plan_review_receipt, store_or_check as store_or_check_plan_review
 from services.fabric.msc_source_dependencies import index as source_index, validate_current, verify_current_cycle
 from services.fabric.msc_replay_cache import bind_dependencies
@@ -202,6 +203,7 @@ class CognitiveCycleEngine:
             con.executescript(checkpoints.DDL)
             con.execute(compensation_registry.DDL)
             con.executescript(reservations.DDL)
+            con.execute(divergence.DDL)
 
     @staticmethod
     def _observation_facts(observations: dict[str, Any]) -> dict[str, Any]:
@@ -310,6 +312,7 @@ class CognitiveCycleEngine:
         validate_risk(observations,graph_receipt)
         validate_rollback(observations,graph_receipt)
         validate_targets(observations,graph_receipt)
+        divergence.parse(observations,graph_receipt)
         validate_validity(observations,graph_receipt)
         validate_branches(observations,graph_receipt)
         validate_access(observations,graph_receipt)
@@ -1106,6 +1109,33 @@ class CognitiveCycleEngine:
             con.execute("BEGIN IMMEDIATE")
             return {"expired_count":reservations.sweep(con,datetime.now(timezone.utc),limit),
                     "physical_capacity_reconciled":False,"execution_allowed":False}
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def inspect_effect_divergence(self,headers,body,step_id):
+        """Compare a declared intended projection without claiming execution."""
+        review=self.recheck_plan_review(headers,body)
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            row=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(review["cycle_id"],)).fetchone()
+            if row is None:
+                raise PermissionError("effect_divergence_candidate_unavailable")
+            stored=json.loads(row[0])
+            verify_context(stored,stored["context_compression"])
+            grant=authorize_plan_review(headers,body)
+            if plan_review_receipt(stored,grant)!=review:
+                raise PermissionError("plan_review_grant_changed")
+            now=datetime.now(timezone.utc)
+            require_current_validity(stored,now)
+            store_or_check_plan_review(con,review,record=False,now=now)
+            rejections.require_not_rejected(con,stored)
+            corrections.require_not_corrected(con,stored["cycle_id"])
+            receipt=divergence.inspect(con,self,stored,step_id,review,now)
+            current=authorize_plan_review(headers,body)
+            if plan_review_receipt(stored,current)!=review:
+                raise PermissionError("plan_review_grant_changed")
+            require_current_validity(stored,datetime.now(timezone.utc))
+            return receipt
 
     @contextual("cycle")
     @arbitrate_cognitive_write

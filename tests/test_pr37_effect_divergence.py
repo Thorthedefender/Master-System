@@ -1,0 +1,46 @@
+import unittest
+import sqlite3
+from datetime import datetime,timezone
+from unittest.mock import patch
+from services.fabric.msc_effect_divergence import DDL,SCHEMA,parse,compare,inspect
+
+H="a"*64
+J="b"*64
+NOW=datetime(2026,1,1,tzinfo=timezone.utc)
+def fixture():
+    graph={"declared":True,"steps":[{"id":"a"}]}
+    o={"plan_targets":{"schema":"MSC-DECISION-SCOPE-1.0","maximum_records":1,"steps":[{"step_id":"a","entity_ids":["one"]}]},
+       "plan_expected_effects":{"schema":SCHEMA,"steps":[{"step_id":"a","targets":[{"entity_id":"one","expected_projection_sha256":H}]}]}}
+    return graph,o
+class DivergenceTests(unittest.TestCase):
+    def test_exact_match_not_effect_verification(self):
+        r=compare({"one":H},{"one":H})
+        self.assertEqual(r["status"],"matched_projection_only")
+        self.assertFalse(r["postcondition_verified"])
+        self.assertTrue(r["review_hold"])
+    def test_unexpected_projection(self):
+        self.assertEqual(compare({"one":H},{"one":J})["status"],"diverged")
+    def test_missing_projection_unknown(self):
+        self.assertEqual(compare({"one":H},{})["status"],"unknown")
+    def test_no_target_substitution(self):
+        g,o=fixture();o["plan_expected_effects"]["steps"][0]["targets"][0]["entity_id"]="other"
+        with self.assertRaises(ValueError):parse(o,g)
+    def test_bad_hash_rejected(self):
+        g,o=fixture();o["plan_expected_effects"]["steps"][0]["targets"][0]["expected_projection_sha256"]="guess"
+        with self.assertRaises(ValueError):parse(o,g)
+    def test_duplicate_target_rejected(self):
+        g,o=fixture();o["plan_expected_effects"]["steps"][0]["targets"]*=2
+        with self.assertRaises(ValueError):parse(o,g)
+    def test_durable_divergence_reports_uncertainty_once_per_observation(self):
+        g,o=fixture();c={"cycle_id":"c","observations":o,"evidence":{"plan_graph":g}}
+        rev={"scope_admitted":True,"revision_sha256":"r"}
+        review={"cycle_id":"c","revision_sha256":"r","operator_review_attested":True,"execution_approval":False,"receipt_sha256":"review"}
+        with sqlite3.connect(":memory:") as con:
+            con.execute("CREATE TABLE cognitive_plan_checkpoints(cycle_id TEXT,step_id TEXT,PRIMARY KEY(cycle_id,step_id))")
+            con.execute(DDL)
+            with patch("services.fabric.msc_effect_divergence.verify_cycle_plan_revision",return_value=rev),patch("services.fabric.msc_effect_divergence.load",return_value=[{"step_id":"a","checkpoint_sha256":"base"}]),patch("services.fabric.msc_effect_divergence.native_observations",return_value=({"one":J},2)),patch("services.fabric.msc_effect_divergence.report_uncertain") as hold:
+                a=inspect(con,None,c,"a",review,NOW);b=inspect(con,None,c,"a",review,NOW)
+                self.assertEqual(a,b)
+                self.assertEqual(con.execute("SELECT COUNT(*) FROM cognitive_effect_divergences").fetchone()[0],1)
+                self.assertEqual(hold.call_count,2)
+                self.assertFalse(a["automatic_progression_allowed"])

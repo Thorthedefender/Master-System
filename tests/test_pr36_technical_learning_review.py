@@ -207,5 +207,32 @@ class TechnicalLearningTests(unittest.TestCase):
         self.assertEqual(learn.retry_inventory(self.store,self.scope)["reasons"],{"retry_budget_exhausted":1})
 
 
+    def test_accepted_projection_integrity_and_redacted_audit(self):
+        self.configured()
+        cid=learn.submit(self.store,self.scope,self.body("one"))["candidate_id"]
+        learn.decide(self.store,self.scope,self.review_body(cid))
+        self.assertEqual(learn.audit(self.store,self.scope)["accepted_count"],1)
+        with self.store.connect() as c:
+            c.execute("UPDATE technical_learning_config SET value=9")
+        result=learn.audit(self.store,self.scope)
+        self.assertEqual(result["accepted_count"],0)
+        self.assertEqual(result["states"],{"held":1})
+        self.assertNotIn(cid,json.dumps(result))
+        self.assertNotIn("service-a",json.dumps(result))
+
+    def test_routine_pass_preserves_protected_review(self):
+        self.grant["observations"][0].update(confidence=.9,impact="read_only",automation_allowed=True)
+        self.grant["observations"][1].update(confidence=.9,impact="read_only",automation_allowed=False)
+        self.scope=self.authorize()
+        with self.assertRaises(PermissionError):
+            learn.routine_pass(self.store,self.scope,[self.body("one")])
+        learn.automation_switch(self.store,self.scope,{"enabled":True,"revision":0,"confirm":True})
+        result=learn.routine_pass(self.store,self.scope,[self.body("one"),self.body("two")])
+        self.assertFalse(result["automatic_approval"])
+        self.assertEqual(result["items"][1]["reason"],"protected_review_required")
+        self.assertEqual(learn.inventory(self.store,self.scope)["accepted_count"],0)
+        self.assertEqual(learn.inventory(self.store,self.scope)["visible_observation_count"],1)
+
+
 if __name__=="__main__":
     unittest.main()

@@ -52,8 +52,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-090 | Evidence rationale summary | Concise evidence and alternatives; no private intermediate trace. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-091 | Domain reasoning adapters | Typed operational, identity, relational and learning inputs. | PARTIAL_VALIDATION_PENDING |
 | PR37-092 | Long-context evaluation | Critical facts and constraints survive varied position/distractors. | IMPLEMENTED_VALIDATION_PENDING |
-| PR37-093 | Ambiguous intent handling | Speculation and request cannot become approval. | OPEN |
-| PR37-094 | Multi-goal separation | Independent objectives remain separate; conflicts surfaced. | OPEN |
+| PR37-093 | Ambiguous intent handling | Speculation and request cannot become approval. | IMPLEMENTED_VALIDATION_PENDING |
+| PR37-094 | Multi-goal separation | Independent objectives remain separate; conflicts surfaced. | PARTIAL_VALIDATION_PENDING |
 | PR37-095 | Independent self-check | Verification does not rely solely on candidate confidence. | OPEN |
 | PR37-096 | Source withdrawal invalidation | Revoked or revised evidence invalidates cached inference. | OPEN |
 | PR37-097 | Reasoning regression corpus | Synthetic ambiguity, contradiction and uncertain cases pinned. | OPEN |
@@ -305,3 +305,10 @@ Next scoped transaction: PR37-091 (Domain reasoning adapters).
 PR37-091 `3a8b515`: optional typed domain reports for operational, identity, relational and learning requests, exact schema/value checks before source reads, explicit legacy scope admission, nonoperational review holds and receipt verification. PARTIAL: no domain-specific native store reads or authenticated domain grants; generic legacy requests remain supported, not domain certification. PR37-092 `3136e5b`: independent mandatory input and manifest digest checks, optional allocation accounting, detached records and evidence preservation; 12 seeded long-input variants and mutation cases. Fourteen regression methods added; unexecuted, actual git ls-remote failed DNS exit 128. Long-context retention is not semantic comprehension or proof of constraint satisfaction. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088 and 091 remain partial.
 
 Next scoped transaction: PR37-093 (Ambiguous intent handling).
+
+
+## PR37 implementation batch 093–094
+
+PR37-093 `d56a94c`: typed optional intent declaration, conservative normalized goal classification for speculation, quotations, apparent approvals and action requests, clarification holds and explicit nonexecution invariants. Heuristic classification may over-hold ordinary analysis and cannot establish semantic intent or native approval. PR37-094 `d243e4d`: explicit separate goal contexts with bounded evidence references and common constraints, typed conflicting-target arbitration, blocked combined rule derivations, replay-policy and structured-output verification. PARTIAL: independent per-goal inference dispatch, semantic conflict detection and natural-language goal decomposition not implemented. Fifteen regression methods added, unexecuted; actual local git ls-remote failed DNS exit 128. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091 and 094 remain partial.
+
+Next scoped transaction: PR37-095 (Independent self-check).

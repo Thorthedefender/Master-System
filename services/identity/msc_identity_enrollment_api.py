@@ -156,12 +156,13 @@ def get(handler,store,route,query_string):
             raise ValueError("invalid_query")
         action=route[len(PREFIX):]
         if action.startswith("semantic/"):
-            if action!="semantic/inventory":
+            if action not in ("semantic/inventory","semantic/accepted"):
                 return handler.json(404,{"ok":False,"error":"semantic_route_not_found"})
             if "project" not in query or set(query)-{"project","after","limit"}:
                 raise ValueError("invalid_query")
             semantic_scope=technical_semantic.authorize(handler.headers.get("Authorization"),query["project"][0])
-            result=technical_semantic.inventory(store,semantic_scope,query.get("after",[""])[0],
+            operation=technical_semantic.inventory if action=="semantic/inventory" else technical_semantic.accepted_page
+            result=operation(store,semantic_scope,query.get("after",[""])[0],
                 int(query.get("limit",["50"])[0]))
             return handler.json(200,{"ok":True,"result":result})
         if action.startswith("technical/"):

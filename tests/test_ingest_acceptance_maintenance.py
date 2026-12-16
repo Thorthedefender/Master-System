@@ -755,6 +755,29 @@ class IngestAcceptanceMaintenanceTests(unittest.TestCase):
             self.assertFalse(result["ok"], result)
             self.assertIn("receipt IDs do not match recorded delivered artifact receipt IDs", result["failures"])
 
+    def test_duplicate_sandbox_receipt_identity_blocks_exact_acceptance(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            self._seed(root, external_delivered=2, receipts=2)
+            sandbox_db = root / "receipt-sandbox" / "receipts.sqlite3"
+            with sqlite3.connect(sandbox_db) as con:
+                con.execute("""
+                    INSERT INTO receipts(job_id, artifact_id, receipt_id)
+                    SELECT job_id, artifact_id, receipt_id
+                    FROM receipts WHERE artifact_id='art-2'
+                """)
+            result = inspect_latest_project(
+                root, project="Generic Import", require_receipts=True
+            )
+            self.assertFalse(result["ok"], result)
+            self.assertEqual(result["counts"]["receipt_sandbox"], 2)
+            self.assertEqual(result["counts"]["receipt_sandbox_identity_pairs"], 2)
+            self.assertEqual(result["counts"]["receipt_sandbox_duplicate_identity_rows"], 1)
+            self.assertIn(
+                "receipt sandbox has duplicate artifact/receipt identity rows",
+                result["failures"],
+            )
+
     def test_missing_receipt_identity_column_blocks_required_receipts(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)

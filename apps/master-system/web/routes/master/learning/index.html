@@ -58,8 +58,10 @@
 <div class="fold-body"><p style="color:var(--muted)">Normal manual entry is plain language. No feature keys or JSON are required.</p><div class="field"><label>Source</label><select id="obs-source"></select></div><div class="field"><label>What kind of note?</label><select id="obs-feature"><option value="artifact.document_text">Document knowledge</option><option value="procedure.note">Procedure / workflow</option><option value="relationship.note">Relationship context</option><option value="event.note">Event / outcome</option><option value="learning.note">General learning note</option></select></div><div class="field"><label>What should MSC learn?</label><textarea id="obs-value" placeholder="Write the information in plain language."></textarea></div><div class="field"><label>Confidence</label><input id="obs-confidence" type="number" min="0" max="1" step="0.05" value="0.8"></div><div class="actions section"><button class="btn" id="add-observation" disabled>Add review candidate</button></div></div>
 </details>
 
+<section class="section card"><h2>Scoped technical learning review</h2><p>Independent technical grants; native queue counts are not inferred from this panel.</p><div class="field"><label for="tl-project">Project</label><input id="tl-project" autocomplete="off" maxlength="96"></div><div class="field"><label for="tl-token">Scoped token</label><input id="tl-token" type="password" autocomplete="off" maxlength="4096"></div><button class="btn" id="tl-open">Open scoped queue</button><button class="btn" id="tl-clear">Clear</button><div class="notice" id="tl-status" role="status">No authorized session. Count unknown.</div><div id="tl-records"></div><button class="btn" id="tl-more" hidden>Next page</button></section>
 <section class="section"><div class="notice" id="status">Loading Learning…</div></section>
 <footer>Source preserved · extraction automatic · semantic promotion reviewed · no JSON required for normal use</footer>
 </main>
 <script src="/assets/learning.js"></script>
+<script src="/assets/technical-learning.js"></script>
 </body></html>

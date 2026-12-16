@@ -310,6 +310,12 @@ class Handler(BaseHTTPRequestHandler):
         print(f"[receipt-sandbox] {self.address_string()} {fmt % args}", flush=True)
 
     def send_json(self, status: int, payload: dict[str, Any]) -> None:
+        # Sign delivery and lookup receipts using a separately configured key.
+        if payload.get("idempotency_key") and payload.get("payload_sha256"):
+            key=os.getenv("MSC_SANDBOX_RECEIPT_KEY","")
+            if len(key)>=32:
+                payload=dict(payload)
+                payload["receipt_signature"]=hmac.new(key.encode(),json.dumps(payload,sort_keys=True,separators=(",",":"),allow_nan=False).encode(),hashlib.sha256).hexdigest()
         raw = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")

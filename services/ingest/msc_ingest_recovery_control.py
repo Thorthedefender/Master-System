@@ -109,9 +109,11 @@ def next_recovery_page(conn,*,limit=20,as_of=None):
         AND o.decision_id=(SELECT decision_id FROM artifact_decisions WHERE artifact_id=a.id ORDER BY seq DESC LIMIT 1)
         AND NOT EXISTS(SELECT 1 FROM ingest_source_integrity_hold h WHERE h.artifact_id=a.id)
         AND NOT EXISTS(SELECT 1 FROM ingest_operator_hold h WHERE h.artifact_id=a.id)
+        AND (SELECT COUNT(*) FROM ingest_delivery_operation inflight WHERE inflight.destination_key=o.destination_key
+             AND inflight.state='in_flight' AND inflight.expires_at>?)<4
         AND (c.destination_key IS NULL OR c.state='closed' OR
              (c.open_until<=? AND (c.probe_token IS NULL OR c.probe_until<=?)))"""
-    args=(ts,*codes,ts,ts)
+    args=(ts,*codes,ts,ts,ts)
     # Cursor progresses through jobs even when no work is eligible.
     jobs=conn.execute("""SELECT id FROM jobs WHERE id>? AND status NOT IN
         ('FAILED','PROCESSING','REJECTED','SUPERSEDED') ORDER BY id LIMIT ?""",(cursor,limit)).fetchall()

@@ -1,5 +1,7 @@
 """Fail-closed handoff identity and owner capability contract."""
 import json
+import hashlib
+import hmac
 import os
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
@@ -66,8 +68,10 @@ def identity(payload,payload_hash):
 
 
 def validate_receipt(result,expected):
-    if not isinstance(result,dict) or result.get("schema")!=RECEIPT_SCHEMA or result.get("ok") is not True:
+    if not isinstance(result,dict) or result.get("ok") is not True:
         raise ValueError("receipt_contract_missing")
+    if result.get("schema")!=RECEIPT_SCHEMA:
+        raise ValueError("legacy_or_unsupported_receipt_schema")
     if any(result.get(k)!=v for k,v in expected.items()):
         raise ValueError("receipt_identity_mismatch")
     if result.get("authoritative_write_performed") is not False or result.get("mode")!="HANDOFF_ONLY":
@@ -141,3 +145,73 @@ def census(conn,job_id,*,as_of=None):
             "groups":groups,"operations":sum(x["operations"] for x in groups),
             "stopped_operations":sum(x["operations"] for x in groups if x["state"] in {"held","uncertain","exhausted"}),
             "legacy_attempt_rows_without_operation":legacy,"age_basis":"first recorded operation event; legacy age unknown"}
+
+
+def canonical_digest(value):
+    return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()
+
+
+def receipt_authenticity(result,adapter_id,endpoint):
+    """HTTPS verification by stdlib; internal HTTP requires signed evidence."""
+    config=json.loads(os.getenv("MSC_INGEST_HANDOFF_CONTRACTS","{}"))
+    item=config.get(adapter_id,{})
+    required=urlsplit(endpoint).scheme!="https" or item.get("require_receipt_signature") is True
+    if not required:
+        return "verified_https_transport"
+    env=item.get("receipt_key_env")
+    if not isinstance(env,str) or not env.startswith("MSC_INGEST_RECEIPT_KEY_"):
+        raise ValueError("receipt_signature_key_not_configured")
+    secret=os.getenv(env,"")
+    signature=result.get("receipt_signature") if isinstance(result,dict) else None
+    if len(secret)<32 or not isinstance(signature,str) or len(signature)!=64:
+        raise ValueError("receipt_signature_missing")
+    expected=hmac.new(secret.encode(),json.dumps({k:v for k,v in result.items() if k!="receipt_signature"},
+        sort_keys=True,separators=(",",":"),allow_nan=False).encode(),hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(signature,expected):
+        raise ValueError("receipt_signature_invalid")
+    return "verified_hmac_sha256"
+
+
+def install_receipt_evidence(conn):
+    conn.executescript("""
+        CREATE TABLE IF NOT EXISTS ingest_handoff_receipt_evidence(
+            operation_key TEXT PRIMARY KEY, destination_key TEXT NOT NULL,
+            receipt_id TEXT NOT NULL, payload_sha256 TEXT NOT NULL,
+            envelope_sha256 TEXT NOT NULL, receipt_schema TEXT NOT NULL,
+            authenticity TEXT NOT NULL, accepted_at TEXT NOT NULL,
+            UNIQUE(destination_key,receipt_id)
+        );
+        CREATE TABLE IF NOT EXISTS ingest_handoff_receipt_diagnostic(
+            seq INTEGER PRIMARY KEY AUTOINCREMENT, operation_digest TEXT NOT NULL,
+            receipt_digest TEXT NOT NULL, reason_code TEXT NOT NULL, observed_at TEXT NOT NULL,
+            UNIQUE(operation_digest,receipt_digest,reason_code)
+        );
+    """)
+
+
+def record_diagnostic(conn,key,result,code,stamp):
+    # No unsolicited payload, identity or secret stored.
+    conn.execute("""INSERT OR IGNORE INTO ingest_handoff_receipt_diagnostic
+        (operation_digest,receipt_digest,reason_code,observed_at) VALUES(?,?,?,?)""",
+        (canonical_digest(str(key)),canonical_digest(result),code,stamp))
+
+
+def accept_evidence(conn,key,receipt,authenticity,stamp):
+    row=conn.execute("SELECT * FROM ingest_delivery_operation WHERE operation_key=?",(key,)).fetchone()
+    if not row:
+        raise ValueError("unknown_receipt_correlation")
+    if receipt.get("payload_sha256")!=row["payload_sha256"] or receipt.get("idempotency_key")!=key or receipt.get("schema")!=RECEIPT_SCHEMA:
+        raise ValueError("receipt_identity_mismatch")
+    if authenticity not in {"verified_https_transport","verified_hmac_sha256"}:
+        raise ValueError("receipt_authenticity_unverified")
+    prior=conn.execute("SELECT * FROM ingest_handoff_receipt_evidence WHERE operation_key=?",(key,)).fetchone()
+    if prior:
+        if prior["receipt_id"]!=receipt["receipt_id"] or prior["payload_sha256"]!=row["payload_sha256"]:
+            raise ValueError("receipt_conflict")
+        return False
+    if conn.execute("SELECT 1 FROM ingest_handoff_receipt_evidence WHERE destination_key=? AND receipt_id=?",
+                    (row["destination_key"],receipt["receipt_id"])).fetchone():
+        raise ValueError("receipt_correlation_conflict")
+    conn.execute("INSERT INTO ingest_handoff_receipt_evidence VALUES(?,?,?,?,?,?,?,?)",
+        (key,row["destination_key"],receipt["receipt_id"],row["payload_sha256"],row["envelope_sha256"],RECEIPT_SCHEMA,authenticity,stamp))
+    return True

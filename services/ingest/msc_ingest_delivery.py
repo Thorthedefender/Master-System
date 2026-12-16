@@ -15,7 +15,7 @@ from urllib.request import Request, urlopen
 from msc_ingest_store import IngestStore, utc_now
 from msc_ingest_route_contract import route_parts, registered_prefix_matches
 from msc_ingest_integrity import inspect_source, SourceIntegrityError
-from msc_ingest_handoff_contract import configured_contract, validate_capability, validate_receipt, identity, census
+from msc_ingest_handoff_contract import configured_contract, validate_capability, validate_receipt, identity, census, install_receipt_evidence, accept_evidence, record_diagnostic, receipt_authenticity
 from msc_ingest_delivery_recovery import (install as install_recovery, request_json, DeliveryFailure,
     destination_key, sha as payload_sha, reserve, finish, reconcile_receipt, heartbeat, begin_send)
 
@@ -302,6 +302,7 @@ class IngestDelivery:
                 """
             )
             install_recovery(c)
+            install_receipt_evidence(c)
         self._bootstrap_adapter_registry()
 
     def _bootstrap_adapter_registry(self) -> None:
@@ -737,11 +738,21 @@ class IngestDelivery:
         receipt_id: Optional[str] = None,
         response: Optional[dict[str, Any]] = None,
         finished: bool = True,
+        conn=None,
     ) -> dict[str, Any]:
         attempt_id = "del_" + uuid.uuid4().hex
         created_at = utc_now()
         finished_at = utc_now() if finished else None
-        with self.store.connect() as c:
+        from contextlib import nullcontext
+        with (nullcontext(conn) if conn is not None else self.store.connect()) as c:
+            if status=="DELIVERED":
+                prior=c.execute("""SELECT * FROM delivery_attempts WHERE artifact_id=? AND decision_id=?
+                    AND envelope_sha256=? AND status='DELIVERED' ORDER BY seq DESC LIMIT 1""",
+                    (envelope.get("artifact_id"),(envelope.get("approval") or {}).get("decision_id"),self.envelope_sha256(envelope))).fetchone()
+                if prior:
+                    if prior["receipt_id"]!=receipt_id:
+                        raise ValueError("receipt_conflict")
+                    return self._row(prior)
             c.execute(
                 """
                 INSERT INTO delivery_attempts(
@@ -1019,12 +1030,14 @@ class IngestDelivery:
             validate_receipt(result,{"idempotency_key":row["operation_key"],"payload_sha256":row["payload_sha256"],
                 "job_id":envelope["job_id"],"artifact_id":envelope["artifact_id"],"decision_id":decision,
                 "adapter_id":adapter.adapter_id,"content_sha256":envelope["artifact"]["sha256"]})
+        authenticity=receipt_authenticity(result,adapter.adapter_id,endpoint)
         with self.store.connect() as c:
             c.execute("BEGIN IMMEDIATE")
             outcome=reconcile_receipt(c,row["operation_key"],row["payload_sha256"],result)
-        if outcome["state"]=="delivered":
-            self._insert_attempt(envelope,adapter_id=adapter.adapter_id,endpoint=endpoint,status="DELIVERED",
-                receipt_id=outcome["receipt_id"],response={"reconciled":True})
+            if outcome["state"]=="delivered":
+                accept_evidence(c,row["operation_key"],result,authenticity,utc_now())
+                self._insert_attempt(envelope,adapter_id=adapter.adapter_id,endpoint=endpoint,status="DELIVERED",
+                    receipt_id=outcome["receipt_id"],response={"reconciled":True},conn=c)
         return {"schema":"MSC-INGEST-RECEIPT-RECONCILIATION-1.0",**outcome,"direct_dispatch_performed":False}
 
     def partial_recover(self, job_id, artifact_ids, review):
@@ -1176,6 +1189,7 @@ class IngestDelivery:
                     "retryable":claim["state"]=="deferred","due_at":claim.get("due_at")}
         response=None
         receipt_id=None
+        authenticity=None
         code="unknown_delivery_outcome"
         delay=None
         try:
@@ -1211,9 +1225,13 @@ class IngestDelivery:
             response=(self.transport(endpoint,payload,self.timeout_seconds) if self._custom_transport
                       else request_json(endpoint,payload,self.timeout_seconds,headers=headers))
             try:
-                receipt_id=validate_receipt(response,expected_identity)
-            except ValueError:
-                raise DeliveryFailure("invalid_receipt") from None
+                candidate=validate_receipt(response,expected_identity)
+                authenticity=receipt_authenticity(response,adapter.adapter_id,endpoint)
+                receipt_id=candidate
+            except ValueError as exc:
+                receipt_id=None
+                code=str(exc) if str(exc) in {"legacy_or_unsupported_receipt_schema","receipt_identity_mismatch","receipt_signature_invalid","receipt_signature_missing","receipt_scope_conflict"} else "invalid_receipt"
+                raise DeliveryFailure(code) from None
             code="delivered"
         except DeliveryFailure as exc:
             code,delay=exc.code,exc.delay
@@ -1221,12 +1239,19 @@ class IngestDelivery:
             pass
         with self.store.connect() as c:
             c.execute("BEGIN IMMEDIATE")
+            # Receipt, operation state and compatibility attempt commit together.
             outcome=finish(c,key,claim["token"],code=code,receipt_id=receipt_id,delay=delay)
-        if outcome["state"]=="ignored":
-            return {"ok":False,"error":"delivery_acknowledgement_ignored"}
-        attempt=self._insert_attempt(envelope,adapter_id=adapter.adapter_id,endpoint=endpoint,
-            status="DELIVERED" if receipt_id else "FAILED",receipt_id=receipt_id,
-            error=None if receipt_id else code,response=response if receipt_id else None)
+            if outcome["state"]=="ignored":
+                if response is not None:
+                    record_diagnostic(c,key,response,"stale_worker_receipt",utc_now())
+                return {"ok":False,"error":"delivery_acknowledgement_ignored"}
+            if receipt_id:
+                accept_evidence(c,key,response,authenticity,utc_now())
+            elif response is not None:
+                record_diagnostic(c,key,response,code,utc_now())
+            attempt=self._insert_attempt(envelope,adapter_id=adapter.adapter_id,endpoint=endpoint,
+                status="DELIVERED" if receipt_id else "FAILED",receipt_id=receipt_id,
+                error=None if receipt_id else code,response={"verified":True,"authenticity":authenticity} if receipt_id else None,conn=c)
         self.store.event(job_id=envelope["job_id"],artifact_id=envelope["artifact_id"],
             event_type="ARTIFACT_DELIVERED" if receipt_id else "ARTIFACT_DELIVERY_FAILED",
             detail={"adapter_id":adapter.adapter_id,"reason_code":code,"attempt_id":attempt.get("attempt_id")})

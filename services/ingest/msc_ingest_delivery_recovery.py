@@ -22,7 +22,8 @@ CIRCUIT_THRESHOLD=3
 COOLDOWN=60
 SAFE_RETRY={"connect_timeout","connect_refused","dns_unavailable","http_429","destination_health_unavailable","reservation_expired_unsent"}
 AMBIGUOUS={"upload_timeout","receipt_timeout","upload_failed","receipt_failed","invalid_receipt","unknown_delivery_outcome",
-           "http_500","http_502","http_503","http_504"}
+           "http_500","http_502","http_503","http_504","legacy_or_unsupported_receipt_schema",
+           "receipt_identity_mismatch","receipt_signature_invalid","receipt_signature_missing","receipt_scope_conflict"}
 
 
 def stamp(now=None):

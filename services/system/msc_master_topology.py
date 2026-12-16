@@ -6,6 +6,7 @@ network flows. Unknown health never establishes readiness or authorizes repair.
 from __future__ import annotations
 
 from collections import deque
+from datetime import datetime, timezone
 
 from services.system.msc_master_ownership import ENTRYPOINTS
 from services.system.msc_master_inventory import component_inventory
@@ -61,7 +62,7 @@ def dependency_graph(rows, edges):
         elif node.get("health") == "unhealthy":
             reason = "unhealthy"
         elif node.get("configured") and node.get("health") == "unknown":
-            reason = "health_unverified"
+            reason = node.get("blocked_reason") or "health_unverified"
         if reason is not None:
             concerns.append({"node": key, "reason": reason,
                              "potential_dependents": sorted(traverse(key, reverse) - {key})})
@@ -92,7 +93,48 @@ def topology_report(entrypoint, root, *, environ=None, cache=None):
     if layer >= 3 and any(row["id"] == "msc-secure-connector" and row["configured"] for row in rows):
         edge("master-system", "msc-secure-connector", "optional_admin_dependency", "runtime_configuration")
         edge("msc-secure-connector", "master-system", "proxy_default", "repository_unraid_compose")
+    # A responding endpoint is not proof of health; a fixture is not native
+    # evidence. Path inspection establishes presence only.
+    observed_at = datetime.now(timezone.utc).isoformat()
+    for row in rows:
+        source = row.get("evidence")
+        native = source == "native_health_http" and row.get("freshness") == "current"
+        age = row.get("evidence_age_seconds")
+        ttl = row.get("freshness_ttl_seconds")
+        current = (native and type(age) in (int,float) and type(ttl) in (int,float)
+                   and 0 <= age < ttl and bool(row.get("source_revision"))
+                   and bool(row.get("last_observation_at")))
+        row["health_current"] = bool(current and row.get("health") in {"healthy","unhealthy"})
+        if not current:
+            row["health"] = "unknown"
+            if row.get("kind") == "native_service" and row.get("configured") and source in {"injected_probe","synthetic_fixture"}:
+                row["reachability"] = "unknown"
+        if row.get("kind") == "native_store" and row.get("configured"):
+            row["last_observation_at"] = observed_at
+            row["freshness"] = "presence_only"
+        row.setdefault("last_observation_at",None)
+        row.setdefault("source_revision",None)
+        row.setdefault("freshness","unverified")
+        row.setdefault("evidence_age_seconds",None)
+        if row.get("freshness") == "stale":
+            row["blocked_reason"] = "stale_observation"
+        elif row.get("freshness") == "pending":
+            row["blocked_reason"] = "probe_pending"
+        elif row.get("storage") in {"missing","invalid_or_unavailable"}:
+            row["blocked_reason"] = row["storage"]
+        elif row.get("reachability") in {"disabled","unreachable","invalid_configuration"}:
+            row["blocked_reason"] = row["reachability"]
+        elif row.get("health") == "unhealthy":
+            row["blocked_reason"] = "unhealthy"
+        elif not row["health_current"]:
+            row["blocked_reason"] = "health_unverified" if row.get("configured") else "not_configured"
+        else:
+            row["blocked_reason"] = None
     graph = dependency_graph(rows, edges)
+    graph["observation_generated_at"] = observed_at
+    graph["source_revision_scope"] = "process_local_probe_completion"
+    graph["all_required_healthy"] = False
+    graph["global_health_verified"] = False
     return {"schema": SCHEMA, "entrypoint": entrypoint, **graph,
             "complete_project_topology": False, "live_network_discovery": False,
             "grants_authority": False, "host_acceptance_verified": False}

@@ -10,6 +10,7 @@ import json
 import os
 import threading
 import time
+import uuid
 from datetime import datetime, timezone
 from services.system.msc_clock_integrity import peer_clock_report
 import urllib.error
@@ -78,6 +79,8 @@ class ProbeCache:
         self.lock = threading.Lock()
         self.pending = set()
         self.results = {}
+        self.epoch = uuid.uuid4().hex
+        self.revision = 0
 
     def _run(self, name, base):
         try:
@@ -88,7 +91,10 @@ class ProbeCache:
             reachability, health = "unknown", "unknown"
             clock = {"status": "unknown"}
         with self.lock:
-            self.results[name] = (base, self.clock(), reachability, health, clock)
+            self.revision += 1
+            self.results[name] = (base, self.clock(), reachability, health, clock,
+                                  datetime.now(timezone.utc).isoformat(),
+                                  self.epoch + ':' + str(self.revision))
             self.pending.discard(name)
 
     def observe(self, name, base):
@@ -101,7 +107,9 @@ class ProbeCache:
                 if 0 <= age < TTL_SECONDS:
                     return {"reachability": record[2], "health": record[3],
                             "evidence_age_seconds": round(age, 3), "evidence": self.evidence_source,
-                            "clock_integrity": dict(record[4])}
+                            "clock_integrity": dict(record[4]), "freshness": "current",
+                            "last_observation_at": record[5], "source_revision": record[6],
+                            "last_observed_health": record[3], "freshness_ttl_seconds": TTL_SECONDS}
             if name not in self.pending:
                 self.pending.add(name)
                 try:
@@ -109,8 +117,17 @@ class ProbeCache:
                                      name="msc-inventory-" + name).start()
                 except Exception:
                     self.pending.discard(name)
-            return {"reachability": "unknown", "health": "unknown", "evidence_age_seconds": None,
-                    "evidence": "stale_or_pending"}
+            same = record is not None and record[0] == base
+            age = self.clock() - record[1] if same else None
+            return {"reachability": "unknown", "health": "unknown",
+                    "evidence_age_seconds": round(age,3) if age is not None and age >= 0 else None,
+                    "evidence": "stale_or_pending",
+                    "freshness": "stale" if same else "pending",
+                    "last_observation_at": record[5] if same else None,
+                    "source_revision": record[6] if same else None,
+                    "last_observed_health": record[3] if same else None,
+                    "last_observation_source": self.evidence_source if same else None,
+                    "freshness_ttl_seconds": TTL_SECONDS}
 
 
 _CACHE = ProbeCache()

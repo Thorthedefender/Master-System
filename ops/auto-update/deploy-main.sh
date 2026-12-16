@@ -377,7 +377,7 @@ done
 # container. Never mount live production state into a candidate container.
 legacy_relational_probe(){
   local target_image="$1" scratch="$2" previous_image="${PREVIOUS_IMAGES[master-system]:-}"
-  mkdir -m 700 -p "$scratch"
+  mkdir -m 700 -p "$scratch" || return 1
   if ! "${compose[@]}" exec -T master-system python - <<'PY' >"$scratch/relational-calibration.sqlite3"
 import os, shutil, sqlite3, sys, tempfile
 from contextlib import closing
@@ -407,7 +407,10 @@ PY
 
 prebuild_target(){
   local build_root
-  build_root="$(mktemp -d "$STATE_ROOT/prebuild.XXXXXX")"
+  if ! build_root="$(mktemp -d "$STATE_ROOT/prebuild.XXXXXX")"; then
+    PREBUILD_FAILURE_PHASE="scratch_directory"
+    return 1
+  fi
   : >"$PREBUILD_LOG"
   if ! git_root archive "$TARGET" | tar -x -C "$build_root" 2>>"$PREBUILD_LOG"; then
     PREBUILD_FAILURE_PHASE="archive"

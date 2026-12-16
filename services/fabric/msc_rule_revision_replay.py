@@ -72,7 +72,8 @@ def verify(logical,expected_seed=None):
     snapshot=logical["rule_replay_snapshot"]
     if expected_seed is not None and canonical(expected_seed)!=canonical(snapshot["seed"]):
         raise ValueError("rule_replay_seed_mismatch")
-    outcome=compute(snapshot)
+    from services.fabric.msc_replay_cache import verified_outcome
+    outcome=verified_outcome(snapshot,compute)
     if any(k not in logical or canonical(logical[k])!=canonical(v) for k,v in outcome.items()):
         raise ValueError("rule_replay_outcome_mismatch")
     return {"schema":SCHEMA,"engine":snapshot["engine"],"snapshot_sha256":snapshot["snapshot_sha256"],

@@ -36,6 +36,8 @@ from services.fabric.msc_reasoning_model_registry import verify_cycle_selection
 from services.fabric.msc_inference_fallback import verify_cycle_fallback
 from services.fabric.msc_reasoning_deadline import deadline_scope, enter_stage, checkpoint, policy_receipt
 from services.fabric.msc_reasoning_termination import verify_cycle_termination
+from services.fabric.msc_replay_cache import cache_scope, verify_cycle_cache
+from services.fabric.msc_context_manifest import explicit_scope
 
 SCHEMA = "MSC-COGNITIVE-RUNTIME-1.5"
 
@@ -59,7 +61,7 @@ class CognitiveRuntimeCoordinator:
             constraints: list[str] | None = None) -> dict[str, Any]:
         inputs,_ = validate_inputs(goal,observations,constraints)
         journal = StageJournal(self.cycle_engine._connect,current_context().run_id,"executive")
-        with deadline_scope():
+        with deadline_scope(), cache_scope(inputs,current_context().receipt(),explicit_scope()):
             enter_stage("context")
             journal.advance("context")
             try:
@@ -90,6 +92,7 @@ class CognitiveRuntimeCoordinator:
         checkpoint()
         verify_cycle_replay(cycle)
         verify_cycle_termination(cycle)
+        verify_cycle_cache(cycle)
         checkpoint()
         verify_cycle_constraints(cycle)
         checkpoint()
@@ -170,6 +173,7 @@ class CognitiveRuntimeCoordinator:
         checkpoint()
         verify_cycle_replay(cycle)
         verify_cycle_termination(cycle)
+        verify_cycle_cache(cycle)
         checkpoint()
         verify_cycle_constraints(cycle)
         checkpoint()

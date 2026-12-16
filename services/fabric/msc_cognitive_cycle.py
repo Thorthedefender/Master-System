@@ -52,6 +52,8 @@ from services.fabric.msc_reasoning_model_registry import verify_cycle_selection
 from services.fabric.msc_inference_fallback import configured_fallback, verify_cycle_fallback
 from services.fabric.msc_reasoning_deadline import deadline_scope, enter_stage, checkpoint, policy_receipt
 from services.fabric.msc_reasoning_termination import verify_cycle_termination
+from services.fabric.msc_replay_cache import cache_scope, receipt as replay_cache_receipt, verify_cycle_cache
+from services.fabric.msc_context_manifest import explicit_scope
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
@@ -228,7 +230,7 @@ class CognitiveCycleEngine:
         budget=ContextBudget(goal,observations,constraints)
         cycle_id = str(uuid.uuid4())
         journal = StageJournal(self._connect,current_context().run_id,"core")
-        with deadline_scope():
+        with deadline_scope(), cache_scope(inputs,current_context().receipt(),explicit_scope()):
             enter_stage("context")
             journal.advance("context",cycle_id)
             try:
@@ -326,6 +328,7 @@ class CognitiveCycleEngine:
         evidence["inference_fallback"]=fallback_receipt
         evidence["reasoning_deadline_policy"]=policy_receipt()
         evidence["reasoning_termination"]=logical["reasoning_termination"]
+        evidence["replay_cache_policy"]=replay_cache_receipt({"goal":goal,"observations":observations,"constraints":constraints},current_context().receipt(),explicit_scope())
         evidence["rule_revision_replay"]=verify_replay(logical,facts)
         contradiction_graph=build_graph(evidence,world_context)
         if contradiction_graph["count"]:
@@ -495,6 +498,7 @@ class CognitiveCycleEngine:
         checkpoint()
         verify_cycle_replay(result)
         verify_cycle_termination(result)
+        verify_cycle_cache(result)
         checkpoint()
         verify_cycle_constraints(result)
         checkpoint()

@@ -2,6 +2,10 @@
 import json
 import os
 from datetime import datetime,timezone,timedelta
+if __package__:
+    from .msc_ingest_delivery_recovery import expire_operations
+else:
+    from msc_ingest_delivery_recovery import expire_operations
 
 SCHEMA="MSC-INGEST-RECOVERY-CONTROL-1.0"
 ACTIONS=frozenset({"retry","hold","dismiss","release"})
@@ -88,6 +92,8 @@ def next_recovery_page(conn,*,limit=20,as_of=None):
     ts=as_of or now()
     if not table_exists(conn,"ingest_delivery_operation"):
         return []
+    if table_exists(conn,"ingest_delivery_lease_phase"):
+        expire_operations(conn,limit=limit,now=datetime.fromisoformat(ts))
     cursor=conn.execute("SELECT last_job_id FROM ingest_recovery_scan_cursor WHERE singleton=1").fetchone()
     cursor=cursor[0] if cursor else ""
     codes=sorted(RETRYABLE)

@@ -444,7 +444,9 @@ class IngestReview:
             if not op or op["state"] not in {"retry_wait","held","exhausted"} or op["reason_code"] not in {"connect_timeout","connect_refused","dns_unavailable","unauthorized","invalid_request","http_429"}:
                 raise ValueError("delivery_outcome_requires_reconciliation")
             if c.execute("""SELECT 1 FROM ingest_delivery_operation WHERE artifact_id=? AND
-                (state IN ('in_flight','uncertain','delivered') OR reason_code='remote_same_key_retry_safe') LIMIT 1""",(row["id"],)).fetchone():
+                (state IN ('in_flight','uncertain','delivered') OR reason_code='remote_same_key_retry_safe'
+                 OR EXISTS(SELECT 1 FROM ingest_delivery_operation_event e WHERE e.operation_key=ingest_delivery_operation.operation_key
+                           AND e.reason_code='remote_same_key_retry_safe')) LIMIT 1""",(row["id"],)).fetchone():
                 raise ValueError("prior_delivery_requires_reconciliation")
         elif row["status"] != "STAGED" or row["disposition"] not in {"REVIEW_REQUIRED","QUARANTINE"}:
             raise ValueError("not_active_review")

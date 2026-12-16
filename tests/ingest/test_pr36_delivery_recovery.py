@@ -9,7 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"services"/"ingest"))
 from msc_ingest_delivery_recovery import (
     install,reserve,finish,reconcile_receipt,retry_after,http_failure,
-    request_json,DeliveryFailure,
+    request_json,DeliveryFailure,begin_send,
 )
 
 
@@ -26,6 +26,7 @@ class DeliveryRecoveryTests(unittest.TestCase):
             payload_hash=payload or key,dest=dest,now=now or self.now)
 
     def complete(self,key,item,code,receipt=None,delay=None,now=None):
+        begin_send(self.c,key,item["token"],now=now or self.now)
         return finish(self.c,key,item["token"],code=code,receipt_id=receipt,delay=delay,now=now or self.now)
 
     def test_circuit_isolation_and_half_open_lease(self):
@@ -92,6 +93,7 @@ class DeliveryRecoveryTests(unittest.TestCase):
 
     def test_expired_dispatched_operation_never_blindly_retries(self):
         first=self.claim("one")
+        self.assertTrue(begin_send(self.c,"one",first["token"],now=self.now))
         later=self.now+timedelta(seconds=121)
         self.assertEqual(self.claim("one",now=later)["reason"],"receipt_reconciliation_required")
         self.assertEqual(self.complete("one",first,"delivered","late",now=later)["state"],"ignored")

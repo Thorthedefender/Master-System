@@ -1056,6 +1056,11 @@ class IngestDelivery:
         prior = self._already_delivered(envelope)
         if prior:
             return {"ok": True, "deduplicated": True, "delivery": prior}
+        # Caller-supplied envelope must be the current owner-approved snapshot.
+        from msc_ingest_review import IngestReview
+        current_envelope=IngestReview(self.store,reconcile_existing=False).promotion_for_artifact(envelope.get("artifact_id"))
+        if not current_envelope or self.envelope_sha256(current_envelope)!=self.envelope_sha256(envelope):
+            return {"ok":False,"error":"current_approval_envelope_changed"}
 
         try:
             adapter, problems = self.validate_envelope(envelope)
@@ -1145,7 +1150,9 @@ class IngestDelivery:
                 return {"ok":False,"error":"workflow_stopped"}
             # A new approval cannot silently escape a prior uncertain or delivered operation.
             if c.execute("""SELECT 1 FROM ingest_delivery_operation WHERE artifact_id=? AND decision_id<>?
-                AND (state IN ('in_flight','uncertain','delivered') OR reason_code='remote_same_key_retry_safe') LIMIT 1""",
+                AND (state IN ('in_flight','uncertain','delivered') OR reason_code='remote_same_key_retry_safe'
+                    OR EXISTS(SELECT 1 FROM ingest_delivery_operation_event e WHERE e.operation_key=ingest_delivery_operation.operation_key
+                              AND e.reason_code='remote_same_key_retry_safe')) LIMIT 1""",
                 (envelope["artifact_id"],decision_id)).fetchone():
                 return {"ok":False,"error":"prior_delivery_requires_reconciliation"}
             # Legacy ambiguous attempt/claim cannot be blindly adopted.

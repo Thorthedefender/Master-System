@@ -143,6 +143,7 @@ def install(conn):
             hard_deadline TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_delivery_destination_capacity ON ingest_delivery_operation(destination_key,state,expires_at);
+        CREATE INDEX IF NOT EXISTS idx_delivery_expiry ON ingest_delivery_operation(state,expires_at,operation_key);
         CREATE INDEX IF NOT EXISTS idx_delivery_operation_artifact ON ingest_delivery_operation(artifact_id,state);
         CREATE INDEX IF NOT EXISTS idx_delivery_operation_event_key ON ingest_delivery_operation_event(operation_key,created_at);
         COMMIT;
@@ -172,7 +173,7 @@ def reserve(conn,*,key,artifact_id,decision_id,envelope_hash,payload_hash,dest,n
         if row["state"]=="delivered":
             return {"state":"delivered","receipt_id":row["receipt_id"]}
         if row["state"]=="in_flight":
-            if row["expires_at"]>ts:
+            if row["expires_at"] and row["expires_at"]>ts:
                 return {"state":"deferred","reason":"operation_in_flight"}
             phase=conn.execute("SELECT phase FROM ingest_delivery_lease_phase WHERE operation_key=? AND token=?",(key,row["token"])).fetchone()
             if not phase or phase[0]!="reserved":
@@ -213,6 +214,23 @@ def reserve(conn,*,key,artifact_id,decision_id,envelope_hash,payload_hash,dest,n
         ON CONFLICT(operation_key) DO UPDATE SET token=excluded.token,phase='reserved',hard_deadline=excluded.hard_deadline""",(key,token,hard))
     event(conn,key,attempts,"in_flight","reserved",ts)
     return {"state":"claimed","token":token,"attempts":attempts,"half_open":bool(circuit and circuit["state"] in {"open","half_open"})}
+
+
+def expire_operations(conn,*,limit=100,now=None):
+    ts=stamp(now)
+    rows=conn.execute("""SELECT o.operation_key,o.token,o.attempts,p.phase
+        FROM ingest_delivery_operation o LEFT JOIN ingest_delivery_lease_phase p
+          ON p.operation_key=o.operation_key AND p.token=o.token
+        WHERE o.state='in_flight' AND (o.expires_at IS NULL OR o.expires_at<=?)
+        ORDER BY o.expires_at,o.operation_key LIMIT ?""",(ts,max(1,min(100,int(limit))))).fetchall()
+    for key,token,attempts,phase in rows:
+        code="reservation_expired_unsent" if phase=="reserved" else "unknown_delivery_outcome"
+        state=("exhausted" if attempts>=MAX_ATTEMPTS else "retry_wait") if phase=="reserved" else "uncertain"
+        conn.execute("""UPDATE ingest_delivery_operation SET state=?,reason_code=?,token=NULL,expires_at=NULL,due_at=?
+            WHERE operation_key=? AND state='in_flight'""",(state,code,ts,key))
+        conn.execute("DELETE FROM ingest_delivery_lease_phase WHERE operation_key=?",(key,))
+        event(conn,key,attempts,state,code,ts)
+    return len(rows)
 
 
 def heartbeat(conn,key,token,*,now=None):

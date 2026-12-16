@@ -12,7 +12,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"services"/"ingest"))
 from msc_ingest_recovery_control import install,authorize_action,next_recovery_page,telemetry,legacy_block_summary,active_gate
 from msc_ingest_review_control import authorize_job
-from msc_ingest_delivery_recovery import install as install_delivery,reserve,finish,stamp
+from msc_ingest_delivery_recovery import install as install_delivery,reserve,finish,stamp,begin_send
 from msc_ingest_integrity import inspect_source,SourceIntegrityError
 from msc_ingest_block_recovery import install_block_receipts
 
@@ -125,6 +125,7 @@ class RecoveryControlTests(unittest.TestCase):
             lease=reserve(c,key="a",artifact_id="a",decision_id="decision",envelope_hash="env",
                           payload_hash="payload",dest="destination",now=now)
             self.assertEqual(lease["state"],"claimed")
+            self.assertTrue(begin_send(c,"a",lease["token"],now=now))
         with self.connect() as c:
             result=reserve(c,key="a",artifact_id="a",decision_id="decision",envelope_hash="env",
                            payload_hash="payload",dest="destination",now=now+timedelta(seconds=121))

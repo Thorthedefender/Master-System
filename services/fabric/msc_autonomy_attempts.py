@@ -80,6 +80,8 @@ def start(con,tid,generation,holder,token,now,*,environ=None):
     dependencies.require_satisfied(con,task,current)
     from services.fabric import msc_autonomy_conflict_locks as conflicts
     conflicts.require_fenced(con,task)
+    from services.fabric import msc_autonomy_resource_admission as resources
+    resources.require_pinned(lease)
     tasks.require_no_pending_attempt(con,task["schedule_id"])
     tasks.require_retry_admission(con,task["schedule_id"],current)
     if con.execute("SELECT COUNT(*) FROM cognitive_autonomy_attempts WHERE task_id=?",(tid,)).fetchone()[0]>=MAX_ATTEMPTS:

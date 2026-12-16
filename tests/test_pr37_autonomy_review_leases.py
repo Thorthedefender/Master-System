@@ -3,6 +3,8 @@ from datetime import timedelta
 from services.fabric import msc_autonomy_review_leases as l
 from services.fabric import msc_autonomy_tasks as t
 import unittest
+
+RESOURCE_SAMPLE={"cpu_capacity_milli":4000,"cpu_load_milli":100,"memory_available_bytes":2**30,"disk_free_bytes":2**30}
 from tests import test_pr37_autonomy_tasks as fixtures
 
 class LeaseTests(unittest.TestCase):
@@ -14,7 +16,7 @@ class LeaseTests(unittest.TestCase):
     transition=fixtures.TaskTests.transition
     def claim(self,task=None,seconds=30):
         p=task or self.task
-        return l.claim(self.con,p["task_id"],p["revision"],p["task_sha256"],"review-one",seconds,self.now,environ=self.e)
+        return l.claim(self.con,p["task_id"],p["revision"],p["task_sha256"],"review-one",seconds,self.now,environ=self.e,resource_sample=RESOURCE_SAMPLE)
     def release(self,r,now=None,token=None):
         return l.release(self.con,r["task"]["task_id"],r["lease"]["generation"],"review-one",
             r["token"] if token is None else token,now or self.now,environ=self.e)
@@ -43,7 +45,7 @@ class LeaseTests(unittest.TestCase):
         with sqlite3.connect(self.path) as peer:
             peer.execute("BEGIN IMMEDIATE")
             with self.assertRaises(PermissionError):
-                l.claim(peer,self.task["task_id"],self.task["revision"],self.task["task_sha256"],"review-two",30,self.now,environ=self.e)
+                l.claim(peer,self.task["task_id"],self.task["revision"],self.task["task_sha256"],"review-two",30,self.now,environ=self.e,resource_sample=RESOURCE_SAMPLE)
             self.assertEqual(l.load(peer,self.task["task_id"]),r["lease"])
     def test_cancel_fences_old_token(self):
         r=self.claim()

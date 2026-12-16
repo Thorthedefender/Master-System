@@ -30,7 +30,7 @@ def load(con,tid):
         raise ValueError("autonomy_lease_window_invalid")
     return r
 
-def claim(con,tid,revision,task_sha,holder,seconds,now,*,environ=None):
+def claim(con,tid,revision,task_sha,holder,seconds,now,*,environ=None,resource_sample=None):
     scheduler.tx(con);current=clock(now)
     if type(holder) is not str or not ID.fullmatch(holder) or type(seconds) is not int or not 1<=seconds<=MAX_SECONDS:
         raise ValueError("autonomy_lease_claim_invalid")
@@ -45,11 +45,14 @@ def claim(con,tid,revision,task_sha,holder,seconds,now,*,environ=None):
     generation=1 if prior is None else prior["generation"]+1
     if generation>tasks.MAX_EVENTS or (prior and current<expiry(prior["issued_at"])):
         raise PermissionError("autonomy_lease_generation_or_clock")
+    from services.fabric import msc_autonomy_resource_admission as resources
+    capacity=resources.require_capacity(con,current,sample=resource_sample)
     reserved=fairness.reserve(con,tid,revision,task_sha,current,environ=environ)
     token=secrets.token_hex(32)
     material={"schema":SCHEMA,"task_id":tid,"generation":generation,"holder":holder,
         "token_sha256":digest(token),"task_revision":reserved["revision"],"task_sha256":reserved["task_sha256"],
         "issued_at":scheduler.stamp(current),"expires_at":scheduler.stamp(until),
+        "resource_admission":capacity,
         "execution_allowed":False,"grants_authority":False}
     receipt={**material,"lease_sha256":digest(material)}
     con.execute("INSERT INTO cognitive_autonomy_review_leases VALUES(?,?,?) ON CONFLICT(task_id) DO UPDATE SET generation=excluded.generation,receipt_json=excluded.receipt_json",

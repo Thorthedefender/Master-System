@@ -1371,7 +1371,10 @@ class Handler(runtime.Handler):
                     raise ValueError("decode_failure_required")
                 path=Path(artifact["staged_path"])
                 inspect_source(path,artifact["sha256"],expected_size=artifact["size_bytes"],root=runtime.STAGE_DIR)
-                analysis=analyze_content(path,relative_path=artifact["relative_path"],media_type=artifact["media_type"],owner_encoding=body.get("encoding"))
+                encoding=body.get("encoding")
+                if not isinstance(encoding,str) or encoding not in {"cp1252","iso-8859-1","utf-16-le","utf-16-be"}:
+                    raise ValueError("unsupported_owner_encoding")
+                analysis=analyze_content(path,relative_path=artifact["relative_path"],media_type=artifact["media_type"],owner_encoding=encoding)
                 inspect_source(path,artifact["sha256"],expected_size=artifact["size_bytes"],root=runtime.STAGE_DIR)
                 runtime.STORE.record_encoding_recovery(artifact_id,job_id,body.get("expected_revision"),analysis,artifact["sha256"],str(path))
                 self._send(HTTPStatus.OK,{"ok":True,"status":analysis.get("status"),"approval_granted":False})
@@ -1399,6 +1402,7 @@ class Handler(runtime.Handler):
                 if not runtime.preflight_source(source)["decryption"]["required"]:
                     raise ValueError("encrypted_source_required")
                 with runtime.INTAKE_LOCK:
+                    inspect_source(source,job["source_sha256"],expected_size=job["size_bytes"],root=runtime.DROP_DIR)
                     runtime.DECRYPTION_SECRETS.put(source.name,body.get("passphrase"),source_signature=runtime._source_signature(source))
                     try:
                         result=runtime.process_source(source,assume_settled=True)
@@ -1584,6 +1588,9 @@ class Handler(runtime.Handler):
             return
 
         if path == "/api/ingest/folder-batches/chunk":
+            # Offset conflicts can return before reading the request body.
+            # Do not parse leftover bytes as a subsequent HTTP request.
+            self.close_connection=True
             try:
                 result=receive_resumable_chunk(runtime,self.rfile,batch_id=query.get("batch_id",[""])[0],
                     relative_path=query.get("relative_path",[""])[0],offset=int(query.get("offset",["-1"])[0]),

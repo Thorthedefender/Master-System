@@ -1531,6 +1531,9 @@ def _process_zip(
             with work.open("rb") as nested_stream:
                 nested_prefix=nested_stream.read(8)
             nested_archive = rel.lower().endswith((".zip",".tar",".tgz",".tar.gz",".7z",".rar")) or nested_prefix.startswith((b"PK\x03\x04",b"PK\x05\x06",b"7z\xbc\xaf\x27\x1c",b"Rar!"))
+            if encrypted_member and not lease_check():
+                discard_work(STORE,work)
+                raise ValueError("decryption_secret_expired")
             results.append(
                 _record_staged_artifact(
                     job_id=job_id,
@@ -1829,7 +1832,12 @@ def process_source(
         )
         return {"deduplicated": False, "job": STORE.get_job(job_id)}
     except Exception as exc:
-        cleanup_owned_work(STORE,job_id,job_root)
+        try:
+            cleanup_owned_work(STORE,job_id,job_root)
+        except Exception:
+            # Journal remains available for explicit recovery; never mask the
+            # original source failure or leave a failed job marked processing.
+            pass
         STORE.finish_job(
             job_id,
             status="FAILED",

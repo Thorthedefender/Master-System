@@ -82,7 +82,7 @@ def inspect_zip_members(infos, *, max_members, max_file_bytes, max_unpacked_byte
     unsafe = symlinks = special = oversized = collisions = invalid_sizes = 0
     total = 0
     if len(infos) > max_members:
-        return {"blockers":["archive_member_limit"],"unsafe_path_members":0,"symlink_members":0,
+        return {"blockers":[f"archive member count {len(infos)} exceeds limit {max_members}"],"block_code":"archive_member_limit","unsafe_path_members":0,"symlink_members":0,
                 "special_members":0,"oversized_members":0,"path_collisions":0,"invalid_size_members":0,
                 "total_unpacked_bytes":0,"inspection_complete":False,
                 "remediation":"Owner may split original archive into separately verified packages within configured limits."}

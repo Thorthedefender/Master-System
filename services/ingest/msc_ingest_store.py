@@ -859,7 +859,10 @@ class IngestStore:
         return True
 
     def record_encoding_recovery(self,artifact_id,job_id,expected_revision,analysis,sha256,staged_path):
-        from msc_ingest_review_control import check_revision, revision_for
+        if __package__:
+            from .msc_ingest_review_control import check_revision, revision_for
+        else:
+            from msc_ingest_review_control import check_revision, revision_for
         with self.connect() as c:
             c.execute("BEGIN IMMEDIATE")
             row=c.execute("SELECT * FROM artifacts WHERE id=? AND job_id=?",(artifact_id,job_id)).fetchone()

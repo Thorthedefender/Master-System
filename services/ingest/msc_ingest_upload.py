@@ -361,6 +361,9 @@ def receive_resumable_chunk(runtime, stream, *, batch_id, relative_path, offset,
         return {"received":False,"offset":entry["offset"],"prefix_sha256":entry["prefix_sha256"],"complete":False,"error":"resume_offset_or_prefix_conflict"}
     if shutil.disk_usage(work.parent).free < content_length:
         raise UploadStorageInsufficient("insufficient chunk storage")
+    if work.is_symlink() or target.is_symlink() or root.is_symlink():
+        raise UploadError("unsafe resumable path")
+    target.resolve().relative_to((root/"files").resolve())
     with work.open("a+b") as file:
         file.seek(0,os.SEEK_END)
         if file.tell() < offset:
@@ -459,7 +462,10 @@ def _deterministic_folder_archive(
 def finalize_folder_batch(runtime: Any, batch_id: str) -> dict[str, Any]:
     root, metadata = _read_batch_meta(runtime, batch_id)
     if metadata.get("state") == "FINALIZED":
-        return {"ok":True,"batch_id":batch_id,"job":runtime.STORE.get_job(metadata["job_id"]),"deduplicated":True}
+        job=runtime.STORE.get_job(metadata["job_id"])
+        if job is None:
+            raise UploadError("finalized batch receipt has no corresponding job")
+        return {"ok":True,"batch_id":batch_id,"job":job,"deduplicated":True}
     files_root = root / "files"
     for rel, entry in metadata.get("resumable",{}).items():
         path=files_root/rel

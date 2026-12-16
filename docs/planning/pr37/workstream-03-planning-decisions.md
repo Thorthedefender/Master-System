@@ -24,8 +24,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-112 | Decision matrix modernization | Explicit versioned factors and sensitivity tests. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-113 | Evidence sufficiency gate | Low-confidence high-impact decisions held separately from preference. | PARTIAL_VALIDATION_PENDING |
 | PR37-114 | Outcome taxonomy | Proposed, denied, authorized, deferred, executed, uncertain and verified distinct. | PARTIAL_VALIDATION_PENDING |
-| PR37-115 | Decision evidence registry | Inputs, policy, alternative and outcome linked without secrets. | OPEN |
-| PR37-116 | Goal conflict arbitration | Shared resource conflicts explicitly resolved rather than racing. | OPEN |
+| PR37-115 | Decision evidence registry | Inputs, policy, alternative and outcome linked without secrets. | IMPLEMENTED_VALIDATION_PENDING |
+| PR37-116 | Goal conflict arbitration | Shared resource conflicts explicitly resolved rather than racing. | PARTIAL_VALIDATION_PENDING |
 | PR37-117 | Owner preference precedence | Current explicit instruction overrides stale preference within scope. | OPEN |
 | PR37-118 | Hard constraint optimization | Soft objectives optimized only after all hard constraints. | OPEN |
 | PR37-119 | Risk tier model | Reversibility, scope and external impact classified; unknown held. | OPEN |
@@ -170,3 +170,10 @@ Next scoped transaction: PR37-113 (Evidence sufficiency gate).
 PR37-113 `09fb628`: independent impact-sensitive evidence gate using native pre-inference bound, zero authenticated independent sources, declared risk/effect tier, conflict and constraint blockers; core/executive verification, missing-information checklist, decision matrix hold and revision binding. PARTIAL: actual authenticated independent source intake and empirically calibrated impact thresholds remain absent; all current native substantive candidates held, including unspecified goals. PR37-114 `e08c8b5`: seven-state typed outcome taxonomy, candidate-only proposed/deferred receipts, persistent matrix verification, HTTP diagnostic integration and transition evidence requirements; transport acknowledgment remains uncertain, not success or retry permission. PARTIAL: transition requirements are descriptive, not a live state machine; actual authenticated operation grants, dispatch/postcondition evidence and durable transition journal remain outstanding. Sixteen synthetic regression methods added, unexecuted; full local checkout/runtime verification not performed. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114 remain partial.
 
 Next scoped transaction: PR37-115 (Decision evidence registry).
+
+
+## PR37 implementation batch 115–116
+
+PR37-115 `70e7f7d`: native minimized decision evidence journal atomically persisted with matrix candidates; exact cycle/revision/outcome links, policy and candidate alternatives, bounded cycle pagination, receipt reconstruction and persisted row verification. No raw observation, goal, trace, plan-step or blocker text copied. Existing raw stores unchanged; digests are not encryption, and live cross-store revalidation is not automatic. Additive registry table/index requires historical-volume and rollback testing. PR37-116 `6fcaddb`: bounded per-request goal target and resource contention index, capacity overrun and exclusive claim detection, explicit missing coverage and no automatic winner; digest-pinned review proposal, native core/executive verification, revision binding and existing process-local writer fence extended to review/supersession. PARTIAL: actual authenticated owner arbitration, native resource identity and cross-cycle/distributed locking remain absent. Fifteen synthetic regression methods added, unexecuted; full checkout/runtime verification not performed. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114 and 116 remain partial.
+
+Next scoped transaction: PR37-117 (Owner preference precedence).

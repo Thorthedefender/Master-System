@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110 and 112 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111 and 113–114 partially implemented, validation pending; 115–500 remain OPEN. No transaction formally accepted.
+Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112 and 115 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114 and 116 partially implemented, validation pending; 117–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -151,8 +151,8 @@ Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110 and
 | PR37-112 | IMPLEMENTED_VALIDATION_PENDING | Decision matrix modernization |
 | PR37-113 | PARTIAL_VALIDATION_PENDING | Evidence sufficiency gate |
 | PR37-114 | PARTIAL_VALIDATION_PENDING | Outcome taxonomy |
-| PR37-115 | OPEN | Decision evidence registry |
-| PR37-116 | OPEN | Goal conflict arbitration |
+| PR37-115 | IMPLEMENTED_VALIDATION_PENDING | Decision evidence registry |
+| PR37-116 | PARTIAL_VALIDATION_PENDING | Goal conflict arbitration |
 | PR37-117 | OPEN | Owner preference precedence |
 | PR37-118 | OPEN | Hard constraint optimization |
 | PR37-119 | OPEN | Risk tier model |
@@ -882,3 +882,10 @@ Next scoped transaction: PR37-113 (Evidence sufficiency gate).
 PR37-113 `09fb628`: independent impact-sensitive evidence gate using native pre-inference bound, zero authenticated independent sources, declared risk/effect tier, conflict and constraint blockers; core/executive verification, missing-information checklist, decision matrix hold and revision binding. PARTIAL: actual authenticated independent source intake and empirically calibrated impact thresholds remain absent; all current native substantive candidates held, including unspecified goals. PR37-114 `e08c8b5`: seven-state typed outcome taxonomy, candidate-only proposed/deferred receipts, persistent matrix verification, HTTP diagnostic integration and transition evidence requirements; transport acknowledgment remains uncertain, not success or retry permission. PARTIAL: transition requirements are descriptive, not a live state machine; actual authenticated operation grants, dispatch/postcondition evidence and durable transition journal remain outstanding. Sixteen synthetic regression methods added, unexecuted; full local checkout/runtime verification not performed. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114 remain partial.
 
 Next scoped transaction: PR37-115 (Decision evidence registry).
+
+
+## PR37 implementation batch 115–116
+
+PR37-115 `70e7f7d`: native minimized decision evidence journal atomically persisted with matrix candidates; exact cycle/revision/outcome links, policy and candidate alternatives, bounded cycle pagination, receipt reconstruction and persisted row verification. No raw observation, goal, trace, plan-step or blocker text copied. Existing raw stores unchanged; digests are not encryption, and live cross-store revalidation is not automatic. Additive registry table/index requires historical-volume and rollback testing. PR37-116 `6fcaddb`: bounded per-request goal target and resource contention index, capacity overrun and exclusive claim detection, explicit missing coverage and no automatic winner; digest-pinned review proposal, native core/executive verification, revision binding and existing process-local writer fence extended to review/supersession. PARTIAL: actual authenticated owner arbitration, native resource identity and cross-cycle/distributed locking remain absent. Fifteen synthetic regression methods added, unexecuted; full checkout/runtime verification not performed. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114 and 116 remain partial.
+
+Next scoped transaction: PR37-117 (Owner preference precedence).

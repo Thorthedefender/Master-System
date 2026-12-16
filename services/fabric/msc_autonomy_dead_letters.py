@@ -28,6 +28,7 @@ REQUIREMENTS={
     "task_window_elapsed":"fresh_authorized_task_window",
     "lease_window_elapsed":"explicit_lease_recovery",
     "held":"review_hold_reason_and_current_authority",
+    "dependency_unresolved":"verify_required_parent_outcomes",
     "failed":"independent_failure_review",
     "cancelled":"new_explicit_authorization",
     "expired":"fresh_authorized_task_window",
@@ -79,6 +80,11 @@ def inspect_task(con,tid,now,*,schedule_cache=None):
                 reasons.add("permanent_failure")
             elif classification["disposition"]=="RECONCILE":
                 reasons.add("dispatch_uncertain")
+    from services.fabric import msc_autonomy_dependencies as dependencies
+    dependency=dependencies.inspect(con,task,current)
+    if not dependency["all_satisfied"]:
+        reasons.add("dependency_unresolved")
+        evidence.append(dependency["dependency_sha256"])
     cache={} if schedule_cache is None else schedule_cache
     if sid not in cache:
         try:

@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128, 137, 143, 146–148 and 156–157 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–155 and 158–170 partially implemented, validation pending; 171–500 remain OPEN. No transaction formally accepted.
+Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128, 137, 143, 146–148 and 156–157 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–155 and 158–172 partially implemented, validation pending; 173–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -207,8 +207,8 @@ Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 11
 | PR37-168 | PARTIAL_VALIDATION_PENDING | Cancellation fence |
 | PR37-169 | PARTIAL_VALIDATION_PENDING | Pause and drain |
 | PR37-170 | PARTIAL_VALIDATION_PENDING | Emergency stop |
-| PR37-171 | OPEN | Emergency resume |
-| PR37-172 | OPEN | Task dependencies |
+| PR37-171 | PARTIAL_VALIDATION_PENDING | Emergency resume |
+| PR37-172 | PARTIAL_VALIDATION_PENDING | Task dependencies |
 | PR37-173 | OPEN | Cross-run conflict locks |
 | PR37-174 | OPEN | Resource admission |
 | PR37-175 | OPEN | Active run deduplication |
@@ -1059,4 +1059,8 @@ PR37-167 `668c009`: exact revision/scope/dead-letter/current-mode/config preview
 
 PR37-169 `fc79f34`: durable revision-bound pause, admission fence for nomination/materialization, fair reservation, revalidation and attempt start, nonblocking drain snapshots with bounded deadline and explicit unresolved state; existing acknowledgments, reservation release and evidence recovery remain possible. PARTIAL: trusted internal pause, no native worker drain signal or physical quiescence verification, logical timeout only; no automatic resume. PR37-170 `81dd1ed`: separate exact revision/control-hash operator emergency-stop grant, authenticated token and expiry checks, append-only stop history plus independent durable latch, pause escalation, due-inventory and replay-request fences, stop remains active after expiry/revocation/restart. PARTIAL: native local review lane only, not a global MSC process/worker kill switch; no independently verified external-send boundary or emergency resume. Seventeen new regression methods submitted but unexecuted. Provisional drain window 0–60 seconds (30 default), max 32 entries/page, scans bounded by retained task registry; database contention/wall-clock performance and migrations/rollback not verified. Control histories and latch corroborate each other but are not resistant to deletion of both or rollback to an old consistent database. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
 
-Next scoped transaction: PR37-171 (Emergency resume).
+## PR37 implementation batch 171–172
+
+PR37-171 `ab11c37`: separately authenticated exact-revision resume grant, stable readiness preview with task/evidence/config/mode pins, unresolved local work and retained schedule hold rejection, preserved historical emergency latch and explicit stop/resume history. PARTIAL: local review admission only, physical worker quiescence and external dispatch readiness cannot be verified; no actual execution grant. PR37-172 `6ac9a32`: immutable pre-claim same-owner/project dependency manifest and event pin, strict creation ordering prevents cycles, typed parent outcome checks at revalidation, fair selection, reservation and attempt start, explicit local review acknowledgment versus unavailable independent actual-outcome verifier, terminal failure and uncertainty holds. PARTIAL: local review prerequisite only can be satisfied, native successful execution and verified external outcomes unavailable; no automatic dependency declaration from task plans or background propagation. Sixteen new regression methods submitted but unexecuted. Provisional maximum eight parents and 32 traversal depth, additive dependency table migration/rollback and concurrency/load testing outstanding. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+Next scoped transaction: PR37-173 (Cross-run conflict locks).

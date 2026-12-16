@@ -16,6 +16,7 @@ from services.fabric.msc_goal_normalization import digest
 SCHEMA="MSC-AUTONOMY-DEPENDENCIES-1.0"
 KINDS=frozenset({"LOCAL_REVIEW_RECORDED","VERIFIED_OUTCOME"})
 MAX_PARENTS=8
+MAX_DEPTH=32
 
 def normalize(specs):
     if type(specs) is not list or not 1<=len(specs)<=MAX_PARENTS:
@@ -110,8 +111,14 @@ def outcome(con,parent,kind,now):
         return "LOCAL_REVIEW_RECORDED",ack["receipt_sha256"]
     return "PARENT_REVIEW_PENDING",None
 
-def inspect(con,child,now):
-    scheduler.tx(con);current=clock(now);r=load(con,child);results=[]
+def inspect(con,child,now,*,_cache=None,_depth=0):
+    scheduler.tx(con);current=clock(now)
+    if _depth>MAX_DEPTH:
+        raise PermissionError("autonomy_dependency_depth_limit")
+    cache={} if _cache is None else _cache
+    if child["task_id"] in cache:
+        return cache[child["task_id"]]
+    r=load(con,child);results=[]
     if r:
         for s in r["parents"]:
             parent=bind_parent(con,child,s["parent_task_id"])
@@ -120,12 +127,16 @@ def inspect(con,child,now):
             if current<expiry(parent["changed_at"]):
                 raise PermissionError("autonomy_dependency_clock_regressed")
             state,proof=outcome(con,parent,s["required_outcome"],current)
+            if state=="LOCAL_REVIEW_RECORDED" and not inspect(con,parent,current,_cache=cache,_depth=_depth+1)["all_satisfied"]:
+                state,proof="PARENT_DEPENDENCY_UNRESOLVED",None
             results.append({"parent_task_id":parent["task_id"],"required_outcome":s["required_outcome"],
                 "parent_state":parent["state"],"status":state,"evidence_sha256":proof,
                 "satisfied":state=="LOCAL_REVIEW_RECORDED"})
-    return {"task_id":child["task_id"],"dependency_sha256":child.get("dependency_sha256"),
+    result={"task_id":child["task_id"],"dependency_sha256":child.get("dependency_sha256"),
         "prerequisites":results,"all_satisfied":all(r["satisfied"] for r in results),
         "external_outcome_verified":False,"execution_allowed":False,"grants_authority":False}
+    cache[child["task_id"]]=result
+    return result
 
 def require_satisfied(con,child,now):
     if not inspect(con,child,now)["all_satisfied"]:

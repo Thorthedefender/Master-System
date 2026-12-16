@@ -36,7 +36,10 @@ class DependencyTests(unittest.TestCase):
     def ready(self,p):
         return d.inspect(self.con,p,self.now)
     def complete_parent(self):
-        l=self.claim(self.parent);p=self.start(l);self.ack(l,p);return self.release(l)
+        l=self.claim(self.parent);p=self.start(l);self.ack(l,p)
+        q=self.release(l)
+        # Keep the older reviewed parent out of the owner-fair queue.
+        return self.transition("HELD","review_hold",q)
     def test_child_held_until_local_ack(self):
         child=self.declare()
         self.assertEqual(child["state"],"HELD")

@@ -38,19 +38,30 @@ def preview(con,now,*,environ=None):
     ids=con.execute("SELECT task_id FROM cognitive_autonomy_tasks ORDER BY task_id LIMIT ?",(tasks.MAX_TASKS+1,)).fetchall()
     if len(ids)>tasks.MAX_TASKS:
         raise ValueError("autonomy_resume_registry_limit")
-    task_heads=[[tid,tasks.load(con,tid)["task_sha256"]] for (tid,) in ids]
+    from services.fabric import msc_autonomy_dependencies as dependencies
+    task_heads=[]
+    for (tid,) in ids:
+        task=tasks.load(con,tid)
+        dependencies.load(con,task)
+        task_heads.append([tid,task["task_sha256"]])
     # Drain already validates attempt receipts, cancellation evidence and holds.
     # Pin all retained local evidence, not just the first displayed drain page.
     evidence=[]
     for table,key in (("cognitive_autonomy_attempts","attempt_id"),("cognitive_autonomy_attempt_acks","attempt_id"),
                       ("cognitive_autonomy_dispatch_holds","task_id"),("cognitive_autonomy_retry_debits","attempt_id"),
-                      ("cognitive_autonomy_retry_classifications","attempt_id"),("cognitive_autonomy_cancellations","task_id")):
+                      ("cognitive_autonomy_retry_classifications","attempt_id"),("cognitive_autonomy_cancellations","task_id"),
+                      ("cognitive_autonomy_dependencies","child_task_id")):
         rows=con.execute("SELECT "+key+",receipt_json FROM "+table+" ORDER BY "+key+" LIMIT 32769").fetchall()
         if len(rows)>32768:
             raise ValueError("autonomy_resume_evidence_limit")
         evidence.append([table,digest(rows)])
     # Validate retry journal wherever no permanent/uncertain blocker exists.
-    for (sid,) in con.execute("SELECT schedule_id FROM cognitive_autonomy_schedules ORDER BY schedule_id LIMIT 33"):
+    schedules=con.execute("SELECT schedule_id FROM cognitive_autonomy_schedules ORDER BY schedule_id LIMIT 33").fetchall()
+    if len(schedules)>scheduler.MAX_SCHEDULES:
+        raise ValueError("autonomy_resume_schedule_limit")
+    schedule_heads=[]
+    for (sid,) in schedules:
+        schedule_heads.append([sid,scheduler.schedule_row(con,sid)[0]["schedule_sha256"]])
         from services.fabric import msc_autonomy_retry_backoff as backoff
         try:
             backoff.inspect(con,sid,current)
@@ -60,7 +71,7 @@ def preview(con,now,*,environ=None):
             blockers.append("retained_schedule_hold")
     material={"schema":SCHEMA,"control_revision":control["revision"],"control_sha256":control["control_sha256"],
         "config_sha256":cfg["config_sha256"],"mode_sha256":mode.get("mode_sha256"),"mode":mode["effective_mode"],
-        "task_heads_sha256":digest(task_heads),"evidence_sha256":digest(evidence),
+        "task_heads_sha256":digest(task_heads),"schedule_heads_sha256":digest(schedule_heads),"evidence_sha256":digest(evidence),
         "unresolved_count":drain["unresolved_count"],"blockers":sorted(set(blockers)),
         "local_resume_ready":not blockers,"native_worker_quiescence_verified":False,
         "external_dispatch_available":False,"execution_allowed":False,"grants_authority":False}

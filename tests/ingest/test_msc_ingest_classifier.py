@@ -95,7 +95,7 @@ class IngestClassifierTests(unittest.TestCase):
         self.assertEqual(result.domain, "growth")
         self.assertEqual(result.person_ref, "bob")
         self.assertEqual(result.proposed_route, "growth/bob/imports")
-        self.assertEqual(result.disposition, "AUTO_STAGE")
+        self.assertEqual(result.disposition, "REVIEW_REQUIRED")
 
     def test_receipt_versions_and_legacy_fallback(self):
         legacy = {"schema": "MSC-INGEST-CLASSIFICATION-1.0", "reason": "original"}

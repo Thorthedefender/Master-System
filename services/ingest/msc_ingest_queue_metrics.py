@@ -11,6 +11,7 @@ REASON_MARKERS = (
     ("unknown source format requires owner review", "unknown_format"),
     ("person attribution unresolved", "unresolved_attribution"),
     ("manifest requested review", "explicit_review_request"),
+    ("untrusted manifest routing requires owner review", "untrusted_manifest_route"),
     ("no confident route marker", "unclassified"),
 )
 

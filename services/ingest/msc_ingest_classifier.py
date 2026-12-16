@@ -10,16 +10,16 @@ from typing import Any, Mapping, Optional
 
 if __package__:
     from .msc_ingest_queue_metrics import classify_reason
-    from .msc_ingest_source_safety import inspect_format
+    from .msc_ingest_source_safety import inspect_format, safe_relative
 else:
     from msc_ingest_queue_metrics import classify_reason
-    from msc_ingest_source_safety import inspect_format
+    from msc_ingest_source_safety import inspect_format, safe_relative
 
 
 _SCHEMA = "MSC-INGEST-CLASSIFICATION-1.1"
 _LEGACY_SCHEMA = "MSC-INGEST-CLASSIFICATION-1.0"
-_REASON_SCHEMA = "MSC-INGEST-REVIEW-REASON-1.1"
-_LEGACY_REASON_SCHEMA = "MSC-INGEST-REVIEW-REASON-1.0"
+_REASON_SCHEMA = "MSC-INGEST-REVIEW-REASON-1.2"
+_LEGACY_REASON_SCHEMAS = ("MSC-INGEST-REVIEW-REASON-1.0", "MSC-INGEST-REVIEW-REASON-1.1")
 
 
 def read_classification_receipt(metadata):
@@ -40,8 +40,8 @@ def classification_reason_fields(metadata, reason, disposition):
         code = receipt.get("reason_code")
         valid_codes = {"protected_calibration", "protected_native_domain", "protected_multimodal",
                        "unresolved_attribution", "explicit_review_request", "unclassified",
-                       "other_or_legacy", "auto_stage", "unknown_format", "mime_signature_mismatch"}
-        if receipt.get("reason_schema") in (_LEGACY_REASON_SCHEMA, _REASON_SCHEMA) and isinstance(code, str) and code in valid_codes:
+                       "other_or_legacy", "auto_stage", "unknown_format", "mime_signature_mismatch", "untrusted_manifest_route"}
+        if receipt.get("reason_schema") in (*_LEGACY_REASON_SCHEMAS, _REASON_SCHEMA) and isinstance(code, str) and code in valid_codes:
             return {"classification_schema": _SCHEMA, "reason_code": code,
                     "reason_schema": receipt["reason_schema"], "reason_code_source": "recorded_classification"}
     return {"classification_schema": receipt.get("schema") if receipt else None,
@@ -200,7 +200,7 @@ def classify_artifact(
     """Classify one staged export artifact.
 
     Safety model:
-    - Explicit manifest hints win.
+    - Manifest hints may propose routes but cannot grant automatic approval.
     - Calibration is always review-required; ingest never promotes calibration.
     - Person-specific authoritative writes never happen here. This classifier only
       proposes a staging route.
@@ -319,20 +319,44 @@ def classify_artifact(
         reason += "; multimodal semantic extraction and identity attribution remain review-gated"
     elif domain in {"growth", "timeline", "knowledge", "person"} and not person_ref:
         related = hints.get("related_person_refs")
-        project_scoped = bool(hints.get("project_scoped"))
+        project_scoped = hints.get("project_scoped") is True
         if domain in {"knowledge", "timeline"} and project_scoped and isinstance(related, list):
             disposition = "AUTO_STAGE"
-            reason += "; trusted project-scoped provenance supplies related-person context"
+            reason += "; declared project-scoped provenance supplies related-person context"
         else:
             disposition = "REVIEW_REQUIRED"
             reason += "; person attribution unresolved"
     elif domain == "unclassified":
         disposition = "QUARANTINE"
-    elif hints.get("require_review") is True:
-        disposition = "REVIEW_REQUIRED"
-        reason += "; manifest requested review"
     else:
         disposition = "AUTO_STAGE"
+
+    # Independently classify the observed source without route/identity hints.
+    # Package structure and matching hashes are provenance, not authorization.
+    routing_keys = {"domain", "artifact_type", "person_ref", "destination",
+                    "proposed_route", "project_scoped", "related_person_refs",
+                    "trusted_package_manifest"}
+    if routing_keys.intersection(hints):
+        baseline = classify_artifact(relative_path, sample_text=sample_text)
+        protected = {"calibration", "financial", "medical", "calendar", "relational", "multimodal"}
+        if baseline.domain in protected:
+            # Keep the independently detected gate even if the manifest labels it differently.
+            disposition = "REVIEW_REQUIRED" if disposition != "QUARANTINE" else disposition
+            gate_clause = baseline.reason.split("; ")[-1]
+            if gate_clause not in reason.split("; "):
+                reason += "; " + gate_clause
+        if disposition == "AUTO_STAGE" and (
+                baseline.disposition != "AUTO_STAGE"
+                or (domain, artifact_type, person_ref, route) !=
+                   (baseline.domain, baseline.artifact_type, baseline.person_ref, baseline.proposed_route)):
+            disposition = "REVIEW_REQUIRED"
+            reason += "; untrusted manifest routing requires owner review"
+    # Explicit review is monotone, including project-scoped eligibility.
+    # A quarantine must never be weakened to ordinary review.
+    if hints.get("require_review") is True:
+        if disposition == "AUTO_STAGE":
+            disposition = "REVIEW_REQUIRED"
+        reason += "; manifest requested review"
 
     return Classification(
         schema=_SCHEMA,
@@ -364,19 +388,113 @@ def apply_format_guard(classification: Classification, relative_path: str, prefi
                    reason=classification.reason + "; " + reason), evidence
 
 
-def parse_manifest_bytes(data: bytes) -> dict[str, Any]:
-    """Parse an optional _msc_ingest.json manifest with conservative defaults."""
-    try:
-        obj = json.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise ValueError(f"invalid ingest manifest: {exc}") from exc
+MAX_MANIFEST_BYTES = 2 * 1024 * 1024
+MAX_MANIFEST_ARTIFACTS = 50000
 
+# Generic manifests cannot mint translated-package provenance, canonical links,
+# duplicate credit, or other server-generated evidence fields.
+_GENERIC_FIELDS = {
+    "domain": 64, "artifact_type": 64, "person_ref": 64,
+    "destination": 500, "proposed_route": 500, "source_project": 200,
+    "artifact_class": 100, "source_tier": 100, "telemetry_kind": 100,
+    "contextual_telemetry_kind": 100, "source_kind": 100, "content_origin": 100,
+}
+_GENERIC_BOOLS = {"require_review", "raw_source", "project_scoped"}
+_GENERIC_ALLOWED = set(_GENERIC_FIELDS) | _GENERIC_BOOLS | {"related_person_refs"}
+
+
+class ManifestValidationError(ValueError):
+    """Safe diagnostic: field location and failure code, never raw source values."""
+    def __init__(self, field, code):
+        self.field = field
+        self.code = code
+        super().__init__(f"manifest {field}: {code}")
+
+
+def _unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ManifestValidationError("json", "duplicate_key")
+        result[key] = value
+    return result
+
+
+def _bad_constant(_):
+    raise ManifestValidationError("json", "nonfinite_number")
+
+
+def _validate_hints(value, location, *, artifact=False):
+    if not isinstance(value, dict):
+        raise ManifestValidationError(location, "expected_object")
+    result = {}
+    allowed = _GENERIC_ALLOWED | ({"path"} if artifact else set())
+    if set(value) - allowed:
+        raise ManifestValidationError(location, "unsupported_or_reserved_field")
+    for key, maximum in _GENERIC_FIELDS.items():
+        if key not in value:
+            continue
+        item = value[key]
+        if not isinstance(item, str) or not item.strip() or len(item) > maximum:
+            raise ManifestValidationError(f"{location}.{key}", "invalid_string")
+        if key == "person_ref" and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", item):
+            raise ManifestValidationError(f"{location}.{key}", "invalid_person_ref")
+        result[key] = item
+    for key in _GENERIC_BOOLS:
+        if key in value:
+            if type(value[key]) is not bool:
+                raise ManifestValidationError(f"{location}.{key}", "expected_boolean")
+            result[key] = value[key]
+    if "related_person_refs" in value:
+        refs = value["related_person_refs"]
+        if not isinstance(refs, list) or len(refs) > 100 or any(
+                not isinstance(ref, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", ref)
+                for ref in refs):
+            raise ManifestValidationError(f"{location}.related_person_refs", "invalid_reference_list")
+        # Preserve the review requirement without treating declared people as verified.
+        result["related_person_refs"] = []
+        result["require_review"] = True
+    if artifact:
+        path = value.get("path")
+        if not isinstance(path, str) or len(path) > 1000:
+            raise ManifestValidationError(f"{location}.path", "invalid_path")
+        try:
+            result["path"] = safe_relative(path)
+        except ValueError as exc:
+            raise ManifestValidationError(f"{location}.path", "unsafe_path") from exc
+    return result
+
+
+def parse_manifest_bytes(data: bytes) -> dict[str, Any]:
+    """Validate the entire generic manifest before staging any artifact."""
+    if len(data) > MAX_MANIFEST_BYTES:
+        raise ManifestValidationError("json", "size_limit")
+    try:
+        obj = json.loads(data.decode("utf-8"), object_pairs_hook=_unique_object,
+                         parse_constant=_bad_constant)
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+        raise ManifestValidationError("json", "invalid_encoding_or_json") from exc
     if not isinstance(obj, dict):
-        raise ValueError("ingest manifest must be a JSON object")
-    schema = str(obj.get("schema", ""))
-    if schema not in {"MSC-INGEST-MANIFEST-1.0", "msc-ingest-manifest-1.0"}:
-        raise ValueError(f"unsupported ingest manifest schema: {schema or '<missing>'}")
+        raise ManifestValidationError("root", "expected_object")
+    if obj.get("schema") not in ("MSC-INGEST-MANIFEST-1.0", "msc-ingest-manifest-1.0"):
+        raise ManifestValidationError("schema", "unsupported_schema")
+    if set(obj) - {"schema", "source_project", "export_id", "person_ref", "defaults", "artifacts", "require_review"}:
+        raise ManifestValidationError("root", "unsupported_or_reserved_field")
+    for key in ("source_project", "export_id"):
+        if key in obj and (not isinstance(obj[key], str) or not obj[key].strip() or len(obj[key]) > 200):
+            raise ManifestValidationError(key, "invalid_string")
+    root_hints = _validate_hints({key: obj[key] for key in ("person_ref", "require_review") if key in obj}, "root")
+    defaults = _validate_hints(obj.get("defaults", {}), "defaults")
     artifacts = obj.get("artifacts", [])
-    if artifacts is not None and not isinstance(artifacts, list):
-        raise ValueError("manifest artifacts must be a list")
-    return obj
+    if not isinstance(artifacts, list) or len(artifacts) > MAX_MANIFEST_ARTIFACTS:
+        raise ManifestValidationError("artifacts", "invalid_or_oversize_array")
+    validated = []
+    seen = set()
+    for index, item in enumerate(artifacts):
+        entry = _validate_hints(item, f"artifacts[{index}]", artifact=True)
+        if entry["path"] in seen:
+            raise ManifestValidationError(f"artifacts[{index}].path", "duplicate_path")
+        seen.add(entry["path"])
+        validated.append(entry)
+    result = {key: obj[key] for key in ("schema", "source_project", "export_id") if key in obj}
+    return {**result, **root_hints, "defaults": defaults, "artifacts": validated}

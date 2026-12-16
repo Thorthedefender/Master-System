@@ -201,7 +201,7 @@ class LearningThorPackageTests(unittest.TestCase):
             screenshot["path"],
             hints=screenshot,
         )
-        self.assertEqual(classification.disposition, "AUTO_STAGE")
+        self.assertEqual(classification.disposition, "REVIEW_REQUIRED")
         self.assertEqual(classification.domain, "knowledge")
         self.assertIsNone(classification.person_ref)
 

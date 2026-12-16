@@ -21,7 +21,8 @@ from urllib.parse import parse_qs, urlparse
 from urllib.request import Request, urlopen
 
 from msc_ingest_auto import auto_resolve_job
-from msc_ingest_classifier import classify_artifact, parse_manifest_bytes, apply_format_guard
+from msc_ingest_classifier import (classify_artifact, parse_manifest_bytes, apply_format_guard,
+    ManifestValidationError, MAX_MANIFEST_BYTES)
 from msc_ingest_source_safety import PREFIX_BYTES, inspect_zip_members, safe_relative
 from msc_ingest_content_analysis import analyze_content
 from msc_ingest_package import parse_learning_thor_package, verify_manifest_artifact
@@ -226,12 +227,17 @@ def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str,
                                 manifest["parseable"] = None
                             else:
                                 try:
-                                    parse_manifest_bytes(zf.read(info))
+                                    _parse_zip_generic_manifest(zf, info)
                                     manifest["parseable"] = True
+                                except ManifestValidationError as exc:
+                                    manifest["parseable"] = False
+                                    manifest["error"] = {"field": exc.field, "code": exc.code}
                                 except Exception:
                                     manifest["parseable"] = False
+                                    manifest["error"] = {"field": "json", "code": "read_or_decryption_failed"}
                         else:
                             manifest["parseable"] = False
+                            manifest["error"] = {"field": "json", "code": "size_limit"}
                     continue
                 suffix = PurePosixPath(rel).suffix.lower() or "(none)"
                 extension_counts[suffix] = extension_counts.get(suffix, 0) + 1
@@ -255,9 +261,11 @@ def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str,
                         f"{encrypted} encrypted archive member(s) require a temporary decryption passphrase"
                     )
             if manifest_candidates > 1:
-                warnings.append(f"{manifest_candidates} ingest manifest candidates found; first matching manifest is used")
+                blockers.append("multiple ingest manifests are ambiguous")
+                manifest["error"] = {"field": "root", "code": "multiple_manifests"}
             if manifest["present"] and manifest["parseable"] is False:
-                blockers.append("ingest manifest is present but cannot be safely parsed")
+                error = manifest.get("error") or {}
+                blockers.append(f"ingest manifest invalid: {error.get('field', 'json')}: {error.get('code', 'invalid')}")
 
             ratio = (float(total_unpacked) / float(stat_result.st_size)) if stat_result.st_size else None
             archive = {
@@ -294,15 +302,20 @@ def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str,
                     "size_bytes": int(candidate.stat().st_size),
                 })
                 try:
-                    parse_manifest_bytes(candidate.read_bytes())
+                    _parse_sidecar(candidate)
                     manifest["parseable"] = True
-                except Exception:
+                except ManifestValidationError as exc:
                     manifest["parseable"] = False
+                    manifest["error"] = {"field": exc.field, "code": exc.code}
+                except OSError:
+                    manifest["parseable"] = False
+                    manifest["error"] = {"field": "json", "code": "read_failed"}
                 break
         if stat_result.st_size > MAX_FILE_BYTES:
             blockers.append(f"source size {stat_result.st_size} exceeds direct-file limit {MAX_FILE_BYTES}")
         if manifest["present"] and manifest["parseable"] is False:
-            blockers.append("sidecar ingest manifest is present but cannot be parsed")
+            error = manifest.get("error") or {}
+            blockers.append(f"sidecar ingest manifest invalid: {error.get('field', 'json')}: {error.get('code', 'invalid')}")
         suffix = source.suffix.lower() or "(none)"
         extension_counts[suffix] = 1
         modality_counts[modality_for("", source.name)] = 1
@@ -575,6 +588,7 @@ def _manifest_hints(manifest: Optional[dict[str, Any]], relative_path: str) -> d
 
     if manifest.get("person_ref") and "person_ref" not in hints:
         hints["person_ref"] = manifest["person_ref"]
+    require_review = manifest.get("require_review") is True or hints.get("require_review") is True
 
     for item in manifest.get("artifacts") or []:
         if not isinstance(item, dict):
@@ -582,7 +596,10 @@ def _manifest_hints(manifest: Optional[dict[str, Any]], relative_path: str) -> d
         item_path = item.get("path")
         if isinstance(item_path, str) and item_path.replace("\\", "/").strip("/") == relative_path:
             hints.update(item)
+            require_review = require_review or item.get("require_review") is True
             break
+    if require_review:
+        hints["require_review"] = True
     return hints
 
 
@@ -659,6 +676,20 @@ def _source_identity_descriptor(
     }
 
 
+def _parse_sidecar(candidate: Path):
+    if candidate.is_symlink():
+        raise ManifestValidationError("json", "symlink_sidecar")
+    with candidate.open("rb") as stream:
+        return parse_manifest_bytes(stream.read(MAX_MANIFEST_BYTES + 1))
+
+
+def _parse_zip_generic_manifest(zf, info):
+    if info.file_size > MAX_MANIFEST_BYTES:
+        raise ManifestValidationError("json", "size_limit")
+    with zf.open(info, "r") as stream:
+        return parse_manifest_bytes(stream.read(MAX_MANIFEST_BYTES + 1))
+
+
 def _read_sidecar_manifest(source: Path) -> Optional[dict[str, Any]]:
     candidates = [
         source.with_name(source.name + ".ingest.json"),
@@ -670,7 +701,7 @@ def _read_sidecar_manifest(source: Path) -> Optional[dict[str, Any]]:
             continue
         seen.add(candidate)
         if candidate.is_file():
-            return parse_manifest_bytes(candidate.read_bytes())
+            return _parse_sidecar(candidate)
     return None
 
 
@@ -679,9 +710,11 @@ def _read_zip_manifest(source: Path) -> Optional[dict[str, Any]]:
     with _open_zip(source, secret) as zf:
         infos = zf.infolist()
         _require_safe_zip(infos)
-        for info in infos:
-            if info.is_dir():
-                continue
+        candidates = [info for info in infos if not info.is_dir()
+                      and _safe_relative(info.filename).lower() in MANIFEST_NAMES]
+        if len(candidates) > 1:
+            raise ManifestValidationError("root", "multiple_manifests")
+        for info in candidates:
             rel = _safe_relative(info.filename)
             if rel.lower() in MANIFEST_NAMES:
                 if info.file_size > 2 * 1024 * 1024:
@@ -689,7 +722,7 @@ def _read_zip_manifest(source: Path) -> Optional[dict[str, Any]]:
                 if (info.flag_bits & 0x1) and not secret:
                     raise ValueError("encrypted ingest manifest requires a temporary decryption passphrase")
                 try:
-                    return parse_manifest_bytes(zf.read(info))
+                    return _parse_zip_generic_manifest(zf, info)
                 except (RuntimeError, pyzipper.BadZipFile) as exc:
                     raise ValueError("encrypted ingest manifest could not be decrypted with the supplied passphrase") from exc
 
@@ -1567,7 +1600,7 @@ def process_source(
                     source,
                     job_id=job_id,
                     job_root=job_root,
-                    manifest=None,
+                    manifest=_source_manifest(source),
                     relative_path=logical_rel,
                 )
                 refreshed = STORE.get_job(job_id, include_artifacts=True) or existing_job

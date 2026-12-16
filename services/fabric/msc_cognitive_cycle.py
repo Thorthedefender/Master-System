@@ -81,6 +81,7 @@ from services.fabric.msc_execution_preconditions import assess as assess_executi
 from services.fabric.msc_decision_validity import assess as assess_validity, parse as validate_validity, verify_cycle_validity, require_current as require_current_validity
 from services.fabric import msc_deferred_decisions as deferred
 from services.fabric import msc_decision_rejections as rejections
+from services.fabric import msc_decision_corrections as corrections
 from services.fabric.msc_plan_approval import DDL as PLAN_REVIEW_DDL, authorize as authorize_plan_review, review_receipt as plan_review_receipt, store_or_check as store_or_check_plan_review
 from services.fabric.msc_source_dependencies import index as source_index, validate_current, verify_current_cycle
 from services.fabric.msc_replay_cache import bind_dependencies
@@ -189,6 +190,7 @@ class CognitiveCycleEngine:
             con.execute(PLAN_REVIEW_DDL)
             con.executescript(deferred.DDL)
             con.executescript(rejections.DDL)
+            con.executescript(corrections.DDL)
 
     @staticmethod
     def _observation_facts(observations: dict[str, Any]) -> dict[str, Any]:
@@ -831,6 +833,10 @@ class CognitiveCycleEngine:
                 if len(existing)!=1 or json.loads(existing[0]["receipt_json"])!=receipt:
                     raise ValueError("plan_supersession_conflict")
                 return receipt
+            corrections.require_not_corrected(con,receipt["previous_cycle_id"])
+            corrections.require_not_corrected(con,receipt["current_cycle_id"])
+            if con.execute("SELECT 1 FROM cognitive_decision_corrections WHERE current_cycle_id=?",(receipt["current_cycle_id"],)).fetchone():
+                raise PermissionError("decision_correction_supersession_conflict")
             con.execute("INSERT INTO cognitive_plan_supersessions VALUES(?,?,?,?,?)",
                 (receipt["previous_cycle_id"],receipt["current_cycle_id"],receipt["supersession_sha256"],json.dumps(receipt,sort_keys=True),_now()))
         return receipt
@@ -888,6 +894,7 @@ class CognitiveCycleEngine:
                 raise PermissionError("plan_review_grant_changed")
             require_current_validity(stored,datetime.now(timezone.utc))
             receipt=plan_review_receipt(stored,current)
+            corrections.require_not_corrected(con,stored["cycle_id"])
             if not rejection_recording or record:
                 rejections.require_not_rejected(con,stored)
             return store_or_check_plan_review(con,receipt,record=record,now=datetime.now(timezone.utc))
@@ -917,6 +924,43 @@ class CognitiveCycleEngine:
             require_current_validity(stored,now)
             store_or_check_plan_review(con,review,record=False,now=now)
             return rejections.record(con,stored,review,reason,now)
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def correct_decision(self, previous_cycle_id, headers, body, reason):
+        """Append a correction to a stored candidate; no prior outcome is edited."""
+        review=self.recheck_plan_review(headers,body)
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            stored_cycles=[]
+            sequences=[]
+            for cid in (previous_cycle_id,review["cycle_id"]):
+                row=con.execute("""SELECT c.result_json,s.sequence FROM cognitive_cycles c
+                    JOIN cognitive_causal_sequence s ON s.operation_id=c.cycle_id AND s.operation='cycle'
+                    WHERE c.cycle_id=?""",(cid,)).fetchone()
+                if row is None:
+                    raise PermissionError("decision_correction_candidate_unavailable")
+                stored=json.loads(row[0])
+                verify_context(stored,stored["context_compression"])
+                verify_cycle_plan_revision(stored)
+                verify_cycle_outcome(stored)
+                stages=read_receipts(con,stored["runtime_context"]["run_id"])
+                if stages.get("core",{}).get("status")!="candidate_complete" or ("executive" in stages and stages["executive"]["status"]!="candidate_complete"):
+                    raise PermissionError("decision_correction_candidate_incomplete")
+                stored_cycles.append(stored)
+                sequences.append(row[1])
+            previous,new=stored_cycles
+            verify_current_cycle(self,new)
+            current=authorize_plan_review(headers,body)
+            if plan_review_receipt(new,current)!=review:
+                raise PermissionError("plan_review_grant_changed")
+            now=datetime.now(timezone.utc)
+            require_current_validity(new,now)
+            store_or_check_plan_review(con,review,record=False,now=now)
+            rejections.require_not_rejected(con,new)
+            corrections.require_not_corrected(con,new["cycle_id"])
+            return corrections.record(con,previous,new,review,reason,
+                previous_sequence=sequences[0],new_sequence=sequences[1],now=now)
 
     @contextual("cycle")
     @arbitrate_cognitive_write

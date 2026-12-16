@@ -1,0 +1,58 @@
+import json
+import sqlite3
+import unittest
+from datetime import datetime,timezone
+from unittest.mock import patch
+from services.fabric.msc_decision_corrections import DDL,record,require_not_corrected
+
+NOW=datetime(2026,1,1,tzinfo=timezone.utc)
+def fixture(key,evidence):
+    r={"cycle_id":key,"revision_sha256":key,"graph_sha256":"graph","scope_sha256":"scope","objective_sha256":"goal"}
+    c={"revision":r,"native":evidence,"outcome":{"outcome":"deferred","receipt_sha256":key+"-outcome"}}
+    review={"cycle_id":key,"revision_sha256":key,"operator_review_attested":True,"execution_approval":False,"receipt_sha256":key+"-review"}
+    return c,review
+
+class CorrectionsTests(unittest.TestCase):
+    def setUp(self):
+        self.con=sqlite3.connect(":memory:");self.addCleanup(self.con.close)
+        self.con.executescript("""CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY);
+            CREATE TABLE cognitive_plan_supersessions(previous_cycle_id TEXT,current_cycle_id TEXT);
+            CREATE TABLE cognitive_deferred_decisions(cycle_id TEXT PRIMARY KEY,status TEXT,wake_json TEXT);""")
+        self.con.executescript(DDL)
+        self.con.executemany("INSERT INTO cognitive_deferred_decisions VALUES(?,?,?)",
+            [("a","waiting",None),("parent","review_requested",json.dumps({"new_cycle_id":"a"})),("other","waiting",None)])
+        self.a,_=fixture("a","old");self.b,self.review=fixture("b","new")
+        p=patch("services.fabric.msc_decision_corrections.identity",side_effect=lambda c:(c["revision"],"proposal",c["native"]))
+        p.start();self.addCleanup(p.stop)
+        p=patch("services.fabric.msc_decision_corrections.verify_cycle_outcome",side_effect=lambda c:c["outcome"])
+        p.start();self.addCleanup(p.stop)
+    def correct(self,a=None,b=None,review=None,seq=(1,2),reason="native_evidence_changed"):
+        return record(self.con,a or self.a,b or self.b,review or self.review,reason,previous_sequence=seq[0],new_sequence=seq[1],now=NOW)
+    def test_targeted_invalidation_and_immutable_history(self):
+        original=dict(self.a["outcome"])
+        r=self.correct()
+        self.assertEqual(r["invalidated_deferred_cycle_ids"],["a","parent"])
+        self.assertEqual(dict(self.con.execute("SELECT cycle_id,status FROM cognitive_deferred_decisions")),{"a":"superseded","parent":"superseded","other":"waiting"})
+        self.assertEqual(self.a["outcome"],original)
+        self.assertFalse(r["execution_allowed"])
+    def test_idempotence(self):
+        self.assertEqual(self.correct(),self.correct())
+    def test_old_revision_denied(self):
+        self.correct()
+        with self.assertRaises(PermissionError):require_not_corrected(self.con,"a")
+        require_not_corrected(self.con,"b")
+    def test_no_change_rejected(self):
+        self.b["native"]="old"
+        with self.assertRaises(ValueError):self.correct()
+    def test_backward_sequence_denied(self):
+        with self.assertRaises(PermissionError):self.correct(seq=(2,1))
+    def test_scope_mismatch_denied(self):
+        self.b["revision"]["scope_sha256"]="other"
+        with self.assertRaises(PermissionError):self.correct()
+    def test_fork_denied_chain_allowed(self):
+        self.correct();c,review=fixture("c","newer")
+        with self.assertRaises(PermissionError):self.correct(b=c,review=review,seq=(1,3))
+        self.assertEqual(self.correct(a=self.b,b=c,review=review,seq=(2,3))["previous_cycle_id"],"b")
+    def test_conflicting_supersession_denied(self):
+        self.con.execute("INSERT INTO cognitive_plan_supersessions VALUES('a','other')")
+        with self.assertRaises(PermissionError):self.correct()

@@ -74,6 +74,7 @@ def enqueue(con,cycle,review,now):
     expire(con,now)
     existing=con.execute("SELECT receipt_json,status FROM cognitive_deferred_decisions WHERE cycle_id=?",(cycle["cycle_id"],)).fetchone()
     if existing:
+        verify_dependency_index(con,receipt)
         if json.loads(existing[0])!=receipt:
             raise PermissionError("deferred_candidate_binding_changed")
         return {"receipt":receipt,"status":existing[1],"created":False}
@@ -87,6 +88,13 @@ def enqueue(con,cycle,review,now):
         [(receipt["cycle_id"],key,value) for key,value in sorted(deps.items())])
     return {"receipt":receipt,"status":"waiting","created":True}
 
+def verify_dependency_index(con,receipt):
+    rows=con.execute("SELECT dependency_sha256,projection_sha256 FROM cognitive_deferred_dependencies WHERE cycle_id=? LIMIT 33",(receipt["cycle_id"],)).fetchall()
+    index=dict(rows)
+    if len(rows)!=len(index) or len(index)!=receipt["dependency_count"] or digest(index)!=receipt["dependency_index_sha256"]:
+        raise ValueError("deferred_dependency_index_mismatch")
+    return index
+
 def wake(con,old_id,new_cycle,review,now):
     """Caller must verify new stored cycle, current review grant and live sources
     inside the cooperative writer fence. Request only a fresh review, not execution.
@@ -96,7 +104,9 @@ def wake(con,old_id,new_cycle,review,now):
         raise ValueError("deferred_candidate_missing")
     rev,scope,objective,expires,status,raw,wake_raw=row
     receipt=json.loads(raw)
-    if receipt["receipt_sha256"]!=digest({k:v for k,v in receipt.items() if k!="receipt_sha256"}) or (rev,scope,objective,expires)!=(receipt["revision_sha256"],receipt["scope_sha256"],receipt["objective_sha256"],receipt["expires_at"]):
+    if (receipt.get("schema")!=SCHEMA or receipt.get("cycle_id")!=old_id
+        or receipt.get("receipt_sha256")!=digest({k:v for k,v in receipt.items() if k!="receipt_sha256"})
+        or (rev,scope,objective,expires)!=(receipt["revision_sha256"],receipt["scope_sha256"],receipt["objective_sha256"],receipt["expires_at"])):
         raise ValueError("deferred_receipt_mismatch")
     new=verify_cycle_plan_revision(new_cycle)
     if (new["cycle_id"]==old_id or new["scope_sha256"]!=scope or new["objective_sha256"]!=objective
@@ -106,7 +116,15 @@ def wake(con,old_id,new_cycle,review,now):
         raise PermissionError("deferred_wake_binding_denied")
     if status=="review_requested":
         prior=json.loads(wake_raw)
-        if prior["new_revision_sha256"]!=new["revision_sha256"] or prior["review_receipt_sha256"]!=review["receipt_sha256"]:
+        verify_dependency_index(con,receipt)
+        if (prior.get("schema")!=SCHEMA or prior.get("status")!="review_requested"
+            or prior.get("wake_sha256")!=digest({k:v for k,v in prior.items() if k!="wake_sha256"})
+            or prior.get("old_cycle_id")!=old_id or prior.get("old_revision_sha256")!=rev
+            or prior.get("execution_allowed") is not False or prior.get("automatic_retry_allowed") is not False
+            or prior.get("grants_authority") is not False):
+            raise ValueError("deferred_wake_receipt_mismatch")
+        if (prior["new_cycle_id"]!=new["cycle_id"] or prior["new_revision_sha256"]!=new["revision_sha256"]
+            or prior["review_receipt_sha256"]!=review["receipt_sha256"]):
             raise PermissionError("deferred_wake_already_consumed")
         return {**prior,"duplicate":True}
     if status!="waiting":
@@ -117,9 +135,7 @@ def wake(con,old_id,new_cycle,review,now):
     if con.execute("SELECT 1 FROM cognitive_plan_supersessions WHERE previous_cycle_id=?",(old_id,)).fetchone():
         con.execute("UPDATE cognitive_deferred_decisions SET status='superseded' WHERE cycle_id=? AND status='waiting'",(old_id,))
         return {"status":"superseded","execution_allowed":False}
-    old=dict(con.execute("SELECT dependency_sha256,projection_sha256 FROM cognitive_deferred_dependencies WHERE cycle_id=? LIMIT 33",(old_id,)).fetchall())
-    if digest(old)!=receipt["dependency_index_sha256"]:
-        raise ValueError("deferred_dependency_index_mismatch")
+    old=verify_dependency_index(con,receipt)
     fresh=dependencies(new_cycle)
     changed=sorted(key for key in old.keys() & fresh.keys() if old[key]!=fresh[key])
     if not changed:

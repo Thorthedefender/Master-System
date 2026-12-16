@@ -72,8 +72,7 @@ def authorize(headers,body,*,environ=None,now=None):
     if hasattr(headers,"get_all"):
         values=headers.get_all("Authorization",[])
     else:
-        header=headers.get("Authorization")
-        values=[] if header is None else [header]
+        values=[value for name,value in headers.items() if type(name) is str and name.lower()=="authorization"]
     if len(values)!=1 or type(values[0]) is not str or not values[0].startswith("Bearer "):
         raise PermissionError("plan_review_grant_required")
     token=values[0][7:]
@@ -83,6 +82,8 @@ def authorize(headers,body,*,environ=None,now=None):
     matches=[row for row in policy(os.environ if environ is None else environ)
              if hmac.compare_digest(hashed,row["token_sha256"])]
     current=datetime.now(timezone.utc) if now is None else now
+    if not isinstance(current,datetime) or current.tzinfo is None or current.utcoffset() is None:
+        raise PermissionError("plan_review_clock_unverified")
     if (len(matches)!=1 or expiry(matches[0]["expires_at"])<=current
         or any(matches[0][key]!=body[key] for key in BIND)):
         raise PermissionError("plan_review_grant_denied")
@@ -105,15 +106,24 @@ def review_receipt(cycle, grant):
 
 def store_or_check(con, receipt, *, record, now):
     """Caller must hold a transaction and freshly authenticate the exact grant."""
+    if (type(receipt) is not dict or receipt.get("schema")!=SCHEMA
+        or receipt.get("receipt_sha256")!=digest({k:v for k,v in receipt.items() if k!="receipt_sha256"})
+        or receipt.get("operator_review_attested") is not True or receipt.get("execution_approval") is not False
+        or receipt.get("execution_allowed") is not False or receipt.get("grants_authority") is not False
+        or receipt.get("action")!=ACTION or receipt.get("project")!=PROJECT):
+        raise PermissionError("plan_review_receipt_invalid")
+    if not isinstance(now,datetime) or now.tzinfo is None or now.utcoffset() is None:
+        raise PermissionError("plan_review_clock_unverified")
     if expiry(receipt["expires_at"])<=now:
         raise PermissionError("plan_review_grant_expired")
     if con.execute("SELECT 1 FROM cognitive_plan_supersessions WHERE previous_cycle_id=?",
                    (receipt["cycle_id"],)).fetchone() is not None:
         raise PermissionError("plan_review_revision_superseded")
-    existing=con.execute("SELECT receipt_json FROM cognitive_plan_review_approvals WHERE grant_id=?",
+    existing=con.execute("SELECT receipt_json,cycle_id,revision_sha256 FROM cognitive_plan_review_approvals WHERE grant_id=?",
                          (receipt["grant_id"],)).fetchone()
     if existing is not None:
-        if canonical(json.loads(existing[0]))!=canonical(receipt):
+        if (canonical(json.loads(existing[0]))!=canonical(receipt)
+            or (existing[1],existing[2])!=(receipt["cycle_id"],receipt["revision_sha256"])):
             raise PermissionError("plan_review_grant_reused_or_changed")
         return receipt
     if not record:

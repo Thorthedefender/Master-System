@@ -14,6 +14,7 @@ COPY services/ingest/msc_ingest_auto.py ./msc_ingest_auto.py
 COPY services/ingest/msc_ingest_store.py ./msc_ingest_store.py
 COPY services/ingest/msc_ingest_queue_metrics.py ./msc_ingest_queue_metrics.py
 COPY services/ingest/msc_ingest_backlog_detail.py ./msc_ingest_backlog_detail.py
+COPY services/ingest/msc_ingest_backlog_profile.py ./msc_ingest_backlog_profile.py
 COPY services/ingest/msc_ingest_classifier.py ./msc_ingest_classifier.py
 COPY services/ingest/msc_ingest_content_analysis.py ./msc_ingest_content_analysis.py
 COPY services/ingest/msc_ingest_package.py ./msc_ingest_package.py

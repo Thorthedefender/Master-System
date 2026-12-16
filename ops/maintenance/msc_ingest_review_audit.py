@@ -18,6 +18,9 @@ from services.ingest.msc_ingest_queue_metrics import (
 from services.ingest.msc_ingest_backlog_detail import (
     age_distribution, domain_breakdown, hourly_flow,
 )
+from services.ingest.msc_ingest_backlog_profile import (
+    source_format_breakdown, confidence_distribution, review_gate_breakdown,
+)
 
 
 def audit(db: Path, *, as_of=None, hours=24) -> dict:
@@ -34,7 +37,7 @@ def audit(db: Path, *, as_of=None, hours=24) -> dict:
         totals, combined = active_backlog(conn)
         snapshot_time = as_of or datetime.now(timezone.utc)
         return {
-            "schema": "MSC-PR36-REVIEW-AUDIT-1.2",
+            "schema": "MSC-PR36-REVIEW-AUDIT-1.3",
             "historical_disposition_counts": historical,
             "current_staged_totals": totals,
             "current_staged_combined": combined,
@@ -43,6 +46,9 @@ def audit(db: Path, *, as_of=None, hours=24) -> dict:
             "queue_age": age_distribution(conn, as_of=snapshot_time),
             "hourly_flow": hourly_flow(conn, as_of=snapshot_time, hours=hours),
             "domain_breakdown": domain_breakdown(conn),
+            "source_format_breakdown": source_format_breakdown(conn),
+            "confidence_distribution": confidence_distribution(conn),
+            "review_gate_breakdown": review_gate_breakdown(conn),
             "automatic_approval_performed": False,
             "database_write_performed": False,
         }

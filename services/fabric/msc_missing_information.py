@@ -3,6 +3,7 @@ SCHEMA="MSC-MISSING-INFORMATION-1.0"
 
 # Fixed messages only; untrusted observation text cannot become a lookup request.
 ACTIONS={
+    "multi_goal":("owner","Review each declared objective separately and arbitrate incompatible targets; do not merge goals or authorize combined execution."),
     "intent":("caller","Clarify the intended analysis or requested action; speculation, quotations and approval claims do not authorize execution."),
     "domain":("owner","Review typed domain reports using the existing domain authorization and evidence contracts; no identity, edge or learning write is approved."),
     "termination":("owner","Review incomplete or conflicting rule inference before relying on any conclusion."),
@@ -35,6 +36,8 @@ def missing_information(*,manifest,observations,claim_receipt,identity,relations
             groups.add("caller_input")
         elif gap in {"unresolved_competing_claims","opposing_evidence_review_required","alternative_hypotheses_review_required"}:
             groups.add("conflict")
+        elif gap=="multi_goal_review_required":
+            groups.add("multi_goal")
         elif gap=="intent_review_required":
             groups.add("intent")
         elif gap=="domain_review_required":

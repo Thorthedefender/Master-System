@@ -101,6 +101,8 @@ from services.fabric import msc_planning_fairness as fairness
 from services.fabric import msc_autonomy_modes as autonomy_modes
 from services.fabric import msc_autonomy_allowlist as autonomy_allowlist
 from services.fabric import msc_autonomy_budget as autonomy_budget
+from services.fabric import msc_autonomy_runs as autonomy_runs
+from services.fabric.msc_plan_approval import policy as autonomy_review_policy, expiry as autonomy_expiry
 from services.fabric import msc_decision_feedback as decision_feedback
 from services.fabric import msc_decision_timeline as decision_timeline
 import os
@@ -227,6 +229,7 @@ class CognitiveCycleEngine:
             con.executescript(decision_feedback.DDL)
             con.execute(autonomy_modes.DDL)
             con.executescript(autonomy_budget.DDL)
+            con.execute(autonomy_runs.DDL)
 
     @staticmethod
     def _observation_facts(observations: dict[str, Any]) -> dict[str, Any]:
@@ -1437,31 +1440,123 @@ class CognitiveCycleEngine:
             con.execute("BEGIN IMMEDIATE")
             return autonomy_modes.transition(con,headers,body)
 
+    def _autonomy_admission(self,con,headers,body,request,review):
+        row=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(review["cycle_id"],)).fetchone()
+        if row is None:
+            raise PermissionError("autonomy_candidate_unavailable")
+        stored=json.loads(row[0])
+        cancellation.require_active(con,stored["cycle_id"])
+        pause_control.require_unpaused(con,stored["cycle_id"])
+        rejections.require_not_rejected(con,stored)
+        corrections.require_not_corrected(con,stored["cycle_id"])
+        verify_context(stored,stored["context_compression"])
+        verify_current_cycle(self,stored)
+        grant=authorize_plan_review(headers,body)
+        if plan_review_receipt(stored,grant)!=review:
+            raise PermissionError("plan_review_grant_changed")
+        now=datetime.now(timezone.utc)
+        require_current_validity(stored,now)
+        store_or_check_plan_review(con,review,record=False,now=now)
+        return stored,autonomy_allowlist.assess(con,stored,review,request,now=now),now
+
     @contextual("cycle")
     @arbitrate_cognitive_write
     def autonomy_action_preflight(self,headers,body,request):
-        """Review classification only; no invocation or claim."""
         autonomy_allowlist.precheck(request)
         review=self.recheck_plan_review(headers,body)
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
-            row=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(review["cycle_id"],)).fetchone()
-            if row is None:
-                raise PermissionError("autonomy_candidate_unavailable")
-            stored=json.loads(row[0])
-            cancellation.require_active(con,stored["cycle_id"])
-            pause_control.require_unpaused(con,stored["cycle_id"])
-            rejections.require_not_rejected(con,stored)
-            corrections.require_not_corrected(con,stored["cycle_id"])
-            verify_context(stored,stored["context_compression"])
-            verify_current_cycle(self,stored)
-            grant=authorize_plan_review(headers,body)
-            if plan_review_receipt(stored,grant)!=review:
-                raise PermissionError("plan_review_grant_changed")
+            return self._autonomy_admission(con,headers,body,request,review)[1]
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def open_autonomy_review_run(self,headers,body,request,limits):
+        autonomy_allowlist.precheck(request)
+        autonomy_budget.vector(limits,limits=True)
+        review=self.recheck_plan_review(headers,body)
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            stored,admission,now=self._autonomy_admission(con,headers,body,request,review)
+            mode=autonomy_modes.stored(con)
+            expires=min(autonomy_expiry(review["expires_at"]),autonomy_expiry(mode["expires_at"]),
+                autonomy_expiry(stored["evidence"]["decision_validity"]["expires_at"]))
+            return autonomy_runs.open_run(con,str(uuid.uuid4()),stored,admission,limits,expires,now)
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def charge_autonomy_review_attempt(self,headers,body,request,run_id,attempt_id,cost,*,parent_attempt_id=None):
+        autonomy_allowlist.precheck(request)
+        autonomy_budget.vector(cost)
+        review=self.recheck_plan_review(headers,body)
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            stored,admission,now=self._autonomy_admission(con,headers,body,request,review)
+            return autonomy_runs.charge(con,run_id,stored,admission,attempt_id,parent_attempt_id,cost,now)
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def close_autonomy_review_run(self,headers,body,request,run_id):
+        autonomy_allowlist.precheck(request)
+        review=self.recheck_plan_review(headers,body)
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            stored,admission,now=self._autonomy_admission(con,headers,body,request,review)
+            run,_,_,_=autonomy_runs.load(con,run_id)
+            if autonomy_runs.binding(stored,admission)!=run["binding"]:
+                raise PermissionError("autonomy_run_binding_changed")
+            return autonomy_runs.close(con,run_id,"review_closed",now)
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def recover_autonomy_review_run(self,run_id):
+        """Trusted internal reconciliation only; no HTTP route or work claim."""
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
             now=datetime.now(timezone.utc)
-            require_current_validity(stored,now)
-            store_or_check_plan_review(con,review,record=False,now=now)
-            return autonomy_allowlist.assess(con,stored,review,request,now=now)
+            run,cp,terminal,base=autonomy_runs.load(con,run_id)
+            if terminal is None and now>=autonomy_expiry(cp["last_charged_at"]):
+                cid=run["binding"]["cycle_id"]
+                row=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(cid,)).fetchone()
+                if row is None:
+                    raise PermissionError("autonomy_candidate_unavailable")
+                stored=json.loads(row[0])
+                verify_context(stored,stored["context_compression"])
+                pin=verify_cycle_plan_revision(stored)
+                if (pin["revision_sha256"]!=run["binding"]["revision_sha256"] or
+                    checkpoints.digest(stored["goal"])!=run["binding"]["objective_sha256"]):
+                    raise ValueError("autonomy_run_binding_changed")
+                mode=autonomy_modes.status(con,now=now)
+                reason=None
+                if cancellation.get(con,cid):
+                    reason="cancelled"
+                elif con.execute("SELECT 1 FROM cognitive_decision_corrections WHERE previous_cycle_id=?",(cid,)).fetchone():
+                    reason="corrected"
+                elif con.execute("SELECT 1 FROM cognitive_plan_supersessions WHERE previous_cycle_id=?",(cid,)).fetchone():
+                    reason="superseded"
+                elif rejections.matching(con,stored):
+                    reason="rejected"
+                elif now>=autonomy_expiry(base["expires_at"]):
+                    reason="expired"
+                elif (mode["effective_mode"]!=run["binding"]["mode"] or mode.get("mode_sha256")!=run["binding"]["mode_sha256"]):
+                    reason="mode_changed"
+                else:
+                    try:
+                        configured=autonomy_review_policy(os.environ)
+                        matching=[g for g in configured if g["cycle_id"]==cid and autonomy_expiry(g["expires_at"])>now
+                            and plan_review_receipt(stored,g)["receipt_sha256"]==run["binding"]["review_receipt_sha256"]]
+                        if len(matching)!=1:
+                            reason="review_revoked"
+                    except (ValueError,PermissionError,KeyError,TypeError):
+                        reason="review_revoked"
+                    if reason is None:
+                        try:
+                            if checkpoints.digest(autonomy_budget.policy())!=base["policy_sha256"]:
+                                reason="budget_policy_changed"
+                        except PermissionError:
+                            reason="budget_policy_changed"
+                if reason is not None:
+                    autonomy_runs.close(con,run_id,reason,now)
+            return autonomy_runs.recover(con,run_id,now)
 
     def autonomy_status(self):
         with self._lock,self._connect() as con:

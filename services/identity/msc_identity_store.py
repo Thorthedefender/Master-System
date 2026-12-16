@@ -21,6 +21,7 @@ from services.relational.msc_technical_relational_memory import install as insta
 from services.fabric.msc_technical_semantic_memory import install as install_technical_semantic
 from services.fabric.msc_technical_learning_review import install as install_technical_learning
 from services.fabric.msc_technical_event_journal import install as install_technical_events
+from services.fabric.msc_technical_run_coordinator import install as install_technical_runs
 
 
 EVIDENCE_CLASSES = {
@@ -204,6 +205,7 @@ class HumanIdentityStore:
             install_technical_semantic(c)
             install_technical_learning(c)
             install_technical_events(c)
+            install_technical_runs(c)
 
     @staticmethod
     def _json_value(raw: str) -> Any:

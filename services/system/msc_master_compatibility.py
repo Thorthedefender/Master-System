@@ -33,9 +33,10 @@ def compatibility_report(entrypoint):
             continue
         items.append({"capability_id": capability_id, "route": descriptor.route,
                       "accepted_revisions": [descriptor.revision], "adapter": adapter,
-                      "legacy_unversioned_supported": True})
+                      "legacy_unversioned_supported": True, "explicit_revision_required_for_metadata": True})
     return {"schema": SCHEMA, "entrypoint": entrypoint, "items": items,
-            "complete_project_matrix": False, "grants_authority": False}
+            "complete_project_matrix": False, "grants_authority": False,
+            "negotiation_is_not_authorization": True, "automatic_mutation_retry": False}
 
 
 def negotiate(route, entrypoint, body):
@@ -46,6 +47,8 @@ def negotiate(route, entrypoint, body):
     except ValueError as exc:
         raise CompatibilityError(str(exc)) from exc
     explicit = "contract_revision" in body
+    if not explicit and ("capability_id" in body or "adapter_revision" in body):
+        raise CompatibilityError("explicit_revision_required")
     revision = body.get("contract_revision", 1)
     if "capability_id" in body and body["capability_id"] != descriptor.capability_id:
         raise CompatibilityError("capability_route_mismatch")

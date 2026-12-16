@@ -60,7 +60,11 @@ def _matches(kind,value):
     if kind=="text": return type(value) is str and bool(value.strip())
     if kind=="string": return type(value) is str
     if kind=="integer": return type(value) is int
-    if kind=="number": return type(value) in (int,float) and math.isfinite(value)
+    if kind=="number":
+        try:
+            return type(value) in (int,float) and math.isfinite(value)
+        except OverflowError:
+            return False
     if kind=="object": return type(value) is dict
     if kind=="text_list": return type(value) is list and all(type(v) is str for v in value)
     if kind=="true": return value is True
@@ -89,7 +93,7 @@ def validate_explicit_request(capability,body):
     if "contract_revision" not in body:
         return
     contract = CONTRACTS[capability]
-    if body["contract_revision"] != contract.revision:
+    if type(body["contract_revision"]) is not int or body["contract_revision"] != contract.revision:
         raise ValueError("contract_revision_mismatch")
     if set(body)-{f.path for f in contract.request}:
         raise ValueError("contract_unknown_field")

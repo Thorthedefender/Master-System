@@ -42,6 +42,7 @@ def runtime_contract(entrypoint: str) -> dict:
         "lab_result_review_route": "/api/master/lab-result-review-preview",
         "lab_result_auto_apply": False,
         "operational_coverage_route": "/api/master/operational-coverage",
+        "pr36_integration_map_route": "/api/master/pr36-integration-map",
         "entrypoint": entrypoint,
         "profile": "canonical" if entrypoint == "server_runtime" else "compatibility",
         "health_route": "/api/health",

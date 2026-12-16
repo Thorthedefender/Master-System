@@ -73,6 +73,7 @@ _CONSTANT_ROUTES={
     "LAB_REQUEST_PATH":"/api/master/lab-request-preview",
     "LAB_RESULT_PATH":"/api/master/lab-result-review-preview",
     "COVERAGE_PATH":COVERAGE_PATH,
+    "PR36_MAP_PATH":"/api/master/pr36-integration-map",
 }
 
 

@@ -19,6 +19,7 @@ from services.system.msc_master_compatibility import COMPATIBILITY_PATH, compati
 from services.system.msc_master_readiness import READINESS_PATH, unmanaged_snapshot
 from services.system.msc_master_lifecycle import LIFECYCLE_PATH, unmanaged_lifecycle
 from services.system.msc_capability_health import HEALTH_MATRIX_PATH, capability_health
+from services.system.msc_master_degraded_policy import POLICY_PATH, WORLD_READ, degraded_policy, independent_world_read
 
 ROOT = Path(__file__).resolve().parent
 if __name__ == "__main__":
@@ -558,14 +559,19 @@ class H(BaseHTTPRequestHandler):
         # Legacy GET routes can synchronize work or initialize records.
         # Only explicitly read-only diagnostics remain available in degraded boot.
         safe = {'/api/health', CONTRACT_PATH, INVENTORY_PATH, TOPOLOGY_PATH,
-                CATALOG_PATH, COMPATIBILITY_PATH, READINESS_PATH, LIFECYCLE_PATH, HEALTH_MATRIX_PATH}
-        if urlparse(self.path).path in safe:
+                CATALOG_PATH, COMPATIBILITY_PATH, READINESS_PATH, LIFECYCLE_PATH, HEALTH_MATRIX_PATH, POLICY_PATH}
+        route = urlparse(self.path).path
+        if route in safe:
+            return False
+        if route == WORLD_READ and independent_world_read(self.runtime_entrypoint, STATE_DIR, readiness.snapshot()):
             return False
         self.json(503, {'ok': False, 'error': 'boot_diagnostic_only', 'readiness': readiness.snapshot()})
         return True
     def do_GET(self):
         if self._boot_read_held(): return
         u=urlparse(self.path)
+        if u.path == POLICY_PATH:
+            return self.json(200, degraded_policy(self.runtime_entrypoint, STATE_DIR, self._boot_snapshot()))
         if u.path == HEALTH_MATRIX_PATH:
             return self.json(200, capability_health(self.runtime_entrypoint, STATE_DIR, self._boot_snapshot()))
         if u.path == LIFECYCLE_PATH:

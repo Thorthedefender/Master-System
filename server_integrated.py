@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import sqlite3
 import os
 import re
 from datetime import datetime, timezone
@@ -41,6 +42,8 @@ from services.fabric.msc_extended_fabrics import ExpandedCognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
 from services.fabric.msc_memory_fabric import MemoryFabricStore
 from services.fabric.msc_world_model import WorldModelStore, StateRevisionConflict
+from services.system.msc_master_inventory import component_inventory
+from services.system.msc_master_degraded_policy import proxy_write_held
 
 
 ROOT = Path(__file__).resolve().parent
@@ -516,6 +519,12 @@ class H(master.H):
             connection.close()
 
     def _proxy(self, method: str, upstream: str, *, label: str, allow_body: bool) -> None:
+        if method in {"POST", "DELETE"} and label in {"ingest", "sandbox"}:
+            evidence = component_inventory(self.runtime_entrypoint, master.STATE_DIR)
+            if proxy_write_held(method, label, evidence):
+                self.close_connection = True
+                return self.json(503, {"ok": False, "error": "proxy_dependency_unavailable",
+                                       "dependency": label, "mutation_dispatched": False})
         if (
             method == "POST"
             and upstream == INGEST_UPSTREAM
@@ -621,7 +630,11 @@ class H(master.H):
             query = parse_qs(parsed.query)
             try:
                 limit = int((query.get("limit") or [50])[0])
-                return self.json(200, WORLD_STORE.state(limit=limit))
+                result = WORLD_STORE.state(limit=limit)
+                result["degraded_read_only"] = self._boot_snapshot()["stage"] == "degraded"
+                return self.json(200, result)
+            except sqlite3.Error:
+                return self.json(503, {"ok": False, "error": "world_read_unavailable"})
             except ValueError as exc:
                 return self.json(400, {"ok": False, "error": "invalid_world_query", "detail": str(exc)})
         if parsed.path == "/api/update/status":

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import closing
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -453,7 +454,9 @@ class WorldModelStore:
 
     def state(self, *, limit: int = 50) -> dict[str, Any]:
         limit = max(1, min(200, int(limit)))
-        with self._lock, self._connect() as con:
+        # No journal-mode change, database creation or schema initialization on reads.
+        with self._lock, closing(sqlite3.connect(self.db_path.resolve().as_uri() + '?mode=ro', uri=True, timeout=1.0)) as con, con:
+            con.row_factory = sqlite3.Row
             # Explicit read transaction pins the revision and all projections.
             con.execute("BEGIN")
             revision = self._snapshot_revision(con)

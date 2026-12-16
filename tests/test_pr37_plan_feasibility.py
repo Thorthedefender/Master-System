@@ -1,6 +1,18 @@
 import unittest
 from services.fabric.msc_plan_feasibility import assess
-from tests.test_pr37_plan_alternatives import fixture
+from services.fabric.msc_plan_graph import SCHEMA
+from services.fabric.msc_goal_normalization import SCHEMA as GOAL_SCHEMA
+
+def step(key,required,deps,cap=None):
+    return {"id":key,"goal_ref":"root","required":required,"depends_on":deps,"capability_id":cap,
+        "capability_revision":1 if cap else None,"cost_ref":key+"_cost","risk_ref":key+"_risk"}
+
+def fixture():
+    return {"goal_contract":{"schema":GOAL_SCHEMA,"outcome":"Assess evidence","scope":"legacy-shared",
+        "effect":"read_only","permission":"review_only","completion_checks":[{"fact":"ready","op":"eq","value":True}]},
+        "plan_graph":{"schema":SCHEMA,"entry_steps":["a"],"steps":[step("a",True,[]),step("b",False,["a"]),step("c",False,["b"])]},
+        "ready":True,"a_cost":{"value":"0.1","unit":"USD"},"b_cost":{"value":"0.2","unit":"USD"},
+        "c_cost":{"value":"0.3","unit":"USD"},"a_risk":"low","b_risk":"moderate","c_risk":"high"}
 
 def run(obs, facts=None, scoped=True):
     return assess("Assess evidence", obs, [], scoped, obs if facts is None else facts)

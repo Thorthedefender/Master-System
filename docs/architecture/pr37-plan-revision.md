@@ -1,0 +1,7 @@
+# PR37-106 — immutable candidate plan revisions
+
+Each newly completed core cycle persists a canonical revision digest that binds its run, scope, objective, goal contract, constraints, graph, alternatives, feasibility and candidate plan. Core and executive independently recompute the digest. An exact-pin check rejects modified content even if the candidate recomputes its own receipt; a match never grants dispatch.
+
+Internal explicit supersession accepts two already supplied and scope-admitted native cycle snapshots, requires a supported material change reason, verifies stored receipts and completion stages, enforces causal sequence order and records an append-only one-to-one link. Identical retries return the same receipt; conflicting predecessor/successor links fail. Prior approval is never reusable. No HTTP exposure, implicit historical lookup, authorization expansion or dispatcher exists.
+
+The legacy shared scope is not authenticated plan ownership. Plan activation and actual approval binding are not implemented; PR37-108 and execution integration must use a current native grant and check the pinned revision against trusted storage. Existing historical cycles without revision receipts cannot supersede. Additive SQLite table requires historical-volume and rollback validation. Seven regression methods cover pure receipt and pin behavior; database integration and executable validation remain pending.

@@ -65,6 +65,7 @@ from services.fabric.msc_goal_decomposition import normalize_tree, assess as ass
 from services.fabric.msc_plan_graph import validate as validate_plan_graph, verify_cycle_plan_graph
 from services.fabric.msc_plan_alternatives import generate as generate_plan_alternatives, verify_cycle_plan_alternatives
 from services.fabric.msc_plan_feasibility import assess as assess_feasibility, verify_cycle_feasibility
+from services.fabric.msc_plan_revision import snapshot as plan_revision_snapshot, verify_cycle_plan_revision, supersede as supersede_plans
 from services.fabric.msc_source_dependencies import index as source_index, validate_current, verify_current_cycle
 from services.fabric.msc_replay_cache import bind_dependencies
 from services.fabric.msc_private_reasoning_telemetry import measure, completed, summary as telemetry_summary
@@ -163,6 +164,11 @@ class CognitiveCycleEngine:
             con.execute("""CREATE TABLE IF NOT EXISTS cognitive_conclusion_comparisons (
                 comparison_sha256 TEXT PRIMARY KEY, previous_cycle_id TEXT NOT NULL,
                 current_cycle_id TEXT NOT NULL, comparison_json TEXT NOT NULL, created_at TEXT NOT NULL)""")
+
+            con.execute("""CREATE TABLE IF NOT EXISTS cognitive_plan_supersessions (
+                previous_cycle_id TEXT PRIMARY KEY, current_cycle_id TEXT NOT NULL UNIQUE,
+                supersession_sha256 TEXT NOT NULL UNIQUE, receipt_json TEXT NOT NULL,
+                created_at TEXT NOT NULL)""")
 
     @staticmethod
     def _observation_facts(observations: dict[str, Any]) -> dict[str, Any]:
@@ -571,6 +577,8 @@ class CognitiveCycleEngine:
         verify_cycle_plan_graph(result)
         verify_cycle_plan_alternatives(result)
         verify_cycle_feasibility(result)
+        evidence["plan_revision"]=plan_revision_snapshot(result)
+        verify_cycle_plan_revision(result)
         verify_cycle_self_check(result)
         evidence["structured_inference"]=build_inference(result)
         verify_cycle_inference(result)
@@ -699,6 +707,44 @@ class CognitiveCycleEngine:
             con.execute("INSERT OR IGNORE INTO cognitive_conclusion_comparisons VALUES(?,?,?,?,?)",
                 (comparison["comparison_sha256"],comparison["previous_cycle_id"],comparison["current_cycle_id"],json.dumps(comparison,sort_keys=True),_now()))
         return comparison
+
+    def record_plan_supersession(self, previous, current, reason):
+        """Internal review-only linkage of completed, explicitly supplied cycles."""
+        if not explicit_scope():
+            raise PermissionError("explicit_reasoning_scope_required")
+        receipt=supersede_plans(previous,current,reason)
+        with self._lock, self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            sequences=[]
+            for cycle in (previous,current):
+                row=con.execute("SELECT c.result_json,s.sequence FROM cognitive_cycles c JOIN cognitive_causal_sequence s ON s.operation_id=c.cycle_id AND s.operation='cycle' WHERE c.cycle_id=?",
+                    (cycle["cycle_id"],)).fetchone()
+                if row is None:
+                    raise ValueError("plan_revision_unavailable")
+                stored=json.loads(row["result_json"])
+                if ("plan_revision" not in stored.get("evidence",{}) or
+                        stored["context_manifest"]["scope_admission_checked"] is not True or
+                        verify_cycle_plan_revision(stored)!=verify_cycle_plan_revision(cycle)):
+                    raise ValueError("plan_revision_unavailable")
+                verify_context(stored,stored["context_compression"])
+                verify_cycle_plan_graph(stored)
+                verify_cycle_plan_alternatives(stored)
+                verify_cycle_feasibility(stored)
+                stages=read_receipts(con,stored["runtime_context"]["run_id"])
+                if stages.get("core",{}).get("status")!="candidate_complete" or ("executive" in stages and stages["executive"]["status"]!="candidate_complete"):
+                    raise ValueError("plan_revision_incomplete")
+                sequences.append(row["sequence"])
+            if sequences[0]>=sequences[1]:
+                raise ValueError("plan_revision_order_invalid")
+            existing=con.execute("SELECT receipt_json FROM cognitive_plan_supersessions WHERE previous_cycle_id=? OR current_cycle_id=?",
+                (receipt["previous_cycle_id"],receipt["current_cycle_id"])).fetchall()
+            if existing:
+                if len(existing)!=1 or json.loads(existing[0]["receipt_json"])!=receipt:
+                    raise ValueError("plan_supersession_conflict")
+                return receipt
+            con.execute("INSERT INTO cognitive_plan_supersessions VALUES(?,?,?,?,?)",
+                (receipt["previous_cycle_id"],receipt["current_cycle_id"],receipt["supersession_sha256"],json.dumps(receipt,sort_keys=True),_now()))
+        return receipt
 
     def recent(self, limit: int = 20) -> list[dict[str, Any]]:
         limit = max(1, min(100, int(limit)))

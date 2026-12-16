@@ -1,0 +1,63 @@
+"""PR37-106: immutable candidate revision and explicit supersession receipts."""
+from services.fabric.msc_context_budget import canonical
+from services.fabric.msc_goal_normalization import digest
+
+SCHEMA = "MSC-PLAN-REVISION-1.0"
+REASONS = frozenset({"goal_contract_changed", "constraint_changed", "graph_changed",
+                     "evidence_changed", "candidate_changed"})
+MATERIAL = {"goal_contract_changed":"goal_contract_sha256", "constraint_changed":"constraints_sha256",
+            "graph_changed":"graph_sha256", "evidence_changed":"preflight_sha256",
+            "candidate_changed":"candidate_plan_sha256"}
+
+def snapshot(cycle):
+    ev = cycle["evidence"]
+    ctx = cycle["runtime_context"]
+    graph = ev["plan_graph"]
+    # Avoid volatile run IDs and request IDs in the material preflight comparison.
+    preflight = {k:v for k,v in ev["plan_feasibility"].items()
+                 if k not in ("receipt_sha256", "request_sha256")}
+    result = {"schema":SCHEMA, "cycle_id":cycle["cycle_id"], "run_id":ctx["run_id"],
+              "declared":graph["declared"], "scope_admitted":cycle["context_manifest"]["scope_admission_checked"],
+              "scope_sha256":digest({k:ctx[k] for k in ("project","principal","policy_revision")}),
+              "objective_sha256":digest(cycle["goal"]),
+              "goal_contract_sha256":digest(cycle["observations"].get("goal_contract")),
+              "constraints_sha256":digest(cycle["constraints"]),
+              "graph_sha256":graph.get("graph_sha256"),
+              "alternatives_sha256":digest(ev["plan_alternatives"]),
+              "feasibility_sha256":digest(ev["plan_feasibility"]),
+              "preflight_sha256":digest(preflight),
+              "candidate_plan_sha256":digest(cycle["candidate_plan"]),
+              "revision_kind":"candidate_only", "execution_allowed":False, "grants_authority":False}
+    return {**result, "revision_sha256":digest(result)}
+
+def verify_cycle_plan_revision(cycle):
+    expected = snapshot(cycle)
+    if canonical(expected) != canonical(cycle["evidence"]["plan_revision"]):
+        raise ValueError("plan_revision_receipt_mismatch")
+    return expected
+
+def supersede(previous, current, reason):
+    if type(reason) is not str or reason not in REASONS:
+        raise ValueError("invalid_plan_change_reason")
+    a, b = verify_cycle_plan_revision(previous), verify_cycle_plan_revision(current)
+    if (not a["declared"] or not b["declared"] or a["scope_admitted"] is not True
+        or b["scope_admitted"] is not True or a["cycle_id"] == b["cycle_id"]
+        or a["scope_sha256"] != b["scope_sha256"] or a["objective_sha256"] != b["objective_sha256"]):
+        raise ValueError("incompatible_plan_revisions")
+    changed = sorted(key for key in MATERIAL.values() if a[key] != b[key])
+    if MATERIAL[reason] not in changed:
+        raise ValueError("plan_change_reason_not_supported")
+    result = {"schema":"MSC-PLAN-SUPERSESSION-1.0", "previous_cycle_id":a["cycle_id"],
+              "current_cycle_id":b["cycle_id"], "previous_revision":a["revision_sha256"],
+              "current_revision":b["revision_sha256"], "change_reason":reason,
+              "changed_fields":changed, "previous_approval_reusable":False,
+              "fresh_approval_required":True, "execution_allowed":False, "grants_authority":False}
+    return {**result, "supersession_sha256":digest(result)}
+
+def require_pinned_revision(cycle, expected_digest):
+    # For future dispatch integration: matching content is necessary, not permission.
+    revision = verify_cycle_plan_revision(cycle)
+    if type(expected_digest) is not str or expected_digest != revision["revision_sha256"]:
+        raise ValueError("plan_revision_pin_mismatch")
+    return {"revision_sha256":expected_digest, "pin_matched":True,
+            "execution_allowed":False, "grants_authority":False}

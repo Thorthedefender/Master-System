@@ -22,6 +22,7 @@ class ReviewControlsTests(unittest.TestCase):
         for job, digest in (("j", "a"), ("other", "b")):
             self.store.create_job(job_id=job, source_name="fixture", source_path="/fixture",
                                   source_sha256=digest*64, size_bytes=1, source_project=None)
+            self.store.finish_job(job,status="STAGED",disposition="REVIEW_REQUIRED",summary={})
 
     def artifact(self, ident, *, job="j", domain="archive", disposition="REVIEW_REQUIRED"):
         self.store.add_artifact({"id": ident, "job_id": job, "relative_path": ident+".txt",

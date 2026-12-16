@@ -18,6 +18,7 @@ from services.storage.msc_sqlite import durable_connect
 from services.identity.msc_identity_enrollment import Enrollment, install as install_enrollment
 from services.identity.msc_technical_relationships import install as install_technical_relationships
 from services.relational.msc_technical_relational_memory import install as install_technical_memory
+from services.fabric.msc_technical_semantic_memory import install as install_technical_semantic
 
 
 EVIDENCE_CLASSES = {
@@ -198,6 +199,7 @@ class HumanIdentityStore:
             install_enrollment(c)
             install_technical_relationships(c)
             install_technical_memory(c)
+            install_technical_semantic(c)
 
     @staticmethod
     def _json_value(raw: str) -> Any:

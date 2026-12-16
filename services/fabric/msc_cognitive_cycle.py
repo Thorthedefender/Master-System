@@ -86,6 +86,7 @@ from services.fabric import msc_plan_checkpoints as checkpoints
 from services.fabric import msc_compensation_registry as compensation_registry
 from services.fabric.msc_plan_branches import assess as assess_branches, parse as validate_branches, verify_cycle_branches
 from services.fabric.msc_parallel_plan import assess as assess_parallel, parse as validate_access, verify_cycle_parallel
+from services.fabric import msc_resource_reservations as reservations
 from services.fabric.msc_plan_approval import DDL as PLAN_REVIEW_DDL, authorize as authorize_plan_review, review_receipt as plan_review_receipt, store_or_check as store_or_check_plan_review
 from services.fabric.msc_source_dependencies import index as source_index, validate_current, verify_current_cycle
 from services.fabric.msc_replay_cache import bind_dependencies
@@ -197,6 +198,7 @@ class CognitiveCycleEngine:
             con.executescript(corrections.DDL)
             con.executescript(checkpoints.DDL)
             con.execute(compensation_registry.DDL)
+            con.executescript(reservations.DDL)
 
     @staticmethod
     def _observation_facts(observations: dict[str, Any]) -> dict[str, Any]:
@@ -857,6 +859,7 @@ class CognitiveCycleEngine:
                 raise PermissionError("decision_correction_supersession_conflict")
             con.execute("INSERT INTO cognitive_plan_supersessions VALUES(?,?,?,?,?)",
                 (receipt["previous_cycle_id"],receipt["current_cycle_id"],receipt["supersession_sha256"],json.dumps(receipt,sort_keys=True),_now()))
+            reservations.release(con,receipt["previous_cycle_id"],"superseded",datetime.now(timezone.utc))
         return receipt
 
     @contextual("cycle")
@@ -945,7 +948,9 @@ class CognitiveCycleEngine:
             now=datetime.now(timezone.utc)
             require_current_validity(stored,now)
             store_or_check_plan_review(con,review,record=False,now=now)
-            return rejections.record(con,stored,review,reason,now)
+            receipt=rejections.record(con,stored,review,reason,now)
+            reservations.release(con,stored["cycle_id"],"rejected",now)
+            return receipt
 
     @contextual("cycle")
     @arbitrate_cognitive_write
@@ -981,8 +986,10 @@ class CognitiveCycleEngine:
             store_or_check_plan_review(con,review,record=False,now=now)
             rejections.require_not_rejected(con,new)
             corrections.require_not_corrected(con,new["cycle_id"])
-            return corrections.record(con,previous,new,review,reason,
+            receipt=corrections.record(con,previous,new,review,reason,
                 previous_sequence=sequences[0],new_sequence=sequences[1],now=now)
+            reservations.release(con,previous["cycle_id"],"corrected",now)
+            return receipt
 
     @contextual("cycle")
     @arbitrate_cognitive_write
@@ -1032,6 +1039,44 @@ class CognitiveCycleEngine:
             rejections.require_not_rejected(con,stored)
             corrections.require_not_corrected(con,stored["cycle_id"])
             return compensation_registry.register(con,stored,step_id,review,now)
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def resource_reservation_review(self, headers, body, *, release_reason=None):
+        """Review-only accounting; no native resource allocation."""
+        if release_reason is not None and release_reason not in ("cancelled","review_finished"):
+            raise ValueError("invalid_reservation_release_reason")
+        review=self.recheck_plan_review(headers,body)
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            row=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(review["cycle_id"],)).fetchone()
+            if row is None:
+                raise PermissionError("reservation_candidate_unavailable")
+            stored=json.loads(row[0])
+            verify_context(stored,stored["context_compression"])
+            if release_reason is None:
+                verify_current_cycle(self,stored)
+            grant=authorize_plan_review(headers,body)
+            if plan_review_receipt(stored,grant)!=review:
+                raise PermissionError("plan_review_grant_changed")
+            now=datetime.now(timezone.utc)
+            require_current_validity(stored,now)
+            store_or_check_plan_review(con,review,record=False,now=now)
+            rejections.require_not_rejected(con,stored)
+            corrections.require_not_corrected(con,stored["cycle_id"])
+            if release_reason is not None:
+                return reservations.release(con,stored["cycle_id"],release_reason,now)
+            return reservations.reserve(con,stored,review,now)
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def reconcile_resource_reservations(self,limit=50):
+        if not explicit_scope():
+            raise PermissionError("explicit_reasoning_scope_required")
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            return {"expired_count":reservations.sweep(con,datetime.now(timezone.utc),limit),
+                    "physical_capacity_reconciled":False,"execution_allowed":False}
 
     @contextual("cycle")
     @arbitrate_cognitive_write

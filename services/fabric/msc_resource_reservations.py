@@ -1,0 +1,144 @@
+"""PR37-132: atomic logical review reservation accounting.
+
+Capacity is an operator-configured accounting envelope, not measured host
+capacity. No native worker, physical allocation or dispatch is authorized.
+All writes require a caller-owned SQLite IMMEDIATE transaction.
+"""
+import json
+import os
+from datetime import timezone
+from services.fabric.msc_goal_normalization import digest
+from services.fabric.msc_plan_resources import DIMENSIONS,vector,verify_cycle_resources
+from services.fabric.msc_plan_revision import verify_cycle_plan_revision
+from services.fabric.msc_decision_validity import verify_cycle_validity,current
+from services.fabric.msc_plan_timing import instant
+
+SCHEMA="MSC-RESOURCE-RESERVATION-1.0"
+ENV="MSC_MASTER_REVIEW_RESOURCE_CAPACITY"
+MAX_ACTIVE=128
+MAX_SWEEP=50
+DDL="""
+CREATE TABLE IF NOT EXISTS cognitive_resource_reservations(
+    cycle_id TEXT PRIMARY KEY REFERENCES cognitive_cycles(cycle_id),
+    revision_sha256 TEXT NOT NULL, expires_at TEXT NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('active','released')),
+    receipt_json TEXT NOT NULL, release_json TEXT, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_resource_reservation_expiry
+    ON cognitive_resource_reservations(status,expires_at,cycle_id);
+"""
+RELEASE_REASONS=frozenset({"cancelled","expired","rejected","corrected","superseded","review_finished"})
+
+def policy(environ=None):
+    raw=(os.environ if environ is None else environ).get(ENV)
+    if type(raw) is not str or len(raw)>2048:
+        raise PermissionError("review_resource_capacity_unconfigured")
+    def unique(pairs):
+        result={}
+        for k,v in pairs:
+            if k in result:
+                raise ValueError("duplicate_capacity_dimension")
+            result[k]=v
+        return result
+    try:
+        return vector(json.loads(raw,object_pairs_hook=unique))
+    except (ValueError,TypeError,OverflowError,RecursionError):
+        raise PermissionError("review_resource_capacity_invalid") from None
+
+def stamp(now):
+    if now.tzinfo is None or now.utcoffset() is None:
+        raise ValueError("reservation_clock_missing")
+    return now.astimezone(timezone.utc).isoformat(timespec="microseconds")
+
+def seal(receipt,key):
+    return {**receipt,key:digest(receipt)}
+
+def verify(row):
+    cid,revision,expires,status,raw,release_raw=row
+    r=json.loads(raw)
+    if (r.get("schema")!=SCHEMA or (r.get("cycle_id"),r.get("revision_sha256"),r.get("expires_at"))!=(cid,revision,expires)
+        or r.get("reservation_sha256")!=digest({k:v for k,v in r.items() if k!="reservation_sha256"})
+        or r.get("execution_allowed") is not False or r.get("physical_capacity_reserved") is not False):
+        raise ValueError("reservation_receipt_mismatch")
+    vector(r["demand"])
+    if status=="released":
+        release=json.loads(release_raw)
+        if (release.get("reservation_sha256")!=r["reservation_sha256"] or release.get("cycle_id")!=cid
+            or release.get("reason") not in RELEASE_REASONS or release.get("execution_allowed") is not False
+            or release.get("release_sha256")!=digest({k:v for k,v in release.items() if k!="release_sha256"})):
+            raise ValueError("reservation_release_mismatch")
+    elif status!="active" or release_raw is not None:
+        raise ValueError("reservation_state_mismatch")
+    return r
+
+SELECT="SELECT cycle_id,revision_sha256,expires_at,status,receipt_json,release_json FROM cognitive_resource_reservations"
+
+def release(con,cycle_id,reason,now):
+    if reason not in RELEASE_REASONS:
+        raise ValueError("invalid_reservation_release_reason")
+    row=con.execute(SELECT+" WHERE cycle_id=?",(cycle_id,)).fetchone()
+    if row is None:
+        return None
+    r=verify(row)
+    if row[3]=="released":
+        return {**json.loads(row[5]),"duplicate":True}
+    if reason=="expired" and stamp(now)<r["expires_at"]:
+        raise ValueError("reservation_not_expired")
+    receipt=seal({"schema":SCHEMA,"cycle_id":cycle_id,"reservation_sha256":r["reservation_sha256"],
+        "reason":reason,"released_at":stamp(now),"physical_resource_released":False,
+        "execution_allowed":False,"grants_authority":False},"release_sha256")
+    if con.execute("UPDATE cognitive_resource_reservations SET status='released',release_json=? WHERE cycle_id=? AND status='active'",
+        (json.dumps(receipt,sort_keys=True),cycle_id)).rowcount!=1:
+        raise ValueError("reservation_release_conflict")
+    return {**receipt,"duplicate":False}
+
+def sweep(con,now,limit=MAX_SWEEP):
+    if type(limit) is not int or not 1<=limit<=MAX_SWEEP:
+        raise ValueError("invalid_reservation_sweep_limit")
+    rows=con.execute("SELECT cycle_id FROM cognitive_resource_reservations WHERE status='active' AND expires_at<=? ORDER BY expires_at,cycle_id LIMIT ?",
+        (stamp(now),limit)).fetchall()
+    for (cid,) in rows:
+        release(con,cid,"expired",now)
+    return len(rows)
+
+def reserve(con,cycle,review,now,*,environ=None):
+    rev=verify_cycle_plan_revision(cycle)
+    validity=verify_cycle_validity(cycle)
+    if (not rev["declared"] or rev["scope_admitted"] is not True or not current(validity,now)["within_window"]
+        or review["cycle_id"]!=cycle["cycle_id"] or review["revision_sha256"]!=rev["revision_sha256"]
+        or review["operator_review_attested"] is not True or review["execution_approval"] is not False):
+        raise PermissionError("reservation_review_binding_denied")
+    resources=verify_cycle_resources(cycle)
+    full=[r for r in resources["variants"] if r["kind"]=="all_declared_steps"]
+    if not resources["declared"] or len(full)!=1 or full[0]["review_hold"]:
+        raise PermissionError("reservation_demand_unverified")
+    demand=vector(full[0]["total_reported_demand"])
+    capacity=policy(environ)
+    expires=min(instant(validity["expires_at"]),instant(review["expires_at"]))
+    if expires<=now:
+        raise PermissionError("reservation_review_expired")
+    receipt=seal({"schema":SCHEMA,"cycle_id":cycle["cycle_id"],"revision_sha256":rev["revision_sha256"],
+        "scope_sha256":rev["scope_sha256"],"resource_receipt_sha256":resources["resource_sha256"],
+        "review_receipt_sha256":review["receipt_sha256"],"demand":demand,
+        "capacity_policy_sha256":digest(capacity),"expires_at":stamp(expires),
+        "physical_capacity_reserved":False,"execution_allowed":False,"grants_authority":False},"reservation_sha256")
+    sweep(con,now)
+    existing=con.execute(SELECT+" WHERE cycle_id=?",(cycle["cycle_id"],)).fetchone()
+    if existing:
+        if verify(existing)!=receipt:
+            raise PermissionError("reservation_binding_changed")
+        return {"receipt":receipt,"status":existing[3],"created":False,"execution_allowed":False}
+    active=con.execute(SELECT+" WHERE status='active' ORDER BY cycle_id LIMIT ?",(MAX_ACTIVE+1,)).fetchall()
+    if len(active)>=MAX_ACTIVE:
+        raise PermissionError("reservation_pool_count_exceeded")
+    used={k:0 for k in DIMENSIONS}
+    for row in active:
+        prior=verify(row)
+        if prior["capacity_policy_sha256"]!=receipt["capacity_policy_sha256"]:
+            raise PermissionError("reservation_capacity_policy_changed")
+        for k in DIMENSIONS:
+            used[k]+=prior["demand"][k]
+    if any(used[k]+demand[k]>capacity[k] for k in DIMENSIONS):
+        raise PermissionError("reservation_pool_capacity_exceeded")
+    con.execute("INSERT INTO cognitive_resource_reservations VALUES(?,?,?,'active',?,NULL,?)",
+        (receipt["cycle_id"],receipt["revision_sha256"],receipt["expires_at"],json.dumps(receipt,sort_keys=True),stamp(now)))
+    return {"receipt":receipt,"status":"active","created":True,"execution_allowed":False}

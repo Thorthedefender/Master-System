@@ -1,0 +1,74 @@
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+from datetime import datetime,timezone,timedelta
+from unittest.mock import patch
+from services.fabric.msc_resource_reservations import DDL,ENV,reserve,release,sweep,policy
+from services.fabric.msc_plan_resources import DIMENSIONS
+from services.fabric.msc_goal_normalization import digest
+import json
+
+NOW=datetime(2026,1,1,tzinfo=timezone.utc)
+def vec(n):return {k:n for k in DIMENSIONS}
+def fixture(cid):
+    v={"schema":"MSC-DECISION-VALIDITY-1.0","declared":True,"observed_at":NOW.isoformat(),"expires_at":(NOW+timedelta(seconds=60)).isoformat()}
+    v["validity_sha256"]=digest(v)
+    r={"declared":True,"scope_admitted":True,"revision_sha256":cid,"scope_sha256":"scope"}
+    resources={"declared":True,"resource_sha256":"resources","variants":[{"kind":"all_declared_steps","review_hold":False,"total_reported_demand":vec(6)}]}
+    c={"cycle_id":cid,"evidence":{"plan_revision":r,"decision_validity":v,"plan_resources":resources}}
+    review={"cycle_id":cid,"revision_sha256":cid,"operator_review_attested":True,"execution_approval":False,
+        "receipt_sha256":"review-"+cid,"expires_at":(NOW+timedelta(seconds=30)).isoformat()}
+    return c,review
+class ReservationTests(unittest.TestCase):
+    def setUp(self):
+        self.con=sqlite3.connect(":memory:");self.addCleanup(self.con.close)
+        self.con.execute("CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY)")
+        self.con.executescript(DDL)
+        for name,key in (("verify_cycle_plan_revision","plan_revision"),("verify_cycle_validity","decision_validity"),("verify_cycle_resources","plan_resources")):
+            p=patch("services.fabric.msc_resource_reservations."+name,side_effect=lambda c,k=key:c["evidence"][k]);p.start();self.addCleanup(p.stop)
+        self.env={ENV:json.dumps(vec(10))}
+    def reserve(self,cid):
+        c,r=fixture(cid);return reserve(self.con,c,r,NOW,environ=self.env)
+    def test_capacity_across_cycles(self):
+        self.reserve("a")
+        with self.assertRaises(PermissionError):self.reserve("b")
+        release(self.con,"a","cancelled",NOW)
+        self.assertTrue(self.reserve("b")["created"])
+    def test_idempotent_and_no_double_release(self):
+        self.assertTrue(self.reserve("a")["created"])
+        self.assertFalse(self.reserve("a")["created"])
+        self.assertFalse(release(self.con,"a","cancelled",NOW)["duplicate"])
+        self.assertTrue(release(self.con,"a","cancelled",NOW)["duplicate"])
+        self.assertEqual(self.reserve("a")["status"],"released")
+    def test_grant_expiry_caps_reservation(self):
+        self.reserve("a")
+        self.assertEqual(sweep(self.con,NOW+timedelta(seconds=29)),0)
+        self.assertEqual(sweep(self.con,NOW+timedelta(seconds=30)),1)
+        self.assertEqual(sweep(self.con,NOW+timedelta(seconds=30)),0)
+    def test_unconfigured_invalid_policy_denied(self):
+        for e in ({},{ENV:"{}"},{ENV:json.dumps(vec(True))}):
+            with self.assertRaises(PermissionError):policy(e)
+    def test_policy_change_with_active_reservation_denied(self):
+        self.reserve("a");self.env={ENV:json.dumps(vec(20))}
+        with self.assertRaises(PermissionError):self.reserve("b")
+    def test_corrupt_reservation_holds_capacity(self):
+        self.reserve("a");self.con.execute("UPDATE cognitive_resource_reservations SET receipt_json='{}'")
+        with self.assertRaises(ValueError):self.reserve("b")
+    def test_expiry_cannot_be_forced_early(self):
+        self.reserve("a")
+        with self.assertRaises(ValueError):release(self.con,"a","expired",NOW)
+    def test_persisted_reservation_after_connection_restart(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/"test.sqlite"
+            a=sqlite3.connect(path)
+            try:
+                a.execute("CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY)");a.executescript(DDL)
+                c,r=fixture("a");a.execute("BEGIN IMMEDIATE");reserve(a,c,r,NOW,environ=self.env);a.commit()
+            finally:a.close()
+            b=sqlite3.connect(path)
+            try:
+                b.execute("BEGIN IMMEDIATE")
+                self.assertEqual(sweep(b,NOW+timedelta(seconds=30)),1);b.commit()
+                self.assertTrue(release(b,"a","cancelled",NOW)["duplicate"])
+            finally:b.close()

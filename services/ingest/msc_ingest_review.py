@@ -531,7 +531,7 @@ class IngestReview:
                 if integrity:
                     raise ValueError("source_integrity_recovery_required")
                 parent=c.execute("SELECT status FROM jobs WHERE id=?",(artifact["job_id"],)).fetchone()
-                if parent and parent[0]=="FAILED":
+                if parent and parent[0] in {"FAILED","PROCESSING"}:
                     raise ValueError("failed_source_recovery_required")
             if batch_job_id is not None:
                 excluded = batch_exclusion(c, artifact_row, action, batch_job_id)
@@ -771,7 +771,7 @@ class IngestReview:
                     j.source_project
                 FROM artifacts a
                 JOIN jobs j ON j.id = a.job_id
-                WHERE a.id=? AND a.status='APPROVED' AND j.status!='FAILED'
+                WHERE a.id=? AND a.status='APPROVED' AND j.status NOT IN ('FAILED','PROCESSING')
                   AND NOT EXISTS (SELECT 1 FROM ingest_source_integrity_hold h WHERE h.artifact_id=a.id)
                 """,
                 (artifact_id,),
@@ -799,7 +799,7 @@ class IngestReview:
                     j.source_project
                 FROM artifacts a
                 JOIN jobs j ON j.id = a.job_id
-                WHERE a.status='APPROVED' AND j.status!='FAILED'
+                WHERE a.status='APPROVED' AND j.status NOT IN ('FAILED','PROCESSING')
                   AND NOT EXISTS (SELECT 1 FROM ingest_source_integrity_hold h WHERE h.artifact_id=a.id)
                   AND (
                       SELECT d.action

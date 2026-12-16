@@ -2814,6 +2814,7 @@ def analyze_content(
     relative_path: str,
     media_type: str,
     max_bytes: int | None = None,
+    owner_encoding: str | None = None,
 ) -> dict[str, Any]:
     limit = int(
         max_bytes
@@ -2851,6 +2852,17 @@ def analyze_content(
     if len(raw) > limit:
         return {**base, "status": "deferred_too_large", "reason": "analysis_read_limit"}
     text, decoding = decode_text(raw)
+    if owner_encoding is not None:
+        if owner_encoding not in {"cp1252","iso-8859-1","utf-16-le","utf-16-be"}:
+            raise ValueError("unsupported_owner_encoding")
+        try:
+            text=raw.decode(owner_encoding,errors="strict")
+            if "\x00" in text:
+                raise UnicodeError("NUL")
+            decoding={"schema":"MSC-INGEST-TEXT-DECODING-1.0","status":"decoded","encoding":owner_encoding,"bytes":len(raw),"lossy":False,"owner_selected":True}
+        except UnicodeError:
+            text=None
+            decoding={"schema":"MSC-INGEST-TEXT-DECODING-1.0","status":"decode_failed","encoding":owner_encoding,"error_code":"owner_encoding_failed","lossy":False,"owner_selected":True}
     base["text_decoding"] = decoding
     if text is None:
         return {**base, "status": "decode_failed", "complete_file": True,

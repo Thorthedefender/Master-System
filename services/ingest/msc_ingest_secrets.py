@@ -40,7 +40,7 @@ class IngestSecretVault:
             item = self._items.pop(key)
             self._zero(item["secret"])
 
-    def put(self, source: str, passphrase: str | bytes, *, ttl_seconds: int | None = None) -> dict[str, Any]:
+    def put(self, source: str, passphrase: str | bytes, *, ttl_seconds: int | None = None, source_signature=None) -> dict[str, Any]:
         name = self._source_name(source)
         if isinstance(passphrase, str):
             raw = passphrase.encode("utf-8")
@@ -60,6 +60,7 @@ class IngestSecretVault:
             "created_at": now,
             "expires_at": now + ttl,
             "secret_id": "decrypt-" + secrets.token_hex(12),
+            "source_signature": source_signature,
         }
         with self._lock:
             self._cleanup_locked()
@@ -69,12 +70,28 @@ class IngestSecretVault:
             self._items[name] = item
         return self.status(name)
 
-    def peek(self, source: str) -> bytes | None:
+    def peek(self, source: str, *, source_signature=None) -> bytes | None:
         name = self._source_name(source)
         with self._lock:
             self._cleanup_locked()
             item = self._items.get(name)
+            if item is not None and item.get("source_signature") is not None and item["source_signature"] != source_signature:
+                self._zero(item["secret"])
+                self._items.pop(name,None)
+                return None
             return bytes(item["secret"]) if item is not None else None
+
+    def valid(self, source, secret_id, *, source_signature=None):
+        with self._lock:
+            self._cleanup_locked()
+            item=self._items.get(self._source_name(source))
+            return bool(item and item["secret_id"]==secret_id and (item.get("source_signature") is None or item["source_signature"]==source_signature))
+
+    def expire(self):
+        with self._lock:
+            before=len(self._items)
+            self._cleanup_locked()
+            return before-len(self._items)
 
     def clear(self, source: str) -> bool:
         name = self._source_name(source)

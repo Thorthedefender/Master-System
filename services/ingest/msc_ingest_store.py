@@ -14,12 +14,14 @@ if __package__:
     from .msc_ingest_backlog_detail import install_transition_journal
     from .msc_ingest_review_control import install_review_controls
     from .msc_ingest_block_recovery import install_block_receipts, block_inventory
+    from .msc_ingest_staging import install_staging_journal
 else:
     from msc_ingest_classifier import classification_reason_fields
     from msc_ingest_queue_metrics import active_queue_fields
     from msc_ingest_backlog_detail import install_transition_journal
     from msc_ingest_review_control import install_review_controls
     from msc_ingest_block_recovery import install_block_receipts, block_inventory
+    from msc_ingest_staging import install_staging_journal
 
 
 def utc_now() -> str:
@@ -243,6 +245,7 @@ class IngestStore:
                 install_transition_journal(c)
                 install_review_controls(c)
                 install_block_receipts(c)
+                install_staging_journal(c)
                 # Historical artifact/workflow backfill is intentionally NOT
                 # performed here. IngestStore is constructed during module
                 # import, before the HTTP listener exists. An unbounded
@@ -316,6 +319,7 @@ class IngestStore:
                 JOIN artifact_workflow w ON w.artifact_id=a.id
                 LEFT JOIN projection_outbox p ON p.job_id=a.job_id
                 WHERE p.job_id IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.id=a.job_id AND j.status IN ('FAILED','PROCESSING'))
                   AND w.work_state='active'
                   AND (
                     a.status='APPROVED'
@@ -853,6 +857,23 @@ class IngestStore:
             c.execute("INSERT INTO audit_events(job_id,artifact_id,event_type,detail_json,created_at) VALUES(?,?,?,?,?)",
                 (row["job_id"],artifact_id,"ARTIFACT_SOURCE_INTEGRITY_BLOCKED",json.dumps({"schema":"MSC-INGEST-SOURCE-INTEGRITY-1.0","code":code,"owner_recovery_required":True}),now))
         return True
+
+    def record_encoding_recovery(self,artifact_id,job_id,expected_revision,analysis,sha256,staged_path):
+        from msc_ingest_review_control import check_revision, revision_for
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            row=c.execute("SELECT * FROM artifacts WHERE id=? AND job_id=?",(artifact_id,job_id)).fetchone()
+            if not row or row["status"]!="STAGED" or row["disposition"] not in {"QUARANTINE","REVIEW_REQUIRED"} or row["sha256"]!=sha256 or row["staged_path"]!=staged_path:
+                raise ValueError("source_or_review_changed")
+            check_revision(expected_revision,revision_for(c,artifact_id))
+            metadata=json.loads(row["metadata_json"] or "{}")
+            if metadata.get("content_analysis",{}).get("status")!="decode_failed":
+                raise ValueError("decode_failure_required")
+            # Candidate-only separate recovery receipt; preserve original analysis/classification.
+            metadata["encoding_recovery"]={"schema":"MSC-INGEST-ENCODING-RECOVERY-1.0","analysis":analysis,"owner_selected":True,"approval_granted":False}
+            c.execute("UPDATE artifacts SET metadata_json=?,updated_at=? WHERE id=?",(json.dumps(metadata,sort_keys=True),utc_now(),artifact_id))
+            c.execute("INSERT INTO audit_events(job_id,artifact_id,event_type,detail_json,created_at) VALUES(?,?,?,?,?)",
+                (job_id,artifact_id,"ARTIFACT_ENCODING_RECOVERY",json.dumps({"status":analysis.get("status"),"approval_granted":False}),utc_now()))
 
     def blocked_inventory(self, job_id, *, limit=100, after_id="", overdue_seconds=86400):
         with self.connect() as c:
@@ -1535,14 +1556,18 @@ class IngestStore:
     def restage_artifact(self, artifact_id: str, staged_path: str, *, note: str = "retry restage") -> dict[str, Any]:
         now = utc_now()
         with self.connect() as c:
-            row = c.execute("SELECT job_id FROM artifacts WHERE id=?", (artifact_id,)).fetchone()
+            c.execute("BEGIN IMMEDIATE")
+            row = c.execute("SELECT job_id,status FROM artifacts WHERE id=?", (artifact_id,)).fetchone()
             if row is None:
                 raise KeyError(artifact_id)
+            if row["status"] in {"REJECTED","SUPERSEDED"}:
+                raise ValueError("terminal artifact cannot be restaged")
             c.execute(
-                "UPDATE artifacts SET staged_path=?,status='STAGED',updated_at=? WHERE id=?",
+                "UPDATE artifacts SET staged_path=?,updated_at=? WHERE id=?",
                 (staged_path, now, artifact_id),
             )
             job_id = row["job_id"]
+            c.execute("UPDATE ingest_staging_operation SET state='committed',updated_at=CURRENT_TIMESTAMP WHERE target_path=? AND job_id=? AND state='published'",(staged_path,job_id))
         self.event(
             job_id=job_id,
             artifact_id=artifact_id,
@@ -1622,6 +1647,7 @@ class IngestStore:
                     now,
                 ),
             )
+            c.execute("UPDATE ingest_staging_operation SET state='committed',updated_at=CURRENT_TIMESTAMP WHERE target_path=? AND job_id=? AND state='published'",(artifact.get("staged_path"),artifact["job_id"]))
             initial_people: list[tuple[str, str, float, str]] = []
             if artifact.get("person_ref"):
                 initial_people.append((
@@ -2216,7 +2242,7 @@ class IngestStore:
                 """
                 SELECT * FROM projection_outbox
                 WHERE status='pending' AND next_attempt_at<=?
-                  AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.id=projection_outbox.job_id AND j.status='FAILED')
+                  AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.id=projection_outbox.job_id AND j.status IN ('FAILED','PROCESSING'))
                 ORDER BY next_attempt_at,updated_at,job_id
                 LIMIT ?
                 """,

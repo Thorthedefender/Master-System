@@ -29,6 +29,8 @@ from msc_ingest_extraction_coverage import extraction_coverage
 from msc_ingest_structural_safety import binary_metadata, decode_text
 from msc_ingest_content_analysis import analyze_content
 from msc_ingest_integrity import storage_preflight, inspect_source, SourceIntegrityError
+from msc_ingest_staging import new_work, mark_work_verified, publish_work, discard_work, cleanup_owned_work, fsync_dir
+from functools import wraps
 from msc_ingest_package import parse_learning_thor_package, verify_manifest_artifact
 from msc_ingest_store import IngestStore
 from msc_ingest_secrets import IngestSecretVault
@@ -99,6 +101,15 @@ for directory in (DROP_DIR, DATA_DIR, STAGE_DIR, SOURCE_ARCHIVE_DIR):
 STORE = IngestStore(DB_PATH)
 DECRYPTION_SECRETS = IngestSecretVault(default_ttl=DECRYPTION_SECRET_TTL)
 SCAN_LOCK = threading.Lock()
+INTAKE_LOCK = threading.RLock()
+
+
+def serialized_intake(fn):
+    @wraps(fn)
+    def run(*args, **kwargs):
+        with INTAKE_LOCK:
+            return fn(*args, **kwargs)
+    return run
 SCAN_TASK_LOCK = threading.Lock()
 SCAN_TASKS: dict[str, dict[str, Any]] = {}
 STOP = threading.Event()
@@ -155,7 +166,7 @@ def _open_zip(source: Path, password: bytes | None = None) -> pyzipper.AESZipFil
 
 
 def _zip_secret(source: Path) -> bytes | None:
-    return DECRYPTION_SECRETS.peek(source.name)
+    return DECRYPTION_SECRETS.peek(source.name,source_signature=_source_signature(source))
 
 
 def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str, Any]:
@@ -785,13 +796,16 @@ def _stream_to_work(
     work_target: Path,
     *,
     size_limit: int = MAX_FILE_BYTES,
+    lease_check=None,
 ) -> tuple[str, int, str]:
     work_target.parent.mkdir(parents=True, exist_ok=True)
     h = hashlib.sha256()
     size = 0
     sample = bytearray()
-    with work_target.open("wb") as out:
+    with work_target.open("xb") as out:
         while True:
+            if lease_check is not None and not lease_check():
+                raise ValueError("decryption_secret_expired")
             chunk = stream.read(1024 * 1024)
             if not chunk:
                 break
@@ -802,6 +816,9 @@ def _stream_to_work(
             if len(sample) < 32768:
                 sample.extend(chunk[: 32768 - len(sample)])
             out.write(chunk)
+        out.flush()
+        os.fsync(out.fileno())
+    mark_work_verified(STORE,work_target,h.hexdigest(),size)
     decoded_sample, _ = decode_text(bytes(sample), complete=size <= len(sample))
     sample_text = decoded_sample or ""
     return h.hexdigest(), size, sample_text
@@ -939,7 +956,7 @@ def _record_staged_artifact(
         staged_value = existing.get("staged_path")
         staged = Path(staged_value) if staged_value else None
         if staged and staged.is_file() and sha256_file(staged) == sha256:
-            work_path.unlink(missing_ok=True)
+            discard_work(STORE,work_path)
             STORE.event(
                 job_id=job_id,
                 artifact_id=existing["id"],
@@ -947,17 +964,21 @@ def _record_staged_artifact(
                 detail={"relative_path": relative_path, "sha256": sha256},
             )
             return existing
-        target = staged if staged else _stage_target(job_root, classification.proposed_route, relative_path)
+        if existing.get("status") in {"REJECTED","SUPERSEDED"}:
+            discard_work(STORE,work_path)
+            return existing
+        target = _stage_target(job_root, classification.proposed_route, relative_path)
         target.parent.mkdir(parents=True, exist_ok=True)
-        os.replace(work_path, target)
+        target = target.with_name(target.name+".restaged-"+uuid.uuid4().hex)
+        publish_work(STORE,work_path,target,digest=sha256,size=size_bytes,root=job_root,verify=inspect_source)
         return STORE.restage_artifact(existing["id"], str(target), note="verified source bytes restaged after interrupted job")
 
     target = _stage_target(job_root, classification.proposed_route, relative_path)
     target.parent.mkdir(parents=True, exist_ok=True)
 
-    if target.exists():
-        target = target.with_name(f"{target.stem}__{sha256[:10]}{target.suffix}")
-    os.replace(work_path, target)
+    if target.exists() or target.is_symlink():
+        target = target.with_name(f"{target.stem}__{sha256[:10]}_{uuid.uuid4().hex}{target.suffix}")
+    publish_work(STORE,work_path,target,digest=sha256,size=size_bytes,root=job_root,verify=inspect_source)
 
     multimodal = analyze_artifact(
         relative_path,
@@ -1047,6 +1068,7 @@ def _record_staged_artifact(
         "reason": classification.reason,
         "metadata": artifact_metadata,
     }
+    inspect_source(target,sha256,expected_size=size_bytes,root=job_root)
     STORE.add_artifact(artifact)
     governor_decision = STORE.assign_evidence_anchor(
         artifact_id,
@@ -1425,12 +1447,12 @@ def _process_regular_file(
     relative_path: Optional[str] = None,
 ) -> list[dict[str, Any]]:
     rel = _safe_relative(relative_path or source.name)
-    work = job_root / ".work" / rel
+    work = new_work(STORE,job_id,job_root)
     try:
         with source.open("rb") as stream:
             digest, size, sample = _stream_to_work(stream, work)
     except Exception:
-        work.unlink(missing_ok=True)
+        discard_work(STORE,work)
         raise
     return [
         _record_staged_artifact(
@@ -1456,6 +1478,8 @@ def _process_zip(
 ) -> list[dict[str, Any]]:
     results: list[dict[str, Any]] = []
     secret = _zip_secret(source)
+    lease_id = DECRYPTION_SECRETS.status(source.name)["secret_id"]
+    lease_check = lambda: DECRYPTION_SECRETS.valid(source.name,lease_id,source_signature=_source_signature(source))
     encrypted_count = 0
     with _open_zip(source, secret) as zf:
         infos = zf.infolist()
@@ -1479,26 +1503,29 @@ def _process_zip(
             encrypted_member = bool(info.flag_bits & 0x1)
             if encrypted_member:
                 encrypted_count += 1
-                if not secret:
-                    raise ValueError(f"encrypted archive member requires a temporary decryption passphrase: {rel}")
+                if not secret or not lease_check():
+                    raise ValueError("decryption_secret_expired_or_required")
             if info.file_size > MAX_FILE_BYTES:
                 raise ValueError(f"archive member exceeds size limit: {rel}")
 
-            work = job_root / ".work" / rel
+            work = new_work(STORE,job_id,job_root)
             try:
                 with zf.open(info, "r") as stream:
                     digest, size, sample = _stream_to_work(
-                        stream, work, size_limit=min(MAX_FILE_BYTES, int(info.file_size)))
+                        stream, work, size_limit=min(MAX_FILE_BYTES, int(info.file_size)),
+                        lease_check=lease_check if encrypted_member else None)
+                if encrypted_member and not lease_check():
+                    raise ValueError("decryption_secret_expired")
                 if size != int(info.file_size):
                     raise ValueError("archive member actual size differs from declared size")
             except (pyzipper.BadZipFile, zipfile.BadZipFile) as exc:
-                work.unlink(missing_ok=True)
+                discard_work(STORE,work)
                 raise ValueError("corrupt_archive_member") from exc
             except RuntimeError as exc:
-                work.unlink(missing_ok=True)
+                discard_work(STORE,work)
                 raise ValueError("archive_member_read_or_decryption_failed") from exc
             except Exception:
-                work.unlink(missing_ok=True)
+                discard_work(STORE,work)
                 raise
             # Nested archives are opaque evidence, never recursively expanded.
             with work.open("rb") as nested_stream:
@@ -1561,6 +1588,7 @@ def _summarize_artifacts(artifacts: list[dict[str, Any]]) -> tuple[str, dict[str
     return job_disposition, summary
 
 
+@serialized_intake
 def process_source(
     source: Path,
     *,
@@ -1801,6 +1829,7 @@ def process_source(
         )
         return {"deduplicated": False, "job": STORE.get_job(job_id)}
     except Exception as exc:
+        cleanup_owned_work(STORE,job_id,job_root)
         STORE.finish_job(
             job_id,
             status="FAILED",

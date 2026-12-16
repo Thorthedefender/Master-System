@@ -25,6 +25,7 @@ COPY services/ingest/msc_ingest_review_control.py ./msc_ingest_review_control.py
 COPY services/ingest/msc_ingest_review_evidence.py ./msc_ingest_review_evidence.py
 COPY services/ingest/msc_ingest_block_recovery.py ./msc_ingest_block_recovery.py
 COPY services/ingest/msc_ingest_integrity.py ./msc_ingest_integrity.py
+COPY services/ingest/msc_ingest_staging.py ./msc_ingest_staging.py
 COPY services/ingest/msc_ingest_source_safety.py ./msc_ingest_source_safety.py
 COPY services/ingest/msc_ingest_content_analysis.py ./msc_ingest_content_analysis.py
 COPY services/ingest/msc_ingest_package.py ./msc_ingest_package.py

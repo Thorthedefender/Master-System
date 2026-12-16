@@ -1356,6 +1356,61 @@ class Handler(runtime.Handler):
         query = parse_qs(parsed.query)
         parts = [p for p in path.split("/") if p]
 
+        if path == "/api/ingest/source-recovery/encoding":
+            try:
+                body=runtime._json_body(self)
+                job_id,artifact_id=body.get("job_id"),body.get("artifact_id")
+                authorize_job(self.headers.get("Authorization"),job_id)
+                if body.get("confirm") is not True:
+                    raise ValueError("confirmation_required")
+                artifact=REVIEW.get_artifact(artifact_id)
+                if not artifact or artifact["job_id"]!=job_id or artifact["status"]!="STAGED" or artifact["disposition"] not in {"REVIEW_REQUIRED","QUARANTINE"}:
+                    raise ValueError("active_review_required")
+                prior=artifact.get("metadata",{}).get("content_analysis",{})
+                if prior.get("status")!="decode_failed":
+                    raise ValueError("decode_failure_required")
+                path=Path(artifact["staged_path"])
+                inspect_source(path,artifact["sha256"],expected_size=artifact["size_bytes"],root=runtime.STAGE_DIR)
+                analysis=analyze_content(path,relative_path=artifact["relative_path"],media_type=artifact["media_type"],owner_encoding=body.get("encoding"))
+                inspect_source(path,artifact["sha256"],expected_size=artifact["size_bytes"],root=runtime.STAGE_DIR)
+                runtime.STORE.record_encoding_recovery(artifact_id,job_id,body.get("expected_revision"),analysis,artifact["sha256"],str(path))
+                self._send(HTTPStatus.OK,{"ok":True,"status":analysis.get("status"),"approval_granted":False})
+            except PermissionError:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":"not_authorized"})
+            except (ValueError,TypeError,KeyError,OSError):
+                self._send(HTTPStatus.CONFLICT,{"ok":False,"error":"encoding_retry_rejected"})
+            return
+
+        if path == "/api/ingest/source-recovery/decrypt":
+            try:
+                body=runtime._json_body(self)
+                job_id=body.get("job_id")
+                authorize_job(self.headers.get("Authorization"),job_id)
+                if body.get("confirm") is not True:
+                    raise ValueError("confirmation_required")
+                job=runtime.STORE.get_job(job_id,include_artifacts=False)
+                if not job or job["status"]!="FAILED":
+                    raise ValueError("failed_job_required")
+                sources=runtime._scan_sources(body.get("source"))
+                if len(sources)!=1:
+                    raise ValueError("one_source_required")
+                source=sources[0]
+                inspect_source(source,job["source_sha256"],expected_size=job["size_bytes"],root=runtime.DROP_DIR)
+                if not runtime.preflight_source(source)["decryption"]["required"]:
+                    raise ValueError("encrypted_source_required")
+                with runtime.INTAKE_LOCK:
+                    runtime.DECRYPTION_SECRETS.put(source.name,body.get("passphrase"),source_signature=runtime._source_signature(source))
+                    try:
+                        result=runtime.process_source(source,assume_settled=True)
+                    finally:
+                        runtime.DECRYPTION_SECRETS.clear(source.name)
+                self._send(HTTPStatus.OK,{"ok":True,"job_id":result["job"]["id"]})
+            except PermissionError:
+                self._send(HTTPStatus.FORBIDDEN,{"ok":False,"error":"not_authorized"})
+            except Exception:
+                self._send(HTTPStatus.CONFLICT,{"ok":False,"error":"decryption_retry_failed"})
+            return
+
         if path == "/api/ingest/review-notification":
             try:
                 body = runtime._json_body(self)
@@ -1615,8 +1670,16 @@ class Handler(runtime.Handler):
                     source,
                     passphrase,
                     ttl_seconds=int(ttl_seconds) if ttl_seconds is not None else None,
+                    source_signature=runtime._source_signature(source_path),
                 )
-                preflight_after = runtime.preflight_source(source_path)
+                try:
+                    preflight_after = runtime.preflight_source(source_path)
+                    if not preflight_after["accepted"]:
+                        runtime.DECRYPTION_SECRETS.clear(source)
+                        secret=runtime.DECRYPTION_SECRETS.status(source)
+                except Exception:
+                    runtime.DECRYPTION_SECRETS.clear(source)
+                    raise
                 self._send(HTTPStatus.OK, {
                     "ok": True,
                     "schema": "MSC-INGEST-DECRYPTION-SECRET-1.0",
@@ -1627,7 +1690,7 @@ class Handler(runtime.Handler):
             except FileNotFoundError:
                 self._send(HTTPStatus.NOT_FOUND, {"ok": False, "error": "source_not_found"})
             except (TypeError, ValueError) as exc:
-                self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "decryption_secret_rejected", "detail": str(exc)})
+                self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "decryption_secret_rejected"})
             return
 
         if path == "/api/ingest/decryption/clear":
@@ -1839,6 +1902,7 @@ def main() -> None:
     try:
         while not runtime.STOP.is_set():
             server.handle_request()
+            runtime.DECRYPTION_SECRETS.expire()
     finally:
         server.server_close()
         runtime.STOP.set()

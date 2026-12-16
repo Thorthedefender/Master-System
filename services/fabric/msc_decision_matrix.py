@@ -134,6 +134,8 @@ class DecisionEvidenceStore:
         constraint_hold=constraint_receipt is not None and (type(constraint_receipt) is not dict or constraint_receipt.get("review_hold") is not False)
         numerical_receipt=(cycle.get("evidence") or {}).get("numerical_verification")
         numerical_hold=numerical_receipt is not None and (type(numerical_receipt) is not dict or numerical_receipt.get("review_hold") is not False)
+        temporal_receipt=(cycle.get("evidence") or {}).get("temporal_verification")
+        temporal_hold=temporal_receipt is not None and (type(temporal_receipt) is not dict or temporal_receipt.get("review_hold") is not False)
         abstention=(cycle.get("evidence") or {}).get("abstention")
         abstention_hold=abstention is not None and (type(abstention) is not dict or abstention.get("candidate_review_permitted") is not True)
 
@@ -145,7 +147,7 @@ class DecisionEvidenceStore:
                 base_plan,
             )
         ]
-        if numerical_hold or constraint_hold or abstention_hold or information_hold or unresolved or open_questions or confidence < 0.55:
+        if temporal_hold or numerical_hold or constraint_hold or abstention_hold or information_hold or unresolved or open_questions or confidence < 0.55:
             questions = [str(x.get("question") or "") for x in open_questions[:6] if x.get("question")]
             candidates.append(self._candidate(
                 "evidence_first",
@@ -217,6 +219,8 @@ class DecisionEvidenceStore:
                         blockers.append("Unsupported material derivations require evidence review.")
                     if abstention_hold:
                         blockers.append("Abstention policy withheld substantive candidate review.")
+                    if temporal_hold:
+                        blockers.append("Temporal checks remain mismatched or unverified.")
                     if numerical_hold:
                         blockers.append("Numerical checks remain mismatched or unverified.")
                     if constraint_hold:
@@ -278,7 +282,7 @@ class DecisionEvidenceStore:
                 })
 
             stored.sort(key=lambda x: x["review_score"], reverse=True)
-            status = "blocked_by_conflict" if high_conflicts else ("evidence_needed" if numerical_hold or constraint_hold or abstention_hold or information_hold or confidence < 0.35 else "reviewable")
+            status = "blocked_by_conflict" if high_conflicts else ("evidence_needed" if temporal_hold or numerical_hold or constraint_hold or abstention_hold or information_hold or confidence < 0.35 else "reviewable")
             summary = {
                 "candidate_count": len(stored),
                 "open_conflicts": len(open_conflicts),

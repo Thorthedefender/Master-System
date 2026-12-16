@@ -10,6 +10,7 @@ ACTIONS={
     "conflict":("owner","Adjudicate competing claims without discarding either source."),
     "claim":("owner","Supply admissible premises for unsupported applied derivations."),
     "constraint":("owner","Resolve violated or unverified hard constraints; check actual candidate values and preserve all original requirements."),
+    "temporal":("owner","Review inconsistent event ordering, explicit timezones, DST disambiguation and elapsed duration before relying on the timeline."),
     "numerical":("owner","Review mismatched or unverified quantities, units, ranges and rounding before relying on the calculation."),
     "causal":("owner","Review causal mechanism, temporal ordering, independent evidence and confounders before accepting a cause."),
     "identity":("owner","Confirm held identity or relationship claims within the existing scope."),
@@ -30,6 +31,8 @@ def missing_information(*,manifest,observations,claim_receipt,identity,relations
             groups.add("caller_input")
         elif gap in {"unresolved_competing_claims","opposing_evidence_review_required","alternative_hypotheses_review_required"}:
             groups.add("conflict")
+        elif gap=="temporal_review_required":
+            groups.add("temporal")
         elif gap=="numerical_review_required":
             groups.add("numerical")
         elif gap=="hard_constraint_review_required":

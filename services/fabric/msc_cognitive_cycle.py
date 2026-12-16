@@ -24,6 +24,7 @@ from services.fabric.msc_evidence_envelope import evidence_envelope, SAFETY_KEYS
 from services.system.msc_master_write_arbitration import arbitrate_cognitive_write
 from services.fabric.msc_reasoning_request import validate_inputs
 from services.fabric.msc_cognitive_lifecycle import DDL as STAGE_DDL, StageJournal, verify_candidate, read_receipts, recent_receipts
+from services.fabric.msc_context_manifest import build_manifest, require_sources
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
@@ -205,6 +206,7 @@ class CognitiveCycleEngine:
             raise
 
     def _run_candidate(self,goal,observations,constraints,cycle_id,journal):
+        require_sources(self.memory,self.world,observations)
         trace: list[dict[str, Any]] = []
         self._phase(trace, "perception", "sensory", "sensor_fusion", 0.74, "Normalized heterogeneous observations into shared evidence.")
         self._phase(trace, "attention", "sensor_fusion", "attention", 0.80, "Moved fused evidence into the attention lane.")
@@ -274,6 +276,10 @@ class CognitiveCycleEngine:
         }
         facts = {**observations, **runtime_facts}
         logical = self.logic.evaluate(facts, protected_keys=set(facts) | SAFETY_KEYS)
+        manifest = build_manifest(goal=goal,constraints=constraints,observations=observations,
+            memory=memory_recall,world=world_context,reasoning=reasoning,logical=logical,
+            memory_available=self.memory is not None,world_available=self.world is not None,
+            run_id=current_context().run_id)
         derived = logical["facts"]
         self._phase(trace, "logic", "working_memory", "logic", 0.86, f"Evaluated {logical['fired_rules']} matching data rules over memory, world-state and active facts.")
         self._phase(trace, "causal", "logic", "causal_reasoning", 0.68, "Separated candidate cause/effect structure from simple association.")
@@ -338,6 +344,7 @@ class CognitiveCycleEngine:
             "associative_reasoning": reasoning,
             "logic": logical,
             "evidence": evidence_envelope(observations, runtime_facts, logical),
+            "context_manifest": manifest,
             "candidate_plan": plan,
             "risks": risks,
             "confidence": confidence,
@@ -450,6 +457,7 @@ class CognitiveCycleEngine:
                     "action": result.get("action", {}),
                     "runtime_context": result.get("runtime_context"),
                     "evidence": result.get("evidence"),
+                    "context_manifest": result.get("context_manifest"),
                     "causal_order": result.get("causal_order"),
                     "lineage": result.get("lineage"),
                     "cognitive_lifecycle": read_receipts(con,(result.get("runtime_context") or {}).get("run_id")),

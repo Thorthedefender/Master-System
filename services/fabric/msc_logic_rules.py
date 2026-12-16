@@ -8,6 +8,7 @@ chaining over a flat fact map and records a trace for every evaluation.
 from __future__ import annotations
 
 import json
+import hashlib
 import sqlite3
 import threading
 import uuid
@@ -211,6 +212,15 @@ class LogicRuleStore:
         trace: list[dict[str, Any]] = []
         fired: set[str] = set()
         rules = self.rules()
+        # Hash the actual evaluated rule projection, not a separate later read.
+        rule_projection = {"complete":False,"sha256":None,"count":len(rules)}
+        if len(rules)<=1000:
+            try:
+                raw = json.dumps(rules,sort_keys=True,separators=(",",":"),ensure_ascii=True,allow_nan=False).encode("ascii")
+                if len(raw)<=1048576:
+                    rule_projection.update(complete=True,sha256=hashlib.sha256(raw).hexdigest())
+            except (TypeError,ValueError,RecursionError,OverflowError):
+                pass
 
         for round_no in range(1, max_rounds + 1):
             changed = False
@@ -256,6 +266,7 @@ class LogicRuleStore:
         result = {
             "schema": SCHEMA,
             "evaluation_id": evaluation_id,
+            "rule_set_projection": rule_projection,
             "facts": current,
             "trace": trace,
             "fired_rules": len(trace),

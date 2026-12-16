@@ -32,6 +32,7 @@ from services.system.msc_master_config import startup_value
 from services.system.msc_master_write_arbitration import WriteConflict
 from services.system.msc_master_compatibility import CompatibilityError, ROUTES, negotiate
 from services.fabric.msc_reasoning_request import preflight_http, read_cycle_body
+from services.fabric.msc_context_manifest import bind_preflight, ContextHold
 from services.system.msc_master_entrypoint import CONTRACT_PATH, runtime_contract, serve_master
 from services.system.msc_cross_store_snapshot import capture
 from services.system.msc_master_runtime_context import reject_body_context
@@ -288,7 +289,8 @@ class H(master.H):
             negotiation = negotiate(route, self.runtime_entrypoint, body) if route in ROUTES else None
             if route == "/api/brain/cycle":
                 inputs,preflight = preflight_http(body,self.headers)
-                result = CYCLE_ENGINE.run(**inputs)
+                with bind_preflight(preflight):
+                    result = CYCLE_ENGINE.run(**inputs)
                 result = {**result,"reasoning_preflight":preflight}
             elif route == "/api/brain/feedback":
                 result = CYCLE_ENGINE.feedback(
@@ -307,6 +309,8 @@ class H(master.H):
             if negotiation is not None:
                 result = {**result, "compatibility": negotiation}
             return self.json(200, result)
+        except ContextHold as exc:
+            return self.json(409, exc.receipt())
         except PermissionError:
             return self.json(403, {"ok":False,"error":"reasoning_scope_denied","dispatch_performed":False})
         except CompatibilityError as exc:

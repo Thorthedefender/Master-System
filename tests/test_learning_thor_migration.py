@@ -314,10 +314,13 @@ class LearningThorMigrationTests(unittest.TestCase):
             for group in preview["source_label_resolutions"].values()
             for item in group
         }
-        self.assertEqual(labels["Thor"], "resolved")
-        self.assertEqual(labels["Ellie"], "resolved")
+        self.assertEqual(labels["Thor"], "candidate")
+        self.assertEqual(labels["Ellie"], "candidate")
         self.assertEqual(labels["Els"], "unresolved")
         self.assertEqual(labels["Elli"], "unresolved")
+        for item in [item for group in preview["source_label_resolutions"].values() for item in group]:
+            self.assertIsNone(item["person_id"])
+            self.assertFalse(item["confirmed_binding"])
         self.assertFalse(
             preview["policy"]["counterpart_aliases_auto_merged"]
         )

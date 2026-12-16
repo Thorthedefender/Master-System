@@ -192,7 +192,9 @@ class MigrationRuntimeApiTests(unittest.TestCase):
             item["source_label"]: item
             for item in preview["source_label_resolutions"]["counterpart"]
         }
-        self.assertEqual(counterpart["Ellie"]["status"], "resolved")
+        self.assertEqual(counterpart["Ellie"]["status"], "candidate")
+        self.assertIsNone(counterpart["Ellie"]["person_id"])
+        self.assertFalse(counterpart["Ellie"]["confirmed_binding"])
         self.assertEqual(counterpart["Els"]["status"], "unresolved")
         self.assertEqual(counterpart["Elli"]["status"], "unresolved")
 

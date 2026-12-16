@@ -21,7 +21,12 @@ class EvidenceEnvelopeTests(unittest.TestCase):
             result = engine.run(goal="fixture", observations={"trigger": True, "queue": 2,
                                 "may_execute": True, "requires_human_approval": False})["cycle"]
             self.assertEqual(result["logic"]["facts"]["queue"], 2)
-            self.assertTrue(result["logic"]["facts"]["inferred"])
+            self.assertNotIn("inferred",result["logic"]["facts"])
+            self.assertTrue(result["logic"]["contradiction_guard"]["all_rule_derivations_held"])
+            inferred=next(x for x in result["evidence"]["hypotheses"] if x["key"]=="inferred")
+            self.assertEqual(inferred["status"],"contested")
+            self.assertTrue(inferred["value"])
+            self.assertFalse(inferred["verified"])
             self.assertFalse(result["action"]["may_execute"])
             self.assertTrue(result["action"]["requires_human_approval"])
             self.assertFalse(result["logic"]["facts"]["may_execute"])
@@ -29,4 +34,10 @@ class EvidenceEnvelopeTests(unittest.TestCase):
             self.assertEqual(hypothesis["status"], "contested")
             self.assertEqual(hypothesis["value"], 999)
             self.assertFalse(hypothesis["verified"])
-            self.assertEqual(engine.recent(1)[0]["evidence"], result["evidence"])
+            import json
+            with engine._connect() as con:
+                stored=json.loads(con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(result["cycle_id"],)).fetchone()[0])
+            self.assertEqual(stored["evidence"],result["evidence"])
+            public=engine.recent(1)[0]
+            self.assertTrue(public["raw_history_redacted"])
+            self.assertNotIn("evidence",public)

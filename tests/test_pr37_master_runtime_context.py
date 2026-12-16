@@ -79,7 +79,13 @@ class MasterRuntimeContextTests(unittest.TestCase):
             result = runtime.run(goal="Inspect synthetic context", runtime_context=ctx)
             cycle = result["cycle"]
             self.assertEqual(cycle["runtime_context"], ctx.receipt())
-            self.assertEqual(engine.recent(1)[0]["runtime_context"], ctx.receipt())
+            import json
+            with engine._connect() as con:
+                stored=json.loads(con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(cycle["cycle_id"],)).fetchone()[0])
+            self.assertEqual(stored["runtime_context"],ctx.receipt())
+            public=engine.recent(1)[0]
+            self.assertTrue(public["raw_history_redacted"])
+            self.assertNotIn("runtime_context",public)
             with self.assertRaises(ValueError):
                 runtime.run(goal="Denied", runtime_context=RuntimeContext.create("feedback"))
             feedback_ctx = RuntimeContext.create("feedback")

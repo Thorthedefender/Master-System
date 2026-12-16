@@ -70,5 +70,11 @@ class ContextManifestTests(unittest.TestCase):
             root=Path(tmp)
             engine=CognitiveCycleEngine(root/"cycles.sqlite3",ExpandedCognitiveFabricStore(root/"fabric.sqlite3"),LogicRuleStore(root/"logic.sqlite3"))
             cycle=engine.run(goal="fixture")["cycle"]
-            self.assertEqual(engine.recent()[0]["context_manifest"],cycle["context_manifest"])
+            import json
+            with engine._connect() as con:
+                stored=json.loads(con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(cycle["cycle_id"],)).fetchone()[0])
+            self.assertEqual(stored["context_manifest"],cycle["context_manifest"])
+            public=engine.recent()[0]
+            self.assertTrue(public["raw_history_redacted"])
+            self.assertNotIn("context_manifest",public)
             self.assertFalse(cycle["context_manifest"]["source_grants_verified"])

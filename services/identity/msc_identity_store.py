@@ -295,9 +295,9 @@ class HumanIdentityStore:
         for basis,sql,param in (
             ("person_id","SELECT person_id,display_name FROM people WHERE person_id=? AND status='active'",raw),
             ("display_name","SELECT person_id,display_name FROM people WHERE status='active' AND lower(trim(display_name))=lower(trim(?))",raw),
-            ("alias","SELECT p.person_id,p.display_name FROM person_aliases a JOIN people p ON p.person_id=a.person_id WHERE a.normalized_alias=? AND p.status='active'",normalized),
+            ("alias","SELECT DISTINCT p.person_id AS person_id,p.display_name AS display_name FROM person_aliases a JOIN people p ON p.person_id=a.person_id WHERE a.normalized_alias=? AND p.status='active'",normalized),
         ):
-            rows=c.execute(sql+" ORDER BY person_id LIMIT 101",(param,)).fetchall()
+            rows=c.execute("SELECT * FROM ("+sql+") AS candidates ORDER BY candidates.person_id LIMIT 101",(param,)).fetchall()
             if len(rows)>100:
                 return [],True
             for row in rows:

@@ -59,7 +59,12 @@ CREATE TABLE IF NOT EXISTS cognitive_autonomy_attempt_acks(
 CREATE INDEX IF NOT EXISTS idx_autonomy_attempt_schedule ON cognitive_autonomy_attempts(schedule_id,attempt_id);
 CREATE TABLE IF NOT EXISTS cognitive_autonomy_retry_classifications(
     attempt_id TEXT PRIMARY KEY REFERENCES cognitive_autonomy_attempts(attempt_id),
-    receipt_json TEXT NOT NULL);"""
+    receipt_json TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS cognitive_autonomy_retry_debits(
+    schedule_id TEXT NOT NULL REFERENCES cognitive_autonomy_schedules(schedule_id),
+    ordinal INTEGER NOT NULL CHECK(ordinal BETWEEN 1 AND 4),
+    attempt_id TEXT NOT NULL UNIQUE REFERENCES cognitive_autonomy_attempts(attempt_id),
+    receipt_json TEXT NOT NULL,PRIMARY KEY(schedule_id,ordinal));"""
 
 def seal(value,key):
     return {**value,key:digest(value)}

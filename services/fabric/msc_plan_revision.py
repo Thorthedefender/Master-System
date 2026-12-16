@@ -83,6 +83,8 @@ def snapshot(cycle):
         result["completion_aggregation_sha256"]=digest(ev["completion_aggregation"])
     if "manual_handoff" in ev:
         result["manual_handoff_sha256"]=digest(ev["manual_handoff"])
+    if "planning_replay" in ev:
+        result["planning_replay_sha256"]=digest(ev["planning_replay"])
     return {**result, "revision_sha256":digest(result)}
 
 def verify_cycle_plan_revision(cycle):

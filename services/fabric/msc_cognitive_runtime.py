@@ -48,6 +48,7 @@ from services.fabric.msc_goal_normalization import verify_cycle_goal
 from services.fabric.msc_goal_decomposition import verify_cycle_decomposition
 from services.fabric.msc_completion_aggregation import verify_cycle_completion
 from services.fabric.msc_manual_handoff import verify_cycle_handoff
+from services.fabric.msc_planning_replay import verify_cycle_planning_replay
 from services.fabric.msc_plan_graph import verify_cycle_plan_graph
 from services.fabric.msc_plan_alternatives import verify_cycle_plan_alternatives
 from services.fabric.msc_plan_feasibility import verify_cycle_feasibility
@@ -154,6 +155,7 @@ class CognitiveRuntimeCoordinator:
         verify_cycle_decomposition(cycle)
         verify_cycle_completion(cycle)
         verify_cycle_handoff(cycle)
+        verify_cycle_planning_replay(cycle)
         verify_cycle_plan_graph(cycle)
         verify_cycle_branches(cycle)
         verify_cycle_parallel(cycle)
@@ -267,6 +269,7 @@ class CognitiveRuntimeCoordinator:
         verify_cycle_decomposition(cycle)
         verify_cycle_completion(cycle)
         verify_cycle_handoff(cycle)
+        verify_cycle_planning_replay(cycle)
         verify_cycle_plan_graph(cycle)
         verify_cycle_branches(cycle)
         verify_cycle_parallel(cycle)
@@ -303,6 +306,8 @@ class CognitiveRuntimeCoordinator:
     @arbitrate_cognitive_write
     def feedback(self, *, cycle_id: str, outcome: str, score: float, notes: str = "") -> dict[str, Any]:
         result = self.cycle_engine.feedback(cycle_id=cycle_id, outcome=outcome, score=score, notes=notes)
+        if "decision_feedback" in result:
+            return {**result,"schema":SCHEMA,"attention":None,"curiosity":None}
         parent=(result.get("lineage") or {}).get("parent_correlation_id")
         attention = self.attention_store.record_run_outcome(cycle_id=cycle_id,parent_run_id=parent,outcome=outcome,score=score,notes=notes) if type(parent) is str else None
         curiosity = self.curiosity_store.refresh(attention) if self.curiosity_store is not None else None

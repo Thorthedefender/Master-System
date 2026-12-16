@@ -99,6 +99,7 @@ from services.fabric.msc_completion_aggregation import from_evidence as aggregat
 from services.fabric.msc_manual_handoff import assess as assess_handoff, verify_cycle_handoff
 from services.fabric import msc_planning_fairness as fairness
 from services.fabric import msc_decision_feedback as decision_feedback
+from services.fabric.msc_planning_replay import capture as capture_planning_replay, verify_cycle_planning_replay
 import math
 from services.fabric.msc_plan_approval import DDL as PLAN_REVIEW_DDL, authorize as authorize_plan_review, review_receipt as plan_review_receipt, store_or_check as store_or_check_plan_review
 from services.fabric.msc_source_dependencies import index as source_index, validate_current, verify_current_cycle
@@ -690,6 +691,7 @@ class CognitiveCycleEngine:
         verify_cycle_sufficiency(result)
         evidence["decision_outcome"]=cycle_outcome(result)
         verify_cycle_outcome(result)
+        evidence["planning_replay"]=capture_planning_replay(result)
         evidence["plan_revision"]=plan_revision_snapshot(result)
         verify_cycle_plan_revision(result)
         verify_cycle_self_check(result)
@@ -979,6 +981,8 @@ class CognitiveCycleEngine:
                 verify_cycle_completion(stored)
             if "manual_handoff" in stored["evidence"]:
                 verify_cycle_handoff(stored)
+            if "planning_replay" in stored["evidence"]:
+                verify_cycle_planning_replay(stored)
             require_current_validity(stored,datetime.now(timezone.utc))
             verify_cycle_plan_revision(stored)
             stages=read_receipts(con,stored["runtime_context"]["run_id"])

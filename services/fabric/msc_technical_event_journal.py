@@ -332,7 +332,7 @@ def append(store,scope,body):
                     ON CONFLICT(project,principal,stream) DO UPDATE SET version=excluded.version,
                     state=excluded.state,signature=excluded.signature""",
                     (*args,permission,origin,version,effective,effective_signature))
-                c.execute("INSERT INTO technical_fabric_event VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                c.execute("INSERT INTO technical_fabric_event VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (eid,*args,permission,SCHEMA,typ,origin,operation,correlation,parent,version,fingerprint,state,signature,now))
                 c.execute("INSERT INTO technical_fabric_outbox VALUES(?,?)",(eid,now))
                 _loop_increment(c,args,correlation,now)

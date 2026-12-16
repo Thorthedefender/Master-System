@@ -103,6 +103,7 @@ from services.fabric import msc_autonomy_allowlist as autonomy_allowlist
 from services.fabric import msc_autonomy_budget as autonomy_budget
 from services.fabric import msc_autonomy_runs as autonomy_runs
 from services.fabric import msc_autonomy_scheduler as autonomy_scheduler
+from services.fabric import msc_autonomy_due_inventory as autonomy_due_inventory
 from services.fabric.msc_plan_approval import policy as autonomy_review_policy, expiry as autonomy_expiry
 from services.fabric import msc_decision_feedback as decision_feedback
 from services.fabric import msc_decision_timeline as decision_timeline
@@ -232,6 +233,7 @@ class CognitiveCycleEngine:
             con.executescript(autonomy_budget.DDL)
             con.execute(autonomy_runs.DDL)
             con.executescript(autonomy_scheduler.DDL)
+            con.execute(autonomy_due_inventory.DDL)
 
     @staticmethod
     def _observation_facts(observations: dict[str, Any]) -> dict[str, Any]:
@@ -1574,6 +1576,14 @@ class CognitiveCycleEngine:
             if type(expected_preview_sha256) is not str or len(expected_preview_sha256)!=64:
                 raise ValueError("scheduler_preview_pin_required")
             return autonomy_scheduler.reconcile(con,expected_revision,datetime.now(timezone.utc),expected_preview_sha256=expected_preview_sha256)
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def page_due_autonomy_schedules(self,expected_revision,*,limit=8):
+        """Internal bounded selection; never consumes a due slot."""
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            return autonomy_due_inventory.page(con,expected_revision,datetime.now(timezone.utc),limit=limit)
 
     @contextual("cycle")
     @arbitrate_cognitive_write

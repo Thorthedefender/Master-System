@@ -988,6 +988,8 @@ class IngestDelivery:
                           (envelope["artifact_id"],decision)).fetchone()
         if not row or row["state"]!="uncertain" or row["destination_key"]!=destination_key(adapter.adapter_id,endpoint):
             raise ValueError("uncertain_operation_required")
+        if row["envelope_sha256"]!=self.envelope_sha256(envelope):
+            raise ValueError("reconciliation_envelope_checksum_conflict")
         try:
             configured=json.loads(os.getenv("MSC_INGEST_RECEIPT_QUERY_URLS","{}"))
             lookup=configured.get(adapter.adapter_id) if isinstance(configured,dict) else None

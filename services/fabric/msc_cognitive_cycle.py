@@ -100,6 +100,7 @@ from services.fabric.msc_manual_handoff import assess as assess_handoff, verify_
 from services.fabric import msc_planning_fairness as fairness
 from services.fabric import msc_autonomy_modes as autonomy_modes
 from services.fabric import msc_autonomy_allowlist as autonomy_allowlist
+from services.fabric import msc_autonomy_budget as autonomy_budget
 from services.fabric import msc_decision_feedback as decision_feedback
 from services.fabric import msc_decision_timeline as decision_timeline
 import os
@@ -225,6 +226,7 @@ class CognitiveCycleEngine:
             con.executescript(fairness.DDL)
             con.executescript(decision_feedback.DDL)
             con.execute(autonomy_modes.DDL)
+            con.executescript(autonomy_budget.DDL)
 
     @staticmethod
     def _observation_facts(observations: dict[str, Any]) -> dict[str, Any]:

@@ -239,7 +239,7 @@ def append(store,scope,body):
                     ON CONFLICT(project,principal,stream) DO UPDATE SET version=excluded.version,
                     state=excluded.state,signature=excluded.signature""",
                     (*args,permission,origin,version,effective,effective_signature))
-                c.execute("INSERT INTO technical_fabric_event VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                c.execute("INSERT INTO technical_fabric_event VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (eid,*args,permission,SCHEMA,typ,origin,operation,correlation,parent,version,fingerprint,state,signature,now))
                 c.execute("INSERT INTO technical_fabric_outbox VALUES(?,?)",(eid,now))
                 receipt={"schema":SCHEMA,"event_id":eid,"version":version,"disposition":disposition,
@@ -283,7 +283,9 @@ def pending(store,scope,consumer,stream,limit=50):
                 break
             items.append({k:event[k] for k in ("event_id","stream","version","event_type","state","correlation","parent_id")})
             expected+=1
-        return {"schema":SCHEMA,"items":items,"checkpoint":cursor,"gap":bool(len(items)<len(rows)),
+        current=_state(c,scope,stream)
+        gap=len(items)<len(rows) or (len(rows)<limit and expected<=current["version"])
+        return {"schema":SCHEMA,"items":items,"checkpoint":cursor,"gap":gap,
             "delivery":"scoped_pull","external_effect":False}
 
 
@@ -304,6 +306,8 @@ def consume(store,scope,body):
             (*args[:2],consumer,event["event_id"])).fetchone()
         cursor=_checkpoint(c,scope,consumer,stream)
         if receipt:
+            if receipt["version"]!=event["version"] or cursor<event["version"]:
+                raise ValueError("fabric_checkpoint_integrity_hold")
             return {"schema":SCHEMA,"event_id":event["event_id"],"checkpoint":cursor,"idempotent_replay":True,"external_effect":False}
         if event["version"]!=cursor+1:
             return {"schema":SCHEMA,"state":"held","reason":"missing_predecessor" if event["version"]>cursor+1 else "stale_event",

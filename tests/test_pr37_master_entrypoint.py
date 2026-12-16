@@ -86,6 +86,11 @@ for mode in ENTRYPOINTS:
         assert health["ok"] and health["service"] == "master-system", health
         assert health["runtime_contract"] == contract, (health, contract)
         assert contract["entrypoint"] == mode, contract
+        inventory = get("/api/master/component-inventory")
+        topology = get("/api/master/topology")
+        assert inventory["entrypoint"] == topology["entrypoint"] == mode
+        assert not inventory["grants_authority"] and not topology["grants_authority"]
+        assert any(row["id"] == "master.db" for row in inventory["components"])
         if mode != "server":
             brain = get("/api/brain/state")
             assert brain["ok"], brain

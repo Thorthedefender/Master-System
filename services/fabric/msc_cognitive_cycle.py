@@ -54,6 +54,7 @@ from services.fabric.msc_reasoning_deadline import deadline_scope, enter_stage, 
 from services.fabric.msc_reasoning_termination import verify_cycle_termination
 from services.fabric.msc_replay_cache import cache_scope, receipt as replay_cache_receipt, verify_cycle_cache
 from services.fabric.msc_conclusion_revision import snapshot as conclusion_snapshot, verify_cycle_revision, compare as compare_conclusions
+from services.fabric.msc_evidence_rationale import build as build_rationale, verify_cycle_rationale, history_preview
 from services.fabric.msc_context_manifest import explicit_scope
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
@@ -523,6 +524,8 @@ class CognitiveCycleEngine:
         checkpoint()
         evidence["conclusion_revision"]=conclusion_snapshot(result)
         verify_cycle_revision(result)
+        evidence["evidence_rationale"]=build_rationale(result)
+        verify_cycle_rationale(result)
         evidence["structured_inference"]=build_inference(result)
         verify_cycle_inference(result)
         checkpoint()
@@ -657,29 +660,7 @@ class CognitiveCycleEngine:
             output = []
             for row in rows:
                 result = json.loads(row["result_json"])
-                output.append({
-                    "cycle_id": row["cycle_id"],
-                    "goal": row["goal"],
-                    "created_at": row["created_at"],
-                    "confidence": result.get("confidence", 0),
-                    "risks": result.get("risks", []),
-                    "memory_recall": result.get("memory_recall", {}),
-                    "world_context": result.get("world_context", {}),
-                    "action": result.get("action", {}),
-                    "runtime_context": result.get("runtime_context"),
-                    "evidence": result.get("evidence"),
-                    "contradiction_graph": result.get("contradiction_graph"),
-                    "uncertainty": result.get("uncertainty"),
-                    "context_manifest": result.get("context_manifest"),
-                    "context_budget": result.get("context_budget"),
-                    "identity_grounding": result.get("identity_grounding"),
-                    "relationship_grounding": result.get("relationship_grounding"),
-                    "causal_order": result.get("causal_order"),
-                    "lineage": result.get("lineage"),
-                    "cognitive_lifecycle": read_receipts(con,(result.get("runtime_context") or {}).get("run_id")),
-                    "final_conclusion_verified": False,
-                    "trace": result.get("trace", []),
-                })
+                output.append(history_preview(result,row["created_at"],read_receipts(con,(result.get("runtime_context") or {}).get("run_id"))))
             return output
 
     def state(self) -> dict[str, Any]:

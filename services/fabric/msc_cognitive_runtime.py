@@ -38,6 +38,7 @@ from services.fabric.msc_reasoning_deadline import deadline_scope, enter_stage, 
 from services.fabric.msc_reasoning_termination import verify_cycle_termination
 from services.fabric.msc_replay_cache import cache_scope, verify_cycle_cache
 from services.fabric.msc_conclusion_revision import verify_cycle_revision
+from services.fabric.msc_evidence_rationale import verify_cycle_rationale
 from services.fabric.msc_context_manifest import explicit_scope
 
 SCHEMA = "MSC-COGNITIVE-RUNTIME-1.5"
@@ -112,6 +113,7 @@ class CognitiveRuntimeCoordinator:
         verify_cycle_model_response(cycle)
         checkpoint()
         verify_cycle_revision(cycle)
+        verify_cycle_rationale(cycle)
         verify_cycle_inference(cycle)
         checkpoint()
         memory=retained["memory_recall"]
@@ -194,6 +196,7 @@ class CognitiveRuntimeCoordinator:
         verify_cycle_model_response(cycle)
         checkpoint()
         verify_cycle_revision(cycle)
+        verify_cycle_rationale(cycle)
         verify_cycle_inference(cycle)
         checkpoint()
         verify_context(cycle,cycle["context_compression"])

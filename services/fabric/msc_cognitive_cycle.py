@@ -73,6 +73,7 @@ from services.fabric.msc_evidence_sufficiency import assess as assess_sufficienc
 from services.fabric.msc_decision_outcomes import cycle_outcome, verify_cycle_outcome
 from services.fabric.msc_goal_arbitration import assess as assess_arbitration, verify_cycle_arbitration
 from services.fabric.msc_plan_preferences import assess as assess_preferences, verify_cycle_preferences
+from services.fabric.msc_plan_optimization import assess as assess_optimization, limits as validate_plan_limits, verify_cycle_optimization
 from services.fabric.msc_plan_approval import DDL as PLAN_REVIEW_DDL, authorize as authorize_plan_review, review_receipt as plan_review_receipt, store_or_check as store_or_check_plan_review
 from services.fabric.msc_source_dependencies import index as source_index, validate_current, verify_current_cycle
 from services.fabric.msc_replay_cache import bind_dependencies
@@ -282,6 +283,7 @@ class CognitiveCycleEngine:
         normalize_tree(goal,observations,constraints,explicit_scope())
         graph_receipt=validate_plan_graph(goal,observations,constraints,explicit_scope())
         preferences=assess_preferences(goal,observations,constraints,explicit_scope())
+        validate_plan_limits(observations,graph_receipt)
         validate_deadlines(observations,graph_receipt)
         validate_resources(observations,graph_receipt)
         timing_as_of=_now()
@@ -412,6 +414,8 @@ class CognitiveCycleEngine:
         evidence["plan_timing"]=timing
         resources=assess_resources(goal,observations,constraints,explicit_scope(),constraint_projection(logical,evidence,contradiction_graph,observations))
         evidence["plan_resources"]=resources
+        optimization=assess_optimization(goal,observations,constraints,explicit_scope(),constraint_projection(logical,evidence,contradiction_graph,observations))
+        evidence["plan_optimization"]=optimization
         numerical_receipt=check_numerics(observations,constraint_projection(logical,evidence,contradiction_graph,observations))
         evidence["numerical_verification"]=numerical_receipt
         temporal_receipt=check_temporal(observations,constraint_projection(logical,evidence,contradiction_graph,observations))
@@ -428,7 +432,7 @@ class CognitiveCycleEngine:
         sufficiency=assess_sufficiency(evidence,manifest,contradiction_graph,uncertainty_seed)
         evidence["evidence_sufficiency"]=sufficiency
         # Preserve the manifest already bound to the claim receipt; use a derived checklist view.
-        review_manifest={**manifest,"gaps":sorted(set(manifest["gaps"])|({"opposing_evidence_review_required"} if counterexamples["review_hold"] else set())|({"alternative_hypotheses_review_required"} if alternatives["review_hold"] else set())|({"causal_evidence_review_required"} if causal_guard["review_hold"] else set())|({"step_dependency_review_required"} if consistency["review_hold"] else set())|({"hard_constraint_review_required"} if constraint_receipt["review_hold"] else set())|({"numerical_review_required"} if numerical_receipt["review_hold"] else set())|({"temporal_review_required"} if temporal_receipt["review_hold"] else set())|({"context_authority_review_required"} if boundary["review_hold"] else set())|({"reasoning_termination_review_required"} if logical["reasoning_termination"]["review_hold"] else set())|({"domain_review_required"} if domain_receipt["review_hold"] else set())|({"intent_review_required"} if intent_receipt["review_hold"] else set())|({"multi_goal_review_required"} if multi_goal_receipt["review_hold"] else set())|({"goal_normalization_review_required"} if goal_receipt["review_hold"] else set())|({"goal_decomposition_review_required"} if decomposition_receipt["review_hold"] else set())|({"plan_graph_review_required"} if graph_receipt["review_hold"] else set())|({"plan_alternatives_review_required"} if plan_alternatives["review_hold"] else set())|({"plan_feasibility_review_required"} if feasibility["review_hold"] else set())|({"plan_impact_review_required"} if impact["review_hold"] else set())|({"plan_timing_review_required"} if timing["review_hold"] else set())|({"plan_resources_review_required"} if resources["review_hold"] else set())|({"evidence_sufficiency_review_required"} if sufficiency["review_hold"] else set())|({"goal_arbitration_review_required"} if arbitration["review_hold"] else set())|({"plan_preferences_review_required"} if preferences["review_hold"] else set()))}
+        review_manifest={**manifest,"gaps":sorted(set(manifest["gaps"])|({"opposing_evidence_review_required"} if counterexamples["review_hold"] else set())|({"alternative_hypotheses_review_required"} if alternatives["review_hold"] else set())|({"causal_evidence_review_required"} if causal_guard["review_hold"] else set())|({"step_dependency_review_required"} if consistency["review_hold"] else set())|({"hard_constraint_review_required"} if constraint_receipt["review_hold"] else set())|({"numerical_review_required"} if numerical_receipt["review_hold"] else set())|({"temporal_review_required"} if temporal_receipt["review_hold"] else set())|({"context_authority_review_required"} if boundary["review_hold"] else set())|({"reasoning_termination_review_required"} if logical["reasoning_termination"]["review_hold"] else set())|({"domain_review_required"} if domain_receipt["review_hold"] else set())|({"intent_review_required"} if intent_receipt["review_hold"] else set())|({"multi_goal_review_required"} if multi_goal_receipt["review_hold"] else set())|({"goal_normalization_review_required"} if goal_receipt["review_hold"] else set())|({"goal_decomposition_review_required"} if decomposition_receipt["review_hold"] else set())|({"plan_graph_review_required"} if graph_receipt["review_hold"] else set())|({"plan_alternatives_review_required"} if plan_alternatives["review_hold"] else set())|({"plan_feasibility_review_required"} if feasibility["review_hold"] else set())|({"plan_impact_review_required"} if impact["review_hold"] else set())|({"plan_timing_review_required"} if timing["review_hold"] else set())|({"plan_resources_review_required"} if resources["review_hold"] else set())|({"evidence_sufficiency_review_required"} if sufficiency["review_hold"] else set())|({"goal_arbitration_review_required"} if arbitration["review_hold"] else set())|({"plan_preferences_review_required"} if preferences["review_hold"] else set())|({"plan_optimization_review_required"} if optimization["review_hold"] else set()))}
         information=missing_information(manifest=review_manifest,observations=observations,claim_receipt=claim_receipt,
                                         identity=identity_grounding,relationship=relationship_grounding)
         evidence["missing_information"]=information
@@ -607,6 +611,7 @@ class CognitiveCycleEngine:
         verify_cycle_impact(result)
         verify_cycle_timing(result)
         verify_cycle_resources(result)
+        verify_cycle_optimization(result)
         verify_cycle_sufficiency(result)
         evidence["decision_outcome"]=cycle_outcome(result)
         verify_cycle_outcome(result)
@@ -778,6 +783,8 @@ class CognitiveCycleEngine:
                     verify_cycle_arbitration(stored)
                 if "plan_preferences" in stored["evidence"]:
                     verify_cycle_preferences(stored)
+                if "plan_optimization" in stored["evidence"]:
+                    verify_cycle_optimization(stored)
                 stages=read_receipts(con,stored["runtime_context"]["run_id"])
                 if stages.get("core",{}).get("status")!="candidate_complete" or ("executive" in stages and stages["executive"]["status"]!="candidate_complete"):
                     raise ValueError("plan_revision_incomplete")
@@ -828,6 +835,8 @@ class CognitiveCycleEngine:
                 verify_cycle_arbitration(stored)
             if "plan_preferences" in stored["evidence"]:
                 verify_cycle_preferences(stored)
+            if "plan_optimization" in stored["evidence"]:
+                verify_cycle_optimization(stored)
             verify_cycle_plan_revision(stored)
             stages=read_receipts(con,stored["runtime_context"]["run_id"])
             if stages.get("core",{}).get("status")!="candidate_complete" or ("executive" in stages and stages["executive"]["status"]!="candidate_complete"):

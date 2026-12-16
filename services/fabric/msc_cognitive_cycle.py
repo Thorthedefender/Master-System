@@ -1560,13 +1560,20 @@ class CognitiveCycleEngine:
                     autonomy_runs.close(con,run_id,reason,now)
             return autonomy_runs.recover(con,run_id,now)
 
+    def preview_autonomy_schedules(self):
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN")
+            return autonomy_scheduler.preview(con)
+
     @contextual("cycle")
     @arbitrate_cognitive_write
-    def reconcile_autonomy_schedules(self,expected_revision):
+    def reconcile_autonomy_schedules(self,expected_revision,expected_preview_sha256):
         """Trusted internal configuration reconciliation; no caller-supplied schedule."""
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
-            return autonomy_scheduler.reconcile(con,expected_revision,datetime.now(timezone.utc))
+            if type(expected_preview_sha256) is not str or len(expected_preview_sha256)!=64:
+                raise ValueError("scheduler_preview_pin_required")
+            return autonomy_scheduler.reconcile(con,expected_revision,datetime.now(timezone.utc),expected_preview_sha256=expected_preview_sha256)
 
     @contextual("cycle")
     @arbitrate_cognitive_write

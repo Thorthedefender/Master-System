@@ -10,13 +10,14 @@ from services.fabric.msc_goal_normalization import digest
 from services.fabric.msc_plan_approval import unique,ID,expiry
 from services.fabric.msc_autonomy_modes import clock,status as mode_status
 from services.fabric.msc_autonomy_allowlist import ACTIONS,ALLOW
+from services.fabric import msc_autonomy_cadence as cadence
 
 SCHEMA="MSC-AUTONOMY-SCHEDULER-1.0"
 ENV="MSC_MASTER_AUTONOMY_SCHEDULES"
 MAX_SCHEDULES=32
 MAX_REVISIONS=256
-MIN_INTERVAL=60
-MAX_INTERVAL=86400
+MIN_INTERVAL=cadence.MIN_INTERVAL
+MAX_INTERVAL=cadence.MAX_INTERVAL
 FIELDS={"schedule_id","owner","project","action","interval_seconds","enabled"}
 DDL="""CREATE TABLE IF NOT EXISTS cognitive_autonomy_schedule_config(
     revision INTEGER PRIMARY KEY CHECK(revision BETWEEN 1 AND 256),
@@ -59,6 +60,7 @@ def validate_rows(rows):
         if r["schedule_id"] in ids or job in jobs:
             raise ValueError("scheduler_duplicate_identity_or_job")
         ids.add(r["schedule_id"]);jobs.add(job)
+    cadence.assess(rows)
     return sorted(rows,key=lambda r:r["schedule_id"])
 
 def job_key(r):
@@ -113,9 +115,41 @@ def schedule_row(con,sid):
         raise ValueError("scheduler_nomination_missing")
     return r,last
 
-def reconcile(con,expected_revision,now,*,environ=None):
+def preview(con,*,environ=None):
+    desired=policy(environ);old=config(con)
+    ids=[r[0] for r in con.execute("SELECT schedule_id FROM cognitive_autonomy_schedules ORDER BY schedule_id LIMIT 33")]
+    by_id={r["schedule_id"]:r for r in desired}
+    if len(ids)>MAX_SCHEDULES or len(set(ids)|set(by_id))>MAX_SCHEDULES:
+        raise PermissionError("scheduler_registry_capacity")
+    rows=[];changes=[];jobs={}
+    for sid in sorted(set(ids)|set(by_id)):
+        prior=schedule_row(con,sid)
+        before=prior[0]["definition"] if prior else None
+        after=by_id.get(sid)
+        if before is not None and after is not None and (before["owner"],job_key(before))!=(after["owner"],job_key(after)):
+            raise PermissionError("scheduler_owner_or_job_changed")
+        effective=after or {**before,"enabled":False}
+        key=job_key(effective)
+        if key in jobs:
+            raise PermissionError("scheduler_duplicate_job")
+        jobs[key]=sid
+        rows.append([sid,prior[0]["schedule_sha256"] if prior else None])
+        change="add" if before is None else "remove_disable" if after is None else "unchanged" if before==after else "update"
+        changes.append({"schedule_id":sid,"change":change,"previous_enabled":before["enabled"] if before else None,
+            "next_enabled":effective["enabled"],"previous_interval_seconds":before["interval_seconds"] if before else None,
+            "next_interval_seconds":effective["interval_seconds"],
+            "existing_due_time_preserved_if_unchanged":change=="unchanged"})
+    result={"schema":SCHEMA,"config_revision":old["revision"],"config_sha256":old["config_sha256"],
+        "desired_policy_sha256":digest(desired),"registry_sha256":digest(rows),"changes":changes,
+        "cadence":cadence.assess(desired),"execution_allowed":False,"grants_authority":False}
+    return seal(result,"preview_sha256")
+
+def reconcile(con,expected_revision,now,*,environ=None,expected_preview_sha256=None):
     """Apply only exact server policy; caller cannot supply schedules or owner."""
     tx(con); current=clock(now); desired=policy(environ); old=config(con)
+    impact=preview(con,environ=environ)
+    if expected_preview_sha256 is not None and expected_preview_sha256!=impact["preview_sha256"]:
+        raise PermissionError("scheduler_preview_stale")
     if type(expected_revision) is not int or old["revision"]!=expected_revision:
         raise PermissionError("scheduler_config_revision_changed")
     if old["revision"] and old["definitions"]==desired:
@@ -130,6 +164,7 @@ def reconcile(con,expected_revision,now,*,environ=None):
     revision=old["revision"]+1
     material={"schema":SCHEMA,"revision":revision,"previous_sha256":old["config_sha256"],
         "definitions":desired,"policy_sha256":digest(desired),"changed_at":stamp(current),
+        "impact_preview_sha256":impact["preview_sha256"],
         "execution_allowed":False,"grants_authority":False}
     receipt=seal(material,"config_sha256")
     by_id={r["schedule_id"]:r for r in desired}
@@ -144,7 +179,7 @@ def reconcile(con,expected_revision,now,*,environ=None):
                 raise PermissionError("scheduler_owner_or_job_changed")
             if current<expiry(previous["changed_at"]) or (last and current<expiry(last["nominated_at"])):
                 raise PermissionError("scheduler_clock_regressed")
-            next_due=max(expiry(previous["next_due"]),current+timedelta(seconds=definition["interval_seconds"]))
+            next_due=expiry(previous["next_due"]) if definition==old_def else max(expiry(previous["next_due"]),current+timedelta(seconds=definition["interval_seconds"]))
             count=previous["nomination_count"]; last_sha=previous["last_nomination_sha256"]
         else:
             definition=by_id[sid];last=None;count=0;last_sha=None

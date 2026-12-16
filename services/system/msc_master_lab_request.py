@@ -16,10 +16,6 @@ SCHEMA = "MSC-MASTER-LAB-REQUEST-1.0"
 TOKEN_HASH_ENV = "MSC_MASTER_LAB_PREVIEW_TOKEN_SHA256"
 MAX_BYTES = 4096
 _HEX = re.compile(r"[0-9a-f]{64}\Z")
-_SCENARIOS = {
-    "lab.synthetic-simulation": frozenset({"baseline_comparison","resource_budget"}),
-    "lab.invariant-check": frozenset({"state_transition","boundary_rejection"}),
-}
 
 
 def _unique(pairs):
@@ -67,7 +63,10 @@ def preview_request(raw, header, *, environ=None):
     authorize_preview(header,environ=environ)
     if type(raw) is not bytes or not 1<=len(raw)<=MAX_BYTES:
         raise ValueError("invalid_lab_request_size")
-    body = json.loads(raw.decode("utf-8"),object_pairs_hook=_unique,parse_constant=_constant)
+    try:
+        body = json.loads(raw.decode("utf-8"),object_pairs_hook=_unique,parse_constant=_constant)
+    except (ValueError, UnicodeError, RecursionError):
+        raise ValueError("invalid_lab_request_json") from None
     _object(body,("schema","capability_id","revision","registry_revision","scope","data","budget","expected_result"))
     if body["schema"]!=SCHEMA or type(body["capability_id"]) is not str:
         raise ValueError("invalid_lab_request_contract")
@@ -86,7 +85,7 @@ def preview_request(raw, header, *, environ=None):
         raise ValueError("lab_scope_denied")
     data=body["data"]
     _object(data,descriptor.data_fields)
-    if type(data["scenario"]) is not str or data["scenario"] not in _SCENARIOS[descriptor.capability_id]:
+    if type(data["scenario"]) is not str or data["scenario"] not in descriptor.scenarios:
         raise ValueError("unapproved_lab_scenario")
     _integer(data["seed"],0,2**32-1)
     cases=_integer(data["cases"],1,descriptor.max_cases)

@@ -20,6 +20,7 @@ class Descriptor:
     revision: int
     purpose: str
     data_fields: tuple
+    scenarios: tuple
     result_kind: str
     max_cases: int
     max_steps: int
@@ -30,9 +31,9 @@ class Descriptor:
 # corresponding simulator exists or that the owner has approved it.
 DESCRIPTORS = MappingProxyType({d.capability_id:d for d in (
     Descriptor("lab.synthetic-simulation",1,"synthetic_scenario_comparison",
-               ("scenario","seed","cases"),"simulation_summary",100,1000,30),
+               ("scenario","seed","cases"),("baseline_comparison","resource_budget"),"simulation_summary",100,1000,30),
     Descriptor("lab.invariant-check",1,"synthetic_invariant_validation",
-               ("scenario","seed","cases"),"invariant_summary",50,500,15),
+               ("scenario","seed","cases"),("state_transition","boundary_rejection"),"invariant_summary",50,500,15),
 )})
 
 
@@ -70,7 +71,8 @@ def approved_descriptors(*, environ=None):
 
 def descriptor_projection(d):
     return {"capability_id":d.capability_id,"revision":d.revision,"purpose":d.purpose,
-            "data_fields":list(d.data_fields),"result_kind":d.result_kind,
+            "data_fields":list(d.data_fields),"allowed_scenarios":list(d.scenarios),"result_kind":d.result_kind,
+            "data_class":"synthetic_only","result_revision":1,"result_review_only":True,
             "budget_ceiling":{"cases":d.max_cases,"steps":d.max_steps,"seconds":d.max_seconds},
             "approval_scope":"planning_only","runtime_available":False,
             "dispatch_allowed":False,"sandbox_control_allowed":False}

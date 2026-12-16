@@ -38,8 +38,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-126 | Decision correction chain | Supersede incorrect outcome while retaining audit. | PARTIAL_VALIDATION_PENDING |
 | PR37-127 | Plan checkpoints | Resume only from durable verified step; uncertain effect reconciled. | PARTIAL_VALIDATION_PENDING |
 | PR37-128 | Conditional branch rules | Unknown predicate holds rather than choosing guessed path. | IMPLEMENTED_VALIDATION_PENDING |
-| PR37-129 | Compensation registry | Compensating action bound to actual completed effect. | OPEN |
-| PR37-130 | Optional branch failure isolation | Independent required branches proceed; mandatory failure propagates. | OPEN |
+| PR37-129 | Compensation registry | Compensating action bound to actual completed effect. | PARTIAL_VALIDATION_PENDING |
+| PR37-130 | Optional branch failure isolation | Independent required branches proceed; mandatory failure propagates. | PARTIAL_VALIDATION_PENDING |
 | PR37-131 | Parallel plan safety | Concurrent steps have no conflicting read/write dependencies. | OPEN |
 | PR37-132 | Resource reservations | Bound reservations released on terminal outcome. | OPEN |
 | PR37-133 | Deadline feasibility | Report missed deadline risk instead of promising completion. | OPEN |
@@ -219,3 +219,10 @@ Next scoped transaction: PR37-127 (Plan checkpoints).
 PR37-127 `a4e6e58`: durable revision-bound step checkpoint baselines, append-only operator uncertainty reports, dependency-propagated reconciliation holds, idempotent initialization and non-authorizing crash model. PARTIAL: no native pre-effect intent adapter, independent actual effect verification, verified step completion or executable resume path. PR37-128 `d65c101`: bounded three-valued conditional predicates over admitted projections, missing/type-mismatch/scope-unknown holds, mutually exclusive optional branches, mandatory closure protection, dependency propagation and filtering before native alternative scoring; core/executive verification and revision binding. External predicate truth and actual dispatch remain unverified. Fifteen regression methods added, unexecuted; full checkout/runtime verification not performed. Additive checkpoint tables require migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122 and 124–127 remain partial.
 
 Next scoped transaction: PR37-129 (Compensation registry).
+
+
+## PR37 implementation batch 129–130
+
+PR37-129 `bb0b991`: durable compensation review registry bound to exact scope, cycle, plan revision, checkpoint, rollback model and operator review attestation; active catalog revision checks, idempotent registration, isolated exact-effect/target-version matching. PARTIAL: native completed-effect receipts, actual compensation grants, target version verification and dispatch adapters remain absent; all compensation reviews held. PR37-130 `d683cfd`: bounded dependency-aware branch failure isolation integrated with checkpoint recovery, mandatory/optional holds, conditional exclusions and typed synthetic partial-completion model. PARTIAL: actual native step outcomes and independent execution scheduling remain absent; no native completion is certified. Fifteen regression methods added, unexecuted; full checkout/runtime verification not performed. Additive compensation table requires migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127 and 129–130 remain partial.
+
+Next scoped transaction: PR37-131 (Parallel plan safety).

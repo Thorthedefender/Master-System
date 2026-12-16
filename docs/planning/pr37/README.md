@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123 and 128 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122 and 124–127 partially implemented, validation pending; 129–500 remain OPEN. No transaction formally accepted.
+Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123 and 128 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127 and 129–130 partially implemented, validation pending; 131–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -165,8 +165,8 @@ Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 11
 | PR37-126 | PARTIAL_VALIDATION_PENDING | Decision correction chain |
 | PR37-127 | PARTIAL_VALIDATION_PENDING | Plan checkpoints |
 | PR37-128 | IMPLEMENTED_VALIDATION_PENDING | Conditional branch rules |
-| PR37-129 | OPEN | Compensation registry |
-| PR37-130 | OPEN | Optional branch failure isolation |
+| PR37-129 | PARTIAL_VALIDATION_PENDING | Compensation registry |
+| PR37-130 | PARTIAL_VALIDATION_PENDING | Optional branch failure isolation |
 | PR37-131 | OPEN | Parallel plan safety |
 | PR37-132 | OPEN | Resource reservations |
 | PR37-133 | OPEN | Deadline feasibility |
@@ -931,3 +931,10 @@ Next scoped transaction: PR37-127 (Plan checkpoints).
 PR37-127 `a4e6e58`: durable revision-bound step checkpoint baselines, append-only operator uncertainty reports, dependency-propagated reconciliation holds, idempotent initialization and non-authorizing crash model. PARTIAL: no native pre-effect intent adapter, independent actual effect verification, verified step completion or executable resume path. PR37-128 `d65c101`: bounded three-valued conditional predicates over admitted projections, missing/type-mismatch/scope-unknown holds, mutually exclusive optional branches, mandatory closure protection, dependency propagation and filtering before native alternative scoring; core/executive verification and revision binding. External predicate truth and actual dispatch remain unverified. Fifteen regression methods added, unexecuted; full checkout/runtime verification not performed. Additive checkpoint tables require migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122 and 124–127 remain partial.
 
 Next scoped transaction: PR37-129 (Compensation registry).
+
+
+## PR37 implementation batch 129–130
+
+PR37-129 `bb0b991`: durable compensation review registry bound to exact scope, cycle, plan revision, checkpoint, rollback model and operator review attestation; active catalog revision checks, idempotent registration, isolated exact-effect/target-version matching. PARTIAL: native completed-effect receipts, actual compensation grants, target version verification and dispatch adapters remain absent; all compensation reviews held. PR37-130 `d683cfd`: bounded dependency-aware branch failure isolation integrated with checkpoint recovery, mandatory/optional holds, conditional exclusions and typed synthetic partial-completion model. PARTIAL: actual native step outcomes and independent execution scheduling remain absent; no native completion is certified. Fifteen regression methods added, unexecuted; full checkout/runtime verification not performed. Additive compensation table requires migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127 and 129–130 remain partial.
+
+Next scoped transaction: PR37-131 (Parallel plan safety).

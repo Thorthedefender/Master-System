@@ -254,3 +254,5 @@ jobs:
             echo 'Partial implementations, actual external effects, production host acceptance, live LTE reachability and deployment approval are not certified by this gate.'
           } >> "$GITHUB_STEP_SUMMARY"
           [[ "$STATIC" == success && "$REGRESSIONS" == success && "$ACCEPTANCE" == success && "$MIGRATION" == success ]]
+
+# Validation round 2: retest repaired head bb68911 (all jobs, transactions 001-150).

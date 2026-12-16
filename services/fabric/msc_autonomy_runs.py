@@ -8,7 +8,7 @@ from services.fabric import msc_autonomy_budget as budget
 from services.fabric import msc_autonomy_modes as modes
 from services.fabric import msc_autonomy_allowlist as allowlist
 from services.fabric.msc_goal_normalization import digest
-from services.fabric.msc_plan_revision import verify_cycle_plan_revision
+from services.fabric.msc_plan_revision import verify_cycle_plan_revision,MATERIAL
 from services.fabric.msc_plan_approval import expiry
 
 SCHEMA="MSC-AUTONOMY-RUN-1.0"
@@ -18,7 +18,10 @@ REASONS=frozenset({"review_closed","cancelled","corrected","superseded","rejecte
 DDL="""CREATE TABLE IF NOT EXISTS cognitive_autonomy_runs(
     run_id TEXT PRIMARY KEY REFERENCES cognitive_autonomy_budgets(run_id),
     cycle_id TEXT NOT NULL UNIQUE REFERENCES cognitive_cycles(cycle_id),
-    run_json TEXT NOT NULL,checkpoint_json TEXT NOT NULL,terminal_json TEXT);"""
+    run_json TEXT NOT NULL,checkpoint_json TEXT NOT NULL,terminal_json TEXT);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_autonomy_active_run_key
+    ON cognitive_autonomy_runs(json_extract(run_json,'$.binding.active_key_sha256'))
+    WHERE terminal_json IS NULL;"""
 
 def seal(r,key):
     return {**r,key:digest(r)}
@@ -48,7 +51,28 @@ def binding(cycle,admission):
         or admission.get("execution_allowed") is not False or admission.get("claim_allowed") is not False
         or admission.get("invocation_allowed") is not False):
         raise PermissionError("autonomy_run_binding_denied")
+    # Canonical material rather than fuzzy similarity or volatile cycle IDs.
+    revision_material={k:pin.get(k) for k in sorted(set(MATERIAL.values())|{"alternatives_sha256","expected_effects_sha256","objective_sha256"})}
+    material["active_key_sha256"]=digest(["MSC-AUTONOMY-ACTIVE-KEY-1.0",material["project"],
+        material["scope_sha256"],material["objective_sha256"],revision_material])
     return material
+
+def matches_binding(cycle,admission,run):
+    current=binding(cycle,admission)
+    if "active_key_sha256" not in run["binding"]:
+        current.pop("active_key_sha256")
+    return current==run["binding"]
+
+def require_unique_active(con,material):
+    rows=con.execute("SELECT run_id FROM cognitive_autonomy_runs WHERE terminal_json IS NULL ORDER BY run_id LIMIT 1025").fetchall()
+    if len(rows)>1024:
+        raise PermissionError("autonomy_active_run_registry_capacity")
+    for (rid,) in rows:
+        existing,_,_,_=load(con,rid)
+        old=existing["binding"]
+        same_scope=all(old[k]==material[k] for k in ("project","scope_sha256","objective_sha256"))
+        if old.get("active_key_sha256")==material["active_key_sha256"] or ("active_key_sha256" not in old and same_scope):
+            raise PermissionError("autonomy_equivalent_active_run")
 
 def checkpoint(run,base,used,attempts,head,last):
     return seal({"schema":SCHEMA,"run_id":run["run_id"],"run_sha256":run["run_sha256"],
@@ -80,6 +104,7 @@ def load(con,run_id):
 def open_run(con,run_id,cycle,admission,limits,expires_at,now,*,environ=None):
     budget.require_tx(con)
     material=binding(cycle,admission)
+    require_unique_active(con,material)
     bound=digest(material)
     base=budget.open_budget(con,run_id,cycle["cycle_id"],bound,limits,expires_at,now,environ=environ)
     run=seal({"schema":SCHEMA,"run_id":run_id,"binding":material,"binding_sha256":bound,
@@ -93,7 +118,7 @@ def open_run(con,run_id,cycle,admission,limits,expires_at,now,*,environ=None):
 def charge(con,run_id,cycle,admission,attempt_id,parent_attempt_id,cost,now,*,environ=None):
     budget.require_tx(con)
     run,cp,terminal,base=load(con,run_id)
-    if terminal is not None or binding(cycle,admission)!=run["binding"]:
+    if terminal is not None or not matches_binding(cycle,admission,run):
         raise PermissionError("autonomy_run_terminal_or_binding_changed")
     debit=budget.charge(con,run_id,run["binding_sha256"],attempt_id,parent_attempt_id,cost,
         admission["admission_sha256"],now,environ=environ)

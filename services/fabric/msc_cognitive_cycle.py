@@ -247,7 +247,7 @@ class CognitiveCycleEngine:
             con.executescript(decision_feedback.DDL)
             con.execute(autonomy_modes.DDL)
             con.executescript(autonomy_budget.DDL)
-            con.execute(autonomy_runs.DDL)
+            con.executescript(autonomy_runs.DDL)
             con.executescript(autonomy_scheduler.DDL)
             con.execute(autonomy_due_inventory.DDL)
             con.executescript(autonomy_tasks.DDL)
@@ -1499,6 +1499,7 @@ class CognitiveCycleEngine:
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             stored,admission,now=self._autonomy_admission(con,headers,body,request,review)
+            autonomy_pause.require_open(con)
             mode=autonomy_modes.stored(con)
             expires=min(autonomy_expiry(review["expires_at"]),autonomy_expiry(mode["expires_at"]),
                 autonomy_expiry(stored["evidence"]["decision_validity"]["expires_at"]))
@@ -1513,6 +1514,7 @@ class CognitiveCycleEngine:
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             stored,admission,now=self._autonomy_admission(con,headers,body,request,review)
+            autonomy_pause.require_open(con)
             return autonomy_runs.charge(con,run_id,stored,admission,attempt_id,parent_attempt_id,cost,now)
 
     @contextual("cycle")
@@ -1524,7 +1526,7 @@ class CognitiveCycleEngine:
             con.execute("BEGIN IMMEDIATE")
             stored,admission,now=self._autonomy_admission(con,headers,body,request,review)
             run,_,_,_=autonomy_runs.load(con,run_id)
-            if autonomy_runs.binding(stored,admission)!=run["binding"]:
+            if not autonomy_runs.matches_binding(stored,admission,run):
                 raise PermissionError("autonomy_run_binding_changed")
             return autonomy_runs.close(con,run_id,"review_closed",now)
 

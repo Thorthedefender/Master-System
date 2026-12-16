@@ -22,8 +22,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-160 | Worker lease fencing | One claim owner; expired worker cannot commit. | PARTIAL_VALIDATION_PENDING |
 | PR37-161 | Dispatch uncertainty | Ambiguous external effect held for reconciliation, never blindly resent. | PARTIAL_VALIDATION_PENDING |
 | PR37-162 | Attempt receipt identity | Durable attempt ID, reason and timestamp; replay idempotent. | PARTIAL_VALIDATION_PENDING |
-| PR37-163 | Retry classification | Only typed transient errors retried. | OPEN |
-| PR37-164 | Backoff and jitter | Capped delay and retry budget prevent storm. | OPEN |
+| PR37-163 | Retry classification | Only typed transient errors retried. | PARTIAL_VALIDATION_PENDING |
+| PR37-164 | Backoff and jitter | Capped delay and retry budget prevent storm. | PARTIAL_VALIDATION_PENDING |
 | PR37-165 | Retry budget preservation | Requeue cannot reset attempts or extend authority. | OPEN |
 | PR37-166 | Dead-letter inventory | Paged reasons and recovery prerequisites; no silent reopen. | OPEN |
 | PR37-167 | Scoped replay | Exact revision, preview digest and grant; prior failure retained. | OPEN |
@@ -156,4 +156,8 @@ PR37-159 `4aa5044`: bounded retained-task review fairness, least-recently-reserv
 
 PR37-161 `30691ca`: typed, generation-bound uncertainty evidence intake, atomic durable schedule quarantine, task HELD transition when possible, independent task-event fence and bounded reconciliation inventory. No retry or clearance authority; a late report with the latest lease may be recorded after expiry or local cancellation. PARTIAL: no native dispatch, external send/timeout integration, or independently verified reconciliation; older superseded lease reports not accepted. PR37-162 `3a57596`: stable task/generation attempt identities, append-only start and typed acknowledgment receipts, exact pin and idempotency checks, pending-attempt reservation/nomination holds and explicit expired-attempt recovery to uncertainty. PARTIAL: local review only, not actual worker attempt/transport receipts; replays require latest lease and no native retry adapter exists. Sixteen new regression methods submitted but unexecuted. Additive tables/indexes require migration/rollback verification; bounded retained-history scan cost and corruption/deletion resilience require load and recovery testing. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
 
-Next scoped transaction: PR37-163 (Retry classification).
+## PR37 implementation batch 163–164
+
+PR37-163 `d302bca`: closed typed local-failure taxonomy, exact lease/start binding, append-only classification and acknowledgment, unknown/transport reconciliation quarantine, permanent permission/integrity/policy holds, and local-only transient candidacy. PARTIAL: evidence intake is trusted internal reporting, not verified native exception classification; no external retries or automatic clearance. PR37-164 `9deb798`: deterministic bounded exponential delay with attempt/schedule-derived jitter, retained classification history, exact not-before admission fence in fair selection, reservation and nomination/materialization, and provisional four-transient-failure lifetime schedule cap. PARTIAL: no native dispatcher, actual concurrent workload measurements, scheduler wakeup, or reviewed reset/archival policy. Fifteen new regression methods submitted but unexecuted. Backoff base 4 seconds, cap 30 seconds, maximum four retained transient failures, no success reset; policy constants provisional. Additive classification table requires migration/rollback testing; retained-history scan cost and deletion resilience remain outstanding. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+Next scoped transaction: PR37-165 (Retry budget preservation).

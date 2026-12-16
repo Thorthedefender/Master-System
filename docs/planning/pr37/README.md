@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128, 137, 143, 146–148 and 156–157 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–155 and 158–162 partially implemented, validation pending; 163–500 remain OPEN. No transaction formally accepted.
+Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128, 137, 143, 146–148 and 156–157 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–155 and 158–164 partially implemented, validation pending; 165–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -199,8 +199,8 @@ Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 11
 | PR37-160 | PARTIAL_VALIDATION_PENDING | Worker lease fencing |
 | PR37-161 | PARTIAL_VALIDATION_PENDING | Dispatch uncertainty |
 | PR37-162 | PARTIAL_VALIDATION_PENDING | Attempt receipt identity |
-| PR37-163 | OPEN | Retry classification |
-| PR37-164 | OPEN | Backoff and jitter |
+| PR37-163 | PARTIAL_VALIDATION_PENDING | Retry classification |
+| PR37-164 | PARTIAL_VALIDATION_PENDING | Backoff and jitter |
 | PR37-165 | OPEN | Retry budget preservation |
 | PR37-166 | OPEN | Dead-letter inventory |
 | PR37-167 | OPEN | Scoped replay |
@@ -1043,4 +1043,8 @@ PR37-159 `4aa5044`: bounded retained-task review fairness, least-recently-reserv
 
 PR37-161 `30691ca`: typed, generation-bound uncertainty evidence intake, atomic durable schedule quarantine, task HELD transition when possible, independent task-event fence and bounded reconciliation inventory. No retry or clearance authority; a late report with the latest lease may be recorded after expiry or local cancellation. PARTIAL: no native dispatch, external send/timeout integration, or independently verified reconciliation; older superseded lease reports not accepted. PR37-162 `3a57596`: stable task/generation attempt identities, append-only start and typed acknowledgment receipts, exact pin and idempotency checks, pending-attempt reservation/nomination holds and explicit expired-attempt recovery to uncertainty. PARTIAL: local review only, not actual worker attempt/transport receipts; replays require latest lease and no native retry adapter exists. Sixteen new regression methods submitted but unexecuted. Additive tables/indexes require migration/rollback verification; bounded retained-history scan cost and corruption/deletion resilience require load and recovery testing. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
 
-Next scoped transaction: PR37-163 (Retry classification).
+## PR37 implementation batch 163–164
+
+PR37-163 `d302bca`: closed typed local-failure taxonomy, exact lease/start binding, append-only classification and acknowledgment, unknown/transport reconciliation quarantine, permanent permission/integrity/policy holds, and local-only transient candidacy. PARTIAL: evidence intake is trusted internal reporting, not verified native exception classification; no external retries or automatic clearance. PR37-164 `9deb798`: deterministic bounded exponential delay with attempt/schedule-derived jitter, retained classification history, exact not-before admission fence in fair selection, reservation and nomination/materialization, and provisional four-transient-failure lifetime schedule cap. PARTIAL: no native dispatcher, actual concurrent workload measurements, scheduler wakeup, or reviewed reset/archival policy. Fifteen new regression methods submitted but unexecuted. Backoff base 4 seconds, cap 30 seconds, maximum four retained transient failures, no success reset; policy constants provisional. Additive classification table requires migration/rollback testing; retained-history scan cost and deletion resilience remain outstanding. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+Next scoped transaction: PR37-165 (Retry budget preservation).

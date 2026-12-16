@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–043 implementation submitted, validation pending; 044–500 remain OPEN. No transaction formally accepted.
+Transactions 001–045 implementation submitted, validation pending; 046–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -80,8 +80,8 @@ Transactions 001–043 implementation submitted, validation pending; 044–500 r
 | PR37-041 | IMPLEMENTED_VALIDATION_PENDING | Environment separation |
 | PR37-042 | IMPLEMENTED_VALIDATION_PENDING | Lab interface registry |
 | PR37-043 | IMPLEMENTED_VALIDATION_PENDING | Master-to-Lab request schema |
-| PR37-044 | OPEN | Lab result trust boundary |
-| PR37-045 | OPEN | Operational coverage audit |
+| PR37-044 | IMPLEMENTED_VALIDATION_PENDING | Lab result trust boundary |
+| PR37-045 | IMPLEMENTED_VALIDATION_PENDING | Operational coverage audit |
 | PR37-046 | OPEN | PR36 native integration map |
 | PR37-047 | OPEN | Runtime convergence |
 | PR37-048 | OPEN | System invariants fault suite |

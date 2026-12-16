@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from services.system.msc_master_coverage import audit_sources, coverage_report, source_refs
+from services.system.msc_master_coverage import audit_sources, coverage_report, source_refs, constant_route_refs
 
 
 class OperationalCoverageTests(unittest.TestCase):
@@ -44,3 +44,9 @@ class OperationalCoverageTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     coverage_report("server",tmp,query)
             self.assertEqual(coverage_report("server",tmp)["status"],"gaps_detected")
+
+    def test_imported_route_must_have_path_comparison(self):
+        self.assertEqual(constant_route_refs("from fake import CONTRACT_PATH"),set())
+        self.assertEqual(constant_route_refs("if u.path == CONTRACT_PATH: pass"),{"/api/master/runtime-contract"})
+        _,gaps,_,_=audit_sources("server",{"server.py":"from fake import CONTRACT_PATH"},{"server.py":[]})
+        self.assertTrue(any(g.get("route")=="/api/master/runtime-contract" and g["reason"]=="reviewed_reference_missing" for g in gaps))

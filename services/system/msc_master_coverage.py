@@ -51,16 +51,37 @@ _DOMAINS={
 }
 # Imported fixed path constants wired in the base handler. The native catalog
 # is cross-checked independently, not considered evidence of invocation.
-_CONSTANT_ROUTES=frozenset({
-    "/api/master/runtime-contract","/api/master/component-inventory","/api/master/topology",
-    "/api/master/capability-catalog","/api/master/compatibility","/api/master/boot-readiness",
-    "/api/master/lifecycle","/api/master/capability-health","/api/master/degraded-policy",
-    "/api/master/configuration-provenance","/api/master/configuration-rollout",
-    "/api/master/feature-matrix","/api/master/component-contracts","/api/master/inspection",
-    "/api/master/state-export","/api/master/record-integrity","/api/master/reconstruction-preview",
-    "/api/master/lab-interface-registry","/api/master/lab-request-preview",
-    "/api/master/lab-result-review-preview",COVERAGE_PATH,
-})
+_CONSTANT_ROUTES={
+    "CONTRACT_PATH":"/api/master/runtime-contract",
+    "INVENTORY_PATH":"/api/master/component-inventory",
+    "TOPOLOGY_PATH":"/api/master/topology",
+    "CATALOG_PATH":"/api/master/capability-catalog",
+    "COMPATIBILITY_PATH":"/api/master/compatibility",
+    "READINESS_PATH":"/api/master/boot-readiness",
+    "LIFECYCLE_PATH":"/api/master/lifecycle",
+    "HEALTH_MATRIX_PATH":"/api/master/capability-health",
+    "POLICY_PATH":"/api/master/degraded-policy",
+    "PROVENANCE_PATH":"/api/master/configuration-provenance",
+    "ROLLOUT_PATH":"/api/master/configuration-rollout",
+    "FEATURE_PATH":"/api/master/feature-matrix",
+    "COMPONENT_CONTRACT_PATH":"/api/master/component-contracts",
+    "INSPECTION_PATH":"/api/master/inspection",
+    "EXPORT_PATH":"/api/master/state-export",
+    "INTEGRITY_PATH":"/api/master/record-integrity",
+    "RECONSTRUCTION_PATH":"/api/master/reconstruction-preview",
+    "LAB_REGISTRY_PATH":"/api/master/lab-interface-registry",
+    "LAB_REQUEST_PATH":"/api/master/lab-request-preview",
+    "LAB_RESULT_PATH":"/api/master/lab-result-review-preview",
+    "COVERAGE_PATH":COVERAGE_PATH,
+}
+
+
+def constant_route_refs(text):
+    # Require a source-level path comparison, not just an import or a
+    # degraded allowlist mention. The names/values remain reviewed declarations.
+    return {route for name,route in _CONSTANT_ROUTES.items()
+            if re.search(r"\b(?:path|u\.path)\s*==\s*"+re.escape(name)+r"\b",text)}
+
 
 
 def _bounded_text(path, max_bytes):
@@ -105,11 +126,15 @@ def audit_sources(entrypoint, sources, baseline):
         if file not in sources or file not in baseline:
             gaps.append({"source":file,"reason":"source_or_review_baseline_unavailable"})
             continue
-        refs=source_refs(sources[file])
+        try:
+            refs=source_refs(sources[file])
+        except ValueError:
+            gaps.append({'source':file,'reason':'source_reference_budget_exceeded'})
+            continue
         reviewed=set(baseline[file])
         if profile=="server":
-            refs|=_CONSTANT_ROUTES
-            reviewed|=_CONSTANT_ROUTES
+            refs|=constant_route_refs(sources[file])
+            reviewed|=set(_CONSTANT_ROUTES.values())
         observed|=refs
         for route in sorted(refs):
             family=route.split("/")[2]

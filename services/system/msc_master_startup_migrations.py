@@ -17,6 +17,8 @@ import sqlite3
 import time
 from types import MappingProxyType
 
+from services.system.msc_master_ownership import owned_path
+
 BASE = "master.base.v1"
 LIFECYCLE = "master.lifecycle-journal.v1"
 PROXY = "master.proxy-active.v1"
@@ -149,7 +151,12 @@ def _verify(con, reference, statements):
 
 def _read_checkpoints(con, reference):
     _verify(con, reference, (CHECKPOINT,))
-    rows = dict(con.execute("SELECT migration_id,fingerprint FROM master_startup_migration"))
+    checkpoints = con.execute("SELECT migration_id,fingerprint,applied_ms FROM master_startup_migration").fetchall()
+    if any(type(key) is not str or type(fingerprint) is not str
+           or type(applied_ms) is not int or applied_ms < 0
+           for key, fingerprint, applied_ms in checkpoints):
+        raise MigrationError("invalid_migration_checkpoint")
+    rows = {key: fingerprint for key, fingerprint, _ in checkpoints}
     for key, fingerprint in rows.items():
         step = _CATALOG.get(key)
         if step is None:
@@ -168,10 +175,12 @@ def apply_startup_migrations(path, targets, *, allow_create=False):
     This internal bootstrap function is not an HTTP mutation or an approval.
     Existing databases are opened rw; only the base initializer creates a DB.
     """
-    path = Path(path).resolve()
-    if path.name != "master.db" or (allow_create and tuple(targets) != (BASE,)):
+    path = Path(path)
+    targets = tuple(targets)
+    if path.name != "master.db" or not targets or (allow_create and targets != (BASE,)):
         raise MigrationError("invalid_migration_store")
-    plan = ordered_steps(tuple(targets))
+    path = owned_path(path.parent, "server", path.name)
+    plan = ordered_steps(targets)
     mode = "rwc" if allow_create else "rw"
     applied, existing = [], []
     with closing(sqlite3.connect(":memory:")) as reference:

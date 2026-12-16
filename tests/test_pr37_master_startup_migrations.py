@@ -113,3 +113,18 @@ class StartupMigrationTests(unittest.TestCase):
             with self.assertRaises(MigrationError):
                 apply_startup_migrations(path, (PROXY,), allow_create=True)
             self.assertFalse(path.exists())
+
+    def test_aliased_store_rejected(self):
+        from services.system.msc_master_ownership import OwnershipError
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "master.db"
+            other = Path(tmp) / "other.db"
+            sqlite3.connect(other).close()
+            try:
+                path.symlink_to(other)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlink unavailable")
+            with self.assertRaises(OwnershipError):
+                apply_startup_migrations(path, (BASE,), allow_create=True)
+            with closing(sqlite3.connect(other)) as con:
+                self.assertEqual(con.execute("SELECT name FROM sqlite_master").fetchall(), [])

@@ -16,7 +16,7 @@ MAX_RAW=1024*1024
 MAX_ENCODED=2*MAX_RAW
 FIELDS=("goal","observations","constraints","memory_recall","world_context",
         "associative_reasoning","evidence","context_manifest","context_budget",
-        "identity_grounding","relationship_grounding","risks","confidence")
+        "identity_grounding","relationship_grounding","contradiction_graph","risks","confidence")
 
 
 def source_projection(cycle):

@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from services.storage.msc_sqlite import durable_connect
+from services.fabric.msc_contradiction_graph import guarded_rounds
 from typing import Any
 
 
@@ -203,7 +204,7 @@ class LogicRuleStore:
                 "SELECT * FROM logic_rules ORDER BY enabled DESC, priority DESC, created_at ASC"
             ).fetchall()]
 
-    def evaluate(self, facts: dict[str, Any], *, max_rounds: int = 8, protected_keys=(), blocked_key=None) -> dict[str, Any]:
+    def evaluate(self, facts: dict[str, Any], *, max_rounds: int = 8, protected_keys=(), blocked_key=None, preserve_conflicts=False) -> dict[str, Any]:
         if not isinstance(facts, dict):
             raise ValueError("facts must be an object")
         max_rounds = max(1, min(16, int(max_rounds)))
@@ -222,45 +223,52 @@ class LogicRuleStore:
             except (TypeError,ValueError,RecursionError,OverflowError):
                 pass
 
-        for round_no in range(1, max_rounds + 1):
-            changed = False
-            for rule in rules:
-                if not rule["enabled"] or rule["rule_id"] in fired:
-                    continue
-                checks = []
-                matched = True
-                for condition in rule["when"]:
-                    actual = current.get(condition["fact"])
-                    passed = _compare(actual, condition["op"], condition.get("value"))
-                    checks.append({**condition, "actual": actual, "passed": passed})
-                    if not passed:
-                        matched = False
-                if not matched:
-                    continue
-                derived, held = {}, {}
-                proposed = dict(rule["then"])
-                for key, value in proposed.items():
-                    if (blocked_key is not None and blocked_key(key)) or key in protected:
-                        if key not in current or current[key] != value:
-                            held[key] = value
+        contested_keys=[]
+        derivations_held=False
+        if preserve_conflicts:
+            if len(facts)>300 or len(rules)>1000 or not rule_projection["complete"]:
+                raise ValueError("native_rule_input_budget_exceeded")
+            current,trace,contested_keys,derivations_held=guarded_rounds(facts,rules,max_rounds,protected,blocked_key,_compare)
+        else:
+            for round_no in range(1, max_rounds + 1):
+                changed = False
+                for rule in rules:
+                    if not rule["enabled"] or rule["rule_id"] in fired:
                         continue
-                    if key not in current or current[key] != value:
-                        current[key] = value
-                        derived[key] = value
-                        changed = True
-                fired.add(rule["rule_id"])
-                trace.append({
-                    "round": round_no,
-                    "rule_id": rule["rule_id"],
-                    "name": rule["name"],
-                    "priority": rule["priority"],
-                    "checks": checks,
-                    "derived": derived,
-                    "proposed": proposed,
-                    "held": held,
-                })
-            if not changed:
-                break
+                    checks = []
+                    matched = True
+                    for condition in rule["when"]:
+                        actual = current.get(condition["fact"])
+                        passed = _compare(actual, condition["op"], condition.get("value"))
+                        checks.append({**condition, "actual": actual, "passed": passed})
+                        if not passed:
+                            matched = False
+                    if not matched:
+                        continue
+                    derived, held = {}, {}
+                    proposed = dict(rule["then"])
+                    for key, value in proposed.items():
+                        if (blocked_key is not None and blocked_key(key)) or key in protected:
+                            if key not in current or current[key] != value:
+                                held[key] = value
+                            continue
+                        if key not in current or current[key] != value:
+                            current[key] = value
+                            derived[key] = value
+                            changed = True
+                    fired.add(rule["rule_id"])
+                    trace.append({
+                        "round": round_no,
+                        "rule_id": rule["rule_id"],
+                        "name": rule["name"],
+                        "priority": rule["priority"],
+                        "checks": checks,
+                        "derived": derived,
+                        "proposed": proposed,
+                        "held": held,
+                    })
+                if not changed:
+                    break
 
         evaluation_id = str(uuid.uuid4())
         result = {
@@ -270,6 +278,8 @@ class LogicRuleStore:
             "facts": current,
             "trace": trace,
             "fired_rules": len(trace),
+            "contradiction_guard": {"enabled":preserve_conflicts,"contested_keys":contested_keys,
+                "all_rule_derivations_held":derivations_held,"automatic_winner":None},
             "bounded": True,
             "external_execution": False,
         }

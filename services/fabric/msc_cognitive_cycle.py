@@ -30,6 +30,7 @@ from services.fabric.msc_identity_grounding import split_identity_claims, identi
 from services.fabric.msc_relationship_grounding import split_relationship_claims, relationship_key, hold_legacy_edges
 from services.fabric.msc_context_budget import ContextBudget, allocate_memory, allocate_world, allocate_associations
 from services.fabric.msc_context_compression import compress_context, verify_context
+from services.fabric.msc_contradiction_graph import build_graph
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
@@ -288,7 +289,7 @@ class CognitiveCycleEngine:
             "may_execute": False,
         }
         facts = {**grounded_observations, **runtime_facts}
-        logical = self.logic.evaluate(facts, protected_keys=set(facts) | SAFETY_KEYS, blocked_key=lambda key: identity_key(key) or relationship_key(key))
+        logical = self.logic.evaluate(facts, protected_keys=set(facts) | SAFETY_KEYS, blocked_key=lambda key: identity_key(key) or relationship_key(key),preserve_conflicts=True)
         manifest = build_manifest(goal=goal,constraints=constraints,observations=observations,
             memory=memory_recall,world=world_context,reasoning=reasoning,logical=logical,
             memory_available=self.memory is not None,world_available=self.world is not None,
@@ -296,6 +297,11 @@ class CognitiveCycleEngine:
         manifest["context_budget"]=budget_receipt
         if any(sum(v.values()) for v in budget_receipt["omitted"].values()):
             manifest["gaps"]=sorted(set(manifest["gaps"])|{"optional_context_omitted_by_budget"})
+            manifest["status"]="context_gaps"
+        evidence=evidence_envelope(observations,runtime_facts,logical)
+        contradiction_graph=build_graph(evidence,world_context)
+        if contradiction_graph["count"]:
+            manifest["gaps"]=sorted(set(manifest["gaps"])|{"unresolved_competing_claims"})
             manifest["status"]="context_gaps"
         derived = logical["facts"]
         self._phase(trace, "logic", "working_memory", "logic", 0.86, f"Evaluated {logical['fired_rules']} matching data rules over memory, world-state and active facts.")
@@ -306,6 +312,10 @@ class CognitiveCycleEngine:
         self._phase(trace, "uncertainty", "logic", "uncertainty", 0.66, "Carried confidence, prediction calibration and missing-evidence signals into arbitration.")
 
         risks = []
+        if contradiction_graph["count"]:
+            risks.append("Competing typed claims remain unresolved; both origins are retained, and no automatic winner is selected.")
+        if logical["contradiction_guard"]["all_rule_derivations_held"]:
+            risks.append("Rule derivations are held because conflicting proposals were detected.")
         if any(sum(v.values()) for v in budget_receipt["omitted"].values()):
             risks.append("Optional context was omitted by the bounded allocation; mandatory constraints remain intact.")
         if relationship_grounding["held_claim_count"] or world_context.get("relationship_grounding",{}).get("candidate_edges_held"):
@@ -366,7 +376,8 @@ class CognitiveCycleEngine:
             "world_context": world_context,
             "associative_reasoning": reasoning,
             "logic": logical,
-            "evidence": evidence_envelope(observations, runtime_facts, logical),
+            "evidence": evidence,
+            "contradiction_graph": contradiction_graph,
             "context_manifest": manifest,
             "context_budget": budget_receipt,
             "identity_grounding": identity_grounding,
@@ -493,6 +504,7 @@ class CognitiveCycleEngine:
                     "action": result.get("action", {}),
                     "runtime_context": result.get("runtime_context"),
                     "evidence": result.get("evidence"),
+                    "contradiction_graph": result.get("contradiction_graph"),
                     "context_manifest": result.get("context_manifest"),
                     "context_budget": result.get("context_budget"),
                     "identity_grounding": result.get("identity_grounding"),

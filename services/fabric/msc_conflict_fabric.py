@@ -143,7 +143,15 @@ class ConflictResolutionStore:
         cycle_id = str(cycle.get("cycle_id") or "").strip()
         if not cycle_id:
             raise ValueError("cycle_id is required")
-        claims = self._extract_claims(cycle)
+        graph=cycle.get("contradiction_graph")
+        if graph is not None:
+            if graph.get("schema")!="MSC-COGNITIVE-CONTRADICTION-GRAPH-1.0" or graph.get("scan_complete_for_projection") is not True:
+                raise ValueError("invalid_native_contradiction_graph")
+            claims={row["claim_key"]:row["candidates"] for row in graph["disagreements"]}
+            if len(claims)!=graph["count"]:
+                raise ValueError("contradiction_address_collision")
+        else:
+            claims = self._extract_claims(cycle)
         detected: list[dict[str, Any]] = []
         now = _now()
         with self._lock, self._connect() as con:

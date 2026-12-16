@@ -20,6 +20,7 @@ from services.system.msc_master_lab_request import LAB_REQUEST_PATH, request_htt
 from services.system.msc_master_lab_result import LAB_RESULT_PATH, result_http
 from services.system.msc_master_coverage import COVERAGE_PATH, coverage_report
 from services.system.msc_master_pr36_integration import PATH as PR36_MAP_PATH, integration_report
+from services.system.msc_master_architecture_acceptance import ARCHITECTURE_PATH, acceptance_report
 
 from services.system.msc_master_ownership import claim_entrypoint, owned_path, state_root, OwnershipError
 from services.system.msc_master_startup_migrations import BASE, apply_startup_migrations
@@ -390,6 +391,10 @@ def safe_path(rel):
     return p if p==ROOT or ROOT in p.parents else None
 
 def api(method,path,body,query=""):
+    if path == ARCHITECTURE_PATH:
+        if method != 'GET': return 405, {'ok':False,'error':'architecture_acceptance_read_only'}
+        if query: return 400, {'ok':False,'error':'invalid_architecture_query'}
+        return 200, acceptance_report('server',ROOT)
     if path == PR36_MAP_PATH:
         if method != 'GET': return 405, {'ok':False,'error':'integration_map_read_only'}
         if query: return 400, {'ok':False,'error':'invalid_integration_map_query'}
@@ -599,7 +604,7 @@ class H(BaseHTTPRequestHandler):
             return False
         # Only explicitly approved read-only diagnostics remain available in degraded boot.
         safe = {'/api/health', CONTRACT_PATH, INVENTORY_PATH, TOPOLOGY_PATH,
-                CATALOG_PATH, COMPATIBILITY_PATH, READINESS_PATH, LIFECYCLE_PATH, HEALTH_MATRIX_PATH, POLICY_PATH, PROVENANCE_PATH, ROLLOUT_PATH, FEATURE_PATH, COMPONENT_CONTRACT_PATH, INSPECTION_PATH, INTEGRITY_PATH, LAB_REGISTRY_PATH, COVERAGE_PATH, PR36_MAP_PATH}
+                CATALOG_PATH, COMPATIBILITY_PATH, READINESS_PATH, LIFECYCLE_PATH, HEALTH_MATRIX_PATH, POLICY_PATH, PROVENANCE_PATH, ROLLOUT_PATH, FEATURE_PATH, COMPONENT_CONTRACT_PATH, INSPECTION_PATH, INTEGRITY_PATH, LAB_REGISTRY_PATH, COVERAGE_PATH, PR36_MAP_PATH, ARCHITECTURE_PATH}
         route = urlparse(self.path).path
         if route in safe:
             return False
@@ -610,6 +615,9 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         if self._boot_read_held(): return
         u=urlparse(self.path)
+        if u.path == ARCHITECTURE_PATH:
+            if u.query: return self.json(400, {'ok':False,'error':'invalid_architecture_query'})
+            return self.json(200, acceptance_report(self.runtime_entrypoint,ROOT))
         if u.path == PR36_MAP_PATH:
             if u.query: return self.json(400, {'ok':False,'error':'invalid_integration_map_query'})
             return self.json(200, integration_report(ROOT,self.runtime_entrypoint))

@@ -74,6 +74,7 @@ _CONSTANT_ROUTES={
     "LAB_RESULT_PATH":"/api/master/lab-result-review-preview",
     "COVERAGE_PATH":COVERAGE_PATH,
     "PR36_MAP_PATH":"/api/master/pr36-integration-map",
+    "ARCHITECTURE_PATH":"/api/master/architecture-acceptance",
 }
 
 
@@ -172,8 +173,7 @@ def audit_sources(entrypoint, sources, baseline):
     return rows,gaps,registry,stores
 
 
-def coverage_report(entrypoint, root, query=""):
-    limit,offset=_page(query)
+def collect_coverage(entrypoint, root):
     if entrypoint not in ENTRYPOINTS:
         raise ValueError("unknown_master_entrypoint")
     root=Path(root)
@@ -194,7 +194,12 @@ def coverage_report(entrypoint, root, query=""):
             raise ValueError()
     except (OSError,ValueError,TypeError,KeyError,AttributeError,UnicodeError,RecursionError):
         baseline={}
-    rows,gaps,registry,stores=audit_sources(entrypoint,sources,baseline)
+    return audit_sources(entrypoint,sources,baseline)
+
+
+def coverage_report(entrypoint, root, query=""):
+    limit,offset=_page(query)
+    rows,gaps,registry,stores=collect_coverage(entrypoint,root)
     page=rows[offset:offset+limit]
     return {"schema":SCHEMA,"entrypoint":entrypoint,
             "status":"gaps_detected" if gaps else "source_reference_mapping_only",

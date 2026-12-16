@@ -107,6 +107,7 @@ REGISTRY = CapabilityRegistry((
     Capability("master.health", 1, "GET", "/api/health", 0, ("master.db",), "existing_health_boundary"),
     Capability("master.runtime-contract", 1, "GET", "/api/master/runtime-contract", 0, (), "existing_inspection_boundary"),
     Capability("master.component-inventory", 1, "GET", "/api/master/component-inventory", 0, (), "existing_inspection_boundary"),
+    Capability("master.architecture-acceptance", 1, "GET", "/api/master/architecture-acceptance", 0, (), "existing_inspection_boundary"),
     Capability("master.pr36-integration-map", 1, "GET", "/api/master/pr36-integration-map", 0, (), "existing_inspection_boundary"),
     Capability("master.operational-coverage", 1, "GET", "/api/master/operational-coverage", 0, (), "existing_inspection_boundary"),
     Capability("master.lab-interface-registry", 1, "GET", "/api/master/lab-interface-registry", 0, (), "planning_discovery_only"),

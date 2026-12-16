@@ -59,6 +59,7 @@ from services.fabric.msc_domain_reasoning import inspect as inspect_domain, veri
 from services.fabric.msc_long_context_preservation import check as check_long_context, verify_cycle_long_context
 from services.fabric.msc_reasoning_intent import inspect as inspect_intent, verify_cycle_intent
 from services.fabric.msc_multi_goal_context import inspect as inspect_goals, filter_goal_metadata, verify_cycle_goals
+from services.fabric.msc_independent_self_check import assess as assess_self_check, verify_cycle_self_check
 from services.fabric.msc_context_manifest import explicit_scope
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
@@ -541,6 +542,8 @@ class CognitiveCycleEngine:
         verify_cycle_domain(result)
         verify_cycle_intent(result)
         verify_cycle_goals(result)
+        evidence["independent_self_check"]=assess_self_check(result)
+        verify_cycle_self_check(result)
         evidence["structured_inference"]=build_inference(result)
         verify_cycle_inference(result)
         checkpoint()

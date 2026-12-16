@@ -155,7 +155,8 @@ class CognitiveCycleEngine:
         entities = state.get("entities") or []
         all_relations = state.get("relations") or []
         fresh_ids = {entity.get("entity_id") for entity in entities
-                     if (entity.get("freshness") or {}).get("current_evidence_eligible") is True}
+                     if (entity.get("freshness") or {}).get("current_evidence_eligible") is True
+                     and (entity.get("temporal") or {}).get("current_context_eligible") is not False}
         current_relations = [relation for relation in all_relations
                              if (relation.get("freshness") or {}).get("current_evidence_eligible") is True
                              and relation.get("source_id") in fresh_ids and relation.get("target_id") in fresh_ids]

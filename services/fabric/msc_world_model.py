@@ -21,6 +21,7 @@ from pathlib import Path
 
 from services.storage.msc_sqlite import durable_connect
 from services.fabric.msc_observation_freshness import ObservationFreshness
+from services.fabric import msc_temporal_context as temporal_context
 from services.fabric import msc_world_subscription as subscription
 from services.fabric import msc_world_reconciliation as reconciliation
 from typing import Any, Iterable
@@ -171,6 +172,7 @@ class WorldModelStore:
                         UPDATE world_snapshot_revision SET revision=revision+1 WHERE singleton=1;
                         END""")
 
+            con.executescript(temporal_context.DDL)
             subscription.install(con)
 
     def reconciliation_preview(self, **kwargs):
@@ -278,6 +280,7 @@ class WorldModelStore:
         source_ref: str | None = None,
         entity_id: str | None = None,
         expected_revision: int | None = None,
+        temporal: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         kind = str(kind or "entity").strip().lower()[:80]
         name = str(name or "").strip()[:240]
@@ -288,6 +291,9 @@ class WorldModelStore:
         confidence = _clamp(confidence)
         salience = _clamp(salience)
         now = _now()
+        times = temporal_context.validate_times(temporal,now) if temporal is not None else None
+        if times is not None and (type(expected_revision) is not int or expected_revision<0):
+            raise temporal_context.TemporalHold("expected_revision_required")
         with self._lock, self._connect() as con:
             before = self._begin_revision_write(con, expected_revision)
             existing = None
@@ -295,16 +301,18 @@ class WorldModelStore:
                 existing = con.execute("SELECT * FROM world_entities WHERE entity_id=?", (str(entity_id),)).fetchone()
             if existing is None:
                 existing = con.execute("SELECT * FROM world_entities WHERE kind=? AND name=?", (kind, name)).fetchone()
+            eid = existing["entity_id"] if existing else str(entity_id or uuid.uuid4())
+            temporal_context.check_write(con,eid,times,self._entity(existing) if existing else None)
             if existing:
-                merged = _merge_state(json.loads(existing["state_json"] or "{}"), _safe(state))
-                eid = existing["entity_id"]
+                if times is not None and (existing["kind"]!=kind or existing["name"]!=name):
+                    raise temporal_context.TemporalHold("entity_identity_mismatch")
+                merged = _safe(state) if times is not None else _merge_state(json.loads(existing["state_json"] or "{}"), _safe(state))
                 con.execute(
                     """UPDATE world_entities SET state_json=?,confidence=?,salience=?,source_kind=?,source_ref=?,updated_at=?
                        WHERE entity_id=?""",
                     (json.dumps(merged, sort_keys=True), confidence, salience, source_kind, source_ref, now, eid),
                 )
             else:
-                eid = str(entity_id or uuid.uuid4())
                 con.execute(
                     "INSERT INTO world_entities VALUES(?,?,?,?,?,?,?,?,?,?)",
                     (eid, kind, name, json.dumps(_safe(state), sort_keys=True), confidence, salience, source_kind, source_ref, now, now),
@@ -314,6 +322,8 @@ class WorldModelStore:
                 (str(uuid.uuid4()), "OBSERVE", eid, json.dumps({"kind": kind, "name": name, "state": _safe(state), "confidence": confidence}, sort_keys=True), now),
             )
             row = con.execute("SELECT * FROM world_entities WHERE entity_id=?", (eid,)).fetchone()
+            if times is not None:
+                temporal_context.append(con,self._entity(row),self._snapshot_revision(con),times)
             revision = self._revision_receipt(before, self._snapshot_revision(con), expected_revision)
         entity = self._entity(row)
         # A merge must not refresh fields omitted from the latest observation.
@@ -473,6 +483,17 @@ class WorldModelStore:
             memory_id = mem["memory_id"]
         return {"ok": True, "prediction": self._prediction(updated), "accuracy": round(accuracy, 6), "learned_memory_id": memory_id, "revision": revision}
 
+    def temporal_as_of(self, *, entity_id, effective_as_of, known_revision):
+        """Internal read-only historical projection, not an execution input."""
+        if type(entity_id) is not str or not 1<=len(entity_id)<=256:
+            raise temporal_context.TemporalHold("invalid_entity_reference")
+        with self._lock, closing(sqlite3.connect(self.db_path.resolve().as_uri()+'?mode=ro',uri=True,timeout=1.0)) as con, con:
+            con.row_factory=sqlite3.Row
+            con.execute("BEGIN")
+            if type(known_revision) is not int or not 0<=known_revision<=self._snapshot_revision(con):
+                raise temporal_context.TemporalHold("invalid_known_revision")
+            return temporal_context.resolve_as_of(con,entity_id,effective_as_of,known_revision)
+
     def state(self, *, limit: int = 50) -> dict[str, Any]:
         limit = max(1, min(200, int(limit)))
         # No journal-mode change, database creation or schema initialization on reads.
@@ -482,6 +503,7 @@ class WorldModelStore:
             con.execute("BEGIN")
             revision = self._snapshot_revision(con)
             entities = [self._entity(r) for r in con.execute("SELECT * FROM world_entities ORDER BY salience DESC,updated_at DESC,entity_id LIMIT ?", (limit,)).fetchall()]
+            temporal_receipts = {e["entity_id"]:temporal_context.current_receipt(con,e,_now()) for e in entities}
             relations = [dict(r) for r in con.execute("SELECT * FROM world_relations ORDER BY confidence DESC,updated_at DESC,source_id,predicate,target_id LIMIT ?", (limit,)).fetchall()]
             predictions = [self._prediction(r) for r in con.execute("SELECT * FROM world_predictions ORDER BY created_at DESC,prediction_id LIMIT ?", (limit,)).fetchall()]
             events = [{**dict(r), "payload": json.loads(r["payload_json"] or "{}")} for r in con.execute("SELECT * FROM world_events ORDER BY created_at DESC,event_id LIMIT ?", (limit,)).fetchall()]
@@ -492,6 +514,10 @@ class WorldModelStore:
             avg_error = con.execute("SELECT AVG(error_score) v FROM world_predictions WHERE status='resolved'").fetchone()["v"]
         for entity in entities:
             entity["freshness"] = self._freshness.classify(("entity", entity["entity_id"]), entity, entity["kind"])
+            entity["temporal"] = temporal_receipts[entity["entity_id"]]
+            if not entity["temporal"]["current_context_eligible"]:
+                entity["freshness"]["current_evidence_eligible"] = False
+                entity["freshness"]["refresh_required"] = True
         for relation in relations:
             relation["freshness"] = self._freshness.classify(
                 ("relation", relation["source_id"], relation["predicate"], relation["target_id"]),

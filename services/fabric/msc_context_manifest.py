@@ -142,11 +142,15 @@ def build_manifest(*,goal,constraints,observations,memory,world,reasoning,logica
         if type(item) is not dict: raise ContextHold(["world_projection_invalid"])
         fresh=(item.get("freshness") or {}).get("current_evidence_eligible") is True
         if not fresh: gaps.add("world_evidence_stale")
+        timing=item.get("temporal") or {}
+        if timing.get("status")!="declared_current": gaps.add("world_effective_time_unverified")
+        if timing.get("current_context_eligible") is False: gaps.add("world_evidence_stale")
         origin=_label(item.get("source_kind")) if _label(item.get("source_ref")) else None
         add("world_entity",_label(item.get("entity_id")),item,origin,revision,
             "current_eligible" if fresh else "stale_or_unknown",
             {"kind":"lexical_overlap","count":len(query & _tokens(str(item.get("name",""))))},
             source_ref=_label(item.get("source_ref")))
+        rows[-1]["temporal"]={k:timing.get(k) for k in ("status","effective_at","observed_at","received_at","observation_revision","source_time_verified")}
     for item in relations:
         if type(item) is not dict: raise ContextHold(["world_projection_invalid"])
         fresh=(item.get("freshness") or {}).get("current_evidence_eligible") is True

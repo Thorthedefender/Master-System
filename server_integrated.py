@@ -33,6 +33,7 @@ from services.system.msc_master_write_arbitration import WriteConflict
 from services.system.msc_master_compatibility import CompatibilityError, ROUTES, negotiate
 from services.fabric.msc_reasoning_request import preflight_http, read_cycle_body
 from services.fabric.msc_context_manifest import bind_preflight, ContextHold
+from services.fabric.msc_temporal_context import TemporalHold
 from services.system.msc_master_entrypoint import CONTRACT_PATH, runtime_contract, serve_master
 from services.system.msc_cross_store_snapshot import capture
 from services.system.msc_master_runtime_context import reject_body_context
@@ -402,7 +403,7 @@ class H(master.H):
                     salience=float(body.get("salience", 0.5)),
                     source_kind=body.get("source_kind"),
                     source_ref=body.get("source_ref"),
-                    entity_id=body.get("entity_id"), expected_revision=expected,
+                    entity_id=body.get("entity_id"), expected_revision=expected, temporal=body.get("temporal"),
                 )
             elif route == "/api/world/relate":
                 result = WORLD_STORE.relate(
@@ -434,6 +435,8 @@ class H(master.H):
             return self.json(200, result)
         except SubscriptionIntegrityError:
             return self.json(409, {"ok": False, "error": "subscription_integrity_hold", "mutation_held": True})
+        except TemporalHold as exc:
+            return self.json(409, exc.receipt())
         except StateRevisionConflict as exc:
             return self.json(409, exc.receipt())
         except (TypeError, ValueError) as exc:

@@ -62,6 +62,7 @@ from services.fabric.msc_multi_goal_context import inspect as inspect_goals, fil
 from services.fabric.msc_independent_self_check import assess as assess_self_check, verify_cycle_self_check
 from services.fabric.msc_source_dependencies import index as source_index, validate_current, verify_current_cycle
 from services.fabric.msc_replay_cache import bind_dependencies
+from services.fabric.msc_private_reasoning_telemetry import measure, completed, summary as telemetry_summary
 from services.fabric.msc_context_manifest import explicit_scope
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
@@ -242,11 +243,11 @@ class CognitiveCycleEngine:
         budget=ContextBudget(goal,observations,constraints)
         cycle_id = str(uuid.uuid4())
         journal = StageJournal(self._connect,current_context().run_id,"core")
-        with deadline_scope(), cache_scope(inputs,current_context().receipt(),explicit_scope()):
+        with measure("core"), deadline_scope(), cache_scope(inputs,current_context().receipt(),explicit_scope()):
             enter_stage("context")
             journal.advance("context",cycle_id)
             try:
-                return self._run_candidate(goal,observations,constraints,cycle_id,journal,budget)
+                return completed(self._run_candidate(goal,observations,constraints,cycle_id,journal,budget))
             except BaseException:
                 journal.fail()
                 raise
@@ -710,6 +711,7 @@ class CognitiveCycleEngine:
             "summary": {"cycles": cycles, "feedback": feedback, "memory_v2": memory_summary, "world_model": world_summary},
             "recent": self.recent(20),
             "cognitive_stage_receipts": lifecycle_receipts,
+            "reasoning_telemetry": telemetry_summary(),
             "_snapshot_read_failures": failures,
             "safety": {
                 "external_execution": False,

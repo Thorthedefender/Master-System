@@ -46,6 +46,8 @@ def enter_stage(stage):
         if now>=_TOTAL.get():
             raise ReasoningTimeout(stage)
         _STAGE.set((stage,min(_TOTAL.get(),now+STAGE_SECONDS[stage])))
+        from services.fabric.msc_private_reasoning_telemetry import stage_started
+        stage_started(stage)
 
 def remaining():
     if not active():

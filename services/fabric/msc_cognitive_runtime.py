@@ -45,6 +45,7 @@ from services.fabric.msc_reasoning_intent import verify_cycle_intent
 from services.fabric.msc_multi_goal_context import verify_cycle_goals
 from services.fabric.msc_independent_self_check import verify_cycle_self_check
 from services.fabric.msc_source_dependencies import verify_current_cycle
+from services.fabric.msc_private_reasoning_telemetry import measure, completed
 from services.fabric.msc_context_manifest import explicit_scope
 
 SCHEMA = "MSC-COGNITIVE-RUNTIME-1.5"
@@ -69,11 +70,11 @@ class CognitiveRuntimeCoordinator:
             constraints: list[str] | None = None) -> dict[str, Any]:
         inputs,_ = validate_inputs(goal,observations,constraints)
         journal = StageJournal(self.cycle_engine._connect,current_context().run_id,"executive")
-        with deadline_scope(), cache_scope(inputs,current_context().receipt(),explicit_scope()):
+        with measure("executive"), deadline_scope(), cache_scope(inputs,current_context().receipt(),explicit_scope()):
             enter_stage("context")
             journal.advance("context")
             try:
-                return self._run_executive(inputs,journal)
+                return completed(self._run_executive(inputs,journal))
             except BaseException:
                 journal.fail()
                 raise

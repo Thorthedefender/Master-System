@@ -50,8 +50,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-138 | Restart idempotency | Already committed plan effects not repeated. | PARTIAL_VALIDATION_PENDING |
 | PR37-139 | Outcome postconditions | HTTP success alone insufficient for verified effect. | PARTIAL_VALIDATION_PENDING |
 | PR37-140 | Completion aggregation | Mandatory children verified and exceptions documented. | PARTIAL_VALIDATION_PENDING |
-| PR37-141 | Plan cancellation | Future work stopped; dispatched effects explicitly unresolved if needed. | OPEN |
-| PR37-142 | Pause/resume verification | Preserve checkpoint and recheck permission before resume. | OPEN |
+| PR37-141 | Plan cancellation | Future work stopped; dispatched effects explicitly unresolved if needed. | PARTIAL_VALIDATION_PENDING |
+| PR37-142 | Pause/resume verification | Preserve checkpoint and recheck permission before resume. | PARTIAL_VALIDATION_PENDING |
 | PR37-143 | Manual handoff | Exact blocker and safe recovery alternatives shown. | OPEN |
 | PR37-144 | Planning fairness | Bound starvation across permitted projects. | OPEN |
 | PR37-145 | Decision feedback | Compare expected versus verified effect without automatic policy change. | OPEN |
@@ -261,3 +261,10 @@ Next scoped transaction: PR37-139 (Outcome postconditions).
 PR37-139 `b3548ff`: per-action local postcondition verification for keyed review registration, deferred enqueue and checkpoint review; actual backing records and dependency/checkpoint history reconciled under same SQLite transaction; immutable postcondition receipts, typed transport and no-op classifications. PARTIAL: independent native execution-effect adapters remain absent; HTTP success or matching projections cannot certify execution. PR37-140 `558e332`: bounded mandatory step and child-goal completion aggregation, explicit uncertain/held/excluded exceptions without waivers, checkpoint recovery rollup, independent core/executive recomputation and revision binding; synthetic partial/full completion model only. Also hardened 139's call sites to require verified local postconditions. PARTIAL: no actual native child execution evidence or independent completion adapter. Sixteen regression methods added, unexecuted; full checkout/runtime verification not performed. Additive local postcondition table requires migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136 and 138–140 remain partial.
 
 Next scoped transaction: PR37-141 (Plan cancellation).
+
+
+## PR37 implementation batch 141–142
+
+PR37-141 `efd8b93`: durable revision-bound cancellation fence, retained uncertainty inventory, targeted deferred-review invalidation and logical reservation release under the same SQLite transaction. PARTIAL: no native external worker stop, complete effect inventory or reversal verification; cancellation requires a current existing review grant. PR37-142 `3ffd17f`: bounded durable pause generation journal, exact checkpoint pin, current authorization and source/validity checks for review-only resume, pause fences in local write paths, stale checkpoint/uncertainty denial. Also corrects correction-loop indentation introduced in 141. PARTIAL: no external worker pause/resume adapter or independent effect reconciliation. Fifteen regression methods added, unexecuted; full checkout/runtime verification not performed. Additive cancellation/pause tables require migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136 and 138–142 remain partial.
+
+Next scoped transaction: PR37-143 (Manual handoff).

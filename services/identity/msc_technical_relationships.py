@@ -4,7 +4,7 @@ Registry and source grants are provisioned by an authorized operator. A grant
 is an attestation about documentary permission, not independent proof.
 """
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 import hmac
 import json
@@ -77,6 +77,7 @@ class TechnicalScope:
     actions: frozenset
     endpoints: dict
     declarations: dict
+    memory_grants: dict = field(default_factory=dict)
 
     def require(self,action):
         if action not in self.actions:
@@ -117,7 +118,7 @@ def authorize_technical(header,project):
         g=matches[0]
         principal=opaque(g["principal"])
         actions=g["actions"]
-        if not isinstance(actions,list) or any(x not in {"declare","view_ontology","view_graph","withdraw","delete"} for x in actions):
+        if not isinstance(actions,list) or any(x not in {"declare","view_ontology","view_graph","withdraw","delete","memory_intake","memory_review","memory_view","memory_remove"} for x in actions):
             raise ValueError()
         endpoints={}
         if not isinstance(g["endpoints"],list) or len(g["endpoints"])>1000:
@@ -141,7 +142,17 @@ def authorize_technical(header,project):
             if options["supersedes_revision"]==key[2]:
                 raise ValueError("self_supersession")
             declarations[key]=(pair,digest(opaque(d["permission_ref"])),options)
-        return TechnicalScope(project,principal,frozenset(actions),endpoints,declarations)
+        memory_grants={}
+        items=g.get("memory_grants",[])
+        if not isinstance(items,list) or len(items)>1000:
+            raise ValueError("invalid_memory_grants")
+        for m in items:
+            fields(m,{"source_id","occurrence_id","source_revision","destination","permission_ref"})
+            key=tuple(opaque(m[k]) for k in ("source_id","occurrence_id","source_revision"))
+            if key not in declarations or key in memory_grants:
+                raise ValueError("invalid_memory_grant")
+            memory_grants[key]=(opaque(m["destination"]),digest(opaque(m["permission_ref"])))
+        return TechnicalScope(project,principal,frozenset(actions),endpoints,declarations,memory_grants)
     except PermissionError:
         raise
     except (ValueError,TypeError,KeyError):
@@ -259,7 +270,7 @@ def _visible_rows(c,scope):
     return rows
 
 
-def declare(store,scope,body):
+def declare(store,scope,body,*,expected_prior=None):
     scope.require("declare")
     fields(body,DECLARATION_FIELDS|{"confirm"},OPTIONS)
     if body["confirm"] is not True:
@@ -284,6 +295,8 @@ def declare(store,scope,body):
         c.execute("BEGIN IMMEDIATE")
         previous=_record(c,scope,key)
         if previous:
+            if expected_prior is not None and previous["assertion_digest"]!=fingerprint:
+                raise ValueError("correction_preview_changed")
             if previous["assertion_digest"]!=fingerprint:
                 # Durable conflict marker without storing unauthorized replacement values.
                 _event(c,previous["assertion_id"],"conflict_requires_review",now)
@@ -309,6 +322,8 @@ def declare(store,scope,body):
                     or (options["valid_to"] and options["valid_to"]<=today)
                     or (options["retain_until"] and options["retain_until"]<=today)):
                 raise ValueError("supersession_requires_current_authorized_revision")
+        if expected_prior is not None and (prior is None or _correction_fingerprint(scope,prior,key,authorized)!=expected_prior):
+            raise ValueError("correction_preview_changed")
         # Unrelated source revisions cannot silently replace previous assertions.
         sibling=c.execute("""SELECT 1 FROM technical_relationship_assertion WHERE project=? AND principal=?
             AND source_id=? AND occurrence_id=? AND status IN ('active','negative','held') LIMIT 1""",
@@ -595,3 +610,109 @@ def orphan_preview(store,scope,body):
             "replacement":{"source_revision":replacement[2],"predicate":pair[0],"from_id":pair[1],"to_id":pair[3],
                 "declaration_digest":assertion_digest(replacement,pair,permission,options)},
             "read_only":True,"automatic_reassignment":False}
+
+
+def _correction_fingerprint(scope,prior,key,grant):
+    return digest([scope.project,scope.principal,prior["assertion_id"],prior["assertion_digest"],
+        prior["status"],prior["changed_at"],list(key),assertion_digest(key,*grant)])
+
+
+def correction_preview(store,scope,body):
+    scope.require("view_graph")
+    scope.require("declare")
+    fields(body,{"source_id","occurrence_id","source_revision","replacement_revision"})
+    key=tuple(opaque(body[k]) for k in ("source_id","occurrence_id","source_revision"))
+    replacement=(*key[:2],opaque(body["replacement_revision"]))
+    grant=scope.declarations.get(replacement)
+    if grant is None or grant[2]["supersedes_revision"]!=key[2] or grant[2]["hold"] is not None or grant[2]["polarity"]!="positive":
+        raise PermissionError("replacement_not_authorized")
+    with closing(store.connect()) as c,c:
+        c.execute("BEGIN")
+        prior=_authorized_row(c,scope,key)
+        if prior is None or prior["status"] not in ("active","negative","held"):
+            raise PermissionError("current_assertion_not_authorized")
+        if _record(c,scope,replacement) is not None:
+            raise ValueError("replacement_revision_already_recorded")
+        pair,permission,options=grant
+        declaration={"source_id":key[0],"occurrence_id":key[1],"source_revision":replacement[2],
+            "predicate":pair[0],"from_id":pair[1],"to_id":pair[3],**options}
+        return {"schema":SCHEMA,"prior_assertion_id":prior["assertion_id"],"prior_status":prior["status"],
+            "replacement":declaration,"preview_token":_correction_fingerprint(scope,prior,replacement,grant),
+            "read_only":True}
+
+
+def correction_commit(store,scope,body):
+    scope.require("view_graph")
+    scope.require("declare")
+    fields(body,{"declaration","preview_token","confirm"})
+    if body["confirm"] is not True:
+        raise ValueError("confirmation_required")
+    token=opaque(body["preview_token"])
+    declaration=body["declaration"]
+    fields(declaration,DECLARATION_FIELDS,OPTIONS)
+    if not declaration.get("supersedes_revision"):
+        raise ValueError("supersession_required")
+    return declare(store,scope,{**declaration,"confirm":True},expected_prior=token)
+
+
+def _legacy_receipts(c,scope):
+    # Exact currently granted occurrence only. No full-scope historical graph scan.
+    items=[]
+    for key,grant in sorted(scope.declarations.items()):
+        if _record(c,scope,key) is not None:
+            continue
+        row=c.execute("""SELECT o.edge_id,o.declaration_digest,o.permission_digest,e.ontology,e.predicate,
+            e.from_id,e.from_kind,e.to_id,e.to_kind FROM technical_relationship_occurrence o
+            LEFT JOIN technical_relationship_edge e ON e.edge_id=o.edge_id AND e.project=o.project AND e.principal=o.principal
+            WHERE o.project=? AND o.principal=? AND o.source_id=? AND o.occurrence_id=? AND o.source_revision=?""",
+            (scope.project,scope.principal,*key)).fetchone()
+        if row is None:
+            continue
+        pair,permission,options=grant
+        compatible=(row["ontology"]==ONTOLOGY and tuple(row[k] for k in ("predicate","from_id","from_kind","to_id","to_kind"))==pair
+            and row["permission_digest"]==permission and row["declaration_digest"]==digest([ONTOLOGY,*key,*pair,permission])
+            and row["edge_id"]=="tech-"+digest([scope.project,scope.principal,ONTOLOGY,*pair]))
+        reason=("unknown_legacy_ontology_or_missing_edge" if row["ontology"]!=ONTOLOGY else
+            "legacy_receipt_requires_review" if compatible else "legacy_provenance_unverified")
+        items.append({"source_id":key[0],"occurrence_id":key[1],"source_revision":key[2],
+            "status":"held","reason":reason,"verified_active":False,
+            "edge_id":row["edge_id"] if compatible else None})
+    return items
+
+
+def legacy_page(store,scope,after="",limit=50):
+    scope.require("view_graph")
+    if type(limit) is not int or not 1<=limit<=100:
+        raise ValueError("invalid_graph_page_limit")
+    if after:
+        opaque(after)
+    with closing(store.connect()) as c,c:
+        c.execute("BEGIN")
+        items=[{**r,"cursor":digest([r["source_id"],r["occurrence_id"],r["source_revision"]])}
+            for r in _legacy_receipts(c,scope)]
+    items=sorted((r for r in items if r["cursor"]>after),key=lambda r:r["cursor"])
+    return {"schema":SCHEMA,"items":items[:limit],"next":items[limit-1]["cursor"] if len(items)>limit else None,
+        "active_promotion":False}
+
+
+def audit_export(store,scope):
+    scope.require("view_graph")
+    with closing(store.connect()) as c,c:
+        c.execute("BEGIN")
+        rows=_visible_rows(c,scope)
+        graph=_graph_snapshot(c,scope,rows,stamp()[:10])
+        legacy=_legacy_receipts(c,scope)
+        counts={}
+        for r in rows:
+            counts[r["status"]]=counts.get(r["status"],0)+1
+        legacy_counts={}
+        for r in legacy:
+            legacy_counts[r["reason"]]=legacy_counts.get(r["reason"],0)+1
+        integrity={}
+        for r in rows:
+            for reason in _integrity_findings(c,scope,r):
+                integrity[reason]=integrity.get(reason,0)+1
+        return {"schema":"MSC-TECHNICAL-AUDIT-1.0","captured_at":stamp(),"active_edges":len(graph),
+            "visible_occurrences":sum(len(e["provenance"]) for e in graph),"assertion_states":counts,
+            "legacy_held":legacy_counts,"integrity_findings":integrity,
+            "scope":"current_grant_only","read_only":True,"contains_endpoint_labels":False}

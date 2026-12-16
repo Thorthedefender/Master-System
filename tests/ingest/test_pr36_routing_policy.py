@@ -54,6 +54,9 @@ class RoutingPolicyTests(unittest.TestCase):
                 self.assertEqual(result.disposition, "REVIEW_REQUIRED")
                 self.assertEqual(result.receipt()["reason_code"], code)
                 self.assertEqual(result, classify_artifact(path, hints=dict(reversed(list(hints.items()))), sample_text=sample))
+        conflicting_person = classify_artifact("people/fixture/growth.json",
+                                             hints={"person_ref": "other"})
+        self.assertIsNone(conflicting_person.person_ref)
         clean = classify_artifact("people/fixture/daily_growth.json")
         self.assertEqual(clean.routing_status, "resolved")
         self.assertEqual(clean.disposition, "AUTO_STAGE")

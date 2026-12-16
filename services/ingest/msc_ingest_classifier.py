@@ -402,8 +402,10 @@ def classify_artifact(
     if supplied_routes and route.split("/", 1)[0] in known_domains:
         conflict = conflict or route.split("/", 1)[0] != domain
     path_person = infer_person_ref(normalized)
-    if path_person and isinstance(hints.get("person_ref"), str):
-        conflict = conflict or path_person != person_ref
+    if path_person and isinstance(hints.get("person_ref"), str) and path_person != person_ref:
+        # Neither competing attribution is an authorized association.
+        conflict = True
+        person_ref = None
     routing_status = "unresolved_conflict" if conflict else (
         "unresolved_unclassified" if domain == "unclassified" else "resolved")
     if conflict:

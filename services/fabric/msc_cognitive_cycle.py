@@ -39,6 +39,7 @@ from services.fabric.msc_assumption_ledger import build_ledger, verify_cycle_led
 from services.fabric.msc_counterexample_search import disposition as counterexample_disposition
 from services.fabric.msc_alternative_hypotheses import compare as compare_alternatives, verify_cycle_alternatives
 from services.fabric.msc_causal_guard import strip_claims, causal_key, assess as assess_causality, verify_cycle_causality
+from services.fabric.msc_step_consistency import assess as assess_steps, verify_cycle_steps, filter_facts
 
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
@@ -313,6 +314,8 @@ class CognitiveCycleEngine:
         evidence["claim_verification"]=claim_receipt
         evidence["assumption_ledger"]=build_ledger(run_id=current_context().run_id,goal=goal,constraints=constraints,
             observations=observations,runtime_facts=runtime_facts,claim_receipt=claim_receipt)
+        consistency=assess_steps(logical,claim_receipt,evidence["assumption_ledger"])
+        evidence["step_consistency"]=consistency
         counterexamples=counterexample_disposition(logical.get("counterexample_search"),contradiction_graph,logical)
         evidence["counterexample_search"]=counterexamples
         alternatives=compare_alternatives(manifest=manifest,constraints=constraints,claims=claim_receipt,
@@ -321,7 +324,7 @@ class CognitiveCycleEngine:
         causal_guard=assess_causality(observations,logical,world_context)
         evidence["causal_guard"]=causal_guard
         # Preserve the manifest already bound to the claim receipt; use a derived checklist view.
-        review_manifest={**manifest,"gaps":sorted(set(manifest["gaps"])|({"opposing_evidence_review_required"} if counterexamples["review_hold"] else set())|({"alternative_hypotheses_review_required"} if alternatives["review_hold"] else set())|({"causal_evidence_review_required"} if causal_guard["review_hold"] else set()))}
+        review_manifest={**manifest,"gaps":sorted(set(manifest["gaps"])|({"opposing_evidence_review_required"} if counterexamples["review_hold"] else set())|({"alternative_hypotheses_review_required"} if alternatives["review_hold"] else set())|({"causal_evidence_review_required"} if causal_guard["review_hold"] else set())|({"step_dependency_review_required"} if consistency["review_hold"] else set()))}
         information=missing_information(manifest=review_manifest,observations=observations,claim_receipt=claim_receipt,
                                         identity=identity_grounding,relationship=relationship_grounding)
         evidence["missing_information"]=information
@@ -336,7 +339,7 @@ class CognitiveCycleEngine:
         confidence=uncertainty["planning_score_ceiling"]
         abstention=native_disposition(information,uncertainty,contradiction_graph,claim_receipt)
         evidence["abstention"]=abstention
-        derived,_ = strip_claims(candidate_facts(logical,claim_receipt),lane="candidate_facts")
+        derived,_ = strip_claims(filter_facts(candidate_facts(logical,claim_receipt),consistency),lane="candidate_facts")
         self._phase(trace, "logic", "working_memory", "logic", 0.86, f"Evaluated {logical['fired_rules']} matching data rules over memory, world-state and active facts.")
         self._phase(trace, "causal", "logic", "causal_reasoning", 0.68, "Inspected structured causal claims; association and precedence do not establish causation.")
         self._phase(trace, "world_model", "causal_reasoning", "world_model", 0.67, "Used explicit World Model state as read-only evidence for consequence reasoning.")
@@ -345,6 +348,8 @@ class CognitiveCycleEngine:
         self._phase(trace, "uncertainty", "logic", "uncertainty", 0.66, "Carried confidence, prediction calibration and missing-evidence signals into arbitration.")
 
         risks = ["Planning support is an uncalibrated policy bound; no independent factual confidence is established."]
+        if consistency["review_hold"]:
+            risks.append("Invalid intermediate dependencies are held along with their downstream conclusions.")
         if causal_guard["review_hold"]:
             risks.append("Structured causal claims require independent evidence and confounder review; no cause verified.")
         if counterexamples["review_hold"]:
@@ -448,6 +453,7 @@ class CognitiveCycleEngine:
         verify_cycle_ledger(result)
         verify_cycle_alternatives(result)
         verify_cycle_causality(result)
+        verify_cycle_steps(result)
         result["context_compression"]=compress_context(result)
         verify_context(result,result["context_compression"])
         verify_candidate(result,current_context().run_id)

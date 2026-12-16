@@ -32,8 +32,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-070 | Counterexample search | Bounded opposing evidence check retains material disconfirmers. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-071 | Alternative hypotheses | Compare plausible explanations on same evidence. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-072 | Causal reasoning safeguards | Correlation and precedence not labeled causation without justification. | IMPLEMENTED_VALIDATION_PENDING |
-| PR37-073 | Multi-step consistency | Invalid dependency blocks final conclusion. | OPEN |
-| PR37-074 | Rule applicability | Check premises, scope and exceptions; unknown not true. | OPEN |
+| PR37-073 | Multi-step consistency | Invalid dependency blocks final conclusion. | IMPLEMENTED_VALIDATION_PENDING |
+| PR37-074 | Rule applicability | Check premises, scope and exceptions; unknown not true. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-075 | Rule precedence | Conflicts resolve explicitly or hold. | OPEN |
 | PR37-076 | Rule revision replay | Same evidence and version reproduce structured result. | OPEN |
 | PR37-077 | Constraint verification | Independent deterministic check of all hard constraints. | OPEN |
@@ -235,3 +235,10 @@ Next transaction: PR37-071 (Alternative hypotheses).
 PR37-071 `8b8a38f`: common-context structured alternative comparison, distinct rule paths, competing values and bounded omission holds; core/executive replay. PR37-072 `cc16a20`: structured causal claim guard, nested observation/candidate filtering, top-level rule holds, association/precedence labels and explicit causal evidence checklist. Causal proposals and retained world reports remain unverified; nested rule proposals are inspected after inference and hold review, not a general semantic filter. Twelve regression methods added. Fresh local git ls-remote failed DNS (exit 128); tests unexecuted. No free-text hypothesis generation or causality verification, intervention, production calibration, new permissions, manual Actions dispatch, merge or deployment.
 
 Next transaction: PR37-073 (Multi-step consistency).
+
+
+## PR37 implementation batch 073–074
+
+PR37-073 `61a8d9d`: replay raw applied steps and exact premise references, assumption revisions and earlier-round dependencies; propagate invalidation across co-derivations and downstream claims, filter core/executive facts, hold review and recheck receipts. PR37-074 `e2a4abb`: shared typed three-valued applicability for guarded and legacy evaluation, counterexample and claim replay, optional scope and unless predicates persisted in existing when_json. Unknown does not pass even negative predicates; exceptions must be known false; numeric coercion removed. Scope is a data predicate, not an authorization grant. Existing rules relying on coercion or absence-as-false may need review. Twelve regression methods added, full checkout DNS failed (exit 128), tests unexecuted. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE interjection preserved.
+
+Next transaction: PR37-075 (Rule precedence).

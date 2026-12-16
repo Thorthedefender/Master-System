@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–072 implementation submitted, validation pending; 073–500 remain OPEN. No transaction formally accepted.
+Transactions 001–074 implementation submitted, validation pending; 075–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -109,8 +109,8 @@ Transactions 001–072 implementation submitted, validation pending; 073–500 r
 | PR37-070 | IMPLEMENTED_VALIDATION_PENDING | Counterexample search |
 | PR37-071 | IMPLEMENTED_VALIDATION_PENDING | Alternative hypotheses |
 | PR37-072 | IMPLEMENTED_VALIDATION_PENDING | Causal reasoning safeguards |
-| PR37-073 | OPEN | Multi-step consistency |
-| PR37-074 | OPEN | Rule applicability |
+| PR37-073 | IMPLEMENTED_VALIDATION_PENDING | Multi-step consistency |
+| PR37-074 | IMPLEMENTED_VALIDATION_PENDING | Rule applicability |
 | PR37-075 | OPEN | Rule precedence |
 | PR37-076 | OPEN | Rule revision replay |
 | PR37-077 | OPEN | Constraint verification |
@@ -735,3 +735,10 @@ LTE activation follow-up commits `65ce043`, `3d0ac54`: remote-only activation an
 ## Owner correction — direct HTTPS without VPN
 
 Owner correction: direct HTTPS only for the active LTE design. `a15abb8` makes remote-enable.sh / remote-check.sh and bootstrap --remote use direct public HTTPS; prior overlay is retained only under explicit legacy private commands, never started by direct activation. Caddy-only activation preserves core, validates public opt-in, DNS/URL, alternate host ports, running Connector edge token and TLS/unauthenticated boundaries; no public enrollment or certificate bypass. Caddy access logging disabled and Connector normal request logs omit query strings; Android documentation reflects existing configurable HTTPS endpoint. Local exact committed direct-common.sh blob 71304b9 matched Git SHA and passed bash -n and 16 configuration cases; seven repository direct regression methods plus logging test added, full suite and live TLS/Router/Tower/LTE unverified. Local Docker/Caddy unavailable, git DNS failed. Public routable ISP address, DNS and router forwarding required; no automatic network changes or third-party tunnel. No manual Actions, merge or deployment. Numbered ledger unchanged 72/500; next PR37-073.
+
+
+## PR37 implementation batch 073–074
+
+PR37-073 `61a8d9d`: replay raw applied steps and exact premise references, assumption revisions and earlier-round dependencies; propagate invalidation across co-derivations and downstream claims, filter core/executive facts, hold review and recheck receipts. PR37-074 `e2a4abb`: shared typed three-valued applicability for guarded and legacy evaluation, counterexample and claim replay, optional scope and unless predicates persisted in existing when_json. Unknown does not pass even negative predicates; exceptions must be known false; numeric coercion removed. Scope is a data predicate, not an authorization grant. Existing rules relying on coercion or absence-as-false may need review. Twelve regression methods added, full checkout DNS failed (exit 128), tests unexecuted. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE interjection preserved.
+
+Next transaction: PR37-075 (Rule precedence).

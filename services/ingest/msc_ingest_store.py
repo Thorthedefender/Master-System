@@ -15,6 +15,7 @@ if __package__:
     from .msc_ingest_review_control import install_review_controls
     from .msc_ingest_block_recovery import install_block_receipts, block_inventory
     from .msc_ingest_staging import install_staging_journal
+    from .msc_ingest_projection_retry import install_retry_controls, claim, begin_dispatch, acknowledge
 else:
     from msc_ingest_classifier import classification_reason_fields
     from msc_ingest_queue_metrics import active_queue_fields
@@ -22,6 +23,7 @@ else:
     from msc_ingest_review_control import install_review_controls
     from msc_ingest_block_recovery import install_block_receipts, block_inventory
     from msc_ingest_staging import install_staging_journal
+    from msc_ingest_projection_retry import install_retry_controls, claim, begin_dispatch, acknowledge
 
 
 def utc_now() -> str:
@@ -246,6 +248,7 @@ class IngestStore:
                 install_review_controls(c)
                 install_block_receipts(c)
                 install_staging_journal(c)
+                install_retry_controls(c)
                 # Historical artifact/workflow backfill is intentionally NOT
                 # performed here. IngestStore is constructed during module
                 # import, before the HTTP listener exists. An unbounded
@@ -2203,12 +2206,13 @@ class IngestStore:
                     generation=projection_outbox.generation+1,
                     reason=excluded.reason,
                     status='pending',
-                    attempts=0,
-                    max_attempts=excluded.max_attempts,
-                    next_attempt_at=excluded.next_attempt_at,
-                    last_error='',
+                    attempts=CASE WHEN projection_outbox.status='pending' THEN projection_outbox.attempts ELSE 0 END,
+                    max_attempts=CASE WHEN projection_outbox.status='pending' THEN projection_outbox.max_attempts ELSE excluded.max_attempts END,
+                    next_attempt_at=CASE WHEN projection_outbox.status='pending' THEN projection_outbox.next_attempt_at ELSE excluded.next_attempt_at END,
+                    last_error=CASE WHEN projection_outbox.status='pending' THEN projection_outbox.last_error ELSE '' END,
                     updated_at=excluded.updated_at,
                     delivered_at=NULL
+                WHERE projection_outbox.status IN ('pending','delivered')
                 """,
                 (
                     job_id,
@@ -2253,153 +2257,33 @@ class IngestStore:
             ).fetchall()
         return [dict(row) for row in rows]
 
-    def record_projection_outbox_attempt(
-        self,
-        job_id: str,
-        *,
-        generation: int,
-        ok: bool,
-        error: str = "",
-        failed_artifact_ids: Optional[list[str]] = None,
-    ) -> dict[str, Any]:
-        job_id = str(job_id or "").strip()
-        if not job_id:
-            raise ValueError("job_id is required")
-        failed_ids = sorted({
-            str(value or "").strip()
-            for value in (failed_artifact_ids or [])
-            if str(value or "").strip()
-        })
-        now_dt = datetime.now(timezone.utc)
-        now = now_dt.isoformat(timespec="seconds")
+    def claim_projection(self,job_id,*,now=None):
         with self.connect() as c:
-            # Serialize generation inspection and acknowledgement with queue
-            # mutations. Without this lock, a newer generation can be queued
-            # after the SELECT but before the conditional UPDATE; the stale
-            # UPDATE would affect zero rows while its dead-letter side effects
-            # could still stop artifacts belonging to the newer generation.
             c.execute("BEGIN IMMEDIATE")
-            row = c.execute(
-                "SELECT * FROM projection_outbox WHERE job_id=?",
-                (job_id,),
-            ).fetchone()
-            if row is None:
-                raise KeyError(job_id)
-            current_generation = int(row["generation"] or 1)
-            dispatched_generation = int(generation)
-            if current_generation != dispatched_generation:
-                result = dict(row)
-                result["acknowledgement_ignored"] = True
-                result["ignored_generation"] = dispatched_generation
-                return result
-            attempts = int(row["attempts"] or 0) + 1
-            max_attempts = max(1, int(row["max_attempts"] or 12))
-            if ok:
-                status = "delivered"
-                next_attempt_at = now
-                delivered_at = now
-                last_error = ""
-            elif attempts >= max_attempts:
-                status = "dead_letter"
-                next_attempt_at = now
-                delivered_at = None
-                last_error = str(error or "")[:4000]
-            else:
-                status = "pending"
-                # 2s, 4s, 8s ... capped at five minutes.
-                retry_seconds = min(300, 2 ** min(attempts, 8))
-                next_attempt_at = (
-                    now_dt + timedelta(seconds=retry_seconds)
-                ).isoformat(timespec="seconds")
-                delivered_at = None
-                last_error = str(error or "")[:4000]
-            c.execute(
-                """
-                UPDATE projection_outbox
-                SET status=?,attempts=?,next_attempt_at=?,last_error=?,
-                    delivered_at=?,updated_at=?
-                WHERE job_id=? AND generation=?
-                """,
-                (
-                    status,
-                    attempts,
-                    next_attempt_at,
-                    last_error,
-                    delivered_at,
-                    now,
-                    job_id,
-                    dispatched_generation,
-                ),
-            )
-            if status == "dead_letter":
-                if failed_ids:
-                    placeholders = ",".join("?" for _ in failed_ids)
-                    c.execute(
-                        f"""
-                        UPDATE artifact_workflow
-                        SET stage='projection_handoff_stopped',
-                            work_state='dead_letter',
-                            blocked_reason=?,
-                            last_error=?,
-                            updated_at=?
-                        WHERE job_id=?
-                          AND artifact_id IN ({placeholders})
-                          AND work_state NOT IN ('completed','retired')
-                        """,
-                        (
-                            "automatic handoff to Master exhausted its retry budget",
-                            last_error,
-                            now,
-                            job_id,
-                            *failed_ids,
-                        ),
-                    )
-                else:
-                    # A transport/job-level failure has no artifact identity.
-                    # Stop only active projection work; review/blocked siblings
-                    # remain owner-actionable and must not be collateral damage.
-                    c.execute(
-                        """
-                        UPDATE artifact_workflow
-                        SET stage='projection_handoff_stopped',
-                            work_state='dead_letter',
-                            blocked_reason=?,
-                            last_error=?,
-                            updated_at=?
-                        WHERE job_id=?
-                          AND work_state='active'
-                        """,
-                        (
-                            "automatic handoff to Master exhausted its retry budget",
-                            last_error,
-                            now,
-                            job_id,
-                        ),
-                    )
-            updated = c.execute(
-                "SELECT * FROM projection_outbox WHERE job_id=?",
-                (job_id,),
-            ).fetchone()
-        event_type = (
-            "MASTER_PROJECTION_DELIVERED"
-            if ok
-            else "MASTER_PROJECTION_DEAD_LETTER"
-            if status == "dead_letter"
-            else "MASTER_PROJECTION_RETRY_SCHEDULED"
-        )
-        self.event(
-            job_id=job_id,
-            event_type=event_type,
-            detail={
-                "attempts": attempts,
-                "max_attempts": max_attempts,
-                "error": last_error,
-                "next_attempt_at": next_attempt_at,
-                "failed_artifact_ids": failed_ids,
-                "generation": dispatched_generation,
-            },
-        )
-        return dict(updated)
+            return claim(c,job_id,now=now)
+
+    def begin_projection_dispatch(self,job_id,generation,token):
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            return begin_dispatch(c,job_id,generation,token)
+
+    def record_projection_outbox_attempt(self,job_id,*,generation,ok,error="",failed_artifact_ids=None,
+                                         lease_token=None,reason_code="legacy_unknown"):
+        # Legacy callers cannot acknowledge a real leased worker's attempt.
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            if lease_token is None:
+                row=c.execute("SELECT * FROM projection_outbox WHERE job_id=?",(job_id,)).fetchone()
+                if row is None:
+                    raise KeyError(job_id)
+                return {**dict(row),"acknowledgement_ignored":True,"reason":"lease_required"}
+            result=acknowledge(c,job_id,generation,lease_token,ok=ok,reason_code=reason_code,
+                               failed_ids=tuple(sorted(set(failed_artifact_ids or [])))[:500])
+            if not result.get("acknowledgement_ignored"):
+                event_type={"delivered":"MASTER_PROJECTION_DELIVERED","dead_letter":"MASTER_PROJECTION_DEAD_LETTER"}.get(result["status"],"MASTER_PROJECTION_RETRY_SCHEDULED")
+                c.execute("INSERT INTO audit_events(job_id,artifact_id,event_type,detail_json,created_at) VALUES(?,?,?,?,?)",
+                    (job_id,None,event_type,json.dumps({"generation":generation,"attempts":result["attempts"],"reason_code":result["last_error"]}),utc_now()))
+            return result
 
     def projection_outbox_retry(self, job_id: str) -> dict[str, Any]:
         # Reopen stopped artifact workflows before publishing a new outbox

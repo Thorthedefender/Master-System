@@ -670,8 +670,13 @@ class IngestReview:
                 job_id,generation,reason,status,attempts,max_attempts,next_attempt_at,last_error,created_at,updated_at,delivered_at)
                 VALUES(?,1,'owner ingest review decision','pending',0,12,?,'',?,?,NULL)
                 ON CONFLICT(job_id) DO UPDATE SET generation=projection_outbox.generation+1,
-                reason=excluded.reason,status='pending',attempts=0,max_attempts=excluded.max_attempts,
-                next_attempt_at=excluded.next_attempt_at,last_error='',updated_at=excluded.updated_at,delivered_at=NULL
+                reason=excluded.reason,status='pending',
+                attempts=CASE WHEN projection_outbox.status='pending' THEN projection_outbox.attempts ELSE 0 END,
+                max_attempts=CASE WHEN projection_outbox.status='pending' THEN projection_outbox.max_attempts ELSE excluded.max_attempts END,
+                next_attempt_at=CASE WHEN projection_outbox.status='pending' THEN projection_outbox.next_attempt_at ELSE excluded.next_attempt_at END,
+                last_error=CASE WHEN projection_outbox.status='pending' THEN projection_outbox.last_error ELSE '' END,
+                updated_at=excluded.updated_at,delivered_at=NULL
+                WHERE projection_outbox.status IN ('pending','delivered')
                 """, (artifact["job_id"], now, now, now))
             generation = c.execute("SELECT generation FROM projection_outbox WHERE job_id=?",
                                    (artifact["job_id"],)).fetchone()[0]

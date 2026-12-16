@@ -30,6 +30,9 @@ from msc_ingest_structural_safety import binary_metadata, decode_text
 from msc_ingest_content_analysis import analyze_content
 from msc_ingest_integrity import storage_preflight, inspect_source, SourceIntegrityError
 from msc_ingest_staging import new_work, mark_work_verified, publish_work, discard_work, cleanup_owned_work, fsync_dir
+from msc_ingest_projection_retry import http_reason
+import socket
+from urllib.error import URLError
 from functools import wraps
 from msc_ingest_package import parse_learning_thor_package, verify_manifest_artifact
 from msc_ingest_store import IngestStore
@@ -1999,73 +2002,48 @@ def _projection_failed_artifact_ids(payload: Any) -> list[str]:
 
 
 def _dispatch_master_projection(item: dict[str, Any]) -> bool:
-    job_id = str(item.get("job_id") or "").strip()
-    generation = int(item.get("generation") or 1)
-    if not job_id:
+    job_id=str(item.get("job_id") or "").strip()
+    if not job_id or not MASTER_CALLBACK_URL or not MASTER_CALLBACK_TOKEN:
         return False
-    if not MASTER_CALLBACK_URL or not MASTER_CALLBACK_TOKEN:
+    leased=STORE.claim_projection(job_id)
+    if not leased:
         return False
-    payload = json.dumps(
-        {
-            "schema": "MSC-INGEST-MASTER-CAPTURE-1.0",
-            "job_ids": [job_id],
-            "reason": str(item.get("reason") or ""),
-        },
-        sort_keys=True,
-    ).encode("utf-8")
-    request = Request(
-        MASTER_CALLBACK_URL,
-        data=payload,
-        method="POST",
-        headers={
-            "Accept": "application/json",
-            "Content-Type": "application/json",
-            "X-MSC-Internal-Token": MASTER_CALLBACK_TOKEN,
-            "User-Agent": "MSC-Ingest/projection-outbox",
-        },
-    )
+    generation=leased["generation"]
+    token=leased["lease_token"]
+    payload=json.dumps({"schema":"MSC-INGEST-MASTER-CAPTURE-1.0","job_ids":[job_id],
+                        "reason":leased["reason"]},sort_keys=True).encode("utf-8")
+    request=Request(MASTER_CALLBACK_URL,data=payload,method="POST",headers={
+        "Accept":"application/json","Content-Type":"application/json",
+        "X-MSC-Internal-Token":MASTER_CALLBACK_TOKEN,"User-Agent":"MSC-Ingest/projection-outbox",
+        "X-MSC-Projection-Operation":f"{job_id}:{generation}"})
+    if not STORE.begin_projection_dispatch(job_id,generation,token):
+        return False
+    ok=False
+    code="unknown_delivery_outcome"
+    failed=[]
     try:
-        with urlopen(request, timeout=30) as response:
-            body = json.loads(
-                response.read().decode("utf-8") or "{}"
-            )
-            ok = 200 <= int(response.status) < 300 and bool(body.get("ok"))
-            STORE.record_projection_outbox_attempt(
-                job_id,
-                generation=generation,
-                ok=ok,
-                error="" if ok else json.dumps(body, sort_keys=True)[:4000],
-                failed_artifact_ids=_projection_failed_artifact_ids(body),
-            )
-            return ok
+        with urlopen(request,timeout=30) as response:
+            raw=response.read(1024*1024+1)
+            if len(raw)>1024*1024:
+                raise ValueError("receipt_too_large")
+            body=json.loads(raw.decode("utf-8"))
+            ok=200<=int(response.status)<300 and isinstance(body,dict) and body.get("ok") is True
+            code="delivered" if ok else "application_rejected"
+            failed=_projection_failed_artifact_ids(body)
     except HTTPError as exc:
-        try:
-            detail = exc.read().decode("utf-8") or str(exc)
-        except Exception:
-            detail = str(exc)
-        try:
-            error_payload = json.loads(detail)
-        except (TypeError, ValueError, json.JSONDecodeError):
-            error_payload = {}
-        STORE.record_projection_outbox_attempt(
-            job_id,
-            generation=generation,
-            ok=False,
-            error=f"HTTP {exc.code}: {detail}"[:4000],
-            failed_artifact_ids=_projection_failed_artifact_ids(
-                error_payload
-            ),
-        )
-        return False
-    except Exception as exc:
-        STORE.record_projection_outbox_attempt(
-            job_id,
-            generation=generation,
-            ok=False,
-            error=str(exc),
-            failed_artifact_ids=[],
-        )
-        return False
+        code=http_reason(exc.code)
+        exc.close()
+    except URLError as exc:
+        if isinstance(exc.reason,ConnectionRefusedError):
+            code="connect_refused"
+        elif isinstance(exc.reason,socket.gaierror):
+            code="dns_unavailable"
+    except Exception:
+        # Ambiguous network/receipt failure is never an automatic resend.
+        pass
+    result=STORE.record_projection_outbox_attempt(job_id,generation=generation,ok=ok,
+        reason_code=code,lease_token=token,failed_artifact_ids=failed)
+    return ok and not result.get("acknowledgement_ignored")
 
 
 class ProjectionOutboxThread(threading.Thread):

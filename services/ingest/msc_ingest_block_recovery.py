@@ -42,6 +42,7 @@ def install_block_receipts(conn):
     # A single SQL expression is shared by all transition triggers. Unknown
     # technical causes are visible, but not granted automatic retry permission.
     select = """
+        INSERT INTO ingest_block_receipt(artifact_id,code,category,stage,retry_eligible,entered_at,updated_at)
         SELECT a.id,
             CASE WHEN w.stage='source_integrity_blocked' THEN 'source_integrity_failed'
                  WHEN a.status='STAGED' AND a.disposition='QUARANTINE' THEN 'policy_quarantine'

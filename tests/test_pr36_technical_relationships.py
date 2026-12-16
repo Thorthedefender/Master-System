@@ -9,7 +9,9 @@ from pathlib import Path
 from unittest.mock import patch
 from services.identity.msc_identity_store import HumanIdentityStore
 from services.identity.msc_technical_relationships import (authorize_technical,declare,ontology,retire,structured_reference,
-    graph_page,graph_walk,graph_metrics,integrity_scan,orphan_preview)
+    graph_page,graph_walk,graph_metrics,integrity_scan,orphan_preview,
+    correction_preview,correction_commit,audit_export,legacy_page,ONTOLOGY,install)
+from services.identity.msc_identity_enrollment import digest,stamp
 
 
 TOKEN="technical-fixture-token-"+"x"*32
@@ -227,6 +229,84 @@ class TechnicalRelationshipTests(unittest.TestCase):
         self.assertEqual(len(self.page()),1)
         self.assertEqual(retire(self.store,self.scope,{**key,"action":"delete","confirm":True})["status"],"deleted")
         self.assertEqual(self.page(),[])
+        self.assertEqual(self.counts(),(1,1))
+
+
+    def test_correction_preview_and_commit_preserve_old_assertion(self):
+        revision={**declaration("one","depends_on","service-b","service-a"),
+            "source_revision":"v2","supersedes_revision":"v1"}
+        self.grant_more(revision)
+        first=self.add(declaration("one"))
+        preview=correction_preview(self.store,self.scope,{"source_id":"fixture-manifest",
+            "occurrence_id":"one","source_revision":"v1","replacement_revision":"v2"})
+        self.assertEqual(preview["prior_assertion_id"],first["assertion_id"])
+        result=correction_commit(self.store,self.scope,{"declaration":preview["replacement"],
+            "preview_token":preview["preview_token"],"confirm":True})
+        self.assertEqual(result["status"],"active")
+        with self.store.connect() as c:
+            self.assertEqual(c.execute("SELECT status FROM technical_relationship_assertion WHERE assertion_id=?",
+                (first["assertion_id"],)).fetchone()[0],"superseded")
+        self.assertEqual(len(self.page()),1)
+
+    def test_legacy_additive_restart_and_unknown_ontology_held(self):
+        key=("fixture-manifest","one","v1")
+        pair,permission,_=self.scope.declarations[key]
+        eid="tech-"+digest([self.scope.project,self.scope.principal,ONTOLOGY,*pair])
+        with self.store.connect() as c:
+            c.execute("DROP TABLE technical_memory_event")
+            c.execute("DROP TABLE technical_memory_source")
+            c.execute("DROP TABLE technical_memory_item")
+            c.execute("DROP TABLE technical_relationship_event")
+            c.execute("DROP TABLE technical_relationship_assertion")
+            c.execute("INSERT INTO technical_relationship_edge VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (eid,self.scope.project,self.scope.principal,ONTOLOGY,*pair,stamp()))
+            c.execute("INSERT INTO technical_relationship_occurrence VALUES(?,?,?,?,?,?,?,?,?)",
+                (self.scope.project,self.scope.principal,*key,eid,permission,
+                 digest([ONTOLOGY,*key,*pair,permission]),stamp()))
+        for _ in range(2):
+            self.store=HumanIdentityStore(self.store.db_path)
+            held=legacy_page(self.store,self.scope)["items"]
+            self.assertEqual(len(held),1)
+            self.assertEqual(held[0]["reason"],"legacy_receipt_requires_review")
+            self.assertFalse(held[0]["verified_active"])
+            self.assertEqual(self.page(),[])
+            self.assertEqual(self.counts(),(1,1))
+        self.assertEqual(self.add(declaration("one"))["status"],"held")
+        with self.store.connect() as c:
+            c.execute("UPDATE technical_relationship_edge SET ontology='legacy-unknown'")
+        self.assertEqual(legacy_page(self.store,self.scope)["items"][0]["reason"],
+            "unknown_legacy_ontology_or_missing_edge")
+        export=audit_export(self.store,self.scope)
+        self.assertEqual(export["legacy_held"],{"unknown_legacy_ontology_or_missing_edge":1})
+        self.assertNotIn("service-a",json.dumps(export))
+
+    def test_http_reference_to_graph_to_receipt(self):
+        from io import BytesIO
+        from services.identity.msc_identity_enrollment_api import post,get,PREFIX
+        class Handler:
+            def __init__(self,body=None):
+                raw=json.dumps(body).encode() if body is not None else b""
+                self.headers={"Authorization":"Bearer "+TOKEN,"Content-Type":"application/json",
+                    "Content-Length":str(len(raw))}
+                self.rfile=BytesIO(raw)
+                self.close_connection=False
+            def json(self,status,payload):
+                return status,payload
+        d=declaration("one")
+        d.pop("predicate")
+        body={**d,"schema":"MSC-TECHNICAL-REFERENCE-1.0","kind":"service_dependency",
+            "project":"fixture-project","confirm":True}
+        code,payload=post(Handler(body),self.store,PREFIX+"technical/reference")
+        self.assertEqual(code,200)
+        eid=payload["result"]["edge_id"]
+        code,payload=get(Handler(),self.store,PREFIX+"technical/page","project=fixture-project")
+        self.assertEqual(code,200)
+        self.assertEqual(payload["result"]["items"][0]["edge_id"],eid)
+        self.assertEqual(payload["result"]["items"][0]["provenance"][0]["source_revision"],"v1")
+        for invalid in ({**body,"inferred_trait":"no"},{**body,"project":"other-project"},
+                        {**body,"to_id":"unregistered-service"}):
+            code,_=post(Handler(invalid),self.store,PREFIX+"technical/reference")
+            self.assertIn(code,(403,409))
         self.assertEqual(self.counts(),(1,1))
 
 

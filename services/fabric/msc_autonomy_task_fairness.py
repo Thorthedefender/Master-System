@@ -38,6 +38,7 @@ def inspect(con,now,*,environ=None):
         if task["revision"]>tasks.MAX_EVENTS-3:
             held+=1;continue
         try:
+            tasks.require_no_pending_attempt(con,task["schedule_id"])
             tasks.require_current(con,task,current,environ)
         except PermissionError:
             held+=1;continue

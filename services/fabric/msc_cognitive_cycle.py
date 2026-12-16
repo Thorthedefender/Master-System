@@ -108,6 +108,7 @@ from services.fabric import msc_autonomy_tasks as autonomy_tasks
 from services.fabric import msc_autonomy_task_fairness as autonomy_task_fairness
 from services.fabric import msc_autonomy_review_leases as autonomy_review_leases
 from services.fabric import msc_autonomy_dispatch_uncertainty as autonomy_dispatch_uncertainty
+from services.fabric import msc_autonomy_attempts as autonomy_attempts
 from services.fabric.msc_plan_approval import policy as autonomy_review_policy, expiry as autonomy_expiry
 from services.fabric import msc_decision_feedback as decision_feedback
 from services.fabric import msc_decision_timeline as decision_timeline
@@ -1633,7 +1634,7 @@ class CognitiveCycleEngine:
     def recover_autonomy_review_task(self,task_id,expected_revision,expected_task_sha256):
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
-            return autonomy_review_leases.recover(con,task_id,expected_revision,expected_task_sha256,datetime.now(timezone.utc))
+            return autonomy_attempts.recover(con,task_id,expected_revision,expected_task_sha256,datetime.now(timezone.utc))
 
     @contextual("cycle")
     @arbitrate_cognitive_write
@@ -1642,6 +1643,20 @@ class CognitiveCycleEngine:
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             return autonomy_dispatch_uncertainty.report(con,task_id,generation,holder,token,reason,datetime.now(timezone.utc))
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def start_autonomy_review_attempt(self,task_id,generation,holder,token):
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            return autonomy_attempts.start(con,task_id,generation,holder,token,datetime.now(timezone.utc))
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def acknowledge_autonomy_review_attempt(self,task_id,generation,holder,token,expected_start_sha256,reason):
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            return autonomy_attempts.acknowledge(con,task_id,generation,holder,token,expected_start_sha256,reason,datetime.now(timezone.utc))
 
     def inventory_autonomy_dispatch_holds(self,*,after="",limit=8):
         with self._lock,self._connect() as con:

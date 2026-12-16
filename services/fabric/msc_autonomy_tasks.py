@@ -47,7 +47,16 @@ CREATE TABLE IF NOT EXISTS cognitive_autonomy_dispatch_holds(
     task_id TEXT PRIMARY KEY REFERENCES cognitive_autonomy_tasks(task_id),
     schedule_id TEXT NOT NULL REFERENCES cognitive_autonomy_schedules(schedule_id),
     receipt_json TEXT NOT NULL);
-CREATE INDEX IF NOT EXISTS idx_autonomy_dispatch_holds_schedule ON cognitive_autonomy_dispatch_holds(schedule_id);"""
+CREATE INDEX IF NOT EXISTS idx_autonomy_dispatch_holds_schedule ON cognitive_autonomy_dispatch_holds(schedule_id);
+CREATE TABLE IF NOT EXISTS cognitive_autonomy_attempts(
+    attempt_id TEXT PRIMARY KEY,task_id TEXT NOT NULL REFERENCES cognitive_autonomy_tasks(task_id),
+    schedule_id TEXT NOT NULL REFERENCES cognitive_autonomy_schedules(schedule_id),
+    generation INTEGER NOT NULL CHECK(generation BETWEEN 1 AND 64),
+    receipt_json TEXT NOT NULL,UNIQUE(task_id,generation));
+CREATE TABLE IF NOT EXISTS cognitive_autonomy_attempt_acks(
+    attempt_id TEXT PRIMARY KEY REFERENCES cognitive_autonomy_attempts(attempt_id),
+    receipt_json TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_autonomy_attempt_schedule ON cognitive_autonomy_attempts(schedule_id,attempt_id);"""
 
 def seal(value,key):
     return {**value,key:digest(value)}
@@ -125,6 +134,7 @@ def materialize(con,nomination,now):
             raise ValueError("autonomy_task_nomination_changed")
         return saved
     require_no_dispatch_hold(con,sid)
+    require_no_pending_attempt(con,sid)
     if con.execute("SELECT COUNT(*) FROM cognitive_autonomy_tasks").fetchone()[0]>=MAX_TASKS:
         raise PermissionError("autonomy_task_registry_capacity")
     if not expiry(nomination["nominated_at"])<=current<expiry(r["next_due"]):
@@ -148,6 +158,11 @@ def materialize(con,nomination,now):
 def require_no_dispatch_hold(con,sid):
     if con.execute("SELECT 1 FROM cognitive_autonomy_dispatch_holds WHERE schedule_id=? LIMIT 1",(sid,)).fetchone():
         raise PermissionError("autonomy_dispatch_reconciliation_required")
+
+def require_no_pending_attempt(con,sid):
+    if con.execute("""SELECT 1 FROM cognitive_autonomy_attempts a LEFT JOIN cognitive_autonomy_attempt_acks k
+        ON a.attempt_id=k.attempt_id WHERE a.schedule_id=? AND k.attempt_id IS NULL LIMIT 1""",(sid,)).fetchone():
+        raise PermissionError("autonomy_attempt_reconciliation_required")
 
 def require_current(con,task,now,environ):
     require_no_dispatch_hold(con,task["schedule_id"])
@@ -182,6 +197,7 @@ def transition(con,task_id,expected_revision,expected_task_sha256,target,reason,
         for (raw,) in con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=?",(task_id,)):
             if verify(raw,"event_sha256")["reason"]=="dispatch_uncertain":
                 raise PermissionError("autonomy_dispatch_reconciliation_required")
+        require_no_pending_attempt(con,task["schedule_id"])
         require_current(con,task,current,environ)
     rev=task["revision"]+1
     # Preserve one final transition slot even if a local reservation oscillates.

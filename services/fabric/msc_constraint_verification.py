@@ -10,6 +10,7 @@ from services.fabric.msc_identity_grounding import split_identity_claims
 from services.fabric.msc_relationship_grounding import split_relationship_claims
 from services.fabric.msc_rule_applicability import truth
 from services.fabric.msc_context_authority_boundary import strip_controls
+from services.fabric.msc_multi_goal_context import GOAL_METADATA
 
 SCHEMA="MSC-HARD-CONSTRAINT-CHECK-1.0"
 PREFIX="hard:"

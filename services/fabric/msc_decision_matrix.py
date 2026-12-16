@@ -18,6 +18,7 @@ from pathlib import Path
 
 from services.storage.msc_sqlite import durable_connect
 from services.fabric.msc_reasoning_uncertainty import decision_bound
+from services.fabric.msc_priority_policy import priority, ordered, SCHEMA as PRIORITY_SCHEMA
 from typing import Any
 
 
@@ -139,6 +140,9 @@ class DecisionEvidenceStore:
         abstention=(cycle.get("evidence") or {}).get("abstention")
         abstention_hold=abstention is not None and (type(abstention) is not dict or abstention.get("candidate_review_permitted") is not True)
 
+        safety_hold=bool(high_conflicts or information_hold or constraint_hold or numerical_hold or temporal_hold or abstention_hold)
+        normalized=(cycle.get("evidence") or {}).get("normalized_goal") or {}
+        explicit_objective=normalized.get("explicit") is True and normalized.get("scope_admission_checked") is True
         candidates = [
             self._candidate(
                 "bounded_plan",
@@ -246,6 +250,7 @@ class DecisionEvidenceStore:
                     review_state = "review_ready"
 
                 metrics = {
+                    "review_priority": priority(ctype,review_state,safety_hold=safety_hold,explicit_objective=explicit_objective),
                     "evidence_strength": evidence_strength,
                     "uncertainty": uncertainty,
                     "conflict_penalty": conflict_penalty,
@@ -281,7 +286,7 @@ class DecisionEvidenceStore:
                     "created_at": now,
                 })
 
-            stored.sort(key=lambda x: x["review_score"], reverse=True)
+            stored=ordered(stored)
             status = "blocked_by_conflict" if high_conflicts else ("evidence_needed" if temporal_hold or numerical_hold or constraint_hold or abstention_hold or information_hold or confidence < 0.35 else "reviewable")
             summary = {
                 "candidate_count": len(stored),
@@ -290,7 +295,8 @@ class DecisionEvidenceStore:
                 "unresolved_attention": len(unresolved),
                 "open_curiosity_questions": len(open_questions),
                 "automatic_authorization": False,
-                "top_review_candidate_id": stored[0]["candidate_id"] if stored else None,
+                "priority_policy": PRIORITY_SCHEMA,
+                "top_review_candidate_id": next((x["candidate_id"] for x in stored if x["review_state"]!="blocked"),None),
             }
             con.execute(
                 "UPDATE decision_matrices SET status=?,summary_json=? WHERE matrix_id=?",
@@ -298,7 +304,7 @@ class DecisionEvidenceStore:
             )
             con.execute("INSERT INTO decision_events VALUES(?,?,?,?,?)", (str(uuid.uuid4()), "MATRIX_BUILT", matrix_id, json.dumps({"cycle_id": cycle_id, **summary}, sort_keys=True), now))
 
-        top_score = stored[0]["review_score"] if stored else 0.0
+        top_score = max((x["review_score"] for x in stored),default=0.0)
         self._pulse(top_score, {"matrix_id": matrix_id, "cycle_id": cycle_id, "candidates": len(stored), "high_conflicts": len(high_conflicts)})
         return {
             "ok": True,
@@ -332,7 +338,7 @@ class DecisionEvidenceStore:
                     "status": row["status"],
                     "summary": json.loads(row["summary_json"] or "{}"),
                     "created_at": row["created_at"],
-                    "candidates": [{
+                    "candidates": ordered([{
                         "candidate_id": c["candidate_id"],
                         "candidate_type": c["candidate_type"],
                         "title": c["title"],
@@ -344,7 +350,7 @@ class DecisionEvidenceStore:
                         "review_score": float(c["review_score"]),
                         "review_state": c["review_state"],
                         "created_at": c["created_at"],
-                    } for c in candidates],
+                    } for c in candidates]),
                 })
             total = con.execute("SELECT COUNT(*) n FROM decision_matrices").fetchone()["n"]
             blocked = con.execute("SELECT COUNT(*) n FROM decision_matrices WHERE status='blocked_by_conflict'").fetchone()["n"]

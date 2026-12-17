@@ -68,14 +68,17 @@ def start(con,tid,generation,holder,token,now,*,environ=None):
     from services.fabric import msc_autonomy_pause as admission
     admission.require_open(con)
     from services.fabric import msc_autonomy_cancellation as cancellation
-    cancellation.require_not_cancelled(con,tasks.load(con,tid))
+    task=tasks.load(con,tid)
+    cancellation.require_not_cancelled(con,task)
+    from services.fabric import msc_autonomy_task_expiry as deadline
+    deadline.require_live(task,current)
     lease=uncertainty.authenticate(con,tid,generation,holder,token)
+    task=leases.current_lease(con,tid,generation,holder,token,current,environ=environ)
     aid=identity(tid,generation);prior=load(con,aid)
     if prior:
         if prior["start"]["lease_sha256"]!=lease["lease_sha256"]:
             raise PermissionError("autonomy_attempt_lease_changed")
         return prior["start"]
-    task=leases.current_lease(con,tid,generation,holder,token,current,environ=environ)
     from services.fabric import msc_autonomy_dependencies as dependencies
     dependencies.require_satisfied(con,task,current)
     from services.fabric import msc_autonomy_conflict_locks as conflicts

@@ -120,6 +120,7 @@ from services.fabric import msc_autonomy_resume as autonomy_resume
 from services.fabric import msc_autonomy_dependencies as autonomy_dependencies
 from services.fabric import msc_autonomy_conflict_locks as autonomy_conflict_locks
 from services.fabric import msc_autonomy_resource_admission as autonomy_resource_admission
+from services.fabric import msc_autonomy_task_expiry as autonomy_task_expiry
 from services.fabric.msc_plan_approval import policy as autonomy_review_policy, expiry as autonomy_expiry
 from services.fabric import msc_decision_feedback as decision_feedback
 from services.fabric import msc_decision_timeline as decision_timeline
@@ -1712,6 +1713,20 @@ class CognitiveCycleEngine:
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             return autonomy_dependencies.declare(con,task_id,expected_revision,expected_task_sha256,parents,datetime.now(timezone.utc))
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def expire_autonomy_review_task(self,task_id,expected_revision,expected_task_sha256):
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            return autonomy_task_expiry.settle(con,task_id,expected_revision,expected_task_sha256,datetime.now(timezone.utc))
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def sweep_expired_autonomy_tasks(self,*,after="",limit=8):
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            return autonomy_task_expiry.sweep(con,datetime.now(timezone.utc),after=after,limit=limit)
 
     def preview_autonomy_resource_admission(self):
         with self._lock,self._connect() as con:

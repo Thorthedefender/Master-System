@@ -1,0 +1,64 @@
+import sqlite3
+import unittest
+from datetime import timedelta
+from services.fabric import msc_autonomy_task_expiry as e
+from services.fabric import msc_autonomy_tasks as t
+from services.fabric import msc_autonomy_attempts as a
+from services.fabric import msc_autonomy_conflict_locks as c
+from services.fabric import msc_autonomy_pause as p
+from services.fabric.msc_plan_approval import expiry
+from tests import test_pr37_autonomy_attempts as fixtures
+
+class TaskExpiryTests(unittest.TestCase):
+    setUp=fixtures.AttemptTests.setUp
+    claim=fixtures.AttemptTests.claim
+    start=fixtures.AttemptTests.start
+    ack=fixtures.AttemptTests.ack
+    release=fixtures.AttemptTests.release
+    transition=fixtures.AttemptTests.transition
+    def settle(self,task,now=None):
+        return e.settle(self.con,task["task_id"],task["revision"],task["task_sha256"],now or self.now)
+    def elapsed(self):
+        self.now=expiry(self.task["expires_at"])
+    def test_exact_deadline_fences_claim_and_explicit_expiry(self):
+        with self.assertRaises(PermissionError):self.settle(self.task)
+        self.elapsed()
+        with self.assertRaises(PermissionError):self.claim()
+        r=self.settle(self.task)
+        self.assertEqual(r["task"]["state"],"EXPIRED")
+        self.assertFalse(r["reopen_allowed"])
+        self.assertEqual(self.settle(r["task"]),r)
+    def test_expired_start_receipt_not_returned_as_new_start(self):
+        l=self.claim();self.start(l);self.elapsed()
+        with self.assertRaises(PermissionError):self.start(l)
+    def test_expired_reserved_task_releases_clean_lock(self):
+        l=self.claim();self.elapsed();r=self.settle(l["task"])
+        self.assertFalse(r["reconciliation_required"])
+        self.assertIsNone(c.load(self.con,self.task["task_id"]))
+    def test_pending_attempt_expiry_retains_uncertainty(self):
+        l=self.claim();attempt=self.start(l);self.elapsed()
+        r=self.settle(l["task"])
+        self.assertEqual(r["task"]["state"],"EXPIRED")
+        self.assertTrue(r["reconciliation_required"])
+        self.assertIsNotNone(r["hold_sha256"])
+        self.assertEqual(a.load(self.con,attempt["attempt_id"])["ack"]["reason"],"lease_expired")
+        self.assertIsNotNone(c.load(self.con,self.task["task_id"]))
+        with self.assertRaises(PermissionError):t.require_no_dispatch_hold(self.con,self.task["schedule_id"])
+    def test_stale_revision_does_not_expire_new_head(self):
+        h=self.transition("HELD","review_hold");self.elapsed()
+        with self.assertRaises(PermissionError):self.settle(self.task)
+        self.assertEqual(self.settle(h)["task"]["state"],"EXPIRED")
+    def test_sweep_operates_while_paused_and_never_reopens(self):
+        p.pause(self.con,0,0,self.now);self.elapsed()
+        r=e.sweep(self.con,self.now,limit=1)
+        self.assertEqual(r["settled"][0]["task"]["state"],"EXPIRED")
+        self.assertEqual(e.sweep(self.con,self.now)["settled"],[])
+        self.assertFalse(r["automatic_replay"])
+    def test_expiry_persists_restart(self):
+        self.elapsed();r=self.settle(self.task);self.con.commit()
+        with sqlite3.connect(self.path) as peer:
+            self.assertEqual(t.load(peer,self.task["task_id"]),r["task"])
+    def test_clock_regression_and_invalid_page(self):
+        with self.assertRaises(PermissionError):e.require_live(self.task,self.now-timedelta(seconds=1))
+        for kw in ({"limit":True},{"limit":33},{"after":"bad"}):
+            with self.assertRaises(ValueError):e.sweep(self.con,self.now,**kw)

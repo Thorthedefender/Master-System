@@ -168,6 +168,12 @@ def materialize(con,nomination,now):
         return saved
     from services.fabric import msc_autonomy_pause as admission
     admission.require_open(con)
+    # A config edit between nomination and materialization must never extend
+    # or reinterpret the prior nomination's immutable time window.
+    from datetime import timedelta
+    expected_due=expiry(nomination["nominated_at"])+timedelta(seconds=r["definition"]["interval_seconds"])
+    if nomination["config_revision"]!=r["config_revision"] or expected_due!=expiry(r["next_due"]):
+        raise PermissionError("autonomy_task_nomination_revision_changed")
     require_no_dispatch_hold(con,sid)
     require_no_pending_attempt(con,sid)
     require_retry_admission(con,sid,current)
@@ -245,6 +251,8 @@ def require_retry_admission(con,sid,now):
     retry.require_retry_admission(con,sid,now)
 
 def require_current(con,task,now,environ):
+    from services.fabric import msc_autonomy_task_expiry as deadline
+    deadline.require_live(task,now)
     require_no_dispatch_hold(con,task["schedule_id"])
     cfg=scheduler.config(con)
     desired=scheduler.policy(environ)

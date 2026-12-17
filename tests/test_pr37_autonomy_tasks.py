@@ -65,3 +65,10 @@ class TaskTests(unittest.TestCase):
         self.con.rollback()
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_autonomy_tasks").fetchone()[0],0)
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_autonomy_schedules").fetchone()[0],0)
+    def test_historical_materialization_replay_returns_original_task(self):
+        now=self.now+timedelta(seconds=60)
+        pin=s.schedule_row(self.con,"schedule-one")[0]
+        second=s.nominate(self.con,"schedule-one",1,pin["schedule_sha256"],now,environ=self.e)
+        new=t.materialize(self.con,second,now)
+        self.assertNotEqual(new["task_id"],self.task["task_id"])
+        self.assertEqual(t.materialize(self.con,self.nom,now),self.task)

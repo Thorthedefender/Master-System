@@ -178,6 +178,10 @@ def historical_nomination(con,sid,sequence):
             raw=con.execute("SELECT receipt_json FROM cognitive_autonomy_nomination_history WHERE schedule_id=? AND sequence=?",(sid,sequence-1)).fetchone()
             if raw is None or checked(raw[0],"nomination_sha256")["nomination_sha256"]!=n["previous_nomination_sha256"]:
                 raise ValueError("scheduler_history_predecessor_changed")
+    if sequence<r["nomination_count"]:
+        successor=con.execute("SELECT receipt_json FROM cognitive_autonomy_nomination_history WHERE schedule_id=? AND sequence=?",(sid,sequence+1)).fetchone()
+        if successor is None or checked(successor[0],"nomination_sha256").get("previous_nomination_sha256")!=n["nomination_sha256"]:
+            raise ValueError("scheduler_history_successor_changed")
     return n
 
 def preview(con,*,environ=None):

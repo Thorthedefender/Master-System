@@ -45,9 +45,16 @@ class ScheduleRevisionTests(unittest.TestCase):
         import json
         self.apply([definition()]);first=self.nominate()
         head=s.schedule_row(self.con,"schedule-one")[0]
-        legacy=s.seal({k:v for k,v in first.items() if k not in ("nomination_sha256","config_sha256","definition_sha256","expires_at","previous_nomination_sha256")},"nomination_sha256")
+        legacy=s.seal({k:v for k,v in first.items() if k not in ("nomination_sha256","config_sha256","definition_sha256","expires_at","previous_nomination_sha256","missed_run_policy","lag_microseconds","elapsed_full_intervals","due_slot_count","skipped_slot_count","nomination_disposition","catch_up_count","automatic_replay")},"nomination_sha256")
         head=s.seal({**{k:v for k,v in head.items() if k not in ("schedule_sha256","history_start_sequence")},"last_nomination_sha256":legacy["nomination_sha256"]},"schedule_sha256")
         self.con.execute("DELETE FROM cognitive_autonomy_nomination_history")
         self.con.execute("UPDATE cognitive_autonomy_schedules SET receipt_json=?,last_nomination_json=?",(json.dumps(head,sort_keys=True),json.dumps(legacy,sort_keys=True)))
         self.apply([definition(interval_seconds=120)],1,NOW+timedelta(seconds=61))
         self.assertEqual(s.historical_nomination(self.con,"schedule-one",1),legacy)
+    def test_resealed_old_nomination_rejected_by_successor(self):
+        import json
+        self.apply([definition()]);first=self.nominate()
+        self.nominate(now=NOW+timedelta(seconds=120))
+        forged=s.seal({**{k:v for k,v in first.items() if k!="nomination_sha256"},"mode_sha256":"changed"},"nomination_sha256")
+        self.con.execute("UPDATE cognitive_autonomy_nomination_history SET receipt_json=? WHERE sequence=1",(json.dumps(forged,sort_keys=True),))
+        with self.assertRaises(ValueError):s.historical_nomination(self.con,"schedule-one",1)

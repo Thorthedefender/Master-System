@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128, 137, 143, 146–148 and 156–157 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–155 and 158–176 partially implemented, validation pending; 177–500 remain OPEN. No transaction formally accepted.
+Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128, 137, 143, 146–148 and 156–157 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–155 and 158–178 partially implemented, validation pending; 179–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -213,8 +213,8 @@ Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 11
 | PR37-174 | PARTIAL_VALIDATION_PENDING | Resource admission |
 | PR37-175 | PARTIAL_VALIDATION_PENDING | Active run deduplication |
 | PR37-176 | PARTIAL_VALIDATION_PENDING | Task expiry |
-| PR37-177 | OPEN | Recurring schedule revision |
-| PR37-178 | OPEN | Missed-run policy |
+| PR37-177 | PARTIAL_VALIDATION_PENDING | Recurring schedule revision |
+| PR37-178 | PARTIAL_VALIDATION_PENDING | Missed-run policy |
 | PR37-179 | OPEN | Maintenance windows |
 | PR37-180 | OPEN | Idle workload policy |
 | PR37-181 | OPEN | Curiosity proposals |
@@ -1071,4 +1071,8 @@ PR37-173 `084d60a`: server-derived project/capability conflict key, atomic uniqu
 
 PR37-175 `93e632a`: canonical active review-run key from exact objective, scope and selected verified plan revision material, unique partial SQLite index, bounded validated active scan and conservative legacy objective/scope fence, prevention of new budget allocation for duplicate active runs, explicit terminal release, pause/stop checks at native review-run open/charge. PARTIAL: material identity rather than semantic paraphrase equivalence; no native execution worker or distributed deduplication; legacy keyless active runs require explicit closure, index migration/rollback and contention tests outstanding. PR37-176 `e877fa3`: exclusive task deadline and clock checks before new/repeated attempt start, stale lease rejection, nomination config/time-window fence, exact-revision explicit expiry and bounded keyset sweep, preservation of unresolved attempts and conflict locks, latest expired attempt recovery into uncertainty without terminal reopening. PARTIAL: native local review only; no external dispatch boundary, automatic outage scheduler, or independently verified external outcomes. Seventeen regression methods submitted but unexecuted. Provisional active-run scan cap 1024 and expiry page max 32 (default eight). No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
 
-Next scoped transaction: PR37-177 (Recurring schedule revision).
+## PR37 implementation batch 177–178
+
+PR37-177 `713ac0a`: append-only nomination history linked to original config/definition digest, original deadline and predecessor, latest-head/count and adjacent receipt consistency checks, historical read-only receipt lookup, idempotent historical task receipt retrieval, future-only new nomination config binding, clock-regression checks, lazy preservation of last legacy nomination. PARTIAL: earlier overwritten pre-upgrade nominations cannot be reconstructed, existing materialized tasks remain conservatively held after policy revision until normal expiry/closure; no automatic reauthorization or migration validation. PR37-178 `b808daf`: explicit optional per-schedule coalesce_one (default) and skip_missed policy, constant-work lag/slot arithmetic, persisted skipped-slot count and disposition, no catch-up bursts, due-inventory preview and skipped decision materialization denial. PARTIAL: no background outage scheduler, bounded catch-up execution adapter, or live load/clock validation. Seventeen new regression methods submitted but unexecuted. Provisional history cap 4096 retained nomination decisions per schedule; exhaustion fails closed, no archival policy yet. A skip consumes a decision sequence but creates no task; a full missed interval is the skip threshold. Both policies advance next due to observation time plus current interval; no fixed-phase replay. Additive table migration/rollback, database contention and historical integrity performance verification outstanding. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+Next scoped transaction: PR37-179 (Maintenance windows).

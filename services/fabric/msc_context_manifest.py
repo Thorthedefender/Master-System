@@ -12,6 +12,7 @@ import re
 
 SCHEMA="MSC-COGNITIVE-CONTEXT-MANIFEST-1.0"
 _EXPLICIT=ContextVar("msc_explicit_reasoning_scope",default=False)
+_CACHE_GRANT=ContextVar("msc_reasoning_cache_grant",default=None)
 _MAX_ROWS=320
 _MAX_RECORD_BYTES=262144
 _TOKEN=re.compile(r"[a-z0-9][a-z0-9_-]{1,63}",re.I)
@@ -23,10 +24,18 @@ def bind_preflight(receipt):
     explicit=(receipt.get("mode")=="explicit_scoped_envelope"
               and receipt.get("explicit_scope_grant_checked") is True)
     token=_EXPLICIT.set(explicit)
+    grant=_CACHE_GRANT.set(receipt.get("cache_grant_binding") if explicit else None)
     try:
         yield
     finally:
+        _CACHE_GRANT.reset(grant)
         _EXPLICIT.reset(token)
+
+
+def current_cache_grant():
+    from services.fabric.msc_reasoning_request import grant_binding
+    pin=_CACHE_GRANT.get()
+    return pin if pin is not None and pin==grant_binding() and explicit_scope() else None
 
 
 def explicit_scope():

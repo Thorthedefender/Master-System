@@ -8,6 +8,8 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 import hashlib
 import json
+import threading
+import time
 from collections import OrderedDict
 from services.fabric.msc_context_budget import canonical
 
@@ -15,6 +17,12 @@ SCHEMA="MSC-RUN-LOCAL-REPLAY-CACHE-1.0"
 MAX_ENTRIES=4
 MAX_BYTES=4194304
 MAX_ENTRY_BYTES=2097152
+SHARED_MAX_ENTRIES=16
+SHARED_MAX_BYTES=8388608
+SHARED_TTL=30
+_SHARED=OrderedDict()
+_SHARED_LOCK=threading.RLock()
+_NATIVE_BUILDER=ContextVar("msc_native_replay_builder",default=None)
 _ACTIVE=ContextVar("msc_run_local_replay_cache",default=None)
 
 def digest(value):
@@ -35,7 +43,8 @@ def cache_scope(inputs,runtime,scoped):
             raise ValueError("replay_cache_scope_replacement_denied")
         yield
         return
-    state={"key":key,"entries":OrderedDict(),"bytes":0,"dependency_key":None,"guard":None,"invalidated":False}
+    state={"key":key,"entries":OrderedDict(),"bytes":0,"dependency_key":None,"guard":None,"invalidated":False,
+           "cross_key":digest([inputs,{k:v for k,v in runtime.items() if k!="run_id"},scoped]),"namespace":None,"shared_hit":False}
     token=_ACTIVE.set(state)
     try:
         yield
@@ -44,7 +53,7 @@ def cache_scope(inputs,runtime,scoped):
         state["bytes"]=0
         _ACTIVE.reset(token)
 
-def bind_dependencies(dependencies,guard):
+def bind_dependencies(dependencies,guard,*,namespace=None):
     state=_ACTIVE.get()
     if state is None or not callable(guard):
         raise ValueError("replay_dependency_scope_missing")
@@ -57,6 +66,10 @@ def bind_dependencies(dependencies,guard):
         state["bytes"]=0
     state["dependency_key"]=key
     state["guard"]=guard
+    if namespace is not None:
+        if state["namespace"] not in (None,namespace):
+            raise ValueError("replay_namespace_replacement_denied")
+        state["namespace"]=namespace
     check_dependencies(state)
 
 def check_dependencies(state):
@@ -71,6 +84,75 @@ def check_dependencies(state):
             state["entries"].clear()
             state["bytes"]=0
             raise
+
+@contextmanager
+def native_dependencies(builder):
+    token=_NATIVE_BUILDER.set(builder)
+    try:
+        yield
+    finally:
+        _NATIVE_BUILDER.reset(token)
+
+def prepare_native_snapshot(snapshot):
+    builder=_NATIVE_BUILDER.get()
+    if builder is not None:
+        builder(snapshot)
+
+def shared_key(state,snapshot,compute):
+    # Only the exact native deterministic rule verifier is eligible, not
+    # arbitrary callbacks, stored plans, tool responses or authorization.
+    from services.fabric import msc_rule_revision_replay as replay
+    from services.fabric.msc_context_manifest import current_cache_grant
+    grant=current_cache_grant()
+    if (state is None or not grant or not state["namespace"] or state["guard"] is None
+        or state["dependency_key"] is None or compute is not replay.compute):
+        return None
+    return digest(["verified-native-rules-v1",grant,state["namespace"],state["cross_key"],
+                   state["dependency_key"],snapshot])
+
+def shared_get(key):
+    if key is None:
+        return None
+    with _SHARED_LOCK:
+        now=time.monotonic()
+        for k,(at,_) in list(_SHARED.items()):
+            if now-at>=SHARED_TTL:
+                del _SHARED[k]
+        hit=_SHARED.get(key)
+        if hit:
+            _SHARED.move_to_end(key)
+            return json.loads(hit[1])
+    return None
+
+def shared_put(key,data):
+    if key is None or len(data)>MAX_ENTRY_BYTES:
+        return
+    with _SHARED_LOCK:
+        _SHARED.pop(key,None)
+        while _SHARED and (len(_SHARED)>=SHARED_MAX_ENTRIES or sum(len(v[1]) for v in _SHARED.values())+len(data)>SHARED_MAX_BYTES):
+            _SHARED.popitem(last=False)
+        _SHARED[key]=(time.monotonic(),data)
+
+def initial_outcome(snapshot,compute):
+    from services.fabric.msc_reasoning_deadline import checkpoint
+    state=_ACTIVE.get()
+    if state is not None:
+        check_dependencies(state)
+        key=shared_key(state,snapshot,compute)
+        hit=shared_get(key)
+        if hit is not None:
+            check_dependencies(state)
+            if shared_key(state,snapshot,compute)==key:
+                state["shared_hit"]=True
+                checkpoint()
+                return hit
+    return compute(snapshot)
+
+def publish_verified(snapshot,compute,outcome):
+    state=_ACTIVE.get()
+    if state is not None:
+        check_dependencies(state)
+        shared_put(shared_key(state,snapshot,compute),canonical(outcome))
 
 def verified_outcome(snapshot,compute):
     # The first verification is independent of the initial inference. Later
@@ -90,7 +172,16 @@ def verified_outcome(snapshot,compute):
         result=json.loads(data)
         checkpoint()
         return result
-    result=compute(snapshot)
+    shared=shared_key(state,snapshot,compute)
+    result=shared_get(shared)
+    if result is not None:
+        check_dependencies(state)
+        if shared_key(state,snapshot,compute)==shared:
+            state["shared_hit"]=True
+        else:
+            result=None
+    if result is None:
+        result=compute(snapshot)
     checkpoint()
     check_dependencies(state)
     data=canonical(result)
@@ -106,12 +197,17 @@ def receipt(inputs,runtime,scoped):
     return {"schema":SCHEMA,"scope_sha256":identity(inputs,runtime,scoped),
             "max_entries":MAX_ENTRIES,"max_bytes":MAX_BYTES,
             "snapshot_revision_bound":True,"initial_inference_reused_for_first_verification":False,
-            "cross_request_reuse_allowed":False,"whole_cycle_reuse_allowed":False,
+            "cross_request_reuse_allowed":scoped,"cross_request_policy":"exact_grant_source_snapshot_verified_rules_only_v2",
+            "whole_cycle_reuse_allowed":False,
             "authorization_reused":False,"grants_authority":False}
 
 def verify_cycle_cache(cycle):
     expected=receipt({k:cycle[k] for k in ("goal","observations","constraints")},
         cycle["runtime_context"],cycle["context_manifest"]["scope_admission_checked"])
-    if canonical(expected)!=canonical(cycle["evidence"]["replay_cache_policy"]):
+    stored=cycle["evidence"]["replay_cache_policy"]
+    if "cross_request_policy" not in stored:
+        expected.pop("cross_request_policy")
+        expected["cross_request_reuse_allowed"]=False
+    if canonical(expected)!=canonical(stored):
         raise ValueError("replay_cache_policy_mismatch")
     return expected

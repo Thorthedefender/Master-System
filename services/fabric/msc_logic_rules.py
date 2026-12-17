@@ -244,7 +244,9 @@ class LogicRuleStore:
         from services.fabric.msc_reasoning_deadline import checkpoint
         checkpoint()
         snapshot=pin(seed,rules,max_rounds,protected,blocked_key,bool(preserve_conflicts))
-        outcome=compute(snapshot)
+        from services.fabric.msc_replay_cache import prepare_native_snapshot,initial_outcome
+        prepare_native_snapshot(snapshot)
+        outcome=initial_outcome(snapshot,compute)
         evaluation_id = str(uuid.uuid4())
         result = {
             "schema": SCHEMA,

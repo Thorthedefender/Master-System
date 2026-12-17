@@ -133,7 +133,7 @@ from services.fabric.msc_planning_replay import capture as capture_planning_repl
 import math
 from services.fabric.msc_plan_approval import DDL as PLAN_REVIEW_DDL, authorize as authorize_plan_review, review_receipt as plan_review_receipt, store_or_check as store_or_check_plan_review
 from services.fabric.msc_source_dependencies import index as source_index, validate_current, verify_current_cycle
-from services.fabric.msc_replay_cache import bind_dependencies
+from services.fabric.msc_replay_cache import bind_dependencies,native_dependencies
 from services.fabric.msc_private_reasoning_telemetry import measure, completed, summary as telemetry_summary
 from services.fabric.msc_context_manifest import explicit_scope
 
@@ -187,6 +187,7 @@ class CognitiveCycleEngine:
             world = WorldModelStore(Path(memory.db_path).parent / "world-model.sqlite3", fabric, memory)
         self.world = world
         self._lock = threading.RLock()
+        self._replay_namespace=uuid.uuid4().hex
         self._init_db()
 
     def _connect(self) -> sqlite3.Connection:
@@ -450,7 +451,14 @@ class CognitiveCycleEngine:
             "may_execute": False,
         }
         facts = {**grounded_observations, **runtime_facts}
-        logical = self.logic.evaluate(facts, protected_keys=set(facts) | SAFETY_KEYS, blocked_key=lambda key: multi_goal_receipt["multiple_goals"] or identity_key(key) or relationship_key(key) or causal_key(key) or control_key(key) or key in GOAL_METADATA,preserve_conflicts=True)
+        def prepare_sources(snapshot):
+            from services.fabric.msc_rule_revision_replay import digest as rule_digest
+            source_args={"goal":goal,"memory":memory_recall,"world":world_context,"reasoning":reasoning,
+                         "logical":{"rule_set_projection":{"sha256":rule_digest(snapshot["rules"])}}}
+            bind_dependencies(source_index(**source_args),lambda:validate_current(self,**source_args),
+                              namespace=getattr(self,"_replay_namespace",None))
+        with native_dependencies(prepare_sources):
+            logical = self.logic.evaluate(facts, protected_keys=set(facts) | SAFETY_KEYS, blocked_key=lambda key: multi_goal_receipt["multiple_goals"] or identity_key(key) or relationship_key(key) or causal_key(key) or control_key(key) or key in GOAL_METADATA,preserve_conflicts=True)
         manifest = build_manifest(goal=goal,constraints=constraints,observations=observations,
             memory=memory_recall,world=world_context,reasoning=reasoning,logical=logical,
             memory_available=self.memory is not None,world_available=self.world is not None,
@@ -471,7 +479,7 @@ class CognitiveCycleEngine:
         evidence["replay_cache_policy"]=replay_cache_receipt({"goal":goal,"observations":observations,"constraints":constraints},current_context().receipt(),explicit_scope())
         source_args={"goal":goal,"memory":memory_recall,"world":world_context,"reasoning":reasoning,"logical":logical}
         evidence["source_dependencies"]=source_index(**source_args)
-        bind_dependencies(evidence["source_dependencies"],lambda:validate_current(self,**source_args))
+        bind_dependencies(evidence["source_dependencies"],lambda:validate_current(self,**source_args),namespace=getattr(self,"_replay_namespace",None))
         evidence["rule_revision_replay"]=verify_replay(logical,facts)
         contradiction_graph=build_graph(evidence,world_context)
         if contradiction_graph["count"]:

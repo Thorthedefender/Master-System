@@ -10,6 +10,7 @@ import json
 import math
 import os
 import re
+import secrets
 from types import MappingProxyType
 
 SCHEMA="MSC-MASTER-REASONING-REQUEST-1.0"
@@ -26,6 +27,13 @@ NATIVE_BUDGET=MappingProxyType({"input_bytes":MAX_INPUT_BYTES,"memory_items":10,
 SOURCE_LANES=("caller_observations","legacy_shared_memory","legacy_shared_world","legacy_shared_logic")
 OUTPUT_SCHEMA="MSC-COGNITIVE-CYCLE-1.3"
 _HEX=re.compile(r"[a-f0-9]{64}\Z")
+_CACHE_SECRET=secrets.token_bytes(32)
+
+def grant_binding(environ=None):
+    expected=(os.environ if environ is None else environ).get(TOKEN_HASH_ENV,"")
+    if type(expected) is not str or not _HEX.fullmatch(expected):
+        return None
+    return hmac.new(_CACHE_SECRET,expected.encode("ascii"),hashlib.sha256).hexdigest()
 
 
 def _text(value,limit):
@@ -146,6 +154,7 @@ def preflight_http(body,headers,*,environ=None):
         raise ValueError("unknown_reasoning_request_field")
     inputs,size=validate_inputs(body.get("goal"),body.get("observations"),body.get("constraints"))
     explicit="reasoning_request" in body
+    binding=None
     if explicit:
         if type(body.get("contract_revision")) is not int or body["contract_revision"]!=1:
             raise ValueError("reasoning_explicit_contract_required")
@@ -163,10 +172,15 @@ def preflight_http(body,headers,*,environ=None):
         if (type(budget) is not dict or set(budget)!=set(NATIVE_BUDGET)
                 or any(type(v) is not int or v!=NATIVE_BUDGET[k] for k,v in budget.items())):
             raise ValueError("unsupported_reasoning_budget")
-        _authorize(headers,os.environ if environ is None else environ)
+        config=os.environ if environ is None else environ
+        # Use one captured credential revision for authorization and binding.
+        config={TOKEN_HASH_ENV:config.get(TOKEN_HASH_ENV,"")}
+        _authorize(headers,config)
+        binding=grant_binding(config)
     return inputs,{"schema":SCHEMA,"status":"validated","mode":"explicit_scoped_envelope" if explicit else "legacy_shared_compatibility",
                    "input_bytes":size,"budget":dict(NATIVE_BUDGET),"output_schema":OUTPUT_SCHEMA,
                    "evidence_scope":{"project":"legacy-shared","sources":list(SOURCE_LANES)},
+                   "cache_grant_binding":binding,
                    "explicit_scope_grant_checked":explicit,"source_level_grants_verified":False,
                    "project_isolation_verified":False,"hard_runtime_budget_enforced":False,
                    "grants_authority":False,"external_execution_allowed":False}

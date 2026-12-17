@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128, 137, 143, 146–148 and 156–157 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–155 and 158–182 partially implemented, validation pending; 183–500 remain OPEN. No transaction formally accepted.
+Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128, 137, 143, 146–148 and 156–157 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–155 and 158–184 partially implemented, validation pending; 185–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -219,8 +219,8 @@ Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 11
 | PR37-180 | PARTIAL_VALIDATION_PENDING | Idle workload policy |
 | PR37-181 | PARTIAL_VALIDATION_PENDING | Curiosity proposals |
 | PR37-182 | PARTIAL_VALIDATION_PENDING | Health-triggered diagnosis |
-| PR37-183 | OPEN | Preauthorized recovery automation |
-| PR37-184 | OPEN | Task success validation |
+| PR37-183 | PARTIAL_VALIDATION_PENDING | Preauthorized recovery automation |
+| PR37-184 | PARTIAL_VALIDATION_PENDING | Task success validation |
 | PR37-185 | OPEN | Checkpoint integrity |
 | PR37-186 | OPEN | Run lineage |
 | PR37-187 | OPEN | Ownership transfer |
@@ -1083,4 +1083,8 @@ PR37-179 `1c75ca8`: optional IANA-zone weekly maintenance windows, half-open loc
 
 PR37-181 `a1d5727`: fixed metadata-review suggestion catalog, exact retained task/evidence and mode pins, immutable proposal receipts, idempotency, hourly and retained queue caps, pause/current-task gates, paginated inventory; no export/write/arbitrary target or data access. PARTIAL: trusted internal suggestion intake only; no autonomous exploration worker, authenticated human proposal disposition or promotion. PR37-182 `5325f70`: native Linux resource sample intake, typed CPU/memory/disk pressure, two-sample confirmation and recovery hysteresis, cadence/gap/cooldown limits, hash-chained sample history and one active diagnosis per metric, mode/admission control pins. PARTIAL: diagnostic proposals only, not executable tasks; no periodic sampler, independent service health adapter or verified remediation. Seventeen new regression methods submitted but unexecuted. Provisional limits four curiosity proposals per hour, 512 retained proposals, 2048 health samples, minimum sample spacing 30 seconds, reset streak after gap greater than 120 seconds, 300-second reopening cooldown; retention exhaustion fails closed, no archival yet. Thresholds are conservative engineering defaults. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
 
-Next scoped transaction: PR37-183 (Preauthorized recovery automation).
+## PR37 implementation batch 183–184
+
+PR37-183 `b944ea3`: exact token/preview-bound reversible local recovery catalog, only hold_expired_unstarted_reservation, current mode/control and task/lease/conflict pins, no-start/no-pending checks, unique generation and grant, four/hour budget and retained receipt cap, postcondition verification and idempotent repeat. Follow-up pins grant fingerprint to dedicated lifecycle event and corroborates receipt budget with events. PARTIAL: only local protective HELD transition; no automatic worker, external repair or independently verified reversible external action. PR37-184 `f3196fb`: typed task outcome assessment, pending/uncertain/review-only distinction, durable recovery effect and current exact-state local hold no-op proofs, backing event/receipt verification, no success on transport or review acknowledgment. PARTIAL: actual task SUCCEEDED remains unavailable; local proof is not task outcome or external effect. Seventeen new regression methods submitted but unexecuted. Provisional recovery limits four/hour, 256 retained recoveries, 512 retained local proofs; no automatic archival. Requires SQLite JSON functions for audit, migration/rollback and runtime tests outstanding. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+Next scoped transaction: PR37-185 (Checkpoint integrity).

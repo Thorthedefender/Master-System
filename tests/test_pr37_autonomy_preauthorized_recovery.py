@@ -65,3 +65,7 @@ class RecoveryTests(unittest.TestCase):
         claim,pin,env=self.prepared();out=self.apply(pin,env);self.con.commit()
         with sqlite3.connect(self.path) as peer:
             self.assertEqual(r.load(peer,"recovery-one"),out["receipt"])
+    def test_deleted_receipt_cannot_reset_recovery_budget(self):
+        claim,pin,env=self.prepared();self.apply(pin,env)
+        self.con.execute("DELETE FROM cognitive_autonomy_recovery_receipts")
+        with self.assertRaises(ValueError):self.apply(pin,env)

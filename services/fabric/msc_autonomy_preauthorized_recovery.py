@@ -91,7 +91,7 @@ def load(con,grant_id):
         e=tasks.verify(event[0],"event_sha256")
         if e["event_sha256"]!=r[key] or e["to_state"]!=state:
             raise ValueError("autonomy_recovery_event_changed")
-        if state=="HELD" and (e["reason"]!="review_hold" or e["previous_event_sha256"]!=r["prior_event_sha256"] or e["changed_at"]!=r["recorded_at"]):
+        if state=="HELD" and (e["reason"]!="preauthorized_recovery_hold" or e.get("recovery_grant_sha256")!=r["grant_sha256"] or e["previous_event_sha256"]!=r["prior_event_sha256"] or e["changed_at"]!=r["recorded_at"]):
             raise ValueError("autonomy_recovery_postcondition_invalid")
     if (task["project"],task["owner"])!=(r["project"],r["owner"]):
         raise ValueError("autonomy_recovery_scope_changed")
@@ -99,8 +99,27 @@ def load(con,grant_id):
         raise ValueError("autonomy_recovery_unstarted_proof_changed")
     if task["revision"]==r["result_revision"] and (task["task_sha256"]!=r["result_task_sha256"] or conflicts.load(con,tid) is not None):
         raise ValueError("autonomy_recovery_postcondition_changed")
+    if r.get("local_hold_verified") is not True:
+        raise ValueError("autonomy_recovery_postcondition_invalid")
     expiry(r["recorded_at"])
     return r
+
+def validate_budget_history(con):
+    events=con.execute("""SELECT task_id,revision,receipt_json FROM cognitive_autonomy_task_events
+        WHERE json_extract(receipt_json,'$.reason')='preauthorized_recovery_hold'
+        ORDER BY task_id,revision LIMIT ?""",(MAX_RECEIPTS+1,)).fetchall()
+    rows=con.execute("SELECT grant_id FROM cognitive_autonomy_recovery_receipts ORDER BY grant_id LIMIT ?",(MAX_RECEIPTS+1,)).fetchall()
+    if len(events)!=len(rows) or len(rows)>MAX_RECEIPTS:
+        raise ValueError("autonomy_recovery_budget_history_gap")
+    expected=set()
+    for tid,rev,raw in events:
+        e=tasks.verify(raw,"event_sha256")
+        expected.add((tid,rev,e["event_sha256"],e["recovery_grant_sha256"]))
+    receipts=[load(con,gid) for (gid,) in rows]
+    actual={(r["task_id"],r["result_revision"],r["result_event_sha256"],r["grant_sha256"]) for r in receipts}
+    if actual!=expected:
+        raise ValueError("autonomy_recovery_budget_history_mismatch")
+    return receipts
 
 def apply(con,tid,action,pin,token,now,*,environ=None):
     scheduler.tx(con);current=clock(now);pause.require_open(con)
@@ -113,7 +132,7 @@ def apply(con,tid,action,pin,token,now,*,environ=None):
         and (g["task_id"],g["action"],g["preview_sha256"])==(tid,action,pin) and current<expiry(g["expires_at"])]
     if len(matches)!=1:
         raise PermissionError("autonomy_recovery_grant_denied")
-    g=matches[0];prior=load(con,g["grant_id"])
+    g=matches[0];history=validate_budget_history(con);prior=load(con,g["grant_id"])
     if prior:
         if prior["grant_sha256"]!=digest(g) or current<expiry(prior["recorded_at"]):
             raise PermissionError("autonomy_recovery_grant_changed")
@@ -121,12 +140,11 @@ def apply(con,tid,action,pin,token,now,*,environ=None):
     p=preview(con,tid,current,environ=environ)
     if p["preview_sha256"]!=pin:
         raise PermissionError("autonomy_recovery_preview_changed")
-    rows=con.execute("SELECT grant_id FROM cognitive_autonomy_recovery_receipts ORDER BY grant_id LIMIT ?",(MAX_RECEIPTS+1,)).fetchall()
-    if len(rows)>=MAX_RECEIPTS:
+    if len(history)>=MAX_RECEIPTS:
         raise PermissionError("autonomy_recovery_budget_exhausted")
     recent=0
-    for (gid,) in rows:
-        old=load(con,gid);at=expiry(old["recorded_at"])
+    for old in history:
+        at=expiry(old["recorded_at"])
         if current<at:
             raise PermissionError("autonomy_recovery_clock_regressed")
         recent+=at>current-timedelta(hours=1)
@@ -134,7 +152,8 @@ def apply(con,tid,action,pin,token,now,*,environ=None):
         raise PermissionError("autonomy_recovery_budget_exhausted")
     if con.execute("SELECT 1 FROM cognitive_autonomy_recovery_receipts WHERE task_id=? AND generation=?",(tid,p["generation"])).fetchone():
         raise PermissionError("autonomy_recovery_generation_consumed")
-    result=leases.recover(con,tid,p["task_revision"],p["task_sha256"],current,environ=environ)
+    result=tasks.transition(con,tid,p["task_revision"],p["task_sha256"],"HELD","preauthorized_recovery_hold",current,
+        environ=environ,recovery_grant_sha256=digest(g))
     if result["state"]!="HELD" or conflicts.load(con,tid) is not None:
         raise ValueError("autonomy_recovery_postcondition_failed")
     material={"schema":SCHEMA,"grant_id":g["grant_id"],"grant_sha256":digest(g),"operator":g["operator"],

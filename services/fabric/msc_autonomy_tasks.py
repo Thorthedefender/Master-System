@@ -27,7 +27,7 @@ LEGAL=MappingProxyType({
 NATIVE_REASONS=MappingProxyType({
     ("QUEUED","RESERVED"):frozenset({"review_reservation"}),
     ("QUEUED","HELD"):frozenset({"review_hold","mode_changed","schedule_changed","dispatch_uncertain","retry_classification_hold","dependency_declared"}),
-    ("RESERVED","HELD"):frozenset({"review_hold","mode_changed","schedule_changed","dispatch_uncertain","retry_classification_hold"}),
+    ("RESERVED","HELD"):frozenset({"review_hold","mode_changed","schedule_changed","dispatch_uncertain","retry_classification_hold","preauthorized_recovery_hold"}),
     ("RESERVED","QUEUED"):frozenset({"reservation_released"}),
     ("HELD","QUEUED"):frozenset({"review_revalidated"}),
     **{(k,"CANCELLED"):frozenset({"operator_cancelled"}) for k in ("QUEUED","RESERVED","HELD")},
@@ -129,6 +129,12 @@ def load(con,task_id):
             dependency_pin=e["dependency_sha256"]
         elif "dependency_sha256" in e:
             raise ValueError("autonomy_dependency_event_unexpected")
+        if e["reason"]=="preauthorized_recovery_hold":
+            from services.fabric.msc_plan_approval import HEX
+            if type(e.get("recovery_grant_sha256")) is not str or not HEX.fullmatch(e["recovery_grant_sha256"]):
+                raise ValueError("autonomy_recovery_event_pin_invalid")
+        elif "recovery_grant_sha256" in e:
+            raise ValueError("autonomy_recovery_event_pin_unexpected")
         prior=e["event_sha256"];prev_state=e["to_state"];at=event_at
     if (prior!=task["last_event_sha256"] or prev_state!=state or e["changed_at"]!=task["changed_at"]
         or e["reason"]!=task["reason"]):
@@ -137,13 +143,15 @@ def load(con,task_id):
         raise ValueError("autonomy_dependency_task_pin_invalid")
     return task
 
-def event(task,revision,target,reason,now,previous,*,dependency_sha256=None):
+def event(task,revision,target,reason,now,previous,*,dependency_sha256=None,recovery_grant_sha256=None):
     material={"schema":SCHEMA,"task_id":task["task_id"],"nomination_sha256":task["nomination_sha256"],
         "revision":revision,"from_state":task["state"] if previous else None,"to_state":target,
         "reason":reason,"changed_at":scheduler.stamp(now),"previous_event_sha256":previous,
         "execution_allowed":False,"grants_authority":False}
     if dependency_sha256 is not None:
         material["dependency_sha256"]=dependency_sha256
+    if recovery_grant_sha256 is not None:
+        material["recovery_grant_sha256"]=recovery_grant_sha256
     return seal(material,"event_sha256")
 
 def persist_event(con,e):
@@ -288,7 +296,7 @@ def require_current(con,task,now,environ,*,new_work=True):
             if nomination["nomination_sha256"]!=task["nomination_sha256"] or nomination.get("idle_catalog")!=receipt:
                 raise PermissionError("autonomy_idle_nomination_grant_changed")
 
-def transition(con,task_id,expected_revision,expected_task_sha256,target,reason,now,*,environ=None,dependency_sha256=None):
+def transition(con,task_id,expected_revision,expected_task_sha256,target,reason,now,*,environ=None,dependency_sha256=None,recovery_grant_sha256=None):
     scheduler.tx(con);current=clock(now);task=load(con,task_id)
     if (type(expected_revision) is not int or expected_revision!=task["revision"]
         or expected_task_sha256!=task["task_sha256"]):
@@ -301,6 +309,12 @@ def transition(con,task_id,expected_revision,expected_task_sha256,target,reason,
         raise PermissionError("autonomy_task_illegal_transition")
     if type(reason) is not str or reason not in NATIVE_REASONS.get((state,target),()):
         raise PermissionError("autonomy_task_native_transition_unavailable")
+    if (reason=="preauthorized_recovery_hold")!=(recovery_grant_sha256 is not None):
+        raise PermissionError("autonomy_recovery_grant_pin_required")
+    if recovery_grant_sha256 is not None:
+        from services.fabric.msc_plan_approval import HEX
+        if type(recovery_grant_sha256) is not str or not HEX.fullmatch(recovery_grant_sha256):
+            raise ValueError("autonomy_recovery_grant_pin_invalid")
     if (reason=="dependency_declared")!=(dependency_sha256 is not None):
         raise PermissionError("autonomy_dependency_declaration_required")
     if reason=="dependency_declared" and (task["revision"]!=1 or task.get("dependency_sha256") is not None):
@@ -329,7 +343,7 @@ def transition(con,task_id,expected_revision,expected_task_sha256,target,reason,
     # Preserve one final transition slot even if a local reservation oscillates.
     if rev>MAX_EVENTS or (rev==MAX_EVENTS and target not in TERMINAL):
         raise PermissionError("autonomy_task_event_budget")
-    e=event(task,rev,target,reason,current,task["last_event_sha256"],dependency_sha256=dependency_sha256)
+    e=event(task,rev,target,reason,current,task["last_event_sha256"],dependency_sha256=dependency_sha256,recovery_grant_sha256=recovery_grant_sha256)
     new=seal({**{k:v for k,v in task.items() if k!="task_sha256"},**({"dependency_sha256":dependency_sha256} if dependency_sha256 is not None else {}),"revision":rev,"state":target,
         "reason":reason,"changed_at":e["changed_at"],"last_event_sha256":e["event_sha256"]},"task_sha256")
     if con.execute("UPDATE cognitive_autonomy_tasks SET revision=?,state=?,receipt_json=? WHERE task_id=? AND revision=? AND receipt_json=?",

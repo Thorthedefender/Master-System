@@ -1697,7 +1697,7 @@ class CognitiveCycleEngine:
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             now=datetime.now(timezone.utc)
-            if reason in ("dispatch_uncertain","retry_classification_hold","dependency_declared"):
+            if reason in ("dispatch_uncertain","retry_classification_hold","dependency_declared","preauthorized_recovery_hold"):
                 raise PermissionError("autonomy_dispatch_report_required")
             if target=="RESERVED" or reason=="reservation_released":
                 raise PermissionError("autonomy_review_lease_required")

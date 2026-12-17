@@ -61,7 +61,7 @@ from services.fabric import msc_native_domain_metadata as native_domain
 from services.fabric.msc_context_manifest import current_domain_scope
 from services.fabric.msc_long_context_preservation import check as check_long_context, verify_cycle_long_context
 from services.fabric.msc_reasoning_intent import inspect as inspect_intent, verify_cycle_intent
-from services.fabric.msc_multi_goal_context import inspect as inspect_goals, filter_goal_metadata, verify_cycle_goals, GOAL_METADATA
+from services.fabric.msc_multi_goal_context import inspect as inspect_goals, infer as infer_goals, filter_goal_metadata, verify_cycle_goals, GOAL_METADATA
 from services.fabric.msc_independent_self_check import assess as assess_self_check, verify_cycle_self_check
 from services.fabric.msc_goal_normalization import normalize as normalize_goal, assess as assess_goal, verify_cycle_goal
 from services.fabric.msc_goal_decomposition import normalize_tree, assess as assess_decomposition, verify_cycle_decomposition
@@ -511,6 +511,9 @@ class CognitiveCycleEngine:
             recheck_domain()
         bind_dependencies(cache_deps,guard,namespace=getattr(self,"_replay_namespace",None))
         evidence["rule_revision_replay"]=verify_replay(logical,facts)
+        if multi_goal_receipt["multiple_goals"]:
+            multi_goal_receipt=infer_goals(goal,observations,constraints,logical)
+            evidence["multi_goal_context"]=multi_goal_receipt
         contradiction_graph=build_graph(evidence,world_context)
         if contradiction_graph["count"]:
             manifest["gaps"]=sorted(set(manifest["gaps"])|{"unresolved_competing_claims"})

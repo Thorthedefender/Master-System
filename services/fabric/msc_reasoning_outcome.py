@@ -78,7 +78,9 @@ def success(result):
     """Completed candidates can still be held; no raw reasoning in this receipt."""
     cycle=result["cycle"]
     ev=cycle["evidence"]
-    if cycle["contradiction_graph"]["count"] or ev["multi_goal_context"]["conflicts"] or ev.get("goal_arbitration",{}).get("conflicts"):
+    if (cycle["contradiction_graph"]["count"] or ev["multi_goal_context"]["conflicts"]
+        or ev["multi_goal_context"].get("independent_inference",{}).get("cross_goal_conflicts")
+        or ev.get("goal_arbitration",{}).get("conflicts")):
         code="conflicting_evidence"
     elif ev["missing_information"]["prerequisites_unresolved"]:
         code="missing_context"

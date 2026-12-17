@@ -76,9 +76,115 @@ def inspect(goal,observations,constraints):
         "combined_derivation_allowed":False,"independent_inference_performed":False,
         "semantic_conflict_detection_verified":False,"grants_authority":False}
 
+INDEPENDENT_SCHEMA="MSC-INDEPENDENT-GOAL-INFERENCE-1.0"
+MAX_INDEPENDENT_BYTES=131072
+MAX_DERIVED_KEYS=64
+MAX_TOTAL_CLAIMS=512
+
+def infer(goal,observations,constraints,logical,*,verify=False):
+    """Run each explicitly declared goal against the same pinned rule revision.
+
+    Goal targets are desired values, never premises. No aggregate memory,
+    other goal observations, native domain record, or prior goal conclusion
+    enters an isolated seed. Results are candidate evidence only.
+    """
+    base=inspect(goal,observations,constraints)
+    if not base["multiple_goals"]:
+        return base
+    from services.fabric.msc_rule_revision_replay import pin,compute,ENGINE
+    from services.fabric.msc_replay_cache import verified_outcome
+    from services.fabric.msc_reasoning_deadline import checkpoint
+    from services.fabric.msc_evidence_envelope import SAFETY_KEYS
+    from services.fabric.msc_identity_grounding import identity_key
+    from services.fabric.msc_relationship_grounding import relationship_key
+    from services.fabric.msc_causal_guard import causal_key
+    from services.fabric.msc_context_authority_boundary import control_key
+    from services.fabric.msc_constraint_verification import check
+    from services.fabric.msc_rule_applicability import truth
+    parent=logical["rule_replay_snapshot"]
+    if (parent.get("engine")!=ENGINE or parent.get("native") is not True
+        or parent.get("max_rounds")!=8 or parent.get("snapshot_sha256")!=digest({k:v for k,v in parent.items() if k!="snapshot_sha256"})
+        or digest(parent["rules"])!=logical["rule_set_projection"]["sha256"]):
+        raise ValueError("independent_goal_rule_revision_invalid")
+    safe=eligible_observations(observations)
+    restricted=set(RESERVED)|set(SAFETY_KEYS)|{"goal","native_domain_metadata","confidence"}
+    def prohibited(k):
+        return (k in restricted or identity_key(k) or relationship_key(k) or causal_key(k) or control_key(k))
+    rows=[];claims={};count=0
+    for entry,context in zip(observations[FIELD]["goals"],base["contexts"]):
+        checkpoint()
+        gid=entry["id"]
+        selected={k:safe[k] for k in entry["observation_refs"] if k in safe and safe[k] is not None and not prohibited(k)}
+        missing=sorted(set(entry["observation_refs"])-set(selected))
+        seed={**selected,"goal":entry["objective"],"requires_human_approval":True,"may_execute":False}
+        # Never manufacture an observation that was excluded from this goal.
+        forbidden=set(observations)-set(selected)
+        blocked=lambda k:prohibited(k) or k in forbidden
+        derived={};provenance=[];snapshot=None;outcome=None
+        if not missing:
+            snapshot=pin(seed,parent["rules"],8,set(seed)|SAFETY_KEYS,blocked,True)
+            outcome=verified_outcome(snapshot,compute) if verify else compute(snapshot)
+            if outcome["rule_set_projection"]["sha256"]!=logical["rule_set_projection"]["sha256"]:
+                raise ValueError("independent_goal_rule_revision_changed")
+            for row in outcome["trace"]:
+                for key,value in sorted(row["derived"].items()):
+                    if key in seed or blocked(key) or key not in outcome["facts"] or digest(outcome["facts"][key])!=digest(value):
+                        raise ValueError("independent_goal_derivation_invalid")
+                    derived[key]=value
+                    provenance.append({"key":key,"rule_id":row["rule_id"],"round":row["round"],"value_sha256":digest(value)})
+            if len(derived)>MAX_DERIVED_KEYS:
+                raise ValueError("independent_goal_derivation_capacity")
+        count+=len(provenance)+len(entry["targets"])
+        if count>MAX_TOTAL_CLAIMS:
+            raise ValueError("independent_goal_claim_capacity")
+        facts={**selected,**derived}
+        checks=check(constraints,facts)
+        targets=[]
+        for key,wanted in sorted(entry["targets"].items()):
+            actual=facts.get(key) if not prohibited(key) else None
+            status=truth(actual,"eq",wanted)
+            targets.append({"target_ref":key,"expected_sha256":digest(wanted),
+                "candidate_sha256":digest(actual) if actual is not None else None,
+                "status":"candidate_match" if status is True else "candidate_conflict" if status is False else "unverified"})
+            claims.setdefault(key,[]).append({"goal_id":gid,"kind":"desired_target","value_sha256":digest(wanted)})
+            if actual is not None:
+                claims[key].append({"goal_id":gid,"kind":"local_candidate","value_sha256":digest(actual)})
+        for key,value in sorted(derived.items()):
+            if key not in entry["targets"]:
+                claims.setdefault(key,[]).append({"goal_id":gid,"kind":"local_candidate","value_sha256":digest(value)})
+        termination=outcome["reasoning_termination"]["reason"] if outcome else None
+        material={"goal_id":gid,"context_sha256":context["context_sha256"],"selected_observation_sha256":digest(selected),
+            "missing_or_held_refs":missing,"snapshot_sha256":snapshot["snapshot_sha256"] if snapshot else None,
+            "outcome_sha256":digest(outcome) if outcome else None,
+            "status":"HELD_MISSING_EVIDENCE" if missing else "HELD_LOCAL_CONFLICT_OR_LIMIT" if outcome["reasoning_termination"]["review_hold"] else "ISOLATED_CANDIDATE",
+            "termination_reason":termination,"local_contested_keys":outcome["contradiction_guard"]["contested_keys"] if outcome else [],
+            "candidate_derivations":derived,"derivation_provenance":provenance,
+            "constraint_check":checks,"target_checks":targets,
+            "cross_goal_fact_imported":False,"external_truth_verified":False,"execution_allowed":False,"grants_authority":False}
+        rows.append({**material,"inference_sha256":digest(material)})
+    conflicts=[]
+    for key,items in sorted(claims.items()):
+        if len({x["goal_id"] for x in items})<2 or len({x["value_sha256"] for x in items})<2:
+            continue
+        material={"target_ref":key,"claims":sorted(items,key=lambda x:(x["goal_id"],x["kind"],x["value_sha256"])),
+            "status":"owner_arbitration_required","winner":None}
+        conflicts.append({**material,"conflict_sha256":digest(material)})
+    inferred={"schema":INDEPENDENT_SCHEMA,"rule_revision_sha256":logical["rule_set_projection"]["sha256"],
+        "shared_constraints_sha256":digest(constraints),"goals":rows,"cross_goal_conflicts":conflicts,
+        "all_contexts_evaluated":all(r["snapshot_sha256"] is not None for r in rows),
+        "combined_facts_promoted":False,"automatic_winner":None,
+        "external_truth_verified":False,"grants_authority":False}
+    if len(canonical(inferred))>MAX_INDEPENDENT_BYTES:
+        raise ValueError("independent_goal_receipt_capacity")
+    return {**base,"independent_inference_performed":any(r["snapshot_sha256"] is not None for r in rows),
+        "independent_inference":{**inferred,"receipt_sha256":digest(inferred)}}
+
 def verify_cycle_goals(cycle):
     expected=inspect(cycle["goal"],cycle["observations"],cycle["constraints"])
-    if canonical(expected)!=canonical(cycle["evidence"]["multi_goal_context"]):
+    stored=cycle["evidence"]["multi_goal_context"]
+    if "independent_inference" in stored:
+        expected=infer(cycle["goal"],cycle["observations"],cycle["constraints"],cycle["logic"],verify=True)
+    if canonical(expected)!=canonical(stored):
         raise ValueError("multi_goal_context_receipt_mismatch")
     if expected["multiple_goals"]:
         if cycle["evidence"]["missing_information"]["prerequisites_unresolved"] is not True:

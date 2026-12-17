@@ -1,0 +1,85 @@
+"""PR37-130: dependency-aware review isolation; never certifies execution."""
+from services.fabric.msc_goal_normalization import digest
+
+SCHEMA="MSC-BRANCH-FAILURE-ISOLATION-1.0"
+STATES=frozenset({"failed","uncertain","verified_completed","not_started","excluded"})
+
+def classify(graph,outcomes,*,isolated_model=False):
+    """Pure graph projection. Verified completion is accepted only in synthetic models."""
+    order=graph["order"]
+    rows=graph["steps"]
+    steps={r["id"]:r for r in rows}
+    required=set(graph["required_closure"])
+    if (type(order) is not list or not 1<=len(order)<=32 or len(order)!=len(set(order))
+        or len(rows)!=len(steps) or set(order)!=set(steps) or not required or not required<=set(steps)
+        or type(outcomes) is not dict or not set(outcomes)<=set(steps)
+        or any(type(v) is not str or v not in STATES for v in outcomes.values())):
+        raise ValueError("invalid_branch_failure_projection")
+    if not isolated_model and "verified_completed" in outcomes.values():
+        raise PermissionError("native_step_completion_unverified")
+    effective={}
+    reasons={}
+    for key in order:
+        deps=steps[key]["depends_on"]
+        if type(deps) is not list or len(set(deps))!=len(deps) or any(d not in effective for d in deps):
+            raise ValueError("branch_failure_dependency_order_invalid")
+        if key in required and not set(deps)<=required:
+            raise ValueError("branch_failure_mandatory_closure_invalid")
+        reported=outcomes.get(key,"not_started")
+        blocked=[d for d in deps if effective[d] in ("failed","uncertain","excluded","dependency_held")]
+        incomplete=[d for d in deps if effective[d]!="verified_completed"]
+        if reported=="verified_completed" and incomplete:
+            raise ValueError("branch_completion_prerequisite_unverified")
+        if key in required and reported=="excluded":
+            raise ValueError("mandatory_branch_exclusion_denied")
+        if reported in ("failed","uncertain","excluded"):
+            status=reported
+        elif blocked:
+            status="dependency_held"
+        elif incomplete:
+            status="prerequisites_pending"
+        else:
+            status="review_ready" if reported=="not_started" else reported
+        effective[key]=status
+        reasons[key]=blocked or incomplete
+    adverse={"failed","uncertain","dependency_held"}
+    held=[k for k in order if effective[k] in adverse]
+    mandatory_held=[k for k in held if k in required]
+    optional_held=[k for k in held if k not in required]
+    complete=[k for k in order if effective[k]=="verified_completed"]
+    required_complete=required<=set(complete)
+    all_selected_complete=all(v in ("verified_completed","excluded") for v in effective.values())
+    if mandatory_held:
+        disposition="mandatory_held"
+    elif required_complete and all_selected_complete:
+        disposition="model_complete"
+    elif required_complete and optional_held:
+        disposition="model_partial_completion"
+    elif optional_held:
+        disposition="optional_failure_isolated"
+    else:
+        disposition="pending_review"
+    result={"schema":SCHEMA,"graph_sha256":graph.get("graph_sha256"),
+        "steps":[{"step_id":k,"mandatory":k in required,"state":effective[k],
+            "unresolved_dependencies":reasons[k],"dispatch_allowed":False} for k in order],
+        "mandatory_held_steps":mandatory_held,"optional_held_steps":optional_held,
+        "independent_review_ready_steps":[k for k in order if effective[k]=="review_ready"],
+        "model_completed_steps":complete if isolated_model else [],
+        "disposition":disposition,"isolated_model":isolated_model is True,
+        "native_completion_verified":False,"native_partial_completion_verified":False,
+        "automatic_retry_allowed":False,"execution_allowed":False,"grants_authority":False}
+    return {**result,"isolation_sha256":digest(result)}
+
+def from_recovery(cycle,uncertainties):
+    graph=cycle["evidence"]["plan_graph"]
+    outcomes={r["step_id"]:"uncertain" for r in uncertainties}
+    if len(outcomes)!=len(uncertainties):
+        raise ValueError("duplicate_branch_uncertainty")
+    # Only the stored conditional receipt may describe excluded branches.
+    # It is a projection, not external predicate verification.
+    branch=cycle["evidence"].get("plan_branches",{})
+    for key in branch.get("excluded_steps",[]):
+        outcomes.setdefault(key,"excluded")
+    for key in branch.get("held_steps",[]):
+        outcomes.setdefault(key,"uncertain")
+    return classify(graph,outcomes)

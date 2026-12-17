@@ -1,0 +1,69 @@
+import json
+import sqlite3
+import tempfile
+import unittest
+from datetime import timedelta
+from pathlib import Path
+from unittest.mock import patch
+from services.fabric import msc_autonomy_runs as r, msc_autonomy_budget as b
+from services.fabric.msc_goal_normalization import digest
+from tests.test_pr37_autonomy_budget import NOW,LIMIT,COST,ENV
+
+class RunTests(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup)
+        self.path=Path(tmp.name)/"run.sqlite3";self.con=sqlite3.connect(self.path);self.addCleanup(self.con.close)
+        self.con.execute("PRAGMA foreign_keys=ON")
+        self.con.executescript("CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY);INSERT INTO cognitive_cycles VALUES('c');"+b.DDL+r.DDL)
+        self.con.execute("BEGIN IMMEDIATE")
+        self.c={"cycle_id":"c","goal":"review local contracts","runtime_context":{"project":"legacy-shared","policy_revision":"p"},
+            "evidence":{"plan_graph":{"graph_sha256":"g"},"source_dependencies":{}}}
+        self.pin={"declared":True,"scope_admitted":True,"revision_sha256":"r","scope_sha256":"s"}
+        self.a={"cycle_id":"c","project":"legacy-shared","revision_sha256":"r","scope_sha256":"s",
+            "mode_revision":1,"mode_sha256":"m","mode":"OBSERVE","review_receipt_sha256":"v",
+            "claim_allowed":False,"invocation_allowed":False,"execution_allowed":False}
+        self.a["admission_sha256"]=digest(self.a)
+        p=patch("services.fabric.msc_autonomy_runs.verify_cycle_plan_revision",return_value=self.pin)
+        p.start();self.addCleanup(p.stop)
+    def open(self):
+        return r.open_run(self.con,"run",self.c,self.a,LIMIT,NOW+timedelta(seconds=5),NOW,environ=ENV)
+    def charge(self,key,parent=None):
+        return r.charge(self.con,"run",self.c,self.a,key,parent,COST,NOW,environ=ENV)
+    def test_restart_preserves_objective_and_checkpoint(self):
+        opened=self.open();charged=self.charge("a");self.con.commit()
+        with sqlite3.connect(self.path) as other:
+            recovered=r.recover(other,"run",NOW)
+            self.assertEqual(recovered["run"],opened["run"])
+            self.assertEqual(recovered["run"]["binding"]["objective_sha256"],digest(self.c["goal"]))
+            self.assertEqual(recovered["checkpoint"],charged["checkpoint"])
+            self.assertFalse(recovered["automatic_resume_allowed"])
+    def test_terminal_survives_restart(self):
+        self.open();terminal=r.close(self.con,"run","cancelled",NOW);self.con.commit()
+        with sqlite3.connect(self.path) as other:
+            self.assertEqual(r.recover(other,"run",NOW)["terminal"],terminal)
+    def test_terminal_rejects_charge_and_changed_reason(self):
+        self.open();r.close(self.con,"run","review_closed",NOW)
+        with self.assertRaises(PermissionError):self.charge("a")
+        with self.assertRaises(PermissionError):r.close(self.con,"run","cancelled",NOW)
+    def test_changed_objective_denies(self):
+        self.open();self.c["goal"]="other"
+        with self.assertRaises(PermissionError):self.charge("a")
+    def test_changed_mode_denies(self):
+        self.open();self.a["mode_revision"]=2
+        self.a["admission_sha256"]=digest({k:v for k,v in self.a.items() if k!="admission_sha256"})
+        with self.assertRaises(PermissionError):self.charge("a")
+    def test_duplicate_checkpoint_stable(self):
+        self.open();a=self.charge("a");b=self.charge("a")
+        self.assertEqual(a["checkpoint"],b["checkpoint"])
+        self.assertFalse(b["debit"]["new_debit"])
+    def test_deleted_debit_detected_by_checkpoint(self):
+        self.open();self.charge("a")
+        self.con.execute("DELETE FROM cognitive_autonomy_budget_debits")
+        with self.assertRaises(ValueError):r.load(self.con,"run")
+    def test_recovery_expired_is_held(self):
+        self.open();s=r.recover(self.con,"run",NOW+timedelta(seconds=2))
+        self.assertTrue(s["deadline_elapsed"]);self.assertFalse(s["automatic_resume_allowed"])
+    def test_atomic_rollback_removes_run_and_budget(self):
+        self.open();self.charge("a");self.con.rollback()
+        with self.assertRaises(PermissionError):r.load(self.con,"run")
+        with self.assertRaises(PermissionError):b.load(self.con,"run")

@@ -8,6 +8,8 @@ never invokes a capability, executes code, or bypasses owner approval.
 """
 from __future__ import annotations
 
+from services.system.msc_master_capabilities import REGISTRY
+
 import json
 import re
 import sqlite3
@@ -268,7 +270,8 @@ class SkillSelectionStore:
             score = _clamp(overlap*.50 + skill["confidence"]*.20 + skill["success_score"]*.20 + pre_score*.10)
             results.append({**skill, "match_score": score, "preconditions_satisfied": ready,
                             "precondition_score": pre_score, "blockers": blockers,
-                            "invocation_allowed": False})
+                            "invocation_allowed": False,
+                            "capability_evidence": REGISTRY.reference_evidence(skill["capability_ref"])})
         results.sort(key=lambda x: (x["preconditions_satisfied"], x["match_score"]), reverse=True)
         selected = results[:limit]
         if selected:

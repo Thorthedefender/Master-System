@@ -1,0 +1,54 @@
+import unittest
+import json
+from datetime import timedelta
+from unittest.mock import patch
+from services.fabric import msc_autonomy_curiosity as q
+from services.fabric import msc_autonomy_tasks as t
+from services.fabric import msc_autonomy_pause as p
+from tests.test_pr37_autonomy_scheduler import SchedulerTests,definition,NOW
+from tests.test_pr37_autonomy_modes import grant,change,env
+from services.fabric import msc_autonomy_scheduler as s
+from services.fabric import msc_autonomy_modes as m
+
+class CuriosityTests(unittest.TestCase):
+    def setUp(self):
+        SchedulerTests.setUp(self)
+        self.con.commit();self.con.executescript(t.DDL+q.DDL);self.con.execute("BEGIN IMMEDIATE")
+        self.g=grant(revision=1,mode="PROPOSE");change(self.con,self.g)
+        self.e={**env(self.g),s.ENV:json.dumps([definition()])}
+        s.reconcile(self.con,0,NOW,environ=self.e)
+        self.now=NOW+timedelta(seconds=60)
+        pin=s.schedule_row(self.con,"schedule-one")[0]
+        self.task=t.materialize(self.con,s.nominate(self.con,"schedule-one",1,pin["schedule_sha256"],self.now,environ=self.e),self.now)
+    def propose(self,kind="contract_review",pin=None):
+        return q.propose(self.con,self.task["task_id"],pin or self.task["task_sha256"],kind,self.now,environ=self.e)
+    def test_only_suggestion_and_idempotent(self):
+        r=self.propose()
+        self.assertEqual(self.propose(),r)
+        self.assertFalse(r["data_access_allowed"]);self.assertFalse(r["task_created"])
+        self.assertEqual(t.load(self.con,self.task["task_id"]),self.task)
+        self.assertEqual(len(q.page(self.con)["items"]),1)
+    def test_export_suggestion_rejected(self):
+        with self.assertRaises(PermissionError):self.propose("export_data")
+        self.assertEqual(q.page(self.con)["items"],[])
+    def test_wrong_digest_rejected(self):
+        with self.assertRaises(PermissionError):self.propose(pin="0"*64)
+    def test_observe_mode_cannot_propose(self):
+        with patch.object(q,"status",return_value={"effective_mode":"OBSERVE"}):
+            with self.assertRaises(PermissionError):self.propose("runtime_review")
+    def test_pause_blocks_new_suggestion(self):
+        p.pause(self.con,0,0,self.now)
+        with self.assertRaises(PermissionError):self.propose()
+    def test_rate_cap(self):
+        with patch.object(q,"MAX_PER_HOUR",1):
+            self.propose()
+            with self.assertRaises(PermissionError):self.propose("runtime_review")
+    def test_corrupt_receipt_denied(self):
+        self.propose()
+        self.con.execute("UPDATE cognitive_autonomy_curiosity SET receipt_json='{}'")
+        with self.assertRaises(ValueError):q.page(self.con)
+    def test_historical_proposal_keeps_original_event_pin(self):
+        r=self.propose()
+        t.transition(self.con,self.task["task_id"],self.task["revision"],self.task["task_sha256"],"HELD","review_hold",self.now,environ=self.e)
+        self.assertEqual(q.load(self.con,r["proposal_id"]),r)
+        with self.assertRaises(PermissionError):self.propose()

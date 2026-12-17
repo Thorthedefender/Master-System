@@ -1,0 +1,5 @@
+# PR37-140 — completion aggregation
+
+A bounded graph and bottom-up goal-tree rollup separate projected conditions from actual completion. Mandatory prerequisite closure and required child goals must be satisfied, and unresolved, uncertain, dependency-held and conditional exclusions are explicit exceptions, never waivers. A synthetic model tests partial mandatory completion and optional exceptions without claiming any actual native effect. No caller can supply verified completion to the native lane. Core/executive recompute a completion receipt, pin it to the revision and keep declared goals/plans review-held. Checkpoint recovery adds a current rollup reflecting uncertainty. Local review postconditions are not plan-step evidence.
+
+Partial: no independent native completion adapter or actual verified child execution exists. Existing historical revisions remain readable; no new database schema in this transaction. Nine regression methods added, unexecuted.

@@ -1,0 +1,67 @@
+import json
+import sqlite3
+import tempfile
+import unittest
+from datetime import timedelta
+from pathlib import Path
+from services.fabric import msc_autonomy_scheduler as s
+from services.fabric import msc_autonomy_modes as m
+from tests.test_pr37_autonomy_modes import NOW,grant,change,env
+
+def definition(**kwargs):
+    return {"schedule_id":"schedule-one","owner":"operator-one","project":"legacy-shared",
+        "action":"inspect_runtime_contract","interval_seconds":60,"enabled":True,**kwargs}
+class SchedulerTests(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup)
+        self.path=Path(tmp.name)/"scheduler.sqlite3"
+        self.con=sqlite3.connect(self.path);self.addCleanup(self.con.close)
+        self.con.execute("PRAGMA foreign_keys=ON")
+        self.con.executescript(m.DDL+s.DDL)
+        self.con.execute("BEGIN IMMEDIATE")
+        self.g=grant(mode="OBSERVE");change(self.con,self.g)
+    def policy(self,*rows):return {**env(self.g),s.ENV:json.dumps(list(rows))}
+    def apply(self,rows,rev=0,now=NOW):return s.reconcile(self.con,rev,now,environ=self.policy(*rows))
+    def nominate(self,pin=None,now=NOW+timedelta(seconds=60),environ=None):
+        pin=pin or s.schedule_row(self.con,"schedule-one")[0]
+        return s.nominate(self.con,"schedule-one",pin["config_revision"],pin["schedule_sha256"],now,
+            environ=self.policy(definition()) if environ is None else environ)
+    def test_absent_policy_does_not_register(self):
+        with self.assertRaises(PermissionError):s.reconcile(self.con,0,NOW,environ={})
+        self.assertEqual(s.config(self.con)["revision"],0)
+    def test_duplicate_logical_job_rejected(self):
+        with self.assertRaises(PermissionError):self.apply([definition(),definition(schedule_id="other")])
+    def test_stale_scheduler_cannot_nominate_same_slot(self):
+        self.apply([definition()]);pin=s.schedule_row(self.con,"schedule-one")[0]
+        self.con.commit()
+        with sqlite3.connect(self.path) as peer:
+            peer.execute("BEGIN IMMEDIATE")
+            r=s.nominate(peer,"schedule-one",1,pin["schedule_sha256"],NOW+timedelta(seconds=60),environ=self.policy(definition()))
+            self.assertFalse(r["worker_claimed"])
+        self.con.execute("BEGIN IMMEDIATE")
+        with self.assertRaises(PermissionError):self.nominate(pin)
+    def test_disabled_or_removed_schedule_denied(self):
+        self.apply([definition()]);self.apply([],1)
+        with self.assertRaises(PermissionError):self.nominate(environ=self.policy())
+    def test_owner_change_rejected(self):
+        self.apply([definition()])
+        with self.assertRaises(PermissionError):self.apply([definition(owner="other")],1)
+    def test_rename_cannot_reset_job(self):
+        self.apply([definition()])
+        with self.assertRaises(PermissionError):self.apply([definition(schedule_id="other")],1)
+    def test_mode_revocation_denies_nomination(self):
+        self.apply([definition()])
+        with self.assertRaises(PermissionError):self.nominate(environ={s.ENV:json.dumps([definition()])})
+    def test_policy_change_without_reconcile_denied(self):
+        self.apply([definition()])
+        with self.assertRaises(PermissionError):self.nominate(environ=self.policy(definition(interval_seconds=120)))
+    def test_late_tick_does_not_catch_up(self):
+        self.apply([definition()])
+        now=NOW+timedelta(seconds=180)
+        r=self.nominate(now=now)
+        self.assertEqual(r["sequence"],1)
+        with self.assertRaises(PermissionError):self.nominate(now=now)
+    def test_corrupted_schedule_fails_closed(self):
+        self.apply([definition()])
+        self.con.execute("UPDATE cognitive_autonomy_schedules SET receipt_json='{}'")
+        with self.assertRaises(ValueError):s.schedule_row(self.con,"schedule-one")

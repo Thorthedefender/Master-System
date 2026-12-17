@@ -12,6 +12,20 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
+from services.system.msc_master_ownership import claim_entrypoint, owned_path
+from services.system.msc_master_config import startup_value
+from services.system.msc_master_write_arbitration import WriteConflict
+from services.system.msc_master_compatibility import CompatibilityError, ROUTES, negotiate
+from services.fabric.msc_reasoning_request import preflight_http
+from services.fabric.msc_context_manifest import bind_preflight, ContextHold
+from services.fabric.msc_reasoning_outcome import failure as reasoning_failure, success as reasoning_success
+from services.system.msc_master_entrypoint import CONTRACT_PATH, runtime_contract, serve_master
+from services.system.msc_cross_store_snapshot import capture
+from services.system.msc_master_runtime_context import reject_body_context
+
+if __name__ == "__main__":
+    claim_entrypoint("server_attention_integrated", Path(__file__).resolve().parent)
+
 import server_integrated as integrated
 from services.fabric.msc_attention_fabric import AttentionFabricStore
 from services.fabric.msc_cognitive_runtime import CognitiveRuntimeCoordinator
@@ -25,12 +39,12 @@ ATTENTION_PAGE = integrated.master.WEB / "routes" / "master" / "attention" / "in
 DECISION_PAGE = integrated.master.WEB / "routes" / "master" / "decision" / "index.html"
 HOMEOSTASIS_PAGE = integrated.master.WEB / "routes" / "master" / "homeostasis" / "index.html"
 SKILLS_PAGE = integrated.master.WEB / "routes" / "master" / "skills" / "index.html"
-ATTENTION_STORE = AttentionFabricStore(integrated.master.STATE_DIR / "attention-fabric.sqlite3", integrated.FABRIC_STORE)
-CURIOSITY_STORE = CuriosityFabricStore(integrated.master.STATE_DIR / "curiosity-fabric.sqlite3", integrated.FABRIC_STORE)
-CONFLICT_STORE = ConflictResolutionStore(integrated.master.STATE_DIR / "conflict-resolution.sqlite3", integrated.FABRIC_STORE)
-DECISION_STORE = DecisionEvidenceStore(integrated.master.STATE_DIR / "decision-evidence.sqlite3", integrated.FABRIC_STORE)
-HOMEOSTASIS_STORE = HomeostasisResourceStore(integrated.master.STATE_DIR / "homeostasis-resource.sqlite3", integrated.FABRIC_STORE)
-SKILL_STORE = SkillSelectionStore(integrated.master.STATE_DIR / "skill-selection.sqlite3", integrated.MEMORY_STORE, integrated.FABRIC_STORE)
+ATTENTION_STORE = AttentionFabricStore(owned_path(integrated.master.STATE_DIR, "server_attention_integrated", "attention-fabric.sqlite3"), integrated.FABRIC_STORE)
+CURIOSITY_STORE = CuriosityFabricStore(owned_path(integrated.master.STATE_DIR, "server_attention_integrated", "curiosity-fabric.sqlite3"), integrated.FABRIC_STORE)
+CONFLICT_STORE = ConflictResolutionStore(owned_path(integrated.master.STATE_DIR, "server_attention_integrated", "conflict-resolution.sqlite3"), integrated.FABRIC_STORE)
+DECISION_STORE = DecisionEvidenceStore(owned_path(integrated.master.STATE_DIR, "server_attention_integrated", "decision-evidence.sqlite3"), integrated.FABRIC_STORE)
+HOMEOSTASIS_STORE = HomeostasisResourceStore(owned_path(integrated.master.STATE_DIR, "server_attention_integrated", "homeostasis-resource.sqlite3"), integrated.FABRIC_STORE)
+SKILL_STORE = SkillSelectionStore(owned_path(integrated.master.STATE_DIR, "server_attention_integrated", "skill-selection.sqlite3"), integrated.MEMORY_STORE, integrated.FABRIC_STORE)
 COGNITIVE_RUNTIME = CognitiveRuntimeCoordinator(
     integrated.CYCLE_ENGINE, ATTENTION_STORE, CURIOSITY_STORE,
     CONFLICT_STORE, DECISION_STORE, HOMEOSTASIS_STORE, SKILL_STORE,
@@ -38,6 +52,7 @@ COGNITIVE_RUNTIME = CognitiveRuntimeCoordinator(
 
 
 class H(integrated.H):
+    runtime_entrypoint = "server_attention_integrated"
     server_version = "MasterSystem/cognitive-integrated"
 
     def _send_augmented_page(self, path: Path, scripts: list[str]) -> None:
@@ -56,16 +71,51 @@ class H(integrated.H):
     def _brain_post(self, route: str) -> None:
         if route not in {"/api/brain/cycle", "/api/brain/feedback"}:
             return super()._brain_post(route)
+        phase="request"
         try:
             body = self._body_json()
+            reject_body_context(body)
+            negotiation = negotiate(route, self.runtime_entrypoint, body) if route in ROUTES else None
             if route == "/api/brain/cycle":
-                result = COGNITIVE_RUNTIME.run(goal=body.get("goal"), observations=body.get("observations") or {}, constraints=body.get("constraints") or [])
+                inputs,preflight = preflight_http(body,self.headers)
+                phase="runtime"
+                with bind_preflight(preflight,entrypoint=self.runtime_entrypoint):
+                    result = COGNITIVE_RUNTIME.run(**inputs)
+                result = {**result,"reasoning_preflight":preflight,"reasoning_outcome":reasoning_success(result)}
             else:
                 result = COGNITIVE_RUNTIME.feedback(cycle_id=body.get("cycle_id"), outcome=body.get("outcome"), score=float(body.get("score", 0)), notes=body.get("notes") or "")
+            if negotiation is not None:
+                result = {**result, "compatibility": negotiation}
             return self.json(200, result)
+        except ContextHold as exc:
+            if route == "/api/brain/cycle":
+                status,payload=reasoning_failure(exc,phase)
+                return self.json(status,payload)
+            return self.json(409, exc.receipt())
+        except PermissionError as exc:
+            if route == "/api/brain/cycle":
+                status,payload=reasoning_failure(exc,phase)
+                return self.json(status,payload)
+            return self.json(403, {"ok":False,"error":"reasoning_scope_denied","dispatch_performed":False})
+        except CompatibilityError as exc:
+            if route == "/api/brain/cycle":
+                status,payload=reasoning_failure(exc,phase)
+                return self.json(status,payload)
+            return self.json(409, exc.receipt())
+        except WriteConflict as exc:
+            if route == "/api/brain/cycle":
+                status,payload=reasoning_failure(exc,phase)
+                return self.json(status,payload)
+            return self.json(409, exc.receipt())
         except (TypeError, ValueError) as exc:
+            if route == "/api/brain/cycle":
+                status,payload=reasoning_failure(exc,phase)
+                return self.json(status,payload)
             return self.json(400, {"ok": False, "error": "invalid_brain_request", "detail": str(exc)})
         except Exception as exc:
+            if route == "/api/brain/cycle":
+                status,payload=reasoning_failure(exc,phase)
+                return self.json(status,payload)
             return self.json(500, {"ok": False, "error": "brain_runtime_error", "detail": str(exc)})
 
     def _curiosity_post(self, route: str) -> None:
@@ -80,9 +130,19 @@ class H(integrated.H):
 
     def _conflict_post(self, route: str) -> None:
         try:
-            body = self._body_json()
+            from services.fabric.msc_conflict_review import authorize
+            from services.fabric.msc_reasoning_request import read_cycle_body
+            authorize(self.headers)
+            try:
+                body=read_cycle_body(self.headers,self.rfile)
+            except (ValueError,OSError):
+                self.close_connection=True
+                raise ValueError("invalid_conflict_review_body") from None
             if route != "/api/conflicts/resolve": return self.json(404, {"ok": False, "error": "conflict_route_not_found"})
-            return self.json(200, CONFLICT_STORE.resolve(body.get("conflict_id"), selected_value=body.get("selected_value"), notes=body.get("notes") or ""))
+            return self.json(200, CONFLICT_STORE.resolve(body.get("conflict_id"),review=body,headers=self.headers))
+        except PermissionError:
+            self.close_connection=True
+            return self.json(403, {"ok":False,"error":"conflict_review_denied"})
         except (TypeError, ValueError) as exc: return self.json(400, {"ok": False, "error": "invalid_conflict_request", "detail": str(exc)})
         except Exception as exc: return self.json(500, {"ok": False, "error": "conflict_runtime_error", "detail": str(exc)})
 
@@ -109,6 +169,8 @@ class H(integrated.H):
         except Exception as exc: return self.json(500, {"ok": False, "error": "skills_runtime_error", "detail": str(exc)})
 
     def do_GET(self) -> None:
+        if self._boot_read_held():
+            return
         parsed = urlparse(self.path); route = parsed.path.rstrip("/")
         if route == "/master/attention": return self._send_augmented_page(ATTENTION_PAGE, ["/assets/attention-curiosity.js", "/assets/attention-conflicts.js"])
         if route == "/master/decision": return self._send_file(DECISION_PAGE, "text/html; charset=utf-8")
@@ -122,10 +184,14 @@ class H(integrated.H):
         if parsed.path == "/api/decision/state": return self.json(200, DECISION_STORE.state())
         if parsed.path == "/api/homeostasis/state": return self.json(200, HOMEOSTASIS_STORE.state())
         if parsed.path == "/api/skills/state": return self.json(200, SKILL_STORE.state())
-        if parsed.path == "/api/brain/state": return self.json(200, COGNITIVE_RUNTIME.state())
+        if parsed.path == "/api/brain/state":
+            result = capture(integrated.master.STATE_DIR, COGNITIVE_RUNTIME.state, executive=True)
+            return self.json(200 if result.get("ok") else 503, result)
         return super().do_GET()
 
     def do_POST(self) -> None:
+        if self._boot_write_held():
+            return
         parsed = urlparse(self.path); route = parsed.path.rstrip("/")
         if parsed.path.startswith("/api/curiosity/"): return self._curiosity_post(route)
         if parsed.path.startswith("/api/conflicts/"): return self._conflict_post(route)
@@ -135,8 +201,8 @@ class H(integrated.H):
 
 
 if __name__ == "__main__":
-    host = os.environ.get("MASTER_HOST", "0.0.0.0"); port = int(os.environ.get("MASTER_PORT", "8000"))
+    host = startup_value("MASTER_HOST", lambda: os.environ.get("MASTER_HOST", "0.0.0.0")); port = startup_value("MASTER_PORT", lambda: int(os.environ.get("MASTER_PORT", "8000")))
     print(f"Master System: http://{host}:{port}/master"); print(f"Brain Center: http://{host}:{port}/master/brain")
     print(f"Attention Center: http://{host}:{port}/master/attention"); print(f"Decision Center: http://{host}:{port}/master/decision")
     print(f"Homeostasis: http://{host}:{port}/master/homeostasis"); print(f"Skills: http://{host}:{port}/master/skills")
-    ThreadingHTTPServer((host, port), H).serve_forever()
+    serve_master(host, port, H, server_factory=ThreadingHTTPServer, state_dir=integrated.master.STATE_DIR)

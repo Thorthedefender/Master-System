@@ -1,0 +1,1111 @@
+# PR37 — Master AI major fixes and upgrades
+
+**Status: implementation started.** 500 numbered transactions, ten workstreams of 50, plus Transaction 00.
+
+Master AI is the active system-wide intelligence responsible for the entire operational MSC project, not a parallel AI service. Lab AI is the separate sandbox for simulators, experiments and eventual self-building. PR37 includes Master-side Lab discovery, authorized request/response contracts, evidence review and promotion governance only; Lab internal development is out of scope. No unapproved production self-modification, expanded data access, autonomous approval, or weakened PR36 safeguards. Proposed repair targets are not assertions of confirmed defects. Inspect native implementation first; if existing behavior satisfies the criterion, verify and document rather than duplicate it.
+
+## Transaction 00 — baseline synchronization
+
+PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd9920a02eaf55dd5d77861` by merge commit `d88ac75f35e6ea71c760b5cbe372b9f4e877e138`. Owner reported successful Tower deployment; no independent live measurement, acceptance or backup drill in this planning pass. Branch synchronization complete; operational baseline evidence pending.
+
+## Scope map
+
+| Range | Workstream | Original scope trace | Plan |
+|---|---|---|---|
+| PR37-001–PR37-050 | Architecture and system awareness | Core reasoning/orchestration; reliability | [50 transactions](workstream-01-architecture-awareness.md) |
+| PR37-051–PR37-100 | Advanced reasoning and contextual intelligence | Core reasoning/orchestration; decision flow; guardrails | [50 transactions](workstream-02-reasoning-context.md) |
+| PR37-101–PR37-150 | Planning, prioritization and decision-making | Autonomy and decision flow; core reasoning; approval boundaries | [50 transactions](workstream-03-planning-decisions.md) |
+| PR37-151–PR37-200 | Autonomous operation and task management | Autonomy; reliability; workload hardening | [50 transactions](workstream-04-autonomy-tasks.md) |
+| PR37-201–PR37-250 | Tool execution and cognitive fabric coordination | Tool/fabric coordination; orchestration; recovery | [50 transactions](workstream-05-tools-fabric.md) |
+| PR37-251–PR37-300 | Whole-system integration and subsystem management | Master-wide orchestration; tools; reliability; Lab interface only | [50 transactions](workstream-06-subsystem-integration.md) |
+| PR37-301–PR37-350 | Memory, learning and adaptive intelligence | Reasoning; autonomy; oversight | [50 transactions](workstream-07-memory-adaptation.md) |
+| PR37-351–PR37-400 | Self-diagnostics, fault recovery and continuity | Reliability; failure recovery; workload hardening | [50 transactions](workstream-08-reliability-recovery.md) |
+| PR37-401–PR37-450 | Authority, security, oversight and guardrails | Approval boundaries; autonomy; tool/fabric coordination | [50 transactions](workstream-09-authority-governance.md) |
+| PR37-451–PR37-500 | Performance, scalability and operational acceptance | Workload hardening; reliability; release verification | [50 transactions](workstream-10-performance-acceptance.md) |
+
+## Implementation and evidence rules
+
+- Inspect deployed entrypoints and actual ownership. Active cognitive modules exist in services/fabric; services/system contains commands/recovery registry; native services own their data and effects. At the inspected baseline services/ai-master-future and services/ai-lab-future contain only placeholders. Other service directories are candidate surfaces, not proof of implementation.
+- Every entry requires baseline finding, implementation or verified no-change rationale, affected paths, commit, targeted checks, result, dependencies and limitations. Acceptance criteria are proposed minimums; define concrete measurable thresholds and fixtures when implementing. Evidence must distinguish synthetic, native integration and actual host proof.
+- Statuses: OPEN, IN_PROGRESS, IMPLEMENTED_VALIDATION_PENDING, VERIFIED, PARTIAL, BLOCKED, DEFERRED_OWNER_APPROVED. A plan row, code commit, matching hash or static check alone does not establish functional acceptance.
+- Sequence architecture before major reasoning/decision and execution contracts; then integrate subsystem and memory/learning paths. Reliability, permission, consent, source integrity, idempotency and audit requirements apply from the first transaction, not deferred until later workstreams. Performance/acceptance verifies all workstreams. Cross-reference prerequisites when implementation order differs.
+- Preserve PR36 migration, rollback, recovery, source/identity and review safeguards. Use isolated synthetic fixtures; no live private source material or unapproved external effects. GitHub Actions only on explicit owner direction. No merge or deployment without explicit owner direction. No acceptance promotion for outstanding PR36 host or native integration gaps.
+
+## Master transaction ledger
+
+Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128, 137, 143, 146–148 and 156–157 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–155 and 158–184 partially implemented, validation pending; 185–500 remain OPEN. No transaction formally accepted.
+
+| Transaction | Status | Major fix / upgrade |
+|---|---|---|
+| PR37-001 | IMPLEMENTED_VALIDATION_PENDING | Runtime ownership map |
+| PR37-002 | IMPLEMENTED_VALIDATION_PENDING | Canonical runtime context |
+| PR37-003 | IMPLEMENTED_VALIDATION_PENDING | Entrypoint consistency |
+| PR37-004 | IMPLEMENTED_VALIDATION_PENDING | Actual component inventory |
+| PR37-005 | IMPLEMENTED_VALIDATION_PENDING | Write ownership arbitration |
+| PR37-006 | IMPLEMENTED_VALIDATION_PENDING | Topology discovery |
+| PR37-007 | IMPLEMENTED_VALIDATION_PENDING | Capability registry |
+| PR37-008 | IMPLEMENTED_VALIDATION_PENDING | Compatibility negotiation |
+| PR37-009 | IMPLEMENTED_VALIDATION_PENDING | Boot readiness state machine |
+| PR37-010 | IMPLEMENTED_VALIDATION_PENDING | Lifecycle coordinator |
+| PR37-011 | IMPLEMENTED_VALIDATION_PENDING | Persistent world model |
+| PR37-012 | IMPLEMENTED_VALIDATION_PENDING | Observation freshness |
+| PR37-013 | IMPLEMENTED_VALIDATION_PENDING | Fact versus inference |
+| PR37-014 | IMPLEMENTED_VALIDATION_PENDING | Source authority hierarchy |
+| PR37-015 | IMPLEMENTED_VALIDATION_PENDING | Cross-service clock integrity |
+| PR37-016 | IMPLEMENTED_VALIDATION_PENDING | State revision fences |
+| PR37-017 | IMPLEMENTED_VALIDATION_PENDING | Capability health matrix |
+| PR37-018 | IMPLEMENTED_VALIDATION_PENDING | Degraded-mode mapping |
+| PR37-019 | IMPLEMENTED_VALIDATION_PENDING | State subscription checkpoints |
+| PR37-020 | IMPLEMENTED_VALIDATION_PENDING | Reconciliation sweep |
+| PR37-021 | IMPLEMENTED_VALIDATION_PENDING | Configuration schema |
+| PR37-022 | IMPLEMENTED_VALIDATION_PENDING | Configuration provenance |
+| PR37-023 | IMPLEMENTED_VALIDATION_PENDING | Config rollout preview |
+| PR37-024 | IMPLEMENTED_VALIDATION_PENDING | Atomic config activation |
+| PR37-025 | IMPLEMENTED_VALIDATION_PENDING | Feature dependency matrix |
+| PR37-026 | IMPLEMENTED_VALIDATION_PENDING | Synthetic dependency injection |
+| PR37-027 | IMPLEMENTED_VALIDATION_PENDING | Component contract catalog |
+| PR37-028 | IMPLEMENTED_VALIDATION_PENDING | Master namespace isolation |
+| PR37-029 | IMPLEMENTED_VALIDATION_PENDING | Principal context propagation |
+| PR37-030 | IMPLEMENTED_VALIDATION_PENDING | Operation lineage |
+| PR37-031 | IMPLEMENTED_VALIDATION_PENDING | Cross-store snapshot consistency |
+| PR37-032 | IMPLEMENTED_VALIDATION_PENDING | Lifecycle evidence |
+| PR37-033 | IMPLEMENTED_VALIDATION_PENDING | State invariant suite |
+| PR37-034 | IMPLEMENTED_VALIDATION_PENDING | Startup migration registry |
+| PR37-035 | IMPLEMENTED_VALIDATION_PENDING | Inspection endpoint boundaries |
+| PR37-036 | IMPLEMENTED_VALIDATION_PENDING | State export schema |
+| PR37-037 | IMPLEMENTED_VALIDATION_PENDING | Corruption detection |
+| PR37-038 | IMPLEMENTED_VALIDATION_PENDING | Missing-state reconstruction |
+| PR37-039 | IMPLEMENTED_VALIDATION_PENDING | Topology Control Center |
+| PR37-040 | IMPLEMENTED_VALIDATION_PENDING | Cross-version compatibility |
+| PR37-041 | IMPLEMENTED_VALIDATION_PENDING | Environment separation |
+| PR37-042 | IMPLEMENTED_VALIDATION_PENDING | Lab interface registry |
+| PR37-043 | IMPLEMENTED_VALIDATION_PENDING | Master-to-Lab request schema |
+| PR37-044 | IMPLEMENTED_VALIDATION_PENDING | Lab result trust boundary |
+| PR37-045 | IMPLEMENTED_VALIDATION_PENDING | Operational coverage audit |
+| PR37-046 | IMPLEMENTED_VALIDATION_PENDING | PR36 native integration map |
+| PR37-047 | IMPLEMENTED_VALIDATION_PENDING | Runtime convergence |
+| PR37-048 | IMPLEMENTED_VALIDATION_PENDING | System invariants fault suite |
+| PR37-049 | IMPLEMENTED_VALIDATION_PENDING | Historical architecture migration |
+| PR37-050 | IMPLEMENTED_VALIDATION_PENDING | Architecture acceptance |
+| PR37-051 | IMPLEMENTED_VALIDATION_PENDING | Reasoning request contract |
+| PR37-052 | IMPLEMENTED_VALIDATION_PENDING | Cognitive lifecycle |
+| PR37-053 | IMPLEMENTED_VALIDATION_PENDING | Context manifest |
+| PR37-054 | IMPLEMENTED_VALIDATION_PENDING | Context retrieval relevance |
+| PR37-055 | IMPLEMENTED_VALIDATION_PENDING | Temporal context integrity |
+| PR37-056 | IMPLEMENTED_VALIDATION_PENDING | Identity grounding |
+| PR37-057 | IMPLEMENTED_VALIDATION_PENDING | Relationship grounding |
+| PR37-058 | IMPLEMENTED_VALIDATION_PENDING | Semantic context selection |
+| PR37-059 | IMPLEMENTED_VALIDATION_PENDING | Working-memory isolation |
+| PR37-060 | IMPLEMENTED_VALIDATION_PENDING | Context budget allocation |
+| PR37-061 | IMPLEMENTED_VALIDATION_PENDING | Compression fidelity |
+| PR37-062 | IMPLEMENTED_VALIDATION_PENDING | Contradiction detection |
+| PR37-063 | IMPLEMENTED_VALIDATION_PENDING | Contradiction adjudication |
+| PR37-064 | IMPLEMENTED_VALIDATION_PENDING | Uncertainty propagation |
+| PR37-065 | IMPLEMENTED_VALIDATION_PENDING | Evidence independence |
+| PR37-066 | IMPLEMENTED_VALIDATION_PENDING | Claim verification |
+| PR37-067 | IMPLEMENTED_VALIDATION_PENDING | Missing-information strategy |
+| PR37-068 | IMPLEMENTED_VALIDATION_PENDING | Abstention calibration |
+| PR37-069 | IMPLEMENTED_VALIDATION_PENDING | Assumption ledger |
+| PR37-070 | IMPLEMENTED_VALIDATION_PENDING | Counterexample search |
+| PR37-071 | IMPLEMENTED_VALIDATION_PENDING | Alternative hypotheses |
+| PR37-072 | IMPLEMENTED_VALIDATION_PENDING | Causal reasoning safeguards |
+| PR37-073 | IMPLEMENTED_VALIDATION_PENDING | Multi-step consistency |
+| PR37-074 | IMPLEMENTED_VALIDATION_PENDING | Rule applicability |
+| PR37-075 | IMPLEMENTED_VALIDATION_PENDING | Rule precedence |
+| PR37-076 | IMPLEMENTED_VALIDATION_PENDING | Rule revision replay |
+| PR37-077 | IMPLEMENTED_VALIDATION_PENDING | Constraint verification |
+| PR37-078 | IMPLEMENTED_VALIDATION_PENDING | Numerical reasoning checks |
+| PR37-079 | IMPLEMENTED_VALIDATION_PENDING | Temporal reasoning checks |
+| PR37-080 | IMPLEMENTED_VALIDATION_PENDING | Structured inference output |
+| PR37-081 | IMPLEMENTED_VALIDATION_PENDING | Confidence calibration |
+| PR37-082 | IMPLEMENTED_VALIDATION_PENDING | Context injection resistance |
+| PR37-083 | IMPLEMENTED_VALIDATION_PENDING | Model response validation |
+| PR37-084 | IMPLEMENTED_VALIDATION_PENDING | Model capability negotiation |
+| PR37-085 | IMPLEMENTED_VALIDATION_PENDING | Inference fallback hierarchy |
+| PR37-086 | IMPLEMENTED_VALIDATION_PENDING | Reasoning timeout |
+| PR37-087 | IMPLEMENTED_VALIDATION_PENDING | Reasoning loop termination |
+| PR37-088 | IMPLEMENTED_VALIDATION_PENDING | Reasoning deduplication |
+| PR37-089 | IMPLEMENTED_VALIDATION_PENDING | Conclusion revision comparison |
+| PR37-090 | IMPLEMENTED_VALIDATION_PENDING | Evidence rationale summary |
+| PR37-091 | IMPLEMENTED_VALIDATION_PENDING | Domain reasoning adapters |
+| PR37-092 | IMPLEMENTED_VALIDATION_PENDING | Long-context evaluation |
+| PR37-093 | IMPLEMENTED_VALIDATION_PENDING | Ambiguous intent handling |
+| PR37-094 | IMPLEMENTED_VALIDATION_PENDING | Multi-goal separation |
+| PR37-095 | IMPLEMENTED_VALIDATION_PENDING | Independent self-check |
+| PR37-096 | PARTIAL_VALIDATION_PENDING | Source withdrawal invalidation |
+| PR37-097 | IMPLEMENTED_VALIDATION_PENDING | Reasoning regression corpus |
+| PR37-098 | IMPLEMENTED_VALIDATION_PENDING | Reasoning error taxonomy |
+| PR37-099 | IMPLEMENTED_VALIDATION_PENDING | Private reasoning telemetry |
+| PR37-100 | PARTIAL_VALIDATION_PENDING | Reasoning acceptance gate |
+| PR37-101 | IMPLEMENTED_VALIDATION_PENDING | Goal normalization |
+| PR37-102 | IMPLEMENTED_VALIDATION_PENDING | Goal decomposition |
+| PR37-103 | IMPLEMENTED_VALIDATION_PENDING | Plan graph validation |
+| PR37-104 | PARTIAL_VALIDATION_PENDING | Alternative plan generation |
+| PR37-105 | PARTIAL_VALIDATION_PENDING | Feasibility assessment |
+| PR37-106 | PARTIAL_VALIDATION_PENDING | Immutable plan revisions |
+| PR37-107 | PARTIAL_VALIDATION_PENDING | Plan impact preview |
+| PR37-108 | PARTIAL_VALIDATION_PENDING | Plan approval binding |
+| PR37-109 | PARTIAL_VALIDATION_PENDING | Priority policy |
+| PR37-110 | IMPLEMENTED_VALIDATION_PENDING | Urgency versus importance |
+| PR37-111 | PARTIAL_VALIDATION_PENDING | Resource-aware scoring |
+| PR37-112 | IMPLEMENTED_VALIDATION_PENDING | Decision matrix modernization |
+| PR37-113 | PARTIAL_VALIDATION_PENDING | Evidence sufficiency gate |
+| PR37-114 | PARTIAL_VALIDATION_PENDING | Outcome taxonomy |
+| PR37-115 | IMPLEMENTED_VALIDATION_PENDING | Decision evidence registry |
+| PR37-116 | PARTIAL_VALIDATION_PENDING | Goal conflict arbitration |
+| PR37-117 | PARTIAL_VALIDATION_PENDING | Owner preference precedence |
+| PR37-118 | IMPLEMENTED_VALIDATION_PENDING | Hard constraint optimization |
+| PR37-119 | IMPLEMENTED_VALIDATION_PENDING | Risk tier model |
+| PR37-120 | PARTIAL_VALIDATION_PENDING | Rollback feasibility |
+| PR37-121 | PARTIAL_VALIDATION_PENDING | Decision scope preview |
+| PR37-122 | PARTIAL_VALIDATION_PENDING | Execution preconditions |
+| PR37-123 | IMPLEMENTED_VALIDATION_PENDING | Decision validity window |
+| PR37-124 | PARTIAL_VALIDATION_PENDING | Deferred decision queue |
+| PR37-125 | PARTIAL_VALIDATION_PENDING | Decision rejection receipts |
+| PR37-126 | PARTIAL_VALIDATION_PENDING | Decision correction chain |
+| PR37-127 | PARTIAL_VALIDATION_PENDING | Plan checkpoints |
+| PR37-128 | IMPLEMENTED_VALIDATION_PENDING | Conditional branch rules |
+| PR37-129 | PARTIAL_VALIDATION_PENDING | Compensation registry |
+| PR37-130 | PARTIAL_VALIDATION_PENDING | Optional branch failure isolation |
+| PR37-131 | PARTIAL_VALIDATION_PENDING | Parallel plan safety |
+| PR37-132 | PARTIAL_VALIDATION_PENDING | Resource reservations |
+| PR37-133 | PARTIAL_VALIDATION_PENDING | Deadline feasibility |
+| PR37-134 | PARTIAL_VALIDATION_PENDING | Planning horizon budget |
+| PR37-135 | PARTIAL_VALIDATION_PENDING | Replanning on state change |
+| PR37-136 | PARTIAL_VALIDATION_PENDING | Divergence detection |
+| PR37-137 | IMPLEMENTED_VALIDATION_PENDING | Decision deduplication |
+| PR37-138 | PARTIAL_VALIDATION_PENDING | Restart idempotency |
+| PR37-139 | PARTIAL_VALIDATION_PENDING | Outcome postconditions |
+| PR37-140 | PARTIAL_VALIDATION_PENDING | Completion aggregation |
+| PR37-141 | PARTIAL_VALIDATION_PENDING | Plan cancellation |
+| PR37-142 | PARTIAL_VALIDATION_PENDING | Pause/resume verification |
+| PR37-143 | IMPLEMENTED_VALIDATION_PENDING | Manual handoff |
+| PR37-144 | PARTIAL_VALIDATION_PENDING | Planning fairness |
+| PR37-145 | PARTIAL_VALIDATION_PENDING | Decision feedback |
+| PR37-146 | IMPLEMENTED_VALIDATION_PENDING | Deterministic planning replay |
+| PR37-147 | IMPLEMENTED_VALIDATION_PENDING | Adversarial plan tests |
+| PR37-148 | IMPLEMENTED_VALIDATION_PENDING | Decision performance profile |
+| PR37-149 | PARTIAL_VALIDATION_PENDING | Decision timeline UI |
+| PR37-150 | PARTIAL_VALIDATION_PENDING | Planning acceptance |
+| PR37-151 | PARTIAL_VALIDATION_PENDING | Autonomy modes |
+| PR37-152 | PARTIAL_VALIDATION_PENDING | Autonomy action allowlist |
+| PR37-153 | PARTIAL_VALIDATION_PENDING | Run budget envelope |
+| PR37-154 | PARTIAL_VALIDATION_PENDING | Durable run record |
+| PR37-155 | PARTIAL_VALIDATION_PENDING | Scheduler registry |
+| PR37-156 | IMPLEMENTED_VALIDATION_PENDING | Cadence validation |
+| PR37-157 | IMPLEMENTED_VALIDATION_PENDING | Due-task inventory |
+| PR37-158 | PARTIAL_VALIDATION_PENDING | Task lifecycle |
+| PR37-159 | PARTIAL_VALIDATION_PENDING | Task fairness |
+| PR37-160 | PARTIAL_VALIDATION_PENDING | Worker lease fencing |
+| PR37-161 | PARTIAL_VALIDATION_PENDING | Dispatch uncertainty |
+| PR37-162 | PARTIAL_VALIDATION_PENDING | Attempt receipt identity |
+| PR37-163 | PARTIAL_VALIDATION_PENDING | Retry classification |
+| PR37-164 | PARTIAL_VALIDATION_PENDING | Backoff and jitter |
+| PR37-165 | PARTIAL_VALIDATION_PENDING | Retry budget preservation |
+| PR37-166 | PARTIAL_VALIDATION_PENDING | Dead-letter inventory |
+| PR37-167 | PARTIAL_VALIDATION_PENDING | Scoped replay |
+| PR37-168 | PARTIAL_VALIDATION_PENDING | Cancellation fence |
+| PR37-169 | PARTIAL_VALIDATION_PENDING | Pause and drain |
+| PR37-170 | PARTIAL_VALIDATION_PENDING | Emergency stop |
+| PR37-171 | PARTIAL_VALIDATION_PENDING | Emergency resume |
+| PR37-172 | PARTIAL_VALIDATION_PENDING | Task dependencies |
+| PR37-173 | PARTIAL_VALIDATION_PENDING | Cross-run conflict locks |
+| PR37-174 | PARTIAL_VALIDATION_PENDING | Resource admission |
+| PR37-175 | PARTIAL_VALIDATION_PENDING | Active run deduplication |
+| PR37-176 | PARTIAL_VALIDATION_PENDING | Task expiry |
+| PR37-177 | PARTIAL_VALIDATION_PENDING | Recurring schedule revision |
+| PR37-178 | PARTIAL_VALIDATION_PENDING | Missed-run policy |
+| PR37-179 | PARTIAL_VALIDATION_PENDING | Maintenance windows |
+| PR37-180 | PARTIAL_VALIDATION_PENDING | Idle workload policy |
+| PR37-181 | PARTIAL_VALIDATION_PENDING | Curiosity proposals |
+| PR37-182 | PARTIAL_VALIDATION_PENDING | Health-triggered diagnosis |
+| PR37-183 | PARTIAL_VALIDATION_PENDING | Preauthorized recovery automation |
+| PR37-184 | PARTIAL_VALIDATION_PENDING | Task success validation |
+| PR37-185 | OPEN | Checkpoint integrity |
+| PR37-186 | OPEN | Run lineage |
+| PR37-187 | OPEN | Ownership transfer |
+| PR37-188 | OPEN | Autonomy rollout preview |
+| PR37-189 | OPEN | Run summary |
+| PR37-190 | OPEN | Operator queue controls |
+| PR37-191 | OPEN | Scheduler observability |
+| PR37-192 | OPEN | Mixed task simulation |
+| PR37-193 | OPEN | Worker crash injection |
+| PR37-194 | OPEN | Dependency outage test |
+| PR37-195 | OPEN | Duplicate event storm |
+| PR37-196 | OPEN | Budget property testing |
+| PR37-197 | OPEN | Restart continuity |
+| PR37-198 | OPEN | Native scheduler wiring |
+| PR37-199 | OPEN | Autonomy safety regression |
+| PR37-200 | OPEN | Autonomy acceptance |
+| PR37-201 | OPEN | Canonical tool catalog |
+| PR37-202 | OPEN | Tool argument schema |
+| PR37-203 | OPEN | Result schema verification |
+| PR37-204 | OPEN | Invocation grant resolver |
+| PR37-205 | OPEN | Tool readiness |
+| PR37-206 | OPEN | Effect classification |
+| PR37-207 | OPEN | Invocation preview |
+| PR37-208 | OPEN | Invocation idempotency |
+| PR37-209 | OPEN | Dispatch correlation |
+| PR37-210 | OPEN | Execution timeouts |
+| PR37-211 | OPEN | Cancellation contract |
+| PR37-212 | OPEN | Concurrency limits |
+| PR37-213 | OPEN | Circuit breaker |
+| PR37-214 | OPEN | Tool retry policy |
+| PR37-215 | OPEN | Credential isolation |
+| PR37-216 | OPEN | Egress allowlist |
+| PR37-217 | OPEN | External response trust boundary |
+| PR37-218 | OPEN | Tool chaining schemas |
+| PR37-219 | OPEN | Chain budget |
+| PR37-220 | OPEN | Dry-run parity |
+| PR37-221 | OPEN | Tool version migration |
+| PR37-222 | OPEN | Adapter contract suite |
+| PR37-223 | OPEN | Tool dashboard |
+| PR37-224 | OPEN | Fabric envelope |
+| PR37-225 | OPEN | Event type registry |
+| PR37-226 | OPEN | Fabric routing ownership |
+| PR37-227 | OPEN | Causality graph |
+| PR37-228 | OPEN | Event deduplication |
+| PR37-229 | OPEN | Atomic state/outbox |
+| PR37-230 | OPEN | Consumer checkpoints |
+| PR37-231 | OPEN | Fabric backpressure |
+| PR37-232 | OPEN | Priority lanes |
+| PR37-233 | OPEN | Dead-letter isolation |
+| PR37-234 | OPEN | Scoped event replay |
+| PR37-235 | OPEN | Event schema evolution |
+| PR37-236 | OPEN | Retention policy |
+| PR37-237 | OPEN | Repetitive event aggregation |
+| PR37-238 | OPEN | Fabric cycle detection |
+| PR37-239 | OPEN | Attention scheduling |
+| PR37-240 | OPEN | Conflict arbitration |
+| PR37-241 | OPEN | Homeostasis coordination |
+| PR37-242 | OPEN | Skill capability binding |
+| PR37-243 | OPEN | Curiosity-attention separation |
+| PR37-244 | OPEN | Cross-fabric context |
+| PR37-245 | OPEN | Native adapter inventory |
+| PR37-246 | OPEN | Event-task reconciliation |
+| PR37-247 | OPEN | End-to-end tool trace |
+| PR37-248 | OPEN | Event ordering resilience |
+| PR37-249 | OPEN | Fabric throughput benchmark |
+| PR37-250 | OPEN | Tool/fabric acceptance |
+| PR37-251 | OPEN | Subsystem interface architecture |
+| PR37-252 | OPEN | Dependency readiness map |
+| PR37-253 | OPEN | Ingest orchestration |
+| PR37-254 | OPEN | Ingest review prioritization |
+| PR37-255 | OPEN | Blocked-source coordination |
+| PR37-256 | OPEN | Handoff reconciliation |
+| PR37-257 | OPEN | Ingest integrity checks |
+| PR37-258 | OPEN | Routing oversight |
+| PR37-259 | OPEN | Folder upload continuity |
+| PR37-260 | OPEN | Identity enrollment coordination |
+| PR37-261 | OPEN | Identity ambiguity management |
+| PR37-262 | OPEN | Identity correction propagation |
+| PR37-263 | OPEN | Relationship extraction orchestration |
+| PR37-264 | OPEN | Graph consistency |
+| PR37-265 | OPEN | Relational memory intake |
+| PR37-266 | OPEN | Relational memory withdrawal |
+| PR37-267 | OPEN | Semantic intake |
+| PR37-268 | OPEN | Semantic acceptance separation |
+| PR37-269 | OPEN | Semantic index freshness |
+| PR37-270 | OPEN | Learning review coordination |
+| PR37-271 | OPEN | Learning effect application |
+| PR37-272 | OPEN | Learning rollback |
+| PR37-273 | OPEN | Cognitive runtime integration |
+| PR37-274 | OPEN | Technical coordinator wiring |
+| PR37-275 | OPEN | Technical event journal wiring |
+| PR37-276 | OPEN | Subsystem health aggregation |
+| PR37-277 | OPEN | Native command routing |
+| PR37-278 | OPEN | Storage capacity coordination |
+| PR37-279 | OPEN | Backup coordination |
+| PR37-280 | OPEN | Restore preview |
+| PR37-281 | OPEN | Migration coordination |
+| PR37-282 | OPEN | Deployment awareness |
+| PR37-283 | OPEN | Connector integration |
+| PR37-284 | OPEN | Connector outage isolation |
+| PR37-285 | OPEN | Project namespace propagation |
+| PR37-286 | OPEN | Calendar capability inventory |
+| PR37-287 | OPEN | Notification routing |
+| PR37-288 | OPEN | Financial/medical boundary audit |
+| PR37-289 | OPEN | Generation artifact coordination |
+| PR37-290 | OPEN | Sync reconciliation |
+| PR37-291 | OPEN | API contract harmonization |
+| PR37-292 | OPEN | Control Center coordination |
+| PR37-293 | OPEN | Lab request handoff |
+| PR37-294 | OPEN | Lab result review |
+| PR37-295 | OPEN | Lab promotion governance |
+| PR37-296 | OPEN | Cross-system compensation |
+| PR37-297 | OPEN | Cross-system lineage |
+| PR37-298 | OPEN | Native integration gap repair |
+| PR37-299 | OPEN | Whole-system failure scenarios |
+| PR37-300 | OPEN | Subsystem acceptance matrix |
+| PR37-301 | OPEN | Memory ownership inventory |
+| PR37-302 | OPEN | Memory retrieval context |
+| PR37-303 | OPEN | Memory write authority |
+| PR37-304 | OPEN | Memory provenance schema |
+| PR37-305 | OPEN | Memory deduplication |
+| PR37-306 | OPEN | Memory conflicts |
+| PR37-307 | OPEN | Temporal validity |
+| PR37-308 | OPEN | Memory quality scoring |
+| PR37-309 | OPEN | Retrieval authorization |
+| PR37-310 | OPEN | Ranking calibration |
+| PR37-311 | OPEN | Recency weighting |
+| PR37-312 | OPEN | Context diversity |
+| PR37-313 | OPEN | Memory compression fidelity |
+| PR37-314 | OPEN | Index reconciliation |
+| PR37-315 | OPEN | Index rebuild |
+| PR37-316 | OPEN | Cache invalidation |
+| PR37-317 | OPEN | Consent expiration |
+| PR37-318 | OPEN | Memory correction |
+| PR37-319 | OPEN | Withdrawal propagation |
+| PR37-320 | OPEN | Retention controls |
+| PR37-321 | OPEN | Memory restore validation |
+| PR37-322 | OPEN | Capacity pressure |
+| PR37-323 | OPEN | Working-memory checkpoint |
+| PR37-324 | OPEN | Working-memory eviction |
+| PR37-325 | OPEN | Episodic navigation |
+| PR37-326 | OPEN | Graph traversal budget |
+| PR37-327 | OPEN | Semantic query contract |
+| PR37-328 | OPEN | Identity-sensitive retrieval |
+| PR37-329 | OPEN | Learning observation integrity |
+| PR37-330 | OPEN | Learning candidate dedupe |
+| PR37-331 | OPEN | Learning calibration |
+| PR37-332 | OPEN | Feedback validation |
+| PR37-333 | OPEN | Proposal lifecycle |
+| PR37-334 | OPEN | Learning review ranking |
+| PR37-335 | OPEN | Learning effect class |
+| PR37-336 | OPEN | Effect preview |
+| PR37-337 | OPEN | Learned preference boundary |
+| PR37-338 | OPEN | Learning versioning |
+| PR37-339 | OPEN | Drift detection |
+| PR37-340 | OPEN | Learning regression gate |
+| PR37-341 | OPEN | Learning rollback verification |
+| PR37-342 | OPEN | Negative feedback lifecycle |
+| PR37-343 | OPEN | Learning namespace isolation |
+| PR37-344 | OPEN | Skill improvement proposal |
+| PR37-345 | OPEN | Adaptive scheduling recommendation |
+| PR37-346 | OPEN | Evidence quality dashboard |
+| PR37-347 | OPEN | Memory-to-learning lineage |
+| PR37-348 | OPEN | Memory scale benchmark |
+| PR37-349 | OPEN | Learning poisoning evaluation |
+| PR37-350 | OPEN | Memory adaptation acceptance |
+| PR37-351 | OPEN | Unified fault taxonomy |
+| PR37-352 | OPEN | Fault owner routing |
+| PR37-353 | OPEN | Health probe contract |
+| PR37-354 | OPEN | Fault correlation |
+| PR37-355 | OPEN | Incident deduplication |
+| PR37-356 | OPEN | Incident state machine |
+| PR37-357 | OPEN | Severity policy |
+| PR37-358 | OPEN | Recovery objective definition |
+| PR37-359 | OPEN | Recovery decision tree |
+| PR37-360 | OPEN | Recovery action catalog |
+| PR37-361 | OPEN | Recovery preflight |
+| PR37-362 | OPEN | Recovery idempotency |
+| PR37-363 | OPEN | Recovery budget |
+| PR37-364 | OPEN | Repair backoff |
+| PR37-365 | OPEN | Recovery fencing |
+| PR37-366 | OPEN | Interrupted recovery |
+| PR37-367 | OPEN | Recovery postconditions |
+| PR37-368 | OPEN | Escalation view |
+| PR37-369 | OPEN | Restart authorization |
+| PR37-370 | OPEN | Restart reconciliation |
+| PR37-371 | OPEN | Startup corruption isolation |
+| PR37-372 | OPEN | Database integrity preflight |
+| PR37-373 | OPEN | Database contention |
+| PR37-374 | OPEN | Disk exhaustion control |
+| PR37-375 | OPEN | Memory pressure controls |
+| PR37-376 | OPEN | Dependency outage fallback |
+| PR37-377 | OPEN | Network partition reconciliation |
+| PR37-378 | OPEN | Partial write recovery |
+| PR37-379 | OPEN | Journal crash continuity |
+| PR37-380 | OPEN | Clock jump resilience |
+| PR37-381 | OPEN | Configuration recovery |
+| PR37-382 | OPEN | Migration preflight |
+| PR37-383 | OPEN | Migration restart test |
+| PR37-384 | OPEN | Rollback compatibility |
+| PR37-385 | OPEN | Backup integrity |
+| PR37-386 | OPEN | Isolated restore drill |
+| PR37-387 | OPEN | Disaster recovery procedure |
+| PR37-388 | OPEN | Recovery dashboard |
+| PR37-389 | OPEN | Focused regression wiring |
+| PR37-390 | OPEN | Cross-regression wiring |
+| PR37-391 | OPEN | Fixture pin governance |
+| PR37-392 | OPEN | Diagnostic redaction |
+| PR37-393 | OPEN | Live/synthetic evidence labels |
+| PR37-394 | OPEN | Fault injection harness |
+| PR37-395 | OPEN | Recovery races |
+| PR37-396 | OPEN | Bounded recovery soak |
+| PR37-397 | OPEN | Shutdown continuity |
+| PR37-398 | OPEN | Tower health verification |
+| PR37-399 | OPEN | Rollback readiness gate |
+| PR37-400 | OPEN | Reliability acceptance |
+| PR37-401 | OPEN | Authority model |
+| PR37-402 | OPEN | Default-deny resolver |
+| PR37-403 | OPEN | Scoped grant schema |
+| PR37-404 | OPEN | Grant issuance audit |
+| PR37-405 | OPEN | Revocation propagation |
+| PR37-406 | OPEN | Expiry dispatch/commit fence |
+| PR37-407 | OPEN | Least-privilege service identities |
+| PR37-408 | OPEN | Principal spoof resistance |
+| PR37-409 | OPEN | Project boundary verification |
+| PR37-410 | OPEN | Purpose-limited retrieval |
+| PR37-411 | OPEN | Consent lifecycle |
+| PR37-412 | OPEN | Approval requirement matrix |
+| PR37-413 | OPEN | Approval digest |
+| PR37-414 | OPEN | Approval replay protection |
+| PR37-415 | OPEN | Approval validity windows |
+| PR37-416 | OPEN | Approval revocation |
+| PR37-417 | OPEN | Approver authentication |
+| PR37-418 | OPEN | Proposal/execution separation |
+| PR37-419 | OPEN | High-impact confirmation |
+| PR37-420 | OPEN | Bulk action caps |
+| PR37-421 | OPEN | Authorization audit |
+| PR37-422 | OPEN | Policy version fences |
+| PR37-423 | OPEN | Policy conflict handling |
+| PR37-424 | OPEN | Policy rollout governance |
+| PR37-425 | OPEN | Persistent emergency stop |
+| PR37-426 | OPEN | Break-glass boundary |
+| PR37-427 | OPEN | Credential lifecycle |
+| PR37-428 | OPEN | Secret redaction suite |
+| PR37-429 | OPEN | Egress destination restrictions |
+| PR37-430 | OPEN | Resource/input validation |
+| PR37-431 | OPEN | Path traversal defenses |
+| PR37-432 | OPEN | Unsafe imported content |
+| PR37-433 | OPEN | Prompt injection suite |
+| PR37-434 | OPEN | Model output privilege boundary |
+| PR37-435 | OPEN | Chain authorization |
+| PR37-436 | OPEN | Identity data minimization |
+| PR37-437 | OPEN | Memory data minimization |
+| PR37-438 | OPEN | Notification privacy |
+| PR37-439 | OPEN | Audit integrity checks |
+| PR37-440 | OPEN | Audit access separation |
+| PR37-441 | OPEN | Data export preview |
+| PR37-442 | OPEN | Retention/deletion permission |
+| PR37-443 | OPEN | Lab isolation |
+| PR37-444 | OPEN | Lab exchange consent |
+| PR37-445 | OPEN | Production change boundary |
+| PR37-446 | OPEN | Supply-chain checks |
+| PR37-447 | OPEN | Security regression corpus |
+| PR37-448 | OPEN | Security incident response |
+| PR37-449 | OPEN | Operator accountability view |
+| PR37-450 | OPEN | Governance acceptance |
+| PR37-451 | OPEN | Performance baseline protocol |
+| PR37-452 | OPEN | End-to-end cycle benchmark |
+| PR37-453 | OPEN | Cognitive stage profiling |
+| PR37-454 | OPEN | Event volume baseline |
+| PR37-455 | OPEN | Queue age/throughput baseline |
+| PR37-456 | OPEN | Database query profiling |
+| PR37-457 | OPEN | Measured index optimization |
+| PR37-458 | OPEN | Bounded write batching |
+| PR37-459 | OPEN | Pagination scalability |
+| PR37-460 | OPEN | Connection management |
+| PR37-461 | OPEN | Read cache correctness |
+| PR37-462 | OPEN | Cache capacity/eviction |
+| PR37-463 | OPEN | Allocation profiling |
+| PR37-464 | OPEN | Long-run leak detection |
+| PR37-465 | OPEN | CPU scheduling controls |
+| PR37-466 | OPEN | Disk efficiency benchmark |
+| PR37-467 | OPEN | Disk reserve test |
+| PR37-468 | OPEN | Event fan-out optimization |
+| PR37-469 | OPEN | Retry amplification benchmark |
+| PR37-470 | OPEN | Scheduler scale test |
+| PR37-471 | OPEN | Context assembly benchmark |
+| PR37-472 | OPEN | Semantic retrieval benchmark |
+| PR37-473 | OPEN | Relational query benchmark |
+| PR37-474 | OPEN | Learning review benchmark |
+| PR37-475 | OPEN | Ingest-to-Master benchmark |
+| PR37-476 | OPEN | Tool invocation load |
+| PR37-477 | OPEN | Connector capacity fixture |
+| PR37-478 | OPEN | Control Center load test |
+| PR37-479 | OPEN | Dashboard polling efficiency |
+| PR37-480 | OPEN | Maintenance cost measurement |
+| PR37-481 | OPEN | Pressure degradation benchmark |
+| PR37-482 | OPEN | Mixed workload fairness |
+| PR37-483 | OPEN | Cold startup benchmark |
+| PR37-484 | OPEN | Restart reconciliation time |
+| PR37-485 | OPEN | Unattended run protocol |
+| PR37-486 | OPEN | Synthetic soak execution |
+| PR37-487 | OPEN | Capacity envelope |
+| PR37-488 | OPEN | Regression thresholds |
+| PR37-489 | OPEN | Benchmark reproducibility |
+| PR37-490 | OPEN | Master unit verification |
+| PR37-491 | OPEN | Full existing regression |
+| PR37-492 | OPEN | Contract/static gate |
+| PR37-493 | OPEN | Historical migration test |
+| PR37-494 | OPEN | Container/deployment tests |
+| PR37-495 | OPEN | Security and fault suite |
+| PR37-496 | OPEN | Transaction evidence completeness |
+| PR37-497 | OPEN | Host preflight and restore drill |
+| PR37-498 | OPEN | Live Master acceptance |
+| PR37-499 | OPEN | Residual gap review |
+| PR37-500 | OPEN | Final owner acceptance |
+
+## Release gate
+
+Record actual evidence for each entry; report partial/blocked and deferred items rather than implying completion. Full regression, migration and rollback proof, native integration evidence, bounded workload measurements, approved live host verification and explicit owner acceptance remain required.
+
+## Heavy engineering expansion — mandatory implementation standard
+
+All 500 numbered transactions now contain individualized repair investigations and correction targets, substantial upgrade deliverables, and required adverse scenarios/evidence, in addition to their original acceptance criteria. All original IDs, titles, status and acceptance criteria are preserved. The ten workstream files are the controlling detailed scope; each transaction is a multi-part engineering package, not merely a documentation task. This is 1,500 additional scoped planning requirements (500 repair investigations, 500 upgrades, 500 adverse scenarios), not 1,500 independently implemented changes or confirmed defects.
+
+For implementation, inspect real native call paths first, reproduce and fix confirmed defects, implement missing upgrades, preserve existing verified behavior, and verify the listed adverse case plus relevant positive, regression, permission, persistence, compatibility and rollback tests. Record before/after metrics and evidence, actual changed paths and commit(s), dependencies, and explicit partial/blocked status where proof is missing. Do not force redundant rewrites of working features, fabricate defects, bypass approval or introduce an alternate Master AI. Keep Lab AI internal development out of scope. Transaction 00 remains branch synchronization complete, with live baseline measurements pending. No implementation or executable verification is implied by this expansion.
+
+Read-back planning verification at `af261051227b2d2e4525fbeda04bb83b8673486c`: 500 sequential original IDs, 500 matching heavy packages, ten workstreams with 50 each, all three added fields nonempty for every package. All numbered items remain OPEN. Planning commits: `3f3a06f` (001–100), `eeb9b2c` (101–200), `91d5006` (201–300), `9be63a6` (301–400), `af26105` (401–500). No intentional Actions trigger, implementation, merge, or deployment.
+
+
+## PR37 implementation batch 001–003
+
+Owner directed implementation of first three transactions. Source changes and regression fixtures are committed. Read-back review verified four entrypoint bindings, 25 declared SQLite store paths, canonical world dependency injection, context decorators/receipts and bootstrap wiring. Local private repository clone failed DNS resolution; no executable repository tests or GitHub Actions run in this batch. All three are IMPLEMENTED_VALIDATION_PENDING, with partial scope limitations below; no formal acceptance. No merge, deployment or live-state access.
+
+- **PR37-001** — `872563cea5c0ee5fe9fff178c30d89bfbe69e1cc`. Confirmed duplicate WorldModelStore construction: integrated runtime now injects its canonical WORLD_STORE into CYCLE_ENGINE. Added 25-file ownership inventory across four script layers, pre-open path validation and cooperative local OS process lease before lower-layer DB initialization; decision uncertainty is documented as a shared extension, external service storage stays separate. Tests cover duplicate owners, hardlink aliases, concurrent process lock/release, all four script contenders blocked before DB creation, canonical world identity. Limits: lock is cooperative and local-filesystem only, not protection against legacy versions, direct imports, maintenance writers or untested shared/network filesystems; not a complete non-SQLite resource ownership audit.
+- **PR37-002** — `d48a36f16fa3355706522aa062c9fd71ce7ae029`. Confirmed missing canonical run metadata in the cognitive cycle/coordinator. Added immutable validated runtime context, unique run IDs, ContextVar propagation, nested replacement rejection, server-generated-only request metadata, cycle result persistence and additive feedback context receipt table. Actual phase events carry run ID; recent-cycle reads expose persisted metadata, older rows remain null. Tests cover immutable scope, wrong operation, nested replacement, concurrent isolation, cleanup, persisted cycle/feedback receipts and HTTP body injection. Limits: legacy-shared project and unattributed-local principal explicitly do not establish tenant isolation, authentication or authorization; context-contract revision is not deployed Git SHA. Wider subsystem scope propagation and actual identity/permission enforcement remain open, including transactions 028–030 and 401–450.
+- **PR37-003** — `3ee3214c42d95efdf44410150622de12c5853d51`. Confirmed duplicated HTTP startup paths and portable host monitor starting before successful socket bind. Shared serve_master bootstrap binds before monitor, stops it on exit and closes server. All four actual handler classes expose additive common health/runtime-contract metadata and preserve distinct wired profile capabilities; candidate decision routes remain non-executing. Tests cover monitor cleanup/bind failure and disposable local HTTP health, runtime-contract, supported brain cycle and forged-context parity. Limits: compatibility profiles intentionally retain different capabilities; full route parity, actual script startup/migration smoke and Windows host verification require executable evidence. No change to Docker CMD or existing host deployment scripts.
+
+Follow-up test hardening in this batch adds actual script ownership contention and native HTTP candidate-route/injection parity fixtures. Next transaction: PR37-004.
+
+
+## PR37 implementation batch 004–006
+
+Source changes and targeted regression fixtures submitted in three separate commits. The current implementation covers the existing native Master runtime profiles, declared SQLite resources, three external service health interfaces, and the native cognitive cycle/feedback writer lane. No new service, permission grant, Lab internal behavior, schema migration, deployment or formal acceptance. Local repository access failed DNS resolution; executable repository tests, live metrics and fault proof remain pending. No Actions intentionally dispatched; commit messages request CI skip.
+
+- **PR37-004** — `96c976110d9fcfde1daf99f7e5fcaa6d8d558b47`. Existing runtime contract only described declared routes/store counts, and remote status distinguishes configuration without proof of reachability. Added `services/system/msc_master_inventory.py` and additive `GET /api/master/component-inventory` through the common handler. Distinct declared implementation, profile configuration, present/missing/invalid local storage, disabled/unreachable/unknown/healthy external evidence, and explicitly non-operational future placeholders. Fixed native /health probes use no redirect, proxy, credentials, raw response or returned URL; max 16 KiB body, 2s socket timeout, one worker per fixed component, 30s evidence TTL. Fixture coverage: missing/disabled/placeholder/present distinction, single-flight and stale invalidation; native HTTP route parity fixture. Limits: file presence is not database integrity, network health is not capability or authorization proof, DNS may stall a worker while request threads remain nonblocking, not an exhaustive inventory of all subsystem adapters or live topology.
+- **PR37-005** — `7759108b2872f7bd063ebf100bf67af5046547fb`. The existing cooperative process lease did not serialize competing in-process cycle/feedback writers. Added `services/system/msc_master_write_arbitration.py`, canonical cognitive database path scope, process-local revision/holder, same-thread/run nested delegation, nonblocking conflict hold, revision invalidation on successful or failed exit, and typed HTTP 409 receipts. Wired both core engine and executive coordinator, preserving candidate-only execution and existing context. Fixture coverage: stale revision, nested delegation, exception release, same-path competing claims and one admitted fixture effect. Limits: other direct fabric/domain mutations and maintenance writers are not fenced by this lane; no cross-store atomicity, durable revision, cross-process idempotency, distributed locking, or new authorization; native race and broader writer integration evidence remain pending.
+- **PR37-006** — `bc98de902581b21609d8ee30298a0e400fe87208`. Runtime, Docker and Unraid dependencies were declared in separate places. Added `services/system/msc_master_topology.py` and additive `GET /api/master/topology` using the component inventory, active store relationships, native proxy and optional connector configuration, and explicitly labeled checked-in deployment default edges. Bounded graph (128 nodes/256 edges), cycle detection, missing dependencies, health/disabled concerns and reverse potential-impact traversal. Fixtures cover cycles, absent nodes, unhealthy/disabled effects, node bounds and actual handler profile parity. Limits: graph is a partial declaration and observation projection, not live network discovery; other containers' effective configurations and additional adapters remain unknown, no repair dispatch or readiness grant.
+
+Next transaction: PR37-007 (Capability registry).
+
+
+## PR37 implementation batch 007–009
+
+Three transaction implementations and a degraded-boot follow-up committed. Current verification is repository read-back only; local git access independently failed DNS resolution for github.com in this batch. Executable tests and host evidence pending. No manual Actions dispatch, merge, deployment, schema change, Lab internal development or authority expansion.
+
+- **PR37-007** — `c93f352dad5ec0a11674e54ce06c33eaa652bd4b`. Existing server capability scan describes UI route files/contracts rather than operational call contracts; skill capability_ref is unrestricted evidence text and must not become an invocation key. Added immutable native capability descriptor catalog, unique ID/method-route validation, supported revision, declared store prerequisites checked against runtime profile, retirement, and explicit permission requirement labels. Eight descriptors cover existing inspection and cognitive routes plus retired/disabled Master runs. Added `GET /api/master/capability-catalog` and annotated native skill matching results with unbound/unknown/active/retired evidence; every result denies scheduling/invocation. Duplicate ID/shadow route, unsupported revision, missing prerequisite, retirement and legacy reference fixtures. Limits: partial catalog; legacy UI inventory remains separate; requirements are descriptive not authenticated grants, no general execution scheduler exists or is added, no complete tool coverage or operational acceptance.
+- **PR37-008** — `a2e70537f3ee432aeed8f93d15ec4e5c9f0084d8`. Existing native cycle/feedback handlers accepted unversioned request bodies without explicit version checks. Added `GET /api/master/compatibility`, strict per-route capability, integer contract revision and adapter matching, explicit legacy unversioned mode, positive negotiation receipts and typed HTTP 409 rejection before cycle/feedback dispatch. Integrated and executive handlers share the negotiation logic, including inherited portable profile. Fixtures cover wrong/boolean/string/null revision, cross-route ID, adapter mismatch, legacy compatibility and real-handler no-dispatch check. Limits: compatibility is not authorization, legacy unversioned requests intentionally retained, only cognitive HTTP lane covered, no external peer handshake or wider adapter version coverage.
+- **PR37-009** — `dec6b98fec0d412e5a9b33599201471d3458eb90`, follow-up `919dc208d77903f2dc80cc89154714398101b5ef`. Existing common boot binds and serves without a post-initialization schema access barrier; legacy health is liveness and several GET routes perform writes. Added bounded 5-second local store inspection worker after native initialization, per-profile declared SQLite path and read-only schema-access checks, booting/checking/ready_local/degraded/stopping states, fail-closed timeout, boot gate on all four actual script HTTP handlers, DELETE gate in portable profile, diagnostic-only GET allowlist during degraded boot, and no host monitor start when local gate is closed. `GET /api/master/boot-readiness` reports separate dependency observations and concerns via existing bounded probe cache; health adds explicit liveness and boot snapshot metadata. Fixtures for missing, empty, corrupt, healthy-schema and timed-out stores, missing external dependencies, degraded handler POST and write-on-read GET denial, and liveness diagnostics. Limits: not comprehensive schema/migration validation, continuous readiness or recovery; native initialization errors can still prevent startup before HTTP, imported/direct fixture servers explicitly unmanaged, external dependency health is observational and does not independently fence all proxy/domain effects, and full readiness/host acceptance always unverified. Failed/timed-out boot remains held until restart; no automatic repair or restart introduced.
+
+Next transaction: PR37-010 (Lifecycle coordinator).
+
+
+## PR37 implementation batch 010–012
+
+Three native implementations and targeted fixtures committed. Local GitHub DNS lookup failed again; executable repository validation not performed. No Actions manually dispatched, merge, deployment, live-state access, authority expansion or Lab internal changes. Additive SQLite schema changes require historical database and rollback regression before release.
+
+- **PR37-010** — `ad0e48864d60eea2903705c2b91f9d527ecfe3c9`. Existing bootstrap held a cooperative process lease and readiness gate, but no persistent lifecycle generation or request drain accounting. Added `services/system/msc_master_lifecycle.py`: singleton journal in existing master.db, atomic generation increment, prior interrupted-stage recovery, CAS stage transitions, serialized admission, bounded drain and explicit interrupted outcome if worker/request remains. Wired shared script bootstrap and inherited HTTP request handling; `GET /api/master/lifecycle` is diagnostic-only during degraded boot. Fixtures cover stale generation, interrupted boot/drain, duplicate transition and worker timeout. Limits: process lease remains the exclusion mechanism; journal starts after native import/initialization, no auto replay, abrupt process exit is detected on next start rather than guaranteed graceful, direct imports and maintenance writers remain unmanaged, drain is cooperative and not a guarantee of cancelling external effects. Journal failure prevents managed server startup; no new database or volume.
+- **PR37-011** — `faf2661e10386d5d352a9b5b0d18e26cd5cd59bb`. Native SQLite world rows already persisted; previous multi-query state read lacked explicit snapshot transaction and revision. Added singleton world_snapshot_revision and triggers on existing entity/relation/prediction/event tables, atomic revision changes with native mutations, bounded deterministic read projection with explicit transaction, startup restored revision and explicit not-current metadata. Added revision comparison and rollback/restart fixtures, including simulation event invalidation without entity mutation. Limits: revision is store-local, increments per row effect (not per transaction), native tables remain the sole snapshot repository rather than duplicating observations; no archive of prior versions or recovery from database corruption, row-count bound not a byte-size guarantee, no cross-store atomicity or atomic later write grant. Historical databases receive additive revision schema with baseline revision zero.
+- **PR37-012** — `a9652566e123702be7a59391033855a300650d15`. Native cognitive context previously ranked persisted observations without age checks; merged patches could refresh old fields implicitly. Added `msc_observation_freshness.py`: capped 2,048 process-local receipt digests, monotonic TTL (60s service/probe, 120s relationship, 300s default), strict timestamp/future checks, partial merge held, restored/untracked data historical. Native world state annotates freshness and native cognitive context excludes ineligible entities/relations (both endpoints must be eligible), emits explicit refresh-needed candidate plan and keeps historical totals labeled. Fixtures cover monotonic expiry, invalid/future timestamps, partial merge, full re-observation, restart and current-context exclusion. Limits: freshness is local receipt age not verified external observation time, policies are conservative engineering defaults pending owner/host calibration; receipt loss on restart or eviction deliberately requires re-observation, partial merged entities are held in full rather than per-field refresh, other memory/logic/domain/health evidence lanes and simulations not comprehensively freshness-gated. No automatic refresh dispatch or execution authority added.
+
+Next transaction: PR37-013 (Fact versus inference).
+
+
+## PR37 implementation batch 013–015
+
+Three native implementation commits and targeted regression fixtures submitted. Repository read-back verifies native cycle, logic, conflict, inventory and freshness wiring; local git ls-remote failed with DNS resolution for github.com (exit 128). No executable repository tests, manual Actions dispatch, merge, deployment, live-state access, Lab internal development or expanded authority. Additive causal sequence table requires historical migration/rollback testing.
+
+- **PR37-013** — `950e13c505acbf7a84871642422ff08b6f803489`. Native cycle previously merged caller observations after runtime declarations, and logic could replace initial facts. Added typed evidence envelope persisted in existing cycle result JSON, reported observations separate from runtime declarations and rule hypotheses, protected initial facts, preserved proposed/held rule conclusions, server safety declarations override conflicting caller fields, action always requires owner approval and never executes. Conflict extraction retains held proposals. Fixture covers contradictory rule, forged safety fields and persisted envelope. Readback exposure in recent cycles included in 015. Limits: legacy standalone logic evaluation remains compatible, hypotheses can still forward-chain on derived candidate fields; caller reports are not verified measurements, historical cycles have null evidence, no independent hypothesis promotion lifecycle or comprehensive domain evidence migration.
+- **PR37-014** — `680a87c07eb91eee15a4236d8f35b2ed09abbcb6`. Existing conflict store used display source strings and fixed confidence for reports/rules, replaced candidate list on recurrent detection and accepted arbitrary resolution values. Added documented native lane precedence (runtime declaration 40, current world receipt 30, reported observation 20, rule hypothesis 10, unknown 0), stable lane/source/value deduplication, no fabricated report/rule confidence, ordered review-only candidates, preserved prior candidates for same conflict fingerprint, reopened resolved conflict when newly distinct claim identity arrives, rejected choices outside candidates. Fixture covers duplicate source, later lower-rank report, novel-source reopening and invalid adjudication. Limits: lane rank is provisional and not authenticated source authority; conflict grouping remains legacy key/value fingerprint, historic candidates not evidence of current truth, candidate accumulation not yet retention-bounded, same-source renewed evidence may require further revision handling. Existing adjudication endpoint authorization not independently certified; no automatic winner or native state mutation.
+- **PR37-015** — `401213c56197b3a9f9d0f4c2deec615910325234`. Native cycle history used wall timestamps; health cache clamped negative elapsed time and world receipts lacked wall/monotonic drift comparison. Added strict aware UTC normalization, local discontinuity detection, approximate peer HTTP Date offset with RTT/second-resolution uncertainty, fixed native probe cache reporting and negative age rejection, world receipt clock holds, per-phase sequence and durable SQLite causal sequence for cycle/feedback with parent cycle link and commit-ordered recent cycles. Fixtures cover naive/offset timestamps, remote skew estimate, backward wall clock and equal/backward cycle timestamps. Limits: HTTP Date can originate at proxy and is unauthenticated, 5s tolerance is provisional, not distributed clock synchronization or globally causal order; historical cycles without sequence remain wall-time fallback explicitly null, other domain/service stores not migrated, feedback downstream effects are not atomic with its receipt, no live peer measurements.
+
+Next transaction: PR37-016 (State revision fences).
+
+
+## PR37 implementation batch 016–018
+
+Three native implementation commits and targeted regression fixtures submitted. Repository read-back confirms code wiring. Executable tests not run in this batch; previous local GitHub DNS failure remains a known validation blocker. No intentional Actions dispatch, merge, deployment, host acceptance, or Lab internal development.
+
+- **PR37-016** — `9423cf550c78a680a0385dd50c927742a4ba9130`. Native world writes previously read state before obtaining the SQLite write reservation. Added BEGIN IMMEDIATE and optional expected_revision comparison before entity/relation/prediction mutations; atomic native before/after revision receipts; typed stale conflict mapped to HTTP 409; strict explicit revision validation and simulation fence rejection. Added independent-instance concurrent writer and stale prediction resolution fixtures. Limits: optional legacy unconditional writes remain supported; native world store only, not a global state token or cross-store fence; subsequent fabric/memory effects are not atomic; restored database identity not encoded in revision.
+- **PR37-017** — `a8474eb1fabb5f67027f67b3179594de3c9581cf`. Added native world capability descriptors and GET /api/master/capability-health. Separates route availability, permission requirements and evaluation, dependency path evidence, boot schema evidence, readiness and live-operation verification. Disabled execution remains denied even when process is running. Includes existing bounded external probe evidence without treating it as authority. Fixture covers wired reads, held writes and retired execution. Limits: partial catalog; no authenticated permission evaluation or live capability invocation; dependencies are declared; no independent continuous store health check.
+- **PR37-018** — `9120622ec559d1e8afd3475896452fc2273c668e`. Added GET /api/master/degraded-policy, explicit independent world state read eligibility when boot is degraded but its native store was verified readable and remains present, native SQLite mode=ro snapshot reads, typed unavailable-world response, and known-failed ingest/sandbox proxy write hold with no fallback write or automatic retry. Preserves global local-write hold during degraded boot and holds unclassified GET routes. Fixtures cover missing/readable world store, stopped profile, peer-specific outage and unaffected read/other peer. Limits: independent read limited to world state; local writes still held globally when boot fails; proxy hold only for explicit observed failure, unknown peer health retains existing transport boundary; not a full dependency graph dispatch fence, no automatic recovery, and no live acceptance.
+
+Next transaction: PR37-019.
+
+
+## PR37 implementation batch 019–020
+
+Two native implementations, a follow-up integrity hardening commit and targeted regression fixtures submitted. Branch read-back confirms native world-store and handler wiring. Local git ls-remote returned exit 128, Could not resolve host: github.com; executable repository validation not performed. No intentional Actions dispatch, merge, deployment, live-state access, or Lab internal work.
+
+- **PR37-019** — `1176049e350ead7d6197387334fff0d89b7d1f3d`; hardening `9cff988bbcfd5a34bea1f9eaf185e42be4a97f8a`. Existing technical fabric event journal remains separate; native world events lacked subscription delivery/checkpoint accounting. Added atomic trigger capture to existing world database, durable allocated sequence, fixed master.world.audit consumer, strict bounded advance with expected-cursor compare-and-swap, unique local metadata receipts and same-transaction cursor advancement. Holds gaps, missing/mismatched native events, receipt drift and stale cursor. GET /api/world/subscription and POST /api/world/subscription/advance use existing native read/write boundaries and boot mutation gate. Fixtures cover rollback between receipt and cursor, restart, stale replay, bounded input, deleted tail. Limits: no historical backfill, automatic scheduler, external subscription or exactly-once external effects; local receipts only; no independently certified caller authorization; retention and historical schema migrations pending.
+- **PR37-020** — `0d2ff1930f33e2815070ab6ae29f44e8b99dd525`; shared integrity hardening above. Added bounded indexed keyset feed/receipt sweep with fixed upper watermark, read-only preview of gaps, missing/mismatched native events, missing receipts and orphan/inconsistent receipts; explicit native-only repair of derived missing receipts behind an unchanged committed cursor, exact source revalidation, atomic batch, distinct reconstructed disposition, idempotent replay and no external effects. GET /api/world/reconciliation previews only; no HTTP repair route or automatic repair. Catalog descriptors added for subscription and reconciliation. Fixtures cover concurrent append outside page window, missing receipt, source deletion, mismatched receipt, repeated repair and stale repair. Limits: stable page boundary not a global immutable snapshot; scope limited to native subscription metadata, not whole project; missing native events, feed gaps and orphan/mismatched receipts held for review rather than repaired; no authority to recreate authoritative state. Additive SQLite tables/triggers need historical migration, crash and rollback validation; growth/retention not yet implemented.
+
+Next transaction: PR37-021 (Configuration schema).
+
+
+## PR37 implementation batch 021–022
+
+Two implementation commits and targeted regression fixtures submitted. Repository read-back confirms native startup, configuration binding, inventory and provenance route wiring. Local git ls-remote failed with exit 128 (Could not resolve host: github.com); executable repository validation not performed. No intentional Actions dispatch, merge, deployment, live-state access or Lab internal changes.
+
+- **PR37-021** — `fc9c97e39f86276a1f031de0af351b603a6fecc5`. Added versioned critical Master startup parser, strict typed numeric/boolean values, finite timeout, URL origin validation, reserved namespace rejection, proxy/upload limit consistency, connector token dependency, immutable profile-scoped snapshot and sanitized errors. Validation runs before cooperative lease acquisition and native writable initialization; startup root, integrated upstream, update paths and body/timeout constants use bound values. Fixtures cover defaults, explicit values, invalid flags, numeric limits, malformed URL, unknown critical key, missing token and immutable config. Limits: declared subset only; other service/domain variables retain native parsers; strict reserved prefixes MASTER_CONFIG_, MASTER_INGEST_, MASTER_UPDATE_ (not a universal environment allowlist). Bounds and cross-limit rule are engineering defaults requiring deployment review; port zero remains supported for ephemeral binding; base URL path prefixes and credentials rejected, configured canonical connector requires nonblank token. Script boot only; imports preserve legacy behavior for fixtures. No activation API or runtime config edits.
+- **PR37-022** — `6f06117ba3a4fd0fca02a4f26933e1c635e4593b`. Added GET /api/master/configuration-provenance, sorted allowlisted public values and source (environment/default), private values represented only by configured status, redacted candidate drift comparison, deterministic public-only fingerprint and opaque startup activation identifier. Reports invalid candidate without changing active snapshot; imported unmanaged handlers do not claim activation. Bound all four script bind host/port settings, canonical covered auth flags and connector/callback credentials, and native dependency inventory to startup snapshot. Added capability descriptor and diagnostic route allowlist. Fixtures cover secret-marker exclusion, private-only change with unchanged public fingerprint, deterministic precedence/source-only drift, invalid candidate and unmanaged profile. Limits: activation identifier is process-local and not durable, fingerprint intentionally excludes private values, drift detection compares private values only in process; not a comprehensive config inventory or durable rollout/rollback mechanism; existing read boundary retained, no independent caller authorization certification. Host restart is needed to change the bound subset. No raw private values or private-value hashes in provenance response.
+
+Next transaction: PR37-023 (Config rollout preview).
+
+
+## PR37 implementation batch 023–024
+
+Two implementation commits, one follow-up truthfulness/validation fix, and targeted regression fixtures submitted. Repository read-back confirms native proxy, startup and diagnostic wiring. Local git ls-remote independently failed with exit 128 (Could not resolve host: github.com); executable repository validation not performed. No intentional Actions dispatch, merge, deployment, live-state access or Lab internal work.
+
+- **PR37-023** — `df38f05feb0de99a8f4cc5f71033ec6805ed3d42`. Added pure dry-run preview for the three existing Master proxy resource limits: buffered request maximum, streaming upload maximum and socket timeout. Validates typed bounded candidates against immutable startup ceilings and cross-limit constraints; rejects permission, destination, credential and unrecognized edits. Captures revision, process startup identity, 30-second monotonic validity window and local boot/store/peer health evidence signature. Revalidation holds changed revision, expired preview or changed/unverified dependency evidence; no activation during preview. Fixtures cover dependency and revision drift, expiry, malformed values and disallowed fields. Limits: declared proxy envelope only, not full configuration impact graph; dependency signature describes sampled cached health, not live guarantee or detection of all transient changes; no public preview submission or scheduling API. Preview objects trusted native code only, not authentication credentials.
+- **PR37-024** — `e230c4e627c75e6cc06469f2f33dce304c523eb1`; follow-up `2f81e0c68c5a7a77cb2991828f154b64300c0de6`. Added additive per-profile version history and active pointer in existing master.db, BEGIN IMMEDIATE, expected-revision comparison, in-transaction preview revalidation, atomic history/pointer update, explicit revision-fenced rollback via a new monotonic revision with target validation. Native managed proxy snapshots one committed resource envelope per request including streaming uploads; in-flight requests retain prior envelope. Unavailable/invalid envelope holds managed proxy rather than reverting silently to startup defaults. Startup ceilings remain authoritative, other config settings immutable; existing imported unmanaged fixtures retain legacy constants. GET /api/master/configuration-rollout provides read-only durable state; no public activation route, automatic rollback or external mutation. Prior committed revision is reported separately from last host-verified revision (unknown); not claimed to be operational last-known-good until live acceptance. Fixtures cover competing previews, rollback, restart, injected pointer failure, unmanaged HTTP diagnostics. Limits: trusted native maintenance methods only (no operator-facing activation workflow yet), three resource settings only, no full-config transaction, persistent limits above changed startup ceilings hold proxies until corrected, no cross-service atomicity or peer synchronization; SQLite migration, crash and rollback testing pending.
+
+Next transaction: PR37-025 (Feature dependency matrix).
+
+
+## PR37 implementation batch 025–026
+
+Two implementation commits and targeted regression fixtures submitted. Repository read-back confirms startup validation, feature diagnostics and synthetic probe provenance wiring. Local git ls-remote independently returned exit 128 (Could not resolve host: github.com); executable repository tests not run. No intentional Actions dispatch, merge, deployment, live-state access or Lab internal work.
+
+- **PR37-025** — `acaef73041c9e8bdb19cbb6d014bd2d719cdcd44`. Added immutable declarative feature dependency matrix, duplicate/unknown reference, circular dependency and contradiction validation, incompatible enabled feature rejection, connector credential and auth guard dependencies, direct/overlay exclusion and public remote requirement for both guards. Bound canonical remote mode to startup config and added GET /api/master/feature-matrix with sampled dependency and boot readiness, permission explicitly unverified. Fixtures cover cyclic definitions, mutually exclusive features, invalid public modes and guarded public configuration. Limits: declared subset only, not a full project feature registry; newly enforced startup guard combinations may reject previously tolerated custom deployments and require host review; sampled health does not certify remote exposure, trust or authorization; unmanaged imports retain prior behavior.
+- **PR37-026** — `6a0508858907eea558a531fe23100531eb774252`. Added explicit native diagnostic fixture context with fresh temporary root, fixed synthetic endpoint mapping, no ambient MSC credentials, injected probe transport, controllable monotonic clock, schema-only isolated stores, deterministic unattributed runtime context, native inventory/topology/readiness interfaces and cleanup. ProbeCache distinguishes native, injected and synthetic evidence and disallows labeling injected transport native. Existing real-handler HTTP test subprocess now passes an allowlisted environment and rejects nonfixture host DNS resolution. Regression fixture poisons ambient production env and patches HTTP opener, asserts no real probe and no production-root writes, exercises expiry/peer failure and unauthenticated context. Limits: fixtures cover Master diagnostic surfaces, not every runtime transport/domain store; schema marker is not production schema verification; loopback HTTP test guard is Python-level DNS restriction, not an OS sandbox; no real authenticated identity or production permission simulation. Synthetic mode is explicit Python fixture code, never a public HTTP switch or deployment setting.
+
+Next transaction: PR37-027 (Component contract catalog).
+
+
+## PR37 implementation batch 027–028
+
+Two native implementation commits and targeted regression fixtures submitted. Repository read-back confirms compatibility, diagnostic catalog, project registry and canonical handler wiring. Local git ls-remote failed with exit 128 (Could not resolve host: github.com); executable repository validation not performed. No intentional Actions dispatch, merge, deployment, live-state access or Lab internal work.
+
+- **PR37-027** — `71d36919bfc86fd69d71d9d14d1cd3bcbd57618d`. Added immutable versioned cognitive cycle/feedback contract catalog, required/optional request field definitions, typed success fields including safety and causal receipts, documented error statuses and version policy. GET /api/master/component-contracts and capability descriptor; explicit v1 request validation after negotiation and before dispatch, rejects missing/unknown/wrong-type fields. Legacy unversioned requests retain native coercion. Generated required-field and type-drift fixtures plus existing actual HTTP cycle fixture validates response and rejects malformed explicit observations before writes. Limits: two cognitive operations only; response checks are test assertions, not post-write rollback guarantees; existing explicit v1 clients supplying extra fields or legacy coercions must be reviewed. No complete project wire-schema catalog or independent live acceptance.
+- **PR37-028** — `d0206e11ed715083d515bd08c979182fc6337be4`. Added opt-in project-scoped component access using exact project/principal and token SHA-256 operator grants (MSC_PROJECT_NAMESPACE_GRANTS, default empty). Strict action-specific read and annotate permission, project+component composite join and key, read-only native SQLite read without global cache, additive project_component_review_notes table with foreign key to native component binding, revision-fenced atomic annotation, principal derived from grant, no activation or authority changes. Canonical GET/POST /api/projects/scoped/{project}/components/{component} route; rejects unauthorized access and forged body namespace, no legacy route fallback. Existing global project GET routes now use existing connector admin guard; legacy project routes deny bearer requests. Adversarial fixtures cover same component ID in two projects, cross-project read/write, read-only grant, absent grant, stale revision, forged body namespace, unchanged other project and owner-review flag. Limits: only scoped component inspection/annotations, not tenant isolation of legacy cognitive, memory, ingest, other project data, or entire runtime. Existing local compatibility/admin boundary remains privileged; no system-wide bearer isolation or independent trusted edge verification. No shared cache added. Scoped grants are opt-in runtime environment configuration, not a deployment change or grant issuance API; deployment must explicitly supply grants and confirm routing/auth compatibility. Additive schema and legacy owner API changes require migration/rollback and compatibility testing.
+
+Next transaction: PR37-029 (Principal context propagation).
+
+
+## PR37 implementation batch 029–030
+
+Two native implementation commits and targeted regression fixtures submitted. Branch read-back confirms scoped principal propagation, annotation lineage and cognitive cycle phase linkage. Local git ls-remote independently failed with exit 128 (Could not resolve host: github.com); executable repository validation not performed. No intentional Actions dispatch, merge, deployment, live-state access or Lab internal work.
+
+- **PR37-029** — `8a1f8b1aea8d99f87441bc1a8c2c3cc95a8a2fea`. Added immutable ContextVar-backed authenticated project principal context derived from existing operator-provisioned token grants. Nested bindings reject changed project/principal or expanded action set; same-principal delegated calls narrow permissions, preserve correlation identity and restore parent context even on exceptions. Native scoped component reads/annotations obtain project and principal from bound context rather than caller body; HTTP mutation authenticates before reading the body and rechecks on native entry. Regression fixture covers nested narrowing, replacement denial, exception cleanup and distinct root correlations. Limits: scoped component lane only; cooperative trusted Python boundary, not arbitrary code isolation or cross-thread propagation; legacy cognitive context remains explicitly unattributed, no system-wide authenticated principal guarantee or new grant issuance.
+- **PR37-030** — `ba5a4fbea8d905756d185c89d6616a65b4d02d1f`. Added durable project annotation lineage table in existing registry, atomic note+lineage transaction, optional scoped request key, request digest comparison, stable replay receipt with separate attempt correlation, conflicting payload rejection, deterministic stage effect identifiers and parent links. Bounded keyset trace GET route scoped by authenticated project/component/principal; no request digest or raw note returned by lineage page. Cognitive cycle phases include run correlation and parent-effect IDs; cycle and feedback receipts include operation/parent lineage. Regression fixture covers replay identity, distinct projects, conflicting replay, injected lineage insert failure, rollback, stage linkage and cross-project query denial. Limits: durable retry protection limited to keyed scoped annotations; no global exactly-once effects, failed-attempt history, retention, cross-store atomicity or end-to-end decision/task/external dispatch trace; cognitive lineage metadata does not confer authority or certify execution. Additive SQLite schema requires migration and rollback testing.
+
+Next transaction: PR37-031 (Cross-store snapshot consistency).
+
+
+## PR37 implementation batch 031
+
+- **PR37-031** — `d98149099be827d205df61b0df3f04c9e56c95bb`; follow-up `9d0d998c19bef32d3b15bd29942f43fb7396bfc0`. Added bounded cross-store observation envelope for native GET /api/brain/state across integrated and executive profiles. Uses read-only monitor connections retained for the capture window, per-store SQLite data_version and schema_version samples, native world revision, file identity change detection, explicit unavailable and changed statuses, component failure markers and reconciliation-required receipt. Preserves available component results rather than pretending missing summaries are zero. Skips legacy native read calls for stores already observed unavailable so a missing database is not inadvertently created by those calls. No automatic retry or repair; cross_store_atomic and global_revision_verified always false. Added regression fixtures for external commit during read, partial component failure, unavailable database and skipped legacy creator; existing HTTP profile fixture checks consistency envelope. Read-back verifies native integrated/executive routes and component guards. Local git ls-remote independently failed with exit 128 (Could not resolve host: github.com); executable repository validation not performed. Limits: SQLite data_version is connection-local and only compared within the same observation window, not durable version identity; checks cannot prove global consistency or detect every replacement/race. Covers cognitive state read composition (three core and six executive stores), not all Master/domain stores or cross-service transactions. Native readers can still use existing writable SQLite connections; missing-at-start guard is not filesystem-race protection. No automatic reconciliation writes or authority expansion. No intentional Actions dispatch, merge, deployment, live-state access or Lab internal work.
+
+Next transaction: PR37-032 (Lifecycle evidence).
+
+
+## PR37 interjection — Private off-network access (LTE/5G/other Wi-Fi)
+
+Owner requested this additional deployment capability before PR37-065. It does not change the 500 numbered transaction statuses. Commits `e988a383671cdebac9fcf93caa9587acc211c132`, `3a230f531cc9d89ad58991cf1a5abd8d5c838594` and this follow-up: repair existing optional Tailscale profile with HTTPS Serve, loopback-only private Caddy sidecar, trusted private-overlay marker and existing device-key Secure Connector boundary. Strip internal admin token at both edges; deny remote internal API even with token. Remote enrollment stays disabled by default; bootstrap private mode explicitly requires that setting and public opt-out. Public Funnel disabled; no new host port, public DNS or router forwarding required. Existing LAN, public opt-in path, persisted node state and device enrollment preserved. Separate Tailscale hostname, no arbitrary extra route arguments. Backup restart and existing updater profile selection retained; pre-pull configured Caddy image if upgrading a previously running remote profile with no cached image. Readiness is local-only: `bash remote-check.sh` checks node/Serve config, private gateway metadata and unauthenticated denial, reports actual URL; Android already accepts HTTPS server URL and uses existing device identity. No automatic address selection/failover or mobile enrollment bypass. Aggregate auth throttling may share the sidecar source address. Operator must authorize tailnet/device access, enable MagicDNS/HTTPS, configure host-local first-join credentials, deploy and test with Wi-Fi off; no credential or actual host address supplied. Existing direct-public mode remains separate. Choice: private VPN/overlay rather than public internet exposure. Source read-back; local Git DNS failed, Docker/Caddy not installed here, no native tests/Compose/TLS/cellular test run. Status IMPLEMENTED_VALIDATION_PENDING. No manual Actions, merge or deployment. Next numbered transaction PR37-065, Evidence independence (64/500 implemented, 436 OPEN).
+
+
+## PR37 implementation batch 065
+
+- **PR37-065 — Evidence independence.** Native retained memory/association lineage groups by declared source kind/reference, exact content and bounded consolidation ancestry (64 nodes per selected memory, 24 parents). Connected copies count once; unknown families remain possibly dependent. Scoped or unavailable parents, malformed/cyclic lineage and cap exhaustion are explicit gaps. No confidence uplift or independent source credit; no source authentication, paraphrase detection, global ancestry or cross-store atomicity. Five new regression methods added, execution pending. No manual Actions, merge or deployment.
+
+Next transaction: PR37-066 (Claim verification).
+
+
+## PR37 implementation batch 066
+
+- **PR37-066 — Claim verification.** Native structured rule hypotheses now carry exact typed premise links to manifest-bound reported observations, native declarations or an earlier provenance-linked hypothesis. Rule-set projection, evaluation, run and raw logic digests bind local receipts; absent/null, mismatched, same-round, contested, held or untraced applied outputs are not admitted. Preserve original hypotheses/raw trace, filter unsupported applied values in core and executive skill candidate facts, add uncertainty gap and plan escalation blocker. Receipt is persisted within evidence and lossless compressed context. Seven adversarial regression methods added, including conservative hold propagation when multiple rules propose the same output (`79263c2`). Provenance links are not proof of rule correctness, external truth, source authorization, free-text entailment or independent evidence. No new access, no autonomous execution. Local git ls-remote failed DNS (exit 128); tests unexecuted. No manual Actions, merge or deployment.
+
+Next transaction: PR37-067 (Missing-information strategy).
+
+
+## PR37 implementation batch 067–068
+
+Transactions 067–068: `346a8c3` adds fixed-category missing-information checklists, conditional planning, source-scope preservation and downstream hold; `f2860d1` adds provisional 0.35 ordinal abstention threshold, hard evidence-gap overrides, decision/skill holds and synthetic labeled tradeoff evaluator. Twelve regression methods added, not executed. Git checkout DNS failed (exit 128). Synthetic cases deliberately include indistinguishable hidden unknown; no production calibration or factual verification claimed. Conservative policy treats all manifest gaps as unresolved, including legacy provenance gaps. No manual Actions dispatch, merge or deployment.
+
+Next transaction: PR37-069 (Assumption ledger).
+
+
+## PR37 implementation batch 069–070
+
+PR37-069 `41240ff`: immutable run-bound assumption ledger with exact typed revisions, transitive premise dependencies, explicit snapshot comparison and core/executive integrity checks. No cross-run automatic lookup or mutation of historical outcomes. PR37-070 `fe69fc7`: bounded opposing-rule search on the actual native rule snapshot, typed opposing values and retained contradiction references, fail-closed review for opposition or incomplete search. This is rule-projection search only, not additional memory/world retrieval or semantic disconfirmation. Twelve regression methods added; fresh local git ls-remote failed DNS (exit 128), tests unexecuted. No manual Actions dispatch, merge or deployment. Native candidate review only; no source authentication or factual certification.
+
+Next transaction: PR37-071 (Alternative hypotheses).
+
+
+## PR37 implementation batch 071–072
+
+PR37-071 `8b8a38f`: common-context structured alternative comparison, distinct rule paths, competing values and bounded omission holds; core/executive replay. PR37-072 `cc16a20`: structured causal claim guard, nested observation/candidate filtering, top-level rule holds, association/precedence labels and explicit causal evidence checklist. Causal proposals and retained world reports remain unverified; nested rule proposals are inspected after inference and hold review, not a general semantic filter. Twelve regression methods added. Fresh local git ls-remote failed DNS (exit 128); tests unexecuted. No free-text hypothesis generation or causality verification, intervention, production calibration, new permissions, manual Actions dispatch, merge or deployment.
+
+Next transaction: PR37-073 (Multi-step consistency).
+
+
+## Owner interjection — LTE activation follow-up
+
+Owner LTE interjection follow-up: optional remote-only activation command validates already-running core and private-overlay Connector capability, refuses public/partial stack, starts only optional pair, preserves LAN and persisted state, bounded local verification with rollback of newly started pair. Compose uses loopback Tailscale readyz; diagnostics fail closed on Docker inspection failure. Host-local configuration and tailnet authorization are still required. No main merge or live host changes. Numbered ledger remains 72/500.
+
+
+LTE activation follow-up commits `65ce043`, `3d0ac54`: remote-only activation and verified local route reporting. Both committed Bash blobs independently reconstructed and SHA-matched locally, `bash -n` passed; 6 activation scenarios (success, existing pair, partial pair, public edge, Connector preflight failure, failed readiness cleanup) and 7 diagnostic scenarios (success, Docker inspection failure, public edge, not ready, wrong host, Funnel, authentication bypass) passed using mocked Docker, not actual containers. Docker, Caddy and Tailscale unavailable in local environment; Git checkout DNS failed. Five repository regression methods added, full suite not run. Tower and enrolled phone acceptance not performed; no host changes, manual Actions, merge or deployment. Transaction count stays 72/500; next PR37-073.
+
+
+## Owner correction — direct HTTPS without VPN
+
+Owner correction: direct HTTPS only for the active LTE design. `a15abb8` makes remote-enable.sh / remote-check.sh and bootstrap --remote use direct public HTTPS; prior overlay is retained only under explicit legacy private commands, never started by direct activation. Caddy-only activation preserves core, validates public opt-in, DNS/URL, alternate host ports, running Connector edge token and TLS/unauthenticated boundaries; no public enrollment or certificate bypass. Caddy access logging disabled and Connector normal request logs omit query strings; Android documentation reflects existing configurable HTTPS endpoint. Local exact committed direct-common.sh blob 71304b9 matched Git SHA and passed bash -n and 16 configuration cases; seven repository direct regression methods plus logging test added, full suite and live TLS/Router/Tower/LTE unverified. Local Docker/Caddy unavailable, git DNS failed. Public routable ISP address, DNS and router forwarding required; no automatic network changes or third-party tunnel. No manual Actions, merge or deployment. Numbered ledger unchanged 72/500; next PR37-073.
+
+
+## PR37 implementation batch 073–074
+
+PR37-073 `61a8d9d`: replay raw applied steps and exact premise references, assumption revisions and earlier-round dependencies; propagate invalidation across co-derivations and downstream claims, filter core/executive facts, hold review and recheck receipts. PR37-074 `e2a4abb`: shared typed three-valued applicability for guarded and legacy evaluation, counterexample and claim replay, optional scope and unless predicates persisted in existing when_json. Unknown does not pass even negative predicates; exceptions must be known false; numeric coercion removed. Scope is a data predicate, not an authorization grant. Existing rules relying on coercion or absence-as-false may need review. Twelve regression methods added, full checkout DNS failed (exit 128), tests unexecuted. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE interjection preserved.
+
+Next transaction: PR37-075 (Rule precedence).
+
+
+## PR37 implementation batch 075–076
+
+PR37-075 `7f20371`: deterministic priority/rule-ID ordering and frozen rounds in both evaluation modes, conflict receipts preserve competing proposals with no automatic winner, prior seed preserved. PR37-076 `942dcdf`: immutable canonical rule revision and effective seed, pinned protected/blocked policy and engine version, historical read-only replay from stored result; core/executive verify compact evidence receipt. Follow-up hardens canonical legacy normalization and checks native replay policy. Twelve regression methods added, unexecuted; fresh git ls-remote exit 128 DNS failure. Legacy overwrite behavior intentionally replaced by conservative conflict hold; older evaluations lack snapshots and cannot replay, future incompatible engines require versioned support. Rule snapshots add bounded storage and repeated replay cost; no performance acceptance or factual proof. No schema migration, manual Actions, merge or deployment; direct HTTPS/no-VPN LTE changes preserved.
+
+Next transaction: PR37-077 (Constraint verification).
+
+
+## PR37 implementation batch 077–078
+
+PR37-077 `32f3ecf`: deterministic structured hard constraint checks against admitted candidate values, hold free-text/missing/violated checks, explicit decision blocker and core/executive receipt recheck. PR37-078 `31ea2c7`: exact rational numerical checks for named quantities, compatible units, sums/differences/conversions/ranges, explicit half-even rounding, invalid targets recorded and candidate review held on mismatch; follow-up preserves original specification digest and rejects duplicate terms/self-referential ranges. Thirteen regression methods added; tests unexecuted, local git ls-remote failed DNS exit 128. Checks apply to explicitly declared structured data; no semantic parsing, general unit algebra, currency exchange or proof of real-world plan constraint compliance. Numerical mismatches hold review rather than automatically rewriting facts. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE changes preserved.
+
+Next transaction: PR37-079 (Temporal reasoning checks).
+
+
+## PR37 implementation batch 079–080
+
+PR37-079 `a902132`: explicitly declared timezone-aware temporal checks, UTC elapsed rational duration, event ordering, DST ambiguity/gap rejection, review holds and receipt recheck. PR37-080 `893be05`: versioned structured inference evidence separates reported observations, runtime declarations, hypotheses, nonprobabilistic uncertainty and review-only actions; strict canonical serializer and trace/receipt recheck. Follow-up adds strict deserializer field and execution-permission checks. Sixteen regression methods added; unexecuted, fresh local git ls-remote exit 128 DNS failure. Temporal checks require declared structured references and installed zoneinfo; no prose parsing or historical timezone version pinning. Structured output uses value digests referencing retained evidence, no historical backfill or factual certification. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE changes preserved.
+
+Next transaction: PR37-081 (Confidence calibration).
+
+
+## PR37 implementation batch 081–082
+
+PR37-081 `086c30c`: offline per-class held-out review-policy metrics, group-disjoint split guard, fixed deployment threshold, explicit drift comparison and native uncalibrated receipt. Synthetic fixture contains 32 labeled cases across four classes; not independent empirical performance evidence. PR37-082 `8d3d80c`: digest-bound controlling request and imported data lanes, authority-shaped key filtering, blocked rule output keys, bounded heuristic injection findings, core/executive replay and review holds. Raw context retained as evidence; heuristic detection is not exhaustive, no general LLM prompt sandbox or new authorization grants. Twelve new regression methods, unexecuted; fresh local git ls-remote failed DNS exit 128. No automatic calibration threshold changes or continuous monitoring, no live calibration. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+Next transaction: PR37-083 (Model response validation).
+
+
+## PR37 implementation batch 083–084
+
+PR37-083 `87e30c4`: bounded JSON review-only proposal schema, exact run/request binding, duplicate/nonfinite rejection, independent registered read-reference policy, no response-authorized dispatch, core/executive rebuild native claim and contradiction receipts. PR37-084 `7eccc09`: immutable server-owned reasoning model registry, host-local MSC_MASTER_REASONING_MODEL setting and Compose wiring, native symbolic adapter only; hold missing/unavailable/incompatible selections before inference, pin request/model/engine and recheck at disposition. Twelve regression methods added, unexecuted; fresh local git ls-remote failed DNS exit 128. No actual external reasoning model adapter or dispatcher, availability check is callable adapter presence rather than live health; no implicit fallback, no authorization grant. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN routing unchanged.
+
+Next transaction: PR37-085 (Inference fallback hierarchy).
+
+
+## PR37 implementation batch 085–086
+
+PR37-085 `e624727`: explicit owner-configured pre-inference fallback to the only wired native symbolic adapter; preserve exact request/constraints, scope admission, source lanes, required capabilities and budget; no fallback on policy denial or after inference starts. PR37-086 `f8e06f8`: shared monotonic total and per-stage deadline, isolated pure rule compute/replay subprocess with kill/reap timeout, cooperative checks in core/executive and before commit, incomplete timeout receipt with manual fresh-run option. Twelve regression methods added, unexecuted; fresh git ls-remote DNS failure exit 128. No hard end-to-end bound on SQLite locks, blocking system calls or arbitrary adapter code; no live slow-worker acceptance, persisted partial internal effects possible, no partial-state resume. No external reasoning adapter, schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE retained.
+
+Next transaction: PR37-087 (Reasoning loop termination).
+
+
+## PR37 implementation batch 087–088
+
+PR37-087 `24a569e`: versioned bounded progress fingerprints and stop reason; hold all rule derivations at cap or conflict; historical v1 pinned snapshot semantics preserved. PR37-088 `9779bb7`: bounded run-local verified replay cache keyed to exact request/runtime/scope and complete pinned snapshot; first verification independently computes, repeated comparisons reuse detached outcome; changes invalidate reuse, failures not cached. PARTIAL: equivalent cross-request full-cycle reuse held pending native source/grant isolation and revision equivalence. Thirteen regression methods added, unexecuted; fresh local git ls-remote failed DNS exit 128. No scheduler suppression or cross-run reuse, no performance acceptance. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE retained.
+
+Next scoped transaction: PR37-089 (Conclusion revision comparison); PR37-088 cross-request portion remains open for later repair.
+
+
+## PR37 implementation batch 089–090
+
+PR37-089 `cccf42d`: immutable per-cycle revision receipts, stable evidence and claim comparison, assumption invalidation and observed change factors; explicit internal append-only comparison requires existing explicit scope admission, supplied snapshots matching stored completed cycles and causal order. Additive idempotent comparison table; no automatic historical lookup, new HTTP route, or causal attribution. PR37-090 `1630684`: allowlisted evidence rationale and redacted core operational history, counts and fixed review categories instead of raw source references, values, goals and intermediate traces. Existing full native cycle results/audit storage and executive subsystem diagnostics remain outside this history redaction. Core recent response compatibility changes require UI/consumer testing. Twelve regression methods added, unexecuted; git ls-remote failed DNS exit 128. Additive comparison-table migration unverified on Tower. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088 remains partial pending source/grant isolation.
+
+Next scoped transaction: PR37-091 (Domain reasoning adapters).
+
+
+## PR37 implementation batch 091–092
+
+PR37-091 `3a8b515`: optional typed domain reports for operational, identity, relational and learning requests, exact schema/value checks before source reads, explicit legacy scope admission, nonoperational review holds and receipt verification. PARTIAL: no domain-specific native store reads or authenticated domain grants; generic legacy requests remain supported, not domain certification. PR37-092 `3136e5b`: independent mandatory input and manifest digest checks, optional allocation accounting, detached records and evidence preservation; 12 seeded long-input variants and mutation cases. Fourteen regression methods added; unexecuted, actual git ls-remote failed DNS exit 128. Long-context retention is not semantic comprehension or proof of constraint satisfaction. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088 and 091 remain partial.
+
+Next scoped transaction: PR37-093 (Ambiguous intent handling).
+
+
+## PR37 implementation batch 093–094
+
+PR37-093 `d56a94c`: typed optional intent declaration, conservative normalized goal classification for speculation, quotations, apparent approvals and action requests, clarification holds and explicit nonexecution invariants. Heuristic classification may over-hold ordinary analysis and cannot establish semantic intent or native approval. PR37-094 `d243e4d`: explicit separate goal contexts with bounded evidence references and common constraints, typed conflicting-target arbitration, blocked combined rule derivations, replay-policy and structured-output verification. PARTIAL: independent per-goal inference dispatch, semantic conflict detection and natural-language goal decomposition not implemented. Fifteen regression methods added, unexecuted; actual local git ls-remote failed DNS exit 128. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091 and 094 remain partial.
+
+Next scoped transaction: PR37-095 (Independent self-check).
+
+
+## PR37 implementation batch 095–096
+
+PR37-095 `63dbab8`: independently recompute grounding, missing-information disposition, retained evidence uncertainty and abstention without candidate score input; verify review-only plan and authority boundary. Structural verifier shares native policy functions, not an external factual oracle. PR37-096 `f19c61a`: bounded native dependency index, live retained memory/lineage and association record rechecks, World Model revision/freshness and rule revision checks, run-local replay cache invalidation and core/executive disposition rechecks. Historical preview marked audit-only. PARTIAL: external grant revocation feeds, authenticated source reauthorization, durable reverse dependency index and atomic cross-store invalidation remain outstanding; cross-request reuse remains disabled. Thirteen regression methods added, unexecuted; actual local git ls-remote failed DNS exit 128. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094 and 096 remain partial.
+
+Next scoped transaction: PR37-097 (Reasoning regression corpus).
+
+
+## PR37 implementation batch 097–098
+
+PR37-097 `c6ebc52`: versioned 18-case synthetic reasoning corpus across seven categories, positive/negative coverage, actual native checker calls and redacted result matrix, corpus digest. PR37-098 `c08cb58`: fixed reasoning outcome taxonomy in both native cycle HTTP handlers, distinguishes 12 failure categories and completed review states; suppresses raw exception and gap text, preserves fixed recovery guidance and nonexecution. Twelve regression methods added, unexecuted; local git ls-remote confirmed DNS failure exit 128. Corpus is unit-level synthetic evaluation, not live or end-to-end acceptance evidence. Error response changes (verification 409, resource 503, raw detail/gaps removed) need client/route compatibility tests; unknown runtime ValueError/TypeError conservatively classified as verifier failure. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094 and 096 remain partial.
+
+Next scoped transaction: PR37-099 (Private reasoning telemetry).
+
+
+## PR37 implementation batch 099–100
+
+PR37-099 `aa5965d`: privacy-minimized process-local reasoning telemetry with 512-sample bound, lazy 24-hour expiry, fixed outcome codes and monotonic stage duration aggregates; no raw request or run identifiers. Core and executive timings overlap and must not be added. Existing diagnostic/audit records unaffected. PR37-100 `ebf1843`: offline synthetic acceptance gate, pinned pre-099 baseline, identical fixture and harness in separate clean worktrees, five repetitions per case, correctness/abstention/constraint-case/latency comparison, mandatory negative cases and explicit regression failures. PARTIAL: real baseline/candidate execution and full-cycle/live acceptance outstanding. Twelve regression methods added, unexecuted; actual local git ls-remote failed DNS exit 128. Gate thresholds (2x baseline + 1 ms aggregate and 30 s sample cap) provisional engineering defaults, not validated service SLOs. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096 and 100 remain partial.
+
+Next scoped transaction: PR37-101. Workstream 02 implementation pass concluded; partial repairs and acceptance remain outstanding.
+
+
+## PR37 implementation batch 101–102
+
+PR37-101 `8fbbfbf`: explicit canonical goal contract with outcome, existing scope, allowed effect, review-only permission, original constraints and typed completion conditions. Legacy goals remain conditional; no caller approval or actual completion certification. Goal metadata excluded from inference seed and derived output. PR37-102 `85fcda3`: explicit bounded hierarchy with required/optional child edges, duplicate/orphan/cycle/depth rejection and recursively verified projected completion rollup; failed or unknown required descendants prevent parent match. No automatic prose decomposition, independent subgoal execution, persistent task scheduler or external completion proof. Fifteen regression methods added, unexecuted; local git ls-remote confirmed DNS failure exit 128. Legacy goal disposition compatibility requires UI and end-to-end tests. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096 and 100 remain partial.
+
+Next scoped transaction: PR37-103 (Plan graph validation).
+
+
+## PR37 implementation batch 103–104
+
+PR37-103 `c9cd467`: explicit bounded plan DAG, stable topological order, duplicate/cycle/orphan/unreachable rejection, required goal coverage and transitive prerequisite closure; metadata excluded from admitted facts, receipt checked in core/executive. PR37-104 `ecd7fd8`: up to eight dependency-closed review alternatives, unchanged global hard-constraint checks, exclusion of unknown/retired/mismatched/write/unverified capability references, exact admitted reported step costs and ordinal risk comparison without selecting a winner. PARTIAL: autonomous plan synthesis, live capability/grant/capacity checks, plan-specific consequence/constraint verification and actual feasibility remain outstanding. All capability-dependent variants excluded conservatively until live preflight is supported. Sixteen regression methods added, unexecuted; fresh local git ls-remote returned DNS failure exit 128. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100 and 104 remain partial.
+
+Next scoped transaction: PR37-105 (Feasibility assessment).
+
+
+## PR37 implementation batch 105–106
+
+PR37-105 `a8d1587`: native per-step feasibility receipts with descriptor revision, admitted estimate references, missing grant/input/live capacity blockers and dependency propagation; mandatory holds feed core and executive conditional review. PARTIAL: authenticated grants, live capability/input and resource reservation integration absent; all declared steps remain held. PR37-106 `00c3a68`: persisted canonical candidate revision, exact digest pin guard, explicit material-change supersession and atomic append-only linkage of completed admitted cycles. PARTIAL: no actual dispatcher or approval binding exists; legacy shared scope is not authenticated ownership. Additive cognitive_plan_supersessions table requires historical-volume/rollback verification. Fourteen regression methods added, unexecuted; fresh local git ls-remote failed DNS exit 128. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104, 105 and 106 remain partial.
+
+Next scoped transaction: PR37-107 (Plan impact preview).
+
+
+## PR37 implementation batch 107–108
+
+PR37-107 `e441bfd`: bounded pure impact preview of mandatory/full graph variants, declared read/potential mutation/unknown effects, catalog prerequisites, exact admitted reported costs and risk, and explicit unresolved target/resource/effect blockers; core and executive verification, v2 plan revision binds preview. PARTIAL: actual affected-record enumeration, authenticated affected scope, resource demand and native effect verification unavailable. Normal cycle persistence is unchanged; preview itself does not mutate stores. PR37-108 `93f1b55`: separate default-deny exact operator review grants, revision/scope/project/action/expiry binding, stored completed-cycle verification, transaction-scoped supersession and idempotency fences, current-policy recheck for revocation. PARTIAL: only review attestation, no operational execution approval or dispatcher, no authenticated multi-project ownership or live grant provisioning. Fourteen regression methods added, unexecuted; fresh local git ls-remote failed DNS exit 128. Additive cognitive_plan_review_approvals table requires historical-volume/rollback verification. Existing v1 revisions remain readable but cannot use new review contract. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–108 remain partial.
+
+Next scoped transaction: PR37-109 (Priority policy).
+
+
+## PR37 implementation batch 109–110
+
+PR37-109 `ab41696`: versioned safety-first native decision review comparator, blocked candidate demotion, explicit admitted objective precedence, stable tie-break and consistent persisted-history ordering; evidence scores unchanged. Repaired missing GOAL_METADATA import in constraint projection. PARTIAL: authenticated owner objective classification and cross-project scheduler/fairness/progress guarantees remain absent. PR37-110 `31ab93e`: typed offset-aware deadline metadata, server UTC snapshot, mandatory dependency-closure importance, inherited prerequisite review deadlines, deterministic topological review order and unchanged feasibility/constraint gates; core/executive recomputation and plan digest binding. Timing is review-only, not actual execution scheduling or deadline feasibility certification. Fifteen synthetic regression methods added, unexecuted; fresh local git ls-remote failed DNS exit 128. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109 remain partial.
+
+Next scoped transaction: PR37-111 (Resource-aware scoring).
+
+
+## PR37 implementation batch 111–112
+
+PR37-111 `e51a5aa`: typed cumulative CPU, disk, elapsed time and effect-count demand/limit envelopes for mandatory closure and full graph, exact integer aggregation, unknown-demand and over-limit holds, native core/executive verification and revision binding. PARTIAL: declared estimates only; authenticated live capacity, conservative reservation and measured estimate-error feedback remain outstanding. PR37-112 `0a08735`: versioned four-candidate score policy, named factors, weights and contributions, bounded one-factor sensitivity, native score ceilings, unchanged hard gates and priority tiers, persisted scoring receipt validation and historical compatibility. Sixteen synthetic regression methods added, unexecuted; full local checkout and runtime verification not performed. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109 and 111 remain partial.
+
+Next scoped transaction: PR37-113 (Evidence sufficiency gate).
+
+
+## PR37 implementation batch 113–114
+
+PR37-113 `09fb628`: independent impact-sensitive evidence gate using native pre-inference bound, zero authenticated independent sources, declared risk/effect tier, conflict and constraint blockers; core/executive verification, missing-information checklist, decision matrix hold and revision binding. PARTIAL: actual authenticated independent source intake and empirically calibrated impact thresholds remain absent; all current native substantive candidates held, including unspecified goals. PR37-114 `e08c8b5`: seven-state typed outcome taxonomy, candidate-only proposed/deferred receipts, persistent matrix verification, HTTP diagnostic integration and transition evidence requirements; transport acknowledgment remains uncertain, not success or retry permission. PARTIAL: transition requirements are descriptive, not a live state machine; actual authenticated operation grants, dispatch/postcondition evidence and durable transition journal remain outstanding. Sixteen synthetic regression methods added, unexecuted; full local checkout/runtime verification not performed. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114 remain partial.
+
+Next scoped transaction: PR37-115 (Decision evidence registry).
+
+
+## PR37 implementation batch 115–116
+
+PR37-115 `70e7f7d`: native minimized decision evidence journal atomically persisted with matrix candidates; exact cycle/revision/outcome links, policy and candidate alternatives, bounded cycle pagination, receipt reconstruction and persisted row verification. No raw observation, goal, trace, plan-step or blocker text copied. Existing raw stores unchanged; digests are not encryption, and live cross-store revalidation is not automatic. Additive registry table/index requires historical-volume and rollback testing. PR37-116 `6fcaddb`: bounded per-request goal target and resource contention index, capacity overrun and exclusive claim detection, explicit missing coverage and no automatic winner; digest-pinned review proposal, native core/executive verification, revision binding and existing process-local writer fence extended to review/supersession. PARTIAL: actual authenticated owner arbitration, native resource identity and cross-cycle/distributed locking remain absent. Fifteen synthetic regression methods added, unexecuted; full checkout/runtime verification not performed. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114 and 116 remain partial.
+
+Next scoped transaction: PR37-117 (Owner preference precedence).
+
+
+## PR37 implementation batch 117–118
+
+PR37-117 `56c0e9c`: structured current/historical soft step preference precedence, exact override digests and revision references, scoped review-only weights, mandatory dependency exclusion guard, native verification and plan revision binding. PARTIAL: actual owner identity, authenticated learned-preference store and cross-session persistence remain outstanding; historical-only reports held. PR37-118 `94f0098`: separate projected hard constraint and dependency filter before preference comparison, exact cost/risk ceilings and cumulative resource envelope checks, rejected alternatives never scored, stable bounded review ranking with no automatic winner, native verification and revision binding. Actual plan feasibility, live capacity, and authenticated evidence remain independently held; not an arbitrary constraint solver or execution scheduler. Sixteen synthetic regression methods added, unexecuted; full local checkout/runtime verification not performed. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117 remain partial.
+
+Next scoped transaction: PR37-119 (Risk tier model).
+
+
+## PR37 implementation batch 119–120
+
+PR37-119 `361476c`: versioned risk classification with mutation and irreversible/cross-project/external risk floors, unknown-effect holds, mandatory/full-graph rollups, core/executive verification, evidence sufficiency escalation and revision binding. Actual effect and project isolation remain unverified. PR37-120 `7c25eec`: exact compensation catalog binding, bounded isolated compare-and-swap restoration and stale-state checks, explicit irreversible and missing-compensation dispositions, reverse dependency review order and native receipt verification. PARTIAL: isolated integer model is not a native rollback test; actual target snapshots, compensation grants, native adapter execution and independent postcondition verification remain outstanding. Seventeen synthetic regression methods added, unexecuted; full local checkout/runtime verification not performed. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117 and 120 remain partial.
+
+Next scoped transaction: PR37-121 (Decision scope preview).
+
+
+## PR37 implementation batch 121–122
+
+PR37-121 `0c3e73f`: bounded exact target declarations, retained fresh World Model record matching, distinct target cap, native snapshot revision and projection invalidation, scope receipt and immutable revision binding. PARTIAL: actual affected-set inventory and effect adapters are not implemented; matched retained records are not a verified affected count or project isolation. PR37-122 `225089a`: internal non-dispatching execution preflight, exact stored revision and review grant reauthentication, supersession checks, live native source revalidation, read-only store probes, catalog checks, and runtime context repair for review/supersession fences. PARTIAL: actual execution grant, cross-store atomic dispatch fence, target effects and live capacity remain absent. Fourteen regression methods added, unexecuted; full local checkout/runtime verification not performed. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117 and 120–122 remain partial.
+
+Next scoped transaction: PR37-123 (Decision validity window).
+
+
+## PR37 implementation batch 123–124
+
+PR37-123 `eb9e0e4`: server-anchored immutable validity window, default 900 seconds and shorter explicit or mandatory-deadline cap, exclusive expiry, backward-clock hold, source-dependency binding and native review/preflight rechecks. Historical replay never renews validity; older receipts cannot be used for current review. Wall-clock monotonicity across restarts is not established. PR37-124 `fedae7f`: durable dependency-indexed deferred review queue, exact revision/scope/objective binding, bounded waiting capacity and expiry sweeps, idempotent enqueue, one-shot changed-dependency wake with current review grant and live native source revalidation. PARTIAL: wake requests a fresh review, not execution; no verified resolution of all prerequisites, autonomous scheduler, execution-grant adapter or cross-store atomicity. Additive queue tables/indexes require historical-volume and rollback tests. Fifteen regression methods added, unexecuted; full local checkout/runtime verification not performed. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122 and 124 remain partial.
+
+Next scoped transaction: PR37-125 (Decision rejection receipts).
+
+
+## PR37 implementation batch 125–126
+
+PR37-125 `e27f3ca`: durable rejection fingerprints bind stable scope/objective/graph and retained native evidence, ignoring per-run and caller-only changes; exact review denial receipts, unchanged rejection gate and deferred-entry invalidation. PARTIAL: candidate generation/history may still expose deferred proposals; semantic equivalence, external evidence authentication and actual operation-denial adapters remain absent. PR37-126 `944354e`: append-only authenticated review correction chain with changed material, native causal ordering, fork and competing supersession guards, live source revalidation, old-review denial and targeted deferred/wake invalidation. Original outcome/rejection history retained. PARTIAL: no verified external operation correction, transitive cross-store invalidation or decision-matrix current-status overlay. Fifteen synthetic regression methods added, unexecuted; full checkout/runtime verification not performed. Additive tables/indexes require migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122 and 124–126 remain partial.
+
+Next scoped transaction: PR37-127 (Plan checkpoints).
+
+
+## PR37 implementation batch 127–128
+
+PR37-127 `a4e6e58`: durable revision-bound step checkpoint baselines, append-only operator uncertainty reports, dependency-propagated reconciliation holds, idempotent initialization and non-authorizing crash model. PARTIAL: no native pre-effect intent adapter, independent actual effect verification, verified step completion or executable resume path. PR37-128 `d65c101`: bounded three-valued conditional predicates over admitted projections, missing/type-mismatch/scope-unknown holds, mutually exclusive optional branches, mandatory closure protection, dependency propagation and filtering before native alternative scoring; core/executive verification and revision binding. External predicate truth and actual dispatch remain unverified. Fifteen regression methods added, unexecuted; full checkout/runtime verification not performed. Additive checkpoint tables require migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122 and 124–127 remain partial.
+
+Next scoped transaction: PR37-129 (Compensation registry).
+
+
+## PR37 implementation batch 129–130
+
+PR37-129 `bb0b991`: durable compensation review registry bound to exact scope, cycle, plan revision, checkpoint, rollback model and operator review attestation; active catalog revision checks, idempotent registration, isolated exact-effect/target-version matching. PARTIAL: native completed-effect receipts, actual compensation grants, target version verification and dispatch adapters remain absent; all compensation reviews held. PR37-130 `d683cfd`: bounded dependency-aware branch failure isolation integrated with checkpoint recovery, mandatory/optional holds, conditional exclusions and typed synthetic partial-completion model. PARTIAL: actual native step outcomes and independent execution scheduling remain absent; no native completion is certified. Fifteen regression methods added, unexecuted; full checkout/runtime verification not performed. Additive compensation table requires migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127 and 129–130 remain partial.
+
+Next scoped transaction: PR37-131 (Parallel plan safety).
+
+
+## PR37 implementation batch 131–132
+
+PR37-131 `71103fd`: bounded conflict-aware DAG review waves with exact declared read/write keys, serialization of reader/writer and writer/writer conflicts, dependency ordering, conditional branch holds, reported resource-envelope checks and revision-bound native verification. PARTIAL: declared keys are not verified native access sets; no cross-cycle locks or executable scheduler. PR37-132 `6abc6ff`: atomic logical reservation accounting with explicitly configured operator capacity, full-plan demand binding, bounded active pool, proposal/grant expiration, idempotent release and rejection/correction/supersession cleanup. PARTIAL: accounting units only; actual CPU/disk allocation, worker death detection and terminal execution adapters remain absent. Fifteen regression methods added, unexecuted; full checkout/runtime verification not performed. Additive reservation table/index requires historical-volume migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127 and 129–132 remain partial.
+
+Next scoped transaction: PR37-133 (Deadline feasibility).
+
+
+## PR37 implementation batch 133–134
+
+PR37-133 `3d4253d`: deterministic mandatory critical path and projected review-wave deadline calculation, explicit elapsed/overrun/unknown/miss-risk statuses, server timestamp and immutable revision binding. PARTIAL: no measured historical execution durations, live capacity, or verified remaining work. PR37-134 `ba13c3a`: bounded goal depth/node count, dependency depth/step/edge count and declared elapsed horizon; tighter caps gate review without truncating required steps, pre-inference assessment, persisted horizon receipt and supersession continuation comparison. PARTIAL: actual recursive expansion and executable continuation adapters are absent; elapsed estimate is reported rather than measured. Sixteen regression methods added, unexecuted; full checkout/runtime verification not performed. No schema migration, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127 and 129–134 remain partial.
+
+Next scoped transaction: PR37-135 (Replanning on state change).
+
+
+## PR37 implementation batch 135–136
+
+PR37-135 `bd4777e`: exact graph delta, added/removed/modified and downstream affected steps, independent retained step identities, conservative whole-plan invalidation on native source or non-graph input change, prior checkpoint digest, current native source/validity checks and uncertainty gate for supersession/correction. PARTIAL: no authenticated completed native effects or executable selective replanning; uncertainty cannot be silently carried as completed. PR37-136 `8f24f31`: exact intended target projection declaration, bounded comparison with retained and currently admitted native World Model records, missing/changed state receipts, atomic checkpoint uncertainty and dependent review holds, idempotent observation journal. PARTIAL: no independent native effect adapter, verified postcondition, automatic runtime dispatch pause or cross-store atomicity. Fourteen regression methods added, unexecuted; full checkout/runtime verification not performed. Additive divergence table requires migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127 and 129–136 remain partial.
+
+Next scoped transaction: PR37-137 (Decision deduplication).
+
+
+## PR37 implementation batch 137–138
+
+PR37-137 `6230876`: persistent canonical operation-key binding for authenticated native review registration, exact receipt replay and changed action/payload/scope/grant conflicts, atomic approval and operation journal insertion. IMPLEMENTED_VALIDATION_PENDING for the review operation; no external effect adapter. PR37-138 `d0e5a3d`: extended keyed receipt replay to deferred enqueue and checkpoint review, same-database atomic savepoint, backing dependency and checkpoint integrity reconciliation, historical receipt replay without repeating local writes, connection restart and rollback regression cases. PARTIAL: no external committed-effect evidence, native dispatch claim/reconciliation, or cross-store atomicity. Fourteen regression methods added, unexecuted; full checkout/runtime verification not performed. Additive operation registry table/index requires migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136 and 138 remain partial.
+
+Next scoped transaction: PR37-139 (Outcome postconditions).
+
+
+## PR37 implementation batch 139–140
+
+PR37-139 `b3548ff`: per-action local postcondition verification for keyed review registration, deferred enqueue and checkpoint review; actual backing records and dependency/checkpoint history reconciled under same SQLite transaction; immutable postcondition receipts, typed transport and no-op classifications. PARTIAL: independent native execution-effect adapters remain absent; HTTP success or matching projections cannot certify execution. PR37-140 `558e332`: bounded mandatory step and child-goal completion aggregation, explicit uncertain/held/excluded exceptions without waivers, checkpoint recovery rollup, independent core/executive recomputation and revision binding; synthetic partial/full completion model only. Also hardened 139's call sites to require verified local postconditions. PARTIAL: no actual native child execution evidence or independent completion adapter. Sixteen regression methods added, unexecuted; full checkout/runtime verification not performed. Additive local postcondition table requires migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136 and 138–140 remain partial.
+
+Next scoped transaction: PR37-141 (Plan cancellation).
+
+
+## PR37 implementation batch 141–142
+
+PR37-141 `efd8b93`: durable revision-bound cancellation fence, retained uncertainty inventory, targeted deferred-review invalidation and logical reservation release under the same SQLite transaction. PARTIAL: no native external worker stop, complete effect inventory or reversal verification; cancellation requires a current existing review grant. PR37-142 `3ffd17f`: bounded durable pause generation journal, exact checkpoint pin, current authorization and source/validity checks for review-only resume, pause fences in local write paths, stale checkpoint/uncertainty denial. Also corrects correction-loop indentation introduced in 141. PARTIAL: no external worker pause/resume adapter or independent effect reconciliation. Fifteen regression methods added, unexecuted; full checkout/runtime verification not performed. Additive cancellation/pause tables require migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136 and 138–142 remain partial.
+
+Next scoped transaction: PR37-143 (Manual handoff).
+
+
+## PR37 implementation batch 143–144
+
+PR37-143 `7afe23c`: fixed structured prerequisite checklist, exact native step-blocker recovery codes, non-executing recovery choices, scoped target-count preview and immutable core/executive verification. No raw credentials requested or arbitrary blocker text echoed; no new owner authentication or intervention endpoint. PR37-144 `71c0870`: bounded explicit current-grant review nominations, strict safety-remediation priority, 60-second ordinary-work aging, least-recently-nominated project ordering, native sequence tie break, durable single nomination per cycle. PARTIAL: live runtime admits legacy-shared only; multi-project fairness is a synthetic policy model, not verified isolation or guaranteed service. Continuous safety work may delay ordinary work. No autonomous worker/queue discovery. Fourteen regression methods added, unexecuted; full checkout/runtime verification not performed. Additive nomination table/index requires migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142 and 144 remain partial.
+
+Next scoped transaction: PR37-145 (Decision feedback).
+
+
+## PR37 implementation batch 145–146
+
+PR37-145 `5072c23`: durable declared-plan feedback receipts, unverified caller reports quarantined from learning, memory and reinforcement, native projection comparison counts and review-only adjustment proposals. PR37-146 `070b3b8`: pinned source dependency, historical timestamp, runtime revision, Python version, capability catalog and selected policy source hashes; repeated exact and permuted graph replay for five native planning stages; immutable revision and executive/stored review verification. Also closes declared-plan executive attention/curiosity feedback bypass. PARTIAL 145: independently verified native effects and approved policy-adjustment adapters unavailable; actual prediction error remains null. 146 implementation submitted, validation pending: bounded historical planning-stage replay, not full inference/runtime replay or complete environment capture. Legacy non-plan feedback behavior unchanged. Fourteen regression methods added, unexecuted; full checkout/runtime verification not performed. Additive feedback table/index requires migration and rollback tests. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142 and 144–145 remain partial.
+
+Next scoped transaction: PR37-147 (Adversarial plan tests).
+
+
+## PR37 implementation batch 147–148
+
+PR37-147 `8c3ac37`: adversarial graph, capability, condition, priority, grant, clock and deferred replay regressions; repaired malformed reasoning outcome allowlist syntax, exact indexed approval binding and receipt integrity, ambiguous bearer headers and deferred wake replay integrity. PR37-148 `2812989`: bounded synthetic planning profiler across 15 graph workloads, measured stage latency reporting harness, deterministic output checks, early closure-search pruning at existing candidate cap, one capability reason calculation per step and cooperative replay deadlines. IMPLEMENTED_VALIDATION_PENDING for both scoped transactions; actual test execution, measured profiler output and production performance verification remain pending. Twenty-five new test methods submitted (18 adversarial, 7 profiling). No new database schema, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142 and 144–145 remain partial.
+
+Next scoped transaction: PR37-149 (Decision timeline UI).
+
+
+## PR37 implementation batch 149–150
+
+PR37-149 `a6ffb70`: redacted decision timeline in existing Brain Center history and UI, current local revision/validity/denial/correction/supersession/pause/cancellation/deferred status, numbered dependencies, recorded versus configured-unexpired review grant counts, checkpoint holds and explicit unverified outcome. Corrected declared-plan feedback learning message. PARTIAL: live source revalidation, independent effect evidence and browser execution remain unverified; no new authorization route. PR37-150 `5eb319b`: ten-case isolated native policy and temporary SQLite lifecycle acceptance matrix, exact review grant, local postcondition, pause/resume, replan, defer/wake, restart uncertainty, cancellation, synthetic completion and rollback. PARTIAL: no full engine/HTTP/browser integration, actual native execution or independent effect evidence; gate not executed. Eight regression test methods and ten harness cases added, unexecuted. No new database schema, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–150 remain partial.
+
+Next scoped transaction: PR37-151 (Autonomy modes).
+
+
+## PR37 implementation batch 151–152
+
+PR37-151 `04023a7`: durable OFF/OBSERVE/PROPOSE/SCOPED_EXECUTE mode journal, separate exact operator transition grant, chained receipts, atomic revision checks, effective OFF on missing/revoked/expired/invalid authorization, read-only status. PR37-152 `a0bdf8f`: closed mode-specific action allowlist with exact native catalog capability/action/revision/method/route binding, pinned plan step, scope and mode digest, current review authorization and lifecycle/source checks. Both PARTIAL: no native autonomous dispatcher, execution grant, run claim or scheduler; SCOPED_EXECUTE does not authorize mutation. Existing operator-initiated routes unchanged. Eighteen regression methods submitted, unexecuted; additive mode table requires migration verification. Mode journal bounded to 256 transitions; exhaustion holds pending reviewed archival procedure. Validation run 49922536708 passed all ten jobs for 001–150 at dde5094 (7,508 passed, 1 skipped, zero failures); this does not certify new commits or native execution/host acceptance. Existing 001–150 validation workflow checks that 151–500 are OPEN; future full-range workflow must update scope before running. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+Next scoped transaction: PR37-153 (Run budget envelope).
+
+
+## PR37 implementation batch 153–154
+
+PR37-153 `b2174da`: exact server-configured cumulative steps, elapsed-ms, CPU-ms, disk-byte and zero-effect budget; persistent no-reset envelope, nested/retry precharges, idempotent attempt ledger, deadline and clock checks. PR37-154 `cebb1f6`: native versioned review-run record, objective/plan/scope/source/mode/policy/review bindings, atomic debit checkpoint, terminal receipts and internal recovery holds. Both PARTIAL: logical review accounting only, no worker/dispatcher, physical resource enforcement or verified external effects. Internal methods require exact current review and action admission; no new public write endpoint. Recovery is explicitly invoked, not automatic; no automatic resume. Twenty regression methods added, unexecuted. Additive tables require migration/rollback testing. Prior validation 001–150 passed at dde5094; new revisions not validated. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+Next scoped transaction: PR37-155 (Scheduler registry).
+
+
+## PR37 implementation batch 155–156
+
+PR37-155 `700a80d`: durable server-configured scheduler registry, exact schedule/job ownership, disabled tombstones, indexed due times and atomic compare-and-set local nomination with stale-pin rejection and no catch-up bursts. PARTIAL: no scheduler process, worker claims or task dispatch. PR37-156 `86d793d`: typed 60–86400 second metadata and 300–86400 second proposal cadence, exact aggregate nominal rate limits (three/minute overall, two/minute/owner), read-only configuration impact preview pinned before core reconciliation, unchanged due-time preservation and non-accelerating interval changes. Implementation submitted, validation pending; cadence is nominal, not instantaneous concurrency or host capacity enforcement. Twenty regression methods added, unexecuted. Additive registry tables/index require migration/rollback verification. Bounded history and latest-nomination-only retention require later archival policy. Prior validation 001–150 passed at dde5094, not new revisions. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+Next scoped transaction: PR37-157 (Due-task inventory).
+
+
+## PR37 implementation batch 157–158
+
+PR37-157 `61fdb5e`: bounded indexed due inventory with eight-row pages plus lookahead, durable CAS checkpoint, fixed sweep cutoff and config/mode pin invalidation. Completed sweeps revisit unconsumed or repositioned entries; nomination remains separately fenced. Implementation submitted, validation pending. PR37-158 `1017c98`: atomic local task materialization from persisted nomination, unique schedule/sequence identity, typed state machine and chained transition receipts, stale revision rejection, current-mode/config and expiry checks, terminal-state fencing. PARTIAL: native worker RUNNING/SUCCEEDED/FAILED transitions intentionally unavailable; local reservation is not a worker claim. Nineteen regression methods added, unexecuted. Additive tables/index require migration/rollback verification; no automatic tick, dispatch, worker authorization or effect verification. Lifetime registry 1024 tasks and 64 events/task require reviewed archival policy. Previous validation 001–150 passed at dde5094, not new revisions. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+## PR37 implementation batch 159–160
+
+PR37-159 `4aa5044`: bounded retained-task review fairness, least-recently-reserved owner ordering, age and deterministic tie-breaks, two global/one per-owner reservation caps, current policy and event-budget filtering; native fair reservation checks share a write transaction. PARTIAL: no measured sustained-workload progress bound, priority classes, automatic scheduler or live multi-project isolation. PR37-160 `bd55571`: durable single local review lease per task, hashed random token, generation and exact task-revision fences, exclusive expiry, bounded 30-second window and explicit recovery to HELD/EXPIRED; native coordinator rejects unfenced reserve/release. PARTIAL: holder is not an authenticated worker, no native execution or external completion/commit adapter; no real worker race or independent effect verification. Twelve new regression methods submitted but unexecuted; additive lease table migration/rollback, retained-history scan performance and sustained fairness validation outstanding. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+## PR37 implementation batch 161–162
+
+PR37-161 `30691ca`: typed, generation-bound uncertainty evidence intake, atomic durable schedule quarantine, task HELD transition when possible, independent task-event fence and bounded reconciliation inventory. No retry or clearance authority; a late report with the latest lease may be recorded after expiry or local cancellation. PARTIAL: no native dispatch, external send/timeout integration, or independently verified reconciliation; older superseded lease reports not accepted. PR37-162 `3a57596`: stable task/generation attempt identities, append-only start and typed acknowledgment receipts, exact pin and idempotency checks, pending-attempt reservation/nomination holds and explicit expired-attempt recovery to uncertainty. PARTIAL: local review only, not actual worker attempt/transport receipts; replays require latest lease and no native retry adapter exists. Sixteen new regression methods submitted but unexecuted. Additive tables/indexes require migration/rollback verification; bounded retained-history scan cost and corruption/deletion resilience require load and recovery testing. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+## PR37 implementation batch 163–164
+
+PR37-163 `d302bca`: closed typed local-failure taxonomy, exact lease/start binding, append-only classification and acknowledgment, unknown/transport reconciliation quarantine, permanent permission/integrity/policy holds, and local-only transient candidacy. PARTIAL: evidence intake is trusted internal reporting, not verified native exception classification; no external retries or automatic clearance. PR37-164 `9deb798`: deterministic bounded exponential delay with attempt/schedule-derived jitter, retained classification history, exact not-before admission fence in fair selection, reservation and nomination/materialization, and provisional four-transient-failure lifetime schedule cap. PARTIAL: no native dispatcher, actual concurrent workload measurements, scheduler wakeup, or reviewed reset/archival policy. Fifteen new regression methods submitted but unexecuted. Backoff base 4 seconds, cap 30 seconds, maximum four retained transient failures, no success reset; policy constants provisional. Additive classification table requires migration/rollback testing; retained-history scan cost and deletion resilience remain outstanding. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+## PR37 implementation batch 165–166
+
+PR37-165 `588bb2a`: independent chained retry debit journal, one charge per classified transient attempt, immutable schedule owner/project/action and task grant-mode/config/expiry pins, validated receipt-to-debit correspondence at review admission and attempt start, atomic debit/classification/ack transaction, no refund or reset. PARTIAL: current authority checks remain review-only; no actual retry adapter or operator reset/migration reconciliation workflow. Existing transient histories without matching debits fail closed rather than silently replenishing the budget. PR37-166 `141a571`: bounded read-only task-ID keyset inventory of terminal, held, elapsed, uncertain, permanent-failure and budget-exhausted review work, typed failure reasons, evidence digests and explicit recovery prerequisites. PARTIAL: no native failed-effect adapter, external reconciliation or scoped replay; inventory covers retained local tasks, not a distributed dead-letter broker. Sixteen new regression methods submitted but unexecuted. Additive debit table requires migration/rollback verification; retained history integrity checks are not deletion-proof, and pagination is not a frozen multi-page snapshot. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+## PR37 implementation batch 167–168
+
+PR37-167 `668c009`: exact revision/scope/dead-letter/current-mode/config preview, separate revocable operator replay-review grant, expiry and token checks, one-use grant and idempotent request receipt, retained original authority and failure context. PARTIAL: review receipt only, no replay dispatcher, new execution authority, budget reset or terminal reopening; no authenticated external effect reconciliation. PR37-168 `5670f62`: atomic terminal cancellation and task-scoped fence, claim/start/requeue denial, immutable pending-at-cancellation evidence and current unresolved status, late uncertainty evidence remains admissible without restoring work. PARTIAL: no real worker stop/signal or cancel-versus-external-send race adapter; independent schedule nominations are not cancelled unless existing uncertainty/attempt fences apply. Sixteen new regression methods submitted but unexecuted. Additive replay/cancellation tables require migration/rollback verification; prior terminal cancellations without fence receipt remain terminal but historical in-flight snapshot cannot be reconstructed. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+## PR37 implementation batch 169–170
+
+PR37-169 `fc79f34`: durable revision-bound pause, admission fence for nomination/materialization, fair reservation, revalidation and attempt start, nonblocking drain snapshots with bounded deadline and explicit unresolved state; existing acknowledgments, reservation release and evidence recovery remain possible. PARTIAL: trusted internal pause, no native worker drain signal or physical quiescence verification, logical timeout only; no automatic resume. PR37-170 `81dd1ed`: separate exact revision/control-hash operator emergency-stop grant, authenticated token and expiry checks, append-only stop history plus independent durable latch, pause escalation, due-inventory and replay-request fences, stop remains active after expiry/revocation/restart. PARTIAL: native local review lane only, not a global MSC process/worker kill switch; no independently verified external-send boundary or emergency resume. Seventeen new regression methods submitted but unexecuted. Provisional drain window 0–60 seconds (30 default), max 32 entries/page, scans bounded by retained task registry; database contention/wall-clock performance and migrations/rollback not verified. Control histories and latch corroborate each other but are not resistant to deletion of both or rollback to an old consistent database. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+## PR37 implementation batch 171–172
+
+PR37-171 `ab11c37`: separately authenticated exact-revision resume grant, stable readiness preview with task/evidence/config/mode pins, unresolved local work and retained schedule hold rejection, preserved historical emergency latch and explicit stop/resume history. PARTIAL: local review admission only, physical worker quiescence and external dispatch readiness cannot be verified; no actual execution grant. PR37-172 `6ac9a32`: immutable pre-claim same-owner/project dependency manifest and event pin, strict creation ordering prevents cycles, typed parent outcome checks at revalidation, fair selection, reservation and attempt start, explicit local review acknowledgment versus unavailable independent actual-outcome verifier, terminal failure and uncertainty holds. PARTIAL: local review prerequisite only can be satisfied, native successful execution and verified external outcomes unavailable; no automatic dependency declaration from task plans or background propagation. Sixteen new regression methods submitted but unexecuted. Provisional maximum eight parents and 32 traversal depth, additive dependency table migration/rollback and concurrency/load testing outstanding. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+## PR37 implementation batch 173–174
+
+PR37-173 `084d60a`: server-derived project/capability conflict key, atomic unique lock acquisition at reservation, lifecycle event and exact reservation digest binding, conflict checks in fairness and new attempt start, conservative retained locks for unresolved work, explicit legacy fallback. PARTIAL: local review capability scope only; no arbitrary target mutation, cross-process external-send adapter, or actual multi-project support (native registry remains legacy-shared). PR37-174 `5c471da`: Linux CPU affinity/cgroup-v2 quota and load proxy, host/cgroup memory headroom, actual SQLite-volume free disk, logical active reservation accounting, pre-claim capacity denial and lease-bound measurement receipt. PARTIAL: no native worker quota reservation, live resource-pressure validation, continuous measurement at dispatch or cgroup-v1 support. Eighteen new regression methods submitted but unexecuted. Provisional two active reservations, 250 millicores/128 MiB memory/64 MiB disk per review, baseline 256 MiB memory and 512 MiB free disk. Unknown metrics fail closed; host load is not CPU utilization and may conservatively deny container admission. Additive conflict-lock table and prior lease reconciliation, migrations/rollback, load and real target race tests outstanding. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+## PR37 implementation batch 175–176
+
+PR37-175 `93e632a`: canonical active review-run key from exact objective, scope and selected verified plan revision material, unique partial SQLite index, bounded validated active scan and conservative legacy objective/scope fence, prevention of new budget allocation for duplicate active runs, explicit terminal release, pause/stop checks at native review-run open/charge. PARTIAL: material identity rather than semantic paraphrase equivalence; no native execution worker or distributed deduplication; legacy keyless active runs require explicit closure, index migration/rollback and contention tests outstanding. PR37-176 `e877fa3`: exclusive task deadline and clock checks before new/repeated attempt start, stale lease rejection, nomination config/time-window fence, exact-revision explicit expiry and bounded keyset sweep, preservation of unresolved attempts and conflict locks, latest expired attempt recovery into uncertainty without terminal reopening. PARTIAL: native local review only; no external dispatch boundary, automatic outage scheduler, or independently verified external outcomes. Seventeen regression methods submitted but unexecuted. Provisional active-run scan cap 1024 and expiry page max 32 (default eight). No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+## PR37 implementation batch 177–178
+
+PR37-177 `713ac0a`: append-only nomination history linked to original config/definition digest, original deadline and predecessor, latest-head/count and adjacent receipt consistency checks, historical read-only receipt lookup, idempotent historical task receipt retrieval, future-only new nomination config binding, clock-regression checks, lazy preservation of last legacy nomination. PARTIAL: earlier overwritten pre-upgrade nominations cannot be reconstructed, existing materialized tasks remain conservatively held after policy revision until normal expiry/closure; no automatic reauthorization or migration validation. PR37-178 `b808daf`: explicit optional per-schedule coalesce_one (default) and skip_missed policy, constant-work lag/slot arithmetic, persisted skipped-slot count and disposition, no catch-up bursts, due-inventory preview and skipped decision materialization denial. PARTIAL: no background outage scheduler, bounded catch-up execution adapter, or live load/clock validation. Seventeen new regression methods submitted but unexecuted. Provisional history cap 4096 retained nomination decisions per schedule; exhaustion fails closed, no archival policy yet. A skip consumes a decision sequence but creates no task; a full missed interval is the skip threshold. Both policies advance next due to observation time plus current interval; no fixed-phase replay. Additive table migration/rollback, database contention and historical integrity performance verification outstanding. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+## PR37 implementation batch 179–180
+
+PR37-179 `1c75ca8`: optional IANA-zone weekly maintenance windows, half-open local boundaries, overnight/week rollover, explicit nonoverlapping UTC-instant allow/deny exceptions, DST fold handling, config validation and due/nomination/materialization/claim/start checks, historical window policy pin. PARTIAL: legacy schedules remain unrestricted unless configured, no external dispatch adapter or tzdata deployment verification; both repeated fall-back wall-clock folds allowed and nonexistent spring times never occur. PR37-180 `a67e38e`: opt-in idle_only metadata-read schedules, separate server-configured exact owner/definition/expiry catalog approval, no invented objectives, ordinary due work and active/unresolved local work precedence, mode/pause/window/retry/conflict gates, immutable catalog approval receipt, no implicit grant refresh. PARTIAL: server configuration owner label is not independently authenticated per-owner authorization; no background idle worker or external execution adapter. Eighteen new regression methods submitted but unexecuted. Provisional limits sixteen weekly windows and sixteen exceptions per schedule, each exception max 24 hours, catalog max 32 entries. Safe local release/ack paths bypass new-work window/catalog gates but retain original lease and policy checks. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+## PR37 implementation batch 181–182
+
+PR37-181 `a1d5727`: fixed metadata-review suggestion catalog, exact retained task/evidence and mode pins, immutable proposal receipts, idempotency, hourly and retained queue caps, pause/current-task gates, paginated inventory; no export/write/arbitrary target or data access. PARTIAL: trusted internal suggestion intake only; no autonomous exploration worker, authenticated human proposal disposition or promotion. PR37-182 `5325f70`: native Linux resource sample intake, typed CPU/memory/disk pressure, two-sample confirmation and recovery hysteresis, cadence/gap/cooldown limits, hash-chained sample history and one active diagnosis per metric, mode/admission control pins. PARTIAL: diagnostic proposals only, not executable tasks; no periodic sampler, independent service health adapter or verified remediation. Seventeen new regression methods submitted but unexecuted. Provisional limits four curiosity proposals per hour, 512 retained proposals, 2048 health samples, minimum sample spacing 30 seconds, reset streak after gap greater than 120 seconds, 300-second reopening cooldown; retention exhaustion fails closed, no archival yet. Thresholds are conservative engineering defaults. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+## PR37 implementation batch 183–184
+
+PR37-183 `b944ea3`: exact token/preview-bound reversible local recovery catalog, only hold_expired_unstarted_reservation, current mode/control and task/lease/conflict pins, no-start/no-pending checks, unique generation and grant, four/hour budget and retained receipt cap, postcondition verification and idempotent repeat. Follow-up pins grant fingerprint to dedicated lifecycle event and corroborates receipt budget with events. PARTIAL: only local protective HELD transition; no automatic worker, external repair or independently verified reversible external action. PR37-184 `f3196fb`: typed task outcome assessment, pending/uncertain/review-only distinction, durable recovery effect and current exact-state local hold no-op proofs, backing event/receipt verification, no success on transport or review acknowledgment. PARTIAL: actual task SUCCEEDED remains unavailable; local proof is not task outcome or external effect. Seventeen new regression methods submitted but unexecuted. Provisional recovery limits four/hour, 256 retained recoveries, 512 retained local proofs; no automatic archival. Requires SQLite JSON functions for audit, migration/rollback and runtime tests outstanding. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+Next scoped transaction: PR37-185 (Checkpoint integrity).
+
+
+## Partial-transaction repair pass — 088 and 091
+
+Repair pass 088–091 (earliest partial items): PR37-088 `a7fffcac`: native cross-request pure rule computation reuse, including initial inference and verification, after current explicit reasoning grant and fresh source selection/revalidation. Exact request, engine-instance namespace, scope, grant revision and complete rule/source snapshot key; detached values, bounded process cache, independent first miss verification, no old authorization or cycle identity reuse. PARTIAL remains: the original whole-cycle/executive result reuse portion is still not implemented; reusing an entire old result would require time/side-effect/source isolation across executive stores. PR37-091 `bd3bce0`: typed native operational capability/store metadata, identity record label comparison, directed relationship presence and owner-bound learning review state, exact separately authenticated domain grant, native active-person view ACL, fixed source ownership/layer, read-only bounded projections and final live revalidation. IMPLEMENTED_VALIDATION_PENDING for typed native metadata/scope contract; reported identity/relationship/learning truth and writes remain prohibited by design. Existing typed clients must provision the new domain-specific grant header; generic legacy calls remain compatible. Sixteen new regression methods submitted (seven cross-request, nine domain); unexecuted because actual git ls-remote failed DNS. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE unchanged. Provisional shared cache 16 entries, 8 MiB, max 2 MiB/result and 30-second TTL; domain grant catalog max 64 and ACL rows max 64. Native domain source read/identity ACL are metadata-only, no cross-store atomicity, no guarantee against all legacy shared-history disclosure; wider historical source isolation remains a distinct requirement. Later plan review of a new domain result requires current domain grant context and fails closed where that context is unavailable.
+
+Repair backlog: 113 implemented validation pending, 71 partial, 316 open. Continue repair of 088 full-cycle scope and PR37-094 before returning to PR37-185.
+
+
+## Partial-transaction repair pass — 088 and 094
+
+Repair pass 088/094: PR37-088 `d684fef` opt-in full completed-candidate reuse at both native core and executive entrypoints, original operation identity and separate request receipt, no repeat of internal effects, exact input/grant/config/lane key, live retained-source and durable stage/core verification, read-only SQLite data_version and file-identity fences across participating stores, independent TTL. Changed evidence, grant or configuration forces fresh computation or denial. Whole-result reuse deliberately limited to eligible explicit retries without typed domain, multi-goal or plan/control metadata; those requests retain fresh evaluation and eligible pure rule reuse. Original telemetry is clearly labeled, not fresh measurement. PR37-094 `77ce5e1` separate native pinned rule inference per explicitly declared goal, isolated selected evidence, no target-as-premise or cross-goal facts, shared hard constraint checks, isolated candidate derivation provenance and independent replay verification, typed conflicts across desired and derived values and no automatic winner. Both meet their bounded native transaction criteria; IMPLEMENTED_VALIDATION_PENDING, not validated. General open-ended natural-language goal decomposition and arbitrary semantic entailment are not implemented; unsupported free-text semantics are not treated as verified. Eighteen new regression methods submitted, not executed; actual local git ls-remote failed DNS exit 128. Provisional whole-result cache one per engine/lane, max 4 MiB, 10-second TTL, up to 12 native SQLite watches, goal inference max eight goals, 64 derived keys/goal, 512 claims and 128 KiB receipt. No cross-store atomic snapshot, distributed cache, external execution, new data access, or automatic arbitration; concurrent noncooperative mutation during original computation is not fully excluded, live deployment and latency validation outstanding. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE unchanged.
+
+Repair backlog: 115 IMPLEMENTED_VALIDATION_PENDING, 69 PARTIAL_VALIDATION_PENDING, 316 OPEN. Next repair PR37-096 (Source withdrawal invalidation) and PR37-100 (Reasoning acceptance gate). New transactions remain paused at 184.
+
+
+## Partial-transaction repair pass — 096 and 100
+
+Repair pass 096/100: PR37-096 `e83701d`: durable native exact-source withdrawal grants, irreversible local withdrawal receipts plus independent tombstones, reverse dependency index registered in same transaction as every new core cycle, live checks on retained memory/association/world/rule revision and cached computations, current-cycle reverse-index validation, bounded affected-cycle inventory. Native withdrawal criterion implemented; PARTIAL remains because external provider revocation feeds and source-level authenticated external reauthorization, legacy reverse-index backfill and cross-store atomic invalidation are not implemented. PR37-100 `3dfe1cc`: actual native core/executive isolated fixture measurement harness, six cases x two lanes x three repeats per checkout, same harness across pinned baseline and candidate, independent rule replay and constraint checks, lifecycle and no-authority checks, mandatory negative failures, unstable/incomplete baseline and latency gate. PARTIAL remains because real baseline and candidate measurements and live acceptance have not been executed. Git checkout attempt in current turn actually failed DNS (exit 128). Seventeen new regression methods submitted, not run. Provisional source grant cap 64, withdrawal cap 4096, inventory page max 32, three native samples/case, aggregate median limit 2x baseline +25 ms and per-case max 30 s; no automated deletion or reauthorization. No external dispatch, merge, deployment, or manual GitHub Actions. Existing direct HTTPS/no-VPN LTE unchanged.
+
+Repair backlog remains 115 IMPLEMENTED_VALIDATION_PENDING, 69 PARTIAL_VALIDATION_PENDING, 316 OPEN. 096 and 100 remain partial; complete external source authorization/invalidation and measured acceptance before closing. Forward development remains paused at 184.

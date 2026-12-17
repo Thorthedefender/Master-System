@@ -1,0 +1,258 @@
+name: PR37 Transactions 001-150 Full Validation
+
+# Owner-requested validation of the submitted architecture, reasoning and
+# planning workstreams. Changing this workflow on this branch triggers a run.
+# Hosted CI only; no production data, deployment, merge or acceptance promotion.
+on:
+  push:
+    branches:
+      - pr37-master-ai-hardening
+    paths:
+      - .github/workflows/pr37-validation.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr37-validation-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PYTHON_VERSION: "3.12"
+  PYTHONUNBUFFERED: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  scope-static:
+    name: Transactions 001-150 ledger, syntax and contracts
+    if: github.ref == 'refs/heads/pr37-master-ai-hardening'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Validate exact transaction scope and status agreement
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pr37-validation"
+          python - <<'PY' | tee "$RUNNER_TEMP/pr37-validation/scope.json"
+          import json, os, re
+          from collections import Counter
+          from pathlib import Path
+          root=Path("docs/planning/pr37")
+          ledger=(root/"README.md").read_text(encoding="utf-8")
+          rows=re.findall(r"^\| PR37-(\d{3}) \| ([A-Z_]+) \|",ledger,re.M)
+          counts=Counter(int(n) for n,s in rows)
+          status={int(n):s for n,s in rows}
+          missing=sorted(set(range(1,501))-set(counts))
+          unexpected=sorted(set(counts)-set(range(1,501)))
+          duplicates=sorted(n for n,c in counts.items() if c!=1)
+          submitted={"IMPLEMENTED_VALIDATION_PENDING","PARTIAL_VALIDATION_PENDING"}
+          target_errors=[n for n in range(1,151) if status.get(n) not in submitted]
+          future_errors=[n for n in range(151,501) if status.get(n)!="OPEN"]
+          workstream_errors=[]
+          for i in range(1,11):
+              paths=list(root.glob(f"workstream-{i:02d}-*.md"))
+              if len(paths)!=1:
+                  workstream_errors.append(i)
+                  continue
+              body=paths[0].read_text(encoding="utf-8")
+              entries=re.findall(r"^\| PR37-(\d{3}) \|[^\n]+\| ([A-Z_]+) \|\s*$",body,re.M)
+              expected=list(range((i-1)*50+1,i*50+1))
+              if [int(n) for n,s in entries]!=expected or any(status.get(int(n))!=s for n,s in entries):
+                  workstream_errors.append(i)
+          report={
+              "schema":"MSC-PR37-VALIDATION-1.0","head_sha":os.environ["GITHUB_SHA"],
+              "scope":[1,150],"ledger_count":len(rows),
+              "scope_status_counts":dict(Counter(status.get(n,"MISSING") for n in range(1,151))),
+              "remaining_open":sum(status.get(n)=="OPEN" for n in range(151,501)),
+              "partial_transactions":[n for n in range(1,151) if status.get(n)=="PARTIAL_VALIDATION_PENDING"],
+              "missing":missing,"unexpected":unexpected,"duplicates":duplicates,
+              "target_errors":target_errors,"future_errors":future_errors,"workstream_errors":workstream_errors,
+              "formal_acceptance_certified":False,"host_acceptance_certified":False,
+          }
+          print(json.dumps(report,indent=2))
+          assert len(rows)==500 and not any((missing,unexpected,duplicates,target_errors,future_errors,workstream_errors)), "PR37 ledger scope/status mismatch"
+          PY
+      - name: Compile Python and check JavaScript
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m compileall -q services ops/maintenance scripts tests
+          python -m py_compile server.py server_integrated.py server_attention_integrated.py server_runtime.py
+          find apps/master-system/web/assets -type f -name '*.js' -print0 | xargs -0 -r -n1 node --check
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          for p in sorted(Path("apps/master-system/route-contracts").glob("*.json")):
+              json.loads(p.read_text(encoding="utf-8"))
+              print(p)
+          PY
+      - name: Upload static evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr37-001-150-static
+          path: ${{ runner.temp }}/pr37-validation/
+          if-no-files-found: warn
+
+  regressions:
+    name: Regression suite (${{ matrix.suite }})
+    if: github.ref == 'refs/heads/pr37-master-ai-hardening'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [pr37-root, existing-root, ingest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install existing test dependencies
+        run: python -m pip install -r services/connector/requirements.txt -r services/ingest/requirements.txt
+      - name: Execute regression suite
+        shell: bash
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pr37-validation"
+          case "$SUITE" in
+            pr37-root)
+              python -m unittest discover -s tests -p 'test_pr37_*.py' -v 2>&1 | tee "$RUNNER_TEMP/pr37-validation/pr37-root.log"
+              ;;
+            existing-root)
+              python - <<'PY' 2>&1 | tee "$RUNNER_TEMP/pr37-validation/existing-root.log"
+          import unittest
+          from pathlib import Path
+          suite=unittest.TestSuite()
+          loader=unittest.TestLoader()
+          for p in sorted(Path("tests").glob("test_*.py")):
+              if not p.name.startswith("test_pr37_"):
+                  suite.addTests(loader.loadTestsFromName("tests."+p.stem))
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          raise SystemExit(0 if result.testsRun and result.wasSuccessful() else 1)
+          PY
+              ;;
+            ingest)
+              python -m unittest discover -s tests/ingest -p 'test_*.py' -v 2>&1 | tee "$RUNNER_TEMP/pr37-validation/ingest.log"
+              ;;
+          esac
+      - name: Upload regression evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr37-001-150-${{ matrix.suite }}
+          path: ${{ runner.temp }}/pr37-validation/
+          if-no-files-found: warn
+
+  acceptance:
+    name: Synthetic acceptance (${{ matrix.check }})
+    if: github.ref == 'refs/heads/pr37-master-ai-hardening'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [architecture, reasoning-baseline, planning-lifecycle, planning-profile]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: python -m pip install -r services/connector/requirements.txt -r services/ingest/requirements.txt
+      - name: Run isolated acceptance check
+        env:
+          CHECK: ${{ matrix.check }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pr37-validation"
+          case "$CHECK" in
+            architecture)
+              python -m unittest tests.test_pr37_architecture_acceptance -v 2>&1 | tee "$RUNNER_TEMP/pr37-validation/architecture.log"
+              ;;
+            reasoning-baseline)
+              git worktree add --detach "$RUNNER_TEMP/pr37-reasoning-baseline" 7bcca1ac780b54f550991be133c246626dbd939e
+              python ops/maintenance/msc_reasoning_acceptance.py --baseline "$RUNNER_TEMP/pr37-reasoning-baseline" --candidate "$GITHUB_WORKSPACE" 2>&1 | tee "$RUNNER_TEMP/pr37-validation/reasoning-baseline.log"
+              ;;
+            planning-lifecycle)
+              python -m services.fabric.msc_planning_acceptance 2>&1 | tee "$RUNNER_TEMP/pr37-validation/planning-lifecycle.log"
+              ;;
+            planning-profile)
+              python -m services.fabric.msc_planning_profile --repeats 3 2>&1 | tee "$RUNNER_TEMP/pr37-validation/planning-profile.log"
+              ;;
+          esac
+      - name: Upload acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr37-001-150-acceptance-${{ matrix.check }}
+          path: ${{ runner.temp }}/pr37-validation/
+          if-no-files-found: warn
+
+  migration:
+    name: Disposable image startup and legacy-state upgrade
+    if: github.ref == 'refs/heads/pr37-master-ai-hardening'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Build disposable candidate image
+        run: docker build -t master-system:pr37-validation .
+      - name: Existing synthetic legacy upgrade and rollback startup
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pr37-validation"
+          bash ops/auto-update/ci-legacy-upgrade.sh master-system:pr37-validation 2>&1 | tee "$RUNNER_TEMP/pr37-validation/legacy-upgrade.log"
+      - name: Upload startup evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr37-001-150-migration
+          path: ${{ runner.temp }}/pr37-validation/
+          if-no-files-found: warn
+
+  summary:
+    name: Validation gate summary (not deployment acceptance)
+    if: always() && github.ref == 'refs/heads/pr37-master-ai-hardening'
+    needs: [scope-static, regressions, acceptance, migration]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Record overall result
+        env:
+          STATIC: ${{ needs.scope-static.result }}
+          REGRESSIONS: ${{ needs.regressions.result }}
+          ACCEPTANCE: ${{ needs.acceptance.result }}
+          MIGRATION: ${{ needs.migration.result }}
+        shell: bash
+        run: |
+          {
+            echo '## PR37 transactions 001–150'
+            echo "- Ledger/syntax/contracts: $STATIC"
+            echo "- Regression suites: $REGRESSIONS"
+            echo "- Synthetic acceptance/profiling: $ACCEPTANCE"
+            echo "- Disposable legacy startup: $MIGRATION"
+            echo 'Partial implementations, actual external effects, production host acceptance, live LTE reachability and deployment approval are not certified by this gate.'
+          } >> "$GITHUB_STEP_SUMMARY"
+          [[ "$STATIC" == success && "$REGRESSIONS" == success && "$ACCEPTANCE" == success && "$MIGRATION" == success ]]
+
+# Validation round 2: retest repaired head bb68911 (all jobs, transactions 001-150).

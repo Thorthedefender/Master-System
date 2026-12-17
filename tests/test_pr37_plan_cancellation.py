@@ -1,0 +1,45 @@
+import sqlite3
+import unittest
+from datetime import datetime,timezone
+from unittest.mock import patch
+from services.fabric.msc_plan_cancellation import DDL,cancel,require_active,get
+
+NOW=datetime(2026,1,1,tzinfo=timezone.utc)
+class CancellationTests(unittest.TestCase):
+    def setUp(self):
+        self.con=sqlite3.connect(":memory:");self.addCleanup(self.con.close)
+        self.con.executescript("""CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY);
+            CREATE TABLE cognitive_deferred_decisions(cycle_id TEXT PRIMARY KEY,status TEXT,wake_json TEXT);
+            INSERT INTO cognitive_deferred_decisions VALUES('c','waiting',NULL);
+            INSERT INTO cognitive_deferred_decisions VALUES('parent','review_requested','{"new_cycle_id":"c"}');
+            INSERT INTO cognitive_deferred_decisions VALUES('other','waiting',NULL);""")
+        self.con.execute(DDL);self.con.execute("BEGIN IMMEDIATE")
+        self.c={"cycle_id":"c"}
+        self.review={"cycle_id":"c","revision_sha256":"r","receipt_sha256":"review","operator_review_attested":True,"execution_approval":False}
+        for name,value in (("verify_cycle_plan_revision",{"declared":True,"scope_admitted":True,"revision_sha256":"r","scope_sha256":"s"}),("load",[]),("recovery",{"uncertainties":[{"step_id":"a"}]})):
+            p=patch("services.fabric.msc_plan_cancellation."+name,return_value=value);p.start();self.addCleanup(p.stop)
+        p=patch("services.fabric.msc_plan_cancellation.reservations.release",return_value={"release_sha256":"release"});self.release=p.start();self.addCleanup(p.stop)
+    def cancel(self):return cancel(self.con,self.c,self.review,"operator_cancelled",NOW)
+    def test_fence_and_targeted_cleanup(self):
+        r=self.cancel()
+        self.assertEqual(r["invalidated_deferred_cycle_ids"],["c","parent"])
+        self.assertEqual(self.con.execute("SELECT status FROM cognitive_deferred_decisions WHERE cycle_id='other'").fetchone()[0],"waiting")
+        with self.assertRaises(PermissionError):require_active(self.con,"c")
+    def test_uncertain_effect_not_reversed(self):
+        r=self.cancel();self.assertEqual(r["reported_uncertain_steps"],["a"])
+        self.assertFalse(r["external_effects_reversed"]);self.assertFalse(r["external_effect_inventory_complete"])
+    def test_duplicate_no_repeat_release(self):
+        self.assertEqual(self.cancel(),self.cancel());self.assertEqual(self.release.call_count,1)
+    def test_changed_reason_denied(self):
+        self.cancel()
+        with self.assertRaises(PermissionError):cancel(self.con,self.c,self.review,"unsafe_to_continue",NOW)
+    def test_wrong_revision_denied(self):
+        self.review["revision_sha256"]="other"
+        with self.assertRaises(PermissionError):self.cancel()
+    def test_rollback_clears_fence_and_queue_changes(self):
+        self.cancel();self.con.rollback()
+        self.assertIsNone(get(self.con,"c"))
+        self.assertEqual(self.con.execute("SELECT status FROM cognitive_deferred_decisions WHERE cycle_id='c'").fetchone()[0],"waiting")
+    def test_corruption_fails_closed(self):
+        self.cancel();self.con.execute("UPDATE cognitive_plan_cancellations SET receipt_json='{}'")
+        with self.assertRaises(ValueError):require_active(self.con,"c")

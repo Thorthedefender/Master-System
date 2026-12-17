@@ -1,0 +1,84 @@
+"""PR37-126: append-only correction chain for native candidate dispositions."""
+import json
+from services.fabric.msc_goal_normalization import digest
+from services.fabric.msc_decision_rejections import identity
+from services.fabric.msc_decision_outcomes import verify_cycle_outcome
+
+SCHEMA="MSC-DECISION-CORRECTION-1.0"
+REASONS=frozenset({"native_evidence_changed","plan_graph_changed","review_disposition_changed"})
+MAX_DEPENDENTS=128
+# Use the same safe expression for lookup and index. Malformed historical JSON
+# is not interpreted as a valid wake binding.
+WAKE_TARGET="CASE WHEN json_valid(wake_json) THEN json_extract(wake_json,'$.new_cycle_id') END"
+DDL="""CREATE TABLE IF NOT EXISTS cognitive_decision_corrections(
+    previous_cycle_id TEXT PRIMARY KEY REFERENCES cognitive_cycles(cycle_id),
+    current_cycle_id TEXT NOT NULL UNIQUE REFERENCES cognitive_cycles(cycle_id),
+    correction_sha256 TEXT NOT NULL UNIQUE, receipt_json TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_deferred_wake_target ON cognitive_deferred_decisions("""+WAKE_TARGET+""");"""
+
+def require_not_corrected(con,cycle_id):
+    if con.execute("SELECT 1 FROM cognitive_decision_corrections WHERE previous_cycle_id=?",(cycle_id,)).fetchone():
+        raise PermissionError("decision_revision_corrected")
+
+def read_receipt(row):
+    receipt=json.loads(row[3])
+    if (receipt.get("schema")!=SCHEMA or receipt.get("previous_cycle_id")!=row[0]
+        or receipt.get("current_cycle_id")!=row[1] or receipt.get("correction_sha256")!=row[2]
+        or receipt.get("correction_sha256")!=digest({k:v for k,v in receipt.items() if k!="correction_sha256"})
+        or receipt.get("execution_allowed") is not False):
+        raise ValueError("decision_correction_receipt_mismatch")
+    return receipt
+
+def record(con,previous,new,review,reason,*,previous_sequence,new_sequence,now):
+    if type(reason) is not str or reason not in REASONS:
+        raise ValueError("invalid_decision_correction_reason")
+    a,_,ae=identity(previous)
+    b,_,be=identity(new)
+    old=verify_cycle_outcome(previous)
+    fresh=verify_cycle_outcome(new)
+    if (type(previous_sequence) is not int or type(new_sequence) is not int
+        or previous_sequence>=new_sequence or a["cycle_id"]==b["cycle_id"]
+        or a["scope_sha256"]!=b["scope_sha256"] or a["objective_sha256"]!=b["objective_sha256"]
+        or review["cycle_id"]!=b["cycle_id"] or review["revision_sha256"]!=b["revision_sha256"]
+        or review["operator_review_attested"] is not True or review["execution_approval"] is not False):
+        raise PermissionError("decision_correction_binding_denied")
+    changes={"native_evidence_changed":ae!=be,"plan_graph_changed":a["graph_sha256"]!=b["graph_sha256"],
+             "review_disposition_changed":old["outcome"]!=fresh["outcome"]}
+    if not changes[reason]:
+        raise ValueError("decision_correction_reason_unsupported")
+    prior=con.execute("SELECT previous_cycle_id,current_cycle_id,correction_sha256,receipt_json FROM cognitive_decision_corrections WHERE previous_cycle_id=? OR current_cycle_id=?",(a["cycle_id"],b["cycle_id"])).fetchall()
+    binding={"previous_cycle_id":a["cycle_id"],"current_cycle_id":b["cycle_id"],
+        "previous_revision_sha256":a["revision_sha256"],"current_revision_sha256":b["revision_sha256"],
+        "previous_outcome_sha256":old["receipt_sha256"],"current_outcome_sha256":fresh["receipt_sha256"],
+        "previous_native_evidence_sha256":ae,"current_native_evidence_sha256":be,
+        "scope_sha256":a["scope_sha256"],"objective_sha256":a["objective_sha256"],
+        "previous_sequence":previous_sequence,"current_sequence":new_sequence,
+        "reason":reason,"review_receipt_sha256":review["receipt_sha256"]}
+    if prior:
+        if len(prior)!=1:
+            raise PermissionError("decision_correction_fork")
+        receipt=read_receipt(prior[0])
+        if any(receipt.get(k)!=v for k,v in binding.items()):
+            raise PermissionError("decision_correction_fork")
+        return receipt
+    require_not_corrected(con,b["cycle_id"])
+    if con.execute("""SELECT 1 FROM cognitive_plan_supersessions
+        WHERE previous_cycle_id IN (?,?) OR current_cycle_id=? LIMIT 1""",
+        (a["cycle_id"],b["cycle_id"],b["cycle_id"])).fetchone():
+        raise PermissionError("decision_correction_supersession_conflict")
+    rows=con.execute("""SELECT cycle_id FROM cognitive_deferred_decisions
+        WHERE status IN ('waiting','review_requested') AND (cycle_id=? OR ("""+WAKE_TARGET+""")=?)
+        ORDER BY cycle_id LIMIT ?""",(a["cycle_id"],a["cycle_id"],MAX_DEPENDENTS+1)).fetchall()
+    if len(rows)>MAX_DEPENDENTS:
+        raise ValueError("decision_correction_dependency_budget")
+    invalidated=[row[0] for row in rows]
+    receipt={"schema":SCHEMA,**binding,"changed_material":sorted(k for k,v in changes.items() if v),
+        "invalidated_deferred_cycle_ids":invalidated,"original_outcome_rewritten":False,
+        "original_rejection_erased":False,"previous_review_reusable":False,
+        "fresh_review_required":True,"execution_allowed":False,"grants_authority":False}
+    receipt["correction_sha256"]=digest(receipt)
+    con.execute("INSERT INTO cognitive_decision_corrections VALUES(?,?,?,?,?)",
+        (a["cycle_id"],b["cycle_id"],receipt["correction_sha256"],json.dumps(receipt,sort_keys=True),now.isoformat()))
+    for cid in invalidated:
+        con.execute("UPDATE cognitive_deferred_decisions SET status='superseded' WHERE cycle_id=? AND status IN ('waiting','review_requested')",(cid,))
+    return receipt

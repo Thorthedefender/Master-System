@@ -23,6 +23,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from services.storage.msc_sqlite import durable_connect
+from services.fabric.msc_evidence_lineage import native_lineage
+from services.fabric.msc_context_relevance import scope_allowed, overlap as objective_overlap, receipt as relevance_receipt
+from services.fabric.msc_semantic_selection import Selector, SCAN_LIMIT, ROW_BYTES
 from typing import Any, Iterable
 
 
@@ -277,6 +280,24 @@ class MemoryFabricStore:
             row = con.execute("SELECT * FROM memories WHERE memory_id=?", (str(memory_id),)).fetchone()
         return self._record(row) if row else None
 
+    def recheck_context_records(self, goal, records):
+        """Read exact retained records and native ancestor lineage in one read transaction."""
+        if type(records) is not list or len(records)>10:
+            return False
+        with self._lock, self._connect() as con:
+            con.execute("BEGIN")
+            for old in records:
+                row=con.execute("SELECT * FROM memories WHERE memory_id=? AND status='active' AND person_ref IS NULL AND session_ref IS NULL",
+                    (old["memory_id"],)).fetchone()
+                if row is None:
+                    return False
+                current=self._record(row)
+                if (not scope_allowed(current) or not objective_overlap(goal,current)
+                        or any(current[k]!=old.get(k) for k in current)
+                        or native_lineage(con,current)!=old.get("native_lineage")):
+                    return False
+        return True
+
     def by_source_refs(
         self,
         source_kind: str,
@@ -475,6 +496,7 @@ class MemoryFabricStore:
         session_ref: str | None = None,
         min_confidence: float = 0.0,
         touch: bool = True,
+        context_goal: str | None = None,
     ) -> dict[str, Any]:
         query = str(query or "").strip()[:8000]
         wanted = {str(x).strip().lower() for x in (kinds or MEMORY_KINDS)}
@@ -487,21 +509,62 @@ class MemoryFabricStore:
 
         sql = "SELECT * FROM memories WHERE status='active' AND confidence>=?"
         params: list[Any] = [min_confidence]
+        if context_goal is not None:
+            # A legacy cycle has no authorized person/session scope.
+            sql += " AND person_ref IS NULL AND session_ref IS NULL"
         if person_ref:
             sql += " AND (person_ref=? OR person_ref IS NULL)"
             params.append(str(person_ref))
         if session_ref:
             sql += " AND (session_ref=? OR session_ref IS NULL)"
             params.append(str(session_ref))
-        sql += " ORDER BY updated_at DESC LIMIT 2000"
+        if context_goal is not None:
+            sql += " AND kind IN ("+",".join("?" for _ in sorted(wanted))+")"
+            params.extend(sorted(wanted))
+            sql += " AND length(CAST(content AS BLOB))+length(CAST(subject AS BLOB))+length(CAST(tags_json AS BLOB))<=?"
+            params.append(ROW_BYTES)
+            sql += " ORDER BY updated_at DESC,memory_id LIMIT "+str(SCAN_LIMIT+1)
+        else:
+            sql += " ORDER BY updated_at DESC LIMIT 2000"
         with self._lock, self._connect() as con:
             rows = con.execute(sql, params).fetchall()
 
+        if context_goal is not None:
+            selector=Selector(context_goal)
+            selector.scan_truncated=len(rows)>SCAN_LIMIT
+            for row in rows[:SCAN_LIMIT]:
+                try:
+                    rec=self._record(row)
+                except (ValueError,TypeError,OverflowError):
+                    selector.scanned+=1
+                    selector.reject("malformed")
+                    continue
+                selector.offer(rec)
+            chosen,selection=selector.finish(limit)
+            items=[{**rec,"retrieval_score":match["score"],"semantic_selection":match} for match,rec in chosen]
+            # Native ancestry is observational, bounded, and never grants source access.
+            with self._lock, self._connect() as con:
+                for item in items:
+                    item["native_lineage"]=native_lineage(con,item)
+            confidence=sum(x["confidence"]*x["retrieval_score"] for x in items)/max(0.0001,sum(x["retrieval_score"] for x in items))
+            return {"ok":True,"query":query,"items":items,"count":len(items),
+                    "retrieval_confidence":round(_clamp(confidence),6),"kinds":sorted(wanted),
+                    "context_relevance":relevance_receipt(selection["rejected"].get("scope",0),selection["rejected"].get("irrelevant",0),len(items)),
+                    "semantic_selection":selection}
+
         ranked: list[tuple[float, dict[str, Any]]] = []
+        scope_excluded = irrelevant_excluded = 0
         for row in rows:
             rec = self._record(row)
             if rec["kind"] not in wanted:
                 continue
+            if context_goal is not None:
+                if not scope_allowed(rec):
+                    scope_excluded += 1
+                    continue
+                if not objective_overlap(context_goal,rec):
+                    irrelevant_excluded += 1
+                    continue
             text_tokens = _tokens(rec["subject"] + " " + rec["content"] + " " + " ".join(rec["tags"]))
             if q_tokens:
                 overlap = len(q_tokens & text_tokens)
@@ -552,6 +615,7 @@ class MemoryFabricStore:
             "count": len(items),
             "retrieval_confidence": round(_clamp(confidence), 6),
             "kinds": sorted(wanted),
+            **({"context_relevance":relevance_receipt(scope_excluded,irrelevant_excluded,len(items))} if context_goal is not None else {}),
         }
 
     def relate(self, *, source_id: str, target_id: str, relation: str, weight: float = 0.7, evidence: str = "") -> dict[str, Any]:

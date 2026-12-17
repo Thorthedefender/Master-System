@@ -1,0 +1,3 @@
+# PR37-069 Assumption ledger
+
+Per-run assumption registry for exact caller observations, runtime declarations, objective and constraints, type-sensitive revisions and transitive rule premise links. Persist in compressed evidence; recompute and verify at core disposition and executive admission/disposition. Explicit snapshot comparator marks affected prior claims invalidated, never reuses prior plan; native cycles already recompute from scratch. Six regression methods. No automatic cross-run lookup, historical mutation, live source invalidation or source authentication. No manual Actions, merge or deployment.

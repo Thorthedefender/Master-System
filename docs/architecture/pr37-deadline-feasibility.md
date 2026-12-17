@@ -1,0 +1,3 @@
+# PR37-133 — deadline feasibility
+
+Deterministic critical-path and barrier-wave calculations over the bounded native DAG and existing declared elapsed_ms resource estimates. Unknown or zero durations propagate as unknown. Exact deadline comparisons distinguish elapsed deadlines, critical-path overruns, projected capacity/conflict-wave miss risk, unavailable projections and reported fit only. Mandatory critical-path identity is retained. The server planning timestamp pins the receipt; historical recomputation does not refresh it. All declared deadlines remain review-held. Partial: no verified historical execution timing, remaining-work observations, measured host capacity or actual worker scheduling. Eight regression methods added, execution pending.

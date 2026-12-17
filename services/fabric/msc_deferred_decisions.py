@@ -1,0 +1,152 @@
+"""PR37-124: durable, dependency-indexed review queue; never resumes dispatch."""
+import json
+from services.fabric.msc_goal_normalization import digest
+from services.fabric.msc_plan_revision import verify_cycle_plan_revision
+from services.fabric.msc_decision_validity import verify_cycle_validity, current
+from services.fabric.msc_plan_timing import instant
+
+SCHEMA="MSC-DEFERRED-DECISION-1.0"
+MAX_WAITING=128
+MAX_SWEEP=50
+DDL="""
+CREATE TABLE IF NOT EXISTS cognitive_deferred_decisions(
+    cycle_id TEXT PRIMARY KEY REFERENCES cognitive_cycles(cycle_id),
+    revision_sha256 TEXT NOT NULL, scope_sha256 TEXT NOT NULL,
+    objective_sha256 TEXT NOT NULL, expires_at TEXT NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('waiting','expired','review_requested','superseded')),
+    receipt_json TEXT NOT NULL, wake_json TEXT,
+    created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_deferred_expiry ON cognitive_deferred_decisions(status,expires_at,cycle_id);
+CREATE TABLE IF NOT EXISTS cognitive_deferred_dependencies(
+    cycle_id TEXT NOT NULL REFERENCES cognitive_deferred_decisions(cycle_id),
+    dependency_sha256 TEXT NOT NULL, projection_sha256 TEXT NOT NULL,
+    PRIMARY KEY(cycle_id,dependency_sha256));
+CREATE INDEX IF NOT EXISTS idx_deferred_dependency ON cognitive_deferred_dependencies(dependency_sha256,cycle_id);
+"""
+
+def dependencies(cycle):
+    source=cycle["evidence"]["source_dependencies"]
+    rows=source["dependencies"]
+    if type(rows) is not list or len(rows)>30:
+        raise ValueError("deferred_dependency_budget")
+    result={}
+    for row in rows:
+        key=digest([row["lane"],row["reference"]])
+        if key in result:
+            raise ValueError("deferred_dependency_duplicate")
+        result[key]=row["projection_sha256"]
+    for name in ("world_revision","rule_revision"):
+        if source.get(name) is not None:
+            result[digest(["native_revision",name])]=digest(source[name])
+    return result
+
+def expire(con,now,limit=MAX_SWEEP):
+    if type(limit) is not int or not 1<=limit<=MAX_SWEEP or now.tzinfo is None or now.utcoffset() is None:
+        raise ValueError("invalid_deferred_expiry_sweep")
+    # All stored timestamps are normalized UTC ISO with fixed microsecond width.
+    from datetime import timezone
+    stamp=now.astimezone(timezone.utc).isoformat(timespec="microseconds")
+    rows=con.execute("SELECT cycle_id FROM cognitive_deferred_decisions WHERE status='waiting' AND expires_at<=? ORDER BY expires_at,cycle_id LIMIT ?",(stamp,limit)).fetchall()
+    for row in rows:
+        con.execute("UPDATE cognitive_deferred_decisions SET status='expired' WHERE cycle_id=? AND status='waiting'",(row[0],))
+    return len(rows)
+
+def enqueue(con,cycle,review,now):
+    revision=verify_cycle_plan_revision(cycle)
+    validity=verify_cycle_validity(cycle)
+    if not current(validity,now)["within_window"] or cycle["evidence"]["decision_outcome"]["outcome"]!="deferred":
+        raise PermissionError("deferred_candidate_not_eligible")
+    if (review["cycle_id"]!=cycle["cycle_id"] or review["revision_sha256"]!=revision["revision_sha256"]
+        or review["operator_review_attested"] is not True or review["execution_approval"] is not False):
+        raise PermissionError("deferred_review_binding_denied")
+    if con.execute("SELECT 1 FROM cognitive_plan_supersessions WHERE previous_cycle_id=?",(cycle["cycle_id"],)).fetchone():
+        raise PermissionError("deferred_revision_superseded")
+    deps=dependencies(cycle)
+    if not deps:
+        raise ValueError("deferred_dependency_missing")
+    receipt={"schema":SCHEMA,"cycle_id":cycle["cycle_id"],"revision_sha256":revision["revision_sha256"],
+        "scope_sha256":revision["scope_sha256"],"objective_sha256":revision["objective_sha256"],
+        "expires_at":instant(validity["expires_at"]).isoformat(timespec="microseconds"),
+        "dependency_index_sha256":digest(deps),"dependency_count":len(deps),
+        "review_receipt_sha256":review["receipt_sha256"],"automatic_retry_allowed":False,
+        "execution_allowed":False,"grants_authority":False}
+    receipt["receipt_sha256"]=digest(receipt)
+    expire(con,now)
+    existing=con.execute("SELECT receipt_json,status FROM cognitive_deferred_decisions WHERE cycle_id=?",(cycle["cycle_id"],)).fetchone()
+    if existing:
+        verify_dependency_index(con,receipt)
+        if json.loads(existing[0])!=receipt:
+            raise PermissionError("deferred_candidate_binding_changed")
+        return {"receipt":receipt,"status":existing[1],"created":False}
+    count=con.execute("SELECT COUNT(*) FROM cognitive_deferred_decisions WHERE status='waiting'").fetchone()[0]
+    if count>=MAX_WAITING:
+        raise ValueError("deferred_queue_capacity")
+    con.execute("INSERT INTO cognitive_deferred_decisions VALUES(?,?,?,?,?,'waiting',?,NULL,?)",
+        (receipt["cycle_id"],receipt["revision_sha256"],receipt["scope_sha256"],receipt["objective_sha256"],
+         receipt["expires_at"],json.dumps(receipt,sort_keys=True),now.isoformat()))
+    con.executemany("INSERT INTO cognitive_deferred_dependencies VALUES(?,?,?)",
+        [(receipt["cycle_id"],key,value) for key,value in sorted(deps.items())])
+    return {"receipt":receipt,"status":"waiting","created":True}
+
+def verify_dependency_index(con,receipt):
+    rows=con.execute("SELECT dependency_sha256,projection_sha256 FROM cognitive_deferred_dependencies WHERE cycle_id=? LIMIT 33",(receipt["cycle_id"],)).fetchall()
+    index=dict(rows)
+    if len(rows)!=len(index) or len(index)!=receipt["dependency_count"] or digest(index)!=receipt["dependency_index_sha256"]:
+        raise ValueError("deferred_dependency_index_mismatch")
+    return index
+
+def wake(con,old_id,new_cycle,review,now):
+    """Caller must verify new stored cycle, current review grant and live sources
+    inside the cooperative writer fence. Request only a fresh review, not execution.
+    """
+    row=con.execute("SELECT revision_sha256,scope_sha256,objective_sha256,expires_at,status,receipt_json,wake_json FROM cognitive_deferred_decisions WHERE cycle_id=?",(old_id,)).fetchone()
+    if row is None:
+        raise ValueError("deferred_candidate_missing")
+    rev,scope,objective,expires,status,raw,wake_raw=row
+    receipt=json.loads(raw)
+    if (receipt.get("schema")!=SCHEMA or receipt.get("cycle_id")!=old_id
+        or receipt.get("receipt_sha256")!=digest({k:v for k,v in receipt.items() if k!="receipt_sha256"})
+        or (rev,scope,objective,expires)!=(receipt["revision_sha256"],receipt["scope_sha256"],receipt["objective_sha256"],receipt["expires_at"])):
+        raise ValueError("deferred_receipt_mismatch")
+    new=verify_cycle_plan_revision(new_cycle)
+    if (new["cycle_id"]==old_id or new["scope_sha256"]!=scope or new["objective_sha256"]!=objective
+        or review["cycle_id"]!=new["cycle_id"] or review["revision_sha256"]!=new["revision_sha256"]
+        or review["operator_review_attested"] is not True or review["execution_approval"] is not False
+        or not current(verify_cycle_validity(new_cycle),now)["within_window"]):
+        raise PermissionError("deferred_wake_binding_denied")
+    if status=="review_requested":
+        prior=json.loads(wake_raw)
+        verify_dependency_index(con,receipt)
+        if (prior.get("schema")!=SCHEMA or prior.get("status")!="review_requested"
+            or prior.get("wake_sha256")!=digest({k:v for k,v in prior.items() if k!="wake_sha256"})
+            or prior.get("old_cycle_id")!=old_id or prior.get("old_revision_sha256")!=rev
+            or prior.get("execution_allowed") is not False or prior.get("automatic_retry_allowed") is not False
+            or prior.get("grants_authority") is not False):
+            raise ValueError("deferred_wake_receipt_mismatch")
+        if (prior["new_cycle_id"]!=new["cycle_id"] or prior["new_revision_sha256"]!=new["revision_sha256"]
+            or prior["review_receipt_sha256"]!=review["receipt_sha256"]):
+            raise PermissionError("deferred_wake_already_consumed")
+        return {**prior,"duplicate":True}
+    if status!="waiting":
+        return {"status":status,"execution_allowed":False}
+    if now>=instant(expires):
+        con.execute("UPDATE cognitive_deferred_decisions SET status='expired' WHERE cycle_id=? AND status='waiting'",(old_id,))
+        return {"status":"expired","execution_allowed":False}
+    if con.execute("SELECT 1 FROM cognitive_plan_supersessions WHERE previous_cycle_id=?",(old_id,)).fetchone():
+        con.execute("UPDATE cognitive_deferred_decisions SET status='superseded' WHERE cycle_id=? AND status='waiting'",(old_id,))
+        return {"status":"superseded","execution_allowed":False}
+    old=verify_dependency_index(con,receipt)
+    fresh=dependencies(new_cycle)
+    changed=sorted(key for key in old.keys() & fresh.keys() if old[key]!=fresh[key])
+    if not changed:
+        return {"status":"waiting","reason":"no_verified_dependency_change","execution_allowed":False}
+    result={"schema":SCHEMA,"status":"review_requested","old_cycle_id":old_id,
+        "old_revision_sha256":rev,"new_cycle_id":new["cycle_id"],"new_revision_sha256":new["revision_sha256"],
+        "changed_dependency_digests":changed,"review_receipt_sha256":review["receipt_sha256"],
+        "prerequisites_resolved_verified":False,"fresh_review_required":True,
+        "automatic_retry_allowed":False,"execution_allowed":False,"grants_authority":False}
+    result["wake_sha256"]=digest(result)
+    if con.execute("UPDATE cognitive_deferred_decisions SET status='review_requested',wake_json=? WHERE cycle_id=? AND status='waiting'",
+                   (json.dumps(result,sort_keys=True),old_id)).rowcount!=1:
+        raise ValueError("deferred_wake_conflict")
+    return {**result,"duplicate":False}

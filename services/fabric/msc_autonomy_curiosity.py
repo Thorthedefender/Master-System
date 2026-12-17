@@ -1,0 +1,84 @@
+"""PR37-181: bounded, evidence-pinned curiosity suggestions only."""
+import json
+from datetime import timedelta
+from services.fabric import msc_autonomy_tasks as tasks
+from services.fabric import msc_autonomy_pause as pause
+from services.fabric import msc_autonomy_scheduler as scheduler
+from services.fabric.msc_autonomy_modes import clock,status
+from services.fabric.msc_autonomy_allowlist import OBSERVE
+from services.fabric.msc_plan_approval import expiry,HEX
+from services.fabric.msc_goal_normalization import digest
+
+SCHEMA="MSC-AUTONOMY-CURIOSITY-1.0"
+MAX_PROPOSALS=512
+MAX_PER_HOUR=4
+KINDS=frozenset({"contract_review","feature_review","runtime_review"})
+ACTION={"contract_review":"inspect_component_contracts","feature_review":"inspect_feature_matrix","runtime_review":"inspect_runtime_contract"}
+DDL="""CREATE TABLE IF NOT EXISTS cognitive_autonomy_curiosity(
+    proposal_id TEXT PRIMARY KEY,task_id TEXT NOT NULL REFERENCES cognitive_autonomy_tasks(task_id),
+    created_at TEXT NOT NULL,receipt_json TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_autonomy_curiosity_time ON cognitive_autonomy_curiosity(created_at,proposal_id);"""
+
+def load(con,pid):
+    row=con.execute("SELECT task_id,created_at,receipt_json FROM cognitive_autonomy_curiosity WHERE proposal_id=?",(pid,)).fetchone()
+    if row is None:
+        raise PermissionError("autonomy_curiosity_missing")
+    tid,at,raw=row;r=json.loads(raw);task=tasks.load(con,tid)
+    if (type(r) is not dict or r.get("schema")!=SCHEMA or (r.get("proposal_id"),r.get("task_id"),r.get("created_at"))!=(pid,tid,at)
+        or r.get("nomination_sha256")!=task["nomination_sha256"] or r.get("project")!=task["project"] or r.get("owner")!=task["owner"]
+        or r.get("kind") not in KINDS or r.get("suggested_action")!=ACTION[r["kind"]]
+        or pid!=digest([SCHEMA,tid,r["kind"],r["evidence_sha256"]])
+        or r.get("receipt_sha256")!=digest({k:v for k,v in r.items() if k!="receipt_sha256"})
+        or any(r.get(k) is not False for k in ("execution_allowed","grants_authority","data_access_allowed","task_created","invocation_allowed"))):
+        raise ValueError("autonomy_curiosity_receipt_invalid")
+    if type(r.get("evidence_revision")) is not int or not 1<=r["evidence_revision"]<=task["revision"]:
+        raise ValueError("autonomy_curiosity_evidence_revision_invalid")
+    event=con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? AND revision=?",(tid,r["evidence_revision"])).fetchone()
+    if event is None or tasks.verify(event[0],"event_sha256")["event_sha256"]!=r["evidence_event_sha256"]:
+        raise ValueError("autonomy_curiosity_evidence_event_changed")
+    expiry(at)
+    return r
+
+def propose(con,tid,expected_task_sha256,kind,now,*,environ=None):
+    scheduler.tx(con);current=clock(now);pause.require_open(con)
+    if type(kind) is not str or kind not in KINDS or type(expected_task_sha256) is not str or not HEX.fullmatch(expected_task_sha256):
+        raise PermissionError("autonomy_curiosity_unapproved_suggestion")
+    mode=status(con,environ=environ,now=current)
+    if mode["effective_mode"] not in ("PROPOSE","SCOPED_EXECUTE"):
+        raise PermissionError("autonomy_curiosity_mode_denied")
+    task=tasks.load(con,tid)
+    if task["task_sha256"]!=expected_task_sha256 or task["action"] not in OBSERVE:
+        raise PermissionError("autonomy_curiosity_evidence_changed")
+    tasks.require_current(con,task,current,environ)
+    pid=digest([SCHEMA,tid,kind,expected_task_sha256])
+    rows=con.execute("SELECT proposal_id FROM cognitive_autonomy_curiosity ORDER BY created_at,proposal_id LIMIT ?",(MAX_PROPOSALS+1,)).fetchall()
+    if len(rows)>MAX_PROPOSALS:
+        raise ValueError("autonomy_curiosity_registry_limit")
+    recent=0
+    for (other,) in rows:
+        r=load(con,other);at=expiry(r["created_at"])
+        if current<at:
+            raise PermissionError("autonomy_curiosity_clock_regressed")
+        if other==pid:
+            return r
+        if at>current-timedelta(hours=1):
+            recent+=1
+    if len(rows)>=MAX_PROPOSALS or recent>=MAX_PER_HOUR:
+        raise PermissionError("autonomy_curiosity_budget_exhausted")
+    material={"schema":SCHEMA,"proposal_id":pid,"task_id":tid,"nomination_sha256":task["nomination_sha256"],
+        "project":task["project"],"owner":task["owner"],"evidence_sha256":expected_task_sha256,
+        "kind":kind,"suggested_action":ACTION[kind],"mode_sha256":mode["mode_sha256"],
+        "evidence_revision":task["revision"],"evidence_event_sha256":task["last_event_sha256"],
+        "created_at":scheduler.stamp(current),"status":"SUGGESTION_ONLY","execution_allowed":False,
+        "grants_authority":False,"data_access_allowed":False,"task_created":False,"invocation_allowed":False}
+    r={**material,"receipt_sha256":digest(material)}
+    con.execute("INSERT INTO cognitive_autonomy_curiosity VALUES(?,?,?,?)",(pid,tid,r["created_at"],json.dumps(r,sort_keys=True)))
+    return r
+
+def page(con,*,after="",limit=8):
+    scheduler.tx(con)
+    if type(after) is not str or (after and not HEX.fullmatch(after)) or type(limit) is not int or not 1<=limit<=32:
+        raise ValueError("autonomy_curiosity_page_invalid")
+    rows=con.execute("SELECT proposal_id FROM cognitive_autonomy_curiosity WHERE proposal_id>? ORDER BY proposal_id LIMIT ?",(after,limit+1)).fetchall()
+    return {"items":[load(con,pid) for (pid,) in rows[:limit]],"next_after":rows[limit-1][0] if len(rows)>limit else None,
+        "execution_allowed":False,"grants_authority":False}

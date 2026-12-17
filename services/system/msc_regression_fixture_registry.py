@@ -26,17 +26,19 @@ MAX_FILE_BYTES = 2_000_000
 # Lifecycle: real leased dispatch, atomic replay and stale preview rejection.
 # Identity/Learning: raw mentions remain unresolved without explicit association.
 # No fixture match is an execution approval or a source-project parity claim.
+# PR37 validation repair: reviewed candidate-only identity/migration and native
+# health-gated proxy fixtures; refresh exact Git blob pins, not verification logic.
 # A changed file must be explicitly re-pinned; silent fixture drift is blocked.
 FIXTURE_DEFINITIONS: tuple[tuple[str, str, str, str], ...] = (
     ("MSC-FIX-INGEST-001", "INGEST", "tests/ingest/test_ingest_workflow_lifecycle.py", "f50261d1c14de3730b775b63970e707a492ee539"),
     ("MSC-FIX-RELATIONAL-001", "RELATIONAL", "tests/test_relational_runtime.py", "31c5b9493dc6b9112c17d333d0011a42d12a8090"),
-    ("MSC-FIX-IDENTITY-001", "IDENTITY", "tests/test_identity_store.py", "cab7d0b1b08d8fd0fb31c3e8524c3848634a1ac7"),
+    ("MSC-FIX-IDENTITY-001", "IDENTITY", "tests/test_identity_store.py", "9e47b023fa96caed002916f00ad5cd46e6defe60"),
     # Re-pinned after the GAP-014 and 319 recovery-provenance assertions were reviewed.
     ("MSC-FIX-LEARNING-001", "LEARNING", "tests/test_learning_runtime.py", "a71fc4a931c9e902a3b36551640d93d59f292307"),
     ("MSC-FIX-PROVENANCE-001", "PROVENANCE", "tests/ingest/test_provenance_lineage_graph.py", "cda6bc9e0d13b79dbc173671d51eae70da2b6842"),
-    ("MSC-FIX-RUNTIME-001", "RUNTIME", "tests/test_canonical_routes.py", "00eddda2cfbf841db730afb1ebe44f749b8507e9"),
-    ("MSC-FIX-MIGRATION-001", "MIGRATION", "tests/test_migration_runtime.py", "3b13a1b99f5b49557c4b56feb3751a6be3fc15fa"),
-    ("MSC-FIX-CONNECTOR-001", "CONNECTOR", "tests/test_secure_connector.py", "4776c1977e81d9beb956781d873086106055937d"),
+    ("MSC-FIX-RUNTIME-001", "RUNTIME", "tests/test_canonical_routes.py", "e008037b8003661972ec7aa41650d71b13b4f922"),
+    ("MSC-FIX-MIGRATION-001", "MIGRATION", "tests/test_migration_runtime.py", "4ca2dfbee53beb54c64b0481d5c9caefc0a9ad72"),
+    ("MSC-FIX-CONNECTOR-001", "CONNECTOR", "tests/test_secure_connector.py", "d66c2b115e0088d113ec351e400665b7d51448ea"),
 )
 
 

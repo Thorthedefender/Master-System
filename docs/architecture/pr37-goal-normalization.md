@@ -1,0 +1,3 @@
+# PR37-101 Goal normalization
+
+Optional typed goal_contract with explicit outcome, actual legacy-shared scope, requested effect, review-only permission and bounded structured completion checks. Legacy goals remain readable but held for clarification; no text or caller metadata grants authority. Preserve original constraints and request digest, evaluate completion predicates only in admitted fact projection, never certify actual completion. Exclude planning metadata from rule seed, output and admitted projection; replay checks same policy. Seven regression methods. No new execution capability or source grants. Compatibility: legacy candidate disposition becomes conditional; client validation pending.

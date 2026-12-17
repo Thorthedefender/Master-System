@@ -1,0 +1,161 @@
+"""PR37-154: durable review-run identity, checkpoint and terminal receipt.
+
+No execution lease, automatic recovery dispatch or public write endpoint.
+All changes share the cognitive store transaction with the budget ledger.
+"""
+import json
+from services.fabric import msc_autonomy_budget as budget
+from services.fabric import msc_autonomy_modes as modes
+from services.fabric import msc_autonomy_allowlist as allowlist
+from services.fabric.msc_goal_normalization import digest
+from services.fabric.msc_plan_revision import verify_cycle_plan_revision,MATERIAL
+from services.fabric.msc_plan_approval import expiry
+
+SCHEMA="MSC-AUTONOMY-RUN-1.0"
+POLICY="autonomy-review-run-v1"
+REASONS=frozenset({"review_closed","cancelled","corrected","superseded","rejected","expired",
+    "mode_changed","review_revoked","budget_policy_changed","clock_unverified"})
+DDL="""CREATE TABLE IF NOT EXISTS cognitive_autonomy_runs(
+    run_id TEXT PRIMARY KEY REFERENCES cognitive_autonomy_budgets(run_id),
+    cycle_id TEXT NOT NULL UNIQUE REFERENCES cognitive_cycles(cycle_id),
+    run_json TEXT NOT NULL,checkpoint_json TEXT NOT NULL,terminal_json TEXT);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_autonomy_active_run_key
+    ON cognitive_autonomy_runs(json_extract(run_json,'$.binding.active_key_sha256'))
+    WHERE terminal_json IS NULL;"""
+
+def seal(r,key):
+    return {**r,key:digest(r)}
+
+def verify(raw,key):
+    r=json.loads(raw)
+    if (type(r) is not dict or r.get("schema")!=SCHEMA
+        or r.get(key)!=digest({k:v for k,v in r.items() if k!=key})
+        or r.get("execution_allowed") is not False or r.get("grants_authority") is not False):
+        raise ValueError("autonomy_run_receipt_invalid")
+    return r
+
+def binding(cycle,admission):
+    pin=verify_cycle_plan_revision(cycle)
+    material={"cycle_id":cycle["cycle_id"],"objective_sha256":digest(cycle["goal"]),
+        "project":cycle["runtime_context"]["project"],"scope_sha256":pin["scope_sha256"],
+        "revision_sha256":pin["revision_sha256"],"graph_sha256":cycle["evidence"]["plan_graph"]["graph_sha256"],
+        "source_dependencies_sha256":digest(cycle["evidence"]["source_dependencies"]),
+        "policy_revision":cycle["runtime_context"]["policy_revision"],"run_policy_revision":POLICY,
+        "mode_revision":admission["mode_revision"],"mode_sha256":admission["mode_sha256"],
+        "mode":admission["mode"],"review_receipt_sha256":admission["review_receipt_sha256"],
+        "allowlist_sha256":digest(dict(allowlist.ACTIONS))}
+    if (not pin["declared"] or pin["scope_admitted"] is not True
+        or admission["cycle_id"]!=material["cycle_id"] or admission["revision_sha256"]!=material["revision_sha256"]
+        or admission["scope_sha256"]!=material["scope_sha256"] or admission["project"]!=material["project"]
+        or admission.get("admission_sha256")!=digest({k:v for k,v in admission.items() if k!="admission_sha256"})
+        or admission.get("execution_allowed") is not False or admission.get("claim_allowed") is not False
+        or admission.get("invocation_allowed") is not False):
+        raise PermissionError("autonomy_run_binding_denied")
+    # Canonical material rather than fuzzy similarity or volatile cycle IDs.
+    revision_material={k:pin.get(k) for k in sorted(set(MATERIAL.values())|{"alternatives_sha256","expected_effects_sha256","objective_sha256"})}
+    material["active_key_sha256"]=digest(["MSC-AUTONOMY-ACTIVE-KEY-1.0",material["project"],
+        material["scope_sha256"],material["objective_sha256"],revision_material])
+    return material
+
+def matches_binding(cycle,admission,run):
+    current=binding(cycle,admission)
+    if "active_key_sha256" not in run["binding"]:
+        current.pop("active_key_sha256")
+    return current==run["binding"]
+
+def require_unique_active(con,material):
+    rows=con.execute("SELECT run_id FROM cognitive_autonomy_runs WHERE terminal_json IS NULL ORDER BY run_id LIMIT 1025").fetchall()
+    if len(rows)>1024:
+        raise PermissionError("autonomy_active_run_registry_capacity")
+    for (rid,) in rows:
+        existing,_,_,_=load(con,rid)
+        old=existing["binding"]
+        same_scope=all(old[k]==material[k] for k in ("project","scope_sha256","objective_sha256"))
+        if old.get("active_key_sha256")==material["active_key_sha256"] or ("active_key_sha256" not in old and same_scope):
+            raise PermissionError("autonomy_equivalent_active_run")
+
+def checkpoint(run,base,used,attempts,head,last):
+    return seal({"schema":SCHEMA,"run_id":run["run_id"],"run_sha256":run["run_sha256"],
+        "budget_sha256":base["budget_sha256"],"debit_head_sha256":head,"attempt_count":len(attempts),
+        "cumulative":used,"last_charged_at":last.isoformat(),"native_effect_verified":False,
+        "execution_allowed":False,"grants_authority":False},"checkpoint_sha256")
+
+def load(con,run_id):
+    row=con.execute("SELECT cycle_id,run_json,checkpoint_json,terminal_json FROM cognitive_autonomy_runs WHERE run_id=?",(run_id,)).fetchone()
+    if row is None:
+        raise PermissionError("autonomy_run_missing")
+    run=verify(row[1],"run_sha256");cp=verify(row[2],"checkpoint_sha256")
+    base,used,attempts,head,last=budget.load(con,run_id)
+    if (run["run_id"]!=run_id or run["binding"]["cycle_id"]!=row[0] or base["cycle_id"]!=row[0]
+        or run["binding_sha256"]!=digest(run["binding"]) or base["binding_sha256"]!=run["binding_sha256"]
+        or run["budget_sha256"]!=base["budget_sha256"] or run["opened_at"]!=base["opened_at"]
+        or cp!=checkpoint(run,base,used,attempts,head,last)):
+        raise ValueError("autonomy_run_checkpoint_mismatch")
+    terminal=None
+    if row[3] is not None:
+        terminal=verify(row[3],"terminal_sha256")
+        if (terminal["run_id"]!=run_id or terminal["run_sha256"]!=run["run_sha256"]
+            or terminal["checkpoint_sha256"]!=cp["checkpoint_sha256"] or terminal["reason"] not in REASONS
+            or expiry(terminal["closed_at"])<last or terminal["actual_outcome_verified"] is not False
+            or terminal["automatic_resume_allowed"] is not False):
+            raise ValueError("autonomy_run_terminal_mismatch")
+    return run,cp,terminal,base
+
+def open_run(con,run_id,cycle,admission,limits,expires_at,now,*,environ=None):
+    budget.require_tx(con)
+    material=binding(cycle,admission)
+    require_unique_active(con,material)
+    bound=digest(material)
+    base=budget.open_budget(con,run_id,cycle["cycle_id"],bound,limits,expires_at,now,environ=environ)
+    run=seal({"schema":SCHEMA,"run_id":run_id,"binding":material,"binding_sha256":bound,
+        "budget_sha256":base["budget_sha256"],"opened_at":base["opened_at"],
+        "execution_allowed":False,"grants_authority":False},"run_sha256")
+    cp=checkpoint(run,*budget.load(con,run_id))
+    con.execute("INSERT INTO cognitive_autonomy_runs VALUES(?,?,?,?,NULL)",
+        (run_id,cycle["cycle_id"],json.dumps(run,sort_keys=True),json.dumps(cp,sort_keys=True)))
+    return {"run":run,"checkpoint":cp,"terminal":None,"execution_allowed":False}
+
+def charge(con,run_id,cycle,admission,attempt_id,parent_attempt_id,cost,now,*,environ=None):
+    budget.require_tx(con)
+    run,cp,terminal,base=load(con,run_id)
+    if terminal is not None or not matches_binding(cycle,admission,run):
+        raise PermissionError("autonomy_run_terminal_or_binding_changed")
+    debit=budget.charge(con,run_id,run["binding_sha256"],attempt_id,parent_attempt_id,cost,
+        admission["admission_sha256"],now,environ=environ)
+    next_cp=checkpoint(run,*budget.load(con,run_id))
+    if con.execute("UPDATE cognitive_autonomy_runs SET checkpoint_json=? WHERE run_id=? AND terminal_json IS NULL AND checkpoint_json=?",
+        (json.dumps(next_cp,sort_keys=True),run_id,json.dumps(cp,sort_keys=True))).rowcount!=1:
+        raise ValueError("autonomy_run_checkpoint_conflict")
+    return {"debit":debit,"checkpoint":next_cp,"execution_allowed":False}
+
+def close(con,run_id,reason,now):
+    budget.require_tx(con)
+    if type(reason) is not str or reason not in REASONS:
+        raise ValueError("autonomy_run_terminal_reason_invalid")
+    run,cp,terminal,base=load(con,run_id)
+    if terminal is not None:
+        if terminal["reason"]!=reason:
+            raise PermissionError("autonomy_run_already_terminal")
+        return terminal
+    current=modes.clock(now)
+    if current<expiry(cp["last_charged_at"]):
+        # Never fabricate a later wall clock to certify a terminal receipt.
+        raise PermissionError("autonomy_run_clock_unverified")
+    r=seal({"schema":SCHEMA,"run_id":run_id,"run_sha256":run["run_sha256"],
+        "checkpoint_sha256":cp["checkpoint_sha256"],"reason":reason,"closed_at":current.isoformat(),
+        "actual_outcome_verified":False,"automatic_resume_allowed":False,
+        "execution_allowed":False,"grants_authority":False},"terminal_sha256")
+    if con.execute("UPDATE cognitive_autonomy_runs SET terminal_json=? WHERE run_id=? AND terminal_json IS NULL",
+        (json.dumps(r,sort_keys=True),run_id)).rowcount!=1:
+        raise ValueError("autonomy_run_terminal_conflict")
+    return r
+
+def recover(con,run_id,now,*,environ=None):
+    run,cp,terminal,base=load(con,run_id)
+    current=modes.clock(now)
+    return {"run":run,"checkpoint":cp,"terminal":terminal,
+        "status":"terminal" if terminal else "held_for_explicit_revalidation",
+        "deadline_elapsed":current>=expiry(base["expires_at"]),
+        "clock_regressed":current<expiry(cp["last_charged_at"]),
+        "automatic_resume_allowed":False,"external_execution_recovered":False,
+        "execution_allowed":False,"grants_authority":False}

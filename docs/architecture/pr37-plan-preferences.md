@@ -1,0 +1,5 @@
+# PR37-117 — current soft preference precedence
+
+Optional structured plan_preferences supplies current and historical reported step preferences with bounded weights and source revisions. The current explicit report takes precedence over an older report in the same declared graph, regardless of its relative revision number. The override receipt preserves both digests and revision numbers; no durable preference is changed. Historical-only reports are held rather than treated as authenticated learned history. Scope must be admitted, and mandatory dependency closure cannot be excluded by a preference. These are review-only soft objectives, never constraints, consent or grants.
+
+Core/executive independently recompute and pin the receipt; malformed declarations are rejected before inference and metadata is excluded from completion facts. This is not a connection to the relational preference prior or authenticated owner preference store. Actual owner identity, native learned-preference provenance and cross-session persistence remain partial. Eight regression methods added; execution pending.

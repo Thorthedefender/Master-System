@@ -1,0 +1,42 @@
+import unittest
+from services.fabric.msc_completion_aggregation import aggregate
+
+def fixture():
+    graph={"declared":True,"graph_sha256":"g","order":["a","b","c"],"required_closure":["a","b"],
+           "steps":[{"id":"a","goal_ref":"root","depends_on":[]},
+                    {"id":"b","goal_ref":"child","depends_on":["a"]},
+                    {"id":"c","goal_ref":"root","depends_on":[]}]}
+    tree={"declared":True,"root":{"own_conditions_matched":True},
+          "nodes":[{"id":"child","parent":"root","required":True,"own_conditions_matched":True}]}
+    return graph,tree,{"explicit":True},{}
+class CompletionTests(unittest.TestCase):
+    def test_projection_is_not_verified_completion(self):
+        r=aggregate(*fixture())
+        self.assertFalse(r["parent_completion_verified"])
+        self.assertEqual(r["unverified_mandatory_steps"],["a","b"])
+        self.assertEqual(r["root"]["unverified_mandatory_children"],["child"])
+    def test_partial_mandatory_model_never_parent_complete(self):
+        r=aggregate(*fixture(),isolated_model=True,model_completed=["a"])
+        self.assertTrue(r["model_partial_completion"])
+        self.assertFalse(r["model_parent_complete"])
+    def test_model_all_mandatory_only_optional_exception(self):
+        r=aggregate(*fixture(),isolated_model=True,model_completed=["a","b"])
+        self.assertTrue(r["model_parent_complete"])
+        self.assertFalse(r["parent_completion_verified"])
+        self.assertEqual(r["exceptions"],[{"step_id":"c","mandatory":False,"reason":"unverified","waives_requirement":False}])
+    def test_native_completion_injection_denied(self):
+        with self.assertRaises(PermissionError):aggregate(*fixture(),model_completed=["a"])
+    def test_dependency_completion_required(self):
+        with self.assertRaises(ValueError):aggregate(*fixture(),isolated_model=True,model_completed=["b"])
+    def test_uncertainty_propagates(self):
+        r=aggregate(*fixture(),uncertainties=["a"])
+        self.assertEqual([x["reason"] for x in r["exceptions"]],["uncertain","dependency_held","unverified"])
+    def test_exclusion_cannot_waive_required_step(self):
+        g,t,n,b=fixture();b["excluded_steps"]=["b"]
+        with self.assertRaises(ValueError):aggregate(g,t,n,b)
+    def test_failed_child_condition_blocks_parent_even_model(self):
+        g,t,n,b=fixture();t["nodes"][0]["own_conditions_matched"]=False
+        self.assertFalse(aggregate(g,t,n,b,isolated_model=True,model_completed=["a","b"])["model_parent_complete"])
+    def test_missing_hierarchy_parent_rejected(self):
+        g,t,n,b=fixture();t["nodes"][0]["parent"]="missing"
+        with self.assertRaises(ValueError):aggregate(g,t,n,b)

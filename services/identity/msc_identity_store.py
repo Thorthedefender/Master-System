@@ -290,65 +290,39 @@ class HumanIdentityStore:
             ).fetchall()
         return [dict(row) for row in rows]
 
-    def resolve_reference(self, reference: str) -> dict[str, Any]:
-        raw = str(reference or "").strip()
-        normalized = normalize_identity_reference(raw)
-        if not raw or not normalized:
-            return {
-                "reference": raw,
-                "normalized": normalized,
-                "status": "unresolved",
-                "matches": [],
-            }
-        with self.connect() as c:
-            exact = c.execute(
-                "SELECT person_id,display_name FROM people WHERE person_id=? AND status='active'",
-                (raw,),
-            ).fetchall()
-            display = c.execute(
-                """
-                SELECT person_id,display_name FROM people
-                WHERE status='active'
-                  AND lower(trim(display_name))=lower(trim(?))
-                """,
-                (raw,),
-            ).fetchall()
-            aliases = c.execute(
-                """
-                SELECT p.person_id,p.display_name
-                FROM person_aliases a
-                JOIN people p ON p.person_id=a.person_id
-                WHERE a.normalized_alias=? AND p.status='active'
-                """,
-                (normalized,),
-            ).fetchall()
-        match_map: dict[str, dict[str, Any]] = {}
-        for basis, rows in (
-            ("person_id", exact),
-            ("display_name", display),
-            ("alias", aliases),
+    def _reference_candidates(self,c,raw,normalized):
+        match_map = {}
+        for basis,sql,param in (
+            ("person_id","SELECT person_id,display_name FROM people WHERE person_id=? AND status='active'",raw),
+            ("display_name","SELECT person_id,display_name FROM people WHERE status='active' AND lower(trim(display_name))=lower(trim(?))",raw),
+            ("alias","SELECT DISTINCT p.person_id AS person_id,p.display_name AS display_name FROM person_aliases a JOIN people p ON p.person_id=a.person_id WHERE a.normalized_alias=? AND p.status='active'",normalized),
         ):
+            rows=c.execute("SELECT * FROM ("+sql+") AS candidates ORDER BY candidates.person_id LIMIT 101",(param,)).fetchall()
+            if len(rows)>100:
+                return [],True
             for row in rows:
-                pid = str(row["person_id"])
-                item = match_map.setdefault(
-                    pid,
-                    {
-                        "person_id": pid,
-                        "display_name": row["display_name"],
-                        "match_basis": [],
-                    },
-                )
-                if basis not in item["match_basis"]:
-                    item["match_basis"].append(basis)
-        matches = sorted(match_map.values(), key=lambda item: item["person_id"])
-        status = "resolved" if len(matches) == 1 else "ambiguous" if len(matches) > 1 else "unresolved"
-        return {
-            "reference": raw,
-            "normalized": normalized,
-            "status": status,
-            "matches": matches,
-            "person_id": matches[0]["person_id"] if len(matches) == 1 else None,
-        }
+                item=match_map.setdefault(row["person_id"],{"person_id":row["person_id"],"display_name":row["display_name"],"match_basis":[]})
+                item["match_basis"].append(basis)
+            if len(match_map)>100:
+                return [],True
+        return sorted(match_map.values(),key=lambda item:item["person_id"]),False
+
+    def resolve_reference(self, reference: str) -> dict[str, Any]:
+        """Legacy discovery only. Neither a unique alias nor an ID proves a binding."""
+        from contextlib import closing
+        if type(reference) is not str or len(reference)>240:
+            raise ValueError("invalid_identity_reference")
+        raw=reference.strip()
+        normalized=normalize_identity_reference(raw)
+        matches,overflow=[],False
+        if normalized:
+            with closing(self.connect()) as c:
+                c.execute("BEGIN")
+                matches,overflow=self._reference_candidates(c,raw,normalized)
+        status="held" if overflow else "ambiguous" if len(matches)>1 else "candidate" if matches else "unresolved"
+        return {"reference":raw,"normalized":normalized,"status":status,"matches":matches,
+                "person_id":None,"confirmed_binding":False,"scope_verified":False,
+                "candidate_limit_exceeded":overflow,"grants_authority":False}
 
     @staticmethod
     def _mention_row(row: sqlite3.Row | None) -> dict[str, Any] | None:
@@ -579,7 +553,7 @@ class HumanIdentityStore:
         actor: str,
         note: str = "",
     ) -> dict[str, Any]:
-        """Resolve every unresolved mention with the seed's exact normalized text.
+        """Resolve only matching unresolved mentions in the seed's exact source and role.
 
         This is an explicit owner action. It never performs fuzzy matching and
         never creates a person or alias implicitly.
@@ -611,14 +585,20 @@ class HumanIdentityStore:
             normalized = str(seed["normalized_text"] or "").strip()
             if not normalized:
                 raise ValueError("mention has no normalized identity reference")
+            matches,overflow=self._reference_candidates(c,seed["raw_text"],normalized)
+            if overflow or len(matches)>1 or (matches and matches[0]["person_id"]!=person_id):
+                raise ValueError("ambiguous_or_conflicting_identity_reference")
             rows = c.execute(
                 """
                 SELECT * FROM person_mentions
                 WHERE normalized_text=? AND status='unresolved'
-                ORDER BY created_at,mention_id
+                  AND source_kind=? AND source_ref=? AND relationship_role=?
+                ORDER BY created_at,mention_id LIMIT 101
                 """,
-                (normalized,),
+                (normalized,seed["source_kind"],seed["source_ref"],seed["relationship_role"]),
             ).fetchall()
+            if len(rows)>100:
+                raise ValueError("identity_group_limit_exceeded")
             resolved: list[dict[str, Any]] = []
             for row in rows:
                 c.execute(
@@ -674,6 +654,8 @@ class HumanIdentityStore:
             "normalized_text": normalized,
             "person_id": person_id,
             "exact_match_only": True,
+            "source_scoped": True,
+            "confirmed_scoped_binding": False,
         }
 
     def create_person_from_mention(

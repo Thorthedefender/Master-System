@@ -18,6 +18,8 @@ services:
       MASTER_UPDATE_STATE_DIR: "/update-state"
       MASTER_UPDATE_CACHE_DIR: "/update-cache"
       MSC_DEPLOYMENT_HOST: "${MSC_DEPLOYMENT_HOST:-unraid}"
+      MSC_MASTER_REASONING_MODEL: "${MSC_MASTER_REASONING_MODEL-native-symbolic-v1}"
+      MSC_MASTER_REASONING_FALLBACK: "${MSC_MASTER_REASONING_FALLBACK:-}"
       MSC_LAN_URL: "${MSC_LAN_URL:-}"
       MSC_REMOTE_ACCESS_MODE: "${MSC_REMOTE_ACCESS_MODE:-direct-https}"
       MSC_REMOTE_HOSTNAME: "${MSC_REMOTE_HOSTNAME:-}"
@@ -218,21 +220,34 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  msc-private-edge:
+    image: "${MSC_CADDY_IMAGE:-caddy:2-alpine}"
+    profiles: ["remote"]
+    environment:
+      MSC_CONNECTOR_EDGE_TOKEN: "${MSC_CONNECTOR_EDGE_TOKEN:-}"
+    volumes:
+      - "./caddy/PrivateCaddyfile:/etc/caddy/Caddyfile:ro"
+    network_mode: "service:msc-remote-access"
+    depends_on:
+      msc-remote-access:
+        condition: service_started
+    restart: unless-stopped
+
   msc-remote-access:
     image: "${MSC_TAILSCALE_IMAGE:-tailscale/tailscale:latest}"
     profiles: ["remote"]
-    hostname: "${MSC_REMOTE_HOSTNAME:-msc-control}"
+    hostname: "${MSC_TAILSCALE_HOSTNAME:-msc-control}"
     environment:
       TS_AUTHKEY: "${TS_AUTHKEY:-}"
       TS_AUTH_ONCE: "true"
       TS_STATE_DIR: "/var/lib/tailscale"
-      TS_HOSTNAME: "${MSC_REMOTE_HOSTNAME:-msc-control}"
-      TS_ACCEPT_DNS: "true"
+      TS_HOSTNAME: "${MSC_TAILSCALE_HOSTNAME:-msc-control}"
+      TS_ACCEPT_DNS: "false"
       TS_USERSPACE: "true"
       TS_SERVE_CONFIG: "/config/serve.json"
       TS_ENABLE_HEALTH_CHECK: "true"
-      TS_LOCAL_ADDR_PORT: "[::]:9002"
-      TS_EXTRA_ARGS: "${TS_EXTRA_ARGS:-}"
+      TS_LOCAL_ADDR_PORT: "127.0.0.1:9002"
+      TS_EXTRA_ARGS: ""
     volumes:
       - "${MSC_DATA_ROOT:-/mnt/user/appdata/msc}/tailscale:/var/lib/tailscale"
       - "./tailscale:/config:ro"
@@ -242,7 +257,7 @@ services:
       msc-secure-connector:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "tailscale", "status"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9002/readyz"]
       interval: 30s
       timeout: 5s
       retries: 5

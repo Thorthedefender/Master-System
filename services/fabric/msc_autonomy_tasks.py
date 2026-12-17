@@ -155,24 +155,29 @@ def materialize(con,nomination,now):
     scheduler.tx(con);current=clock(now)
     sid=nomination["schedule_id"]
     row=scheduler.schedule_row(con,sid)
-    if (row is None or row[1]!=nomination or nomination.get("schema")!=scheduler.SCHEMA
+    if (row is None or nomination.get("schema")!=scheduler.SCHEMA
         or nomination.get("nomination_sha256")!=digest({k:v for k,v in nomination.items() if k!="nomination_sha256"})
         or nomination.get("worker_claimed") is not False or nomination.get("dispatch_performed") is not False):
         raise PermissionError("autonomy_task_nomination_invalid")
-    r,_=row;tid=identity(nomination)
+    if scheduler.historical_nomination(con,sid,nomination["sequence"])!=nomination:
+        raise PermissionError("autonomy_task_nomination_invalid")
+    r,last=row;tid=identity(nomination)
     existing=con.execute("SELECT 1 FROM cognitive_autonomy_tasks WHERE task_id=?",(tid,)).fetchone()
     if existing:
         saved=load(con,tid)
         if saved["nomination_sha256"]!=nomination["nomination_sha256"]:
             raise ValueError("autonomy_task_nomination_changed")
         return saved
+    if last!=nomination:
+        raise PermissionError("autonomy_task_nomination_superseded")
     from services.fabric import msc_autonomy_pause as admission
     admission.require_open(con)
     # A config edit between nomination and materialization must never extend
     # or reinterpret the prior nomination's immutable time window.
     from datetime import timedelta
     expected_due=expiry(nomination["nominated_at"])+timedelta(seconds=r["definition"]["interval_seconds"])
-    if nomination["config_revision"]!=r["config_revision"] or expected_due!=expiry(r["next_due"]):
+    if (nomination["config_revision"]!=r["config_revision"] or expected_due!=expiry(r["next_due"])
+        or ("expires_at" in nomination and expiry(nomination["expires_at"])!=expected_due)):
         raise PermissionError("autonomy_task_nomination_revision_changed")
     require_no_dispatch_hold(con,sid)
     require_no_pending_attempt(con,sid)

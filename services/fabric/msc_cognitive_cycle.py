@@ -1583,6 +1583,11 @@ class CognitiveCycleEngine:
                     autonomy_runs.close(con,run_id,reason,now)
             return autonomy_runs.recover(con,run_id,now)
 
+    def autonomy_schedule_nomination_receipt(self,schedule_id,sequence):
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN")
+            return autonomy_scheduler.historical_nomination(con,schedule_id,sequence)
+
     def preview_autonomy_schedules(self):
         with self._lock,self._connect() as con:
             con.execute("BEGIN")

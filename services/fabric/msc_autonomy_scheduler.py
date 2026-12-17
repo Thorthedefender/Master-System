@@ -17,6 +17,7 @@ SCHEMA="MSC-AUTONOMY-SCHEDULER-1.0"
 ENV="MSC_MASTER_AUTONOMY_SCHEDULES"
 MAX_SCHEDULES=32
 MAX_REVISIONS=256
+MAX_RETAINED_NOMINATIONS=4096
 MIN_INTERVAL=cadence.MIN_INTERVAL
 MAX_INTERVAL=cadence.MAX_INTERVAL
 FIELDS={"schedule_id","owner","project","action","interval_seconds","enabled"}
@@ -28,7 +29,11 @@ CREATE TABLE IF NOT EXISTS cognitive_autonomy_schedules(
     config_revision INTEGER NOT NULL REFERENCES cognitive_autonomy_schedule_config(revision),
     next_due TEXT NOT NULL, last_nomination_json TEXT, receipt_json TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_autonomy_schedule_due
-    ON cognitive_autonomy_schedules(next_due,schedule_id);""" + admission.DDL
+    ON cognitive_autonomy_schedules(next_due,schedule_id);
+CREATE TABLE IF NOT EXISTS cognitive_autonomy_nomination_history(
+    schedule_id TEXT NOT NULL REFERENCES cognitive_autonomy_schedules(schedule_id),
+    sequence INTEGER NOT NULL,receipt_json TEXT NOT NULL,
+    PRIMARY KEY(schedule_id,sequence));""" + admission.DDL
 
 def stamp(now):
     return clock(now).isoformat(timespec="microseconds")
@@ -90,6 +95,8 @@ def config(con):
         if (seq!=previous["revision"]+1 or r["revision"]!=seq or r["previous_sha256"]!=previous["config_sha256"]
             or r["definitions"]!=validate_rows(r["definitions"]) or r["policy_sha256"]!=digest(r["definitions"])):
             raise ValueError("scheduler_config_chain_invalid")
+        if previous["revision"] and expiry(r["changed_at"])<expiry(previous["changed_at"]):
+            raise ValueError("scheduler_config_clock_regressed")
         expiry(r["changed_at"])
         previous=r
     return previous
@@ -114,7 +121,57 @@ def schedule_row(con,sid):
             raise ValueError("scheduler_nomination_binding_invalid")
     elif r["nomination_count"]!=0 or r["last_nomination_sha256"] is not None:
         raise ValueError("scheduler_nomination_missing")
+    validate_history_head(con,r,last)
     return r,last
+
+def validate_history_head(con,r,last):
+    sid=r["definition"]["schedule_id"];floor=r.get("history_start_sequence")
+    n,lo,hi=con.execute("SELECT COUNT(*),MIN(sequence),MAX(sequence) FROM cognitive_autonomy_nomination_history WHERE schedule_id=?",(sid,)).fetchone()
+    if floor is None:
+        if n:
+            raise ValueError("scheduler_unbound_nomination_history")
+        return
+    if (type(floor) is not int or not 1<=floor<=r["nomination_count"] or last is None
+        or n!=r["nomination_count"]-floor+1 or n>MAX_RETAINED_NOMINATIONS
+        or (lo,hi)!=(floor,r["nomination_count"])):
+        raise ValueError("scheduler_nomination_history_gap")
+    raw=con.execute("SELECT receipt_json FROM cognitive_autonomy_nomination_history WHERE schedule_id=? AND sequence=?",(sid,hi)).fetchone()
+    if checked(raw[0],"nomination_sha256")!=last:
+        raise ValueError("scheduler_nomination_history_head_changed")
+
+def archive(con,sid,receipt):
+    con.execute("INSERT INTO cognitive_autonomy_nomination_history VALUES(?,?,?)",
+                (sid,receipt["sequence"],json.dumps(receipt,sort_keys=True)))
+
+def historical_nomination(con,sid,sequence):
+    if type(sequence) is not int or sequence<1:
+        raise ValueError("scheduler_nomination_sequence_invalid")
+    prior=schedule_row(con,sid)
+    if prior is None:
+        raise PermissionError("scheduler_unknown_schedule")
+    r,last=prior
+    row=con.execute("SELECT receipt_json FROM cognitive_autonomy_nomination_history WHERE schedule_id=? AND sequence=?",(sid,sequence)).fetchone()
+    if row is None:
+        if last is not None and last["sequence"]==sequence and r.get("history_start_sequence") is None:
+            return last
+        raise PermissionError("scheduler_historical_nomination_unavailable")
+    n=checked(row[0],"nomination_sha256")
+    if (n["schedule_id"],n["sequence"],n["owner"],n["job_key"])!=(sid,sequence,r["definition"]["owner"],job_key(r["definition"])):
+        raise ValueError("scheduler_history_binding_invalid")
+    if "config_sha256" in n:
+        raw=con.execute("SELECT receipt_json FROM cognitive_autonomy_schedule_config WHERE revision=?",(n["config_revision"],)).fetchone()
+        if raw is None:
+            raise ValueError("scheduler_history_config_missing")
+        cfg=checked(raw[0],"config_sha256")
+        defs=[d for d in cfg["definitions"] if d["schedule_id"]==sid]
+        if (cfg["config_sha256"]!=n["config_sha256"] or len(defs)!=1 or digest(defs[0])!=n["definition_sha256"]
+            or not defs[0]["enabled"] or expiry(n["expires_at"])!=expiry(n["nominated_at"])+timedelta(seconds=defs[0]["interval_seconds"])):
+            raise ValueError("scheduler_history_config_changed")
+        if sequence>r["history_start_sequence"]:
+            raw=con.execute("SELECT receipt_json FROM cognitive_autonomy_nomination_history WHERE schedule_id=? AND sequence=?",(sid,sequence-1)).fetchone()
+            if raw is None or checked(raw[0],"nomination_sha256")["nomination_sha256"]!=n["previous_nomination_sha256"]:
+                raise ValueError("scheduler_history_predecessor_changed")
+    return n
 
 def preview(con,*,environ=None):
     desired=policy(environ);old=config(con)
@@ -155,6 +212,8 @@ def reconcile(con,expected_revision,now,*,environ=None,expected_preview_sha256=N
         raise PermissionError("scheduler_preview_stale")
     if type(expected_revision) is not int or old["revision"]!=expected_revision:
         raise PermissionError("scheduler_config_revision_changed")
+    if old["revision"] and current<expiry(old["changed_at"]):
+        raise PermissionError("scheduler_clock_regressed")
     if old["revision"] and old["definitions"]==desired:
         return old
     if old["revision"]>=MAX_REVISIONS:
@@ -189,7 +248,11 @@ def reconcile(con,expected_revision,now,*,environ=None,expected_preview_sha256=N
             if con.execute("SELECT 1 FROM cognitive_autonomy_schedules WHERE job_key=?",(job_key(definition),)).fetchone():
                 raise PermissionError("scheduler_duplicate_job")
             next_due=current+timedelta(seconds=definition["interval_seconds"])
+        floor=previous.get("history_start_sequence") if prior else None
+        if prior and last is not None and floor is None:
+            floor=last["sequence"]
         r=seal({"schema":SCHEMA,"definition":definition,"config_revision":revision,
+            **({"history_start_sequence":floor} if floor is not None else {}),
             "config_sha256":receipt["config_sha256"],"next_due":stamp(next_due),"changed_at":stamp(current),
             "nomination_count":count,"last_nomination_sha256":last_sha,"execution_allowed":False,
             "grants_authority":False},"schedule_sha256")
@@ -197,6 +260,9 @@ def reconcile(con,expected_revision,now,*,environ=None,expected_preview_sha256=N
     con.execute("INSERT INTO cognitive_autonomy_schedule_config VALUES(?,?)",(revision,json.dumps(receipt,sort_keys=True)))
     for sid,definition,prior,r in changes:
         if prior:
+            previous,last=prior
+            if last is not None and previous.get("history_start_sequence") is None:
+                archive(con,sid,last)
             con.execute("UPDATE cognitive_autonomy_schedules SET config_revision=?,next_due=?,receipt_json=? WHERE schedule_id=?",
                 (revision,r["next_due"],json.dumps(r,sort_keys=True),sid))
         else:
@@ -227,15 +293,24 @@ def nominate(con,schedule_id,expected_config_revision,expected_schedule_sha256,n
     count=r["nomination_count"]+1
     if count>1000000:
         raise PermissionError("scheduler_nomination_limit")
+    floor=r.get("history_start_sequence",last["sequence"] if last else count)
+    if count-floor+1>MAX_RETAINED_NOMINATIONS:
+        raise PermissionError("scheduler_nomination_history_capacity")
     receipt=seal({"schema":SCHEMA,"schedule_id":schedule_id,"owner":definition["owner"],
         "job_key":job_key(definition),"sequence":count,"config_revision":cfg["revision"],
         "schedule_sha256":r["schedule_sha256"],"due_at":r["next_due"],"nominated_at":stamp(current),
+        "config_sha256":cfg["config_sha256"],"definition_sha256":digest(definition),
+        "expires_at":stamp(current+timedelta(seconds=definition["interval_seconds"])),
+        "previous_nomination_sha256":last["nomination_sha256"] if last else None,
         "mode_sha256":mode["mode_sha256"],"worker_claimed":False,"dispatch_performed":False,
         "execution_allowed":False,"grants_authority":False},"nomination_sha256")
     new=seal({**{k:v for k,v in r.items() if k!="schedule_sha256"},
         "next_due":stamp(current+timedelta(seconds=definition["interval_seconds"])),
-        "nomination_count":count,"last_nomination_sha256":receipt["nomination_sha256"]},"schedule_sha256")
+        "nomination_count":count,"last_nomination_sha256":receipt["nomination_sha256"],"history_start_sequence":floor},"schedule_sha256")
     if con.execute("UPDATE cognitive_autonomy_schedules SET next_due=?,last_nomination_json=?,receipt_json=? WHERE schedule_id=? AND receipt_json=?",
         (new["next_due"],json.dumps(receipt,sort_keys=True),json.dumps(new,sort_keys=True),schedule_id,json.dumps(r,sort_keys=True))).rowcount!=1:
         raise PermissionError("scheduler_nomination_conflict")
+    if last is not None and r.get("history_start_sequence") is None:
+        archive(con,schedule_id,last)
+    archive(con,schedule_id,receipt)
     return receipt

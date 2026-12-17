@@ -181,6 +181,8 @@ def materialize(con,nomination,now):
     if (nomination["config_revision"]!=r["config_revision"] or expected_due!=expiry(r["next_due"])
         or ("expires_at" in nomination and expiry(nomination["expires_at"])!=expected_due)):
         raise PermissionError("autonomy_task_nomination_revision_changed")
+    from services.fabric import msc_autonomy_maintenance_windows as windows
+    windows.require_allowed(r["definition"],current)
     require_no_dispatch_hold(con,sid)
     require_no_pending_attempt(con,sid)
     require_retry_admission(con,sid,current)
@@ -272,6 +274,8 @@ def require_current(con,task,now,environ):
         and r["project"]==task["project"] and r["action"]==task["action"] and r["enabled"]]
     if len(match)!=1 or now>=expiry(task["expires_at"]):
         raise PermissionError("autonomy_task_schedule_expired_or_disabled")
+    from services.fabric import msc_autonomy_maintenance_windows as windows
+    windows.require_allowed(match[0],now)
 
 def transition(con,task_id,expected_revision,expected_task_sha256,target,reason,now,*,environ=None,dependency_sha256=None):
     scheduler.tx(con);current=clock(now);task=load(con,task_id)

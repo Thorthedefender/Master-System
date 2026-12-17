@@ -13,6 +13,7 @@ from services.fabric.msc_autonomy_allowlist import ACTIONS,ALLOW
 from services.fabric import msc_autonomy_cadence as cadence
 from services.fabric import msc_autonomy_pause as admission
 from services.fabric import msc_autonomy_missed_runs as missed_runs
+from services.fabric import msc_autonomy_maintenance_windows as windows
 
 SCHEMA="MSC-AUTONOMY-SCHEDULER-1.0"
 ENV="MSC_MASTER_AUTONOMY_SCHEDULES"
@@ -55,7 +56,7 @@ def validate_rows(rows):
         raise ValueError("scheduler_policy_size_invalid")
     ids=set(); jobs=set()
     for r in rows:
-        if type(r) is not dict or set(r) not in (FIELDS,FIELDS|{"missed_run_policy"}):
+        if type(r) is not dict or not FIELDS<=set(r) or not set(r)<=FIELDS|{"missed_run_policy","maintenance_windows"}:
             raise ValueError("scheduler_definition_invalid")
         if any(type(r[k]) is not str or not ID.fullmatch(r[k]) for k in ("schedule_id","owner")):
             raise ValueError("scheduler_identity_invalid")
@@ -65,6 +66,8 @@ def validate_rows(rows):
             raise ValueError("scheduler_definition_invalid")
         if type(r.get("missed_run_policy",missed_runs.DEFAULT)) is not str or r.get("missed_run_policy",missed_runs.DEFAULT) not in missed_runs.POLICIES:
             raise ValueError("scheduler_missed_policy_invalid")
+        if "maintenance_windows" in r:
+            windows.validate(r["maintenance_windows"])
         job=job_key(r)
         if r["schedule_id"] in ids or job in jobs:
             raise ValueError("scheduler_duplicate_identity_or_job")
@@ -303,6 +306,7 @@ def nominate(con,schedule_id,expected_config_revision,expected_schedule_sha256,n
         raise PermissionError("scheduler_not_due_or_clock_regressed")
     if last and current<expiry(last["nominated_at"]):
         raise PermissionError("scheduler_clock_regressed")
+    window=windows.require_allowed(definition,current)
     count=r["nomination_count"]+1
     if count>1000000:
         raise PermissionError("scheduler_nomination_limit")
@@ -316,6 +320,7 @@ def nominate(con,schedule_id,expected_config_revision,expected_schedule_sha256,n
         "expires_at":stamp(current+timedelta(seconds=definition["interval_seconds"])),
         "previous_nomination_sha256":last["nomination_sha256"] if last else None,
         **missed_runs.assess(definition,r["next_due"],current),
+        "maintenance_window":window,
         "mode_sha256":mode["mode_sha256"],"worker_claimed":False,"dispatch_performed":False,
         "execution_allowed":False,"grants_authority":False},"nomination_sha256")
     new=seal({**{k:v for k,v in r.items() if k!="schedule_sha256"},

@@ -11,6 +11,7 @@ from services.fabric.msc_autonomy_modes import clock,status
 from services.fabric.msc_autonomy_allowlist import ALLOW
 from services.fabric import msc_autonomy_scheduler as scheduler
 from services.fabric import msc_autonomy_missed_runs as missed_runs
+from services.fabric import msc_autonomy_maintenance_windows as windows
 
 SCHEMA="MSC-AUTONOMY-DUE-INVENTORY-1.0"
 MAX_PAGE=8
@@ -86,7 +87,10 @@ def page(con,expected_revision,now,*,limit=MAX_PAGE,environ=None):
             continue
         if expiry(r["changed_at"])>current:
             raise PermissionError("scheduler_clock_regressed")
-        items.append({"schedule_id":sid,"next_due":due,"schedule_sha256":r["schedule_sha256"],
+        window=windows.assess(definition,current)
+        if not window["allowed"]:
+            continue
+        items.append({"maintenance_window":window,"schedule_id":sid,"next_due":due,"schedule_sha256":r["schedule_sha256"],
                       "owner":definition["owner"],"action":definition["action"],
                       "config_revision":cfg["revision"],"claim_allowed":False,
                       "missed_run_preview":missed_runs.assess(definition,due,current)})

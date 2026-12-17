@@ -12,6 +12,7 @@ from services.fabric.msc_autonomy_modes import clock,status as mode_status
 from services.fabric.msc_autonomy_allowlist import ACTIONS,ALLOW
 from services.fabric import msc_autonomy_cadence as cadence
 from services.fabric import msc_autonomy_pause as admission
+from services.fabric import msc_autonomy_missed_runs as missed_runs
 
 SCHEMA="MSC-AUTONOMY-SCHEDULER-1.0"
 ENV="MSC_MASTER_AUTONOMY_SCHEDULES"
@@ -54,7 +55,7 @@ def validate_rows(rows):
         raise ValueError("scheduler_policy_size_invalid")
     ids=set(); jobs=set()
     for r in rows:
-        if type(r) is not dict or set(r)!=FIELDS:
+        if type(r) is not dict or set(r) not in (FIELDS,FIELDS|{"missed_run_policy"}):
             raise ValueError("scheduler_definition_invalid")
         if any(type(r[k]) is not str or not ID.fullmatch(r[k]) for k in ("schedule_id","owner")):
             raise ValueError("scheduler_identity_invalid")
@@ -62,6 +63,8 @@ def validate_rows(rows):
             or type(r["enabled"]) is not bool or type(r["interval_seconds"]) is not int
             or not MIN_INTERVAL<=r["interval_seconds"]<=MAX_INTERVAL):
             raise ValueError("scheduler_definition_invalid")
+        if type(r.get("missed_run_policy",missed_runs.DEFAULT)) is not str or r.get("missed_run_policy",missed_runs.DEFAULT) not in missed_runs.POLICIES:
+            raise ValueError("scheduler_missed_policy_invalid")
         job=job_key(r)
         if r["schedule_id"] in ids or job in jobs:
             raise ValueError("scheduler_duplicate_identity_or_job")
@@ -167,6 +170,10 @@ def historical_nomination(con,sid,sequence):
         if (cfg["config_sha256"]!=n["config_sha256"] or len(defs)!=1 or digest(defs[0])!=n["definition_sha256"]
             or not defs[0]["enabled"] or expiry(n["expires_at"])!=expiry(n["nominated_at"])+timedelta(seconds=defs[0]["interval_seconds"])):
             raise ValueError("scheduler_history_config_changed")
+        if "nomination_disposition" in n:
+            expected=missed_runs.assess(defs[0],n["due_at"],expiry(n["nominated_at"]))
+            if any(n.get(k)!=v for k,v in expected.items()):
+                raise ValueError("scheduler_history_missed_policy_changed")
         if sequence>r["history_start_sequence"]:
             raw=con.execute("SELECT receipt_json FROM cognitive_autonomy_nomination_history WHERE schedule_id=? AND sequence=?",(sid,sequence-1)).fetchone()
             if raw is None or checked(raw[0],"nomination_sha256")["nomination_sha256"]!=n["previous_nomination_sha256"]:
@@ -196,6 +203,8 @@ def preview(con,*,environ=None):
         changes.append({"schedule_id":sid,"change":change,"previous_enabled":before["enabled"] if before else None,
             "next_enabled":effective["enabled"],"previous_interval_seconds":before["interval_seconds"] if before else None,
             "next_interval_seconds":effective["interval_seconds"],
+            "previous_missed_run_policy":before.get("missed_run_policy",missed_runs.DEFAULT) if before else None,
+            "next_missed_run_policy":effective.get("missed_run_policy",missed_runs.DEFAULT),
             "existing_due_time_preserved_if_unchanged":change=="unchanged"})
     result={"schema":SCHEMA,"config_revision":old["revision"],"config_sha256":old["config_sha256"],
         "desired_policy_sha256":digest(desired),"registry_sha256":digest(rows),"changes":changes,
@@ -302,6 +311,7 @@ def nominate(con,schedule_id,expected_config_revision,expected_schedule_sha256,n
         "config_sha256":cfg["config_sha256"],"definition_sha256":digest(definition),
         "expires_at":stamp(current+timedelta(seconds=definition["interval_seconds"])),
         "previous_nomination_sha256":last["nomination_sha256"] if last else None,
+        **missed_runs.assess(definition,r["next_due"],current),
         "mode_sha256":mode["mode_sha256"],"worker_claimed":False,"dispatch_performed":False,
         "execution_allowed":False,"grants_authority":False},"nomination_sha256")
     new=seal({**{k:v for k,v in r.items() if k!="schedule_sha256"},

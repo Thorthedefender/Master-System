@@ -1622,6 +1622,8 @@ class CognitiveCycleEngine:
             autonomy_tasks.require_no_pending_attempt(con,schedule_id)
             autonomy_tasks.require_retry_admission(con,schedule_id,now)
             nomination=autonomy_scheduler.nominate(con,schedule_id,expected_config_revision,expected_schedule_sha256,now)
+            if nomination.get("nomination_disposition")=="SKIPPED_MISSED":
+                return {"nomination":nomination,"task":None,"skipped":True,"execution_allowed":False}
             task=autonomy_tasks.materialize(con,nomination,now)
             return {"nomination":nomination,"task":task,"execution_allowed":False}
 

@@ -159,6 +159,8 @@ def materialize(con,nomination,now):
         or nomination.get("nomination_sha256")!=digest({k:v for k,v in nomination.items() if k!="nomination_sha256"})
         or nomination.get("worker_claimed") is not False or nomination.get("dispatch_performed") is not False):
         raise PermissionError("autonomy_task_nomination_invalid")
+    if nomination.get("nomination_disposition","NOMINATED")!="NOMINATED":
+        raise PermissionError("autonomy_task_missed_slot_skipped")
     if scheduler.historical_nomination(con,sid,nomination["sequence"])!=nomination:
         raise PermissionError("autonomy_task_nomination_invalid")
     r,last=row;tid=identity(nomination)

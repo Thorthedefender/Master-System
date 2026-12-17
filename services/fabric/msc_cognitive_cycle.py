@@ -136,6 +136,7 @@ from services.fabric.msc_planning_replay import capture as capture_planning_repl
 import math
 from services.fabric.msc_plan_approval import DDL as PLAN_REVIEW_DDL, authorize as authorize_plan_review, review_receipt as plan_review_receipt, store_or_check as store_or_check_plan_review
 from services.fabric.msc_source_dependencies import index as source_index, validate_current, verify_current_cycle
+from services.fabric import msc_source_withdrawal as source_withdrawal
 from services.fabric.msc_replay_cache import bind_dependencies,native_dependencies
 from services.fabric.msc_private_reasoning_telemetry import measure, completed, summary as telemetry_summary
 from services.fabric.msc_context_manifest import explicit_scope
@@ -265,6 +266,7 @@ class CognitiveCycleEngine:
             con.executescript(autonomy_health_diagnosis.DDL)
             con.executescript(autonomy_recovery.DDL)
             con.executescript(autonomy_outcome.DDL)
+            con.executescript(source_withdrawal.DDL)
 
     @staticmethod
     def _observation_facts(observations: dict[str, Any]) -> dict[str, Any]:
@@ -503,6 +505,7 @@ class CognitiveCycleEngine:
         evidence["replay_cache_policy"]=replay_cache_receipt({"goal":goal,"observations":observations,"constraints":constraints},current_context().receipt(),explicit_scope())
         source_args={"goal":goal,"memory":memory_recall,"world":world_context,"reasoning":reasoning,"logical":logical}
         evidence["source_dependencies"]=source_index(**source_args)
+        evidence["source_dependency_registry"]=source_withdrawal.manifest(evidence["source_dependencies"])
         cache_deps=evidence["source_dependencies"]
         if domain_receipt["typed"]:
             cache_deps={**cache_deps,"domain_receipt_sha256":domain_receipt["native_evidence"]["receipt_sha256"]}
@@ -785,7 +788,7 @@ class CognitiveCycleEngine:
         verify_candidate(result,current_context().run_id)
         checkpoint()
         enter_stage("disposition")
-        verify_current_cycle(self,result)
+        verify_current_cycle(self,result,require_registered=False)
         recheck_domain()
         now = _now()
         with self._lock, self._connect() as con:
@@ -798,8 +801,21 @@ class CognitiveCycleEngine:
                 "INSERT INTO cognitive_cycles VALUES(?,?,?,?,?,?)",
                 (cycle_id, goal, json.dumps(observations, sort_keys=True), json.dumps(constraints), json.dumps(result, sort_keys=True), now),
             )
+            source_withdrawal.register(con,cycle_id,evidence["source_dependency_registry"])
             checkpoint()
         return {"ok": True, "cycle": result, "created_at": now}
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def withdraw_reasoning_source(self,lane,reference,token):
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            return source_withdrawal.withdraw(con,lane,reference,token,datetime.now(timezone.utc))
+
+    def withdrawn_source_dependents(self,lane,reference,*,after="",limit=8):
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN")
+            return source_withdrawal.affected(con,lane,reference,after=after,limit=limit)
 
     @contextual("feedback")
     @arbitrate_cognitive_write

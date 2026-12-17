@@ -39,6 +39,12 @@ def validate_current(engine,*,goal,memory,world,reasoning,logical):
     """
     checkpoint()
     try:
+        if getattr(engine,"db_path",None) is not None:
+            from contextlib import closing
+            from services.fabric import msc_source_withdrawal as withdrawal
+            receipt=withdrawal.manifest(index(goal=goal,memory=memory,world=world,reasoning=reasoning,logical=logical))
+            with closing(engine._connect()) as con:
+                withdrawal.require_keys(con,receipt["source_keys"])
         if memory["items"] and (engine.memory is None or not engine.memory.recheck_context_records(goal,memory["items"])):
             raise ContextHold(["retained_memory_withdrawn_or_revised"])
         if reasoning["associations"] and not engine.fabric.recheck_context_associations(goal,reasoning["associations"]):
@@ -73,11 +79,21 @@ def cycle_args(cycle):
     return {"goal":cycle["goal"],"memory":cycle["memory_recall"],"world":cycle["world_context"],
         "reasoning":cycle["associative_reasoning"],"logical":cycle["logic"]}
 
-def verify_current_cycle(engine,cycle):
+def verify_current_cycle(engine,cycle,*,require_registered=True):
     args=cycle_args(cycle)
     if canonical(index(**args))!=canonical(cycle["evidence"]["source_dependencies"]):
         raise ContextHold(["native_source_dependency_receipt_mismatch"])
     validate_current(engine,**args)
+    registry=cycle["evidence"].get("source_dependency_registry")
+    if registry is not None:
+        from contextlib import closing
+        from services.fabric import msc_source_withdrawal as withdrawal
+        if canonical(registry)!=canonical(withdrawal.manifest(index(**args))):
+            raise ContextHold(["native_source_reverse_index_changed"])
+        if require_registered:
+            with closing(engine._connect()) as con:
+                withdrawal.verify_registered(con,cycle["cycle_id"],registry)
+                withdrawal.require_keys(con,registry["source_keys"])
     # Historical domain receipts do not carry current authority. Revalidate
     # the exact separate grant and source metadata at every disposition,
     # including executive disposition and later plan review.

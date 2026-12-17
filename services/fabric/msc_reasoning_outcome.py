@@ -25,7 +25,8 @@ CONFLICT_GAPS=frozenset({"unresolved_competing_claims","reasoning_conflict","mul
 SOURCE_GAPS=frozenset({"retained_memory_withdrawn_or_revised","retained_association_withdrawn_or_revised",
     "retained_world_unavailable","retained_world_revision_changed","retained_world_withdrawn_or_stale",
     "retained_world_revision_unavailable","retained_rule_revision_changed","native_source_revalidation_unavailable",
-    "native_source_dependency_receipt_mismatch","replay_source_dependencies_invalidated"})
+    "native_source_dependency_receipt_mismatch","replay_source_dependencies_invalidated",
+    "native_source_explicitly_withdrawn","native_source_reverse_index_changed","native_domain_evidence_changed","reasoning_scope_grant_changed"})
 MODEL_GAPS=frozenset({"configured_reasoning_model_unavailable","reasoning_model_adapter_unavailable",
     "reasoning_model_capability_mismatch","invalid_reasoning_fallback_configuration","reasoning_fallback_exhausted"})
 # Never copy exception messages or caller-provided gap names to a response.

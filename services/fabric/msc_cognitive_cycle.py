@@ -124,6 +124,7 @@ from services.fabric import msc_autonomy_task_expiry as autonomy_task_expiry
 from services.fabric import msc_autonomy_curiosity as autonomy_curiosity
 from services.fabric import msc_autonomy_health_diagnosis as autonomy_health_diagnosis
 from services.fabric import msc_autonomy_preauthorized_recovery as autonomy_recovery
+from services.fabric import msc_autonomy_outcome_verification as autonomy_outcome
 from services.fabric.msc_plan_approval import policy as autonomy_review_policy, expiry as autonomy_expiry
 from services.fabric import msc_decision_feedback as decision_feedback
 from services.fabric import msc_decision_timeline as decision_timeline
@@ -259,6 +260,7 @@ class CognitiveCycleEngine:
             con.executescript(autonomy_curiosity.DDL)
             con.executescript(autonomy_health_diagnosis.DDL)
             con.executescript(autonomy_recovery.DDL)
+            con.executescript(autonomy_outcome.DDL)
 
     @staticmethod
     def _observation_facts(observations: dict[str, Any]) -> dict[str, Any]:
@@ -1620,6 +1622,18 @@ class CognitiveCycleEngine:
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             return autonomy_recovery.apply(con,task_id,action,preview_sha256,token,datetime.now(timezone.utc))
+
+    def autonomy_task_outcome_status(self,task_id):
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN")
+            return autonomy_outcome.assess_task(con,task_id,datetime.now(timezone.utc))
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def verify_autonomy_local_outcome(self,grant_id,proof_kind):
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            return autonomy_outcome.verify_local(con,grant_id,proof_kind,datetime.now(timezone.utc))
 
     def autonomy_health_diagnosis_inventory(self):
         with self._lock,self._connect() as con:

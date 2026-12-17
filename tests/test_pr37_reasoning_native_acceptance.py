@@ -38,3 +38,8 @@ class NativeAcceptanceTests(unittest.TestCase):
     def test_actual_native_executive_negative(self):
         checks,elapsed=a.run_case(a.CASES[2],"executive")
         self.assertTrue(all(checks.values()),checks)
+    def test_incomplete_baseline_cannot_certify_comparison(self):
+        baseline=report();baseline["rows"][0]["checks"]["completed"]=False
+        r=a.compare(baseline,report())
+        self.assertFalse(r["native_gate_passed"])
+        self.assertEqual(r["baseline_incomplete_cases"],[baseline["rows"][0]["id"]])

@@ -74,7 +74,8 @@ def main():
         from services.fabric.msc_reasoning_native_acceptance import compare as compare_native
         report=compare(json.loads(fixture.read_text(encoding="utf-8")),baseline["synthetic"],candidate["synthetic"])
         report["native_full_cycle"]=compare_native(baseline["native"],candidate["native"])
-        report["end_to_end_acceptance_granted"]=bool(report["synthetic_gate_passed"] and report["native_full_cycle"]["native_gate_passed"])
+        report["native_fixture_gate_passed"]=bool(report["synthetic_gate_passed"] and report["native_full_cycle"]["native_gate_passed"])
+        report["end_to_end_acceptance_granted"]=False # live system acceptance is a separate gate
         report["native_harness_sha256"]=harness_hashes[2]
         if harness_hashes!=[hashlib.sha256(p.read_bytes()).hexdigest() for p in (harness,fixture,native_harness)]:
             raise ValueError("acceptance_harness_changed")
@@ -83,7 +84,7 @@ def main():
         if clean_revision(a)!=BASELINE or clean_revision(b)!=candidate_revision:
             raise ValueError("acceptance_worktree_changed")
         print(json.dumps(report,sort_keys=True,indent=2,allow_nan=False))
-        return 0 if report["end_to_end_acceptance_granted"] else 1
+        return 0 if report["native_fixture_gate_passed"] else 1
     except Exception:
         print(json.dumps({"schema":"MSC-REASONING-ACCEPTANCE-1.0","status":"measurement_unavailable",
                           synthetic_gate_passed":False,"end_to_end_acceptance_granted":False,"deployment_authorized":False}))

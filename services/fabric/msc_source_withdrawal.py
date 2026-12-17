@@ -23,7 +23,9 @@ CREATE TABLE IF NOT EXISTS cognitive_source_reverse_dependencies(
     source_key TEXT NOT NULL,PRIMARY KEY(cycle_id,source_key));
 CREATE INDEX IF NOT EXISTS idx_cognitive_source_reverse_key ON cognitive_source_reverse_dependencies(source_key,cycle_id);
 CREATE TABLE IF NOT EXISTS cognitive_source_withdrawals(
-    source_key TEXT PRIMARY KEY,grant_id TEXT NOT NULL UNIQUE,receipt_json TEXT NOT NULL);"""
+    source_key TEXT PRIMARY KEY,grant_id TEXT NOT NULL UNIQUE,receipt_json TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS cognitive_source_withdrawal_tombstones(
+    source_key TEXT PRIMARY KEY,receipt_sha256 TEXT NOT NULL);"""
 
 def digest(v):
     return hashlib.sha256(canonical(v)).hexdigest()
@@ -59,13 +61,16 @@ def verify_registered(con,cycle_id,receipt):
 
 def load(con,source_key):
     row=con.execute("SELECT grant_id,receipt_json FROM cognitive_source_withdrawals WHERE source_key=?",(source_key,)).fetchone()
-    if row is None:
+    pin=con.execute("SELECT receipt_sha256 FROM cognitive_source_withdrawal_tombstones WHERE source_key=?",(source_key,)).fetchone()
+    if row is None and pin is None:
         return None
+    if row is None or pin is None:
+        raise ContextHold(["native_source_withdrawal_history_gap"])
     from services.fabric.msc_plan_approval import expiry
     r=json.loads(row[1])
     if (type(r) is not dict or r.get("schema")!=SCHEMA or r.get("source_key")!=source_key
         or r.get("grant_id")!=row[0] or r.get("withdrawn") is not True or r.get("grants_authority") is not False
-        or r.get("receipt_sha256")!=digest({k:v for k,v in r.items() if k!="receipt_sha256"})):
+        or r.get("receipt_sha256")!=pin[0] or r.get("receipt_sha256")!=digest({k:v for k,v in r.items() if k!="receipt_sha256"})):
         raise ValueError("source_withdrawal_receipt_invalid")
     expiry(r["recorded_at"])
     return r
@@ -120,6 +125,7 @@ def withdraw(con,lane,reference,token,now,*,environ=None):
         "historical_records_deleted":False,"automatic_reauthorization":False}
     r={**material,"receipt_sha256":digest(material)}
     con.execute("INSERT INTO cognitive_source_withdrawals VALUES(?,?,?)",(source_key,grant["grant_id"],json.dumps(r,sort_keys=True)))
+    con.execute("INSERT INTO cognitive_source_withdrawal_tombstones VALUES(?,?)",(source_key,r["receipt_sha256"]))
     return r
 
 def affected(con,lane,reference,*,after="",limit=8):

@@ -57,3 +57,11 @@ class WithdrawalTests(unittest.TestCase):
         self.withdraw()
         self.con.execute("UPDATE cognitive_source_withdrawals SET receipt_json='{}'")
         with self.assertRaises(ValueError):w.require_keys(self.con,self.receipt["source_keys"])
+    def test_deleted_withdrawal_receipt_does_not_restore_access(self):
+        self.withdraw()
+        self.con.execute("DELETE FROM cognitive_source_withdrawals")
+        with self.assertRaises(ContextHold):w.require_keys(self.con,self.receipt["source_keys"])
+    def test_deleted_tombstone_does_not_restore_access(self):
+        self.withdraw()
+        self.con.execute("DELETE FROM cognitive_source_withdrawal_tombstones")
+        with self.assertRaises(ContextHold):w.require_keys(self.con,self.receipt["source_keys"])

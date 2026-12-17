@@ -94,6 +94,8 @@ def verify_cycle_replay(cycle):
     obs,_=split_relationship_claims(obs)
     obs,_=strip_claims(obs)
     obs=filter_goal_metadata(strip_controls(obs))
+    if "native_evidence" in evidence.get("domain_adapter",{}):
+        obs.pop("domain_request",None)
     multiple=inspect_goals(cycle["goal"],cycle["observations"],cycle["constraints"])["multiple_goals"]
     seed={**obs,**{x["key"]:x["value"] for x in evidence["declarations"]}}
     snapshot=cycle["logic"]["rule_replay_snapshot"]

@@ -13,23 +13,30 @@ import re
 SCHEMA="MSC-COGNITIVE-CONTEXT-MANIFEST-1.0"
 _EXPLICIT=ContextVar("msc_explicit_reasoning_scope",default=False)
 _CACHE_GRANT=ContextVar("msc_reasoning_cache_grant",default=None)
+_DOMAIN_SCOPE=ContextVar("msc_native_domain_scope",default=(None,None))
 _MAX_ROWS=320
 _MAX_RECORD_BYTES=262144
 _TOKEN=re.compile(r"[a-z0-9][a-z0-9_-]{1,63}",re.I)
 
 
 @contextmanager
-def bind_preflight(receipt):
+def bind_preflight(receipt,*,entrypoint=None):
     # Called by native HTTP adapters only, after their own preflight validation.
     explicit=(receipt.get("mode")=="explicit_scoped_envelope"
               and receipt.get("explicit_scope_grant_checked") is True)
     token=_EXPLICIT.set(explicit)
     grant=_CACHE_GRANT.set(receipt.get("cache_grant_binding") if explicit else None)
+    domain=_DOMAIN_SCOPE.set((entrypoint,receipt.get("domain_grant_binding")) if explicit else (None,None))
     try:
         yield
     finally:
+        _DOMAIN_SCOPE.reset(domain)
         _CACHE_GRANT.reset(grant)
         _EXPLICIT.reset(token)
+
+
+def current_domain_scope():
+    return _DOMAIN_SCOPE.get()
 
 
 def current_cache_grant():

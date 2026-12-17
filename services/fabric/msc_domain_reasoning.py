@@ -59,6 +59,10 @@ def inspect(observations,scoped):
 
 def verify_cycle_domain(cycle):
     expected=inspect(cycle["observations"],cycle["context_manifest"]["scope_admission_checked"])
-    if canonical(expected)!=canonical(cycle["evidence"]["domain_adapter"]):
+    stored=cycle["evidence"]["domain_adapter"]
+    if "native_evidence" in stored:
+        from services.fabric.msc_native_domain_metadata import verify_native
+        return verify_native(expected,stored)
+    if canonical(expected)!=canonical(stored):
         raise ValueError("domain_adapter_receipt_mismatch")
     return expected

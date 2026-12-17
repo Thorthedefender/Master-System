@@ -155,6 +155,7 @@ def preflight_http(body,headers,*,environ=None):
     inputs,size=validate_inputs(body.get("goal"),body.get("observations"),body.get("constraints"))
     explicit="reasoning_request" in body
     binding=None
+    domain_binding=None
     if explicit:
         if type(body.get("contract_revision")) is not int or body["contract_revision"]!=1:
             raise ValueError("reasoning_explicit_contract_required")
@@ -177,10 +178,15 @@ def preflight_http(body,headers,*,environ=None):
         config={TOKEN_HASH_ENV:config.get(TOKEN_HASH_ENV,"")}
         _authorize(headers,config)
         binding=grant_binding(config)
+    if "domain_request" in inputs["observations"]:
+        from services.fabric.msc_domain_reasoning import inspect
+        from services.fabric.msc_native_domain_metadata import authorize
+        inspect(inputs["observations"],explicit)
+        domain_binding=authorize(inputs["observations"],headers,environ=environ)
     return inputs,{"schema":SCHEMA,"status":"validated","mode":"explicit_scoped_envelope" if explicit else "legacy_shared_compatibility",
                    "input_bytes":size,"budget":dict(NATIVE_BUDGET),"output_schema":OUTPUT_SCHEMA,
                    "evidence_scope":{"project":"legacy-shared","sources":list(SOURCE_LANES)},
-                   "cache_grant_binding":binding,
+                   "cache_grant_binding":binding,"domain_grant_binding":domain_binding,
                    "explicit_scope_grant_checked":explicit,"source_level_grants_verified":False,
                    "project_isolation_verified":False,"hard_runtime_budget_enforced":False,
                    "grants_authority":False,"external_execution_allowed":False}

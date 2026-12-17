@@ -293,7 +293,7 @@ class H(master.H):
             if route == "/api/brain/cycle":
                 inputs,preflight = preflight_http(body,self.headers)
                 phase="runtime"
-                with bind_preflight(preflight):
+                with bind_preflight(preflight,entrypoint=self.runtime_entrypoint):
                     result = CYCLE_ENGINE.run(**inputs)
                 result = {**result,"reasoning_preflight":preflight,"reasoning_outcome":reasoning_success(result)}
             elif route == "/api/brain/feedback":

@@ -56,6 +56,8 @@ from services.fabric.msc_replay_cache import cache_scope, receipt as replay_cach
 from services.fabric.msc_conclusion_revision import snapshot as conclusion_snapshot, verify_cycle_revision, compare as compare_conclusions
 from services.fabric.msc_evidence_rationale import build as build_rationale, verify_cycle_rationale, history_preview
 from services.fabric.msc_domain_reasoning import inspect as inspect_domain, verify_cycle_domain
+from services.fabric import msc_native_domain_metadata as native_domain
+from services.fabric.msc_context_manifest import current_domain_scope
 from services.fabric.msc_long_context_preservation import check as check_long_context, verify_cycle_long_context
 from services.fabric.msc_reasoning_intent import inspect as inspect_intent, verify_cycle_intent
 from services.fabric.msc_multi_goal_context import inspect as inspect_goals, filter_goal_metadata, verify_cycle_goals, GOAL_METADATA
@@ -358,6 +360,14 @@ class CognitiveCycleEngine:
 
     def _run_candidate(self,goal,observations,constraints,cycle_id,journal,budget):
         domain_receipt=inspect_domain(observations,explicit_scope())
+        if domain_receipt["typed"]:
+            entrypoint,grant=current_domain_scope()
+            domain_receipt=native_domain.read(observations,explicit_scope(),self.db_path.parent,entrypoint,grant)
+        def recheck_domain():
+            if domain_receipt["typed"]:
+                entrypoint,grant=current_domain_scope()
+                if native_domain.read(observations,explicit_scope(),self.db_path.parent,entrypoint,grant)!=domain_receipt:
+                    raise ValueError("native_domain_evidence_changed")
         intent_receipt=inspect_intent(goal,observations,constraints)
         multi_goal_receipt=inspect_goals(goal,observations,constraints)
         arbitration=assess_arbitration(goal,observations,constraints,explicit_scope())
@@ -389,6 +399,8 @@ class CognitiveCycleEngine:
         grounded_observations,relationship_grounding = split_relationship_claims(grounded_observations)
         grounded_observations,_ = strip_claims(grounded_observations)
         grounded_observations=filter_goal_metadata(strip_controls(grounded_observations))
+        if domain_receipt["typed"]:
+            grounded_observations.pop("domain_request",None)
         premises = [*constraints]
         premises.extend(f"{key}={value}" for key, value in grounded_observations.items())
         recall_query = "\n".join([goal, *premises])
@@ -450,13 +462,20 @@ class CognitiveCycleEngine:
             "requires_human_approval": True,
             "may_execute": False,
         }
+        if domain_receipt["typed"]:
+            runtime_facts["native_domain_metadata"]=domain_receipt["native_evidence"]["projection"]
         facts = {**grounded_observations, **runtime_facts}
         def prepare_sources(snapshot):
             from services.fabric.msc_rule_revision_replay import digest as rule_digest
             source_args={"goal":goal,"memory":memory_recall,"world":world_context,"reasoning":reasoning,
                          "logical":{"rule_set_projection":{"sha256":rule_digest(snapshot["rules"])}}}
-            bind_dependencies(source_index(**source_args),lambda:validate_current(self,**source_args),
-                              namespace=getattr(self,"_replay_namespace",None))
+            deps=source_index(**source_args)
+            if domain_receipt["typed"]:
+                deps={**deps,"domain_receipt_sha256":domain_receipt["native_evidence"]["receipt_sha256"]}
+            def guard():
+                validate_current(self,**source_args)
+                recheck_domain()
+            bind_dependencies(deps,guard,namespace=getattr(self,"_replay_namespace",None))
         with native_dependencies(prepare_sources):
             logical = self.logic.evaluate(facts, protected_keys=set(facts) | SAFETY_KEYS, blocked_key=lambda key: multi_goal_receipt["multiple_goals"] or identity_key(key) or relationship_key(key) or causal_key(key) or control_key(key) or key in GOAL_METADATA,preserve_conflicts=True)
         manifest = build_manifest(goal=goal,constraints=constraints,observations=observations,
@@ -479,7 +498,13 @@ class CognitiveCycleEngine:
         evidence["replay_cache_policy"]=replay_cache_receipt({"goal":goal,"observations":observations,"constraints":constraints},current_context().receipt(),explicit_scope())
         source_args={"goal":goal,"memory":memory_recall,"world":world_context,"reasoning":reasoning,"logical":logical}
         evidence["source_dependencies"]=source_index(**source_args)
-        bind_dependencies(evidence["source_dependencies"],lambda:validate_current(self,**source_args),namespace=getattr(self,"_replay_namespace",None))
+        cache_deps=evidence["source_dependencies"]
+        if domain_receipt["typed"]:
+            cache_deps={**cache_deps,"domain_receipt_sha256":domain_receipt["native_evidence"]["receipt_sha256"]}
+        def guard():
+            validate_current(self,**source_args)
+            recheck_domain()
+        bind_dependencies(cache_deps,guard,namespace=getattr(self,"_replay_namespace",None))
         evidence["rule_revision_replay"]=verify_replay(logical,facts)
         contradiction_graph=build_graph(evidence,world_context)
         if contradiction_graph["count"]:
@@ -753,6 +778,7 @@ class CognitiveCycleEngine:
         checkpoint()
         enter_stage("disposition")
         verify_current_cycle(self,result)
+        recheck_domain()
         now = _now()
         with self._lock, self._connect() as con:
             con.execute("BEGIN IMMEDIATE")

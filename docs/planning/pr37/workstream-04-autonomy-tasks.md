@@ -34,8 +34,8 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-172 | Task dependencies | Children await verified prerequisites; failure holds. | PARTIAL_VALIDATION_PENDING |
 | PR37-173 | Cross-run conflict locks | Competing mutations serialized; independent work continues. | PARTIAL_VALIDATION_PENDING |
 | PR37-174 | Resource admission | CPU/memory/disk reserve checked before claim. | PARTIAL_VALIDATION_PENDING |
-| PR37-175 | Active run deduplication | Equivalent objective/scope/revision yields one active run. | OPEN |
-| PR37-176 | Task expiry | Expired tasks cannot execute after outage. | OPEN |
+| PR37-175 | Active run deduplication | Equivalent objective/scope/revision yields one active run. | PARTIAL_VALIDATION_PENDING |
+| PR37-176 | Task expiry | Expired tasks cannot execute after outage. | PARTIAL_VALIDATION_PENDING |
 | PR37-177 | Recurring schedule revision | Changes only future runs; past receipts immutable. | OPEN |
 | PR37-178 | Missed-run policy | Skip or bounded catch-up; no limitless replay. | OPEN |
 | PR37-179 | Maintenance windows | Timezone-aware permitted windows and explicit exceptions. | OPEN |
@@ -180,4 +180,8 @@ PR37-171 `ab11c37`: separately authenticated exact-revision resume grant, stable
 
 PR37-173 `084d60a`: server-derived project/capability conflict key, atomic unique lock acquisition at reservation, lifecycle event and exact reservation digest binding, conflict checks in fairness and new attempt start, conservative retained locks for unresolved work, explicit legacy fallback. PARTIAL: local review capability scope only; no arbitrary target mutation, cross-process external-send adapter, or actual multi-project support (native registry remains legacy-shared). PR37-174 `5c471da`: Linux CPU affinity/cgroup-v2 quota and load proxy, host/cgroup memory headroom, actual SQLite-volume free disk, logical active reservation accounting, pre-claim capacity denial and lease-bound measurement receipt. PARTIAL: no native worker quota reservation, live resource-pressure validation, continuous measurement at dispatch or cgroup-v1 support. Eighteen new regression methods submitted but unexecuted. Provisional two active reservations, 250 millicores/128 MiB memory/64 MiB disk per review, baseline 256 MiB memory and 512 MiB free disk. Unknown metrics fail closed; host load is not CPU utilization and may conservatively deny container admission. Additive conflict-lock table and prior lease reconciliation, migrations/rollback, load and real target race tests outstanding. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
 
-Next scoped transaction: PR37-175 (Active run deduplication).
+## PR37 implementation batch 175–176
+
+PR37-175 `93e632a`: canonical active review-run key from exact objective, scope and selected verified plan revision material, unique partial SQLite index, bounded validated active scan and conservative legacy objective/scope fence, prevention of new budget allocation for duplicate active runs, explicit terminal release, pause/stop checks at native review-run open/charge. PARTIAL: material identity rather than semantic paraphrase equivalence; no native execution worker or distributed deduplication; legacy keyless active runs require explicit closure, index migration/rollback and contention tests outstanding. PR37-176 `e877fa3`: exclusive task deadline and clock checks before new/repeated attempt start, stale lease rejection, nomination config/time-window fence, exact-revision explicit expiry and bounded keyset sweep, preservation of unresolved attempts and conflict locks, latest expired attempt recovery into uncertainty without terminal reopening. PARTIAL: native local review only; no external dispatch boundary, automatic outage scheduler, or independently verified external outcomes. Seventeen regression methods submitted but unexecuted. Provisional active-run scan cap 1024 and expiry page max 32 (default eight). No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+Next scoped transaction: PR37-177 (Recurring schedule revision).

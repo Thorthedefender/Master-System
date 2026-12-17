@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128, 137, 143, 146–148 and 156–157 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–155 and 158–174 partially implemented, validation pending; 175–500 remain OPEN. No transaction formally accepted.
+Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128, 137, 143, 146–148 and 156–157 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–155 and 158–176 partially implemented, validation pending; 177–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -211,8 +211,8 @@ Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 11
 | PR37-172 | PARTIAL_VALIDATION_PENDING | Task dependencies |
 | PR37-173 | PARTIAL_VALIDATION_PENDING | Cross-run conflict locks |
 | PR37-174 | PARTIAL_VALIDATION_PENDING | Resource admission |
-| PR37-175 | OPEN | Active run deduplication |
-| PR37-176 | OPEN | Task expiry |
+| PR37-175 | PARTIAL_VALIDATION_PENDING | Active run deduplication |
+| PR37-176 | PARTIAL_VALIDATION_PENDING | Task expiry |
 | PR37-177 | OPEN | Recurring schedule revision |
 | PR37-178 | OPEN | Missed-run policy |
 | PR37-179 | OPEN | Maintenance windows |
@@ -1067,4 +1067,8 @@ PR37-171 `ab11c37`: separately authenticated exact-revision resume grant, stable
 
 PR37-173 `084d60a`: server-derived project/capability conflict key, atomic unique lock acquisition at reservation, lifecycle event and exact reservation digest binding, conflict checks in fairness and new attempt start, conservative retained locks for unresolved work, explicit legacy fallback. PARTIAL: local review capability scope only; no arbitrary target mutation, cross-process external-send adapter, or actual multi-project support (native registry remains legacy-shared). PR37-174 `5c471da`: Linux CPU affinity/cgroup-v2 quota and load proxy, host/cgroup memory headroom, actual SQLite-volume free disk, logical active reservation accounting, pre-claim capacity denial and lease-bound measurement receipt. PARTIAL: no native worker quota reservation, live resource-pressure validation, continuous measurement at dispatch or cgroup-v1 support. Eighteen new regression methods submitted but unexecuted. Provisional two active reservations, 250 millicores/128 MiB memory/64 MiB disk per review, baseline 256 MiB memory and 512 MiB free disk. Unknown metrics fail closed; host load is not CPU utilization and may conservatively deny container admission. Additive conflict-lock table and prior lease reconciliation, migrations/rollback, load and real target race tests outstanding. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
 
-Next scoped transaction: PR37-175 (Active run deduplication).
+## PR37 implementation batch 175–176
+
+PR37-175 `93e632a`: canonical active review-run key from exact objective, scope and selected verified plan revision material, unique partial SQLite index, bounded validated active scan and conservative legacy objective/scope fence, prevention of new budget allocation for duplicate active runs, explicit terminal release, pause/stop checks at native review-run open/charge. PARTIAL: material identity rather than semantic paraphrase equivalence; no native execution worker or distributed deduplication; legacy keyless active runs require explicit closure, index migration/rollback and contention tests outstanding. PR37-176 `e877fa3`: exclusive task deadline and clock checks before new/repeated attempt start, stale lease rejection, nomination config/time-window fence, exact-revision explicit expiry and bounded keyset sweep, preservation of unresolved attempts and conflict locks, latest expired attempt recovery into uncertainty without terminal reopening. PARTIAL: native local review only; no external dispatch boundary, automatic outage scheduler, or independently verified external outcomes. Seventeen regression methods submitted but unexecuted. Provisional active-run scan cap 1024 and expiry page max 32 (default eight). No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+Next scoped transaction: PR37-177 (Recurring schedule revision).

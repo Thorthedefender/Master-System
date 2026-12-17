@@ -1631,6 +1631,8 @@ class CognitiveCycleEngine:
                 raise PermissionError("autonomy_dispatch_report_required")
             if target=="RESERVED" or reason=="reservation_released":
                 raise PermissionError("autonomy_review_lease_required")
+            if target=="EXPIRED" and reason=="schedule_window_expired":
+                return autonomy_task_expiry.settle(con,task_id,expected_revision,expected_task_sha256,now)["task"]
             return autonomy_tasks.transition(con,task_id,expected_revision,expected_task_sha256,target,reason,now)
 
     @contextual("cycle")

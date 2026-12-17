@@ -62,3 +62,14 @@ class TaskExpiryTests(unittest.TestCase):
         with self.assertRaises(PermissionError):e.require_live(self.task,self.now-timedelta(seconds=1))
         for kw in ({"limit":True},{"limit":33},{"after":"bad"}):
             with self.assertRaises(ValueError):e.sweep(self.con,self.now,**kw)
+    def test_schedule_edit_cannot_extend_unmaterialized_nomination(self):
+        import json
+        from services.fabric import msc_autonomy_scheduler as s
+        from tests.test_pr37_autonomy_scheduler import definition
+        self.now=expiry(self.task["expires_at"])
+        sid=self.task["schedule_id"]
+        pin=s.schedule_row(self.con,sid)[0]
+        nomination=s.nominate(self.con,sid,1,pin["schedule_sha256"],self.now,environ=self.e)
+        revised={**self.e,s.ENV:json.dumps([definition(interval_seconds=120)])}
+        s.reconcile(self.con,1,self.now,environ=revised)
+        with self.assertRaises(PermissionError):t.materialize(self.con,nomination,self.now)

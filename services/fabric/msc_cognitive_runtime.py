@@ -15,6 +15,7 @@ from __future__ import annotations
 from typing import Any
 from services.system.msc_master_runtime_context import contextual, current_context
 from services.system.msc_master_write_arbitration import arbitrate_cognitive_write
+from services.fabric.msc_completed_candidate_reuse import reuse_completed
 from services.system.msc_cross_store_snapshot import partial_read
 from services.fabric.msc_reasoning_request import validate_inputs
 from services.fabric.msc_cognitive_lifecycle import StageJournal, verify_candidate
@@ -91,6 +92,7 @@ class CognitiveRuntimeCoordinator:
 
     @contextual("cycle")
     @arbitrate_cognitive_write
+    @reuse_completed("executive")
     def run(self, *, goal: str, observations: dict[str, Any] | None = None,
             constraints: list[str] | None = None) -> dict[str, Any]:
         inputs,_ = validate_inputs(goal,observations,constraints)

@@ -23,6 +23,7 @@ from services.system.msc_master_runtime_context import contextual, current_conte
 from services.system.msc_cross_store_snapshot import partial_read, store_available
 from services.fabric.msc_evidence_envelope import evidence_envelope, SAFETY_KEYS
 from services.system.msc_master_write_arbitration import arbitrate_cognitive_write
+from services.fabric.msc_completed_candidate_reuse import reuse_completed
 from services.fabric.msc_reasoning_request import validate_inputs
 from services.fabric.msc_cognitive_lifecycle import DDL as STAGE_DDL, StageJournal, verify_candidate, read_receipts, recent_receipts
 from services.fabric.msc_context_manifest import build_manifest, require_sources
@@ -341,6 +342,7 @@ class CognitiveCycleEngine:
 
     @contextual("cycle")
     @arbitrate_cognitive_write
+    @reuse_completed("core")
     def run(self, *, goal: str, observations: dict[str, Any] | None = None,
             constraints: list[str] | None = None) -> dict[str, Any]:
         inputs,_ = validate_inputs(goal,observations,constraints)

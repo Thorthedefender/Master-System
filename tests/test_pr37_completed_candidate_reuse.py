@@ -60,3 +60,21 @@ class CompletedReuseTests(unittest.TestCase):
         self.path.rename(other)
         with sqlite3.connect(self.path) as con:con.execute("CREATE TABLE replacement(x)")
         with self.assertRaises(ValueError):watch.version()
+    def test_revoked_opt_in_does_not_dispatch_fresh_cycle(self):
+        self.run_once()
+        with patch.object(r,"current_cache_grant",return_value=None):
+            with self.assertRaises(PermissionError):self.run_once()
+        self.assertEqual(self.calls,1)
+    def test_nested_core_is_not_reused_inside_fresh_executive(self):
+        self.run_once()
+        owner=SimpleNamespace(cycle_engine=self.engine,attention_store=None)
+        self.addCleanup(r.discard,owner)
+        @r.reuse_completed("executive")
+        def executive(owner,**inputs):
+            return self.run_once()
+        first=executive(owner,goal="review")
+        self.assertEqual(self.calls,2)
+        second=executive(owner,goal="review")
+        self.assertEqual(self.calls,2)
+        self.assertEqual(first["cycle"],second["cycle"])
+        self.assertEqual(second["completed_candidate_reuse"]["lane"],"executive")

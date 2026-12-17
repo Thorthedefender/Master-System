@@ -128,7 +128,11 @@ def reuse_completed(lane):
                 return fn(owner,goal=goal,observations=observations,constraints=constraints)
             inputs,_=validate_inputs(goal,observations,constraints)
             grant=current_cache_grant()
-            if not completed_reuse_requested() or not grant or not eligible(inputs):
+            requested=completed_reuse_requested()
+            if requested and not grant:
+                discard(owner)
+                raise PermissionError("candidate_reuse_current_grant_required")
+            if not requested or not eligible(inputs):
                 discard(owner)
                 return fn(owner,**inputs)
             engine=getattr(owner,"cycle_engine",owner)
@@ -157,20 +161,30 @@ def reuse_completed(lane):
                 except (OSError,sqlite3.Error,ValueError,TypeError,KeyError,AttributeError):
                     pass
                 discard(owner)
+            if current_cache_grant()!=grant:
+                raise PermissionError("candidate_reuse_grant_changed")
             watch=None
+            readonly_before=None
             try:
                 watch=Watch(paths_for(owner,lane))
+                # Memory and World Model are read-only in a native cycle.
+                # Do not publish if either changed during its computation.
+                readonly_paths={Path(s.db_path).absolute() for s in (engine.memory,engine.world) if s is not None}
+                readonly_before={i:v for i,v in enumerate(watch.version()) if watch.rows[i][0] in readonly_paths}
             except (OSError,sqlite3.Error,ValueError,TypeError,AttributeError):
                 pass
             token=_NESTED.set(True)
             try:
                 result=fn(owner,**inputs)
-                if watch is not None:
+                if current_cache_grant()!=grant:
+                    raise PermissionError("candidate_reuse_grant_changed")
+                if watch is not None and readonly_before is not None:
                     try:
                         version=watch.version()
                         validate_result(engine,result,lane)
                         raw=canonical(result)
-                        if (len(raw)<=MAX_BYTES and watch.version()==version
+                        if (len(raw)<=MAX_BYTES and all(version[i]==v for i,v in readonly_before.items())
+                            and watch.version()==version
                             and current_cache_grant()==grant and request_key(inputs,lane,grant)==key):
                             owner._completed_candidate_reuse={"key":key,"raw":raw,"watch":watch,
                                 "version":version,"at":time.monotonic()}

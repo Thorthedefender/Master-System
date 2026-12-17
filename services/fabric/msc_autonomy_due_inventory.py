@@ -90,6 +90,12 @@ def page(con,expected_revision,now,*,limit=MAX_PAGE,environ=None):
         window=windows.assess(definition,current)
         if not window["allowed"]:
             continue
+        if definition.get("idle_only") is True:
+            from services.fabric import msc_autonomy_idle_catalog as idle
+            try:
+                idle.require_idle(con,definition,current,environ=environ)
+            except PermissionError:
+                continue
         items.append({"maintenance_window":window,"schedule_id":sid,"next_due":due,"schedule_sha256":r["schedule_sha256"],
                       "owner":definition["owner"],"action":definition["action"],
                       "config_revision":cfg["revision"],"claim_allowed":False,

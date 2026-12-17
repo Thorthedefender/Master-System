@@ -56,7 +56,7 @@ def validate_rows(rows):
         raise ValueError("scheduler_policy_size_invalid")
     ids=set(); jobs=set()
     for r in rows:
-        if type(r) is not dict or not FIELDS<=set(r) or not set(r)<=FIELDS|{"missed_run_policy","maintenance_windows"}:
+        if type(r) is not dict or not FIELDS<=set(r) or not set(r)<=FIELDS|{"missed_run_policy","maintenance_windows","idle_only"}:
             raise ValueError("scheduler_definition_invalid")
         if any(type(r[k]) is not str or not ID.fullmatch(r[k]) for k in ("schedule_id","owner")):
             raise ValueError("scheduler_identity_invalid")
@@ -68,6 +68,8 @@ def validate_rows(rows):
             raise ValueError("scheduler_missed_policy_invalid")
         if "maintenance_windows" in r:
             windows.validate(r["maintenance_windows"])
+        if "idle_only" in r and (type(r["idle_only"]) is not bool or (r["idle_only"] and ACTIONS[r["action"]][4]!="metadata_read")):
+            raise ValueError("scheduler_idle_definition_invalid")
         job=job_key(r)
         if r["schedule_id"] in ids or job in jobs:
             raise ValueError("scheduler_duplicate_identity_or_job")
@@ -307,6 +309,10 @@ def nominate(con,schedule_id,expected_config_revision,expected_schedule_sha256,n
     if last and current<expiry(last["nominated_at"]):
         raise PermissionError("scheduler_clock_regressed")
     window=windows.require_allowed(definition,current)
+    idle_receipt=None
+    if definition.get("idle_only") is True:
+        from services.fabric import msc_autonomy_idle_catalog as idle
+        idle_receipt=idle.require_idle(con,definition,current,environ=environ)
     count=r["nomination_count"]+1
     if count>1000000:
         raise PermissionError("scheduler_nomination_limit")
@@ -321,6 +327,7 @@ def nominate(con,schedule_id,expected_config_revision,expected_schedule_sha256,n
         "previous_nomination_sha256":last["nomination_sha256"] if last else None,
         **missed_runs.assess(definition,r["next_due"],current),
         "maintenance_window":window,
+        **({"idle_catalog":idle_receipt} if idle_receipt else {}),
         "mode_sha256":mode["mode_sha256"],"worker_claimed":False,"dispatch_performed":False,
         "execution_allowed":False,"grants_authority":False},"nomination_sha256")
     new=seal({**{k:v for k,v in r.items() if k!="schedule_sha256"},

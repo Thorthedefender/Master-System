@@ -150,7 +150,7 @@ def persist_event(con,e):
     con.execute("INSERT INTO cognitive_autonomy_task_events VALUES(?,?,?)",
                 (e["task_id"],e["revision"],json.dumps(e,sort_keys=True)))
 
-def materialize(con,nomination,now):
+def materialize(con,nomination,now,*,environ=None):
     """Use the current persisted nomination, never caller-invented task work."""
     scheduler.tx(con);current=clock(now)
     sid=nomination["schedule_id"]
@@ -183,6 +183,10 @@ def materialize(con,nomination,now):
         raise PermissionError("autonomy_task_nomination_revision_changed")
     from services.fabric import msc_autonomy_maintenance_windows as windows
     windows.require_allowed(r["definition"],current)
+    if r["definition"].get("idle_only") is True:
+        from services.fabric import msc_autonomy_idle_catalog as idle
+        if idle.require_idle(con,r["definition"],current,environ=environ)!=nomination.get("idle_catalog"):
+            raise PermissionError("autonomy_idle_nomination_grant_changed")
     require_no_dispatch_hold(con,sid)
     require_no_pending_attempt(con,sid)
     require_retry_admission(con,sid,current)
@@ -276,6 +280,9 @@ def require_current(con,task,now,environ):
         raise PermissionError("autonomy_task_schedule_expired_or_disabled")
     from services.fabric import msc_autonomy_maintenance_windows as windows
     windows.require_allowed(match[0],now)
+    if match[0].get("idle_only") is True:
+        from services.fabric import msc_autonomy_idle_catalog as idle
+        idle.require_idle(con,match[0],now,environ=environ,exclude_task_id=task["task_id"])
 
 def transition(con,task_id,expected_revision,expected_task_sha256,target,reason,now,*,environ=None,dependency_sha256=None):
     scheduler.tx(con);current=clock(now);task=load(con,task_id)

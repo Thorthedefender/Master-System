@@ -1588,6 +1588,12 @@ class CognitiveCycleEngine:
             con.execute("BEGIN")
             return autonomy_scheduler.historical_nomination(con,schedule_id,sequence)
 
+    def preview_autonomy_idle_work(self):
+        from services.fabric import msc_autonomy_idle_catalog as idle
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN")
+            return idle.preview(con,datetime.now(timezone.utc))
+
     def preview_autonomy_schedules(self):
         with self._lock,self._connect() as con:
             con.execute("BEGIN")

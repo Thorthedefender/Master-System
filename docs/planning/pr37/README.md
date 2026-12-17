@@ -33,7 +33,7 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 ## Master transaction ledger
 
-Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128, 137, 143, 146–148 and 156–157 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–155 and 158–178 partially implemented, validation pending; 179–500 remain OPEN. No transaction formally accepted.
+Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128, 137, 143, 146–148 and 156–157 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–155 and 158–180 partially implemented, validation pending; 181–500 remain OPEN. No transaction formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|
@@ -215,8 +215,8 @@ Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 11
 | PR37-176 | PARTIAL_VALIDATION_PENDING | Task expiry |
 | PR37-177 | PARTIAL_VALIDATION_PENDING | Recurring schedule revision |
 | PR37-178 | PARTIAL_VALIDATION_PENDING | Missed-run policy |
-| PR37-179 | OPEN | Maintenance windows |
-| PR37-180 | OPEN | Idle workload policy |
+| PR37-179 | PARTIAL_VALIDATION_PENDING | Maintenance windows |
+| PR37-180 | PARTIAL_VALIDATION_PENDING | Idle workload policy |
 | PR37-181 | OPEN | Curiosity proposals |
 | PR37-182 | OPEN | Health-triggered diagnosis |
 | PR37-183 | OPEN | Preauthorized recovery automation |
@@ -1075,4 +1075,8 @@ PR37-175 `93e632a`: canonical active review-run key from exact objective, scope 
 
 PR37-177 `713ac0a`: append-only nomination history linked to original config/definition digest, original deadline and predecessor, latest-head/count and adjacent receipt consistency checks, historical read-only receipt lookup, idempotent historical task receipt retrieval, future-only new nomination config binding, clock-regression checks, lazy preservation of last legacy nomination. PARTIAL: earlier overwritten pre-upgrade nominations cannot be reconstructed, existing materialized tasks remain conservatively held after policy revision until normal expiry/closure; no automatic reauthorization or migration validation. PR37-178 `b808daf`: explicit optional per-schedule coalesce_one (default) and skip_missed policy, constant-work lag/slot arithmetic, persisted skipped-slot count and disposition, no catch-up bursts, due-inventory preview and skipped decision materialization denial. PARTIAL: no background outage scheduler, bounded catch-up execution adapter, or live load/clock validation. Seventeen new regression methods submitted but unexecuted. Provisional history cap 4096 retained nomination decisions per schedule; exhaustion fails closed, no archival policy yet. A skip consumes a decision sequence but creates no task; a full missed interval is the skip threshold. Both policies advance next due to observation time plus current interval; no fixed-phase replay. Additive table migration/rollback, database contention and historical integrity performance verification outstanding. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
 
-Next scoped transaction: PR37-179 (Maintenance windows).
+## PR37 implementation batch 179–180
+
+PR37-179 `1c75ca8`: optional IANA-zone weekly maintenance windows, half-open local boundaries, overnight/week rollover, explicit nonoverlapping UTC-instant allow/deny exceptions, DST fold handling, config validation and due/nomination/materialization/claim/start checks, historical window policy pin. PARTIAL: legacy schedules remain unrestricted unless configured, no external dispatch adapter or tzdata deployment verification; both repeated fall-back wall-clock folds allowed and nonexistent spring times never occur. PR37-180 `a67e38e`: opt-in idle_only metadata-read schedules, separate server-configured exact owner/definition/expiry catalog approval, no invented objectives, ordinary due work and active/unresolved local work precedence, mode/pause/window/retry/conflict gates, immutable catalog approval receipt, no implicit grant refresh. PARTIAL: server configuration owner label is not independently authenticated per-owner authorization; no background idle worker or external execution adapter. Eighteen new regression methods submitted but unexecuted. Provisional limits sixteen weekly windows and sixteen exceptions per schedule, each exception max 24 hours, catalog max 32 entries. Safe local release/ack paths bypass new-work window/catalog gates but retain original lease and policy checks. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+Next scoped transaction: PR37-181 (Curiosity proposals).

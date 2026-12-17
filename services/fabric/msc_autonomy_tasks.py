@@ -263,7 +263,7 @@ def require_retry_admission(con,sid,now):
     from services.fabric import msc_autonomy_retry_classification as retry
     retry.require_retry_admission(con,sid,now)
 
-def require_current(con,task,now,environ):
+def require_current(con,task,now,environ,*,new_work=True):
     from services.fabric import msc_autonomy_task_expiry as deadline
     deadline.require_live(task,now)
     require_no_dispatch_hold(con,task["schedule_id"])
@@ -279,10 +279,14 @@ def require_current(con,task,now,environ):
     if len(match)!=1 or now>=expiry(task["expires_at"]):
         raise PermissionError("autonomy_task_schedule_expired_or_disabled")
     from services.fabric import msc_autonomy_maintenance_windows as windows
-    windows.require_allowed(match[0],now)
-    if match[0].get("idle_only") is True:
-        from services.fabric import msc_autonomy_idle_catalog as idle
-        idle.require_idle(con,match[0],now,environ=environ,exclude_task_id=task["task_id"])
+    if new_work:
+        windows.require_allowed(match[0],now)
+        if match[0].get("idle_only") is True:
+            from services.fabric import msc_autonomy_idle_catalog as idle
+            receipt=idle.require_idle(con,match[0],now,environ=environ,exclude_task_id=task["task_id"])
+            nomination=scheduler.historical_nomination(con,task["schedule_id"],task["nomination_sequence"])
+            if nomination["nomination_sha256"]!=task["nomination_sha256"] or nomination.get("idle_catalog")!=receipt:
+                raise PermissionError("autonomy_idle_nomination_grant_changed")
 
 def transition(con,task_id,expected_revision,expected_task_sha256,target,reason,now,*,environ=None,dependency_sha256=None):
     scheduler.tx(con);current=clock(now);task=load(con,task_id)
@@ -311,7 +315,7 @@ def transition(con,task_id,expected_revision,expected_task_sha256,target,reason,
             if verify(raw,"event_sha256")["reason"] in ("dispatch_uncertain","retry_classification_hold"):
                 raise PermissionError("autonomy_dispatch_reconciliation_required")
         require_no_pending_attempt(con,task["schedule_id"])
-        require_current(con,task,current,environ)
+        require_current(con,task,current,environ,new_work=reason!="reservation_released")
         if target=="RESERVED" or reason=="review_revalidated":
             from services.fabric import msc_autonomy_pause as admission
             admission.require_open(con)

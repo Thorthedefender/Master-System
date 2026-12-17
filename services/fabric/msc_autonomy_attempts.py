@@ -134,7 +134,7 @@ def acknowledge(con,tid,generation,holder,token,expected_start_sha256,reason,now
         elif hold["lease_sha256"]!=lease["lease_sha256"]:
             raise PermissionError("autonomy_attempt_hold_lease_mismatch")
     else:
-        leases.current_lease(con,tid,generation,holder,token,current,environ=environ)
+        leases.current_lease(con,tid,generation,holder,token,current,environ=environ,new_work=False)
     return append_ack(con,prior["start"],reason,current,hold)
 
 def recover(con,tid,revision,task_sha,now,*,environ=None):

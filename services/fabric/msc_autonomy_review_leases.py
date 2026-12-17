@@ -59,18 +59,18 @@ def claim(con,tid,revision,task_sha,holder,seconds,now,*,environ=None,resource_s
                 (tid,generation,json.dumps(receipt,sort_keys=True)))
     return {"lease":receipt,"token":token,"task":reserved,"execution_allowed":False}
 
-def current_lease(con,tid,generation,holder,token,now,*,environ=None):
+def current_lease(con,tid,generation,holder,token,now,*,environ=None,new_work=True):
     scheduler.tx(con);current=clock(now);r=load(con,tid);task=tasks.load(con,tid)
     if (r is None or type(generation) is not int or generation!=r["generation"] or holder!=r["holder"]
         or type(token) is not str or len(token)!=64 or digest(token)!=r["token_sha256"]
         or not expiry(r["issued_at"])<=current<expiry(r["expires_at"])
         or task["state"]!="RESERVED" or (task["revision"],task["task_sha256"])!=(r["task_revision"],r["task_sha256"])):
         raise PermissionError("autonomy_lease_fence_denied")
-    tasks.require_current(con,task,current,environ)
+    tasks.require_current(con,task,current,environ,new_work=new_work)
     return task
 
 def release(con,tid,generation,holder,token,now,*,environ=None):
-    task=current_lease(con,tid,generation,holder,token,now,environ=environ)
+    task=current_lease(con,tid,generation,holder,token,now,environ=environ,new_work=False)
     return tasks.transition(con,tid,task["revision"],task["task_sha256"],"QUEUED","reservation_released",now,environ=environ)
 
 def recover(con,tid,revision,task_sha,now,*,environ=None):

@@ -56,3 +56,16 @@ class IdleCatalogTests(unittest.TestCase):
         e={**self.policy(self.d,other),i.ENV:json.dumps([self.gi])}
         self.assertIsNone(i.preview(self.con,self.now,environ=e)["selected"])
         with self.assertRaises(PermissionError):self.nominate(environ=e)
+    def test_replacement_grant_cannot_refresh_old_task(self):
+        n=self.nominate(environ=self.e);task=t.materialize(self.con,n,self.now,environ=self.e)
+        replacement={**self.gi,"grant_id":"replacement"}
+        with self.assertRaises(PermissionError):
+            t.require_current(self.con,task,self.now,{**self.e,i.ENV:json.dumps([replacement])})
+    def test_revocation_does_not_prevent_clean_reservation_release(self):
+        from services.fabric import msc_autonomy_review_leases as leases
+        from tests.test_pr37_autonomy_review_leases import RESOURCE_SAMPLE
+        self.con.commit();self.con.executescript(leases.DDL);self.con.execute("BEGIN IMMEDIATE")
+        n=self.nominate(environ=self.e);task=t.materialize(self.con,n,self.now,environ=self.e)
+        claim=leases.claim(self.con,task["task_id"],task["revision"],task["task_sha256"],"review-one",30,self.now,environ=self.e,resource_sample=RESOURCE_SAMPLE)
+        q=leases.release(self.con,task["task_id"],claim["lease"]["generation"],"review-one",claim["token"],self.now,environ=self.policy(self.d))
+        self.assertEqual(q["state"],"QUEUED")

@@ -175,6 +175,16 @@ def historical_nomination(con,sid,sequence):
         if (cfg["config_sha256"]!=n["config_sha256"] or len(defs)!=1 or digest(defs[0])!=n["definition_sha256"]
             or not defs[0]["enabled"] or expiry(n["expires_at"])!=expiry(n["nominated_at"])+timedelta(seconds=defs[0]["interval_seconds"])):
             raise ValueError("scheduler_history_config_changed")
+        if "maintenance_window" in n:
+            window=n["maintenance_window"]
+            if type(window) is not dict or window.get("allowed") is not True or window.get("policy_sha256")!=(digest(defs[0]["maintenance_windows"]) if "maintenance_windows" in defs[0] else None):
+                raise ValueError("scheduler_history_window_binding_invalid")
+        if defs[0].get("idle_only") is True:
+            idle=n.get("idle_catalog")
+            if (type(idle) is not dict or idle.get("definition_sha256")!=n["definition_sha256"]
+                or idle.get("mode_sha256")!=n["mode_sha256"] or expiry(idle["grant_expires_at"])<=expiry(n["nominated_at"])
+                or idle.get("execution_allowed") is not False or idle.get("grants_authority") is not False):
+                raise ValueError("scheduler_history_idle_binding_invalid")
         if "nomination_disposition" in n:
             expected=missed_runs.assess(defs[0],n["due_at"],expiry(n["nominated_at"]))
             if any(n.get(k)!=v for k,v in expected.items()):

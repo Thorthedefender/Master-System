@@ -1,8 +1,8 @@
-"""PR37-088: bounded run-local verified computation reuse.
+"""PR37-088: run-local and explicitly authorized cross-request pure rule reuse.
 
-Legacy shared stores cannot prove cross-request grant equivalence. Cache only
-pure replay outcomes within the same server-bound run; never a cycle, plan,
-authorization decision, mutable store read, or external tool response.
+Reuse only verified deterministic rule results after fresh native source checks.
+Never cache a whole cycle, plan, authorization decision, mutable store read,
+or external tool response. Legacy unscoped requests remain run-local.
 """
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -43,7 +43,8 @@ def cache_scope(inputs,runtime,scoped):
             raise ValueError("replay_cache_scope_replacement_denied")
         yield
         return
-    state={"key":key,"entries":OrderedDict(),"bytes":0,"dependency_key":None,"guard":None,"invalidated":False,
+    from services.fabric.msc_context_manifest import current_cache_grant
+    state={"grant":current_cache_grant() if scoped else None,"key":key,"entries":OrderedDict(),"bytes":0,"dependency_key":None,"guard":None,"invalidated":False,
            "cross_key":digest([inputs,{k:v for k,v in runtime.items() if k!="run_id"},scoped]),"namespace":None,"shared_hit":False}
     token=_ACTIVE.set(state)
     try:
@@ -73,12 +74,18 @@ def bind_dependencies(dependencies,guard,*,namespace=None):
     check_dependencies(state)
 
 def check_dependencies(state):
-    from services.fabric.msc_context_manifest import ContextHold
+    from services.fabric.msc_context_manifest import ContextHold,current_cache_grant
+    if state["grant"] is not None and current_cache_grant()!=state["grant"]:
+        state["invalidated"]=True
+        state["entries"].clear();state["bytes"]=0
+        raise ContextHold(["reasoning_scope_grant_changed"])
     if state["invalidated"]:
         raise ContextHold(["replay_source_dependencies_invalidated"])
     if state["guard"] is not None:
         try:
             state["guard"]()
+            if state["grant"] is not None and current_cache_grant()!=state["grant"]:
+                raise ContextHold(["reasoning_scope_grant_changed"])
         except Exception:
             state["invalidated"]=True
             state["entries"].clear()
@@ -95,7 +102,8 @@ def native_dependencies(builder):
 
 def prepare_native_snapshot(snapshot):
     builder=_NATIVE_BUILDER.get()
-    if builder is not None:
+    state=_ACTIVE.get()
+    if builder is not None and state is not None and state["grant"] is not None:
         builder(snapshot)
 
 def shared_key(state,snapshot,compute):
@@ -104,7 +112,7 @@ def shared_key(state,snapshot,compute):
     from services.fabric import msc_rule_revision_replay as replay
     from services.fabric.msc_context_manifest import current_cache_grant
     grant=current_cache_grant()
-    if (state is None or not grant or not state["namespace"] or state["guard"] is None
+    if (state is None or not grant or state["grant"]!=grant or not state["namespace"] or state["guard"] is None
         or state["dependency_key"] is None or compute is not replay.compute):
         return None
     return digest(["verified-native-rules-v1",grant,state["namespace"],state["cross_key"],
@@ -128,6 +136,10 @@ def shared_put(key,data):
     if key is None or len(data)>MAX_ENTRY_BYTES:
         return
     with _SHARED_LOCK:
+        # A hit must not extend the original verification lifetime.
+        old=_SHARED.get(key)
+        if old is not None and time.monotonic()-old[0]<SHARED_TTL:
+            return
         _SHARED.pop(key,None)
         while _SHARED and (len(_SHARED)>=SHARED_MAX_ENTRIES or sum(len(v[1]) for v in _SHARED.values())+len(data)>SHARED_MAX_BYTES):
             _SHARED.popitem(last=False)
@@ -164,7 +176,7 @@ def verified_outcome(snapshot,compute):
         return compute(snapshot)
     check_dependencies(state)
     raw=canonical(snapshot)
-    key=(state["key"],state["dependency_key"],hashlib.sha256(raw).hexdigest())
+    key=(state["key"],state["dependency_key"],compute,hashlib.sha256(raw).hexdigest())
     entries=state["entries"]
     if key in entries:
         data=entries[key]

@@ -136,8 +136,8 @@ def project(root,entrypoint,kind,data,actor):
     with closing(connect(root,"human-identity.sqlite3")) as ident:
         if kind=="identity":
             target=data["person_ref"];access=person_access(ident,actor,target)
-            row=ident.execute("SELECT display_name,status,updated_at FROM people WHERE person_id=?",(target,)).fetchone()
-            matches=row["display_name"]==data["reported_identity"]
+            row=ident.execute("SELECT display_name=? AS label_matches,updated_at FROM people WHERE person_id=?",(data["reported_identity"],target)).fetchone()
+            matches=bool(row["label_matches"])
             return {"kind":"native_identity_record","active_record":True,"reported_label_matches_record":matches,
                 "identity_confirmed":False},domain.digest([target,row["updated_at"],matches,access])
         if kind=="relational":

@@ -58,3 +58,22 @@ class CrossRequestCacheTests(unittest.TestCase):
             with patch.object(c.time,"monotonic",return_value=31):
                 self.run_once("two",{"x":1})
             self.assertEqual(self.calls,4)
+    def test_revocation_during_bound_run_invalidates_cache(self):
+        from services.fabric.msc_context_manifest import ContextHold
+        with patch.dict(os.environ,ENV),patch.object(r,"compute",self.compute):
+            _,receipt=preflight_http(body(),{"Authorization":"Bearer "+TOKEN},environ=ENV)
+            with bind_preflight(receipt),c.cache_scope(INPUT,context("one"),True):
+                c.bind_dependencies({"revision":"one"},lambda:None,namespace="engine")
+                c.verified_outcome({"x":1},r.compute)
+                c.publish_verified({"x":1},r.compute,{"facts":{"x":1}})
+                with patch.dict(os.environ,{TOKEN_HASH_ENV:"0"*64}):
+                    with self.assertRaises(ContextHold):c.initial_outcome({"x":1},r.compute)
+                with self.assertRaises(ContextHold):c.verified_outcome({"x":1},r.compute)
+    def test_cache_hit_does_not_extend_initial_ttl(self):
+        with patch.dict(os.environ,ENV),patch.object(r,"compute",self.compute),patch.object(c.time,"monotonic",return_value=0):
+            self.run_once("one",{"x":1})
+            with patch.object(c.time,"monotonic",return_value=29):
+                self.run_once("two",{"x":1})
+            with patch.object(c.time,"monotonic",return_value=31):
+                self.run_once("three",{"x":1})
+            self.assertEqual(self.calls,4)

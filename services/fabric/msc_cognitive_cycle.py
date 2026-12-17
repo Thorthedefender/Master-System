@@ -361,6 +361,9 @@ class CognitiveCycleEngine:
     def _run_candidate(self,goal,observations,constraints,cycle_id,journal,budget):
         domain_receipt=inspect_domain(observations,explicit_scope())
         if domain_receipt["typed"]:
+            from services.fabric.msc_context_manifest import current_cache_grant
+            if current_cache_grant() is None:
+                raise PermissionError("native_domain_current_reasoning_grant_required")
             entrypoint,grant=current_domain_scope()
             domain_receipt=native_domain.read(observations,explicit_scope(),self.db_path.parent,entrypoint,grant)
         def recheck_domain():

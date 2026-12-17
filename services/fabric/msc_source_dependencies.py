@@ -78,3 +78,16 @@ def verify_current_cycle(engine,cycle):
     if canonical(index(**args))!=canonical(cycle["evidence"]["source_dependencies"]):
         raise ContextHold(["native_source_dependency_receipt_mismatch"])
     validate_current(engine,**args)
+    # Historical domain receipts do not carry current authority. Revalidate
+    # the exact separate grant and source metadata at every disposition,
+    # including executive disposition and later plan review.
+    domain=cycle["evidence"].get("domain_adapter",{})
+    if "native_evidence" in domain:
+        from services.fabric.msc_context_manifest import current_domain_scope,explicit_scope,current_cache_grant
+        from services.fabric.msc_native_domain_metadata import read
+        entrypoint,pin=current_domain_scope()
+        if current_cache_grant() is None:
+            raise ContextHold(["native_domain_current_reasoning_grant_required"])
+        if canonical(read(cycle["observations"],explicit_scope(),engine.db_path.parent,entrypoint,pin))!=canonical(domain):
+            raise ContextHold(["native_domain_evidence_changed"])
+    checkpoint()

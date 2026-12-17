@@ -68,7 +68,7 @@ def load(con):
         if delta is not None and delta<timedelta(seconds=MIN_SAMPLE_SECONDS):
             raise ValueError("autonomy_health_sample_cadence_invalid")
         state,events=advance(state,r["sample"],seq,at,delta is None or delta>timedelta(seconds=MAX_SAMPLE_GAP),
-                             previous is not None and previous["mode_sha256"]!=r["mode_sha256"])
+                             previous is not None and (previous["mode_sha256"],previous["control_sha256"])!=(r["mode_sha256"],r["control_sha256"]))
         if (r["state"],r["events"])!=(state,events):
             raise ValueError("autonomy_health_state_mismatch")
         previous=r
@@ -79,6 +79,7 @@ def record(con,now,*,environ=None,sample=None):
     mode=status(con,environ=environ,now=current)
     if mode["effective_mode"]=="OFF":
         raise PermissionError("autonomy_health_mode_denied")
+    control=pause.load(con)
     old=load(con)
     seq=old["sequence"]+1 if old else 1
     delta=current-expiry(old["observed_at"]) if old else None
@@ -88,9 +89,9 @@ def record(con,now,*,environ=None,sample=None):
         raise PermissionError("autonomy_health_registry_capacity")
     actual=resources.measure(con) if sample is None else sample
     state,events=advance(old["state"] if old else initial(),actual,seq,current,delta is None or delta>timedelta(seconds=MAX_SAMPLE_GAP),
-                         old is not None and old["mode_sha256"]!=mode["mode_sha256"])
+                         old is not None and (old["mode_sha256"],old["control_sha256"])!=(mode["mode_sha256"],control["control_sha256"]))
     material={"schema":SCHEMA,"sequence":seq,"previous_sha256":old["sample_sha256"] if old else None,
-        "observed_at":scheduler.stamp(current),"sample":dict(actual),"mode_sha256":mode["mode_sha256"],
+        "observed_at":scheduler.stamp(current),"sample":dict(actual),"mode_sha256":mode["mode_sha256"],"control_sha256":control["control_sha256"],
         "state":state,"events":events,"execution_allowed":False,"grants_authority":False,
         "remediation_performed":False,"worker_claimed":False}
     r={**material,"sample_sha256":digest(material)}

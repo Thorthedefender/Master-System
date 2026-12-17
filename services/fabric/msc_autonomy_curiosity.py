@@ -31,6 +31,11 @@ def load(con,pid):
         or r.get("receipt_sha256")!=digest({k:v for k,v in r.items() if k!="receipt_sha256"})
         or any(r.get(k) is not False for k in ("execution_allowed","grants_authority","data_access_allowed","task_created","invocation_allowed"))):
         raise ValueError("autonomy_curiosity_receipt_invalid")
+    if type(r.get("evidence_revision")) is not int or not 1<=r["evidence_revision"]<=task["revision"]:
+        raise ValueError("autonomy_curiosity_evidence_revision_invalid")
+    event=con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? AND revision=?",(tid,r["evidence_revision"])).fetchone()
+    if event is None or tasks.verify(event[0],"event_sha256")["event_sha256"]!=r["evidence_event_sha256"]:
+        raise ValueError("autonomy_curiosity_evidence_event_changed")
     expiry(at)
     return r
 
@@ -63,6 +68,7 @@ def propose(con,tid,expected_task_sha256,kind,now,*,environ=None):
     material={"schema":SCHEMA,"proposal_id":pid,"task_id":tid,"nomination_sha256":task["nomination_sha256"],
         "project":task["project"],"owner":task["owner"],"evidence_sha256":expected_task_sha256,
         "kind":kind,"suggested_action":ACTION[kind],"mode_sha256":mode["mode_sha256"],
+        "evidence_revision":task["revision"],"evidence_event_sha256":task["last_event_sha256"],
         "created_at":scheduler.stamp(current),"status":"SUGGESTION_ONLY","execution_allowed":False,
         "grants_authority":False,"data_access_allowed":False,"task_created":False,"invocation_allowed":False}
     r={**material,"receipt_sha256":digest(material)}

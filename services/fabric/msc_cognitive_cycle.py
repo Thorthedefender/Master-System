@@ -121,6 +121,7 @@ from services.fabric import msc_autonomy_dependencies as autonomy_dependencies
 from services.fabric import msc_autonomy_conflict_locks as autonomy_conflict_locks
 from services.fabric import msc_autonomy_resource_admission as autonomy_resource_admission
 from services.fabric import msc_autonomy_task_expiry as autonomy_task_expiry
+from services.fabric import msc_autonomy_curiosity as autonomy_curiosity
 from services.fabric.msc_plan_approval import policy as autonomy_review_policy, expiry as autonomy_expiry
 from services.fabric import msc_decision_feedback as decision_feedback
 from services.fabric import msc_decision_timeline as decision_timeline
@@ -253,6 +254,7 @@ class CognitiveCycleEngine:
             con.execute(autonomy_due_inventory.DDL)
             con.executescript(autonomy_tasks.DDL)
             con.executescript(autonomy_review_leases.DDL)
+            con.executescript(autonomy_curiosity.DDL)
 
     @staticmethod
     def _observation_facts(observations: dict[str, Any]) -> dict[str, Any]:
@@ -1587,6 +1589,18 @@ class CognitiveCycleEngine:
         with self._lock,self._connect() as con:
             con.execute("BEGIN")
             return autonomy_scheduler.historical_nomination(con,schedule_id,sequence)
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def propose_autonomy_curiosity(self,task_id,expected_task_sha256,kind):
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            return autonomy_curiosity.propose(con,task_id,expected_task_sha256,kind,datetime.now(timezone.utc))
+
+    def autonomy_curiosity_inventory(self,*,after="",limit=8):
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN")
+            return autonomy_curiosity.page(con,after=after,limit=limit)
 
     def preview_autonomy_idle_work(self):
         from services.fabric import msc_autonomy_idle_catalog as idle

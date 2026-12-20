@@ -40,3 +40,26 @@ class PreconditionsTests(unittest.TestCase):
         with self.assertRaises(ValueError):self.run_check(c)
     def test_no_store_path_not_created(self):
         self.assertFalse(any(core_health(SimpleNamespace()).values()))
+
+    def test_transaction_fence_rejects_missing_transaction(self):
+        import sqlite3
+        from services.fabric.msc_execution_preconditions import check_same_store_fence
+        c=cycle()
+        with sqlite3.connect(":memory:") as con:
+            review={"cycle_id":"cycle","revision_sha256":c["evidence"]["plan_revision"]["revision_sha256"],
+                "execution_approval":False,"receipt_sha256":"review"}
+            with self.assertRaises(RuntimeError):
+                check_same_store_fence(con,SimpleNamespace(),c,review,__import__("datetime").datetime.now(__import__("datetime").timezone.utc))
+    def test_fence_rejects_mutated_original_before_any_executor(self):
+        import sqlite3,json
+        from datetime import datetime,timezone
+        from services.fabric.msc_execution_preconditions import check_same_store_fence
+        c=cycle()
+        with sqlite3.connect(":memory:") as con:
+            con.execute("CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY,result_json TEXT)")
+            con.execute("INSERT INTO cognitive_cycles VALUES(?,?)",(c["cycle_id"],json.dumps(c)))
+            con.execute("BEGIN IMMEDIATE")
+            candidate={**c,"goal":"mutated"}
+            review={"cycle_id":"cycle","revision_sha256":c["evidence"]["plan_revision"]["revision_sha256"],"execution_approval":False}
+            with self.assertRaises(ValueError):
+                check_same_store_fence(con,SimpleNamespace(),candidate,review,datetime.now(timezone.utc))

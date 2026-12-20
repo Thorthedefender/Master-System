@@ -142,6 +142,7 @@ from services.fabric import msc_plan_approval as plan_approvals
 from services.fabric import msc_decision_outcome_journal as outcome_journal
 from services.fabric import msc_goal_arbitration as owner_arbitration
 from services.fabric import msc_plan_preferences as owner_preferences
+from services.fabric import msc_execution_preconditions as exec_preconditions
 from services.fabric.msc_replay_cache import bind_dependencies,native_dependencies
 from services.fabric.msc_private_reasoning_telemetry import measure, completed, summary as telemetry_summary
 from services.fabric.msc_context_manifest import explicit_scope
@@ -1144,6 +1145,27 @@ class CognitiveCycleEngine:
 
     def recheck_plan_review(self, headers, body):
         return self._plan_review(headers,body,record=False)
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def inspect_execution_preconditions(self,headers,body):
+        """Native transaction-bound *review*, never an execution grant."""
+        if not explicit_scope():
+            raise PermissionError("execution_preflight_scope_required")
+        review=self._plan_review(headers,body,record=False)
+        grant=authorize_plan_review(headers,body)
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            row=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",
+                (review["cycle_id"],)).fetchone()
+            if row is None:
+                raise PermissionError("execution_preflight_cycle_unavailable")
+            stored=json.loads(row[0])
+            if authorize_plan_review(headers,body)!=grant:
+                raise PermissionError("execution_preflight_operator_grant_changed")
+            return exec_preconditions.check_same_store_fence(
+                con,self,stored,review,datetime.now(timezone.utc))
+
 
     @contextual("cycle")
     @arbitrate_cognitive_write

@@ -83,3 +83,45 @@ def assess(engine,cycle,expected_revision,review,*,superseded):
         "cross_store_atomic":False,"host_health_verified":False,"dispatch_performed":False,
         "execution_allowed":False,"grants_authority":False}
     return {**result,"precondition_sha256":digest(result)}
+
+def check_same_store_fence(con,engine,cycle,review,now):
+    """Same-transaction native review preflight, no external operation callback.
+
+    The outer caller owns a SQLite BEGIN IMMEDIATE and authenticates the
+    current operator grant. Cross-store sources are read freshly but not
+    atomically locked, and cannot confer dispatch authority.
+    """
+    from services.fabric import msc_plan_revision as ledger
+    from services.fabric.msc_plan_approval import store_or_check
+    from services.fabric.msc_decision_validity import require_current
+    from services.fabric.msc_decision_scope import recheck_live
+    if not con.in_transaction:
+        raise RuntimeError("execution_preflight_transaction_required")
+    stored=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",
+        (cycle["cycle_id"],)).fetchone()
+    if stored is None or __import__("json").loads(stored[0])!=cycle:
+        raise ValueError("execution_preflight_original_cycle_changed")
+    rev=ledger.verify_registered(con,cycle)
+    if (review.get("cycle_id")!=cycle["cycle_id"]
+        or review.get("revision_sha256")!=rev["revision_sha256"]
+        or review.get("execution_approval") is not False):
+        raise PermissionError("execution_preflight_review_binding_changed")
+    store_or_check(con,review,record=False,now=now)
+    require_current(cycle,now)
+    if con.execute("SELECT 1 FROM cognitive_plan_supersessions WHERE previous_cycle_id=?",
+        (cycle["cycle_id"],)).fetchone():
+        raise PermissionError("execution_preflight_revision_superseded")
+    verify_current_cycle(engine,cycle)
+    scope=recheck_live(engine,cycle)
+    report=assess(engine,cycle,rev["revision_sha256"],review,superseded=False)
+    receipt={"schema":"MSC-NATIVE-EXECUTION-PREFLIGHT-1.0",
+        "cycle_id":cycle["cycle_id"],"revision_sha256":rev["revision_sha256"],
+        "review_receipt_sha256":review["receipt_sha256"],
+        "preconditions_sha256":report["precondition_sha256"],
+        "live_scope_recheck_sha256":digest(scope),
+        "local_immediate_transaction_checked":True,
+        "external_sources_atomically_locked":False,
+        "execution_grant_authenticated":False,
+        "dispatch_callback_available":False,
+        "decision":"held","execution_allowed":False,"grants_authority":False}
+    return {**receipt,"fence_sha256":digest(receipt),"preflight":report}

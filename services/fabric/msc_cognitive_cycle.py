@@ -138,6 +138,7 @@ from services.fabric.msc_plan_approval import DDL as PLAN_REVIEW_DDL, authorize 
 from services.fabric.msc_source_dependencies import index as source_index, validate_current, verify_current_cycle
 from services.fabric import msc_source_withdrawal as source_withdrawal
 from services.fabric import msc_plan_revision as revision_ledger
+from services.fabric import msc_plan_approval as plan_approvals
 from services.fabric.msc_replay_cache import bind_dependencies,native_dependencies
 from services.fabric.msc_private_reasoning_telemetry import measure, completed, summary as telemetry_summary
 from services.fabric.msc_context_manifest import explicit_scope
@@ -243,6 +244,7 @@ class CognitiveCycleEngine:
                 created_at TEXT NOT NULL)""")
 
             con.execute(PLAN_REVIEW_DDL)
+            con.execute(plan_approvals.REVOCATIONS_DDL)
             con.executescript(deferred.DDL)
             con.executescript(rejections.DDL)
             con.executescript(corrections.DDL)
@@ -1094,6 +1096,8 @@ class CognitiveCycleEngine:
                 verify_cycle_planning_replay(stored)
             require_current_validity(stored,datetime.now(timezone.utc))
             verify_cycle_plan_revision(stored)
+            revision_ledger.verify_registered(con,stored)
+            verify_current_cycle(self,stored)
             stages=read_receipts(con,stored["runtime_context"]["run_id"])
             if stages.get("core",{}).get("status")!="candidate_complete" or ("executive" in stages and stages["executive"]["status"]!="candidate_complete"):
                 raise PermissionError("plan_review_revision_incomplete")
@@ -1132,6 +1136,26 @@ class CognitiveCycleEngine:
 
     def recheck_plan_review(self, headers, body):
         return self._plan_review(headers,body,record=False)
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def revoke_plan_review(self,headers,body):
+        # Revocation must remain possible if the reviewed source was withdrawn.
+        if not explicit_scope():
+            raise PermissionError("explicit_reasoning_scope_required")
+        current=authorize_plan_review(headers,body)
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            row=con.execute("SELECT receipt_json FROM cognitive_plan_review_approvals WHERE grant_id=?",
+                (current["grant_id"],)).fetchone()
+            if row is None:
+                raise PermissionError("plan_review_grant_not_recorded")
+            receipt=json.loads(row[0])
+            if receipt["grant_fingerprint"]!=plan_approvals.digest(current):
+                raise PermissionError("plan_review_grant_changed")
+            if authorize_plan_review(headers,body)!=current:
+                raise PermissionError("plan_review_grant_changed")
+            return plan_approvals.revoke(con,receipt,datetime.now(timezone.utc))
 
     @contextual("cycle")
     @arbitrate_cognitive_write

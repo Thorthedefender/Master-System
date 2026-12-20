@@ -20,6 +20,10 @@ KEYS = set(BIND) | {"grant_id","reviewer","token_sha256","expires_at"}
 DDL = """CREATE TABLE IF NOT EXISTS cognitive_plan_review_approvals (
     grant_id TEXT PRIMARY KEY, cycle_id TEXT NOT NULL, revision_sha256 TEXT NOT NULL,
     receipt_json TEXT NOT NULL, created_at TEXT NOT NULL)"""
+REVOCATIONS_DDL="""CREATE TABLE IF NOT EXISTS cognitive_plan_review_revocations (
+    grant_id TEXT PRIMARY KEY REFERENCES cognitive_plan_review_approvals(grant_id),
+    cycle_id TEXT NOT NULL, revision_sha256 TEXT NOT NULL,
+    receipt_json TEXT NOT NULL, revoked_at TEXT NOT NULL)"""
 
 def unique(pairs):
     result={}
@@ -116,6 +120,9 @@ def store_or_check(con, receipt, *, record, now):
         raise PermissionError("plan_review_clock_unverified")
     if expiry(receipt["expires_at"])<=now:
         raise PermissionError("plan_review_grant_expired")
+    if con.execute("SELECT 1 FROM cognitive_plan_review_revocations WHERE grant_id=?",
+                   (receipt["grant_id"],)).fetchone():
+        raise PermissionError("plan_review_grant_revoked")
     if con.execute("SELECT 1 FROM cognitive_plan_supersessions WHERE previous_cycle_id=?",
                    (receipt["cycle_id"],)).fetchone() is not None:
         raise PermissionError("plan_review_revision_superseded")
@@ -132,3 +139,30 @@ def store_or_check(con, receipt, *, record, now):
         (receipt["grant_id"],receipt["cycle_id"],receipt["revision_sha256"],
          json.dumps(receipt,sort_keys=True),now.isoformat()))
     return receipt
+
+def revoke(con,receipt,now):
+    """Durably cancel a current, exact already-recorded review grant."""
+    if not con.in_transaction or not isinstance(now,datetime) or now.tzinfo is None:
+        raise PermissionError("plan_review_revocation_transaction_required")
+    if receipt.get("receipt_sha256")!=digest({k:v for k,v in receipt.items() if k!="receipt_sha256"}):
+        raise PermissionError("plan_review_revocation_receipt_invalid")
+    row=con.execute("SELECT receipt_json,cycle_id,revision_sha256 FROM cognitive_plan_review_approvals WHERE grant_id=?",
+        (receipt["grant_id"],)).fetchone()
+    if row is None or canonical(json.loads(row[0]))!=canonical(receipt) or (row[1],row[2])!=(receipt["cycle_id"],receipt["revision_sha256"]):
+        raise PermissionError("plan_review_revocation_original_missing")
+    existing=con.execute("SELECT receipt_json FROM cognitive_plan_review_revocations WHERE grant_id=?",
+        (receipt["grant_id"],)).fetchone()
+    if existing:
+        saved=json.loads(existing[0])
+        if saved.get("revoke_sha256")!=digest({k:v for k,v in saved.items() if k!="revoke_sha256"}):
+            raise ValueError("plan_review_revocation_receipt_changed")
+        return saved
+    material={"schema":"MSC-PLAN-REVIEW-REVOCATION-1.0","grant_id":receipt["grant_id"],
+        "cycle_id":receipt["cycle_id"],"revision_sha256":receipt["revision_sha256"],
+        "original_receipt_sha256":receipt["receipt_sha256"],"revoked_at":now.astimezone(timezone.utc).isoformat(),
+        "review_grant_active":False,"execution_allowed":False,"grants_authority":False}
+    result={**material,"revoke_sha256":digest(material)}
+    con.execute("INSERT INTO cognitive_plan_review_revocations VALUES(?,?,?,?,?)",
+        (receipt["grant_id"],receipt["cycle_id"],receipt["revision_sha256"],
+         json.dumps(result,sort_keys=True),material["revoked_at"]))
+    return result

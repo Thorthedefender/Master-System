@@ -4,7 +4,7 @@ import json
 import sqlite3
 from datetime import datetime,timezone,timedelta
 from copy import deepcopy
-from services.fabric.msc_plan_approval import ENV,ACTION,DDL,authorize,review_receipt,store_or_check
+from services.fabric.msc_plan_approval import ENV,ACTION,DDL,REVOCATIONS_DDL,authorize,review_receipt,store_or_check,revoke
 from services.fabric.msc_plan_revision import snapshot
 
 NOW=datetime(2026,1,1,tzinfo=timezone.utc)
@@ -34,6 +34,7 @@ def env(grant):
 def db():
     con=sqlite3.connect(":memory:")
     con.execute(DDL)
+    con.execute(REVOCATIONS_DDL)
     con.execute("CREATE TABLE cognitive_plan_supersessions(previous_cycle_id TEXT PRIMARY KEY)")
     return con
 
@@ -96,3 +97,24 @@ class PlanApprovalTests(unittest.TestCase):
             con.execute("INSERT INTO cognitive_plan_supersessions VALUES(?)",(c["cycle_id"],))
             with self.assertRaises(PermissionError):
                 store_or_check(con,r,record=False,now=NOW)
+
+    def test_review_revocation_is_durable_and_not_reusable(self):
+        c,_,g=fixture()
+        receipt=review_receipt(c,g)
+        with db() as con:
+            store_or_check(con,receipt,record=True,now=NOW)
+            stopped=revoke(con,receipt,NOW+timedelta(seconds=1))
+            self.assertFalse(stopped["review_grant_active"])
+            self.assertEqual(revoke(con,receipt,NOW+timedelta(seconds=2)),stopped)
+            with self.assertRaises(PermissionError):
+                store_or_check(con,receipt,record=False,now=NOW+timedelta(seconds=3))
+    def test_forged_or_unrecorded_revocation_rejected(self):
+        c,_,g=fixture()
+        receipt=review_receipt(c,g)
+        with db() as con:
+            with self.assertRaises(PermissionError):
+                revoke(con,receipt,NOW)
+            store_or_check(con,receipt,record=True,now=NOW)
+            modified={**receipt,"reviewer":"intruder"}
+            with self.assertRaises(PermissionError):
+                revoke(con,modified,NOW)

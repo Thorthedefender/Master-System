@@ -24,7 +24,7 @@ class RejectionTests(unittest.TestCase):
         for name,key in (("verify_cycle_plan_revision","plan_revision"),("verify_cycle_outcome","decision_outcome")):
             p=patch("services.fabric.msc_decision_rejections."+name,side_effect=lambda c,k=key:c["evidence"][k])
             p.start();self.addCleanup(p.stop)
-        p=patch("services.fabric.msc_decision_outcome_journal.verify_cycle_outcome",side_effect=lambda c:c["evidence"]["decision_outcome"])
+        p=patch("services.fabric.msc_decision_outcome_journal.verify_cycle_outcome",side_effect=lambda c:{"outcome":"deferred",**c["evidence"]["decision_outcome"]})
         p.start();self.addCleanup(p.stop)
         self.c,self.review=fixture("a")
     def reject(self):

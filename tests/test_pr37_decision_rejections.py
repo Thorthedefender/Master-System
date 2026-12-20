@@ -3,6 +3,7 @@ import unittest
 from datetime import datetime,timezone
 from unittest.mock import patch
 from services.fabric.msc_decision_rejections import DDL,identity,record,require_not_rejected
+from services.fabric.msc_decision_outcome_journal import DDL as JOURNAL_DDL,read as outcome_history
 
 NOW=datetime(2026,1,1,tzinfo=timezone.utc)
 def fixture(key,projection="old",graph="graph"):
@@ -18,10 +19,13 @@ class RejectionTests(unittest.TestCase):
         self.con.execute("CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY)")
         self.con.execute("CREATE TABLE cognitive_deferred_decisions(cycle_id TEXT,status TEXT)")
         self.con.executescript(DDL)
+        self.con.execute(JOURNAL_DDL)
         self.con.execute("INSERT INTO cognitive_deferred_decisions VALUES('a','waiting')")
         for name,key in (("verify_cycle_plan_revision","plan_revision"),("verify_cycle_outcome","decision_outcome")):
             p=patch("services.fabric.msc_decision_rejections."+name,side_effect=lambda c,k=key:c["evidence"][k])
             p.start();self.addCleanup(p.stop)
+        p=patch("services.fabric.msc_decision_outcome_journal.verify_cycle_outcome",side_effect=lambda c:c["evidence"]["decision_outcome"])
+        p.start();self.addCleanup(p.stop)
         self.c,self.review=fixture("a")
     def reject(self):
         return record(self.con,self.c,self.review,"insufficient_evidence",NOW)
@@ -48,3 +52,16 @@ class RejectionTests(unittest.TestCase):
     def test_corrupt_receipt_fails_closed(self):
         self.reject();self.con.execute("UPDATE cognitive_decision_rejections SET receipt_json='{}'")
         with self.assertRaises(ValueError):require_not_rejected(self.con,self.c)
+
+    def test_native_denial_journal_is_idempotent(self):
+        r=self.reject()
+        report=outcome_history(self.con,"a",self.c)
+        self.assertEqual([v["outcome"] for v in report["events"]],["deferred","denied"])
+        self.assertFalse(report["external_execution_verified"])
+        self.assertEqual(self.reject(),r)
+        self.assertEqual(len(outcome_history(self.con,"a",self.c)["events"]),2)
+    def test_lost_native_journal_denial_denied(self):
+        self.reject()
+        self.con.execute("DELETE FROM cognitive_decision_outcome_journal WHERE event_no=0")
+        with self.assertRaises(ValueError):
+            outcome_history(self.con,"a",self.c)

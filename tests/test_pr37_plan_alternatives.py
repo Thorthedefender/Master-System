@@ -61,3 +61,31 @@ class PlanAlternativesTests(unittest.TestCase):
         self.assertFalse(r["actual_feasibility_verified"])
         self.assertFalse(r["execution_allowed"])
         self.assertTrue(all(not x["dispatch_allowed"] for x in r["alternatives"]))
+
+    def test_non_chain_optional_combinations_are_considered(self):
+        o=fixture()
+        o["plan_graph"]["steps"][2]["depends_on"]=["a"]
+        r=run(o)
+        self.assertIn(["a","b","c"],[x["step_ids"] for x in r["alternatives"]])
+        self.assertIn(["a","c"],[x["step_ids"] for x in r["alternatives"]])
+        self.assertGreaterEqual(r["enumerated_selections"],4)
+        self.assertTrue(r["enumeration_complete"])
+    def test_frontier_never_approves_a_winner(self):
+        r=run(fixture())
+        self.assertEqual(r["frontier_ids"],[r["alternatives"][0]["alternative_id"]])
+        self.assertIsNone(r["automatic_winner"])
+        self.assertFalse(r["execution_allowed"])
+    def test_empty_required_estimates_hold_not_crash(self):
+        o=fixture()
+        o["plan_graph"]["steps"][0]["cost_ref"]=None
+        r=run(o)
+        self.assertTrue(r["review_hold"])
+        self.assertEqual(r["alternatives"],[])
+    def test_candidate_budget_reproducible(self):
+        o=fixture()
+        o["plan_graph"]["steps"].extend(
+            {**step("opt"+str(i),False,["a"]), "cost_ref":"a_cost","risk_ref":"a_risk"}
+            for i in range(7))
+        first=run(o)
+        self.assertLessEqual(len(first["alternatives"]),MAX_VARIANTS)
+        self.assertEqual(first,run(o))

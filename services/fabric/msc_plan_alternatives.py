@@ -1,5 +1,6 @@
 """PR37-104: bounded dependency-closed review alternatives, not executable plans."""
 from fractions import Fraction
+from itertools import combinations
 from services.fabric.msc_context_budget import canonical
 from services.fabric.msc_goal_normalization import digest
 from services.fabric.msc_constraint_verification import check,projection
@@ -10,6 +11,8 @@ from services.system.msc_master_capabilities import REGISTRY
 
 SCHEMA="MSC-PLAN-ALTERNATIVES-1.0"
 MAX_VARIANTS=8
+MAX_OPTIONAL_ENUM=10
+MAX_ENUMERATED=1024
 RISK={"low":0,"moderate":1,"high":2,"critical":3}
 CURRENCIES={"USD","EUR"}
 
@@ -57,6 +60,8 @@ def estimates(ids,steps,facts):
             raise Unverified("unknown_step_risk")
         costs.append((cost,dimension))
         risks.append(risk)
+    if not costs:
+        raise Unverified("no_step_cost_estimates")
     if len({x[1] for x in costs})!=1:
         raise Unverified("incompatible_step_cost_currency")
     return {"cost_exact":rational_text(sum((x[0] for x in costs),Fraction(0))),
@@ -76,20 +81,46 @@ def generate(goal,observations,constraints,scoped,facts):
     optional=[x for x in order if x not in mandatory]
     branches=assess_graph(graph,observations,facts,scoped)
     selected=branches["selected_review_steps"]
-    options=[closure([*mandatory,*selected],steps,order)] if branches["declared"] else [mandatory]
-    # Try each optional branch with its prerequisite closure, then all steps.
-    # Reserve the last slot for the complete graph; deduplicate identical sets.
-    seen=set(options)
-    for key in optional:
-        if len(options)>=MAX_VARIANTS-1:
-            break
-        branch=closure([*mandatory,*selected,key],steps,order)
-        if branch not in seen:
-            options.append(branch)
-            seen.add(branch)
-    full=tuple(order)
-    if full not in options:
+    forbidden=set(branches["excluded_steps"]) | set(branches["held_steps"])
+    # Enumerate exact dependency-closed optional combinations where bounded.
+    # Deterministic order favors minimal review scope, then stable step IDs.
+    base_choice=closure([*mandatory,*selected],steps,order)
+    seen={base_choice}
+    options=[base_choice]
+    explored=1
+    if len(optional)<=MAX_OPTIONAL_ENUM:
+        for count in range(1,len(optional)+1):
+            for subset in combinations(optional,count):
+                explored+=1
+                if explored>MAX_ENUMERATED:
+                    raise ValueError("plan_alternative_enumeration_budget")
+                ids=closure([*mandatory,*selected,*subset],steps,order)
+                if ids not in seen:
+                    seen.add(ids)
+                    if not (set(ids)&forbidden):
+                        options.append(ids)
+    else:
+        # Do not claim completeness or enumerate exponential combinations.
+        for key in optional:
+            ids=closure([*mandatory,*selected,key],steps,order)
+            explored+=1
+            if ids not in seen:
+                seen.add(ids)
+                if not (set(ids)&forbidden):
+                    options.append(ids)
+    # Reserve last slot for maximal eligible closure, not mutually excluded
+    # conditional branches. Keep a held original full plan for audit if distinct.
+    full=closure([*mandatory,*selected,*[x for x in optional if x not in forbidden]],steps,order)
+    if full not in seen:
+        seen.add(full)
         options.append(full)
+    options.sort(key=lambda ids:(len(ids),ids))
+    if len(options)>MAX_VARIANTS:
+        options=[*options[:MAX_VARIANTS-1],full] if full not in options[:MAX_VARIANTS-1] else options[:MAX_VARIANTS]
+    # A conflicting conditional branch is retained as an excluded candidate.
+    original=tuple(order)
+    if original not in seen and original!=full:
+        options.append(original)
     # Estimates must be original caller reports retained unchanged in the
     # admitted projection, never newly invented rule or planner quantities.
     reported={k:v for k,v in observations.items() if k in facts and canonical(v)==canonical(facts[k])}
@@ -133,8 +164,21 @@ def generate(goal,observations,constraints,scoped,facts):
                 "cost_comparable":comparable,"cost_order":cost_order,
                 "risk_order":"equal" if p==q else "first_lower" if p<q else "second_lower",
                 "winner":None})
+    # Dominance is only a caller-estimate comparison, not an approval or winner.
+    dominated=set()
+    for pair in comparisons:
+        if not pair["cost_comparable"]:
+            continue
+        a,b=pair["first"],pair["second"]
+        if pair["cost_order"] in ("first_lower","equal") and pair["risk_order"] in ("first_lower","equal") and (pair["cost_order"]!="equal" or pair["risk_order"]!="equal"):
+            dominated.add(b)
+        if pair["cost_order"] in ("second_lower","equal") and pair["risk_order"] in ("second_lower","equal") and (pair["cost_order"]!="equal" or pair["risk_order"]!="equal"):
+            dominated.add(a)
     return {**base,"declared":True,"graph_sha256":graph["graph_sha256"],
         "alternatives":accepted,"excluded":excluded,"comparisons":comparisons,
+        "frontier_ids":[x["alternative_id"] for x in accepted if x["alternative_id"] not in dominated],
+        "enumerated_selections":explored,"enumeration_complete":len(optional)<=MAX_OPTIONAL_ENUM and explored<=MAX_ENUMERATED,
+        "variants_truncated":len(seen)>MAX_VARIANTS,"dominance_uses_unverified_estimates":True,
         "review_hold":not accepted,"constraint_receipt_sha256":digest(constraint_receipt),
         "capability_registry_revision":1,"candidate_count":len(options)}
 

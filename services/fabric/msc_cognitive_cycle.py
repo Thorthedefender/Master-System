@@ -139,6 +139,7 @@ from services.fabric.msc_source_dependencies import index as source_index, valid
 from services.fabric import msc_source_withdrawal as source_withdrawal
 from services.fabric import msc_plan_revision as revision_ledger
 from services.fabric import msc_plan_approval as plan_approvals
+from services.fabric import msc_decision_outcome_journal as outcome_journal
 from services.fabric.msc_replay_cache import bind_dependencies,native_dependencies
 from services.fabric.msc_private_reasoning_telemetry import measure, completed, summary as telemetry_summary
 from services.fabric.msc_context_manifest import explicit_scope
@@ -270,6 +271,7 @@ class CognitiveCycleEngine:
             con.executescript(autonomy_recovery.DDL)
             con.executescript(autonomy_outcome.DDL)
             con.executescript(source_withdrawal.DDL)
+            con.execute(outcome_journal.DDL)
             con.execute(revision_ledger.DDL)
 
     @staticmethod
@@ -807,6 +809,7 @@ class CognitiveCycleEngine:
             )
             source_withdrawal.register(con,cycle_id,evidence["source_dependency_registry"])
             revision_ledger.register(con,result)
+            outcome_journal.append_original(con,result)
             checkpoint()
         return {"ok": True, "cycle": result, "created_at": now}
 

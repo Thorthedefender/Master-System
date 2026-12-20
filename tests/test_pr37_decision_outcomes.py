@@ -54,3 +54,35 @@ class OutcomeTests(unittest.TestCase):
         self.assertEqual(verify_cycle_outcome(c)["outcome"],"deferred")
         c["action"]["external_execution_performed"]=True
         with self.assertRaises(ValueError):verify_cycle_outcome(c)
+
+    def test_native_candidate_journal_and_forged_execution(self):
+        import sqlite3,json
+        from services.fabric import msc_decision_outcome_journal as j
+        c=cycle();c["evidence"]["decision_outcome"]=cycle_outcome(c)
+        with sqlite3.connect(":memory:") as con:
+            con.execute("CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY)")
+            con.execute(j.DDL)
+            con.execute("INSERT INTO cognitive_cycles VALUES('a')")
+            first=j.append_original(con,c)
+            self.assertEqual(j.append_original(con,c),first)
+            self.assertEqual(j.read(con,"a",c)["current_review_outcome"],"deferred")
+            con.execute("UPDATE cognitive_decision_outcome_journal SET outcome='executed'")
+            with self.assertRaises(ValueError):j.read(con,"a")
+    def test_native_denial_requires_actual_rejection_row(self):
+        import sqlite3,json
+        from services.fabric import msc_decision_outcome_journal as j
+        from services.fabric.msc_goal_normalization import digest
+        c=cycle();c["evidence"]["decision_outcome"]=cycle_outcome(c)
+        with sqlite3.connect(":memory:") as con:
+            con.execute("CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY)")
+            con.execute("CREATE TABLE cognitive_decision_rejections(cycle_id TEXT PRIMARY KEY,receipt_json TEXT NOT NULL)")
+            con.execute(j.DDL)
+            con.execute("INSERT INTO cognitive_cycles VALUES('a')")
+            denial={"cycle_id":"a","review_disposition":"denied","execution_allowed":False,
+                "original_outcome_sha256":c["evidence"]["decision_outcome"]["receipt_sha256"]}
+            denial["rejection_sha256"]=digest(denial)
+            with self.assertRaises(ValueError):j.append_review_denial(con,c,denial)
+            con.execute("INSERT INTO cognitive_decision_rejections VALUES(?,?)",("a",json.dumps(denial)))
+            record=j.append_review_denial(con,c,denial)
+            self.assertEqual(j.append_review_denial(con,c,denial),record)
+            self.assertEqual(j.read(con,"a",c)["current_review_outcome"],"denied")

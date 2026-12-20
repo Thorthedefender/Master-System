@@ -3,6 +3,7 @@ import json
 from services.fabric.msc_goal_normalization import digest
 from services.fabric.msc_plan_revision import verify_cycle_plan_revision
 from services.fabric.msc_decision_outcomes import verify_cycle_outcome
+from services.fabric import msc_decision_outcome_journal as outcome_journal
 
 SCHEMA="MSC-DECISION-REJECTION-1.0"
 REASONS=frozenset({"insufficient_evidence","unsafe_scope","constraint_failure","incorrect_plan","owner_review_denial"})
@@ -73,8 +74,10 @@ def record(con,cycle,review,reason,now):
     if row:
         if validate_row(row)!=receipt:
             raise PermissionError("decision_rejection_already_recorded")
+        outcome_journal.append_review_denial(con,cycle,receipt)
         return receipt
     con.execute("INSERT INTO cognitive_decision_rejections VALUES(?,?,?,?,?,?)",
         (receipt["rejection_sha256"],cycle["cycle_id"],proposal,native,json.dumps(receipt,sort_keys=True),now.isoformat()))
+    outcome_journal.append_review_denial(con,cycle,receipt)
     con.execute("UPDATE cognitive_deferred_decisions SET status='superseded' WHERE cycle_id=? AND status IN ('waiting','review_requested')",(cycle["cycle_id"],))
     return receipt

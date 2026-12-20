@@ -171,6 +171,21 @@ def affected_by_new_cycle(con,new_cycle,*,now,after="",limit=MAX_EVENT_PAGE):
     fresh=dependencies(new_cycle)
     if not fresh:
         return {"cycle_ids":[],"next_after":None,"source_projection_changed":False}
+    # Verify the complete bounded waiting pool before an indexed query:
+    # deleted reverse-index rows otherwise appear as "no changed dependencies".
+    stamp=now.astimezone(timezone.utc).isoformat(timespec="microseconds")
+    waiting=con.execute("""SELECT cycle_id,receipt_json FROM cognitive_deferred_decisions
+        WHERE status='waiting' AND scope_sha256=? AND objective_sha256=? AND expires_at>?
+        AND cycle_id>? ORDER BY cycle_id LIMIT ?""",
+        (rev["scope_sha256"],rev["objective_sha256"],stamp,after,MAX_WAITING+1)).fetchall()
+    if len(waiting)>MAX_WAITING:
+        raise ValueError("deferred_native_waiting_budget")
+    for candidate_id,raw in waiting:
+        previous=json.loads(raw)
+        if (previous.get("cycle_id")!=candidate_id or
+            previous.get("receipt_sha256")!=digest({k:v for k,v in previous.items() if k!="receipt_sha256"})):
+            raise ValueError("deferred_native_waiting_receipt_changed")
+        verify_dependency_index(con,previous)
     terms=" OR ".join("(d.dependency_sha256=? AND d.projection_sha256<>?)" for _ in fresh)
     parameters=[x for k,v in sorted(fresh.items()) for x in (k,v)]
     stamp=now.astimezone(timezone.utc).isoformat(timespec="microseconds")
@@ -198,6 +213,8 @@ def native_wake_batch(con,new_cycle,review,now,*,after="",limit=MAX_EVENT_PAGE):
     """
     if not con.in_transaction:
         raise RuntimeError("deferred_native_wake_transaction_required")
+    if type(after) is not str or len(after)>160 or type(limit) is not int or not 1<=limit<=MAX_EVENT_PAGE:
+        raise ValueError("deferred_native_event_page_invalid")
     rev=verify_cycle_plan_revision(new_cycle)
     if (review.get("cycle_id")!=new_cycle["cycle_id"] or
         review.get("revision_sha256")!=rev["revision_sha256"] or

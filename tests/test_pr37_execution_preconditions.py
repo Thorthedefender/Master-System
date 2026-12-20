@@ -58,6 +58,7 @@ class PreconditionsTests(unittest.TestCase):
         with sqlite3.connect(":memory:") as con:
             con.execute("CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY,result_json TEXT)")
             con.execute("INSERT INTO cognitive_cycles VALUES(?,?)",(c["cycle_id"],json.dumps(c)))
+            con.commit()
             con.execute("BEGIN IMMEDIATE")
             candidate={**c,"goal":"mutated"}
             review={"cycle_id":"cycle","revision_sha256":c["evidence"]["plan_revision"]["revision_sha256"],"execution_approval":False}

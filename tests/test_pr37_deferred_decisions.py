@@ -83,3 +83,13 @@ class QueueTests(unittest.TestCase):
         self.con.execute("DELETE FROM cognitive_deferred_dependencies")
         with self.assertRaises(ValueError):
             native_wake_batch(self.con,self.new,self.new_review,NOW)
+
+    def test_missing_index_cannot_silently_hide_waiter(self):
+        enqueue(self.con,self.old,self.review,NOW)
+        self.con.execute("DELETE FROM cognitive_deferred_dependencies")
+        with self.assertRaises(ValueError):
+            affected_by_new_cycle(self.con,self.new,now=NOW)
+    def test_invalid_native_event_window_is_denied(self):
+        enqueue(self.con,self.old,self.review,NOW)
+        with self.assertRaises(ValueError):
+            native_wake_batch(self.con,self.new,self.new_review,NOW,limit=10000)

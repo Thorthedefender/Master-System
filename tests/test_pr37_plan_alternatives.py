@@ -89,3 +89,11 @@ class PlanAlternativesTests(unittest.TestCase):
         first=run(o)
         self.assertLessEqual(len(first["alternatives"]),MAX_VARIANTS)
         self.assertEqual(first,run(o))
+
+    def test_conflicting_branch_audit_stays_bounded(self):
+        o=fixture()
+        for i in range(10):
+            o["plan_graph"]["steps"].append(step("x"+str(i),False,["a"]))
+        r=run(o)
+        self.assertLessEqual(r["candidate_count"],MAX_VARIANTS)
+        self.assertFalse(r["execution_allowed"])

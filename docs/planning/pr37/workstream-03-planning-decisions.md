@@ -13,11 +13,11 @@ Master AI is the active system-wide intelligence responsible for the entire oper
 | PR37-101 | Goal normalization | Explicit outcome, scope, constraints and completion checks required. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-102 | Goal decomposition | Parent cannot finish before required subgoals verify. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-103 | Plan graph validation | Reject cycles, missing prerequisites and unreachable mandatory steps. | IMPLEMENTED_VALIDATION_PENDING |
-| PR37-104 | Alternative plan generation | Compare feasible alternatives on constraints and risk. | PARTIAL_VALIDATION_PENDING |
+| PR37-104 | Alternative plan generation | Compare feasible alternatives on constraints and risk. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-105 | Feasibility assessment | Verify capability, grant, inputs and resources for every step. | PARTIAL_VALIDATION_PENDING |
-| PR37-106 | Immutable plan revisions | Pin execution to plan digest and change reason. | PARTIAL_VALIDATION_PENDING |
+| PR37-106 | Immutable plan revisions | Pin execution to plan digest and change reason. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-107 | Plan impact preview | Show affected scope, expected effect, cost and blockers without mutation. | PARTIAL_VALIDATION_PENDING |
-| PR37-108 | Plan approval binding | Exact digest, project, action and expiry; edits need fresh approval. | PARTIAL_VALIDATION_PENDING |
+| PR37-108 | Plan approval binding | Exact digest, project, action and expiry; edits need fresh approval. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-109 | Priority policy | Safety and explicit owner objectives before discretionary work; stable tie-break. | PARTIAL_VALIDATION_PENDING |
 | PR37-110 | Urgency versus importance | Urgency never bypasses authorization. | IMPLEMENTED_VALIDATION_PENDING |
 | PR37-111 | Resource-aware scoring | Estimate CPU, disk, time and effect limits; infeasible plan rejected. | PARTIAL_VALIDATION_PENDING |
@@ -296,3 +296,14 @@ Next scoped transaction: PR37-149 (Decision timeline UI).
 PR37-149 `a6ffb70`: redacted decision timeline in existing Brain Center history and UI, current local revision/validity/denial/correction/supersession/pause/cancellation/deferred status, numbered dependencies, recorded versus configured-unexpired review grant counts, checkpoint holds and explicit unverified outcome. Corrected declared-plan feedback learning message. PARTIAL: live source revalidation, independent effect evidence and browser execution remain unverified; no new authorization route. PR37-150 `5eb319b`: ten-case isolated native policy and temporary SQLite lifecycle acceptance matrix, exact review grant, local postcondition, pause/resume, replan, defer/wake, restart uncertainty, cancellation, synthetic completion and rollback. PARTIAL: no full engine/HTTP/browser integration, actual native execution or independent effect evidence; gate not executed. Eight regression test methods and ten harness cases added, unexecuted. No new database schema, manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved. 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–150 remain partial.
 
 Next scoped transaction: PR37-151 (Autonomy modes).
+
+
+## Partial-item repair batch: 104–108
+
+Five-transaction repair batch 104–108:
+- PR37-104 `c521558` bounded deterministic dependency-closed variant enumeration (up to ten optional steps, 1024 subsets, eight retained choices), branch exclusions, typed reported estimate comparisons, Pareto review frontier and stable no-winner receipts. Completed for **native review-only alternatives**; still no verified executable feasibility, semantic generative planning, or external dispatch.
+- PR37-105 `def1aa1` hard constraint verification, exact caller-retained cost/risk type checks, per-step reported resource envelope and mandatory aggregate budget check. PARTIAL: authenticated capability operation grant, input contract, real resource capacity and admission remain unavailable; reported quantities do not constitute executable feasibility.
+- PR37-106 `3fb0e41` fix undefined `stored_cycles` in record_plan_supersession, require exact original core projection, persist digest-pinned plan revision ledger in cycle write transaction, reject missing/tampered original receipts, verify original revision and source dependency pins; supersession remains CAS-like, same objective/scope, new approval required. Completed for native durable review revisions; historical cycles lacking new ledger must undergo migration or fresh review, actual execution pin enforcement still outside native review-only scope.
+- PR37-107 `2edf129` per-step catalog effect/risk floor and prerequisites, typed declared resource bounds, mandatory/full variant delta and newly introduced potential mutations and store footprint. PARTIAL: no authoritative affected record counts, precise target scope, verified actual impact or side-effect adapter; unknowns remain explicit and dispatch denied.
+- PR37-108 `9fb8f8d` exact current source validation and original plan ledger verification before recording/rechecking review, durable operator review revocation journal, monotonic idempotent revocation, revocation-aware grant enforcement. Completed for native **operator review attestation only**; never approval to execute or dispatch, and operator grant policies still require independent deployment configuration.
+- Follow-up `pending`: cap conflict-branch alternative enumeration to eight, ledger/PR updates. Added new regression methods (12 across five fixtures plus bounds test), **not executed**. Local git ls-remote HTTPS failed DNS; no GitHub Actions manually triggered. Deployment, migration, load, concurrency, performance and live-systems acceptance remain pending. Direct HTTPS/LTE connectivity without VPN is unchanged.

@@ -120,6 +120,8 @@ def generate(goal,observations,constraints,scoped,facts):
     # A conflicting conditional branch is retained as an excluded candidate.
     original=tuple(order)
     if original not in seen and original!=full:
+        if len(options)>=MAX_VARIANTS:
+            options=options[:MAX_VARIANTS-1]
         options.append(original)
     # Estimates must be original caller reports retained unchanged in the
     # admitted projection, never newly invented rule or planner quantities.

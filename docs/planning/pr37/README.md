@@ -140,11 +140,11 @@ Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 11
 | PR37-101 | IMPLEMENTED_VALIDATION_PENDING | Goal normalization |
 | PR37-102 | IMPLEMENTED_VALIDATION_PENDING | Goal decomposition |
 | PR37-103 | IMPLEMENTED_VALIDATION_PENDING | Plan graph validation |
-| PR37-104 | PARTIAL_VALIDATION_PENDING | Alternative plan generation |
+| PR37-104 | IMPLEMENTED_VALIDATION_PENDING | Alternative plan generation |
 | PR37-105 | PARTIAL_VALIDATION_PENDING | Feasibility assessment |
-| PR37-106 | PARTIAL_VALIDATION_PENDING | Immutable plan revisions |
+| PR37-106 | IMPLEMENTED_VALIDATION_PENDING | Immutable plan revisions |
 | PR37-107 | PARTIAL_VALIDATION_PENDING | Plan impact preview |
-| PR37-108 | PARTIAL_VALIDATION_PENDING | Plan approval binding |
+| PR37-108 | IMPLEMENTED_VALIDATION_PENDING | Plan approval binding |
 | PR37-109 | PARTIAL_VALIDATION_PENDING | Priority policy |
 | PR37-110 | IMPLEMENTED_VALIDATION_PENDING | Urgency versus importance |
 | PR37-111 | PARTIAL_VALIDATION_PENDING | Resource-aware scoring |
@@ -1109,3 +1109,16 @@ Repair backlog: 115 IMPLEMENTED_VALIDATION_PENDING, 69 PARTIAL_VALIDATION_PENDIN
 Repair pass 096/100: PR37-096 `e83701d`: durable native exact-source withdrawal grants, irreversible local withdrawal receipts plus independent tombstones, reverse dependency index registered in same transaction as every new core cycle, live checks on retained memory/association/world/rule revision and cached computations, current-cycle reverse-index validation, bounded affected-cycle inventory. Native withdrawal criterion implemented; PARTIAL remains because external provider revocation feeds and source-level authenticated external reauthorization, legacy reverse-index backfill and cross-store atomic invalidation are not implemented. PR37-100 `3dfe1cc`: actual native core/executive isolated fixture measurement harness, six cases x two lanes x three repeats per checkout, same harness across pinned baseline and candidate, independent rule replay and constraint checks, lifecycle and no-authority checks, mandatory negative failures, unstable/incomplete baseline and latency gate. PARTIAL remains because real baseline and candidate measurements and live acceptance have not been executed. Git checkout attempt in current turn actually failed DNS (exit 128). Seventeen new regression methods submitted, not run. Provisional source grant cap 64, withdrawal cap 4096, inventory page max 32, three native samples/case, aggregate median limit 2x baseline +25 ms and per-case max 30 s; no automated deletion or reauthorization. No external dispatch, merge, deployment, or manual GitHub Actions. Existing direct HTTPS/no-VPN LTE unchanged.
 
 Repair backlog remains 115 IMPLEMENTED_VALIDATION_PENDING, 69 PARTIAL_VALIDATION_PENDING, 316 OPEN. 096 and 100 remain partial; complete external source authorization/invalidation and measured acceptance before closing. Forward development remains paused at 184.
+
+
+## Repair batch: PR37-104–108
+
+Five-transaction repair batch 104–108:
+- PR37-104 `c521558` bounded deterministic dependency-closed variant enumeration (up to ten optional steps, 1024 subsets, eight retained choices), branch exclusions, typed reported estimate comparisons, Pareto review frontier and stable no-winner receipts. Completed for **native review-only alternatives**; still no verified executable feasibility, semantic generative planning, or external dispatch.
+- PR37-105 `def1aa1` hard constraint verification, exact caller-retained cost/risk type checks, per-step reported resource envelope and mandatory aggregate budget check. PARTIAL: authenticated capability operation grant, input contract, real resource capacity and admission remain unavailable; reported quantities do not constitute executable feasibility.
+- PR37-106 `3fb0e41` fix undefined `stored_cycles` in record_plan_supersession, require exact original core projection, persist digest-pinned plan revision ledger in cycle write transaction, reject missing/tampered original receipts, verify original revision and source dependency pins; supersession remains CAS-like, same objective/scope, new approval required. Completed for native durable review revisions; historical cycles lacking new ledger must undergo migration or fresh review, actual execution pin enforcement still outside native review-only scope.
+- PR37-107 `2edf129` per-step catalog effect/risk floor and prerequisites, typed declared resource bounds, mandatory/full variant delta and newly introduced potential mutations and store footprint. PARTIAL: no authoritative affected record counts, precise target scope, verified actual impact or side-effect adapter; unknowns remain explicit and dispatch denied.
+- PR37-108 `9fb8f8d` exact current source validation and original plan ledger verification before recording/rechecking review, durable operator review revocation journal, monotonic idempotent revocation, revocation-aware grant enforcement. Completed for native **operator review attestation only**; never approval to execute or dispatch, and operator grant policies still require independent deployment configuration.
+- Follow-up `pending`: cap conflict-branch alternative enumeration to eight, ledger/PR updates. Added new regression methods (12 across five fixtures plus bounds test), **not executed**. Local git ls-remote HTTPS failed DNS; no GitHub Actions manually triggered. Deployment, migration, load, concurrency, performance and live-systems acceptance remain pending. Direct HTTPS/LTE connectivity without VPN is unchanged.
+
+Repair ledger: 118 IMPLEMENTED_VALIDATION_PENDING, 66 PARTIAL_VALIDATION_PENDING, 316 OPEN. These are implementation classifications only, **not verification passes**. 105/107 remain partial due missing live authoritative adapters; next unblocked review repairs include 109 and 111. Forward new work remains paused at 184.

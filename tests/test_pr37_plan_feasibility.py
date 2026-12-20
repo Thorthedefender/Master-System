@@ -51,3 +51,26 @@ class PlanFeasibilityTests(unittest.TestCase):
         o = {**fixture(), "capacity_verified":True, "grant_verified":True}
         self.assertTrue(run(o)["review_hold"])
         self.assertFalse(run(o)["steps"][0]["capacity_verified"])
+
+    def test_structured_hard_constraint_failure_is_blocker(self):
+        o=fixture()
+        r=assess("Assess evidence",o,['hard:{"fact":"ready","op":"eq","value":false}'],True,o)
+        self.assertTrue(r["reported_constraint_checks"]["review_hold"])
+        self.assertIn("constraints_violated_or_unverified",r["steps"][0]["blockers"])
+    def test_malformed_cost_cannot_pass_declared_input_contract(self):
+        o=fixture()
+        o["a_cost"]={"value":"not-a-number","unit":"USD"}
+        r=run(o)
+        self.assertFalse(r["steps"][0]["declared_inputs_bounded"])
+        self.assertTrue(any(x.startswith("invalid_or_missing_step_estimate:") for x in r["steps"][0]["blockers"]))
+    def test_reported_overcapacity_is_held_not_real_capacity(self):
+        from services.fabric.msc_plan_resources import SCHEMA as RESOURCE_SCHEMA
+        o=fixture()
+        keys=("cpu_ms","disk_bytes","elapsed_ms","effect_count")
+        o["plan_resources"]={"schema":RESOURCE_SCHEMA,"limits":{k:1 for k in keys},
+            "steps":[{"step_id":"a","demand":{k:2 for k in keys}}]}
+        r=run(o)
+        self.assertTrue(r["mandatory_reported_resources"]["review_hold"])
+        self.assertIn("reported_resource_envelope_missing_or_exceeded",r["steps"][0]["blockers"])
+        self.assertFalse(r["steps"][0]["capacity_verified"])
+        self.assertFalse(r["activation_allowed"])

@@ -59,3 +59,25 @@ class PlanImpactTests(unittest.TestCase):
         self.assertFalse(r["review_hold"])
         self.assertEqual(r["steps"],[])
         self.assertFalse(r["execution_allowed"])
+
+    def test_delta_separates_optional_mutations_and_store_footprint(self):
+        r=run(fixture())
+        delta=r["optional_impact_delta"]
+        self.assertEqual(delta["additional_step_ids"],["b","c"])
+        self.assertEqual(delta["additional_potential_mutation_steps"],["b"])
+        self.assertFalse(delta["actual_effect_verified"])
+        self.assertIn("world-model.sqlite3",r["variants"][1]["referenced_prerequisite_stores"])
+    def test_reported_resource_envelope_is_never_host_capacity(self):
+        from services.fabric.msc_plan_resources import SCHEMA as RSCHEMA
+        o=fixture()
+        dimensions=("cpu_ms","disk_bytes","elapsed_ms","effect_count")
+        o["plan_resources"]={"schema":RSCHEMA,"limits":{k:1 for k in dimensions},
+            "steps":[{"step_id":"a","demand":{k:2 for k in dimensions}}]}
+        r=run(o)
+        self.assertTrue(r["steps"][0]["reported_resource_envelope"]["review_hold"])
+        self.assertIn("reported_variant_resource_envelope_held",r["variants"][0]["blockers"])
+        self.assertFalse(r["actual_effect_verified"])
+    def test_catalog_risk_floor_never_truth(self):
+        r=run(fixture())
+        self.assertEqual([x["minimum_catalog_risk_tier"] for x in r["steps"]],["moderate","high","unknown"])
+        self.assertTrue(all(not x["affected_scope_verified"] for x in r["steps"]))

@@ -140,6 +140,7 @@ from services.fabric import msc_source_withdrawal as source_withdrawal
 from services.fabric import msc_plan_revision as revision_ledger
 from services.fabric import msc_plan_approval as plan_approvals
 from services.fabric import msc_decision_outcome_journal as outcome_journal
+from services.fabric import msc_goal_arbitration as owner_arbitration
 from services.fabric.msc_replay_cache import bind_dependencies,native_dependencies
 from services.fabric.msc_private_reasoning_telemetry import measure, completed, summary as telemetry_summary
 from services.fabric.msc_context_manifest import explicit_scope
@@ -272,6 +273,7 @@ class CognitiveCycleEngine:
             con.executescript(autonomy_outcome.DDL)
             con.executescript(source_withdrawal.DDL)
             con.execute(outcome_journal.DDL)
+            con.executescript(owner_arbitration.DDL)
             con.execute(revision_ledger.DDL)
 
     @staticmethod
@@ -1139,6 +1141,33 @@ class CognitiveCycleEngine:
 
     def recheck_plan_review(self, headers, body):
         return self._plan_review(headers,body,record=False)
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def record_goal_arbitration(self,headers,body):
+        """Operator-authenticated goal conflict choice, without plan dispatch."""
+        if not explicit_scope():
+            raise PermissionError("goal_arbitration_explicit_scope_required")
+        grant=owner_arbitration.owner_authorize(headers,body)
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            row=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",
+                (grant["cycle_id"],)).fetchone()
+            if row is None:
+                raise PermissionError("goal_arbitration_cycle_missing")
+            stored=json.loads(row[0])
+            revision_ledger.verify_registered(con,stored)
+            verify_current_cycle(self,stored)
+            verify_cycle_arbitration(stored)
+            stages=read_receipts(con,stored["runtime_context"]["run_id"])
+            if stages.get("core",{}).get("status")!="candidate_complete" or (
+                "executive" in stages and stages["executive"].get("status")!="candidate_complete"):
+                raise PermissionError("goal_arbitration_cycle_incomplete")
+            if owner_arbitration.owner_authorize(headers,body)!=grant:
+                raise PermissionError("goal_arbitration_grant_changed")
+            result=owner_arbitration.record_owner_choice(con,stored["cycle_id"],
+                stored["evidence"]["goal_arbitration"],body,grant,datetime.now(timezone.utc))
+            return result
 
     @contextual("cycle")
     @arbitrate_cognitive_write

@@ -1,5 +1,11 @@
 """PR37-116: bounded goal contention index and non-authorizing arbitration proposals."""
 import re
+import hashlib
+import hmac
+import json
+import os
+from datetime import datetime,timezone
+from services.fabric.msc_plan_approval import expiry,unique,HEX
 from services.fabric.msc_context_budget import canonical
 from services.fabric.msc_goal_normalization import digest
 from services.fabric.msc_multi_goal_context import inspect
@@ -102,3 +108,117 @@ def verify_cycle_arbitration(cycle):
     if expected["review_hold"] and cycle["evidence"]["missing_information"]["prerequisites_unresolved"] is not True:
         raise ValueError("goal_arbitration_hold_missing")
     return expected
+
+OWNER_ENV="MSC_MASTER_GOAL_ARBITRATION_GRANTS"
+OWNER_SCHEMA="MSC-GOAL-ARBITRATION-OWNER-1.0"
+RESOURCE_CONFLICTS=frozenset({"reported_capacity_exceeded","exclusive_resource_contention"})
+DDL="""CREATE TABLE IF NOT EXISTS cognitive_goal_arbitration_decisions(
+ cycle_id TEXT NOT NULL REFERENCES cognitive_cycles(cycle_id),
+ conflict_id TEXT NOT NULL,
+ resource_key TEXT,
+ receipt_json TEXT NOT NULL,
+ PRIMARY KEY(cycle_id,conflict_id));
+CREATE TABLE IF NOT EXISTS cognitive_goal_resource_locks(
+ resource_key TEXT PRIMARY KEY,cycle_id TEXT NOT NULL,
+ preferred_goal_id TEXT NOT NULL,expires_at TEXT NOT NULL,receipt_sha256 TEXT NOT NULL);
+"""
+MAX_GRANTS=64
+MAX_LOCKS=64
+
+def owner_policy(environ=None):
+    raw=(os.environ if environ is None else environ).get(OWNER_ENV,"[]")
+    try:
+        if type(raw) is not str or len(raw)>65536:
+            raise ValueError()
+        rows=json.loads(raw,object_pairs_hook=unique)
+        if type(rows) is not list or len(rows)>MAX_GRANTS:
+            raise ValueError()
+        seen=set();tokens=set()
+        for grant in rows:
+            if (type(grant) is not dict or set(grant)!={"grant_id","operator","cycle_id","arbitration_sha256",
+                   "conflict_id","preferred_goal_id","token_sha256","expires_at"}
+                or any(type(grant[k]) is not str or len(grant[k])>160 or not grant[k]
+                    for k in ("grant_id","operator","cycle_id","preferred_goal_id"))
+                or type(grant["preferred_goal_id"]) is not str or not ID.fullmatch(grant["preferred_goal_id"])
+                or any(type(grant[k]) is not str or not HEX.fullmatch(grant[k])
+                    for k in ("arbitration_sha256","conflict_id","token_sha256"))
+                or grant["grant_id"] in seen or grant["token_sha256"] in tokens):
+                raise ValueError()
+            expiry(grant["expires_at"])
+            seen.add(grant["grant_id"]);tokens.add(grant["token_sha256"])
+        return rows
+    except (TypeError,ValueError,OverflowError,RecursionError,KeyError):
+        raise PermissionError("goal_arbitration_owner_policy_invalid") from None
+
+def owner_authorize(headers,body,*,environ=None,now=None):
+    if type(body) is not dict or set(body)!={"cycle_id","arbitration_sha256","conflict_id","preferred_goal_id"}:
+        raise ValueError("invalid_goal_arbitration_owner_request")
+    if (type(body["cycle_id"]) is not str or not body["cycle_id"]
+        or type(body["preferred_goal_id"]) is not str or not ID.fullmatch(body["preferred_goal_id"])
+        or any(type(body[k]) is not str or not HEX.fullmatch(body[k]) for k in ("arbitration_sha256","conflict_id"))):
+        raise ValueError("invalid_goal_arbitration_owner_request")
+    values=headers.get_all("Authorization",[]) if hasattr(headers,"get_all") else [
+        v for k,v in headers.items() if type(k) is str and k.lower()=="authorization"]
+    if len(values)!=1 or type(values[0]) is not str or not values[0].startswith("Bearer "):
+        raise PermissionError("goal_arbitration_owner_grant_required")
+    token=values[0][7:]
+    if not 32<=len(token)<=512 or any(not 33<=ord(c)<=126 for c in token):
+        raise PermissionError("goal_arbitration_owner_grant_required")
+    pin=hashlib.sha256(token.encode("ascii")).hexdigest()
+    now=datetime.now(timezone.utc) if now is None else now
+    if not isinstance(now,datetime) or now.tzinfo is None or now.utcoffset() is None:
+        raise PermissionError("goal_arbitration_clock_unverified")
+    matches=[x for x in owner_policy(environ) if all(x[k]==body[k] for k in body)
+        and hmac.compare_digest(x["token_sha256"],pin) and expiry(x["expires_at"])>now]
+    if len(matches)!=1:
+        raise PermissionError("goal_arbitration_owner_grant_denied")
+    return matches[0]
+
+def record_owner_choice(con,cycle_id,arbitration,body,grant,now):
+    """Same-Core-DB concurrency fence. A declared resource is not a real host lock."""
+    if not con.in_transaction:
+        raise ValueError("goal_arbitration_transaction_required")
+    if (type(cycle_id) is not str or body.get("cycle_id")!=cycle_id
+        or arbitration.get("scope_admitted") is not True
+        or arbitration.get("arbitration_sha256")!=body.get("arbitration_sha256")
+        or arbitration.get("arbitration_sha256")!=digest({k:v for k,v in arbitration.items() if k!="arbitration_sha256"})
+        or any(grant.get(k)!=body.get(k) for k in body)
+        or expiry(grant["expires_at"])<=now):
+        raise PermissionError("goal_arbitration_owner_binding_denied")
+    proposal=propose(arbitration,{k:body[k] for k in ("arbitration_sha256","conflict_id","preferred_goal_id")})
+    conflict=next(x for x in arbitration["conflicts"] if x["conflict_id"]==body["conflict_id"])
+    resource_key=conflict["reference_sha256"] if conflict["kind"] in RESOURCE_CONFLICTS else None
+    material={"schema":OWNER_SCHEMA,"cycle_id":cycle_id,"arbitration_sha256":arbitration["arbitration_sha256"],
+        "conflict_id":conflict["conflict_id"],"preferred_goal_id":body["preferred_goal_id"],
+        "grant_id":grant["grant_id"],"operator":grant["operator"],"grant_sha256":digest(grant),
+        "resource_key":resource_key,"expires_at":expiry(grant["expires_at"]).isoformat(),
+        "owner_grant_authenticated":True,"owner_identity_independently_verified":False,
+        "conflict_decision_recorded":True,"conflict_resolved_in_live_world":False,
+        "reported_resource_lock_recorded":resource_key is not None,
+        "native_capacity_verified":False,"distributed_lock_acquired":False,
+        "external_execution_allowed":False,"grants_authority":False}
+    receipt={**material,"choice_sha256":digest(material)}
+    existing=con.execute("SELECT receipt_json FROM cognitive_goal_arbitration_decisions WHERE cycle_id=? AND conflict_id=?",
+        (cycle_id,conflict["conflict_id"])).fetchone()
+    if existing:
+        if json.loads(existing[0])!=receipt:
+            raise PermissionError("goal_arbitration_already_decided")
+        return receipt
+    if resource_key is not None:
+        lock=con.execute("SELECT cycle_id,preferred_goal_id,expires_at,receipt_sha256 FROM cognitive_goal_resource_locks WHERE resource_key=?",
+            (resource_key,)).fetchone()
+        if lock is not None:
+            # A different proposal must not usurp the same declared resource,
+            # even if a clock has expired; release is a separate owner action.
+            if lock[0]!=cycle_id or lock[1]!=body["preferred_goal_id"]:
+                raise PermissionError("goal_arbitration_resource_busy")
+            if expiry(lock[2])<=now:
+                raise PermissionError("goal_arbitration_resource_lock_expired")
+        elif con.execute("SELECT COUNT(*) FROM cognitive_goal_resource_locks").fetchone()[0]>=MAX_LOCKS:
+            raise PermissionError("goal_arbitration_lock_budget")
+        if lock is None:
+            con.execute("INSERT INTO cognitive_goal_resource_locks VALUES(?,?,?,?,?)",
+                (resource_key,cycle_id,body["preferred_goal_id"],material["expires_at"],receipt["choice_sha256"]))
+    con.execute("INSERT INTO cognitive_goal_arbitration_decisions VALUES(?,?,?,?)",
+        (cycle_id,conflict["conflict_id"],resource_key,json.dumps(receipt,sort_keys=True)))
+    return receipt

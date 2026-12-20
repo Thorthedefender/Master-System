@@ -42,3 +42,43 @@ class GoalArbitrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):propose(r,{**request,"arbitration_sha256":"0"*64})
     def test_no_multi_goal_no_hold(self):
         self.assertFalse(run({})["review_hold"])
+
+    def test_authenticated_owner_choice_and_local_conflict_lock(self):
+        import sqlite3,hashlib,json
+        from datetime import datetime,timezone,timedelta
+        from services.fabric.msc_goal_arbitration import DDL,OWNER_ENV,owner_authorize,record_owner_choice
+        now=datetime(2026,1,1,tzinfo=timezone.utc)
+        token="owner-arbitration-"+("x"*32)
+        a=run(fixture())
+        key=next(x["conflict_id"] for x in a["conflicts"] if x["kind"]=="exclusive_resource_contention")
+        req={"cycle_id":"cycle-a","arbitration_sha256":a["arbitration_sha256"],"conflict_id":key,"preferred_goal_id":"a"}
+        grant={**req,"grant_id":"g1","operator":"owner","token_sha256":hashlib.sha256(token.encode()).hexdigest(),
+            "expires_at":(now+timedelta(hours=1)).isoformat()}
+        auth=owner_authorize({"Authorization":"Bearer "+token},req,environ={OWNER_ENV:json.dumps([grant])},now=now)
+        with sqlite3.connect(":memory:") as con:
+            con.execute("CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY)")
+            con.executescript(DDL)
+            con.execute("INSERT INTO cognitive_cycles VALUES('cycle-a')")
+            con.execute("INSERT INTO cognitive_cycles VALUES('cycle-b')")
+            receipt=record_owner_choice(con,"cycle-a",a,req,auth,now)
+            self.assertTrue(receipt["owner_grant_authenticated"])
+            self.assertFalse(receipt["distributed_lock_acquired"])
+            self.assertEqual(record_owner_choice(con,"cycle-a",a,req,auth,now),receipt)
+            with self.assertRaises(PermissionError):
+                record_owner_choice(con,"cycle-b",a,{**req,"cycle_id":"cycle-b"},auth,now)
+    def test_owner_grant_denials_and_no_dispatch(self):
+        import hashlib,json
+        from datetime import datetime,timezone,timedelta
+        from services.fabric.msc_goal_arbitration import OWNER_ENV,owner_authorize
+        now=datetime(2026,1,1,tzinfo=timezone.utc);token="owner-fixture-"+("x"*32)
+        a=run(fixture());conflict=a["conflicts"][0]
+        body={"cycle_id":"cycle-a","arbitration_sha256":a["arbitration_sha256"],
+            "conflict_id":conflict["conflict_id"],"preferred_goal_id":conflict["participants"][0]}
+        grant={**body,"grant_id":"g1","operator":"owner",
+            "token_sha256":hashlib.sha256(token.encode()).hexdigest(),
+            "expires_at":(now+timedelta(minutes=2)).isoformat()}
+        for headers,config,stamp in (({}, {OWNER_ENV:json.dumps([grant])},now),
+            ({"Authorization":"Bearer "+token},{},now),
+            ({"Authorization":"Bearer "+token},{OWNER_ENV:json.dumps([grant])},now+timedelta(minutes=3))):
+            with self.assertRaises(PermissionError):
+                owner_authorize(headers,body,environ=config,now=stamp)

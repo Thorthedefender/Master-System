@@ -21,6 +21,12 @@ class QueueTests(unittest.TestCase):
         self.con.execute("CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY)")
         self.con.execute("CREATE TABLE cognitive_plan_supersessions(previous_cycle_id TEXT PRIMARY KEY)")
         self.con.executescript(DDL)
+        from services.fabric import msc_plan_cancellation as cancellations
+        from services.fabric import msc_plan_pause as pauses
+        from services.fabric import msc_decision_corrections as corrections
+        self.con.execute(cancellations.DDL)
+        self.con.execute(pauses.DDL)
+        self.con.executescript(corrections.DDL)
         self.addCleanup(self.con.close)
         for name,field in (("verify_cycle_plan_revision","plan_revision"),("verify_cycle_validity","decision_validity")):
             p=patch("services.fabric.msc_deferred_decisions."+name,side_effect=lambda c,f=field:c["evidence"][f])
@@ -93,3 +99,17 @@ class QueueTests(unittest.TestCase):
         enqueue(self.con,self.old,self.review,NOW)
         with self.assertRaises(ValueError):
             native_wake_batch(self.con,self.new,self.new_review,NOW,limit=10000)
+
+    def test_cancelled_deferred_old_cannot_be_woken_by_native_event(self):
+        import json
+        from services.fabric.msc_plan_cancellation import SCHEMA as CANCELLATION
+        enqueue(self.con,self.old,self.review,NOW)
+        material={"schema":CANCELLATION,"cycle_id":"old","revision_sha256":"cancel-pin",
+            "execution_allowed":False,"external_effects_reversed":False,
+            "future_candidate_work_blocked":True}
+        material["cancellation_sha256"]=digest(material)
+        self.con.execute("INSERT INTO cognitive_plan_cancellations VALUES(?,?,?,?)",
+            ("old","cancel-pin",json.dumps(material),NOW.isoformat()))
+        with self.assertRaises(PermissionError):
+            native_wake_batch(self.con,self.new,self.new_review,NOW)
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_deferred_native_wake_events").fetchone()[0],0)

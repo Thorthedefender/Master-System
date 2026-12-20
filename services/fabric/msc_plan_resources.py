@@ -1,5 +1,6 @@
 """PR37-111: cumulative declared resource envelopes, never a reservation."""
 from services.fabric.msc_context_budget import canonical
+from fractions import Fraction
 from services.fabric.msc_goal_normalization import digest
 from services.fabric.msc_plan_graph import validate
 from services.fabric.msc_constraint_verification import projection
@@ -48,6 +49,41 @@ def aggregate(ids,limits,demands):
         "exceeded_dimensions":exceeded,"fits_reported_envelope":not missing and not exceeded,
         "review_hold":bool(missing or exceeded),"reservation_created":False}
 
+
+def pressure(ids,limits,demands):
+    """Exact review-only bottleneck estimate. An empty/over-limit plan is held."""
+    row=aggregate(ids,limits,demands)
+    utilization={}
+    for dimension in DIMENSIONS:
+        cap=limits[dimension];value=row["known_demand_lower_bound"][dimension]
+        utilization[dimension]=None if cap==0 and value>0 else str(Fraction(value,cap)) if cap else "0"
+    available=all(x is not None for x in utilization.values())
+    peak=max((Fraction(v) for v in utilization.values() if v is not None),default=Fraction(0))
+    material={"schema":"MSC-PLAN-RESOURCE-PRESSURE-1.0","step_ids":list(ids),
+        "resource_limit_sha256":digest(limits),"resource_claims_sha256":digest(demands),
+        "utilization_exact":utilization,"peak_utilization_exact":str(peak) if available else None,
+        "bottleneck_dimensions":[k for k in DIMENSIONS if utilization[k] is None or (available and Fraction(utilization[k])==peak)],
+        "reported_capacity_held":row["review_hold"],"missing_step_demands":row["missing_steps"],
+        "live_capacity_verified":False,"measurement_calibrated":False,
+        "physical_reservation_created":False,"execution_allowed":False,"grants_authority":False}
+    return {**material,"pressure_sha256":digest(material)}
+
+def estimate_error(reported,observed,*,provenance="caller_report"):
+    """Compare two numeric vectors; never authenticate the observed vector."""
+    if provenance!="caller_report":
+        raise ValueError("resource_measurement_provenance_invalid")
+    old=vector(reported);new=vector(observed)
+    delta={k:new[k]-old[k] for k in DIMENSIONS}
+    over=[k for k in DIMENSIONS if new[k]>old[k]]
+    material={"schema":"MSC-RESOURCE-ESTIMATE-ERROR-1.0",
+        "reported_sha256":digest(old),"observed_report_sha256":digest(new),
+        "signed_error":delta,"underestimated_dimensions":over,
+        "absolute_error":{k:abs(delta[k]) for k in DIMENSIONS},
+        "measurement_authenticated":False,"host_telemetry_verified":False,
+        "reestimate_required":bool(over),"policy_auto_adjusted":False,
+        "execution_allowed":False,"grants_authority":False}
+    return {**material,"error_sha256":digest(material)}
+
 def assess(goal,observations,constraints,scoped,facts):
     graph=validate(goal,observations,constraints,scoped)
     parsed=parse(observations,graph)
@@ -60,7 +96,8 @@ def assess(goal,observations,constraints,scoped,facts):
         result["reported_limits"]=limits
         for kind,ids in (("mandatory_closure",graph["required_closure"]),("all_declared_steps",graph["order"])):
             row=aggregate(ids,limits,demands)
-            result["variants"].append({"kind":kind,**row})
+            result["variants"].append({"kind":kind,**row,
+                "pressure":pressure(ids,limits,demands)})
         # Even when declared estimates fit, actual host capacity is unknown.
         result["review_hold"]=True
         result["blockers"]=["live_capacity_unverified","resource_reservation_unavailable"]

@@ -5,7 +5,7 @@ from services.fabric.msc_goal_normalization import digest
 from services.fabric.msc_plan_graph import validate
 from services.fabric.msc_plan_alternatives import generate,RISK
 from services.fabric.msc_plan_preferences import assess as preferences
-from services.fabric.msc_plan_resources import parse as resource_contract,aggregate
+from services.fabric.msc_plan_resources import parse as resource_contract,aggregate,pressure
 from services.fabric.msc_constraint_verification import check,projection
 
 SCHEMA="MSC-PLAN-OPTIMIZATION-1.0"
@@ -41,8 +41,10 @@ def compare(graph,alternatives,prefs,resources,caps,constraint_hold):
             reasons.append("mandatory_or_dependency_omitted")
         if alt.get("constraint_checks_matched_in_projection") is not True:
             reasons.append("projection_constraints_unverified")
+        pressure_receipt=None
         if resources is not None:
             envelope=aggregate(alt["step_ids"],*resources)
+            pressure_receipt=pressure(alt["step_ids"],*resources)
             if envelope["review_hold"]:
                 reasons.append("reported_resource_envelope_held")
         if caps is not None:
@@ -68,8 +70,13 @@ def compare(graph,alternatives,prefs,resources,caps,constraint_hold):
         ranked.append({"alternative_id":alt["alternative_id"],"step_ids":alt["step_ids"],
                        "preference_score":sum(p["weight"] for p in matches),
                        "matched_preference_steps":[p["step_id"] for p in matches],
+                       "resource_pressure":pressure_receipt,
                        "actual_feasibility_verified":False,"dispatch_allowed":False})
-    ranked.sort(key=lambda r:(-r["preference_score"],r["alternative_id"]))
+    # Only break exact soft-preference ties with reported resource pressure.
+    # A lower ratio is not actual availability or scheduling authority.
+    ranked.sort(key=lambda r:(-r["preference_score"],
+        Fraction(r["resource_pressure"]["peak_utilization_exact"]) if r["resource_pressure"] and r["resource_pressure"]["peak_utilization_exact"] is not None else Fraction(10**18),
+        r["alternative_id"]))
     return ranked,sorted(rejected,key=lambda r:r["alternative_id"])
 
 def assess(goal,observations,constraints,scoped,facts):

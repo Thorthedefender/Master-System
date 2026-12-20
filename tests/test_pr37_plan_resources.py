@@ -51,3 +51,30 @@ class ResourceTests(unittest.TestCase):
         r=aggregate(["a","b"],v(2),{"a":v(3)})
         self.assertEqual(r["exceeded_dimensions"],list(DIMENSIONS))
         self.assertTrue(r["review_hold"])
+
+    def test_exact_dimension_pressure_without_float(self):
+        from services.fabric.msc_plan_resources import pressure
+        p=pressure(["a","b"],v(10),{"a":v(3),"b":v(2)})
+        self.assertEqual(p["peak_utilization_exact"],"1/2")
+        self.assertEqual(p["bottleneck_dimensions"],list(DIMENSIONS))
+        self.assertFalse(p["live_capacity_verified"])
+    def test_overestimated_capacity_or_missing_demand_never_passes(self):
+        from services.fabric.msc_plan_resources import pressure
+        limits=v(0)
+        p=pressure(["a"],limits,{"a":v(1)})
+        self.assertTrue(p["reported_capacity_held"])
+        self.assertIsNone(p["peak_utilization_exact"])
+        self.assertFalse(p["physical_reservation_created"])
+        missing=pressure(["a"],v(10),{})
+        self.assertTrue(missing["reported_capacity_held"])
+    def test_estimate_error_is_not_verified_host_telemetry(self):
+        from services.fabric.msc_plan_resources import estimate_error
+        receipt=estimate_error(v(6),v(9))
+        self.assertEqual(receipt["signed_error"],v(3))
+        self.assertEqual(receipt["underestimated_dimensions"],list(DIMENSIONS))
+        self.assertFalse(receipt["measurement_authenticated"])
+        self.assertTrue(receipt["reestimate_required"])
+    def test_reported_pressure_part_of_scoped_receipt(self):
+        r=run(fixture())
+        self.assertEqual(r["variants"][0]["pressure"]["peak_utilization_exact"],"6/5")
+        self.assertTrue(r["review_hold"])

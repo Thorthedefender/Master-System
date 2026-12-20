@@ -22,6 +22,11 @@ CREATE TABLE IF NOT EXISTS cognitive_deferred_dependencies(
     dependency_sha256 TEXT NOT NULL, projection_sha256 TEXT NOT NULL,
     PRIMARY KEY(cycle_id,dependency_sha256));
 CREATE INDEX IF NOT EXISTS idx_deferred_dependency ON cognitive_deferred_dependencies(dependency_sha256,cycle_id);
+CREATE TABLE IF NOT EXISTS cognitive_deferred_native_wake_events(
+ new_cycle_id TEXT NOT NULL REFERENCES cognitive_cycles(cycle_id),
+ after_cycle_id TEXT NOT NULL, review_receipt_sha256 TEXT NOT NULL,
+ event_json TEXT NOT NULL,created_at TEXT NOT NULL,
+ PRIMARY KEY(new_cycle_id,after_cycle_id));
 """
 
 def dependencies(cycle):
@@ -150,3 +155,80 @@ def wake(con,old_id,new_cycle,review,now):
                    (json.dumps(result,sort_keys=True),old_id)).rowcount!=1:
         raise ValueError("deferred_wake_conflict")
     return {**result,"duplicate":False}
+
+MAX_EVENT_PAGE=8
+def affected_by_new_cycle(con,new_cycle,*,now,after="",limit=MAX_EVENT_PAGE):
+    """Look up native retained-dependency changes without scanning all holds.
+
+    This only discovers waiting review entries; it does not authenticate a
+    provider event or resolve the unmet prerequisites.
+    """
+    if (type(after) is not str or len(after)>160 or type(limit) is not int
+        or not 1<=limit<=MAX_EVENT_PAGE or now.tzinfo is None or now.utcoffset() is None):
+        raise ValueError("deferred_native_event_page_invalid")
+    from datetime import timezone
+    rev=verify_cycle_plan_revision(new_cycle)
+    fresh=dependencies(new_cycle)
+    if not fresh:
+        return {"cycle_ids":[],"next_after":None,"source_projection_changed":False}
+    terms=" OR ".join("(d.dependency_sha256=? AND d.projection_sha256<>?)" for _ in fresh)
+    parameters=[x for k,v in sorted(fresh.items()) for x in (k,v)]
+    stamp=now.astimezone(timezone.utc).isoformat(timespec="microseconds")
+    sql="""SELECT DISTINCT q.cycle_id FROM cognitive_deferred_decisions q
+           JOIN cognitive_deferred_dependencies d ON d.cycle_id=q.cycle_id
+           WHERE q.status='waiting' AND q.cycle_id>? AND q.cycle_id<>?
+           AND q.scope_sha256=? AND q.objective_sha256=? AND q.expires_at>?
+           AND ("""+terms+""") ORDER BY q.cycle_id LIMIT ?"""
+    rows=con.execute(sql,[after,new_cycle["cycle_id"],rev["scope_sha256"],rev["objective_sha256"],stamp,
+                          *parameters,limit+1]).fetchall()
+    ids=[r[0] for r in rows[:limit]]
+    for old_id in ids:
+        row=con.execute("SELECT receipt_json FROM cognitive_deferred_decisions WHERE cycle_id=?",(old_id,)).fetchone()
+        if row is None:
+            raise ValueError("deferred_native_event_original_missing")
+        verify_dependency_index(con,json.loads(row[0]))
+    return {"cycle_ids":ids,"next_after":ids[-1] if len(rows)>limit else None,
+        "source_projection_changed":bool(ids),"historical_queue_revalidated":True,
+        "execution_allowed":False,"grants_authority":False}
+
+def native_wake_batch(con,new_cycle,review,now,*,after="",limit=MAX_EVENT_PAGE):
+    """Caller already rechecked the *new* core result, review and live sources.
+
+    Idempotent page journal committed with individual wake-status updates.
+    """
+    if not con.in_transaction:
+        raise RuntimeError("deferred_native_wake_transaction_required")
+    rev=verify_cycle_plan_revision(new_cycle)
+    if (review.get("cycle_id")!=new_cycle["cycle_id"] or
+        review.get("revision_sha256")!=rev["revision_sha256"] or
+        review.get("operator_review_attested") is not True or
+        review.get("execution_approval") is not False or
+        not current(verify_cycle_validity(new_cycle),now)["within_window"]):
+        raise PermissionError("deferred_native_event_review_changed")
+    old=con.execute("SELECT review_receipt_sha256,event_json FROM cognitive_deferred_native_wake_events WHERE new_cycle_id=? AND after_cycle_id=?",
+        (new_cycle["cycle_id"],after)).fetchone()
+    if old is not None:
+        receipt=json.loads(old[1])
+        if (old[0]!=review["receipt_sha256"] or receipt.get("wake_event_sha256")!=digest({k:v for k,v in receipt.items() if k!="wake_event_sha256"})
+            or receipt.get("new_cycle_id")!=new_cycle["cycle_id"] or receipt.get("after_cycle_id")!=after
+            or receipt.get("review_receipt_sha256")!=review["receipt_sha256"]
+            or receipt.get("execution_allowed") is not False or receipt.get("automatic_retry_allowed") is not False):
+            raise ValueError("deferred_native_wake_event_changed")
+        return {**receipt,"duplicate":True}
+    matched=affected_by_new_cycle(con,new_cycle,now=now,after=after,limit=limit)
+    status=[]
+    for cid in matched["cycle_ids"]:
+        result=wake(con,cid,new_cycle,review,now)
+        status.append({"cycle_id":cid,"status":result["status"],
+            "wake_sha256":result.get("wake_sha256")})
+    material={"schema":"MSC-DEFERRED-NATIVE-WAKE-EVENT-1.0",
+        "new_cycle_id":new_cycle["cycle_id"],"new_revision_sha256":rev["revision_sha256"],
+        "review_receipt_sha256":review["receipt_sha256"],"after_cycle_id":after,
+        "candidate_count":len(status),"results":status,"next_after":matched["next_after"],
+        "source_projection_changed":matched["source_projection_changed"],
+        "prerequisites_resolved_verified":False,"fresh_operator_review_required":True,
+        "automatic_retry_allowed":False,"execution_allowed":False,"grants_authority":False}
+    receipt={**material,"wake_event_sha256":digest(material)}
+    con.execute("INSERT INTO cognitive_deferred_native_wake_events VALUES(?,?,?,?,?)",
+        (new_cycle["cycle_id"],after,review["receipt_sha256"],json.dumps(receipt,sort_keys=True),now.isoformat()))
+    return {**receipt,"duplicate":False}

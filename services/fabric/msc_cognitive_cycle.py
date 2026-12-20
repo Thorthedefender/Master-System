@@ -1568,6 +1568,31 @@ class CognitiveCycleEngine:
 
     @contextual("cycle")
     @arbitrate_cognitive_write
+    def notify_native_deferred_change(self,headers,body,*,after="",limit=8):
+        """Explicit native event; bounded indexed wake into fresh review only."""
+        review=self.recheck_plan_review(headers,body)
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            row=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",
+                (review["cycle_id"],)).fetchone()
+            if row is None:
+                raise PermissionError("deferred_native_event_new_cycle_missing")
+            stored=json.loads(row[0])
+            revision_ledger.verify_registered(con,stored)
+            cancellation.require_active(con,stored["cycle_id"])
+            pause_control.require_unpaused(con,stored["cycle_id"])
+            verify_context(stored,stored["context_compression"])
+            verify_current_cycle(self,stored)
+            grant=authorize_plan_review(headers,body)
+            if plan_review_receipt(stored,grant)!=review:
+                raise PermissionError("deferred_native_event_grant_changed")
+            now=datetime.now(timezone.utc)
+            require_current_validity(stored,now)
+            store_or_check_plan_review(con,review,record=False,now=now)
+            return deferred.native_wake_batch(con,stored,review,now,after=after,limit=limit)
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
     def expire_deferred_decisions(self, limit=50):
         """Internal maintenance only; no public route or recurring poll."""
         if not explicit_scope():

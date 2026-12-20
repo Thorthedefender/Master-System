@@ -2,7 +2,7 @@ import unittest
 import sqlite3
 from datetime import datetime,timezone,timedelta
 from unittest.mock import patch
-from services.fabric.msc_deferred_decisions import DDL,enqueue,wake,expire
+from services.fabric.msc_deferred_decisions import DDL,enqueue,wake,expire,affected_by_new_cycle,native_wake_batch
 from services.fabric.msc_goal_normalization import digest
 from services.fabric.msc_decision_validity import SCHEMA
 
@@ -57,3 +57,29 @@ class QueueTests(unittest.TestCase):
         enqueue(self.con,self.old,self.review,NOW)
         self.con.execute("UPDATE cognitive_deferred_dependencies SET projection_sha256='bad'")
         with self.assertRaises(ValueError):wake(self.con,"old",self.new,self.new_review,NOW)
+
+    def test_native_event_discovers_changed_queue_dependencies(self):
+        enqueue(self.con,self.old,self.review,NOW)
+        found=affected_by_new_cycle(self.con,self.new,now=NOW)
+        self.assertEqual(found["cycle_ids"],["old"])
+        self.assertFalse(found["execution_allowed"])
+        self.assertTrue(found["historical_queue_revalidated"])
+    def test_native_event_idempotently_requests_one_review(self):
+        enqueue(self.con,self.old,self.review,NOW)
+        first=native_wake_batch(self.con,self.new,self.new_review,NOW)
+        self.assertEqual(first["candidate_count"],1)
+        self.assertEqual(first["results"][0]["status"],"review_requested")
+        self.assertFalse(first["automatic_retry_allowed"])
+        self.assertTrue(native_wake_batch(self.con,self.new,self.new_review,NOW)["duplicate"])
+        self.assertEqual(self.con.execute("SELECT count(*) FROM cognitive_deferred_native_wake_events").fetchone()[0],1)
+    def test_native_event_without_dependency_delta_is_empty(self):
+        enqueue(self.con,self.old,self.review,NOW)
+        equal,_=fixture("new")
+        self.assertEqual(affected_by_new_cycle(self.con,equal,now=NOW)["cycle_ids"],[])
+    def test_native_event_fails_on_wrong_grant_or_tampered_index(self):
+        enqueue(self.con,self.old,self.review,NOW)
+        with self.assertRaises(PermissionError):
+            native_wake_batch(self.con,self.new,{**self.new_review,"revision_sha256":"wrong"},NOW)
+        self.con.execute("DELETE FROM cognitive_deferred_dependencies")
+        with self.assertRaises(ValueError):
+            native_wake_batch(self.con,self.new,self.new_review,NOW)

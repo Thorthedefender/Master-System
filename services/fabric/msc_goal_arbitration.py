@@ -121,6 +121,10 @@ DDL="""CREATE TABLE IF NOT EXISTS cognitive_goal_arbitration_decisions(
 CREATE TABLE IF NOT EXISTS cognitive_goal_resource_locks(
  resource_key TEXT PRIMARY KEY,cycle_id TEXT NOT NULL,
  preferred_goal_id TEXT NOT NULL,expires_at TEXT NOT NULL,receipt_sha256 TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS cognitive_goal_resource_lock_expirations(
+ resource_key TEXT NOT NULL,previous_choice_sha256 TEXT NOT NULL,
+ previous_cycle_id TEXT NOT NULL,expired_at TEXT NOT NULL,
+ PRIMARY KEY(resource_key,previous_choice_sha256));
 """
 MAX_GRANTS=64
 MAX_LOCKS=64
@@ -178,6 +182,8 @@ def record_owner_choice(con,cycle_id,arbitration,body,grant,now):
     """Same-Core-DB concurrency fence. A declared resource is not a real host lock."""
     if not con.in_transaction:
         raise ValueError("goal_arbitration_transaction_required")
+    if not isinstance(now,datetime) or now.tzinfo is None or now.utcoffset() is None:
+        raise PermissionError("goal_arbitration_clock_unverified")
     if (type(cycle_id) is not str or body.get("cycle_id")!=cycle_id
         or arbitration.get("scope_admitted") is not True
         or arbitration.get("arbitration_sha256")!=body.get("arbitration_sha256")
@@ -207,13 +213,25 @@ def record_owner_choice(con,cycle_id,arbitration,body,grant,now):
     if resource_key is not None:
         lock=con.execute("SELECT cycle_id,preferred_goal_id,expires_at,receipt_sha256 FROM cognitive_goal_resource_locks WHERE resource_key=?",
             (resource_key,)).fetchone()
+        if lock is not None and expiry(lock[2])<=now:
+            # Retire only the confirmed expired advisory lock, with a durable
+            # tombstone. No active lock is ever preempted.
+            prior=con.execute("SELECT receipt_json FROM cognitive_goal_arbitration_decisions WHERE cycle_id=? AND resource_key=?",
+                (lock[0],resource_key)).fetchone()
+            if prior is None:
+                raise ValueError("goal_arbitration_expired_lock_origin_missing")
+            origin=json.loads(prior[0])
+            if (origin.get("choice_sha256")!=lock[3] or origin.get("resource_key")!=resource_key
+                or origin.get("expires_at")!=lock[2] or origin.get("choice_sha256")!=digest({k:v for k,v in origin.items() if k!="choice_sha256"})):
+                raise ValueError("goal_arbitration_expired_lock_origin_changed")
+            con.execute("INSERT INTO cognitive_goal_resource_lock_expirations VALUES(?,?,?,?)",
+                (resource_key,lock[3],lock[0],now.astimezone(timezone.utc).isoformat()))
+            con.execute("DELETE FROM cognitive_goal_resource_locks WHERE resource_key=? AND receipt_sha256=?",
+                (resource_key,lock[3]))
+            lock=None
         if lock is not None:
-            # A different proposal must not usurp the same declared resource,
-            # even if a clock has expired; release is a separate owner action.
             if lock[0]!=cycle_id or lock[1]!=body["preferred_goal_id"]:
                 raise PermissionError("goal_arbitration_resource_busy")
-            if expiry(lock[2])<=now:
-                raise PermissionError("goal_arbitration_resource_lock_expired")
         elif con.execute("SELECT COUNT(*) FROM cognitive_goal_resource_locks").fetchone()[0]>=MAX_LOCKS:
             raise PermissionError("goal_arbitration_lock_budget")
         if lock is None:

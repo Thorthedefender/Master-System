@@ -93,6 +93,10 @@ def check_same_store_fence(con,engine,cycle,review,now):
     """
     from services.fabric import msc_plan_revision as ledger
     from services.fabric.msc_plan_approval import store_or_check
+    from services.fabric import msc_plan_cancellation as cancellations
+    from services.fabric import msc_plan_pause as pauses
+    from services.fabric import msc_decision_rejections as rejections
+    from services.fabric import msc_decision_corrections as corrections
     from services.fabric.msc_decision_validity import require_current
     from services.fabric.msc_decision_scope import recheck_live
     if not con.in_transaction:
@@ -107,6 +111,10 @@ def check_same_store_fence(con,engine,cycle,review,now):
         or review.get("execution_approval") is not False):
         raise PermissionError("execution_preflight_review_binding_changed")
     store_or_check(con,review,record=False,now=now)
+    cancellations.require_active(con,cycle["cycle_id"])
+    pauses.require_unpaused(con,cycle["cycle_id"])
+    corrections.require_not_corrected(con,cycle["cycle_id"])
+    rejections.require_not_rejected(con,cycle)
     require_current(cycle,now)
     if con.execute("SELECT 1 FROM cognitive_plan_supersessions WHERE previous_cycle_id=?",
         (cycle["cycle_id"],)).fetchone():

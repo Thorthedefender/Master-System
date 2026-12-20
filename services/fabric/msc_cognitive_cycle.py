@@ -1583,6 +1583,7 @@ class CognitiveCycleEngine:
             pause_control.require_unpaused(con,stored["cycle_id"])
             verify_context(stored,stored["context_compression"])
             verify_current_cycle(self,stored)
+            recheck_live_scope(self,stored)
             grant=authorize_plan_review(headers,body)
             if plan_review_receipt(stored,grant)!=review:
                 raise PermissionError("deferred_native_event_grant_changed")

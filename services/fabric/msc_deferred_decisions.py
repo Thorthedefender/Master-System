@@ -234,7 +234,13 @@ def native_wake_batch(con,new_cycle,review,now,*,after="",limit=MAX_EVENT_PAGE):
         return {**receipt,"duplicate":True}
     matched=affected_by_new_cycle(con,new_cycle,now=now,after=after,limit=limit)
     status=[]
+    from services.fabric import msc_plan_cancellation as cancellations
+    from services.fabric import msc_plan_pause as pauses
+    from services.fabric import msc_decision_corrections as corrections
     for cid in matched["cycle_ids"]:
+        cancellations.require_active(con,cid)
+        pauses.require_unpaused(con,cid)
+        corrections.require_not_corrected(con,cid)
         result=wake(con,cid,new_cycle,review,now)
         status.append({"cycle_id":cid,"status":result["status"],
             "wake_sha256":result.get("wake_sha256")})

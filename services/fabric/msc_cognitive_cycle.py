@@ -141,6 +141,7 @@ from services.fabric import msc_plan_revision as revision_ledger
 from services.fabric import msc_plan_approval as plan_approvals
 from services.fabric import msc_decision_outcome_journal as outcome_journal
 from services.fabric import msc_goal_arbitration as owner_arbitration
+from services.fabric import msc_plan_preferences as owner_preferences
 from services.fabric.msc_replay_cache import bind_dependencies,native_dependencies
 from services.fabric.msc_private_reasoning_telemetry import measure, completed, summary as telemetry_summary
 from services.fabric.msc_context_manifest import explicit_scope
@@ -274,6 +275,7 @@ class CognitiveCycleEngine:
             con.executescript(source_withdrawal.DDL)
             con.execute(outcome_journal.DDL)
             con.executescript(owner_arbitration.DDL)
+            con.execute(owner_preferences.DDL)
             con.execute(revision_ledger.DDL)
 
     @staticmethod
@@ -1141,6 +1143,27 @@ class CognitiveCycleEngine:
 
     def recheck_plan_review(self, headers, body):
         return self._plan_review(headers,body,record=False)
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def attest_owner_plan_preferences(self,headers,body):
+        """Authenticated current preference record, never execution approval."""
+        if not explicit_scope():
+            raise PermissionError("owner_preference_scope_required")
+        grant=owner_preferences.owner_authorize(headers,body)
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            row=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",
+                (grant["cycle_id"],)).fetchone()
+            if row is None:
+                raise PermissionError("owner_preference_cycle_unavailable")
+            stored=json.loads(row[0])
+            revision_ledger.verify_registered(con,stored)
+            verify_current_cycle(self,stored)
+            verify_cycle_preferences(stored)
+            if owner_preferences.owner_authorize(headers,body)!=grant:
+                raise PermissionError("owner_preference_grant_changed")
+            return owner_preferences.attest(con,stored,grant,datetime.now(timezone.utc))
 
     @contextual("cycle")
     @arbitrate_cognitive_write

@@ -47,3 +47,51 @@ class PreferenceTests(unittest.TestCase):
         self.assertFalse(r["owner_identity_verified"])
         self.assertFalse(r["hard_constraints_changed"])
         self.assertFalse(r["execution_allowed"])
+
+    def test_authenticated_current_preference_is_persistent_without_dispatch(self):
+        import sqlite3,json,hashlib
+        from datetime import datetime,timezone,timedelta
+        from services.fabric.msc_plan_preferences import DDL,OWNER_ENV,OWNER_ACTION,owner_authorize,attest
+        from services.fabric.msc_plan_revision import snapshot
+        o=fixture()
+        cycle={"cycle_id":"cycle-a","runtime_context":{"run_id":"run-a","project":"legacy-shared",
+            "principal":"owner","policy_revision":"v1"},"goal":"Assess evidence","observations":o,"constraints":[],
+            "context_manifest":{"scope_admission_checked":True},"candidate_plan":[],
+            "evidence":{"plan_graph":__import__("services.fabric.msc_plan_graph",fromlist=["validate"]).validate("Assess evidence",o,[],True),
+                "plan_alternatives":{},"plan_feasibility":{},"plan_preferences":run(o)}}
+        cycle["evidence"]["plan_revision"]=snapshot(cycle)
+        pref=cycle["evidence"]["plan_preferences"]
+        now=datetime(2026,1,1,tzinfo=timezone.utc)
+        token="preference-test-"+("X"*32)
+        grant={"cycle_id":"cycle-a","revision_sha256":cycle["evidence"]["plan_revision"]["revision_sha256"],
+            "pref_sha256":pref["preference_sha256"],"grant_id":"g1","owner":"owner",
+            "token_sha256":hashlib.sha256(token.encode()).hexdigest(),
+            "expires_at":(now+timedelta(minutes=10)).isoformat()}
+        body={"cycle_id":grant["cycle_id"],"revision_sha256":grant["revision_sha256"],
+            "pref_sha256":grant["pref_sha256"],"action":OWNER_ACTION}
+        auth=owner_authorize({"Authorization":"Bearer "+token},body,environ={OWNER_ENV:json.dumps([grant])},now=now)
+        with sqlite3.connect(":memory:") as con:
+            con.execute("CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY)")
+            con.execute(DDL)
+            con.execute("INSERT INTO cognitive_cycles VALUES('cycle-a')")
+            receipt=attest(con,cycle,auth,now)
+            self.assertEqual(receipt,attest(con,cycle,auth,now))
+            self.assertFalse(receipt["execution_allowed"])
+            self.assertTrue(receipt["current_precedence_preserved"])
+            self.assertFalse(pref["effective"][0]["prefer"])
+            modified={**grant,"pref_sha256":"0"*64}
+            with self.assertRaises(PermissionError):attest(con,cycle,modified,now)
+    def test_owner_grant_must_be_current_and_exact(self):
+        import json,hashlib
+        from datetime import datetime,timezone,timedelta
+        from services.fabric.msc_plan_preferences import OWNER_ENV,OWNER_ACTION,owner_authorize
+        now=datetime(2026,1,1,tzinfo=timezone.utc)
+        token="preference-test-"+("X"*32)
+        body={"cycle_id":"a","revision_sha256":"1"*64,"pref_sha256":"2"*64,"action":OWNER_ACTION}
+        grant={**{k:v for k,v in body.items() if k!="action"},"owner":"owner","grant_id":"g",
+            "token_sha256":hashlib.sha256(token.encode()).hexdigest(),
+            "expires_at":(now+timedelta(seconds=1)).isoformat()}
+        for headers,stamp in (({},now),({"Authorization":"Bearer "+token},now+timedelta(seconds=2)),
+                               ({"Authorization":"Bearer "+"Z"*40},now)):
+            with self.assertRaises(PermissionError):
+                owner_authorize(headers,body,environ={OWNER_ENV:json.dumps([grant])},now=stamp)

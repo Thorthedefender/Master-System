@@ -1,11 +1,16 @@
 """PR37-106: immutable candidate revision and explicit supersession receipts."""
 from services.fabric.msc_context_budget import canonical
+import json
 from services.fabric.msc_goal_normalization import digest
 
 SCHEMA = "MSC-PLAN-REVISION-1.0"
 IMPACT_SCHEMA = "MSC-PLAN-REVISION-2.0"
 REASONS = frozenset({"goal_contract_changed", "constraint_changed", "graph_changed",
                      "evidence_changed", "candidate_changed", "impact_changed", "resources_changed", "timing_changed", "preferences_changed", "optimization_changed", "risk_changed", "rollback_changed", "horizon_changed"})
+DDL="""CREATE TABLE IF NOT EXISTS cognitive_plan_revision_ledger (
+    cycle_id TEXT PRIMARY KEY REFERENCES cognitive_cycles(cycle_id),
+    revision_sha256 TEXT NOT NULL, core_sha256 TEXT NOT NULL, receipt_json TEXT NOT NULL)"""
+
 MATERIAL = {"goal_contract_changed":"goal_contract_sha256", "constraint_changed":"constraints_sha256",
             "graph_changed":"graph_sha256", "evidence_changed":"preflight_sha256",
             "candidate_changed":"candidate_plan_sha256","impact_changed":"impact_sha256","resources_changed":"resources_material_sha256","timing_changed":"timing_material_sha256","preferences_changed":"preferences_material_sha256","optimization_changed":"optimization_material_sha256","risk_changed":"risk_material_sha256","rollback_changed":"rollback_material_sha256","horizon_changed":"horizon_material_sha256"}
@@ -21,6 +26,7 @@ def snapshot(cycle):
               "declared":graph["declared"], "scope_admitted":cycle["context_manifest"]["scope_admission_checked"],
               "scope_sha256":digest({k:ctx[k] for k in ("project","principal","policy_revision")}),
               "objective_sha256":digest(cycle["goal"]),
+              "request_inputs_sha256":digest({"goal":cycle["goal"],"observations":cycle["observations"],"constraints":cycle["constraints"]}),
               "goal_contract_sha256":digest(cycle["observations"].get("goal_contract")),
               "constraints_sha256":digest(cycle["constraints"]),
               "graph_sha256":graph.get("graph_sha256"),
@@ -29,6 +35,8 @@ def snapshot(cycle):
               "preflight_sha256":digest(preflight),
               "candidate_plan_sha256":digest(cycle["candidate_plan"]),
               "revision_kind":"candidate_only", "execution_allowed":False, "grants_authority":False}
+    if "source_dependencies" in ev:
+        result["source_dependencies_sha256"]=digest(ev["source_dependencies"])
     if "plan_impact" in ev:
         result["schema"]=IMPACT_SCHEMA
         # Exclude the full request hash from material preview comparison only.
@@ -121,3 +129,25 @@ def require_pinned_revision(cycle, expected_digest):
         raise ValueError("plan_revision_pin_mismatch")
     return {"revision_sha256":expected_digest, "pin_matched":True,
             "execution_allowed":False, "grants_authority":False}
+
+def register(con,cycle):
+    """Store the original core result digest and immutable revision in one transaction."""
+    if not con.in_transaction:
+        raise ValueError("plan_revision_transaction_required")
+    receipt=verify_cycle_plan_revision(cycle)
+    raw=canonical(cycle)
+    if len(raw)>4*1024*1024:
+        raise ValueError("plan_revision_core_budget")
+    con.execute("INSERT INTO cognitive_plan_revision_ledger VALUES(?,?,?,?)",
+        (cycle["cycle_id"],receipt["revision_sha256"],digest(cycle),json.dumps(receipt,sort_keys=True)))
+
+def verify_registered(con,cycle):
+    row=con.execute("SELECT revision_sha256,core_sha256,receipt_json FROM cognitive_plan_revision_ledger WHERE cycle_id=?",
+        (cycle["cycle_id"],)).fetchone()
+    if row is None:
+        raise ValueError("plan_revision_original_ledger_missing")
+    expected=verify_cycle_plan_revision(cycle)
+    if (row[0]!=expected["revision_sha256"] or row[1]!=digest(cycle)
+        or canonical(json.loads(row[2]))!=canonical(expected)):
+        raise ValueError("plan_revision_original_ledger_changed")
+    return expected

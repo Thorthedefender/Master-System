@@ -59,3 +59,25 @@ class PlanRevisionTests(unittest.TestCase):
         c["candidate_plan"].append("Changed")
         self.assertNotEqual(before,snapshot(c))
         self.assertEqual(before,c["evidence"]["plan_revision"])
+
+    def test_revision_pin_covers_unrelated_input_change(self):
+        c=fixture()
+        pin=c["evidence"]["plan_revision"]["revision_sha256"]
+        c["observations"]["extra"]="changed"
+        with self.assertRaises(ValueError):
+            require_pinned_revision(c,pin)
+    def test_durable_original_ledger_detects_mutation_or_loss(self):
+        import sqlite3
+        from services.fabric.msc_plan_revision import DDL,register,verify_registered
+        c=fixture()
+        with sqlite3.connect(":memory:") as con:
+            con.execute("CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY)")
+            con.execute(DDL)
+            con.execute("INSERT INTO cognitive_cycles VALUES(?)",(c["cycle_id"],))
+            register(con,c)
+            self.assertEqual(verify_registered(con,c)["revision_sha256"],snapshot(c)["revision_sha256"])
+            changed=deepcopy(c)
+            changed["candidate_plan"].append("Changed")
+            with self.assertRaises(ValueError):verify_registered(con,changed)
+            con.execute("DELETE FROM cognitive_plan_revision_ledger")
+            with self.assertRaises(ValueError):verify_registered(con,c)

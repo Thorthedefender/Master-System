@@ -137,6 +137,7 @@ import math
 from services.fabric.msc_plan_approval import DDL as PLAN_REVIEW_DDL, authorize as authorize_plan_review, review_receipt as plan_review_receipt, store_or_check as store_or_check_plan_review
 from services.fabric.msc_source_dependencies import index as source_index, validate_current, verify_current_cycle
 from services.fabric import msc_source_withdrawal as source_withdrawal
+from services.fabric import msc_plan_revision as revision_ledger
 from services.fabric.msc_replay_cache import bind_dependencies,native_dependencies
 from services.fabric.msc_private_reasoning_telemetry import measure, completed, summary as telemetry_summary
 from services.fabric.msc_context_manifest import explicit_scope
@@ -267,6 +268,7 @@ class CognitiveCycleEngine:
             con.executescript(autonomy_recovery.DDL)
             con.executescript(autonomy_outcome.DDL)
             con.executescript(source_withdrawal.DDL)
+            con.execute(revision_ledger.DDL)
 
     @staticmethod
     def _observation_facts(observations: dict[str, Any]) -> dict[str, Any]:
@@ -802,6 +804,7 @@ class CognitiveCycleEngine:
                 (cycle_id, goal, json.dumps(observations, sort_keys=True), json.dumps(constraints), json.dumps(result, sort_keys=True), now),
             )
             source_withdrawal.register(con,cycle_id,evidence["source_dependency_registry"])
+            revision_ledger.register(con,result)
             checkpoint()
         return {"ok": True, "cycle": result, "created_at": now}
 
@@ -946,6 +949,7 @@ class CognitiveCycleEngine:
         with self._lock, self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             sequences=[]
+            stored_cycles=[]
             for cycle in (previous,current):
                 row=con.execute("SELECT c.result_json,s.sequence FROM cognitive_cycles c JOIN cognitive_causal_sequence s ON s.operation_id=c.cycle_id AND s.operation='cycle' WHERE c.cycle_id=?",
                     (cycle["cycle_id"],)).fetchone()
@@ -956,6 +960,9 @@ class CognitiveCycleEngine:
                         stored["context_manifest"]["scope_admission_checked"] is not True or
                         verify_cycle_plan_revision(stored)!=verify_cycle_plan_revision(cycle)):
                     raise ValueError("plan_revision_unavailable")
+                if any(key not in cycle or canonical(cycle[key])!=canonical(value) for key,value in stored.items()):
+                    raise ValueError("plan_revision_original_cycle_mismatch")
+                revision_ledger.verify_registered(con,stored)
                 verify_context(stored,stored["context_compression"])
                 verify_cycle_plan_graph(stored)
                 verify_cycle_plan_alternatives(stored)
@@ -996,6 +1003,9 @@ class CognitiveCycleEngine:
                 if stages.get("core",{}).get("status")!="candidate_complete" or ("executive" in stages and stages["executive"]["status"]!="candidate_complete"):
                     raise ValueError("plan_revision_incomplete")
                 sequences.append(row["sequence"])
+                stored_cycles.append(stored)
+            # Callers cannot substitute a changed client snapshot for the durable originals.
+            receipt=supersede_plans(*stored_cycles,reason)
             if sequences[0]>=sequences[1]:
                 raise ValueError("plan_revision_order_invalid")
             existing=con.execute("SELECT receipt_json FROM cognitive_plan_supersessions WHERE previous_cycle_id=? OR current_cycle_id=?",

@@ -34,3 +34,32 @@ class PriorityPolicyTests(unittest.TestCase):
         a,b=row("bounded_plan",1,"blocked"),row("evidence_first",0)
         a["metrics"]={};b["metrics"]={}
         self.assertEqual(ordered([a,b])[0],b)
+
+    def test_cross_matrix_fairness_without_safety_inversion(self):
+        from services.fabric.msc_priority_policy import fair_queue
+        matrices=[{"matrix_id":"a","candidates":[row("evidence_first",.1),row("resolve_conflicts",.9)]},
+            {"matrix_id":"b","candidates":[row("evidence_first",.8),row("bounded_plan",1,"blocked")]}]
+        for group in matrices:
+            for item in group["candidates"]:
+                item["candidate_id"]=group["matrix_id"]+item["candidate_id"]
+        q=fair_queue(matrices,limit=4)
+        self.assertEqual([v["matrix_id"] for v in q["selected"][:2]],["a","b"])
+        self.assertEqual(q["selected"][-1]["tier"],4)
+        self.assertTrue(q["safety_tiers_preserved"])
+        self.assertFalse(q["execution_allowed"])
+    def test_cursors_only_rotate_within_tier(self):
+        from services.fabric.msc_priority_policy import fair_queue
+        mats=[]
+        for mid in ("a","b","c"):
+            item=row("evidence_first",.5);item["candidate_id"]=mid
+            mats.append({"matrix_id":mid,"candidates":[item]})
+        q=fair_queue(mats,after_matrix="b",limit=2)
+        self.assertEqual([x["matrix_id"] for x in q["selected"]],["c","a"])
+        self.assertTrue(q["truncated"])
+    def test_fair_queue_rejects_duplicate_matrix_and_bad_receipt(self):
+        from services.fabric.msc_priority_policy import fair_queue
+        item=row("evidence_first",.5)
+        m={"matrix_id":"a","candidates":[item]}
+        with self.assertRaises(ValueError):fair_queue([m,m])
+        item["metrics"]["review_priority"]["tier"]=4
+        with self.assertRaises(ValueError):fair_queue([m])

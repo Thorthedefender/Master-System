@@ -47,3 +47,56 @@ def ordered(rows):
     if len(rows)>16:
         raise ValueError("review_priority_candidate_budget")
     return sorted(rows,key=order_key)
+
+QUEUE_SCHEMA="MSC-REVIEW-FAIR-QUEUE-1.0"
+MAX_MATRICES=32
+MAX_QUEUE=128
+
+def fair_queue(matrices,*,after_matrix=None,limit=16):
+    """Read-only tier-preserving round-robin across distinct native matrices.
+
+    A queue cursor never elevates a safety-held candidate, removes a blocker,
+    admits a new objective or grants any scheduling/dispatch authority.
+    """
+    if type(matrices) is not list or len(matrices)>MAX_MATRICES:
+        raise ValueError("review_fair_queue_matrix_budget")
+    if type(limit) is not int or not 1<=limit<=MAX_QUEUE:
+        raise ValueError("review_fair_queue_limit")
+    if after_matrix is not None and (type(after_matrix) is not str or len(after_matrix)>160):
+        raise ValueError("invalid_review_fair_queue_cursor")
+    groups={};ids=set();total=0
+    for matrix in matrices:
+        if (type(matrix) is not dict or type(matrix.get("matrix_id")) is not str
+            or len(matrix["matrix_id"])>160 or matrix["matrix_id"] in ids
+            or type(matrix.get("candidates")) is not list
+            or len(matrix["candidates"])>4):
+            raise ValueError("invalid_review_fair_queue_matrix")
+        ids.add(matrix["matrix_id"])
+        entries=ordered(matrix["candidates"])
+        total+=len(entries)
+        if total>MAX_QUEUE:
+            raise ValueError("review_fair_queue_candidate_budget")
+        if entries:
+            groups[matrix["matrix_id"]]=entries
+    ordered_ids=sorted(groups)
+    if after_matrix is not None and after_matrix in ordered_ids:
+        i=ordered_ids.index(after_matrix)
+        ordered_ids=ordered_ids[i+1:]+ordered_ids[:i+1]
+    # Policy tier is always dominant. Within each tier, advance one
+    # candidate per matrix per round, so one matrix cannot monopolize review.
+    result=[]
+    for tier in range(5):
+        pending={mid:[r for r in groups[mid] if order_key(r)[0]==tier] for mid in ordered_ids}
+        while any(pending.values()) and len(result)<limit:
+            for mid in ordered_ids:
+                if pending[mid] and len(result)<limit:
+                    row=pending[mid].pop(0)
+                    result.append({"matrix_id":mid,"candidate_id":row["candidate_id"],
+                        "candidate_type":row["candidate_type"],"review_state":row["review_state"],
+                        "tier":tier,"score":row["review_score"],"dispatch_allowed":False})
+    return {"schema":QUEUE_SCHEMA,"selected":result,"total_native_candidates":total,
+        "returned":len(result),"truncated":len(result)<total,
+        "next_after_matrix":result[-1]["matrix_id"] if result else after_matrix,
+        "fairness_scope":"bounded_recent_native_matrices","cross_project_guarantee":False,
+        "owner_objective_authenticated":False,"progress_guaranteed":False,
+        "safety_tiers_preserved":True,"execution_allowed":False,"grants_authority":False}

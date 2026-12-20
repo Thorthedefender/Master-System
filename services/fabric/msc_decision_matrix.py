@@ -18,7 +18,7 @@ from pathlib import Path
 
 from services.storage.msc_sqlite import durable_connect
 from services.fabric.msc_reasoning_uncertainty import decision_bound
-from services.fabric.msc_priority_policy import priority, ordered, SCHEMA as PRIORITY_SCHEMA
+from services.fabric.msc_priority_policy import priority, ordered, fair_queue, SCHEMA as PRIORITY_SCHEMA
 from services.fabric.msc_decision_scoring import score as score_candidate, verify_row as verify_scoring_row, SCHEMA as SCORING_SCHEMA
 from services.fabric.msc_decision_outcomes import review_outcome, verify_review_row, SCHEMA as OUTCOME_SCHEMA
 from services.fabric import msc_decision_registry as registry
@@ -401,10 +401,12 @@ class DecisionEvidenceStore:
                         raise ValueError("decision_registry_summary_mismatch")
             total = con.execute("SELECT COUNT(*) n FROM decision_matrices").fetchone()["n"]
             blocked = con.execute("SELECT COUNT(*) n FROM decision_matrices WHERE status='blocked_by_conflict'").fetchone()["n"]
+        queue=fair_queue(matrices[:32],limit=16)
         return {
             "ok": True,
             "schema": SCHEMA,
             "summary": {"matrices": int(total), "blocked": int(blocked)},
             "recent": matrices,
+            "bounded_review_queue":queue,
             "safety": {"external_execution": False, "self_approval": False, "review_score_is_authorization": False},
         }

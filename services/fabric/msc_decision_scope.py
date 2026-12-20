@@ -75,10 +75,16 @@ def assess(goal,observations,constraints,scoped,world):
         if not contract or missing_steps: blockers.append("unbounded_or_missing_step_targets")
         if contract and len(requested)>contract["maximum_records"]: blockers.append("declared_record_cap_exceeded")
         if not stable: blockers.append("native_snapshot_revision_missing")
+        summary=world.get("summary") or {}
+        if type(summary.get("entities")) is int and summary["entities"]>MAX_TARGETS:
+            blockers.append("native_target_inventory_window_incomplete")
         if scoped is not True: blockers.append("scope_not_admitted")
         if any(r["missing_or_unadmitted_count"] for r in rows): blockers.append("requested_records_not_retained_or_admitted")
     result={"schema":SCHEMA,"declared":graph["declared"],"graph_sha256":graph.get("graph_sha256"),
         "world_revision":revision if stable else None,"retained_inventory_sha256":digest(records),
+        "retained_view_sha256":digest(world.get("relevant_entities",[])),
+        "retained_view_count":len(world.get("relevant_entities",[])),
+        "world_snapshot_sha256":digest(snapshot),
         "requested_distinct_count":len(requested) if contract else None,"maximum_records":contract["maximum_records"] if contract else None,
         "steps":rows,"blockers":sorted(blockers),"review_hold":bool(blockers),
         "complete_inventory_verified":False,"actual_effect_verified":False,"project_isolation_verified":False,
@@ -96,6 +102,20 @@ def recheck_snapshot(receipt,current_world,goal):
     snap=current_world.get("snapshot")
     if (receipt["world_revision"] is None or type(snap) is not dict
         or snap.get("revision")!=receipt["world_revision"]
-        or digest(inventory(goal,current_world))!=receipt["retained_inventory_sha256"]):
+        or digest(inventory(goal,current_world))!=receipt["retained_inventory_sha256"]
+        or digest(current_world.get("relevant_entities",[]))!=receipt["retained_view_sha256"]
+        or len(current_world.get("relevant_entities",[]))!=receipt["retained_view_count"]
+        or digest(snap)!=receipt["world_snapshot_sha256"]):
         raise ValueError("decision_scope_snapshot_changed")
     return {"snapshot_matched":True,"actual_effect_verified":False,"execution_allowed":False}
+
+def recheck_live(engine,cycle):
+    """Read a fresh bounded native view; reject sample drift, never certify full scope."""
+    receipt=verify_cycle_scope(cycle)
+    if not hasattr(engine,"_world_context") or getattr(engine,"world",None) is None:
+        raise ValueError("decision_scope_live_world_unavailable")
+    new=engine._world_context(cycle["goal"],cycle["observations"])
+    checked=recheck_snapshot(receipt,new,cycle["goal"])
+    return {**checked,"live_sample_rechecked":True,
+        "complete_world_inventory_verified":False,"external_target_scan_performed":False,
+        "execution_allowed":False,"grants_authority":False}

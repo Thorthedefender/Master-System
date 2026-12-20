@@ -79,7 +79,7 @@ from services.fabric.msc_plan_preferences import assess as assess_preferences, v
 from services.fabric.msc_plan_optimization import assess as assess_optimization, limits as validate_plan_limits, verify_cycle_optimization
 from services.fabric.msc_plan_risk import assess as assess_risk, parse as validate_risk, verify_cycle_risk
 from services.fabric.msc_plan_rollback import assess as assess_rollback, parse as validate_rollback, verify_cycle_rollback
-from services.fabric.msc_decision_scope import assess as assess_targets, parse as validate_targets, verify_cycle_scope
+from services.fabric.msc_decision_scope import assess as assess_targets, parse as validate_targets, verify_cycle_scope, recheck_live as recheck_live_scope
 from services.fabric.msc_execution_preconditions import assess as assess_execution_preconditions
 from services.fabric.msc_decision_validity import assess as assess_validity, parse as validate_validity, verify_cycle_validity, require_current as require_current_validity
 from services.fabric import msc_deferred_decisions as deferred
@@ -1105,6 +1105,7 @@ class CognitiveCycleEngine:
             verify_cycle_plan_revision(stored)
             revision_ledger.verify_registered(con,stored)
             verify_current_cycle(self,stored)
+            recheck_live_scope(self,stored)
             stages=read_receipts(con,stored["runtime_context"]["run_id"])
             if stages.get("core",{}).get("status")!="candidate_complete" or ("executive" in stages and stages["executive"]["status"]!="candidate_complete"):
                 raise PermissionError("plan_review_revision_incomplete")

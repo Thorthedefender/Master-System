@@ -38,3 +38,25 @@ class ScopeTests(unittest.TestCase):
         for ids in (["*"],["one","one"]):
             o,w=fixture();o["plan_targets"]["steps"][0]["entity_ids"]=ids
             with self.assertRaises(ValueError):run(o,w)
+
+    def test_same_revision_freshness_change_invalidates_target_view(self):
+        o,w=fixture();receipt=run(o,w)
+        w["relevant_entities"][0]["freshness"]["current_evidence_eligible"]=False
+        with self.assertRaises(ValueError):recheck_snapshot(receipt,w,"Review inventory")
+    def test_native_live_recheck_denies_changed_target_without_dispatch(self):
+        from types import SimpleNamespace
+        from services.fabric.msc_decision_scope import recheck_live
+        o,w=fixture();receipt=run(o,w)
+        cycle={"goal":"Review inventory","observations":o,"constraints":[],
+               "context_manifest":{"scope_admission_checked":True},"world_context":w,
+               "evidence":{"decision_scope":receipt}}
+        engine=SimpleNamespace(world=object(),_world_context=lambda goal,obs:w)
+        self.assertTrue(recheck_live(engine,cycle)["live_sample_rechecked"])
+        self.assertFalse(recheck_live(engine,cycle)["execution_allowed"])
+        engine._world_context=lambda goal,obs:{**w,"snapshot":{"revision":2}}
+        with self.assertRaises(ValueError):recheck_live(engine,cycle)
+    def test_global_inventory_window_remains_unverified(self):
+        o,w=fixture();w["summary"]={"entities":11}
+        result=run(o,w)
+        self.assertIn("native_target_inventory_window_incomplete",result["blockers"])
+        self.assertFalse(result["complete_inventory_verified"])

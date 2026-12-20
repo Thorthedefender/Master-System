@@ -46,3 +46,30 @@ class RollbackTests(unittest.TestCase):
         invalid=report();invalid["fixture"]["initial"]=True
         for rows in ([invalid],[report(),report()]):
             with self.assertRaises(ValueError):parse({"plan_rollback":{"schema":SCHEMA,"steps":rows}},graph)
+
+    def test_fault_prefix_rehearsal_compensates_reverse_order(self):
+        from services.fabric.msc_plan_rollback import rehearse_variant
+        reports={"a":report(),"b":{**report(),"step_id":"b","fixture":{"initial":8,
+            "forward":{"expected":8,"replacement":9},
+            "compensation":{"expected":9,"replacement":8}}}}
+        steps={"a":assess_step(risk(),reports["a"],registry()),
+               "b":assess_step({**risk(),"step_id":"b"},reports["b"],registry())}
+        r=rehearse_variant(["a","b"],reports,steps)
+        self.assertTrue(r["isolated_model_passed"])
+        self.assertEqual(r["tested_prefix_count"],3)
+        self.assertFalse(r["native_compensation_validated"])
+        self.assertFalse(r["execution_allowed"])
+    def test_irreversible_and_missing_compensation_cannot_pass_rehearsal(self):
+        from services.fabric.msc_plan_rollback import rehearse_variant
+        steps={"a":assess_step(risk("irreversible"),report(),registry()),
+               "b":assess_step({**risk(),"step_id":"b"},None,registry())}
+        r=rehearse_variant(["a","b"],{"a":report()},steps)
+        self.assertFalse(r["isolated_model_passed"])
+        self.assertEqual(r["unrehearsable_step_ids"],["a","b"])
+    def test_invalid_compensation_allows_no_rollback_certification(self):
+        from services.fabric.msc_plan_rollback import rehearse_variant
+        defective=report()
+        defective["fixture"]["compensation"]["replacement"]=7
+        steps={"a":assess_step(risk(),defective,registry())}
+        r=rehearse_variant(["a"],{"a":defective},steps)
+        self.assertFalse(r["isolated_model_passed"])

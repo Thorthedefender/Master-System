@@ -64,6 +64,52 @@ def verify_model(fixture):
     return {"fixture_sha256":digest(fixture),"checks":checks,"isolated_model_passed":all(checks.values()),
             "native_compensation_tested":False,"native_dispatch_performed":False}
 
+
+def rehearse_variant(ids,reports,steps):
+    """Bounded fault-prefix rehearsal across isolated per-step integer fixtures.
+
+    Exercises every interruption position, reverse compensation order and
+    compare-and-swap stale reads. This is not a native rollback execution.
+    """
+    if type(ids) not in (list,tuple) or len(ids)>32 or len(set(ids))!=len(ids):
+        raise ValueError("rollback_rehearsal_variant_invalid")
+    relevant=[key for key in ids if steps[key]["reported_reversibility"]!="not_applicable"]
+    skip=[key for key in relevant if steps[key]["status"] in ("reported_irreversible","compensation_missing")
+          or key not in reports]
+    runnable=[key for key in relevant if key not in skip]
+    results=[]
+    for point in range(len(runnable)+1):
+        states={key:reports[key]["fixture"]["initial"] for key in runnable}
+        applied=[]
+        for key in runnable[:point]:
+            nxt,ok=cas(states[key],reports[key]["fixture"]["forward"])
+            if not ok:
+                break
+            states[key]=nxt;applied.append(key)
+        applied_ok=len(applied)==point
+        compensations=[]
+        for key in reversed(applied):
+            reverted,ok=cas(states[key],reports[key]["fixture"]["compensation"])
+            if not ok:
+                applied_ok=False
+            states[key]=reverted
+            compensations.append(key)
+        restored=all(states[key]==reports[key]["fixture"]["initial"] for key in runnable)
+        results.append({"fault_after_forward_steps":point,"applied_sha256":digest(applied),
+            "reversed_compensation_order":compensations,
+            "isolated_models_restored":applied_ok and restored})
+    model_passed=(not skip and len(runnable)==len(relevant)
+                  and all(steps[k]["model_verification"] is not None
+                          and steps[k]["model_verification"]["isolated_model_passed"] for k in runnable)
+                  and all(r["isolated_models_restored"] for r in results))
+    result={"schema":"MSC-ROLLBACK-FAULT-PREFIX-1.0","step_ids":list(ids),
+        "tested_prefix_count":len(results),"unrehearsable_step_ids":skip,
+        "execution_trace_sha256":digest(results),"isolated_model_passed":model_passed,
+        "model_assumes_disjoint_step_state":True,
+        "native_compensation_validated":False,"cross_step_side_effects_verified":False,
+        "physical_rollback_performed":False,"execution_allowed":False,"grants_authority":False}
+    return {**result,"rehearsal_sha256":digest(result)}
+
 def assess_step(risk,report,registry=REGISTRY):
     effect=risk["catalog_effect"]
     reversibility=risk["reported_reversibility"]
@@ -119,6 +165,7 @@ def assess(goal,observations,constraints,scoped,facts):
         variants.append({"kind":kind,"step_ids":list(ids),
             "reverse_dependency_review_order":[key for key in reversed(ids) if by_id[key]["status"]!="not_applicable_to_declared_read"],
             "reported_irreversible_steps":[key for key in ids if by_id[key]["status"]=="reported_irreversible"],
+            "fault_prefix_rehearsal":rehearse_variant(ids,reports,by_id),
             "native_rollback_verified":False,"review_hold":True})
     result={"schema":SCHEMA,"declared":graph["declared"],"graph_sha256":graph.get("graph_sha256"),
         "risk_sha256":risk["risk_sha256"],"scope_admitted":scoped is True,"steps":steps,"variants":variants,

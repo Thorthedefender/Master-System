@@ -9,6 +9,7 @@ from services.fabric.msc_goal_normalization import digest
 from services.fabric.msc_plan_revision import verify_cycle_plan_revision
 from services.fabric.msc_autonomy_modes import status,MODES
 from services.system.msc_master_capabilities import REGISTRY
+from services.fabric.msc_plan_approval import ID,HEX
 
 SCHEMA="MSC-MASTER-AUTONOMY-ALLOWLIST-1.0"
 # Exact adapter action IDs are pinned to native catalog contracts, not caller URLs.
@@ -32,6 +33,8 @@ def precheck(request):
         or type(request["capability_revision"]) is not int
         or type(request["mode_revision"]) is not int or request["mode_revision"]<1):
         raise PermissionError("autonomy_action_unknown_or_invalid")
+    if any(type(request[k]) is not str or not ID.fullmatch(request[k]) for k in ("cycle_id","step_id","capability_id")) or any(type(request[k]) is not str or not request[k] or len(request[k])>64 for k in ("mode_sha256","revision_sha256","scope_sha256")):
+        raise PermissionError("autonomy_action_pin_invalid")
     action=ACTIONS[request["action"]]
     if (request["capability_id"],request["capability_revision"])!=action[:2]:
         raise PermissionError("autonomy_action_capability_mismatch")
@@ -55,11 +58,13 @@ def assess(con,cycle,review,request,*,environ=None,now=None,entrypoint="server_i
         or any(request[k]!=v for k,v in expected.items())
         or any(review.get(k)!=v for k,v in expected.items())
         or review.get("operator_review_attested") is not True
-        or review.get("execution_approval") is not False or review.get("execution_allowed") is not False):
+        or review.get("execution_approval") is not False or review.get("execution_allowed") is not False
+        or review.get("grants_authority") is not False
+        or type(review.get("receipt_sha256")) is not str or not review["receipt_sha256"]):
         raise PermissionError("autonomy_action_scope_denied")
     graph=cycle["evidence"]["plan_graph"]
     steps=[s for s in graph["steps"] if s["id"]==request["step_id"]]
-    if len(steps)!=1 or (steps[0]["capability_id"],steps[0]["capability_revision"])!=(cap,revision):
+    if len(steps)!=1 or type(steps[0]["capability_revision"]) is not int or (steps[0]["capability_id"],steps[0]["capability_revision"])!=(cap,revision):
         raise PermissionError("autonomy_action_step_binding_denied")
     # No caller-supplied target list or payload, and no effect adapter even in
     # SCOPED_EXECUTE. Candidate review is classification, never POST dispatch.

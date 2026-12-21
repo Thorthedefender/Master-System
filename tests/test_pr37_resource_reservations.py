@@ -55,6 +55,21 @@ class ReservationTests(unittest.TestCase):
     def test_corrupt_reservation_holds_capacity(self):
         self.reserve("a");self.con.execute("UPDATE cognitive_resource_reservations SET receipt_json='{}'")
         with self.assertRaises(ValueError):self.reserve("b")
+    def test_resealed_authority_flag_rejected(self):
+        self.reserve('a');r=json.loads(self.con.execute('SELECT receipt_json FROM cognitive_resource_reservations').fetchone()[0]);r['grants_authority']=True
+        r['reservation_sha256']=digest({k:v for k,v in r.items() if k!='reservation_sha256'})
+        self.con.execute('UPDATE cognitive_resource_reservations SET receipt_json=?',(json.dumps(r),))
+        with self.assertRaises(ValueError):self.reserve('b')
+    def test_clock_regression_does_not_release_capacity(self):
+        self.reserve('a')
+        with self.assertRaises(ValueError):release(self.con,'a','cancelled',NOW-timedelta(seconds=1))
+        self.assertEqual(self.con.execute('SELECT status FROM cognitive_resource_reservations').fetchone()[0],'active')
+    def test_resealed_early_expiry_rejected(self):
+        self.reserve('a');release(self.con,'a','cancelled',NOW)
+        r=json.loads(self.con.execute('SELECT release_json FROM cognitive_resource_reservations').fetchone()[0]);r['reason']='expired'
+        r['release_sha256']=digest({k:v for k,v in r.items() if k!='release_sha256'})
+        self.con.execute('UPDATE cognitive_resource_reservations SET release_json=?',(json.dumps(r),))
+        with self.assertRaises(ValueError):release(self.con,'a','cancelled',NOW)
     def test_expiry_cannot_be_forced_early(self):
         self.reserve("a")
         with self.assertRaises(ValueError):release(self.con,"a","expired",NOW)

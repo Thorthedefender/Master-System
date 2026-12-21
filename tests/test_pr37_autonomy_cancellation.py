@@ -1,4 +1,6 @@
 import sqlite3
+import json
+from services.fabric.msc_goal_normalization import digest
 import unittest
 from datetime import timedelta
 from services.fabric import msc_autonomy_cancellation as c
@@ -63,6 +65,12 @@ class CancellationTests(unittest.TestCase):
         task=self.cancel();self.con.execute("DELETE FROM cognitive_autonomy_cancellations")
         self.assertTrue(c.status(self.con,task["task_id"])["legacy_cancellation"])
         with self.assertRaises(PermissionError):self.claim(task)
+    def test_resealed_snapshot_flags_and_duplicate_attempts_denied(self):
+        l=self.claim();self.start(l);task=self.cancel(l['task']);original=c.load(self.con,task['task_id'])
+        for change in ({'reconciliation_required_at_cancellation':False},{'pending_at_cancellation':original['pending_at_cancellation']*2},{'task_revision':True}):
+            r={**original,**change};r['receipt_sha256']=digest({k:v for k,v in r.items() if k!='receipt_sha256'})
+            self.con.execute('UPDATE cognitive_autonomy_cancellations SET receipt_json=?',(json.dumps(r),))
+            with self.assertRaises(ValueError):c.status(self.con,task['task_id'])
     def test_missing_cancelled_attempt_evidence_blocks_schedule(self):
         l=self.claim();p=self.start(l);task=self.cancel(l["task"])
         self.con.execute("DELETE FROM cognitive_autonomy_attempts WHERE attempt_id=?",(p["attempt_id"],))

@@ -49,7 +49,12 @@ def binding(cycle,admission):
         or admission["scope_sha256"]!=material["scope_sha256"] or admission["project"]!=material["project"]
         or admission.get("admission_sha256")!=digest({k:v for k,v in admission.items() if k!="admission_sha256"})
         or admission.get("execution_allowed") is not False or admission.get("claim_allowed") is not False
-        or admission.get("invocation_allowed") is not False):
+        or admission.get("invocation_allowed") is not False
+        or admission.get("grants_authority",False) is not False
+        or admission.get("native_dispatch_adapter_available",False) is not False
+        or admission.get("scope_expansion_allowed",False) is not False
+        or type(admission.get("mode_revision")) is not int or admission["mode_revision"]<1
+        or admission.get("mode") not in ("OBSERVE","PROPOSE","SCOPED_EXECUTE")):
         raise PermissionError("autonomy_run_binding_denied")
     # Canonical material rather than fuzzy similarity or volatile cycle IDs.
     revision_material={k:pin.get(k) for k in sorted(set(MATERIAL.values())|{"alternatives_sha256","expected_effects_sha256","objective_sha256"})}
@@ -133,11 +138,13 @@ def close(con,run_id,reason,now):
     if type(reason) is not str or reason not in REASONS:
         raise ValueError("autonomy_run_terminal_reason_invalid")
     run,cp,terminal,base=load(con,run_id)
+    current=modes.clock(now)
     if terminal is not None:
+        if current<expiry(terminal["closed_at"]):
+            raise PermissionError("autonomy_run_clock_unverified")
         if terminal["reason"]!=reason:
             raise PermissionError("autonomy_run_already_terminal")
         return terminal
-    current=modes.clock(now)
     if current<expiry(cp["last_charged_at"]):
         # Never fabricate a later wall clock to certify a terminal receipt.
         raise PermissionError("autonomy_run_clock_unverified")
@@ -156,6 +163,6 @@ def recover(con,run_id,now,*,environ=None):
     return {"run":run,"checkpoint":cp,"terminal":terminal,
         "status":"terminal" if terminal else "held_for_explicit_revalidation",
         "deadline_elapsed":current>=expiry(base["expires_at"]),
-        "clock_regressed":current<expiry(cp["last_charged_at"]),
+        "clock_regressed":current<expiry(terminal["closed_at"] if terminal else cp["last_charged_at"]),
         "automatic_resume_allowed":False,"external_execution_recovered":False,
         "execution_allowed":False,"grants_authority":False}

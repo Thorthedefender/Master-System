@@ -1,4 +1,6 @@
+import json
 import sqlite3
+from services.fabric.msc_goal_normalization import digest
 import unittest
 from datetime import datetime,timezone
 from unittest.mock import patch
@@ -17,10 +19,10 @@ class RejectionTests(unittest.TestCase):
         self.con=sqlite3.connect(":memory:")
         self.addCleanup(self.con.close)
         self.con.execute("CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY)")
-        self.con.execute("CREATE TABLE cognitive_deferred_decisions(cycle_id TEXT,status TEXT)")
+        self.con.execute("CREATE TABLE cognitive_deferred_decisions(cycle_id TEXT,status TEXT,wake_json TEXT)")
         self.con.executescript(DDL)
         self.con.execute(JOURNAL_DDL)
-        self.con.execute("INSERT INTO cognitive_deferred_decisions VALUES('a','waiting')")
+        self.con.execute("INSERT INTO cognitive_deferred_decisions VALUES('a','waiting',NULL)")
         for name,key in (("verify_cycle_plan_revision","plan_revision"),("verify_cycle_outcome","decision_outcome")):
             p=patch("services.fabric.msc_decision_rejections."+name,side_effect=lambda c,k=key:c["evidence"][k])
             p.start();self.addCleanup(p.stop)
@@ -46,6 +48,17 @@ class RejectionTests(unittest.TestCase):
         r=self.reject();self.assertEqual(self.reject(),r)
         self.assertEqual(self.con.execute("SELECT status FROM cognitive_deferred_decisions").fetchone()[0],"superseded")
         self.assertFalse(r["execution_allowed"])
+    def test_linked_wakes_invalidated_on_record_and_replay(self):
+        self.con.execute("INSERT INTO cognitive_deferred_decisions VALUES(?,?,?)",('parent','review_requested',json.dumps({'new_cycle_id':'a'})))
+        self.reject()
+        self.assertEqual(self.con.execute("SELECT status FROM cognitive_deferred_decisions WHERE cycle_id='parent'").fetchone()[0],'superseded')
+        self.con.execute("UPDATE cognitive_deferred_decisions SET status='review_requested' WHERE cycle_id='parent'")
+        self.reject()
+        self.assertEqual(self.con.execute("SELECT status FROM cognitive_deferred_decisions WHERE cycle_id='parent'").fetchone()[0],'superseded')
+    def test_resealed_wrong_cycle_denied(self):
+        r=self.reject();r['cycle_id']='other';r['rejection_sha256']=digest({k:v for k,v in r.items() if k!='rejection_sha256'})
+        self.con.execute('UPDATE cognitive_decision_rejections SET rejection_sha256=?,receipt_json=?',(r['rejection_sha256'],json.dumps(r)))
+        with self.assertRaises(ValueError):require_not_rejected(self.con,self.c)
     def test_rejection_not_rewritten(self):
         self.reject()
         with self.assertRaises(PermissionError):record(self.con,self.c,self.review,"incorrect_plan",NOW)

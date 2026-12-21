@@ -120,11 +120,22 @@ def schedule_row(con,sid):
         or r["next_due"]!=due):
         raise ValueError("scheduler_row_binding_invalid")
     expiry(due)
+    if type(r.get("nomination_count")) is not int or not 0<=r["nomination_count"]<=1000000:
+        raise ValueError("scheduler_row_count_invalid")
+    cfg=con.execute("SELECT receipt_json FROM cognitive_autonomy_schedule_config WHERE revision=?",(revision,)).fetchone()
+    if cfg is None:
+        raise ValueError("scheduler_row_config_missing")
+    config_receipt=checked(cfg[0],"config_sha256")
+    defs=[d for d in config_receipt["definitions"] if d["schedule_id"]==sid]
+    if (config_receipt["revision"]!=revision or config_receipt["config_sha256"]!=r["config_sha256"]
+        or (defs!=[r["definition"]] if defs else r["definition"]["enabled"] is not False)):
+        raise ValueError("scheduler_row_config_binding_invalid")
     last=checked(last_raw,"nomination_sha256") if last_raw is not None else None
     if last is not None:
         if (last["schedule_id"]!=sid or last["owner"]!=owner or last["job_key"]!=job
             or last["sequence"]!=r["nomination_count"] or r["last_nomination_sha256"]!=last["nomination_sha256"]
             or last["worker_claimed"] is not False or last["dispatch_performed"] is not False
+            or type(last["sequence"]) is not int or expiry(last["due_at"])>expiry(last["nominated_at"])
             or expiry(last["nominated_at"])>=expiry(due)):
             raise ValueError("scheduler_nomination_binding_invalid")
     elif r["nomination_count"]!=0 or r["last_nomination_sha256"] is not None:
@@ -203,12 +214,23 @@ def preview(con,*,environ=None):
     desired=policy(environ);old=config(con)
     ids=[r[0] for r in con.execute("SELECT schedule_id FROM cognitive_autonomy_schedules ORDER BY schedule_id LIMIT 33")]
     by_id={r["schedule_id"]:r for r in desired}
+    # A removed definition remains a durable identity tombstone, not a reusable slot.
+    historical={}
+    for (raw,) in con.execute("SELECT receipt_json FROM cognitive_autonomy_schedule_config ORDER BY revision LIMIT 256"):
+        for d in checked(raw,"config_sha256")["definitions"]:
+            historical[d["schedule_id"]]=d
+    if not set(historical)<=set(ids):
+        raise ValueError("scheduler_registry_row_missing")
     if len(ids)>MAX_SCHEDULES or len(set(ids)|set(by_id))>MAX_SCHEDULES:
         raise PermissionError("scheduler_registry_capacity")
     rows=[];changes=[];jobs={}
     for sid in sorted(set(ids)|set(by_id)):
         prior=schedule_row(con,sid)
+        if prior and (prior[0]["config_revision"]!=old["revision"] or prior[0]["config_sha256"]!=old["config_sha256"]):
+            raise ValueError("scheduler_registry_config_stale")
         before=prior[0]["definition"] if prior else None
+        if before is not None and (sid not in historical or (sid not in {d["schedule_id"] for d in old["definitions"]} and before!={**historical[sid],"enabled":False})):
+            raise ValueError("scheduler_registry_tombstone_changed")
         after=by_id.get(sid)
         if before is not None and after is not None and (before["owner"],job_key(before))!=(after["owner"],job_key(after)):
             raise PermissionError("scheduler_owner_or_job_changed")
@@ -302,7 +324,7 @@ def nominate(con,schedule_id,expected_config_revision,expected_schedule_sha256,n
     """CAS consumes one due slot, never creates/claims a worker. No catch-up burst."""
     tx(con);current=clock(now);admission.require_open(con);cfg=config(con)
     desired=policy(environ)
-    if cfg["revision"]!=expected_config_revision or cfg.get("policy_sha256")!=digest(desired):
+    if type(expected_config_revision) is not int or cfg["revision"]!=expected_config_revision or cfg.get("policy_sha256")!=digest(desired):
         raise PermissionError("scheduler_config_stale")
     prior=schedule_row(con,schedule_id)
     if prior is None:

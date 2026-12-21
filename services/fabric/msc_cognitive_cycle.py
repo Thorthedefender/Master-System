@@ -843,11 +843,15 @@ class CognitiveCycleEngine:
     @contextual("cycle")
     @arbitrate_cognitive_write
     def backfill_reasoning_source_index(self,*,after="",limit=32):
-        if not explicit_scope():
+        from services.fabric.msc_context_manifest import current_cache_grant
+        if not explicit_scope() or current_cache_grant() is None:
             raise PermissionError("explicit_reasoning_scope_required")
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
-            return source_withdrawal.backfill(con,after=after,limit=limit)
+            result=source_withdrawal.backfill(con,after=after,limit=limit)
+            if current_cache_grant() is None:
+                raise PermissionError("explicit_reasoning_scope_required")
+            return result
 
     def withdrawn_source_dependents(self,lane,reference,*,after="",limit=8):
         with self._lock,self._connect() as con:

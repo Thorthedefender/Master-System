@@ -9,11 +9,18 @@ def aggregate(graph,decomposition,goal,branches,*,uncertainties=(),model_complet
         raise ValueError("invalid_completion_model")
     steps={r["id"]:r for r in graph["steps"]}
     order=graph["order"]
-    required=set(graph["required_closure"])
-    completed=set(model_completed)
-    uncertain=set(uncertainties)
-    excluded=set(branches.get("excluded_steps",[]))
-    held=set(branches.get("held_steps",[]))
+    def unique_ids(values):
+        values=list(values)
+        if len(values)>32 or any(type(k) is not str or not k for k in values) or len(values)!=len(set(values)):
+            raise ValueError("completion_disposition_invalid")
+        return set(values)
+    required=unique_ids(graph["required_closure"])
+    completed=unique_ids(model_completed)
+    uncertain=unique_ids(uncertainties)
+    excluded=unique_ids(branches.get("excluded_steps",[]))
+    held=unique_ids(branches.get("held_steps",[]))
+    # An unresolved exclusion must never erase uncertainty.
+    excluded-=uncertain|held
     if (len(steps)>32 or len(steps)!=len(graph["steps"]) or len(order)!=len(steps)
         or set(order)!=set(steps) or not (required|completed|uncertain|excluded|held)<=set(steps)
         or (graph["declared"] and not required)):
@@ -24,7 +31,7 @@ def aggregate(graph,decomposition,goal,branches,*,uncertainties=(),model_complet
         raise ValueError("completion_disposition_conflict")
     states={}
     for key in order:
-        deps=set(steps[key]["depends_on"])
+        deps=unique_ids(steps[key]["depends_on"])
         if not deps<=set(states) or (key in required and not deps<=required):
             raise ValueError("completion_dependency_invalid")
         if key in completed and not deps<=completed:
@@ -46,6 +53,8 @@ def aggregate(graph,decomposition,goal,branches,*,uncertainties=(),model_complet
     children={k:[] for k in ["root",*nodes]}
     assigned={k:[] for k in children}
     for key,node in nodes.items():
+        if type(node.get("required")) is not bool or type(node.get("own_conditions_matched")) is not bool:
+            raise ValueError("completion_goal_disposition_invalid")
         if node["parent"] not in children:
             raise ValueError("completion_goal_parent_missing")
         children[node["parent"]].append(key)
@@ -70,7 +79,7 @@ def aggregate(graph,decomposition,goal,branches,*,uncertainties=(),model_complet
         own=(decomposition["root"]["own_conditions_matched"] if decomposition["declared"]
              else goal.get("completion_receipt",{}).get("review_hold") is False and goal.get("review_hold") is False) if key=="root" else nodes[key]["own_conditions_matched"]
         projected=own is True
-        model_matched=bool(isolated_model and projected and mandatory_steps and not blocked_steps and not blocked_children)
+        model_matched=bool(isolated_model and projected and (mandatory_steps or mandatory_children) and not blocked_steps and not blocked_children)
         rollups[key]={"goal_id":key,"projected_conditions_matched":projected,
             "mandatory_children":mandatory_children,"unverified_mandatory_children":blocked_children,
             "mandatory_steps":mandatory_steps,"unverified_mandatory_steps":blocked_steps,

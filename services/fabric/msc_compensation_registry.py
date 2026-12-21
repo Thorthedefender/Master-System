@@ -23,11 +23,18 @@ def expected(cycle,step_id,review,checkpoint_state):
         or review["cycle_id"]!=cycle["cycle_id"] or review["revision_sha256"]!=rev["revision_sha256"]
         or review["operator_review_attested"] is not True or review["execution_approval"] is not False):
         raise PermissionError("compensation_review_binding_denied")
+    if (checkpoint_state.get("cycle_id")!=cycle["cycle_id"] or checkpoint_state.get("revision_sha256")!=rev["revision_sha256"]
+        or checkpoint_state.get("execution_allowed") is not False or checkpoint_state.get("grants_authority") is not False):
+        raise ValueError("compensation_checkpoint_state_binding_mismatch")
     rows=[r for r in verify_cycle_rollback(cycle)["steps"] if r["step_id"]==step_id]
     bases=[r for r in checkpoint_state["checkpoints"] if r["step_id"]==step_id]
     if len(rows)!=1 or len(bases)!=1:
         raise ValueError("compensation_step_unavailable")
     row,base=rows[0],bases[0]
+    if (base.get("cycle_id")!=cycle["cycle_id"] or base.get("revision_sha256")!=rev["revision_sha256"]
+        or base.get("status")!="not_dispatched" or base.get("execution_confirmed") is not False
+        or base.get("postcondition_verified") is not False):
+        raise ValueError("compensation_checkpoint_baseline_binding_mismatch")
     cap=REGISTRY.by_id.get(row["compensation_capability_id"])
     matched=(cap is not None and cap.lifecycle=="active" and cap.method=="POST"
              and cap.revision==row["compensation_revision"] and row["compensation_catalog_matched"] is True)
@@ -72,7 +79,9 @@ def isolated_effect_match(effect,request,current_revision):
         or any(type(effect[k]) is not str or not effect[k] for k in fields[:-2])
         or any(type(effect[k]) is not int or effect[k]<1 for k in fields[-2:])
         or any(type(request[k]) is not type(effect[k]) for k in fields)
-        or type(current_revision) is not int):
+        or type(current_revision) is not int or current_revision<1
+        or any(type(request[k]) is not int or request[k]<1 for k in fields[-2:])
+        or any(not request[k] for k in fields[:-2])):
         raise ValueError("invalid_compensation_model_binding")
     matched=all(effect[k]==request[k] for k in fields) and current_revision==effect["effect_revision"]
     return {"isolated_binding_matched":matched,"native_effect_verified":False,

@@ -7,6 +7,7 @@ from pathlib import Path
 from services.fabric import msc_autonomy_tasks as t
 from services.fabric import msc_autonomy_scheduler as s
 from services.fabric import msc_autonomy_modes as m
+from services.fabric.msc_goal_normalization import digest
 from tests.test_pr37_autonomy_modes import NOW,grant,change,env
 from tests.test_pr37_autonomy_scheduler import definition
 
@@ -55,6 +56,11 @@ class TaskTests(unittest.TestCase):
         r=self.transition("CANCELLED","operator_cancelled");self.con.commit()
         with sqlite3.connect(self.path) as other:
             self.assertEqual(t.load(other,r["task_id"]),r)
+    def test_resealed_task_owner_or_deadline_denied(self):
+        for change in ({'owner':'other'},{'expires_at':(self.now+timedelta(seconds=120)).isoformat()}):
+            r={**self.task,**change};r['task_sha256']=digest({k:v for k,v in r.items() if k!='task_sha256'})
+            self.con.execute('UPDATE cognitive_autonomy_tasks SET receipt_json=?',(json.dumps(r),))
+            with self.assertRaises(ValueError):t.load(self.con,self.task['task_id'])
     def test_event_deletion_detected(self):
         self.transition("HELD","review_hold")
         self.con.execute("DELETE FROM cognitive_autonomy_task_events WHERE revision=1")

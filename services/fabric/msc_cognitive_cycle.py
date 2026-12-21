@@ -380,6 +380,8 @@ class CognitiveCycleEngine:
             if current_cache_grant() is None:
                 raise PermissionError("native_domain_current_reasoning_grant_required")
             entrypoint,grant=current_domain_scope()
+            if type(grant) is not str or not plan_approvals.HEX.fullmatch(grant):
+                raise PermissionError("native_domain_current_reasoning_grant_required")
             from contextlib import closing
             with closing(self._connect()) as con:
                 con.execute("BEGIN")
@@ -391,6 +393,10 @@ class CognitiveCycleEngine:
         def recheck_domain():
             if domain_receipt["typed"]:
                 entrypoint,grant=current_domain_scope()
+                from contextlib import closing
+                with closing(self._connect()) as con:
+                    con.execute("BEGIN")
+                    source_withdrawal.require_keys(con,source_withdrawal.domain_keys(domain_receipt))
                 if native_domain.read(observations,explicit_scope(),self.db_path.parent,entrypoint,grant)!=domain_receipt:
                     raise ValueError("native_domain_evidence_changed")
                 from contextlib import closing

@@ -154,6 +154,21 @@ class WithdrawalTests(unittest.TestCase):
         with self.assertRaises(ContextHold):engine.run(**args)
         with closing(engine._connect()) as con:
             self.assertEqual(con.execute("SELECT COUNT(*) FROM cognitive_cycles").fetchone()[0],1)
+    def test_offline_maintenance_preview_and_apply(self):
+        from ops.maintenance.msc_source_index_backfill import maintain
+        old=self.stored_cycle("cycle-two")
+        self.con.execute("INSERT INTO cognitive_cycles VALUES(?,?)",("cycle-two",json.dumps(old)))
+        self.con.commit()
+        preview=maintain(self.path,after="cycle-one",limit=1)
+        self.assertEqual(preview["indexed"],1)
+        self.assertFalse(preview["committed"])
+        self.assertIsNone(self.con.execute("SELECT manifest_sha256 FROM cognitive_source_dependency_manifests WHERE cycle_id='cycle-two'").fetchone())
+        result=maintain(self.path,after="cycle-one",limit=1,apply=True)
+        self.assertTrue(result["committed"])
+        w.verify_registered(self.con,"cycle-two",self.receipt)
+        self.assertEqual(json.loads(self.con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id='cycle-two'").fetchone()[0]),old)
+        with self.assertRaises(FileNotFoundError):maintain(self.path.parent/"missing.sqlite")
+        self.assertFalse((self.path.parent/"missing.sqlite").exists())
     def test_deleted_tombstone_does_not_restore_access(self):
         self.withdraw()
         self.con.execute("DELETE FROM cognitive_source_withdrawal_tombstones")

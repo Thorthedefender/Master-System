@@ -1,4 +1,6 @@
 import sqlite3
+import json
+from services.fabric.msc_goal_normalization import digest
 import unittest
 from datetime import datetime,timezone
 from unittest.mock import patch
@@ -40,6 +42,15 @@ class CancellationTests(unittest.TestCase):
         self.cancel();self.con.rollback()
         self.assertIsNone(get(self.con,"c"))
         self.assertEqual(self.con.execute("SELECT status FROM cognitive_deferred_decisions WHERE cycle_id='c'").fetchone()[0],"waiting")
+    def test_cleanup_failure_rolls_back_even_if_caught(self):
+        self.release.side_effect=ValueError('release failed')
+        with self.assertRaises(ValueError):self.cancel()
+        self.assertIsNone(get(self.con,'c'))
+        self.assertEqual(self.con.execute("SELECT status FROM cognitive_deferred_decisions WHERE cycle_id='c'").fetchone()[0],'waiting')
+    def test_resealed_external_claim_rejected(self):
+        r=self.cancel();r['external_worker_stopped_verified']=True;r['cancellation_sha256']=digest({k:v for k,v in r.items() if k!='cancellation_sha256'})
+        self.con.execute('UPDATE cognitive_plan_cancellations SET receipt_json=?',(json.dumps(r),))
+        with self.assertRaises(ValueError):get(self.con,'c')
     def test_corruption_fails_closed(self):
         self.cancel();self.con.execute("UPDATE cognitive_plan_cancellations SET receipt_json='{}'")
         with self.assertRaises(ValueError):require_active(self.con,"c")

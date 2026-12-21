@@ -1,4 +1,6 @@
+import json
 import sqlite3
+from services.fabric.msc_plan_checkpoints import seal
 import unittest
 from datetime import datetime,timezone
 from unittest.mock import patch
@@ -39,6 +41,17 @@ class CheckpointsTests(unittest.TestCase):
         initialize(self.con,self.c,NOW)
         self.con.execute("UPDATE cognitive_plan_checkpoints SET receipt_json='{}' WHERE step_id='a'")
         with self.assertRaises(ValueError):recovery(self.con,self.c)
+    def test_resealed_uncertainty_cannot_claim_execution(self):
+        initialize(self.con,self.c,NOW);r=report_uncertain(self.con,self.c,'a',NOW)
+        r.pop('checkpoint_sha256');r['execution_confirmed']=True
+        self.con.execute("UPDATE cognitive_checkpoint_uncertainties SET receipt_json=?",(json.dumps(seal(r)),))
+        with self.assertRaises(ValueError):recovery(self.con,self.c)
+    def test_duplicate_graph_and_forward_dependency_denied(self):
+        g=self.c['evidence']['plan_graph'];g['steps'].append(dict(g['steps'][0]))
+        with self.assertRaises(ValueError):initialize(self.con,self.c,NOW)
+        g['steps'].pop();g['steps'][0]['depends_on']=['b']
+        with self.assertRaises(ValueError):initialize(self.con,self.c,NOW)
+        self.assertEqual(self.con.execute('SELECT count(*) FROM cognitive_plan_checkpoints').fetchone()[0],0)
     def test_changed_revision_rejected(self):
         initialize(self.con,self.c,NOW)
         self.c["evidence"]["plan_revision"]["revision_sha256"]="new"

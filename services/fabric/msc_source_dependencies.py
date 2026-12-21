@@ -44,6 +44,7 @@ def validate_current(engine,*,goal,memory,world,reasoning,logical,domain=None):
             from services.fabric import msc_source_withdrawal as withdrawal
             receipt=withdrawal.manifest(index(goal=goal,memory=memory,world=world,reasoning=reasoning,logical=logical),domain)
             with closing(engine._connect()) as con:
+                con.execute("BEGIN")
                 withdrawal.require_keys(con,receipt["source_keys"])
         if memory["items"] and (engine.memory is None or not engine.memory.recheck_context_records(goal,memory["items"])):
             raise ContextHold(["retained_memory_withdrawn_or_revised"])
@@ -69,6 +70,11 @@ def validate_current(engine,*,goal,memory,world,reasoning,logical,domain=None):
             raise ContextHold(["retained_world_revision_unavailable"])
         if digest(ordered_rules(engine.logic.rules()))!=logical["rule_set_projection"]["sha256"]:
             raise ContextHold(["retained_rule_revision_changed"])
+        # Re-read the durable fence after native reads, using a fresh snapshot.
+        if getattr(engine,"db_path",None) is not None:
+            with closing(engine._connect()) as con:
+                con.execute("BEGIN")
+                withdrawal.require_keys(con,receipt["source_keys"])
     except ContextHold:
         raise
     except Exception as exc:

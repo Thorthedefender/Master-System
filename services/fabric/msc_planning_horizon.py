@@ -24,14 +24,23 @@ def measures(graph,nodes,resources):
     goal_depth=0
     for key in nodes:
         depth=0
+        seen=set()
         while key!="root":
+            if key in seen or key not in nodes or depth>=HARD_LIMITS["max_goal_depth"]:
+                raise ValueError("planning_horizon_goal_lineage_invalid")
+            seen.add(key)
             depth+=1
             key=nodes[key]["parent"]
         goal_depth=max(goal_depth,depth)
     steps={s["id"]:s for s in graph["steps"]}
     depths={}
+    if len(steps)!=len(graph["steps"]) or len(steps)!=len(graph["order"]) or set(steps)!=set(graph["order"]):
+        raise ValueError("planning_horizon_graph_binding_invalid")
     for key in graph["order"]:
-        depths[key]=1+max((depths[d] for d in steps[key]["depends_on"]),default=0)
+        deps=steps[key]["depends_on"]
+        if type(deps) is not list or len(deps)!=len(set(deps)) or not set(deps)<=set(depths):
+            raise ValueError("planning_horizon_dependency_order_invalid")
+        depths[key]=1+max((depths[d] for d in deps),default=0)
     demands=resources[1] if resources is not None else {}
     elapsed=None
     if steps and all(k in demands and demands[k]["elapsed_ms"]>0 for k in steps):
@@ -81,7 +90,9 @@ def expansion(previous,current):
     growth=[k for k in HARD_LIMITS if b["measures"][k] is not None
             and (a["measures"][k] is None or b["measures"][k]>a["measures"][k])]
     changed=(a["graph_sha256"]!=b["graph_sha256"] or a["goal_tree_sha256"]!=b["goal_tree_sha256"]
-             or a["constraints_sha256"]!=b["constraints_sha256"] or bool(wider or growth))
+             or a["constraints_sha256"]!=b["constraints_sha256"] or a["limits"]!=b["limits"]
+             or a["measures"]!=b["measures"] or a["review_hold"]!=b["review_hold"]
+             or a["horizon_sha256"]!=b["horizon_sha256"])
     receipt={"schema":SCHEMA,"previous_cycle_id":old["cycle_id"],"current_cycle_id":new["cycle_id"],
         "previous_revision_sha256":old["revision_sha256"],"current_revision_sha256":new["revision_sha256"],
         "previous_horizon_sha256":a["horizon_sha256"],"current_horizon_sha256":b["horizon_sha256"],

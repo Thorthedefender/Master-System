@@ -63,6 +63,15 @@ class RunTests(unittest.TestCase):
     def test_recovery_expired_is_held(self):
         self.open();s=r.recover(self.con,"run",NOW+timedelta(seconds=2))
         self.assertTrue(s["deadline_elapsed"]);self.assertFalse(s["automatic_resume_allowed"])
+    def test_resealed_authority_or_off_mode_admission_denied(self):
+        original=dict(self.a)
+        for change in ({'grants_authority':True},{'native_dispatch_adapter_available':True},{'scope_expansion_allowed':True},{'mode':'OFF'},{'mode_revision':True}):
+            self.a={**original,**change};self.a['admission_sha256']=digest({k:v for k,v in self.a.items() if k!='admission_sha256'})
+            with self.assertRaises(PermissionError):self.open()
+    def test_terminal_replay_clock_regression_denied(self):
+        self.open();r.close(self.con,'run','review_closed',NOW+timedelta(seconds=1))
+        with self.assertRaises(PermissionError):r.close(self.con,'run','review_closed',NOW)
+        self.assertTrue(r.recover(self.con,'run',NOW)['clock_regressed'])
     def test_atomic_rollback_removes_run_and_budget(self):
         self.open();self.charge("a");self.con.rollback()
         with self.assertRaises(PermissionError):r.load(self.con,"run")

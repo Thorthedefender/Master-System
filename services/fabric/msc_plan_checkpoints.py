@@ -41,8 +41,14 @@ def baseline(cycle):
         raise PermissionError("plan_checkpoint_scope_denied")
     steps={r["id"]:r for r in graph["steps"]}
     order=graph["order"]
-    if len(steps)!=len(order) or not 1<=len(order)<=32 or set(steps)!=set(order):
+    if len(steps)!=len(graph["steps"]) or len(steps)!=len(order) or not 1<=len(order)<=32 or set(steps)!=set(order):
         raise ValueError("plan_checkpoint_graph_invalid")
+    preceding=set()
+    for key in order:
+        deps=steps[key]["depends_on"]
+        if type(deps) is not list or len(deps)!=len(set(deps)) or not set(deps)<=preceding:
+            raise ValueError("plan_checkpoint_dependency_order_invalid")
+        preceding.add(key)
     return [seal({"schema":SCHEMA,"cycle_id":cycle["cycle_id"],"step_id":key,
         "revision_sha256":rev["revision_sha256"],"step_sha256":digest(steps[key]),
         "depends_on":steps[key]["depends_on"],"status":"not_dispatched",
@@ -73,6 +79,12 @@ def initialize(con,cycle,now):
             [(r["cycle_id"],r["step_id"],r["revision_sha256"],json.dumps(r,sort_keys=True),now.isoformat()) for r in expected])
     return recovery(con,cycle)
 
+def uncertainty_receipt(base):
+    return seal({"schema":SCHEMA,"cycle_id":base["cycle_id"],"step_id":base["step_id"],
+        "revision_sha256":base["revision_sha256"],"baseline_sha256":base["checkpoint_sha256"],
+        "status":"uncertain","operator_uncertainty_reported":True,"execution_confirmed":False,
+        "postcondition_verified":False,"retry_allowed":False,"execution_allowed":False,"grants_authority":False})
+
 def report_uncertain(con,cycle,step_id,now):
     """Record an operator's uncertainty report, never a claim of actual dispatch."""
     rows=load(con,cycle)
@@ -80,10 +92,7 @@ def report_uncertain(con,cycle,step_id,now):
     if len(matches)!=1:
         raise ValueError("plan_checkpoint_unavailable")
     base=matches[0]
-    receipt=seal({"schema":SCHEMA,"cycle_id":base["cycle_id"],"step_id":step_id,
-        "revision_sha256":base["revision_sha256"],"baseline_sha256":base["checkpoint_sha256"],
-        "status":"uncertain","operator_uncertainty_reported":True,"execution_confirmed":False,
-        "postcondition_verified":False,"retry_allowed":False,"execution_allowed":False,"grants_authority":False})
+    receipt=uncertainty_receipt(base)
     row=con.execute("SELECT receipt_json FROM cognitive_checkpoint_uncertainties WHERE cycle_id=? AND step_id=?",
         (cycle["cycle_id"],step_id)).fetchone()
     if row:
@@ -102,9 +111,7 @@ def recovery(con,cycle):
     held={}
     for key,raw in con.execute("SELECT step_id,receipt_json FROM cognitive_checkpoint_uncertainties WHERE cycle_id=? LIMIT 33",(cycle["cycle_id"],)):
         receipt=verify(json.loads(raw))
-        if (key not in base or receipt.get("cycle_id")!=cycle["cycle_id"] or receipt.get("step_id")!=key
-            or receipt.get("baseline_sha256")!=base[key]["checkpoint_sha256"] or receipt.get("status")!="uncertain"
-            or receipt.get("retry_allowed") is not False or receipt.get("postcondition_verified") is not False):
+        if key not in base or key in held or receipt!=uncertainty_receipt(base[key]):
             raise ValueError("plan_checkpoint_uncertainty_mismatch")
         held[key]=receipt
     affected=set(held)

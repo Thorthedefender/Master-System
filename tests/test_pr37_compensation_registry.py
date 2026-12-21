@@ -13,7 +13,7 @@ class CompensationTests(unittest.TestCase):
         self.c={"cycle_id":"c"};self.rev={"declared":True,"scope_admitted":True,"revision_sha256":"r","scope_sha256":"s"}
         self.review={"cycle_id":"c","revision_sha256":"r","operator_review_attested":True,"execution_approval":False,"receipt_sha256":"review"}
         self.rollback={"steps":[{"step_id":"a","compensation_capability_id":None,"compensation_revision":None,"compensation_catalog_matched":False,"status":"compensation_missing"}]}
-        self.state={"checkpoints":[{"step_id":"a","step_sha256":"step","checkpoint_sha256":"base"}],"reconciliation_held_steps":[]}
+        self.state={"cycle_id":"c","revision_sha256":"r","execution_allowed":False,"grants_authority":False,"checkpoints":[{"cycle_id":"c","revision_sha256":"r","status":"not_dispatched","execution_confirmed":False,"postcondition_verified":False,"step_id":"a","step_sha256":"step","checkpoint_sha256":"base"}],"reconciliation_held_steps":[]}
         for name,value in (("verify_cycle_plan_revision",self.rev),("verify_cycle_rollback",self.rollback),("recovery",self.state)):
             p=patch("services.fabric.msc_compensation_registry."+name,return_value=value);p.start();self.addCleanup(p.stop)
     def record(self):return register(self.con,self.c,"a",self.review,NOW)
@@ -26,11 +26,17 @@ class CompensationTests(unittest.TestCase):
         self.assertTrue(self.record()["created"])
         self.assertFalse(self.record()["created"])
     def test_changed_revision_denied(self):
-        self.record();self.rev["revision_sha256"]="new";self.review["revision_sha256"]="new"
+        self.record();self.rev["revision_sha256"]="new";self.review["revision_sha256"]="new";self.state['revision_sha256']='new';self.state['checkpoints'][0]['revision_sha256']='new'
         with self.assertRaises(PermissionError):self.record()
     def test_uncertain_checkpoint_blocks(self):
         self.state["reconciliation_held_steps"]=["a"]
         self.assertIn("checkpoint_reconciliation_required",self.record()["blockers"])
+    def test_foreign_or_execution_claiming_checkpoint_denied(self):
+        self.state['cycle_id']='other'
+        with self.assertRaises(ValueError):self.record()
+        self.state['cycle_id']='c';self.state['checkpoints'][0]['execution_confirmed']=True
+        with self.assertRaises(ValueError):self.record()
+        self.assertEqual(self.con.execute('SELECT count(*) FROM cognitive_compensation_reviews').fetchone()[0],0)
     def test_wrong_review_denied(self):
         self.review["cycle_id"]="other"
         with self.assertRaises(PermissionError):self.record()
@@ -41,3 +47,5 @@ class CompensationTests(unittest.TestCase):
             self.assertFalse(isolated_effect_match(effect,{**effect,key:"other"},2)["isolated_binding_matched"])
         self.assertFalse(isolated_effect_match(effect,effect,3)["isolated_binding_matched"])
         self.assertFalse(isolated_effect_match(effect,effect,2)["execution_allowed"])
+        with self.assertRaises(ValueError):isolated_effect_match(effect,effect,0)
+        with self.assertRaises(ValueError):isolated_effect_match(effect,{**effect,'effect_revision':0},2)

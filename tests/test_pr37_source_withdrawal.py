@@ -17,11 +17,11 @@ class WithdrawalTests(unittest.TestCase):
         tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup)
         self.path=Path(tmp.name)/"cycles.sqlite"
         self.con=sqlite3.connect(self.path);self.addCleanup(self.con.close)
-        self.con.executescript("CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY);"+w.DDL)
+        self.con.executescript("CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY,result_json TEXT);"+w.DDL)
         self.con.execute("BEGIN IMMEDIATE")
         self.engine,self.state,self.args=fixture()
         self.receipt=w.manifest(index(**self.args))
-        self.con.execute("INSERT INTO cognitive_cycles VALUES('cycle-one')")
+        self.con.execute("INSERT INTO cognitive_cycles(cycle_id) VALUES('cycle-one')")
         w.register(self.con,"cycle-one",self.receipt)
         self.now=datetime.now(timezone.utc)
         self.grant={"grant_id":"withdraw-one","operator":"operator","source_key":w.key("memory","m"),
@@ -43,7 +43,7 @@ class WithdrawalTests(unittest.TestCase):
         with sqlite3.connect(self.path) as peer:
             with self.assertRaises(ContextHold):w.require_keys(peer,self.receipt["source_keys"])
     def test_registration_denies_withdrawn_sources(self):
-        self.withdraw();self.con.execute("INSERT INTO cognitive_cycles VALUES('cycle-two')")
+        self.withdraw();self.con.execute("INSERT INTO cognitive_cycles(cycle_id) VALUES('cycle-two')")
         with self.assertRaises(ContextHold):w.register(self.con,"cycle-two",self.receipt)
     def test_missing_reverse_index_row_fails(self):
         self.con.execute("DELETE FROM cognitive_source_reverse_dependencies WHERE source_key=?",(w.key("memory","m"),))
@@ -61,6 +61,57 @@ class WithdrawalTests(unittest.TestCase):
         self.withdraw()
         self.con.execute("DELETE FROM cognitive_source_withdrawals")
         with self.assertRaises(ContextHold):w.require_keys(self.con,self.receipt["source_keys"])
+    def stored_cycle(self,cid,domain=None,registered=False):
+        args=self.args
+        deps=index(**args)
+        evidence={"source_dependencies":deps}
+        if domain is not None:evidence["domain_adapter"]=domain
+        if registered:evidence["source_dependency_registry"]=w.manifest(deps)
+        return {"cycle_id":cid,"goal":args["goal"],"memory_recall":args["memory"],
+            "world_context":args["world"],"associative_reasoning":args["reasoning"],
+            "logic":args["logical"],"evidence":evidence}
+    def domain(self):
+        return {"native_evidence":{"input_sha256":"a"*64,"source_revision_sha256":"b"*64,"grant_binding":"c"*64}}
+    def test_historical_backfill_indexes_withdrawn_sources_without_reauthorizing(self):
+        self.withdraw()
+        old=self.stored_cycle("cycle-two")
+        self.con.execute("INSERT INTO cognitive_cycles VALUES(?,?)",("cycle-two",json.dumps(old)))
+        result=w.backfill(self.con,after="cycle-one",limit=1)
+        self.assertEqual(result["indexed"],1)
+        self.assertFalse(result["current_reuse_allowed"])
+        self.assertEqual(w.affected(self.con,"memory","m")["cycle_ids"],["cycle-one","cycle-two"])
+        with self.assertRaises(ContextHold):w.verify_cycle_registry(self.con,"cycle-two",index(**self.args),None,None)
+        self.assertEqual(json.loads(self.con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id='cycle-two'").fetchone()[0]),old)
+    def test_domain_backfill_preserves_original_receipt(self):
+        domain=self.domain();old=self.stored_cycle("cycle-one",domain,True)
+        self.con.execute("UPDATE cognitive_cycles SET result_json=? WHERE cycle_id='cycle-one'",(json.dumps(old),))
+        result=w.backfill(self.con)
+        self.assertEqual(result["indexed"],1)
+        new=w.manifest(index(**self.args),domain)
+        w.verify_registered(self.con,"cycle-one",new)
+        w.verify_cycle_registry(self.con,"cycle-one",index(**self.args),domain,self.receipt)
+        self.assertEqual(len(new["source_keys"]),len(self.receipt["source_keys"])+3)
+        self.assertEqual(w.backfill(self.con)["indexed"],1)
+    def test_domain_withdrawal_blocks_native_revalidation(self):
+        domain=self.domain()
+        grant={**self.grant,"source_key":w.key("domain_input","a"*64)}
+        w.withdraw(self.con,"domain_input","a"*64,TOKEN,self.now,environ={w.ENV:json.dumps([grant])})
+        self.con.commit()
+        self.engine.db_path=self.path
+        self.engine._connect=lambda:sqlite3.connect(self.path)
+        with self.assertRaises(ContextHold):validate_current(self.engine,**self.args,domain=domain)
+        validate_current(self.engine,**self.args)
+    def test_backfill_does_not_repair_deleted_registered_manifest(self):
+        old=self.stored_cycle("cycle-one",registered=True)
+        self.con.execute("UPDATE cognitive_cycles SET result_json=? WHERE cycle_id='cycle-one'",(json.dumps(old),))
+        self.con.execute("DELETE FROM cognitive_source_reverse_dependencies")
+        self.con.execute("DELETE FROM cognitive_source_dependency_manifests")
+        with self.assertRaises(ContextHold):w.backfill(self.con)
+    def test_failed_tombstone_write_rolls_back_withdrawal(self):
+        self.con.execute("CREATE TEMP TRIGGER reject_tombstone BEFORE INSERT ON cognitive_source_withdrawal_tombstones BEGIN SELECT RAISE(ABORT,'failed'); END")
+        with self.assertRaises(sqlite3.IntegrityError):self.withdraw()
+        self.assertIsNone(w.load(self.con,self.grant["source_key"]))
+        self.assertTrue(self.con.in_transaction)
     def test_deleted_tombstone_does_not_restore_access(self):
         self.withdraw()
         self.con.execute("DELETE FROM cognitive_source_withdrawal_tombstones")

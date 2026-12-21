@@ -39,6 +39,16 @@ class HorizonTests(unittest.TestCase):
             r=expansion({}, {})
         self.assertTrue(r["fresh_review_required"])
         self.assertFalse(r["automatic_continuation_allowed"])
+    def test_cycle_or_missing_goal_parent_denied(self):
+        for nodes in ({'x':{'parent':'x'}},{'x':{'parent':'missing'}}):
+            with self.assertRaises(ValueError):measures(graph(),nodes,None)
+    def test_tightened_or_unknown_budget_requires_fresh_review(self):
+        a={'declared':True,'graph_sha256':'g','goal_tree_sha256':'t','constraints_sha256':'c','limits':dict(HARD_LIMITS),'measures':dict(HARD_LIMITS),'horizon_sha256':'a','review_hold':False}
+        old={'cycle_id':'old','revision_sha256':'old','scope_admitted':True,'scope_sha256':'s','objective_sha256':'o'}
+        new={**old,'cycle_id':'new','revision_sha256':'new'}
+        for b in ({**a,'limits':{**a['limits'],'max_steps':1}},{**a,'measures':{**a['measures'],'max_elapsed_ms':None}}):
+            with patch('services.fabric.msc_planning_horizon.verify_cycle_horizon',side_effect=[a,b]),patch('services.fabric.msc_plan_revision.verify_cycle_plan_revision',side_effect=[old,new]):
+                self.assertTrue(expansion({}, {})['fresh_review_required'])
     def test_scope_change_rejected(self):
         a={"declared":True};old={"cycle_id":"a","scope_admitted":True,"scope_sha256":"s","objective_sha256":"o"}
         with patch("services.fabric.msc_planning_horizon.verify_cycle_horizon",side_effect=[a,a]),patch("services.fabric.msc_plan_revision.verify_cycle_plan_revision",side_effect=[old,{**old,"cycle_id":"b","scope_sha256":"other"}]):

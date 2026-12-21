@@ -86,10 +86,12 @@ def from_recovery(cycle,uncertainties):
     excluded=branch.get("excluded_steps",[])
     held=branch.get("held_steps",[])
     if (type(excluded) is not list or type(held) is not list or len(excluded)!=len(set(excluded))
-        or len(held)!=len(set(held)) or set(excluded).intersection(held)):
+        or len(held)!=len(set(held))):
         raise ValueError("invalid_branch_failure_conditional_projection")
-    for key in excluded:
-        outcomes.setdefault(key,"excluded")
+    # The native conditional classifier can legitimately mark a step both
+    # excluded and held. Uncertainty must take precedence, never disappear.
     for key in held:
         outcomes.setdefault(key,"uncertain")
+    for key in excluded:
+        outcomes.setdefault(key,"excluded")
     return classify(graph,outcomes)

@@ -19,8 +19,15 @@ def get(con,cycle_id):
     if (type(r) is not dict or r.get("schema")!=SCHEMA or r.get("cycle_id")!=cycle_id
         or r.get("revision_sha256")!=row[0] or r.get("cancellation_sha256")!=digest({k:v for k,v in r.items() if k!="cancellation_sha256"})
         or r.get("execution_allowed") is not False or r.get("external_effects_reversed") is not False
-        or r.get("future_candidate_work_blocked") is not True):
+        or r.get("future_candidate_work_blocked") is not True
+        or r.get("reason") not in REASONS or r.get("grants_authority") is not False
+        or r.get("external_worker_stopped_verified") is not False or r.get("external_effect_inventory_complete") is not False
+        or r.get("automatic_retry_allowed") is not False or r.get("native_reconciliation_required") is not True):
         raise ValueError("plan_cancellation_receipt_mismatch")
+    for key,cap in (("reported_uncertain_steps",32),("invalidated_deferred_cycle_ids",128)):
+        ids=r.get(key)
+        if type(ids) is not list or len(ids)>cap or any(type(x) is not str or not x for x in ids) or ids!=sorted(set(ids)):
+            raise ValueError("plan_cancellation_inventory_invalid")
     return r
 
 def require_active(con,cycle_id):
@@ -30,6 +37,17 @@ def require_active(con,cycle_id):
 def cancel(con,cycle,review,reason,now):
     if not con.in_transaction:
         raise RuntimeError("plan_cancellation_transaction_required")
+    con.execute("SAVEPOINT plan_cancel_local")
+    try:
+        receipt=_cancel(con,cycle,review,reason,now)
+    except BaseException:
+        con.execute("ROLLBACK TO plan_cancel_local")
+        con.execute("RELEASE plan_cancel_local")
+        raise
+    con.execute("RELEASE plan_cancel_local")
+    return receipt
+
+def _cancel(con,cycle,review,reason,now):
     if type(reason) is not str or reason not in REASONS:
         raise ValueError("invalid_plan_cancellation_reason")
     rev=verify_cycle_plan_revision(cycle)
@@ -53,7 +71,8 @@ def cancel(con,cycle,review,reason,now):
         raise ValueError("plan_cancellation_dependency_budget")
     invalidated=[r[0] for r in rows]
     for cid in invalidated:
-        con.execute("UPDATE cognitive_deferred_decisions SET status='superseded' WHERE cycle_id=? AND status IN ('waiting','review_requested')",(cid,))
+        if con.execute("UPDATE cognitive_deferred_decisions SET status='superseded' WHERE cycle_id=? AND status IN ('waiting','review_requested')",(cid,)).rowcount!=1:
+            raise ValueError("plan_cancellation_deferred_update_conflict")
     release=reservations.release(con,cycle["cycle_id"],"cancelled",now)
     receipt={"schema":SCHEMA,"cycle_id":cycle["cycle_id"],"revision_sha256":rev["revision_sha256"],
         "scope_sha256":rev["scope_sha256"],"review_receipt_sha256":review["receipt_sha256"],"reason":reason,

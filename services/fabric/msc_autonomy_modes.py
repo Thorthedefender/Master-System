@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 import os
+import sqlite3
 from datetime import datetime,timezone
 from services.fabric.msc_goal_normalization import digest
 from services.fabric.msc_plan_approval import unique,expiry,ID,HEX
@@ -62,9 +63,12 @@ def stored(con):
             or r.get("previous_mode")!=previous["mode"] or r.get("mode") not in MODES
             or r.get("mode_sha256")!=digest({k:v for k,v in r.items() if k!="mode_sha256"})
             or r.get("execution_allowed") is not False or r.get("grants_authority") is not False
-            or r.get("grant_fingerprint") in used):
+            or type(r.get("grant_fingerprint")) is not str or not HEX.fullmatch(r["grant_fingerprint"])
+            or r["grant_fingerprint"] in used or r["mode"]==previous["mode"]):
             raise ValueError("autonomy_mode_history_invalid")
-        expiry(r["expires_at"]);expiry(r["changed_at"])
+        changed=expiry(r["changed_at"])
+        if changed>=expiry(r["expires_at"]) or (previous["revision"] and changed<expiry(previous["changed_at"])):
+            raise ValueError("autonomy_mode_history_clock_invalid")
         used.add(r["grant_fingerprint"])
         previous=r
     return previous
@@ -83,13 +87,14 @@ def status(con,*,environ=None,now=None):
             return result
         matches=[g for g in policy(os.environ if environ is None else environ)
                  if digest(g)==r["grant_fingerprint"] and g["target_mode"]==r["mode"]
-                 and g["expected_revision"]==r["revision"]-1 and expiry(g["expires_at"])>current]
+                 and g["expected_revision"]==r["revision"]-1 and expiry(g["expires_at"])==expiry(r["expires_at"])
+                 and expiry(g["expires_at"])>current]
         if len(matches)!=1 or expiry(r["expires_at"])<=current or expiry(r["changed_at"])>current:
             result["status"]="grant_expired_or_revoked"
             return result
         result.update(effective_mode=r["mode"],status="configured_review_boundary")
         return result
-    except (ValueError,TypeError,KeyError,PermissionError,OverflowError,RecursionError):
+    except (ValueError,TypeError,KeyError,PermissionError,OverflowError,RecursionError,sqlite3.Error):
         return {**result,"effective_mode":"OFF","status":"invalid_mode_or_policy"}
 
 def transition(con,headers,body,*,environ=None,now=None):
@@ -117,6 +122,8 @@ def transition(con,headers,body,*,environ=None,now=None):
     old=stored(con)
     if old["revision"]!=body["expected_revision"] or old["revision"]>=MAX_TRANSITIONS:
         raise PermissionError("autonomy_mode_revision_changed")
+    if old["revision"] and current<expiry(old["changed_at"]):
+        raise PermissionError("autonomy_mode_clock_regressed")
     if old["mode"]==body["target_mode"]:
         raise ValueError("autonomy_mode_no_change")
     r={"schema":SCHEMA,"revision":old["revision"]+1,"previous_mode":old["mode"],

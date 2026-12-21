@@ -35,7 +35,7 @@ REQUIREMENTS={
 }
 
 def inspect_task(con,tid,now,*,schedule_cache=None):
-    current=clock(now);task=tasks.load(con,tid);sid=task["schedule_id"]
+    scheduler.tx(con);current=clock(now);task=tasks.load(con,tid);sid=task["schedule_id"]
     if current<expiry(task["changed_at"]):
         raise PermissionError("autonomy_dead_letter_clock_regressed")
     reasons=set();failure_codes=set();attempt_ids=[];evidence=[]
@@ -47,6 +47,13 @@ def inspect_task(con,tid,now,*,schedule_cache=None):
         fence=cancellation.status(con,tid)
         if fence["receipt"] is not None:
             evidence.append(fence["receipt"]["receipt_sha256"])
+    # Retained lifecycle events are independent local evidence of a hold.
+    # A deleted quarantine row must not erase the reason from the inventory.
+    for (raw,) in con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? ORDER BY revision",(tid,)):
+        event=tasks.verify(raw,"event_sha256")
+        if event["reason"] in ("dispatch_uncertain","retry_classification_hold"):
+            reasons.add("dispatch_uncertain" if event["reason"]=="dispatch_uncertain" else "permanent_failure")
+            evidence.append(event["event_sha256"])
     if state not in tasks.TERMINAL and current>=expiry(task["expires_at"]):
         reasons.add("task_window_elapsed")
     hold=uncertainty.load(con,tid)
@@ -57,6 +64,8 @@ def inspect_task(con,tid,now,*,schedule_cache=None):
             raise PermissionError("autonomy_dead_letter_clock_regressed")
         reasons.add("dispatch_uncertain");failure_codes.add(hold["reason"]);evidence.append(hold["receipt_sha256"])
     lease=leases.load(con,tid)
+    if lease is not None and current<expiry(lease["issued_at"]):
+        raise PermissionError("autonomy_dead_letter_clock_regressed")
     if state=="RESERVED" and (lease is None or current>=expiry(lease["expires_at"])):
         reasons.add("lease_window_elapsed")
     ids=con.execute("SELECT attempt_id FROM cognitive_autonomy_attempts WHERE task_id=? ORDER BY generation LIMIT ?",(tid,attempts.MAX_ATTEMPTS+1)).fetchall()
@@ -97,7 +106,7 @@ def inspect_task(con,tid,now,*,schedule_cache=None):
                 raise
             cache[sid]=(SCHEDULE_BLOCKERS[str(exc)],None)
     schedule_reason,budget_head=cache[sid]
-    if schedule_reason and schedule_reason!="schedule_attempt_unresolved":
+    if schedule_reason and (schedule_reason!="schedule_attempt_unresolved" or "attempt_unresolved" in reasons):
         reasons.add(schedule_reason)
     if not reasons:
         return None

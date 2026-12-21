@@ -36,6 +36,16 @@ class PostconditionTests(unittest.TestCase):
     def test_noop_match_not_verified(self):
         self.assertFalse(no_op("a","a")["native_no_op_verified"])
         self.assertEqual(no_op(None,None)["status"],"unverified_no_op")
+    def test_other_review_grant_cannot_certify_operation(self):
+        record(self.con,self.b,self.review,NOW)
+        self.review={**self.review,'receipt_sha256':'other-grant'}
+        with self.assertRaises(PermissionError):self.check()
+    def test_review_scope_mismatch(self):
+        self.review={**self.review,'scope_sha256':'other'}
+        with self.assertRaises(PermissionError):self.check()
+    def test_transaction_required(self):
+        self.con.commit()
+        with self.assertRaises(RuntimeError):self.check()
     def test_scope_mismatch(self):
         self.b["scope_sha256"]="other"
         with self.assertRaises(PermissionError):self.check()

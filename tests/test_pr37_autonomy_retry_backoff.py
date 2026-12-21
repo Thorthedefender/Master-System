@@ -1,4 +1,5 @@
 import sqlite3
+from unittest.mock import patch
 import unittest
 from datetime import timedelta
 from services.fabric import msc_autonomy_retry_backoff as b
@@ -23,6 +24,12 @@ class BackoffTests(unittest.TestCase):
         return self.release(l)
     def advance(self):
         self.now=expiry(self.status()["not_before"])
+    def test_equal_timestamp_uses_debit_order(self):
+        rows=[{'attempt_id':'a','recorded_at':s.stamp(self.now)},{'attempt_id':'z','recorded_at':s.stamp(self.now)}]
+        journal={'ordered_attempt_ids':['z','a'],'head_sha256':'head','remaining':2}
+        with patch.object(t,'require_no_pending_attempt',return_value=rows),patch.object(b.budget,'validate',return_value=journal):
+            result=self.status()
+        self.assertEqual(result['last_delay_seconds'],b.delay(self.task['schedule_id'],'a',2))
     def test_initial_state_has_no_delay(self):
         r=self.status()
         self.assertTrue(r["local_review_eligible"]);self.assertIsNone(r["not_before"])

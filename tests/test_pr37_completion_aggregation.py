@@ -37,6 +37,16 @@ class CompletionTests(unittest.TestCase):
     def test_failed_child_condition_blocks_parent_even_model(self):
         g,t,n,b=fixture();t["nodes"][0]["own_conditions_matched"]=False
         self.assertFalse(aggregate(g,t,n,b,isolated_model=True,model_completed=["a","b"])["model_parent_complete"])
+    def test_duplicate_disposition_denied(self):
+        for kwargs in ({'uncertainties':['a','a']},{'isolated_model':True,'model_completed':['a','a']}):
+            with self.assertRaises(ValueError):aggregate(*fixture(),**kwargs)
+    def test_uncertainty_wins_over_exclusion(self):
+        g,t,n,b=fixture();b.update(held_steps=['b'],excluded_steps=['b'])
+        r=aggregate(g,t,n,b);self.assertIn('b',r['unverified_mandatory_steps'])
+        self.assertEqual(next(x['reason'] for x in r['exceptions'] if x['step_id']=='b'),'uncertain')
+    def test_parent_can_roll_up_mandatory_child_without_direct_step(self):
+        g,t,n,b=fixture();g['steps'][0]['goal_ref']='child'
+        self.assertTrue(aggregate(g,t,n,b,isolated_model=True,model_completed=['a','b'])['model_parent_complete'])
     def test_missing_hierarchy_parent_rejected(self):
         g,t,n,b=fixture();t["nodes"][0]["parent"]="missing"
         with self.assertRaises(ValueError):aggregate(g,t,n,b)

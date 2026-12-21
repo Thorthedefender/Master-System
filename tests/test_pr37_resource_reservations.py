@@ -64,6 +64,8 @@ class ReservationTests(unittest.TestCase):
         self.reserve('a')
         with self.assertRaises(ValueError):release(self.con,'a','cancelled',NOW-timedelta(seconds=1))
         self.assertEqual(self.con.execute('SELECT status FROM cognitive_resource_reservations').fetchone()[0],'active')
+        c,r=fixture('a')
+        with self.assertRaises(PermissionError):reserve(self.con,c,r,NOW-timedelta(seconds=1),environ=self.env)
     def test_resealed_early_expiry_rejected(self):
         self.reserve('a');release(self.con,'a','cancelled',NOW)
         r=json.loads(self.con.execute('SELECT release_json FROM cognitive_resource_reservations').fetchone()[0]);r['reason']='expired'

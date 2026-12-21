@@ -12,9 +12,12 @@ DDL="""CREATE TABLE IF NOT EXISTS cognitive_local_postconditions(
 
 def check(con,binding,cycle,review,now):
     """Check actual backing rows, not caller-supplied HTTP status or success flags."""
+    if not con.in_transaction:
+        raise RuntimeError("local_postcondition_transaction_required")
     rev=verify_cycle_plan_revision(cycle)
     if (binding["cycle_id"]!=cycle["cycle_id"] or binding["scope_sha256"]!=rev["scope_sha256"]
         or review["cycle_id"]!=cycle["cycle_id"] or review["revision_sha256"]!=rev["revision_sha256"]
+        or review.get("scope_sha256")!=rev["scope_sha256"]
         or review.get("operator_review_attested") is not True or review.get("execution_approval") is not False):
         raise PermissionError("local_postcondition_binding_denied")
     store_or_check(con,review,record=False,now=now)
@@ -24,6 +27,13 @@ def check(con,binding,cycle,review,now):
                 "external_effect_verified":False,"plan_step_completed":False,"execution_allowed":False}
     action=binding["action"]
     result=op["result"]
+    # Reconstruct the bounded action parameter domain and pin the exact grant.
+    parameters=[{}] if action!="plan_checkpoint_review" else [
+        {"uncertain_step_id":key} for key in [None,*[r["step_id"] for r in result["uncertainties"]]]]
+    if len(parameters)>33 or not any(binding["payload_sha256"]==digest({"action":action,
+        "review_receipt_sha256":review["receipt_sha256"],"revision_sha256":rev["revision_sha256"],
+        "parameters":p}) for p in parameters):
+        raise PermissionError("local_postcondition_operation_grant_mismatch")
     if action=="record_plan_review":
         if result!=review:
             raise ValueError("local_postcondition_review_mismatch")

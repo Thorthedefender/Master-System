@@ -37,11 +37,14 @@ def bind(operation_key,action,review,parameters):
 def verify(binding,row):
     if tuple(row[:4])!=(binding["action"],binding["scope_sha256"],binding["payload_sha256"],binding["cycle_id"]):
         raise PermissionError("decision_operation_key_conflict")
+    if type(row[4]) is not str or len(row[4].encode('utf-8'))>MAX_RECEIPT_BYTES*6:
+        raise ValueError("decision_operation_receipt_budget")
     receipt=json.loads(row[4])
     if (type(receipt) is not dict or any(receipt.get(k)!=v for k,v in binding.items())
         or receipt.get("operation_sha256")!=digest({k:v for k,v in receipt.items() if k!="operation_sha256"})
         or receipt.get("execution_allowed") is not False or receipt.get("native_effect_verified") is not False
-        or receipt.get("grants_authority") is not False or receipt.get("status")!="review_recorded"):
+        or receipt.get("grants_authority") is not False or receipt.get("status")!="review_recorded"
+        or type(receipt.get("result")) is not dict or len(canonical(receipt))>MAX_RECEIPT_BYTES):
         raise ValueError("decision_operation_receipt_mismatch")
     return receipt
 
@@ -52,6 +55,8 @@ def lookup(con,binding):
 def record(con,binding,result,now):
     if not con.in_transaction:
         raise RuntimeError("decision_operation_transaction_required")
+    if type(result) is not dict:
+        raise ValueError("decision_operation_result_invalid")
     receipt={**binding,"status":"review_recorded","result":result,
         "native_effect_verified":False,"execution_allowed":False,"grants_authority":False}
     receipt["operation_sha256"]=digest(receipt)
@@ -97,8 +102,10 @@ def reconcile_deferred(con,cycle_id,result):
     if (receipt!=result.get("receipt") or receipt.get("cycle_id")!=cycle_id
         or receipt.get("receipt_sha256")!=digest({k:v for k,v in receipt.items() if k!="receipt_sha256"})):
         raise ValueError("decision_operation_native_receipt_mismatch")
-    deps=dict(con.execute("SELECT dependency_sha256,projection_sha256 FROM cognitive_deferred_dependencies WHERE cycle_id=? LIMIT 33",(cycle_id,)).fetchall())
-    if len(deps)!=receipt["dependency_count"] or digest(deps)!=receipt["dependency_index_sha256"]:
+    rows=con.execute("SELECT dependency_sha256,projection_sha256 FROM cognitive_deferred_dependencies WHERE cycle_id=? LIMIT 33",(cycle_id,)).fetchall()
+    deps=dict(rows)
+    if (len(rows)>32 or len(rows)!=len(deps) or type(receipt["dependency_count"]) is not int
+        or len(deps)!=receipt["dependency_count"] or digest(deps)!=receipt["dependency_index_sha256"]):
         raise ValueError("decision_operation_native_dependency_mismatch")
     # A historical enqueue receipt is not a current queue-status assertion.
 
@@ -110,6 +117,10 @@ def reconcile_checkpoints(con,cycle,result,uncertain_step_id=None):
         raise ValueError("decision_operation_checkpoint_mismatch")
     prior={r["step_id"]:r for r in result["uncertainties"]}
     actual={r["step_id"]:r for r in current["uncertainties"]}
+    if (len(prior)!=len(result["uncertainties"]) or len(actual)!=len(current["uncertainties"])
+        or result.get("execution_allowed") is not False or result.get("grants_authority") is not False
+        or result.get("automatic_retry_allowed") is not False or result.get("verified_completed_steps")!=[]):
+        raise ValueError("decision_operation_checkpoint_state_invalid")
     if any(actual.get(k)!=v for k,v in prior.items()) or (uncertain_step_id is not None and uncertain_step_id not in prior):
         raise ValueError("decision_operation_uncertainty_missing")
     # Later uncertainty reports remain authoritative; replay never erases them.

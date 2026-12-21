@@ -1,5 +1,6 @@
 """PR37-142: persistent pause/review-resume journal, no dispatch permission."""
 import json
+from services.fabric.msc_plan_timing import instant
 from services.fabric.msc_goal_normalization import digest
 from services.fabric.msc_plan_revision import verify_cycle_plan_revision
 from services.fabric.msc_plan_checkpoints import initialize,recovery
@@ -28,21 +29,35 @@ def latest(con,cycle_id):
     if len(rows)>MAX_GENERATIONS:
         raise ValueError("plan_pause_generation_budget")
     previous=None
+    previous_time=None
+    previous_binding=None
     for n,row in enumerate(rows,1):
         generation,revision,raw,resume_raw=row
         p=verify(json.loads(raw),"pause_sha256")
         if (generation!=n or p["generation"]!=n or p["cycle_id"]!=cycle_id
-            or p["revision_sha256"]!=revision or p["previous_resume_sha256"]!=previous):
+            or p["revision_sha256"]!=revision or p["previous_resume_sha256"]!=previous
+            or p.get("status")!="paused" or p.get("external_worker_pause_verified") is not False
+            or (previous_binding is not None and previous_binding!=(revision,p["scope_sha256"]))):
             raise ValueError("plan_pause_chain_mismatch")
+        paused_at=instant(p["paused_at"])
+        if previous_time is not None and paused_at<previous_time:
+            raise ValueError("plan_pause_clock_regressed")
+        ids=p["uncertain_steps"]
+        if type(ids) is not list or len(ids)>32 or any(type(k) is not str or not k for k in ids) or ids!=sorted(set(ids)):
+            raise ValueError("plan_pause_uncertainty_invalid")
         r=None
         if resume_raw is not None:
             r=verify(json.loads(resume_raw),"resume_sha256")
             if (r["pause_sha256"]!=p["pause_sha256"] or r["generation"]!=n or r["cycle_id"]!=cycle_id
-                or r["revision_sha256"]!=revision or r["status"]!="review_resumed"):
+                or r["revision_sha256"]!=revision or r["status"]!="review_resumed"
+                or r.get("external_execution_resumed") is not False or r.get("checkpoint_sha256")!=p["checkpoint_sha256"]
+                or ids or instant(r["resumed_at"])<paused_at):
                 raise ValueError("plan_resume_binding_mismatch")
         if n<len(rows) and r is None:
             raise ValueError("plan_pause_chain_unresolved")
         previous=r["resume_sha256"] if r else None
+        previous_time=instant(r["resumed_at"]) if r else paused_at
+        previous_binding=(revision,p["scope_sha256"])
     return (p,r) if rows else (None,None)
 
 def require_unpaused(con,cycle_id):
@@ -65,6 +80,10 @@ def pause(con,cycle,review,now):
     require_not_cancelled(con,cycle["cycle_id"])
     rev=binding(cycle,review)
     p,r=latest(con,cycle["cycle_id"])
+    instant(now.isoformat())
+    if p is not None and (p["revision_sha256"]!=rev["revision_sha256"] or p["scope_sha256"]!=rev["scope_sha256"]
+        or now<instant(r["resumed_at"] if r else p["paused_at"])):
+        raise PermissionError("plan_pause_history_binding_changed")
     if p is not None and r is None:
         if p["review_receipt_sha256"]!=review["receipt_sha256"] or p["revision_sha256"]!=rev["revision_sha256"]:
             raise PermissionError("plan_pause_binding_changed")
@@ -96,6 +115,9 @@ def resume(con,cycle,review,expected_pause_sha256,now):
     if (p is None or p["pause_sha256"]!=expected_pause_sha256
         or p["revision_sha256"]!=rev["revision_sha256"] or p["scope_sha256"]!=rev["scope_sha256"]):
         raise PermissionError("plan_resume_checkpoint_mismatch")
+    instant(now.isoformat())
+    if now<instant(r["resumed_at"] if r else p["paused_at"]):
+        raise PermissionError("plan_resume_clock_regressed")
     state=recovery(con,cycle)
     if state["uncertainties"] or state["reconciliation_held_steps"] or digest(state)!=p["checkpoint_sha256"]:
         raise PermissionError("plan_resume_reconciliation_required")

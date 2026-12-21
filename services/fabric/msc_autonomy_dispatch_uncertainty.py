@@ -9,7 +9,7 @@ from services.fabric import msc_autonomy_tasks as tasks
 from services.fabric import msc_autonomy_review_leases as leases
 from services.fabric import msc_autonomy_scheduler as scheduler
 from services.fabric.msc_autonomy_modes import clock
-from services.fabric.msc_plan_approval import expiry
+from services.fabric.msc_plan_approval import expiry,HEX
 from services.fabric.msc_goal_normalization import digest
 
 SCHEMA="MSC-AUTONOMY-DISPATCH-UNCERTAINTY-1.0"
@@ -26,7 +26,17 @@ def load(con,tid):
         or r.get("grants_authority") is not False or r.get("external_effect_verified") is not False
         or r.get("retry_allowed") is not False or r.get("reconciliation_required") is not True):
         raise ValueError("autonomy_dispatch_hold_invalid")
-    expiry(r["reported_at"])
+    reported=expiry(r["reported_at"])
+    task=tasks.load(con,tid);lease=leases.load(con,tid)
+    if (r.get("phase")!="UNCERTAIN" or type(r.get("generation")) is not int or lease is None
+        or (r["generation"],r["lease_sha256"])!=(lease["generation"],lease["lease_sha256"])
+        or (sid,r.get("nomination_sha256"))!=(task["schedule_id"],task["nomination_sha256"])
+        or any(type(r.get(k)) is not str or not HEX.fullmatch(r[k]) for k in ("observed_task_sha256","held_task_sha256"))
+        or r.get("held_task_state") not in ("QUEUED","RESERVED","HELD","CANCELLED","EXPIRED")
+        or reported<expiry(lease["issued_at"])):
+        raise ValueError("autonomy_dispatch_hold_binding_invalid")
+    if r["held_task_sha256"]==task["task_sha256"] and r["held_task_state"]!=task["state"]:
+        raise ValueError("autonomy_dispatch_hold_state_invalid")
     return r
 
 def authenticate(con,tid,generation,holder,token):
@@ -45,6 +55,8 @@ def record_bound(con,task,lease,reason,now):
         raise ValueError("autonomy_dispatch_reason_invalid")
     tid=task["task_id"];prior=load(con,tid)
     if prior:
+        if current<expiry(prior["reported_at"]):
+            raise PermissionError("autonomy_dispatch_report_clock_regressed")
         if (prior["lease_sha256"],prior["reason"])!=(lease["lease_sha256"],reason):
             raise PermissionError("autonomy_dispatch_report_conflict")
         return prior

@@ -57,6 +57,14 @@ class SourceDependencyTests(unittest.TestCase):
             with self.assertRaises(ContextHold):
                 verified_outcome({"x":1},compute)
         self.assertEqual(len(calls),1)
+    def test_committed_withdrawal_evicts_shared_rule_entries(self):
+        from services.fabric import msc_replay_cache as cache
+        cache.evict_shared()
+        self.addCleanup(cache.evict_shared)
+        cache.shared_put("fixture",b'{"facts":{}}')
+        self.assertIsNotNone(cache.shared_get("fixture"))
+        cache.evict_shared()
+        self.assertIsNone(cache.shared_get("fixture"))
     def test_dependency_receipt_tamper_holds(self):
         engine,state,args=fixture()
         cycle={"goal":args["goal"],"memory_recall":args["memory"],"world_context":args["world"],

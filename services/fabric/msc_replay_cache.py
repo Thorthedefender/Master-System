@@ -22,6 +22,11 @@ SHARED_MAX_BYTES=8388608
 SHARED_TTL=30
 _SHARED=OrderedDict()
 _SHARED_LOCK=threading.RLock()
+_SHARED_EPOCH=0
+
+def shared_epoch():
+    with _SHARED_LOCK:
+        return _SHARED_EPOCH
 _NATIVE_BUILDER=ContextVar("msc_native_replay_builder",default=None)
 _ACTIVE=ContextVar("msc_run_local_replay_cache",default=None)
 
@@ -45,7 +50,7 @@ def cache_scope(inputs,runtime,scoped):
         return
     from services.fabric.msc_context_manifest import current_cache_grant
     state={"grant":current_cache_grant() if scoped else None,"key":key,"entries":OrderedDict(),"bytes":0,"dependency_key":None,"guard":None,"invalidated":False,
-           "cross_key":digest([inputs,{k:v for k,v in runtime.items() if k!="run_id"},scoped]),"namespace":None,"shared_hit":False}
+           "cross_key":digest([inputs,{k:v for k,v in runtime.items() if k!="run_id"},scoped]),"namespace":None,"shared_hit":False,"shared_epoch":shared_epoch()}
     token=_ACTIVE.set(state)
     try:
         yield
@@ -113,14 +118,17 @@ def shared_key(state,snapshot,compute):
     from services.fabric.msc_context_manifest import current_cache_grant
     grant=current_cache_grant()
     if (state is None or not grant or state["grant"]!=grant or not state["namespace"] or state["guard"] is None
-        or state["dependency_key"] is None or compute is not replay.compute):
+        or state["dependency_key"] is None or compute is not replay.compute
+        or state["shared_epoch"]!=shared_epoch()):
         return None
     return digest(["verified-native-rules-v1",grant,state["namespace"],state["cross_key"],
-                   state["dependency_key"],snapshot])
+                   state["dependency_key"],state["shared_epoch"],snapshot])
 
 def evict_shared():
     """Discard all shared rule entries after a committed source withdrawal."""
+    global _SHARED_EPOCH
     with _SHARED_LOCK:
+        _SHARED_EPOCH+=1
         _SHARED.clear()
 
 def shared_get(key):
@@ -137,10 +145,12 @@ def shared_get(key):
             return json.loads(hit[1])
     return None
 
-def shared_put(key,data):
+def shared_put(key,data,*,epoch=None):
     if key is None or len(data)>MAX_ENTRY_BYTES:
         return
     with _SHARED_LOCK:
+        if epoch is not None and epoch!=_SHARED_EPOCH:
+            return
         # A hit must not extend the original verification lifetime.
         old=_SHARED.get(key)
         if old is not None and time.monotonic()-old[0]<SHARED_TTL:
@@ -169,7 +179,7 @@ def publish_verified(snapshot,compute,outcome):
     state=_ACTIVE.get()
     if state is not None:
         check_dependencies(state)
-        shared_put(shared_key(state,snapshot,compute),canonical(outcome))
+        shared_put(shared_key(state,snapshot,compute),canonical(outcome),epoch=state["shared_epoch"])
 
 def verified_outcome(snapshot,compute):
     # The first verification is independent of the initial inference. Later

@@ -491,7 +491,7 @@ class CognitiveCycleEngine:
             if domain_receipt["typed"]:
                 deps={**deps,"domain_receipt_sha256":domain_receipt["native_evidence"]["receipt_sha256"]}
             def guard():
-                validate_current(self,**source_args)
+                validate_current(self,**source_args,domain=domain_receipt)
                 recheck_domain()
             bind_dependencies(deps,guard,namespace=getattr(self,"_replay_namespace",None))
         with native_dependencies(prepare_sources):
@@ -516,12 +516,12 @@ class CognitiveCycleEngine:
         evidence["replay_cache_policy"]=replay_cache_receipt({"goal":goal,"observations":observations,"constraints":constraints},current_context().receipt(),explicit_scope())
         source_args={"goal":goal,"memory":memory_recall,"world":world_context,"reasoning":reasoning,"logical":logical}
         evidence["source_dependencies"]=source_index(**source_args)
-        evidence["source_dependency_registry"]=source_withdrawal.manifest(evidence["source_dependencies"])
+        evidence["source_dependency_registry"]=source_withdrawal.manifest(evidence["source_dependencies"],domain_receipt)
         cache_deps=evidence["source_dependencies"]
         if domain_receipt["typed"]:
             cache_deps={**cache_deps,"domain_receipt_sha256":domain_receipt["native_evidence"]["receipt_sha256"]}
         def guard():
-            validate_current(self,**source_args)
+            validate_current(self,**source_args,domain=domain_receipt)
             recheck_domain()
         bind_dependencies(cache_deps,guard,namespace=getattr(self,"_replay_namespace",None))
         evidence["rule_revision_replay"]=verify_replay(logical,facts)
@@ -823,7 +823,20 @@ class CognitiveCycleEngine:
     def withdraw_reasoning_source(self,lane,reference,token):
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
-            return source_withdrawal.withdraw(con,lane,reference,token,datetime.now(timezone.utc))
+            result=source_withdrawal.withdraw(con,lane,reference,token,datetime.now(timezone.utc))
+        # Physical eviction is conservative; retrieval also checks the durable fence.
+        from services.fabric.msc_replay_cache import evict_shared
+        evict_shared()
+        return result
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def backfill_reasoning_source_index(self,*,after="",limit=32):
+        if not explicit_scope():
+            raise PermissionError("explicit_reasoning_scope_required")
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            return source_withdrawal.backfill(con,after=after,limit=limit)
 
     def withdrawn_source_dependents(self,lane,reference,*,after="",limit=8):
         with self._lock,self._connect() as con:

@@ -53,6 +53,13 @@ class CorrectionsTests(unittest.TestCase):
         self.correct();c,review=fixture("c","newer")
         with self.assertRaises(PermissionError):self.correct(b=c,review=review,seq=(1,3))
         self.assertEqual(self.correct(a=self.b,b=c,review=review,seq=(2,3))["previous_cycle_id"],"b")
+    def test_chain_predecessor_sequence_and_evidence_pinned(self):
+        self.correct();c,review=fixture('c','newer')
+        with self.assertRaises(ValueError):self.correct(a=self.b,b=c,review=review,seq=(3,4))
+        self.b['native']='mutated'
+        with self.assertRaises(ValueError):self.correct(a=self.b,b=c,review=review,seq=(2,3))
+    def test_nonpositive_sequence_denied(self):
+        with self.assertRaises(PermissionError):self.correct(seq=(0,1))
     def test_conflicting_supersession_denied(self):
         self.con.execute("INSERT INTO cognitive_plan_supersessions VALUES('a','other')")
         with self.assertRaises(PermissionError):self.correct()

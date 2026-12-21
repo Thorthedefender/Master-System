@@ -1,4 +1,6 @@
 import unittest
+from unittest.mock import patch
+from services.fabric.msc_selective_replanning import assess
 from services.fabric.msc_selective_replanning import compare
 
 def graph(deps=None):
@@ -26,5 +28,16 @@ class ReplanningTests(unittest.TestCase):
         new=graph();new["steps"].pop();new["order"].pop()
         r=compare(graph(),new,global_change=False,protected=["c"])
         self.assertEqual(r["protected_affected_steps"],["c"])
+    def test_changed_mandatory_membership_propagates(self):
+        old=graph();new=graph();old['required_closure']=['a','b'];new['required_closure']=['a','b','c']
+        self.assertEqual(compare(old,new,global_change=False)['changed_steps'],['c'])
+    def test_foreign_checkpoint_and_missing_hold_denied(self):
+        a={'declared':True,'scope_admitted':True,'cycle_id':'old','revision_sha256':'r','scope_sha256':'s','objective_sha256':'o'}
+        b={**a,'cycle_id':'new','revision_sha256':'n'}
+        c={'evidence':{'plan_graph':graph(),'source_dependencies':{'dependencies':[],'world_revision':1,'rule_revision':'r'}},'observations':{},'constraints':[]}
+        state={'cycle_id':'other','revision_sha256':'r','execution_allowed':False,'grants_authority':False,'automatic_retry_allowed':False,'verified_completed_steps':[],'uncertainties':[{'step_id':'a'}],'reconciliation_held_steps':[]}
+        for s in (state,{**state,'cycle_id':'old'}):
+            with patch('services.fabric.msc_selective_replanning.verify_cycle_plan_revision',side_effect=[a,b]):
+                with self.assertRaises(ValueError):assess(c,c,s)
     def test_unknown_checkpoint_denied(self):
         with self.assertRaises(ValueError):compare(graph(),graph(),global_change=False,protected=["x"])

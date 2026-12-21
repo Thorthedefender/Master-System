@@ -13,7 +13,7 @@ from services.fabric.msc_context_manifest import ContextHold
 
 SCHEMA="MSC-SOURCE-WITHDRAWAL-1.0"
 ENV="MSC_MASTER_SOURCE_WITHDRAWAL_GRANTS"
-LANES=frozenset({"memory","association","world","world_revision","rule_revision"})
+LANES=frozenset({"memory","association","world","world_revision","rule_revision","domain_input","domain_revision","domain_grant"})
 MAX_GRANTS=64
 MAX_WITHDRAWALS=4096
 DDL="""CREATE TABLE IF NOT EXISTS cognitive_source_dependency_manifests(
@@ -35,27 +35,39 @@ def key(lane,reference):
         raise ValueError("source_withdrawal_reference_invalid")
     return digest([SCHEMA,lane,reference])
 
-def manifest(dependencies):
+def domain_keys(domain):
+    """Stable exact-input, revision and grant fences for native domain adapters."""
+    if not domain or "native_evidence" not in domain:
+        return []
+    from services.fabric.msc_plan_approval import HEX
+    e=domain["native_evidence"]
+    if (type(e) is not dict or any(type(e.get(k)) is not str or not HEX.fullmatch(e[k]) for k in ("input_sha256","source_revision_sha256","grant_binding"))):
+        raise ValueError("source_domain_dependency_invalid")
+    return sorted([key("domain_input",e["input_sha256"]),key("domain_revision",e["source_revision_sha256"]),key("domain_grant",e["grant_binding"])])
+
+def manifest(dependencies,domain=None):
     keys={key(r["lane"],r["reference"]) for r in dependencies["dependencies"]}
     if dependencies["world_revision"] is not None:
         keys.add(key("world_revision",str(dependencies["world_revision"])))
     keys.add(key("rule_revision",dependencies["rule_revision"]))
-    if len(keys)>32:
+    keys.update(domain_keys(domain))
+    if len(keys)>35:
         raise ValueError("source_reverse_index_capacity")
     material={"schema":SCHEMA,"source_keys":sorted(keys),"dependencies_sha256":digest(dependencies),
         "grants_authority":False}
     return {**material,"manifest_sha256":digest(material)}
 
-def register(con,cycle_id,receipt):
+def register(con,cycle_id,receipt,*,historical=False):
     if not con.in_transaction:
         raise ValueError("source_registry_transaction_required")
-    require_keys(con,receipt["source_keys"])
+    if not historical:
+        require_keys(con,receipt["source_keys"])
     con.execute("INSERT INTO cognitive_source_dependency_manifests VALUES(?,?)",(cycle_id,receipt["manifest_sha256"]))
     con.executemany("INSERT INTO cognitive_source_reverse_dependencies VALUES(?,?)",[(cycle_id,k) for k in receipt["source_keys"]])
 
 def verify_registered(con,cycle_id,receipt):
     row=con.execute("SELECT manifest_sha256 FROM cognitive_source_dependency_manifests WHERE cycle_id=?",(cycle_id,)).fetchone()
-    keys=[r[0] for r in con.execute("SELECT source_key FROM cognitive_source_reverse_dependencies WHERE cycle_id=? ORDER BY source_key LIMIT 33",(cycle_id,))]
+    keys=[r[0] for r in con.execute("SELECT source_key FROM cognitive_source_reverse_dependencies WHERE cycle_id=? ORDER BY source_key LIMIT 36",(cycle_id,))]
     if row is None or row[0]!=receipt["manifest_sha256"] or keys!=receipt["source_keys"]:
         raise ContextHold(["native_source_reverse_index_changed"])
 
@@ -124,9 +136,84 @@ def withdraw(con,lane,reference,token,now,*,environ=None):
         "grant_sha256":digest(grant),"recorded_at":now.isoformat(),"withdrawn":True,"grants_authority":False,
         "historical_records_deleted":False,"automatic_reauthorization":False}
     r={**material,"receipt_sha256":digest(material)}
-    con.execute("INSERT INTO cognitive_source_withdrawals VALUES(?,?,?)",(source_key,grant["grant_id"],json.dumps(r,sort_keys=True)))
-    con.execute("INSERT INTO cognitive_source_withdrawal_tombstones VALUES(?,?)",(source_key,r["receipt_sha256"]))
+    con.execute("SAVEPOINT source_withdrawal_unit")
+    try:
+        con.execute("INSERT INTO cognitive_source_withdrawals VALUES(?,?,?)",(source_key,grant["grant_id"],json.dumps(r,sort_keys=True)))
+        con.execute("INSERT INTO cognitive_source_withdrawal_tombstones VALUES(?,?)",(source_key,r["receipt_sha256"]))
+        if load(con,source_key)!=r:
+            raise ValueError("source_withdrawal_postcondition_failed")
+    except BaseException:
+        con.execute("ROLLBACK TO source_withdrawal_unit")
+        con.execute("RELEASE source_withdrawal_unit")
+        raise
+    con.execute("RELEASE source_withdrawal_unit")
     return r
+
+def backfill(con,*,after="",limit=32):
+    """Index historical receipts without reauthorizing or rewriting inference.
+
+    A caller walks the stable cycle-ID cursor until next_after is None.
+    Existing manifests must validate before adding the domain keys introduced
+    by this upgrade. Pre-receipt cycles remain audit-only.
+    """
+    from services.fabric.msc_source_dependencies import index,cycle_args
+    if not con.in_transaction:
+        raise ValueError("source_registry_transaction_required")
+    if type(after) is not str or len(after)>160 or type(limit) is not int or not 1<=limit<=32:
+        raise ValueError("source_withdrawal_page_invalid")
+    rows=con.execute("SELECT cycle_id,result_json FROM cognitive_cycles WHERE cycle_id>? ORDER BY cycle_id LIMIT ?",(after,limit+1)).fetchall()
+    indexed=0;audit_only=0
+    con.execute("SAVEPOINT source_backfill_unit")
+    try:
+        for cid,raw in rows[:limit]:
+            cycle=json.loads(raw)
+            if cycle.get("cycle_id")!=cid:
+                raise ValueError("source_backfill_cycle_identity")
+            evidence=cycle.get("evidence",{})
+            deps=evidence.get("source_dependencies")
+            if deps is None:
+                audit_only+=1
+                continue
+            if canonical(index(**cycle_args(cycle)))!=canonical(deps):
+                raise ContextHold(["native_source_dependency_receipt_mismatch"])
+            old=manifest(deps);new=manifest(deps,evidence.get("domain_adapter"))
+            stored=evidence.get("source_dependency_registry")
+            if stored is not None and stored not in (old,new):
+                raise ContextHold(["native_source_reverse_index_changed"])
+            row=con.execute("SELECT manifest_sha256 FROM cognitive_source_dependency_manifests WHERE cycle_id=?",(cid,)).fetchone()
+            if row is None:
+                if stored is not None:
+                    # A missing manifest for a cycle that claims registration is corruption.
+                    raise ContextHold(["native_source_reverse_index_changed"])
+                register(con,cid,new,historical=True)
+            elif row[0]==old["manifest_sha256"]:
+                verify_registered(con,cid,old)
+                if old!=new:
+                    con.executemany("INSERT INTO cognitive_source_reverse_dependencies VALUES(?,?)",[(cid,k) for k in sorted(set(new["source_keys"])-set(old["source_keys"]))])
+                    con.execute("UPDATE cognitive_source_dependency_manifests SET manifest_sha256=? WHERE cycle_id=?",(new["manifest_sha256"],cid))
+            else:
+                verify_registered(con,cid,new)
+            verify_registered(con,cid,new)
+            indexed+=1
+    except BaseException:
+        con.execute("ROLLBACK TO source_backfill_unit")
+        con.execute("RELEASE source_backfill_unit")
+        raise
+    con.execute("RELEASE source_backfill_unit")
+    return {"indexed":indexed,"audit_only":audit_only,"next_after":rows[limit-1][0] if len(rows)>limit else None,
+            "historical_records_rewritten":False,"current_reuse_allowed":False,"grants_authority":False}
+
+def verify_cycle_registry(con,cycle_id,dependencies,domain,stored):
+    old=manifest(dependencies);new=manifest(dependencies,domain)
+    if stored is not None and stored not in (old,new):
+        raise ContextHold(["native_source_reverse_index_changed"])
+    row=con.execute("SELECT manifest_sha256 FROM cognitive_source_dependency_manifests WHERE cycle_id=?",(cycle_id,)).fetchone()
+    if row is None:
+        raise ContextHold(["native_source_reverse_index_changed"])
+    # Old registered cycles remain usable only with current domain authorization;
+    # the migration can add domain keys without rewriting their immutable receipt.
+    verify_registered(con,cycle_id,new if row[0]==new["manifest_sha256"] else old)
+    require_keys(con,new["source_keys"])
 
 def affected(con,lane,reference,*,after="",limit=8):
     if type(after) is not str or len(after)>160 or type(limit) is not int or not 1<=limit<=32:

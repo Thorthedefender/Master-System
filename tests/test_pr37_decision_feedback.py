@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch
 from services.fabric.msc_decision_feedback import DDL,reported,observed
 from services.fabric.msc_goal_normalization import digest
+from services.fabric.msc_effect_divergence import SCHEMA,compare
 
 class FeedbackTests(unittest.TestCase):
     def setUp(self):
@@ -15,8 +16,9 @@ class FeedbackTests(unittest.TestCase):
         p=patch("services.fabric.msc_decision_feedback.verify_cycle_plan_revision",return_value={"declared":True,"scope_sha256":"s","revision_sha256":"r"})
         p.start();self.addCleanup(p.stop)
     def observation(self,status):
-        r={"cycle_id":"c","step_id":"a","revision_sha256":"r","execution_confirmed":False,"postcondition_verified":False,
-           "targets":[{"status":status}],"status":"matched_projection_only" if status=="matched_projection" else status}
+        h='a'*64;observed={} if status=='unknown' else {'target':h if status=='matched_projection' else 'b'*64}
+        r={'schema':SCHEMA,'cycle_id':'c','step_id':'a','revision_sha256':'r',**compare({'target':h},observed),
+           'independent_effect_adapter_available':False,'automatic_progression_allowed':False}
         r["observation_sha256"]=digest(r)
         self.con.execute("INSERT INTO cognitive_effect_divergences VALUES(?,?,?,?)",("c","a",r["observation_sha256"],json.dumps(r)))
         return r
@@ -41,6 +43,14 @@ class FeedbackTests(unittest.TestCase):
         o=self.observation("unknown")
         self.assertEqual(observed(self.con,self.c,o,"now"),observed(self.con,self.c,o,"later"))
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_decision_feedback_receipts").fetchone()[0],1)
+    def test_resealed_false_target_status_denied(self):
+        r=self.observation('diverged');r['targets'][0]['status']='matched_projection';r['status']='matched_projection_only'
+        r['observation_sha256']=digest({k:v for k,v in r.items() if k!='observation_sha256'})
+        self.con.execute('INSERT INTO cognitive_effect_divergences VALUES(?,?,?,?)',('c','a',r['observation_sha256'],json.dumps(r)))
+        with self.assertRaises(ValueError):observed(self.con,self.c,r,'now')
+    def test_invalid_feedback_id_and_huge_score_denied(self):
+        for key,score in ((None,0),('',0),('f',10**1000)):
+            with self.assertRaises(ValueError):reported(self.con,self.c,key,score,'now')
     def test_missing_backing_observation_denied(self):
         o=self.observation("unknown");self.con.execute("DELETE FROM cognitive_effect_divergences")
         with self.assertRaises(ValueError):observed(self.con,self.c,o,"now")

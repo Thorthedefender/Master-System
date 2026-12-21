@@ -1,5 +1,6 @@
 """PR37-149: redacted current local decision status, not an authorization API."""
 import json
+import sqlite3
 from services.fabric.msc_goal_normalization import digest
 from services.fabric.msc_plan_revision import verify_cycle_plan_revision
 from services.fabric.msc_plan_approval import policy,expiry
@@ -27,7 +28,7 @@ def project(con,cycle,now,*,environ):
         return {**unavailable(),"status":"no_explicit_plan"}
     try:
         return _project(con,cycle,now,environ)
-    except (ValueError,TypeError,KeyError,AttributeError,PermissionError,OverflowError):
+    except (ValueError,TypeError,KeyError,AttributeError,PermissionError,OverflowError,sqlite3.Error):
         return unavailable()
 
 def _project(con,cycle,now,environ):
@@ -42,6 +43,12 @@ def _project(con,cycle,now,environ):
         raise ValueError("timeline_graph_invalid")
     aliases={key:i+1 for i,key in enumerate(order)}
     required=set(graph["required_closure"])
+    if len(required)!=len(graph["required_closure"]) or not required<=set(steps) or len(steps)!=len(graph["steps"]):
+        raise ValueError("timeline_graph_invalid")
+    for key in order:
+        deps=steps[key]["depends_on"]
+        if len(deps)!=len(set(deps)) or any(d not in aliases or aliases[d]>=aliases[key] for d in deps):
+            raise ValueError("timeline_dependency_invalid")
     ev=cycle["evidence"]
     valid=ev.get("decision_validity")
     validity=current(valid,now)["status"] if valid else "unknown"
@@ -62,14 +69,18 @@ def _project(con,cycle,now,environ):
         raise ValueError("timeline_approval_budget")
     configured={g["grant_id"]:g for g in policy(environ)}
     current_count=0
+    revoked_count=0
     for grant_id,revision,raw in recorded:
         r=sealed(raw,"receipt_sha256")
         if (r["grant_id"]!=grant_id or r["cycle_id"]!=cid or r["revision_sha256"]!=revision
             or r["scope_sha256"]!=rev["scope_sha256"] or r.get("operator_review_attested") is not True
             or r.get("execution_approval") is not False or r.get("grants_authority") is not False):
             raise ValueError("timeline_approval_invalid")
+        revoked=con.execute("SELECT 1 FROM cognitive_plan_review_revocations WHERE grant_id=?",(grant_id,)).fetchone() is not None
+        if revoked:
+            revoked_count+=1
         grant=configured.get(grant_id)
-        if revision==rev["revision_sha256"] and grant and digest(grant)==r["grant_fingerprint"] and expiry(grant["expires_at"])>now:
+        if not revoked and revision==rev["revision_sha256"] and grant and digest(grant)==r["grant_fingerprint"] and expiry(grant["expires_at"])>now:
             current_count+=1
     deferred=con.execute("SELECT status,receipt_json FROM cognitive_deferred_decisions WHERE cycle_id=?",(cid,)).fetchone()
     queue=None
@@ -90,7 +101,7 @@ def _project(con,cycle,now,environ):
         raise ValueError("timeline_checkpoint_invalid")
     return {"schema":SCHEMA,"status":status,"current_local_snapshot":True,
         "revision_sha256":rev["revision_sha256"],"validity":validity,"deferred_status":queue,
-        "review_record_count":len(recorded),"configured_unexpired_review_count":current_count,
+        "review_record_count":len(recorded),"configured_unexpired_review_count":current_count,"revoked_review_count":revoked_count,
         "reviewer_authenticated_now":False,"pause_generation":paused["generation"] if paused else None,
         "steps":[{"number":aliases[k],"mandatory":k in required,
             "prerequisites":[aliases[d] for d in steps[k]["depends_on"]],

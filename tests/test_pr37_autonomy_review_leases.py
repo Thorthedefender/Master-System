@@ -1,4 +1,6 @@
 import sqlite3
+import json
+from services.fabric.msc_goal_normalization import digest
 from datetime import timedelta
 from services.fabric import msc_autonomy_review_leases as l
 from services.fabric import msc_autonomy_tasks as t
@@ -51,6 +53,12 @@ class LeaseTests(unittest.TestCase):
         r=self.claim()
         self.transition("CANCELLED","operator_cancelled",r["task"])
         with self.assertRaises(PermissionError):self.release(r)
+    def test_resealed_lease_window_or_event_pin_denied(self):
+        original=self.claim()['lease']
+        for change in ({'expires_at':(self.now+timedelta(seconds=31)).isoformat()},{'task_revision':1},{'generation':True}):
+            r={**original,**change};r['lease_sha256']=digest({k:v for k,v in r.items() if k!='lease_sha256'})
+            self.con.execute('UPDATE cognitive_autonomy_review_leases SET receipt_json=?',(json.dumps(r),))
+            with self.assertRaises(ValueError):l.load(self.con,self.task['task_id'])
     def test_legacy_reservation_recovery(self):
         p=self.transition("RESERVED","review_reservation")
         self.assertEqual(l.recover(self.con,p["task_id"],p["revision"],p["task_sha256"],self.now,environ=self.e)["state"],"HELD")

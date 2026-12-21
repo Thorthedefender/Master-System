@@ -1,4 +1,7 @@
 import sqlite3
+import json
+from datetime import timedelta
+from services.fabric.msc_goal_normalization import digest
 import unittest
 from datetime import datetime,timezone
 from unittest.mock import patch
@@ -44,6 +47,15 @@ class PauseTests(unittest.TestCase):
     def test_bad_pin_denies_resume(self):
         self.pause()
         with self.assertRaises(PermissionError):resume(self.con,self.c,self.review,"other",NOW)
+    def test_resealed_resume_execution_claim_denied(self):
+        p=self.pause();r=self.resume(p);r['external_execution_resumed']=True;r['resume_sha256']=digest({k:v for k,v in r.items() if k!='resume_sha256'})
+        self.con.execute('UPDATE cognitive_plan_pauses SET resume_json=?',(json.dumps(r),))
+        with self.assertRaises(ValueError):require_unpaused(self.con,'c')
+    def test_clock_regression_denied(self):
+        p=self.pause()
+        with self.assertRaises(PermissionError):resume(self.con,self.c,self.review,p['pause_sha256'],NOW-timedelta(seconds=1))
+        self.resume(p)
+        with self.assertRaises(PermissionError):pause(self.con,self.c,self.review,NOW-timedelta(seconds=1))
     def test_tamper_fails_closed(self):
         self.pause();self.con.execute("UPDATE cognitive_plan_pauses SET pause_json='{}'")
         with self.assertRaises(ValueError):require_unpaused(self.con,"c")

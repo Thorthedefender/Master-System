@@ -4,6 +4,7 @@ from datetime import timedelta
 from services.fabric import msc_autonomy_pause as p
 from services.fabric import msc_autonomy_scheduler as s
 from services.fabric import msc_autonomy_task_fairness as f
+from services.fabric import msc_autonomy_dispatch_uncertainty as u
 from tests import test_pr37_autonomy_attempts as fixtures
 
 class PauseTests(unittest.TestCase):
@@ -53,6 +54,14 @@ class PauseTests(unittest.TestCase):
     def test_held_task_cannot_revalidate_while_paused(self):
         h=self.transition("HELD","review_hold");p.pause(self.con,0,30,self.now)
         with self.assertRaises(PermissionError):self.transition("QUEUED","review_revalidated",h)
+    def test_retained_uncertainty_prevents_false_drain(self):
+        l=self.claim();u.report(self.con,l['task']['task_id'],l['lease']['generation'],'review-one',l['token'],'transport_timeout',self.now)
+        self.con.execute('DELETE FROM cognitive_autonomy_dispatch_holds')
+        self.con.execute('DELETE FROM cognitive_autonomy_conflict_locks')
+        p.pause(self.con,0,0,self.now)
+        status=p.drain(self.con,self.now)
+        self.assertEqual(status['drain_state'],'HELD_UNRESOLVED')
+        self.assertTrue(status['entries'][0]['uncertainty_event_sha256'])
     def test_missing_cancelled_attempt_prevents_false_drained_status(self):
         l=self.claim();a=self.start(l)
         self.transition("CANCELLED","operator_cancelled",l["task"])

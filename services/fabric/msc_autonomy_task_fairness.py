@@ -20,6 +20,8 @@ def inspect(con,now,*,environ=None):
     active=defaultdict(int);counts=defaultdict(int);last={};eligible=[];held=0
     for (tid,) in ids:
         task=tasks.load(con,tid);owner=(task["project"],task["owner"])
+        if current<expiry(task["changed_at"]):
+            raise PermissionError("autonomy_fairness_clock_regressed")
         for (raw,) in con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? ORDER BY revision",(tid,)):
             e=tasks.verify(raw,"event_sha256")
             if e["to_state"]=="RESERVED":
@@ -40,6 +42,8 @@ def inspect(con,now,*,environ=None):
         try:
             from services.fabric import msc_autonomy_pause as admission
             admission.require_open(con)
+            from services.fabric import msc_autonomy_cancellation as cancellation
+            cancellation.require_not_cancelled(con,task)
             tasks.require_no_pending_attempt(con,task["schedule_id"])
             tasks.require_current(con,task,current,environ)
             tasks.require_retry_admission(con,task["schedule_id"],current)
@@ -67,6 +71,8 @@ def inspect(con,now,*,environ=None):
 
 def reserve(con,task_id,expected_revision,expected_task_sha256,now,*,environ=None):
     """Selection and mutation must share one immediate transaction."""
+    if type(expected_revision) is not int or expected_revision<1:
+        raise PermissionError("autonomy_fairness_selection_changed")
     choice=inspect(con,now,environ=environ)["selected"]
     if choice is None or (choice["task_id"],choice["revision"],choice["task_sha256"])!=(task_id,expected_revision,expected_task_sha256):
         raise PermissionError("autonomy_fairness_selection_changed")

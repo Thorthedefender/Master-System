@@ -1,4 +1,7 @@
 import sqlite3
+import json
+from unittest.mock import patch
+from services.fabric.msc_goal_normalization import digest
 import unittest
 from datetime import timedelta
 from services.fabric import msc_autonomy_retry_classification as r
@@ -54,6 +57,18 @@ class RetryClassificationTests(unittest.TestCase):
         l=self.claim();p=self.start(l);self.report(l,p,"local_store_busy")
         self.con.execute("DELETE FROM cognitive_autonomy_retry_classifications")
         with self.assertRaises(ValueError):self.release(l)
+    def test_failed_debit_rolls_back_classification_and_ack(self):
+        l=self.claim();p=self.start(l)
+        with patch('services.fabric.msc_autonomy_retry_budget.debit',side_effect=ValueError('failed debit')):
+            with self.assertRaises(ValueError):self.report(l,p,'local_store_busy')
+        self.assertIsNone(a.load(self.con,p['attempt_id'])['ack'])
+        self.assertEqual(self.con.execute('SELECT COUNT(*) FROM cognitive_autonomy_retry_classifications').fetchone()[0],0)
+        self.assertTrue(self.con.in_transaction)
+    def test_classification_replay_clock_and_missing_debit_denied(self):
+        l=self.claim();p=self.start(l);self.report(l,p,'local_store_busy',self.now+timedelta(seconds=1))
+        with self.assertRaises(PermissionError):self.report(l,p,'local_store_busy')
+        self.con.execute('DELETE FROM cognitive_autonomy_retry_debits')
+        with self.assertRaises(ValueError):self.report(l,p,'local_store_busy',self.now+timedelta(seconds=1))
     def test_restart_preserves_classification(self):
         l=self.claim();p=self.start(l);x=self.report(l,p,"local_store_busy");self.con.commit()
         with sqlite3.connect(self.path) as peer:

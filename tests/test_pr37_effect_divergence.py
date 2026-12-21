@@ -22,6 +22,9 @@ class DivergenceTests(unittest.TestCase):
         self.assertEqual(compare({"one":H},{"one":J})["status"],"diverged")
     def test_missing_projection_unknown(self):
         self.assertEqual(compare({"one":H},{})["status"],"unknown")
+    def test_foreign_or_invalid_projection_denied(self):
+        for observed in ({'other':H},{'one':'invalid'},{'one':None}):
+            with self.assertRaises(ValueError):compare({'one':H},observed)
     def test_no_target_substitution(self):
         g,o=fixture();o["plan_expected_effects"]["steps"][0]["targets"][0]["entity_id"]="other"
         with self.assertRaises(ValueError):parse(o,g)
@@ -37,10 +40,17 @@ class DivergenceTests(unittest.TestCase):
         review={"cycle_id":"c","revision_sha256":"r","operator_review_attested":True,"execution_approval":False,"receipt_sha256":"review"}
         with sqlite3.connect(":memory:") as con:
             con.execute("CREATE TABLE cognitive_plan_checkpoints(cycle_id TEXT,step_id TEXT,PRIMARY KEY(cycle_id,step_id))")
-            con.execute(DDL)
+            con.execute(DDL);con.execute('BEGIN IMMEDIATE')
             with patch("services.fabric.msc_effect_divergence.verify_cycle_plan_revision",return_value=rev),patch("services.fabric.msc_effect_divergence.load",return_value=[{"step_id":"a","checkpoint_sha256":"base"}]),patch("services.fabric.msc_effect_divergence.native_observations",return_value=({"one":J},2)),patch("services.fabric.msc_effect_divergence.report_uncertain") as hold:
                 a=inspect(con,None,c,"a",review,NOW);b=inspect(con,None,c,"a",review,NOW)
                 self.assertEqual(a,b)
                 self.assertEqual(con.execute("SELECT COUNT(*) FROM cognitive_effect_divergences").fetchone()[0],1)
                 self.assertEqual(hold.call_count,2)
                 self.assertFalse(a["automatic_progression_allowed"])
+                hold.side_effect=ValueError('checkpoint write failed')
+                with patch('services.fabric.msc_effect_divergence.native_observations',return_value=({},3)):
+                    with self.assertRaises(ValueError):inspect(con,None,c,'a',review,NOW)
+                self.assertEqual(con.execute('SELECT COUNT(*) FROM cognitive_effect_divergences').fetchone()[0],1)
+    def test_inspection_requires_transaction(self):
+        with sqlite3.connect(':memory:') as con:
+            with self.assertRaises(RuntimeError):inspect(con,None,{},'a',{},NOW)

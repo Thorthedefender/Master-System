@@ -133,6 +133,8 @@ def reserve(con,cycle,review,now,*,environ=None):
     sweep(con,now)
     existing=con.execute(SELECT+" WHERE cycle_id=?",(cycle["cycle_id"],)).fetchone()
     if existing:
+        if stamp(now)<existing[6]:
+            raise PermissionError("reservation_capacity_clock_regressed")
         if verify(existing)!=receipt:
             raise PermissionError("reservation_binding_changed")
         return {"receipt":receipt,"status":existing[3],"created":False,"execution_allowed":False}

@@ -6,10 +6,15 @@ STATES=frozenset({"failed","uncertain","verified_completed","not_started","exclu
 
 def classify(graph,outcomes,*,isolated_model=False):
     """Pure graph projection. Verified completion is accepted only in synthetic models."""
+    if type(isolated_model) is not bool or type(graph) is not dict:
+        raise ValueError("invalid_branch_failure_projection")
     order=graph["order"]
     rows=graph["steps"]
     steps={r["id"]:r for r in rows}
-    required=set(graph["required_closure"])
+    closure=graph["required_closure"]
+    if type(closure) is not list or len(closure)!=len(set(closure)):
+        raise ValueError("invalid_branch_failure_mandatory_closure")
+    required=set(closure)
     if (type(order) is not list or not 1<=len(order)<=32 or len(order)!=len(set(order))
         or len(rows)!=len(steps) or set(order)!=set(steps) or not required or not required<=set(steps)
         or type(outcomes) is not dict or not set(outcomes)<=set(steps)
@@ -78,8 +83,13 @@ def from_recovery(cycle,uncertainties):
     # Only the stored conditional receipt may describe excluded branches.
     # It is a projection, not external predicate verification.
     branch=cycle["evidence"].get("plan_branches",{})
-    for key in branch.get("excluded_steps",[]):
+    excluded=branch.get("excluded_steps",[])
+    held=branch.get("held_steps",[])
+    if (type(excluded) is not list or type(held) is not list or len(excluded)!=len(set(excluded))
+        or len(held)!=len(set(held)) or set(excluded).intersection(held)):
+        raise ValueError("invalid_branch_failure_conditional_projection")
+    for key in excluded:
         outcomes.setdefault(key,"excluded")
-    for key in branch.get("held_steps",[]):
+    for key in held:
         outcomes.setdefault(key,"uncertain")
     return classify(graph,outcomes)

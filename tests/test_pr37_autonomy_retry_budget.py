@@ -1,4 +1,6 @@
 import sqlite3
+import json
+from services.fabric.msc_goal_normalization import digest
 import unittest
 from datetime import timedelta
 from services.fabric import msc_autonomy_retry_backoff as b
@@ -42,6 +44,11 @@ class RetryBudgetTests(unittest.TestCase):
         self.con.execute("DELETE FROM cognitive_autonomy_retry_classifications")
         self.con.execute("DELETE FROM cognitive_autonomy_attempt_acks")
         with self.assertRaises(PermissionError):self.status()
+    def test_resealed_boolean_debit_denied(self):
+        self.failure();r=json.loads(self.con.execute('SELECT receipt_json FROM cognitive_autonomy_retry_debits').fetchone()[0])
+        r['ordinal']=True;r['debit_sha256']=digest({k:v for k,v in r.items() if k!='debit_sha256'})
+        self.con.execute('UPDATE cognitive_autonomy_retry_debits SET receipt_json=?',(json.dumps(r),))
+        with self.assertRaises(ValueError):self.status()
     def test_corrupt_debit_fails_closed(self):
         self.failure()
         self.con.execute("UPDATE cognitive_autonomy_retry_debits SET receipt_json='{}'")

@@ -3,6 +3,7 @@ import json
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 from datetime import datetime,timezone,timedelta
 from pathlib import Path
 from services.fabric import msc_source_withdrawal as w
@@ -112,6 +113,47 @@ class WithdrawalTests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):self.withdraw()
         self.assertIsNone(w.load(self.con,self.grant["source_key"]))
         self.assertTrue(self.con.in_transaction)
+    def test_registration_failure_does_not_leave_partial_manifest(self):
+        self.con.execute("INSERT INTO cognitive_cycles(cycle_id) VALUES('cycle-two')")
+        self.con.execute("CREATE TEMP TRIGGER reject_reverse BEFORE INSERT ON cognitive_source_reverse_dependencies BEGIN SELECT RAISE(ABORT,'failed'); END")
+        with self.assertRaises(sqlite3.IntegrityError):w.register(self.con,"cycle-two",self.receipt)
+        self.assertIsNone(self.con.execute("SELECT manifest_sha256 FROM cognitive_source_dependency_manifests WHERE cycle_id='cycle-two'").fetchone())
+        self.assertTrue(self.con.in_transaction)
+    def test_backfill_rejects_downgraded_domain_manifest(self):
+        domain=self.domain();old=self.stored_cycle("cycle-one",domain,True)
+        old["evidence"]["source_dependency_registry"]=w.manifest(index(**self.args),domain)
+        self.con.execute("UPDATE cognitive_cycles SET result_json=? WHERE cycle_id='cycle-one'",(json.dumps(old),))
+        with self.assertRaises(ContextHold):w.backfill(self.con)
+    def test_native_cycle_withdrawal_blocks_reuse_and_new_disposition(self):
+        from contextlib import closing
+        from services.fabric.msc_cognitive_cycle import CognitiveCycleEngine
+        from services.fabric.msc_extended_fabrics import ExpandedCognitiveFabricStore
+        from services.fabric.msc_logic_rules import LogicRuleStore
+        from services.fabric.msc_source_dependencies import verify_current_cycle
+        from services.fabric import msc_replay_cache as cache
+        root=self.path.parent
+        fabric=ExpandedCognitiveFabricStore(root/"native-fabric.sqlite3")
+        logic=LogicRuleStore(root/"native-logic.sqlite3")
+        engine=CognitiveCycleEngine(root/"native-cycles.sqlite3",fabric,logic)
+        logic.create_rule(name="withdrawal fixture",when=[{"fact":"fixture_input","op":"eq","value":True}],
+                          then={"fixture_output":True},priority=50)
+        args={"goal":"Review fixture evidence","observations":{"fixture_input":True},"constraints":[]}
+        cycle=engine.run(**args)["cycle"]
+        verify_current_cycle(engine,cycle)
+        ref=cycle["evidence"]["source_dependencies"]["rule_revision"]
+        grant={**self.grant,"source_key":w.key("rule_revision",ref)}
+        cache.evict_shared()
+        self.addCleanup(cache.evict_shared)
+        cache.shared_put("withdrawal-fixture",b'{"facts":{}}')
+        with patch.dict("os.environ",{w.ENV:json.dumps([grant])}):
+            receipt=engine.withdraw_reasoning_source("rule_revision",ref,TOKEN)
+        self.assertTrue(receipt["withdrawn"])
+        self.assertIsNone(cache.shared_get("withdrawal-fixture"))
+        self.assertIn(cycle["cycle_id"],engine.withdrawn_source_dependents("rule_revision",ref)["cycle_ids"])
+        with self.assertRaises(ContextHold):verify_current_cycle(engine,cycle)
+        with self.assertRaises(ContextHold):engine.run(**args)
+        with closing(engine._connect()) as con:
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM cognitive_cycles").fetchone()[0],1)
     def test_deleted_tombstone_does_not_restore_access(self):
         self.withdraw()
         self.con.execute("DELETE FROM cognitive_source_withdrawal_tombstones")

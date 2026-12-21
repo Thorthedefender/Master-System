@@ -118,6 +118,11 @@ def shared_key(state,snapshot,compute):
     return digest(["verified-native-rules-v1",grant,state["namespace"],state["cross_key"],
                    state["dependency_key"],snapshot])
 
+def evict_shared():
+    """Discard all shared rule entries after a committed source withdrawal."""
+    with _SHARED_LOCK:
+        _SHARED.clear()
+
 def shared_get(key):
     if key is None:
         return None
@@ -182,6 +187,7 @@ def verified_outcome(snapshot,compute):
         data=entries[key]
         entries.move_to_end(key)
         result=json.loads(data)
+        check_dependencies(state)
         checkpoint()
         return result
     shared=shared_key(state,snapshot,compute)

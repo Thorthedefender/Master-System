@@ -30,7 +30,7 @@ TOKEN="synthetic-local-test-only-"+"x"*32
 CASES=("graph_and_candidate_hold","grant_and_local_postcondition","pause_resume_and_stale_pin",
        "selective_replan","deferred_review_wake","restart_uncertainty_and_no_retry",
        "cancel_fences_and_queue_cleanup","synthetic_completion_boundary","rollback_atomicity",
-       "redacted_timeline_hold")
+       "redacted_timeline_hold","revoked_grant_denial","database_integrity")
 
 def require(condition):
     if condition is not True:
@@ -85,7 +85,7 @@ def init(path,cycles):
         con.executescript("""CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY);
         CREATE TABLE cognitive_plan_supersessions(previous_cycle_id TEXT PRIMARY KEY,current_cycle_id TEXT UNIQUE,
             supersession_sha256 TEXT UNIQUE,receipt_json TEXT,created_at TEXT);""")
-        for ddl in (approval.DDL,deferred.DDL,rejections.DDL,corrections.DDL,checkpoints.DDL,
+        for ddl in (approval.DDL,approval.REVOCATIONS_DDL,deferred.DDL,rejections.DDL,corrections.DDL,checkpoints.DDL,
                     reservations.DDL,operations.DDL,postconditions.DDL,cancellation.DDL,pause.DDL):
             con.executescript(ddl)
         con.executemany("INSERT INTO cognitive_cycles VALUES(?)",[(c["cycle_id"],) for c in cycles])
@@ -224,6 +224,18 @@ def run():
             require(p["native_verified_completed_count"]==0)
             require(TOKEN not in json.dumps(p))
         stage(CASES[9],timeline_case)
+        def revoked_case():
+            def work():
+                require(approval.revoke(con,fresh,NOW)['review_grant_active'] is False)
+                require(denies(lambda:approval.store_or_check(con,fresh,record=False,now=NOW)))
+                require(denies(lambda:approval.store_or_check(con,fresh,record=True,now=NOW)))
+            transaction(work)
+        stage(CASES[10],revoked_case)
+        def integrity_case():
+            require(con.execute('PRAGMA integrity_check').fetchall()==[('ok',)])
+            require(con.execute('PRAGMA foreign_key_check').fetchall()==[])
+            require(not con.in_transaction)
+        stage(CASES[11],integrity_case)
         con.close()
     passed=len(results)==len(CASES) and all(r["passed"] for r in results)
     return {"schema":SCHEMA,"cases":results,"local_synthetic_gate_passed":passed,

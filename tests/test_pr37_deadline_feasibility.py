@@ -37,6 +37,14 @@ class DeadlineTests(unittest.TestCase):
     def test_capacity_held_schedule_unknown(self):
         g,t,n,r,w=fixture();w["review_waves"]=[]
         self.assertEqual(estimate(g,t,n,r,w)["rows"][0]["status"],"duration_or_schedule_unknown")
+    def test_invalid_wave_order_and_duplicate_denied(self):
+        g,t,n,r,w=fixture()
+        for waves in ([{'step_ids':['c']},{'step_ids':['a']}],[{'step_ids':['a']},{'step_ids':['a']}],[{'step_ids':['a','c']}],[{'step_ids':[]}]):
+            with self.assertRaises(ValueError):estimate(g,t,n,r,{'review_waves':waves})
+    def test_prerequisite_deadline_miss_propagates(self):
+        g,t,n,r,w=fixture();t['a']=n+timedelta(milliseconds=500);t['c']=n+timedelta(seconds=5)
+        rows={x['step_id']:x for x in estimate(g,t,n,r,w)['rows']}
+        self.assertEqual(rows['c']['status'],'prerequisite_deadline_miss_risk')
     def test_parallel_wave_shortens_projected_finish(self):
         g,t,n,r,w=fixture();w["review_waves"]=[{"step_ids":["a","b"]},{"step_ids":["c"]}]
         self.assertEqual(estimate(g,t,n,r,w)["rows"][0]["review_wave_finish_ms"],2000)

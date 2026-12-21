@@ -33,7 +33,7 @@ def index(*,goal,memory,world,reasoning,logical):
         "external_source_grants_verified":False,"cross_store_atomic":False,
         "historical_receipt_confers_current_access":False,"grants_authority":False}
 
-def validate_current(engine,*,goal,memory,world,reasoning,logical):
+def validate_current(engine,*,goal,memory,world,reasoning,logical,domain=None):
     """Recheck native admission and exact revisions. No new source reads outside
     the original retained native IDs (except the already bounded world snapshot).
     """
@@ -42,7 +42,7 @@ def validate_current(engine,*,goal,memory,world,reasoning,logical):
         if getattr(engine,"db_path",None) is not None:
             from contextlib import closing
             from services.fabric import msc_source_withdrawal as withdrawal
-            receipt=withdrawal.manifest(index(goal=goal,memory=memory,world=world,reasoning=reasoning,logical=logical))
+            receipt=withdrawal.manifest(index(goal=goal,memory=memory,world=world,reasoning=reasoning,logical=logical),domain)
             with closing(engine._connect()) as con:
                 withdrawal.require_keys(con,receipt["source_keys"])
         if memory["items"] and (engine.memory is None or not engine.memory.recheck_context_records(goal,memory["items"])):
@@ -83,17 +83,19 @@ def verify_current_cycle(engine,cycle,*,require_registered=True):
     args=cycle_args(cycle)
     if canonical(index(**args))!=canonical(cycle["evidence"]["source_dependencies"]):
         raise ContextHold(["native_source_dependency_receipt_mismatch"])
-    validate_current(engine,**args)
+    domain=cycle["evidence"].get("domain_adapter",{})
+    validate_current(engine,**args,domain=domain)
     registry=cycle["evidence"].get("source_dependency_registry")
-    if registry is not None:
+    if getattr(engine,"db_path",None) is not None:
         from contextlib import closing
         from services.fabric import msc_source_withdrawal as withdrawal
-        if canonical(registry)!=canonical(withdrawal.manifest(index(**args))):
+        old=withdrawal.manifest(index(**args));new=withdrawal.manifest(index(**args),domain)
+        if registry is not None and registry not in (old,new):
             raise ContextHold(["native_source_reverse_index_changed"])
         if require_registered:
             with closing(engine._connect()) as con:
-                withdrawal.verify_registered(con,cycle["cycle_id"],registry)
-                withdrawal.require_keys(con,registry["source_keys"])
+                con.execute("BEGIN")
+                withdrawal.verify_cycle_registry(con,cycle["cycle_id"],index(**args),domain,registry)
     # Historical domain receipts do not carry current authority. Revalidate
     # the exact separate grant and source metadata at every disposition,
     # including executive disposition and later plan review.

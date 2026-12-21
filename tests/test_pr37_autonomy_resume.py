@@ -2,6 +2,7 @@ import hashlib
 import json
 import sqlite3
 import unittest
+from unittest.mock import patch
 from datetime import timedelta
 from services.fabric import msc_autonomy_resume as r
 from services.fabric import msc_autonomy_pause as p
@@ -64,6 +65,17 @@ class ResumeTests(unittest.TestCase):
         p.pause(self.con,0,30,self.now);pin=r.preview(self.con,self.now,environ=self.e)
         self.assertTrue(pin["local_resume_ready"])
         self.assertEqual(self.apply(pin,self.resume_grant(pin))["state"],"OPEN")
+    def test_failed_resume_postcondition_rolls_back_open(self):
+        self.stop();pin=r.preview(self.con,self.now,environ=self.e);env=self.resume_grant(pin)
+        original=p.load
+        def fail_open(con):
+            result=original(con)
+            if result['state']=='OPEN':raise ValueError('postcondition failed')
+            return result
+        with patch.object(p,'load',side_effect=fail_open):
+            with self.assertRaises(ValueError):self.apply(pin,env)
+        self.assertEqual(p.load(self.con)['state'],'EMERGENCY_STOPPED')
+        self.assertTrue(self.con.in_transaction)
     def test_resume_is_not_automatic_or_reusable(self):
         self.stop();pin=r.preview(self.con,self.now,environ=self.e);env=self.resume_grant(pin)
         self.apply(pin,env)

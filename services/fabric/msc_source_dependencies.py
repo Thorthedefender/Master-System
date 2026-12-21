@@ -114,4 +114,7 @@ def verify_current_cycle(engine,cycle,*,require_registered=True):
             raise ContextHold(["native_domain_current_reasoning_grant_required"])
         if canonical(read(cycle["observations"],explicit_scope(),engine.db_path.parent,entrypoint,pin))!=canonical(domain):
             raise ContextHold(["native_domain_evidence_changed"])
+        with closing(engine._connect()) as con:
+            con.execute("BEGIN")
+            withdrawal.require_keys(con,new["source_keys"])
     checkpoint()

@@ -199,6 +199,8 @@ def backfill(con,*,after="",limit=32):
                     raise ContextHold(["native_source_reverse_index_changed"])
                 register(con,cid,new,historical=True)
             elif row[0]==old["manifest_sha256"]:
+                if stored==new and old!=new:
+                    raise ContextHold(["native_source_reverse_index_changed"])
                 verify_registered(con,cid,old)
                 if old!=new:
                     con.executemany("INSERT INTO cognitive_source_reverse_dependencies VALUES(?,?)",[(cid,k) for k in sorted(set(new["source_keys"])-set(old["source_keys"]))])

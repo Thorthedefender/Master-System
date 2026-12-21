@@ -35,13 +35,24 @@ def candidate(cycle,review,created_at,sequence,now):
         "sequence":sequence,"base_tier":tier,
         "aged":(now-start).total_seconds()>=AGE_SECONDS}
 
+def validate_batch(rows):
+    if type(rows) is not list or len(rows)>MAX_BATCH:
+        raise ValueError("fair_review_batch_invalid")
+    for r in rows:
+        if (type(r) is not dict or set(r)!={"cycle_id","revision_sha256","project_sha256","scope_sha256","review_receipt_sha256","sequence","base_tier","aged"}
+            or any(type(r[k]) is not str or not r[k] or len(r[k])>160 for k in ("cycle_id","revision_sha256","project_sha256","scope_sha256","review_receipt_sha256"))
+            or type(r["sequence"]) is not int or r["sequence"]<1 or type(r["base_tier"]) is not int
+            or r["base_tier"] not in (0,1,2,3) or type(r["aged"]) is not bool):
+            raise ValueError("fair_review_candidate_invalid")
+    if len({r["cycle_id"] for r in rows})!=len(rows) or len({r["sequence"] for r in rows})!=len(rows):
+        raise ValueError("fair_review_batch_invalid")
+
 def choose(rows,last_served):
     """Tier zero is strict; aged ordinary work competes in tier one.
     Within a tier, prefer the least recently nominated admitted project, then
     oldest native causal sequence. No ineligible or blocked execution is made eligible.
     """
-    if type(rows) is not list or len(rows)>MAX_BATCH or len({r["cycle_id"] for r in rows})!=len(rows):
-        raise ValueError("fair_review_batch_invalid")
+    validate_batch(rows)
     if not rows:
         return None
     def rank(r):
@@ -55,24 +66,27 @@ def choose(rows,last_served):
 def verify_saved(row):
     seq,cid,revision,project,raw=row
     r=json.loads(raw)
-    if (r.get("schema")!=SCHEMA or (r.get("cycle_id"),r.get("revision_sha256"),r.get("project_sha256"))!=(cid,revision,project)
+    if (type(seq) is not int or seq<1 or type(r) is not dict or r.get("schema")!=SCHEMA or (r.get("cycle_id"),r.get("revision_sha256"),r.get("project_sha256"))!=(cid,revision,project)
         or r.get("nomination_sha256")!=digest({k:v for k,v in r.items() if k!="nomination_sha256"})
-        or r.get("execution_allowed") is not False or r.get("grants_authority") is not False):
+        or r.get("execution_allowed") is not False or r.get("grants_authority") is not False
+        or r.get("status")!="review_nominated" or r.get("actual_service_verified") is not False
+        or r.get("safety_priority_preserved") is not True or r.get("age_threshold_seconds")!=AGE_SECONDS
+        or type(r.get("eligible_batch_count")) is not int or not 1<=r["eligible_batch_count"]<=MAX_BATCH):
         raise ValueError("fair_review_receipt_mismatch")
+    validate_batch([{k:r[k] for k in ("cycle_id","revision_sha256","project_sha256","scope_sha256","review_receipt_sha256","sequence","base_tier","aged")}])
     return seq,r
 
 def nominate(con,rows,now):
     if not con.in_transaction:
         raise RuntimeError("fair_review_transaction_required")
-    if type(rows) is not list or len(rows)>MAX_BATCH or len({r["cycle_id"] for r in rows})!=len(rows):
-        raise ValueError("fair_review_batch_invalid")
+    validate_batch(rows)
     eligible=[]
     last={}
     for r in rows:
         saved=con.execute("SELECT sequence,cycle_id,revision_sha256,project_sha256,receipt_json FROM cognitive_fair_review_nominations WHERE cycle_id=?",(r["cycle_id"],)).fetchone()
         if saved:
             _,receipt=verify_saved(saved)
-            if receipt["revision_sha256"]!=r["revision_sha256"] or receipt["scope_sha256"]!=r["scope_sha256"]:
+            if any(receipt[k]!=r[k] for k in ("revision_sha256","scope_sha256","project_sha256","sequence","base_tier")):
                 raise PermissionError("fair_review_revision_changed")
             continue
         project=r["project_sha256"]
@@ -82,7 +96,7 @@ def nominate(con,rows,now):
         eligible.append(r)
     selected=choose(eligible,last)
     if selected is None:
-        return {"schema":SCHEMA,"status":"no_new_review_nomination","execution_allowed":False}
+        return {"schema":SCHEMA,"status":"no_new_review_nomination","execution_allowed":False,"grants_authority":False,"actual_service_verified":False}
     receipt={"schema":SCHEMA,**selected,"status":"review_nominated",
         "eligible_batch_count":len(eligible),"age_threshold_seconds":AGE_SECONDS,
         "safety_priority_preserved":True,"actual_service_verified":False,

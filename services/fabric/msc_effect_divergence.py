@@ -58,8 +58,12 @@ def projection(row):
     return digest({k:v for k,v in row.items() if k not in ("freshness","temporal")})
 
 def compare(expected,observed):
-    if not expected:
+    if type(expected) is not dict or not expected or type(observed) is not dict:
         raise ValueError("expected_effect_missing")
+    if not set(observed)<=set(expected) or any(type(k) is not str or not k for k in expected):
+        raise ValueError("effect_observation_target_mismatch")
+    if any(type(h) is not str or not HEX.fullmatch(h) for h in [*expected.values(),*observed.values()]):
+        raise ValueError("effect_projection_digest_invalid")
     rows=[]
     for key,h in sorted(expected.items()):
         actual=observed.get(key)
@@ -94,6 +98,19 @@ def native_observations(engine,cycle,expected):
     return records,revision
 
 def inspect(con,engine,cycle,step_id,review,now):
+    if not con.in_transaction:
+        raise RuntimeError("effect_divergence_transaction_required")
+    con.execute("SAVEPOINT effect_divergence_inspection")
+    try:
+        receipt=_inspect(con,engine,cycle,step_id,review,now)
+    except BaseException:
+        con.execute("ROLLBACK TO effect_divergence_inspection")
+        con.execute("RELEASE effect_divergence_inspection")
+        raise
+    con.execute("RELEASE effect_divergence_inspection")
+    return receipt
+
+def _inspect(con,engine,cycle,step_id,review,now):
     rev=verify_cycle_plan_revision(cycle)
     if (review["cycle_id"]!=cycle["cycle_id"] or review["revision_sha256"]!=rev["revision_sha256"]
         or review["operator_review_attested"] is not True or review["execution_approval"] is not False
@@ -105,6 +122,10 @@ def inspect(con,engine,cycle,step_id,review,now):
     if not expected or len(base)!=1:
         raise ValueError("effect_divergence_checkpoint_missing")
     observed,world_revision=native_observations(engine,cycle,expected)
+    if world_revision is None and observed:
+        raise ValueError("effect_observation_revision_missing")
+    if world_revision is not None and (type(world_revision) is not int or world_revision<0):
+        raise ValueError("effect_observation_revision_invalid")
     comparison=compare(expected,observed)
     receipt={"schema":SCHEMA,"cycle_id":cycle["cycle_id"],"step_id":step_id,
         "revision_sha256":rev["revision_sha256"],"checkpoint_sha256":base[0]["checkpoint_sha256"],

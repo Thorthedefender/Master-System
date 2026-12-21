@@ -64,7 +64,16 @@ def engage(con,expected_revision,expected_control_sha256,token,now,*,environ=Non
         "grant_fingerprint":digest(grant),"grant_expires_at":scheduler.stamp(expiry(grant["expires_at"])),
         "automatic_resume":False,"execution_allowed":False,"grants_authority":False}
     receipt={**material,"control_sha256":digest(material)}
-    con.execute("INSERT INTO cognitive_autonomy_admission_controls VALUES(?,?)",(receipt["revision"],json.dumps(receipt,sort_keys=True)))
-    # Independent latch corroborates the append-only control history.
-    con.execute("INSERT INTO cognitive_autonomy_emergency_latch VALUES(1,?,?) ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision,control_sha256=excluded.control_sha256",(receipt["revision"],receipt["control_sha256"]))
+    con.execute("SAVEPOINT autonomy_emergency_stop_unit")
+    try:
+        con.execute("INSERT INTO cognitive_autonomy_admission_controls VALUES(?,?)",(receipt["revision"],json.dumps(receipt,sort_keys=True)))
+        # Independent latch corroborates the append-only control history.
+        con.execute("INSERT INTO cognitive_autonomy_emergency_latch VALUES(1,?,?) ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision,control_sha256=excluded.control_sha256",(receipt["revision"],receipt["control_sha256"]))
+        if admission.load(con)!=receipt:
+            raise ValueError("autonomy_emergency_stop_persistence_invalid")
+    except BaseException:
+        con.execute("ROLLBACK TO autonomy_emergency_stop_unit")
+        con.execute("RELEASE autonomy_emergency_stop_unit")
+        raise
+    con.execute("RELEASE autonomy_emergency_stop_unit")
     return receipt

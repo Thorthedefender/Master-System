@@ -62,8 +62,16 @@ def register(con,cycle_id,receipt,*,historical=False):
         raise ValueError("source_registry_transaction_required")
     if not historical:
         require_keys(con,receipt["source_keys"])
-    con.execute("INSERT INTO cognitive_source_dependency_manifests VALUES(?,?)",(cycle_id,receipt["manifest_sha256"]))
-    con.executemany("INSERT INTO cognitive_source_reverse_dependencies VALUES(?,?)",[(cycle_id,k) for k in receipt["source_keys"]])
+    con.execute("SAVEPOINT source_registration_unit")
+    try:
+        con.execute("INSERT INTO cognitive_source_dependency_manifests VALUES(?,?)",(cycle_id,receipt["manifest_sha256"]))
+        con.executemany("INSERT INTO cognitive_source_reverse_dependencies VALUES(?,?)",[(cycle_id,k) for k in receipt["source_keys"]])
+        verify_registered(con,cycle_id,receipt)
+    except BaseException:
+        con.execute("ROLLBACK TO source_registration_unit")
+        con.execute("RELEASE source_registration_unit")
+        raise
+    con.execute("RELEASE source_registration_unit")
 
 def verify_registered(con,cycle_id,receipt):
     row=con.execute("SELECT manifest_sha256 FROM cognitive_source_dependency_manifests WHERE cycle_id=?",(cycle_id,)).fetchone()
@@ -72,17 +80,21 @@ def verify_registered(con,cycle_id,receipt):
         raise ContextHold(["native_source_reverse_index_changed"])
 
 def load(con,source_key):
-    row=con.execute("SELECT grant_id,receipt_json FROM cognitive_source_withdrawals WHERE source_key=?",(source_key,)).fetchone()
-    pin=con.execute("SELECT receipt_sha256 FROM cognitive_source_withdrawal_tombstones WHERE source_key=?",(source_key,)).fetchone()
-    if row is None and pin is None:
+    # One SQLite statement observes the receipt and tombstone in one snapshot,
+    # even when a standalone caller has not opened a read transaction.
+    row=con.execute("""SELECT w.grant_id,w.receipt_json,t.receipt_sha256
+        FROM (SELECT ? AS source_key) k
+        LEFT JOIN cognitive_source_withdrawals w ON w.source_key=k.source_key
+        LEFT JOIN cognitive_source_withdrawal_tombstones t ON t.source_key=k.source_key""",(source_key,)).fetchone()
+    if row==(None,None,None) or all(v is None for v in row):
         return None
-    if row is None or pin is None:
+    if any(v is None for v in row):
         raise ContextHold(["native_source_withdrawal_history_gap"])
     from services.fabric.msc_plan_approval import expiry
     r=json.loads(row[1])
     if (type(r) is not dict or r.get("schema")!=SCHEMA or r.get("source_key")!=source_key
         or r.get("grant_id")!=row[0] or r.get("withdrawn") is not True or r.get("grants_authority") is not False
-        or r.get("receipt_sha256")!=pin[0] or r.get("receipt_sha256")!=digest({k:v for k,v in r.items() if k!="receipt_sha256"})):
+        or r.get("receipt_sha256")!=row[2] or r.get("receipt_sha256")!=digest({k:v for k,v in r.items() if k!="receipt_sha256"})):
         raise ValueError("source_withdrawal_receipt_invalid")
     expiry(r["recorded_at"])
     return r

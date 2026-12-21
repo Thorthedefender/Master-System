@@ -53,24 +53,31 @@ def seal(receipt,key):
     return {**receipt,key:digest(receipt)}
 
 def verify(row):
-    cid,revision,expires,status,raw,release_raw=row
+    cid,revision,expires,status,raw,release_raw,created=row
     r=json.loads(raw)
     if (r.get("schema")!=SCHEMA or (r.get("cycle_id"),r.get("revision_sha256"),r.get("expires_at"))!=(cid,revision,expires)
         or r.get("reservation_sha256")!=digest({k:v for k,v in r.items() if k!="reservation_sha256"})
-        or r.get("execution_allowed") is not False or r.get("physical_capacity_reserved") is not False):
+        or r.get("execution_allowed") is not False or r.get("physical_capacity_reserved") is not False
+        or r.get("grants_authority") is not False
+        or stamp(instant(expires))!=expires or stamp(instant(created))!=created
+        or created>=expires):
         raise ValueError("reservation_receipt_mismatch")
     vector(r["demand"])
     if status=="released":
         release=json.loads(release_raw)
-        if (release.get("reservation_sha256")!=r["reservation_sha256"] or release.get("cycle_id")!=cid
+        if (release.get("schema")!=SCHEMA or release.get("reservation_sha256")!=r["reservation_sha256"] or release.get("cycle_id")!=cid
             or release.get("reason") not in RELEASE_REASONS or release.get("execution_allowed") is not False
+            or release.get("grants_authority") is not False or release.get("physical_resource_released") is not False
+            or stamp(instant(release.get("released_at")))!=release.get("released_at")
+            or release["released_at"]<created
+            or (release["reason"]=="expired" and release["released_at"]<expires)
             or release.get("release_sha256")!=digest({k:v for k,v in release.items() if k!="release_sha256"})):
             raise ValueError("reservation_release_mismatch")
     elif status!="active" or release_raw is not None:
         raise ValueError("reservation_state_mismatch")
     return r
 
-SELECT="SELECT cycle_id,revision_sha256,expires_at,status,receipt_json,release_json FROM cognitive_resource_reservations"
+SELECT="SELECT cycle_id,revision_sha256,expires_at,status,receipt_json,release_json,created_at FROM cognitive_resource_reservations"
 
 def release(con,cycle_id,reason,now):
     if reason not in RELEASE_REASONS:
@@ -81,6 +88,8 @@ def release(con,cycle_id,reason,now):
     r=verify(row)
     if row[3]=="released":
         return {**json.loads(row[5]),"duplicate":True}
+    if stamp(now)<row[6]:
+        raise ValueError("reservation_release_clock_regressed")
     if reason=="expired" and stamp(now)<r["expires_at"]:
         raise ValueError("reservation_not_expired")
     receipt=seal({"schema":SCHEMA,"cycle_id":cycle_id,"reservation_sha256":r["reservation_sha256"],
@@ -133,6 +142,8 @@ def reserve(con,cycle,review,now,*,environ=None):
     used={k:0 for k in DIMENSIONS}
     for row in active:
         prior=verify(row)
+        if stamp(now)<row[6]:
+            raise PermissionError("reservation_capacity_clock_regressed")
         if prior["capacity_policy_sha256"]!=receipt["capacity_policy_sha256"]:
             raise PermissionError("reservation_capacity_policy_changed")
         for k in DIMENSIONS:

@@ -41,13 +41,15 @@ def validate_row(row):
     if (receipt.get("schema")!=SCHEMA or receipt.get("rejection_sha256")!=row[0]
         or receipt.get("proposal_sha256")!=row[1] or receipt.get("native_evidence_sha256")!=row[2]
         or receipt["rejection_sha256"]!=digest({k:v for k,v in receipt.items() if k!="rejection_sha256"})
-        or receipt.get("execution_allowed") is not False):
+        or receipt.get("execution_allowed") is not False or receipt.get("grants_authority") is not False
+        or receipt.get("cycle_id")!=row[4] or receipt.get("review_disposition")!="denied"
+        or receipt.get("changed_native_evidence_required") is not True):
         raise ValueError("decision_rejection_receipt_mismatch")
     return receipt
 
 def matching(con,cycle):
     _,proposal,native=identity(cycle)
-    row=con.execute("""SELECT rejection_sha256,proposal_sha256,native_evidence_sha256,receipt_json
+    row=con.execute("""SELECT rejection_sha256,proposal_sha256,native_evidence_sha256,receipt_json,cycle_id
         FROM cognitive_decision_rejections WHERE proposal_sha256=? AND native_evidence_sha256=?
         ORDER BY rejection_sha256 LIMIT 1""",(proposal,native)).fetchone()
     return validate_row(row) if row else None
@@ -70,14 +72,13 @@ def record(con,cycle,review,reason,now):
         "reason":reason,"review_disposition":"denied","original_outcome_rewritten":False,
         "changed_native_evidence_required":True,"execution_allowed":False,"grants_authority":False}
     receipt["rejection_sha256"]=digest(receipt)
-    row=con.execute("SELECT rejection_sha256,proposal_sha256,native_evidence_sha256,receipt_json FROM cognitive_decision_rejections WHERE cycle_id=?",(cycle["cycle_id"],)).fetchone()
+    row=con.execute("SELECT rejection_sha256,proposal_sha256,native_evidence_sha256,receipt_json,cycle_id FROM cognitive_decision_rejections WHERE cycle_id=?",(cycle["cycle_id"],)).fetchone()
     if row:
         if validate_row(row)!=receipt:
             raise PermissionError("decision_rejection_already_recorded")
-        outcome_journal.append_review_denial(con,cycle,receipt)
-        return receipt
-    con.execute("INSERT INTO cognitive_decision_rejections VALUES(?,?,?,?,?,?)",
-        (receipt["rejection_sha256"],cycle["cycle_id"],proposal,native,json.dumps(receipt,sort_keys=True),now.isoformat()))
+    else:
+        con.execute("INSERT INTO cognitive_decision_rejections VALUES(?,?,?,?,?,?)",
+            (receipt["rejection_sha256"],cycle["cycle_id"],proposal,native,json.dumps(receipt,sort_keys=True),now.isoformat()))
     outcome_journal.append_review_denial(con,cycle,receipt)
-    con.execute("UPDATE cognitive_deferred_decisions SET status='superseded' WHERE cycle_id=? AND status IN ('waiting','review_requested')",(cycle["cycle_id"],))
+    con.execute("UPDATE cognitive_deferred_decisions SET status='superseded' WHERE status IN ('waiting','review_requested') AND (cycle_id=? OR (CASE WHEN json_valid(wake_json) THEN json_extract(wake_json,'$.new_cycle_id') END)=?)",(cycle["cycle_id"],cycle["cycle_id"]))
     return receipt

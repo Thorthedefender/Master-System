@@ -1,4 +1,5 @@
 import hashlib
+from services.fabric.msc_goal_normalization import digest
 import json
 import sqlite3
 import unittest
@@ -51,6 +52,15 @@ class ScopedReplayTests(unittest.TestCase):
         with sqlite3.connect(self.path) as peer:
             peer.execute("BEGIN IMMEDIATE")
             self.assertEqual(r.request(peer,p["task_id"],p["preview_sha256"],"request-one",TOKEN,self.now,environ=e),saved)
+    def test_resealed_receipt_operator_status_or_extra_claim_denied(self):
+        task,p=self.stopped();e=self.grant(p);original=self.request(p,e)
+        for change in ({'operator':'other'},{'status':'EXECUTED'},{'dispatch_performed':True},{'grant_id':'other'}):
+            saved={**original,**change};saved['receipt_sha256']=digest({k:v for k,v in saved.items() if k!='receipt_sha256'})
+            self.con.execute('UPDATE cognitive_autonomy_replay_reviews SET receipt_json=?',(json.dumps(saved),))
+            with self.assertRaises(PermissionError):self.request(p,e)
+    def test_duplicate_request_key_policy_denied(self):
+        task,p=self.stopped();e=self.grant(p);rows=json.loads(e[r.ENV]);rows.append({**rows[0],'grant_id':'replay-two','token_sha256':'0'*64})
+        with self.assertRaises(PermissionError):self.request(p,{**e,r.ENV:json.dumps(rows)})
     def test_corruption_denies_replay(self):
         task,p=self.stopped();e=self.grant(p);self.request(p,e)
         self.con.execute("UPDATE cognitive_autonomy_replay_reviews SET receipt_json='{}'")

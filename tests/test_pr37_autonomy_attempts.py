@@ -1,4 +1,6 @@
 import sqlite3
+import json
+from services.fabric.msc_goal_normalization import digest
 import unittest
 from datetime import timedelta
 from services.fabric import msc_autonomy_attempts as a
@@ -61,6 +63,14 @@ class AttemptTests(unittest.TestCase):
         later=self.now+timedelta(seconds=1)
         self.assertEqual(a.recover(self.con,task["task_id"],task["revision"],task["task_sha256"],later,environ=self.e)["state"],"CANCELLED")
         self.assertIsNotNone(u.load(self.con,task["task_id"]))
+    def test_resealed_start_reservation_pin_denied(self):
+        p=self.start(self.claim());p['task_revision']=1;p['receipt_sha256']=digest({k:v for k,v in p.items() if k!='receipt_sha256'})
+        self.con.execute('UPDATE cognitive_autonomy_attempts SET receipt_json=?',(json.dumps(p),))
+        with self.assertRaises(ValueError):a.load(self.con,p['attempt_id'])
+    def test_ack_replay_clock_regression_denied(self):
+        r=self.claim();p=self.start(r);self.ack(r,p,now=self.now+timedelta(seconds=1))
+        with self.assertRaises(PermissionError):self.ack(r,p)
+        with self.assertRaises(PermissionError):self.start(r)
     def test_corrupt_ack_detected(self):
         r=self.claim();p=self.start(r);self.ack(r,p)
         self.con.execute("UPDATE cognitive_autonomy_attempt_acks SET receipt_json='{}'")

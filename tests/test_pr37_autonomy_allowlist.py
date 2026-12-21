@@ -14,7 +14,7 @@ class AllowlistTests(unittest.TestCase):
             "evidence":{"plan_graph":{"steps":[{"id":"a","capability_id":"master.runtime-contract","capability_revision":1},
                 {"id":"b","capability_id":"brain.cycle","capability_revision":1}]}}}
         self.review={"project":"legacy-shared","cycle_id":"c","revision_sha256":"r","scope_sha256":"s",
-            "operator_review_attested":True,"execution_approval":False,"execution_allowed":False,"receipt_sha256":"review"}
+            "operator_review_attested":True,"execution_approval":False,"execution_allowed":False,"grants_authority":False,"receipt_sha256":"review"}
         p=patch("services.fabric.msc_autonomy_allowlist.verify_cycle_plan_revision",return_value=self.pin)
         p.start();self.addCleanup(p.stop)
     def mode(self,mode):
@@ -58,6 +58,15 @@ class AllowlistTests(unittest.TestCase):
         self.mode("PROPOSE")
         for key,value in (("route","/api/world/observe"),("targets",["other"]),("arguments",{})):
             with self.assertRaises(ValueError):self.check({**self.req,key:value})
+    def test_review_authority_and_boolean_step_revision_denied(self):
+        self.mode('OBSERVE');self.review['grants_authority']=True
+        with self.assertRaises(PermissionError):self.check()
+        self.review['grants_authority']=False;self.cycle['evidence']['plan_graph']['steps'][0]['capability_revision']=True
+        with self.assertRaises(PermissionError):self.check()
+    def test_non_string_pins_denied(self):
+        self.mode('OBSERVE')
+        for field in ('cycle_id','step_id','mode_sha256','revision_sha256','scope_sha256'):
+            with self.assertRaises(PermissionError):precheck({**self.req,field:True})
     def test_forged_execution_review_denied(self):
         self.mode("OBSERVE");self.review["execution_approval"]=True
         with self.assertRaises(PermissionError):self.check()

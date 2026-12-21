@@ -44,6 +44,19 @@ def preview(con,now,*,environ=None):
         task=tasks.load(con,tid)
         dependencies.load(con,task)
         task_heads.append([tid,task["task_sha256"]])
+    # Refuse orphaned evidence rather than treating a missing task/attempt as quiescence.
+    for table,key,parent,parent_key in (
+        ("cognitive_autonomy_attempts","task_id","cognitive_autonomy_tasks","task_id"),
+        ("cognitive_autonomy_attempt_acks","attempt_id","cognitive_autonomy_attempts","attempt_id"),
+        ("cognitive_autonomy_retry_classifications","attempt_id","cognitive_autonomy_attempts","attempt_id"),
+        ("cognitive_autonomy_retry_debits","attempt_id","cognitive_autonomy_attempts","attempt_id"),
+        ("cognitive_autonomy_dispatch_holds","task_id","cognitive_autonomy_tasks","task_id"),
+        ("cognitive_autonomy_cancellations","task_id","cognitive_autonomy_tasks","task_id"),
+        ("cognitive_autonomy_dependencies","child_task_id","cognitive_autonomy_tasks","task_id"),
+        ("cognitive_autonomy_conflict_locks","task_id","cognitive_autonomy_tasks","task_id"),
+        ("cognitive_autonomy_review_leases","task_id","cognitive_autonomy_tasks","task_id")):
+        if con.execute(f"SELECT 1 FROM {table} e LEFT JOIN {parent} p ON e.{key}=p.{parent_key} WHERE p.{parent_key} IS NULL LIMIT 1").fetchone():
+            blockers.append("orphaned_local_evidence")
     # Drain already validates attempt receipts, cancellation evidence and holds.
     # Pin all retained local evidence, not just the first displayed drain page.
     evidence=[]
@@ -125,7 +138,15 @@ def resume(con,revision,pin,token,now,*,environ=None):
         "local_resume_only":True,"native_worker_quiescence_verified":False,"automatic_resume":False,
         "execution_allowed":False,"grants_authority":False}
     r={**material,"control_sha256":digest(material)}
-    con.execute("INSERT INTO cognitive_autonomy_admission_controls VALUES(?,?)",(r["revision"],json.dumps(r,sort_keys=True)))
-    # Keep the last emergency latch as independent historical evidence.
-    admission.load(con)
+    con.execute("SAVEPOINT autonomy_resume_unit")
+    try:
+        con.execute("INSERT INTO cognitive_autonomy_admission_controls VALUES(?,?)",(r["revision"],json.dumps(r,sort_keys=True)))
+        # Keep the last emergency latch as independent historical evidence.
+        if admission.load(con)!=r:
+            raise ValueError("autonomy_resume_persistence_invalid")
+    except BaseException:
+        con.execute("ROLLBACK TO autonomy_resume_unit")
+        con.execute("RELEASE autonomy_resume_unit")
+        raise
+    con.execute("RELEASE autonomy_resume_unit")
     return r

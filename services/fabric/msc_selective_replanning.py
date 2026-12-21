@@ -27,6 +27,9 @@ def compare(old_graph,new_graph,*,global_change,protected=()):
     removed=set(old)-set(new)
     added=set(new)-set(old)
     changed={k for k in old.keys()&new.keys() if old[k]!=new[k]}
+    # A change in mandatory membership changes the review obligations even
+    # when a retained step's declaration is byte-for-byte unchanged.
+    changed.update((set(old_graph.get("required_closure",[]))^set(new_graph.get("required_closure",[]))) & old.keys() & new.keys())
     seeds=removed|added|changed
     if global_change:
         seeds.update(old)
@@ -57,9 +60,19 @@ def assess(previous,current,checkpoint_state=None):
         return digest({"observations":{k:v for k,v in c["observations"].items() if k!="plan_graph"},
                        "constraints":c["constraints"]})
     global_change=old_source!=new_source or inputs(previous)!=inputs(current)
-    protected=[] if checkpoint_state is None else [r["step_id"] for r in checkpoint_state["uncertainties"]]
-    if checkpoint_state is not None and checkpoint_state["verified_completed_steps"]:
-        raise PermissionError("native_completed_effect_adapter_unavailable")
+    protected=[]
+    if checkpoint_state is not None:
+        if (checkpoint_state.get("cycle_id")!=a["cycle_id"] or checkpoint_state.get("revision_sha256")!=a["revision_sha256"]
+            or checkpoint_state.get("execution_allowed") is not False or checkpoint_state.get("grants_authority") is not False
+            or checkpoint_state.get("automatic_retry_allowed") is not False):
+            raise ValueError("selective_replan_checkpoint_binding_invalid")
+        if checkpoint_state["verified_completed_steps"]:
+            raise PermissionError("native_completed_effect_adapter_unavailable")
+        protected=[r["step_id"] for r in checkpoint_state["uncertainties"]]
+        if len(protected)!=len(set(protected)):
+            raise ValueError("selective_replan_duplicate_uncertainty")
+        if not set(protected)<=set(checkpoint_state["reconciliation_held_steps"]):
+            raise ValueError("selective_replan_checkpoint_hold_missing")
     comparison=compare(previous["evidence"]["plan_graph"],current["evidence"]["plan_graph"],
                        global_change=global_change,protected=protected)
     result={"schema":SCHEMA,"previous_cycle_id":a["cycle_id"],"current_cycle_id":b["cycle_id"],

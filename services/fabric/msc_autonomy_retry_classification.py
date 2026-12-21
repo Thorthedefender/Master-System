@@ -44,7 +44,9 @@ def load(con,start,ack):
         or (r.get("attempt_id"),r.get("start_sha256"),r.get("task_id"),r.get("schedule_id"),r.get("generation"))!=
         (start["attempt_id"],start["receipt_sha256"],start["task_id"],start["schedule_id"],start["generation"])
         or r.get("code") not in CODES or r.get("disposition")!=CODES[r["code"]]
-        or r.get("local_retry_candidate")!=(r["disposition"]=="LOCAL_TRANSIENT")
+        or type(r.get("generation")) is not int or r.get("local_retry_candidate") is not (r["disposition"]=="LOCAL_TRANSIENT")
+        or ack.get("phase")!="ACKNOWLEDGED" or ack.get("reason")!="local_failure_classified"
+        or (ack.get("attempt_id"),ack.get("start_sha256"))!=(start["attempt_id"],start["receipt_sha256"])
         or r.get("execution_allowed") is not False or r.get("grants_authority") is not False
         or r.get("external_retry_allowed") is not False or r.get("external_effect_verified") is not False
         or ack.get("classification_sha256")!=r["receipt_sha256"] or ack["recorded_at"]!=r["recorded_at"]):
@@ -53,14 +55,29 @@ def load(con,start,ack):
         raise ValueError("autonomy_retry_classification_clock")
     if r["disposition"]=="RECONCILE":
         hold=uncertainty.load(con,start["task_id"])
-        if hold is None or r["hold_sha256"]!=hold["receipt_sha256"] or ack["hold_sha256"]!=r["hold_sha256"]:
+        if (hold is None or r["hold_sha256"]!=hold["receipt_sha256"] or ack["hold_sha256"]!=r["hold_sha256"]
+            or (hold["generation"],hold["lease_sha256"])!=(start["generation"],start["lease_sha256"])
+            or expiry(hold["reported_at"])>expiry(r["recorded_at"])):
             raise ValueError("autonomy_retry_hold_missing")
     elif r["hold_sha256"] is not None or ack["hold_sha256"] is not None:
         raise ValueError("autonomy_retry_unexpected_hold")
     return r
 
 def record(con,tid,generation,holder,token,expected_start_sha256,code,now,*,environ=None):
-    scheduler.tx(con);current=clock(now);code=normalize(code);disposition=CODES[code]
+    scheduler.tx(con)
+    # Preserve the caller's outer transaction while rolling back a failed classification/debit unit.
+    con.execute("SAVEPOINT autonomy_classification_unit")
+    try:
+        result=_record(con,tid,generation,holder,token,expected_start_sha256,code,now,environ=environ)
+    except BaseException:
+        con.execute("ROLLBACK TO autonomy_classification_unit")
+        con.execute("RELEASE autonomy_classification_unit")
+        raise
+    con.execute("RELEASE autonomy_classification_unit")
+    return result
+
+def _record(con,tid,generation,holder,token,expected_start_sha256,code,now,*,environ=None):
+    current=clock(now);code=normalize(code);disposition=CODES[code]
     lease=uncertainty.authenticate(con,tid,generation,holder,token)
     prior=attempts.load(con,attempts.identity(tid,generation))
     if prior is None or (prior["start"]["receipt_sha256"],prior["start"]["lease_sha256"])!=(expected_start_sha256,lease["lease_sha256"]):
@@ -70,8 +87,13 @@ def record(con,tid,generation,holder,token,expected_start_sha256,code,now,*,envi
         if prior["ack"]["reason"]!="local_failure_classified":
             raise PermissionError("autonomy_retry_attempt_already_acknowledged")
         saved=load(con,start,prior["ack"])
+        if current<expiry(saved["recorded_at"]):
+            raise PermissionError("autonomy_retry_clock_regressed")
         if saved["code"]!=code:
             raise PermissionError("autonomy_retry_classification_conflict")
+        if saved["disposition"]=="LOCAL_TRANSIENT":
+            from services.fabric import msc_autonomy_retry_budget as budget
+            budget.validate(con,saved["schedule_id"],tasks.require_no_pending_attempt(con,saved["schedule_id"]),current)
         return saved
     if current<expiry(start["recorded_at"]):
         raise PermissionError("autonomy_retry_clock_regressed")

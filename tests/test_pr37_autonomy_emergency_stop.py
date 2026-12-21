@@ -62,6 +62,12 @@ class EmergencyStopTests(unittest.TestCase):
         self.assertEqual(p.drain(self.con,self.now)["drain_state"],"HELD_UNRESOLVED")
         self.ack(l,a,"dispatch_uncertain")
         self.assertEqual(p.drain(self.con,self.now)["drain_state"],"HELD_UNRESOLVED")
+    def test_latch_write_failure_rolls_back_control_unit(self):
+        g,env=self.grant()
+        self.con.execute("CREATE TEMP TRIGGER reject_latch BEFORE INSERT ON cognitive_autonomy_emergency_latch BEGIN SELECT RAISE(ABORT,'latch failed'); END")
+        with self.assertRaises(sqlite3.IntegrityError):self.engage(g,env)
+        self.assertEqual(p.load(self.con),p.genesis())
+        self.assertTrue(self.con.in_transaction)
     def test_history_or_latch_deletion_fails_closed(self):
         g,env=self.grant();self.engage(g,env)
         self.con.execute("DELETE FROM cognitive_autonomy_emergency_latch")

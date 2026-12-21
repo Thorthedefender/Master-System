@@ -33,16 +33,26 @@ def estimate(graph,times,as_of,resources,parallel):
     # Barrier waves deliberately model a conservative serialized batch schedule.
     # The resulting number is a projection of declared durations, not an SLA.
     wave_finish={}
+    seen=set()
     elapsed=0
+    schedule_known=True
     for wave in parallel["review_waves"]:
         ids=wave["step_ids"]
+        if (type(ids) is not list or not ids or len(ids)!=len(set(ids)) or not set(ids)<=set(steps)
+            or seen.intersection(ids) or any(not set(steps[k]["depends_on"])<=seen for k in ids)):
+            raise ValueError("deadline_review_wave_binding_invalid")
+        seen.update(ids)
         if any(duration[k] is None for k in ids):
-            break
-        elapsed+=max(duration[k] for k in ids)
-        for key in ids:
-            wave_finish[key]=elapsed
+            schedule_known=False
+        if schedule_known:
+            elapsed+=max(duration[k] for k in ids)
+            for key in ids:
+                wave_finish[key]=elapsed
     rows=[]
+    risk_ancestors={}
     for key in graph["order"]:
+        inherited=set().union(*(risk_ancestors[d] for d in steps[key]["depends_on"]))
+        risk_ancestors[key]=inherited
         if key not in times:
             continue
         remaining=delta_ms(times[key]-as_of)
@@ -56,8 +66,12 @@ def estimate(graph,times,as_of,resources,parallel):
             status="review_schedule_miss_risk"
         elif lower is None or projected is None:
             status="duration_or_schedule_unknown"
+        elif inherited:
+            status="prerequisite_deadline_miss_risk"
         else:
             status="fits_reported_projection_only"
+        if status!="fits_reported_projection_only":
+            risk_ancestors[key].add(key)
         rows.append({"step_id":key,"mandatory":key in required,"deadline":times[key].isoformat(),
             "remaining_ms":remaining,"dependency_path_ms":lower,"critical_path":paths[key],
             "review_wave_finish_ms":projected,"status":status,"actual_completion_guaranteed":False})

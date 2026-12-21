@@ -42,8 +42,15 @@ def conflicts(left,right):
 
 def waves(graph,access,branches,resources,scoped):
     steps={r["id"]:r for r in graph["steps"]}
-    pending=set(graph["order"])-set(branches["excluded_steps"])
-    held=set(branches["held_steps"]) & pending
+    selected=set(graph["order"])
+    uncertain=set(branches["held_steps"])
+    excluded=set(branches["excluded_steps"])
+    if not (uncertain|excluded)<=selected:
+        raise ValueError("parallel_branch_binding_invalid")
+    # A simultaneous exclusion and uncertainty is still an unresolved hold.
+    excluded-=uncertain
+    pending=selected-excluded
+    held=set(uncertain)
     done=set()
     result=[]
     collisions=[]
@@ -51,7 +58,7 @@ def waves(graph,access,branches,resources,scoped):
     required=set(graph["required_closure"])
     while pending:
         for key in graph["order"]:
-            if key in pending and (set(steps[key]["depends_on"]) & held):
+            if key in pending and (set(steps[key]["depends_on"]) & (held|excluded)):
                 held.add(key)
         ready=[k for k in graph["order"] if k in pending-held and set(steps[k]["depends_on"])<=done]
         ready.sort(key=lambda k:(k not in required,k))

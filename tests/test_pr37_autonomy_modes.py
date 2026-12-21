@@ -6,6 +6,7 @@ import unittest
 from datetime import datetime,timezone,timedelta
 from pathlib import Path
 from services.fabric.msc_autonomy_modes import DDL,ENV,status,transition
+from services.fabric.msc_goal_normalization import digest
 
 NOW=datetime(2026,1,1,tzinfo=timezone.utc)
 TOKEN="fixture-mode-transition-"+"x"*32
@@ -55,6 +56,17 @@ class AutonomyModeTests(unittest.TestCase):
         self.con.execute("BEGIN IMMEDIATE");change(self.con,grant())
         self.con.execute("UPDATE cognitive_autonomy_modes SET receipt_json='{}'")
         self.assertEqual(status(self.con,environ=env(grant()),now=NOW)["effective_mode"],"OFF")
+    def test_regressed_transition_denied(self):
+        self.con.execute('BEGIN IMMEDIATE');change(self.con,grant(),NOW+timedelta(seconds=1))
+        with self.assertRaises(PermissionError):change(self.con,grant(1,'PROPOSE'),NOW)
+    def test_resealed_expiry_mismatch_holds_off(self):
+        self.con.execute('BEGIN IMMEDIATE');g=grant();r=change(self.con,g)
+        r['expires_at']=(NOW+timedelta(minutes=6)).isoformat();r['mode_sha256']=digest({k:v for k,v in r.items() if k!='mode_sha256'})
+        self.con.execute('UPDATE cognitive_autonomy_modes SET receipt_json=?',(json.dumps(r),))
+        self.assertEqual(status(self.con,environ=env(g),now=NOW)['effective_mode'],'OFF')
+    def test_missing_mode_table_holds_off(self):
+        self.con.execute('DROP TABLE cognitive_autonomy_modes')
+        self.assertEqual(status(self.con,environ={},now=NOW)['effective_mode'],'OFF')
     def test_rollback_preserves_off(self):
         self.con.execute("BEGIN IMMEDIATE");change(self.con,grant());self.con.rollback()
         self.assertEqual(status(self.con,environ=env(grant()),now=NOW)["effective_mode"],"OFF")

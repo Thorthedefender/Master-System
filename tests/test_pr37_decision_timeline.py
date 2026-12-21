@@ -1,5 +1,7 @@
 import unittest
 import sqlite3
+import json
+from datetime import timedelta
 from datetime import datetime,timezone
 from unittest.mock import patch
 from services.fabric.msc_decision_timeline import project,unavailable
@@ -11,6 +13,7 @@ class TimelineTests(unittest.TestCase):
         self.con.executescript("""CREATE TABLE cognitive_decision_corrections(previous_cycle_id,current_cycle_id,correction_sha256,receipt_json);
         CREATE TABLE cognitive_plan_supersessions(previous_cycle_id,current_cycle_id,supersession_sha256,receipt_json);
         CREATE TABLE cognitive_plan_review_approvals(grant_id,cycle_id,revision_sha256,receipt_json);
+        CREATE TABLE cognitive_plan_review_revocations(grant_id);
         CREATE TABLE cognitive_deferred_decisions(cycle_id,status,receipt_json);""")
         self.c={"cycle_id":"c","evidence":{"plan_graph":{"declared":True,"order":["private-a","private-b"],
             "required_closure":["private-a"],"steps":[{"id":"private-a","depends_on":[]},{"id":"private-b","depends_on":["private-a"]}]}}}
@@ -33,6 +36,18 @@ class TimelineTests(unittest.TestCase):
             self.assertEqual(self.project()["status"],"denied")
     def test_corrupt_receipt_not_displayed_as_success(self):
         self.con.execute("INSERT INTO cognitive_plan_review_approvals VALUES('g','c','r','{}')")
+        self.assertEqual(self.project(),unavailable())
+    def test_revoked_grant_not_counted_as_current(self):
+        grant={'grant_id':'g','expires_at':(NOW+timedelta(minutes=1)).isoformat()}
+        r={'grant_id':'g','cycle_id':'c','revision_sha256':'r','scope_sha256':'s','operator_review_attested':True,'execution_approval':False,'execution_allowed':False,'grants_authority':False,'grant_fingerprint':digest(grant)};r['receipt_sha256']=digest(r)
+        self.con.execute('INSERT INTO cognitive_plan_review_approvals VALUES(?,?,?,?)',('g','c','r',json.dumps(r)))
+        with patch('services.fabric.msc_decision_timeline.policy',return_value=[grant]):
+            self.assertEqual(self.project()['configured_unexpired_review_count'],1)
+            self.con.execute("INSERT INTO cognitive_plan_review_revocations VALUES('g')")
+            self.assertEqual(self.project()['configured_unexpired_review_count'],0)
+            self.assertEqual(self.project()['revoked_review_count'],1)
+    def test_missing_table_returns_unavailable(self):
+        self.con.execute('DROP TABLE cognitive_plan_review_approvals')
         self.assertEqual(self.project(),unavailable())
     def test_no_plan_is_not_complete(self):
         self.c["evidence"]["plan_graph"]["declared"]=False

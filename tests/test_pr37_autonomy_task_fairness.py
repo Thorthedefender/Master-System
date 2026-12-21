@@ -51,6 +51,11 @@ class FairnessTests(unittest.TestCase):
         next_task=f.inspect(self.con,self.now,environ=self.e)["selected"]
         self.assertEqual(next_task["owner"],"operator-one")
         self.assertNotEqual(next_task["task_id"],one["task_id"])
+    def test_future_terminal_history_holds_selection(self):
+        self.transition('CANCELLED','operator_cancelled',now=self.now+timedelta(seconds=1))
+        with self.assertRaises(PermissionError):f.inspect(self.con,self.now,environ=self.e)
+    def test_boolean_revision_denied(self):
+        with self.assertRaises(PermissionError):f.reserve(self.con,self.task['task_id'],True,self.task['task_sha256'],self.now,environ=self.e)
     def test_corrupt_history_fails_closed(self):
         self.con.execute("DELETE FROM cognitive_autonomy_task_events")
         with self.assertRaises(ValueError):f.inspect(self.con,self.now,environ=self.e)

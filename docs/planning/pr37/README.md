@@ -1171,3 +1171,15 @@ All five remain PARTIAL_VALIDATION_PENDING. Ledger table read-back: 118 IMPLEMEN
 - Twelve additional regression methods and extended clock replay assertion submitted, unexecuted. Actual local git ls-remote failed DNS (exit 128). No new database schema. Recomputed parallel/deadline/horizon/replan receipts may differ for previously stored affected cases; fresh review and historical compatibility testing required rather than accepting stale receipts. No manual Actions, merge or deployment; direct HTTPS/LTE no VPN unchanged.
 
 All five remain PARTIAL_VALIDATION_PENDING. Ledger read-back: 118 IMPLEMENTED_VALIDATION_PENDING / 66 PARTIAL_VALIDATION_PENDING / 316 OPEN. Next partial targets 136, 138, 139, 140, 141. Forward sequence paused after 184.
+
+
+## Five-item native repair batch — 136, 138–141
+
+- PR37-136 `959ea0a`, tests `dc712ab`: exact observed target subset and projection digest checks, revision binding and caller-owned transaction/savepoint for atomic observation plus uncertainty journal. PARTIAL: no independent effect adapter or external worker pause; World Model projection is not proof of causation.
+- PR37-138 `e7e8337`, tests `8326d1b`: bounded persisted receipt verification, typed object result, duplicate/oversized dependency row denial and exact checkpoint uncertainty/non-authority replay checks. PARTIAL: no external committed-effect evidence, dispatch claim/reconciliation or cross-store atomicity.
+- PR37-139 `1e9a1c8`, tests `1cb59bb`: require transaction and exact scope/grant/revision/parameter digest for the three supported local operation types, including bounded checkpoint uncertainty parameter reconstruction. PARTIAL: no independent external execution postcondition adapter.
+- PR37-140 `1250faf`, tests `52195b5`: bounded unique disposition and dependency IDs, uncertainty precedence over overlapping exclusion, strict child flags, model-only parent rollup through mandatory children without requiring a direct parent step. PARTIAL: no authenticated child execution evidence or native completion adapter.
+- PR37-141 `43af58b`, tests `0e9a9e4`: cancellation receipt non-authority, external-effect and retry flag checks, canonical bounded inventory, exact deferred row update and savepoint rollback on local cleanup failure. PARTIAL: no native worker stop, complete effect inventory or reversal verification; existing current review grant remains required.
+- Twelve new regression methods and extended divergence rollback assertion committed, not executed. Local git ls-remote failed DNS (exit 128). No new schema, no manual Actions, merge or deployment. Existing stored receipts may fail closed under stricter checks; historical compatibility and full runtime verification pending. Direct HTTPS/LTE no VPN unchanged.
+
+All five remain PARTIAL_VALIDATION_PENDING. Ledger counts: {"IMPLEMENTED_VALIDATION_PENDING":118,"PARTIAL_VALIDATION_PENDING":66,"OPEN":316}. Next partial repairs: 142 Pause/resume verification; 144 Planning fairness; 145 Decision feedback; 149 Decision timeline UI; 150 Planning acceptance. Forward sequence paused after 184.

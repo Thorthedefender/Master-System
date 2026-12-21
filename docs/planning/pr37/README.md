@@ -1159,3 +1159,15 @@ All five remain PARTIAL_VALIDATION_PENDING. 118 implemented validation pending /
 - Ten new regression methods plus extended model assertions; submitted, not executed. Local git ls-remote failed DNS; no full checkout. Existing SQL schema reused, no new migration; runtime/compatibility and actual effect validation outstanding. No manually dispatched GitHub Actions, merge or deployment. Direct HTTPS/LTE with no VPN unchanged.
 
 All five remain PARTIAL_VALIDATION_PENDING. Ledger table read-back: 118 IMPLEMENTED_VALIDATION_PENDING / 66 PARTIAL_VALIDATION_PENDING / 316 OPEN. Next partial targets 131–135; forward sequence paused at 184.
+
+
+## Five-item native repair batch — 131–135
+
+- PR37-131 `d92f6ef`, tests `321b614`: exact branch membership, simultaneous exclusion/uncertainty preserves uncertainty, and excluded prerequisite dependencies cannot be nominated in a review wave. PARTIAL: declared access sets only, no cross-cycle native execution lock or physical scheduling.
+- PR37-132 `ccdc901`, `6b5c43d`, tests `9fe9169`, `330ad47`: validate non-authority/physical-resource flags, canonical UTC creation/expiry/release chronology, reject early expiry even if resealed, and hold active capacity/replay/release on clock regression. Existing table and accounting policy reused. PARTIAL: no measured physical allocation or external worker death reconciliation.
+- PR37-133 `717b8b2`, tests `d59e7a4`: verify unique nonempty dependency-ordered wave membership even after an unknown duration, and propagate prerequisite deadline risk through transitive dependencies. PARTIAL: caller-reported durations only; no historical measured duration or live completion evidence.
+- PR37-134 `ea15dd5`, tests `43a5b52`: bounded goal ancestry and graph ordering validation; any budget, measured projection, hold or horizon digest change requires fresh review, including tightened or newly unknown estimates. PARTIAL: no executable recursive continuation or actual runtime measurements.
+- PR37-135 `c9d7194`, `dc540f6`, tests `57ef1af`: changed mandatory membership participates in selective downstream invalidation; exact old cycle/revision and non-authority checkpoint state, duplicate uncertainty and missing reconciliation hold denial. PARTIAL: no independently authenticated completed effects or executable selective replan.
+- Twelve additional regression methods and extended clock replay assertion submitted, unexecuted. Actual local git ls-remote failed DNS (exit 128). No new database schema. Recomputed parallel/deadline/horizon/replan receipts may differ for previously stored affected cases; fresh review and historical compatibility testing required rather than accepting stale receipts. No manual Actions, merge or deployment; direct HTTPS/LTE no VPN unchanged.
+
+All five remain PARTIAL_VALIDATION_PENDING. Ledger read-back: 118 IMPLEMENTED_VALIDATION_PENDING / 66 PARTIAL_VALIDATION_PENDING / 316 OPEN. Next partial targets 136, 138, 139, 140, 141. Forward sequence paused after 184.

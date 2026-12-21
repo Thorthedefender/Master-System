@@ -4,6 +4,7 @@ from datetime import timedelta
 from services.fabric import msc_autonomy_dead_letters as d
 from services.fabric import msc_autonomy_tasks as t
 from services.fabric import msc_autonomy_scheduler as s
+from services.fabric import msc_autonomy_dispatch_uncertainty as u
 from tests import test_pr37_autonomy_retry_backoff as fixtures
 
 class DeadLetterTests(unittest.TestCase):
@@ -79,6 +80,16 @@ class DeadLetterTests(unittest.TestCase):
         self.transition("CANCELLED","operator_cancelled")
         self.con.execute("DELETE FROM cognitive_autonomy_task_events")
         with self.assertRaises(ValueError):self.page()
+    def test_deleted_hold_still_has_event_evidence(self):
+        l=self.claim();u.report(self.con,l['task']['task_id'],l['lease']['generation'],'review-one',l['token'],'transport_timeout',self.now)
+        self.con.execute('DELETE FROM cognitive_autonomy_dispatch_holds')
+        e=self.page()['entries'][0]
+        self.assertIn('dispatch_uncertain',e['reasons'])
+        self.assertIn(t.load(self.con,l['task']['task_id'])['last_event_sha256'],e['evidence_sha256'])
+        self.assertFalse(e['retry_allowed'])
+    def test_direct_inspection_requires_transaction(self):
+        self.con.commit()
+        with self.assertRaises(RuntimeError):d.inspect_task(self.con,self.task['task_id'],self.now)
     def test_invalid_page_inputs(self):
         for kw in ({"limit":True},{"limit":33},{"after":"bad"}):
             with self.assertRaises(ValueError):self.page(**kw)

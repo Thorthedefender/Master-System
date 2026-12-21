@@ -59,6 +59,8 @@ def load(con,child):
         or pin!=digest({k:v for k,v in r.items() if k!="dependency_sha256"})
         or r.get("execution_allowed") is not False or r.get("grants_authority") is not False):
         raise ValueError("autonomy_dependency_manifest_invalid")
+    if type(r.get("parents")) is not list or not 1<=len(r["parents"])<=MAX_PARENTS or any(type(s) is not dict or set(s)!={"parent_task_id","required_outcome","nomination_sha256"} or type(s["nomination_sha256"]) is not str or not HEX.fullmatch(s["nomination_sha256"]) for s in r["parents"]):
+        raise ValueError("autonomy_dependency_manifest_parents_invalid")
     specs=[{"parent_task_id":s["parent_task_id"],"required_outcome":s["required_outcome"]} for s in r["parents"]]
     if normalize(specs)!=specs:
         raise ValueError("autonomy_dependency_manifest_order")
@@ -83,10 +85,17 @@ def declare(con,tid,revision,task_sha,specs,now,*,environ=None):
         "project":child["project"],"owner":child["owner"],"parents":parents,
         "recorded_at":scheduler.stamp(current),"execution_allowed":False,"grants_authority":False}
     r={**material,"dependency_sha256":digest(material)}
-    con.execute("INSERT INTO cognitive_autonomy_dependencies VALUES(?,?)",(tid,json.dumps(r,sort_keys=True)))
-    held=tasks.transition(con,tid,revision,task_sha,"HELD","dependency_declared",current,
-                          environ=environ,dependency_sha256=r["dependency_sha256"])
-    load(con,held)
+    con.execute("SAVEPOINT autonomy_dependency_unit")
+    try:
+        con.execute("INSERT INTO cognitive_autonomy_dependencies VALUES(?,?)",(tid,json.dumps(r,sort_keys=True)))
+        held=tasks.transition(con,tid,revision,task_sha,"HELD","dependency_declared",current,
+                              environ=environ,dependency_sha256=r["dependency_sha256"])
+        load(con,held)
+    except BaseException:
+        con.execute("ROLLBACK TO autonomy_dependency_unit")
+        con.execute("RELEASE autonomy_dependency_unit")
+        raise
+    con.execute("RELEASE autonomy_dependency_unit")
     return {"task":held,"manifest":r,"execution_allowed":False}
 
 def outcome(con,parent,kind,now):
@@ -94,6 +103,12 @@ def outcome(con,parent,kind,now):
         return "PARENT_TERMINAL_FAILURE",None
     if uncertainty.load(con,parent["task_id"]) is not None:
         return "PARENT_EFFECT_UNCERTAIN",None
+    for (raw,) in con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? ORDER BY revision",(parent["task_id"],)):
+        event=tasks.verify(raw,"event_sha256")
+        if event["reason"]=="dispatch_uncertain":
+            return "PARENT_EFFECT_UNCERTAIN",None
+        if event["reason"]=="retry_classification_hold":
+            return "PARENT_REVIEW_PENDING",None
     if kind=="VERIFIED_OUTCOME":
         return "INDEPENDENT_VERIFIER_UNAVAILABLE",None
     # No native success assertion. Only a validated, completed local review
@@ -116,8 +131,12 @@ def inspect(con,child,now,*,_cache=None,_depth=0):
     if _depth>MAX_DEPTH:
         raise PermissionError("autonomy_dependency_depth_limit")
     cache={} if _cache is None else _cache
-    if child["task_id"] in cache:
-        return cache[child["task_id"]]
+    if tasks.load(con,child["task_id"])!=child or current<expiry(child["changed_at"]):
+        raise PermissionError("autonomy_dependency_child_stale")
+    # A shallow cached traversal cannot bypass the depth limit on a deeper path.
+    cache_key=(child["task_id"],_depth)
+    if cache_key in cache:
+        return cache[cache_key]
     r=load(con,child);results=[]
     if r:
         for s in r["parents"]:
@@ -135,7 +154,7 @@ def inspect(con,child,now,*,_cache=None,_depth=0):
     result={"task_id":child["task_id"],"dependency_sha256":child.get("dependency_sha256"),
         "prerequisites":results,"all_satisfied":all(r["satisfied"] for r in results),
         "external_outcome_verified":False,"execution_allowed":False,"grants_authority":False}
-    cache[child["task_id"]]=result
+    cache[cache_key]=result
     return result
 
 def require_satisfied(con,child,now):

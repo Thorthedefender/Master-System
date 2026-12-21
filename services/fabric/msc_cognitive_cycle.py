@@ -386,6 +386,10 @@ class CognitiveCycleEngine:
                 entrypoint,grant=current_domain_scope()
                 if native_domain.read(observations,explicit_scope(),self.db_path.parent,entrypoint,grant)!=domain_receipt:
                     raise ValueError("native_domain_evidence_changed")
+                from contextlib import closing
+                with closing(self._connect()) as con:
+                    con.execute("BEGIN")
+                    source_withdrawal.require_keys(con,source_withdrawal.domain_keys(domain_receipt))
         intent_receipt=inspect_intent(goal,observations,constraints)
         multi_goal_receipt=inspect_goals(goal,observations,constraints)
         arbitration=assess_arbitration(goal,observations,constraints,explicit_scope())

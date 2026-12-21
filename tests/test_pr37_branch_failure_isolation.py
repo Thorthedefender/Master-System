@@ -27,9 +27,11 @@ class IsolationTests(unittest.TestCase):
     def test_truthy_nonboolean_model_cannot_admit_completion(self):
         for flag in (1,'true',[],None):
             with self.assertRaises(ValueError):classify(graph(),{'a':'verified_completed'},isolated_model=flag)
-    def test_conflicting_conditional_projection_denied(self):
+    def test_overlapping_native_conditional_projection_preserves_uncertainty(self):
         c={'evidence':{'plan_graph':graph(),'plan_branches':{'excluded_steps':['b'],'held_steps':['b']}}}
-        with self.assertRaises(ValueError):from_recovery(c,[])
+        r=from_recovery(c,[])
+        self.assertEqual(r['optional_held_steps'],['b','d'])
+        self.assertEqual(next(v for v in r['steps'] if v['step_id']=='b')['state'],'uncertain')
     def test_completion_requires_prerequisites(self):
         with self.assertRaises(ValueError):classify(graph(),{"c":"verified_completed"},isolated_model=True)
     def test_cannot_exclude_required(self):

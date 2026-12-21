@@ -212,6 +212,8 @@ def verify_cycle_registry(con,cycle_id,dependencies,domain,stored):
         raise ContextHold(["native_source_reverse_index_changed"])
     # Old registered cycles remain usable only with current domain authorization;
     # the migration can add domain keys without rewriting their immutable receipt.
+    if stored==new and row[0]!=new["manifest_sha256"]:
+        raise ContextHold(["native_source_reverse_index_changed"])
     verify_registered(con,cycle_id,new if row[0]==new["manifest_sha256"] else old)
     require_keys(con,new["source_keys"])
 
@@ -223,4 +225,4 @@ def affected(con,lane,reference,*,after="",limit=8):
         raise PermissionError("source_not_withdrawn")
     rows=con.execute("SELECT cycle_id FROM cognitive_source_reverse_dependencies WHERE source_key=? AND cycle_id>? ORDER BY cycle_id LIMIT ?",(k,after,limit+1)).fetchall()
     return {"cycle_ids":[r[0] for r in rows[:limit]],"next_after":rows[limit-1][0] if len(rows)>limit else None,
-        "legacy_cycles_indexed":False,"current_reuse_allowed":False,"grants_authority":False}
+        "legacy_cycles_indexed":False,"inventory_scope":"registered_receipts_only","current_reuse_allowed":False,"grants_authority":False}

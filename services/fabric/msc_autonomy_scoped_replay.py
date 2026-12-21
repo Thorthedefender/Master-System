@@ -46,7 +46,7 @@ def policy(environ):
         rows=json.loads(raw,object_pairs_hook=unique)
         if type(rows) is not list or len(rows)>64:
             raise ValueError()
-        ids=set();tokens=set()
+        ids=set();tokens=set();keys=set()
         for r in rows:
             if type(r) is not dict or set(r)!=FIELDS:
                 raise ValueError()
@@ -54,9 +54,9 @@ def policy(environ):
                 raise ValueError()
             if any(type(r[k]) is not str or not HEX.fullmatch(r[k]) for k in ("task_id","preview_sha256","token_sha256")):
                 raise ValueError()
-            if r["grant_id"] in ids or r["token_sha256"] in tokens:
+            if r["grant_id"] in ids or r["token_sha256"] in tokens or r["idempotency_key"] in keys:
                 raise ValueError()
-            expiry(r["expires_at"]);ids.add(r["grant_id"]);tokens.add(r["token_sha256"])
+            expiry(r["expires_at"]);ids.add(r["grant_id"]);tokens.add(r["token_sha256"]);keys.add(r["idempotency_key"])
         return rows
     except (ValueError,TypeError,KeyError,OverflowError,RecursionError):
         raise PermissionError("autonomy_replay_policy_invalid") from None
@@ -85,11 +85,16 @@ def request(con,tid,pin,key,token,now,*,environ=None):
     row=con.execute("SELECT grant_id,task_id,receipt_json FROM cognitive_autonomy_replay_reviews WHERE idempotency_key=?",(key,)).fetchone()
     if row:
         gid,sid,raw=row;r=json.loads(raw)
-        if (type(r) is not dict or r.get("receipt_sha256")!=digest({k:v for k,v in r.items() if k!="receipt_sha256"})
+        if (type(r) is not dict or r.get("schema")!=SCHEMA or r.get("status")!="REVIEW_RECORDED"
+            or set(r)!={"schema","idempotency_key","grant_id","grant_fingerprint","operator","preview","recorded_at","status","execution_allowed","grants_authority","reopen_allowed","budget_reset_allowed","receipt_sha256"}
+            or (r.get("grant_id"),r.get("operator"))!=(grant["grant_id"],grant["operator"])
+            or r.get("receipt_sha256")!=digest({k:v for k,v in r.items() if k!="receipt_sha256"})
             or (gid,sid,r.get("grant_fingerprint"),r.get("idempotency_key"),r.get("preview"))!=(grant["grant_id"],tid,digest(grant),key,p)
             or r.get("execution_allowed") is not False or r.get("grants_authority") is not False
             or r.get("reopen_allowed") is not False or r.get("budget_reset_allowed") is not False):
             raise PermissionError("autonomy_replay_receipt_conflict")
+        if not expiry(tasks.load(con,tid)["changed_at"])<=expiry(r["recorded_at"])<expiry(grant["expires_at"]):
+            raise PermissionError("autonomy_replay_receipt_clock_invalid")
         if current<expiry(r["recorded_at"]):
             raise PermissionError("autonomy_replay_clock_regressed")
         return r

@@ -1,6 +1,7 @@
 """PR37-145: immutable decision feedback and review-only adjustment proposals."""
 import json
 import math
+from services.fabric.msc_effect_divergence import SCHEMA as OBSERVATION_SCHEMA,HEX
 from services.fabric.msc_goal_normalization import digest
 from services.fabric.msc_plan_revision import verify_cycle_plan_revision
 
@@ -16,6 +17,8 @@ CREATE INDEX IF NOT EXISTS idx_decision_feedback_cycle
 def persist(con,receipt,now):
     if not con.in_transaction:
         raise RuntimeError("decision_feedback_transaction_required")
+    if any(receipt.get(k) is not False for k in ("native_effect_verified","policy_changed","learning_dispatched","automatic_adjustment_allowed","execution_allowed","grants_authority")) or receipt.get("verified_outcome") is not None or receipt.get("prediction_error") is not None:
+        raise ValueError("decision_feedback_authority_invalid")
     receipt={**receipt,"feedback_sha256":digest(receipt)}
     row=con.execute("""SELECT feedback_sha256,revision_sha256,receipt_json
         FROM cognitive_decision_feedback_receipts WHERE cycle_id=? AND source_kind=? AND source_sha256=?""",
@@ -44,7 +47,9 @@ def proposal(reason):
         "parameter_change":None,"policy_changed":False}
 
 def reported(con,cycle,feedback_id,score,now):
-    if type(score) not in (int,float) or not math.isfinite(score) or not -1<=score<=1:
+    if type(feedback_id) is not str or not 1<=len(feedback_id)<=160:
+        raise ValueError("invalid_decision_feedback_id")
+    if type(score) not in (int,float) or not -1<=score<=1 or not math.isfinite(score):
         raise ValueError("invalid_decision_feedback_score")
     material=base(cycle,"unverified_caller_report",digest(feedback_id))
     # Existing raw feedback is retained separately; do not inject it into
@@ -55,9 +60,10 @@ def reported(con,cycle,feedback_id,score,now):
 
 def observed(con,cycle,receipt,now):
     source=receipt.get("observation_sha256")
-    if (type(source) is not str or source!=digest({k:v for k,v in receipt.items() if k!="observation_sha256"})
+    if (receipt.get("schema")!=OBSERVATION_SCHEMA or type(source) is not str or source!=digest({k:v for k,v in receipt.items() if k!="observation_sha256"})
         or receipt.get("cycle_id")!=cycle["cycle_id"] or receipt.get("execution_confirmed") is not False
-        or receipt.get("postcondition_verified") is not False):
+        or receipt.get("postcondition_verified") is not False or receipt.get("review_hold") is not True
+        or any(receipt.get(k) is not False for k in ("execution_allowed","grants_authority","independent_effect_adapter_available","automatic_progression_allowed"))):
         raise ValueError("decision_feedback_observation_invalid")
     material=base(cycle,"native_projection_observation",source)
     if receipt["revision_sha256"]!=material["revision_sha256"]:
@@ -67,7 +73,18 @@ def observed(con,cycle,receipt,now):
         (cycle["cycle_id"],receipt["step_id"],source)).fetchone()
     if row is None or json.loads(row[0])!=receipt:
         raise ValueError("decision_feedback_observation_missing")
-    statuses=[r["status"] for r in receipt["targets"]]
+    targets=receipt["targets"]
+    if type(targets) is not list or not 1<=len(targets)<=10:
+        raise ValueError("decision_feedback_target_status_invalid")
+    seen=set()
+    for target in targets:
+        key=target.get("target_sha256");expected=target.get("expected_projection_sha256");actual=target.get("observed_projection_sha256")
+        if (type(key) is not str or not HEX.fullmatch(key) or key in seen or type(expected) is not str or not HEX.fullmatch(expected)
+            or (actual is not None and (type(actual) is not str or not HEX.fullmatch(actual)))
+            or target.get("status")!=("unknown" if actual is None else "matched_projection" if actual==expected else "diverged")):
+            raise ValueError("decision_feedback_target_status_invalid")
+        seen.add(key)
+    statuses=[r["status"] for r in targets]
     if not 1<=len(statuses)<=10 or any(s not in ("unknown","diverged","matched_projection") for s in statuses):
         raise ValueError("decision_feedback_target_status_invalid")
     expected="diverged" if "diverged" in statuses else "unknown" if "unknown" in statuses else "matched_projection_only"

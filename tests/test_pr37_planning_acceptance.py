@@ -11,6 +11,10 @@ class PlanningAcceptanceTests(unittest.TestCase):
         self.assertFalse(r["actual_external_execution_verified"])
         self.assertFalse(r["live_runtime_acceptance_granted"])
         self.assertFalse(r["deployment_authorized"])
+    def test_matrix_requires_revocation_and_database_integrity(self):
+        self.assertIn('revoked_grant_denial',CASES)
+        self.assertIn('database_integrity',CASES)
+        self.assertEqual(len(CASES),len(set(CASES)))
     def test_fixture_uses_real_revision_and_review_grant(self):
         c=fixture("test")
         revision=verify_cycle_plan_revision(c)

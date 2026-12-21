@@ -4,12 +4,13 @@ No attempt receipt permits sending external requests. Incomplete attempts
 block another reservation until explicit reconciliation; no automatic retry.
 """
 import json
+from datetime import timedelta
 from services.fabric import msc_autonomy_tasks as tasks
 from services.fabric import msc_autonomy_review_leases as leases
 from services.fabric import msc_autonomy_dispatch_uncertainty as uncertainty
 from services.fabric import msc_autonomy_scheduler as scheduler
 from services.fabric.msc_autonomy_modes import clock
-from services.fabric.msc_plan_approval import expiry
+from services.fabric.msc_plan_approval import expiry,HEX
 from services.fabric.msc_goal_normalization import digest
 
 SCHEMA="MSC-AUTONOMY-REVIEW-ATTEMPT-1.0"
@@ -42,6 +43,19 @@ def load(con,aid):
     task=tasks.load(con,tid)
     if (task["schedule_id"],task["nomination_sha256"])!=(sid,r["nomination_sha256"]):
         raise ValueError("autonomy_attempt_task_binding_invalid")
+    lease=leases.load(con,tid)
+    if (type(r["generation"]) is not int or not 1<=generation<=tasks.MAX_EVENTS or lease is None or generation>lease["generation"]
+        or type(r.get("task_revision")) is not int or not 2<=r["task_revision"]<=task["revision"]
+        or any(type(r.get(k)) is not str or not HEX.fullmatch(r[k]) for k in ("task_sha256","lease_sha256"))):
+        raise ValueError("autonomy_attempt_reservation_binding_invalid")
+    event=con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? AND revision=?",(tid,r["task_revision"])).fetchone()
+    if event is None:
+        raise ValueError("autonomy_attempt_reservation_missing")
+    e=tasks.verify(event[0],"event_sha256");at=expiry(r["recorded_at"]);issued=expiry(e["changed_at"])
+    if (e["to_state"]!="RESERVED" or not issued<=at<min(issued+timedelta(seconds=leases.MAX_SECONDS),expiry(task["expires_at"]))
+        or (generation==lease["generation"] and ((r["task_revision"],r["task_sha256"],r["lease_sha256"])!=(lease["task_revision"],lease["task_sha256"],lease["lease_sha256"]) or at>=expiry(lease["expires_at"])))
+        or (generation<lease["generation"] and r["task_revision"]>=lease["task_revision"])):
+        raise ValueError("autonomy_attempt_reservation_binding_invalid")
     row=con.execute("SELECT receipt_json FROM cognitive_autonomy_attempt_acks WHERE attempt_id=?",(aid,)).fetchone()
     ack=verify(row[0]) if row else None
     if ack is not None:
@@ -53,9 +67,10 @@ def load(con,aid):
             retry.load(con,r,ack)
         elif ack["reason"] in ("dispatch_uncertain","lease_expired"):
             hold=uncertainty.load(con,tid)
-            if hold is None or hold["receipt_sha256"]!=ack["hold_sha256"]:
+            if (hold is None or hold["receipt_sha256"]!=ack["hold_sha256"] or hold["lease_sha256"]!=r["lease_sha256"]
+                or hold["generation"]!=generation or expiry(hold["reported_at"])>expiry(ack["recorded_at"])):
                 raise ValueError("autonomy_attempt_hold_missing")
-        elif ack["hold_sha256"] is not None:
+        elif ack["hold_sha256"] is not None or (generation==lease["generation"] and expiry(ack["recorded_at"])>=expiry(lease["expires_at"])):
             raise ValueError("autonomy_attempt_unexpected_hold")
     return {"start":r,"ack":ack}
 
@@ -76,6 +91,8 @@ def start(con,tid,generation,holder,token,now,*,environ=None):
     task=leases.current_lease(con,tid,generation,holder,token,current,environ=environ)
     aid=identity(tid,generation);prior=load(con,aid)
     if prior:
+        if current<expiry((prior["ack"] or prior["start"])["recorded_at"]):
+            raise PermissionError("autonomy_attempt_clock_regressed")
         if prior["start"]["lease_sha256"]!=lease["lease_sha256"]:
             raise PermissionError("autonomy_attempt_lease_changed")
         return prior["start"]
@@ -99,7 +116,9 @@ def start(con,tid,generation,holder,token,now,*,environ=None):
     return r
 
 def append_ack(con,start,reason,now,hold=None,*,classification_sha256=None):
-    current=clock(now)
+    scheduler.tx(con);current=clock(now)
+    if reason not in ACKS or (reason=="local_failure_classified")!=(classification_sha256 is not None) or (reason in ("dispatch_uncertain","lease_expired") and hold is None):
+        raise ValueError("autonomy_attempt_ack_reason_invalid")
     if current<expiry(start["recorded_at"]):
         raise PermissionError("autonomy_attempt_clock_regressed")
     material={"schema":SCHEMA,"attempt_id":start["attempt_id"],"start_sha256":start["receipt_sha256"],
@@ -121,6 +140,8 @@ def acknowledge(con,tid,generation,holder,token,expected_start_sha256,reason,now
     if prior is None or (prior["start"]["receipt_sha256"],prior["start"]["lease_sha256"])!=(expected_start_sha256,lease["lease_sha256"]):
         raise PermissionError("autonomy_attempt_start_pin_invalid")
     if prior["ack"]:
+        if current<expiry(prior["ack"]["recorded_at"]):
+            raise PermissionError("autonomy_attempt_clock_regressed")
         if prior["ack"]["reason"]!=reason:
             raise PermissionError("autonomy_attempt_ack_conflict")
         return prior["ack"]

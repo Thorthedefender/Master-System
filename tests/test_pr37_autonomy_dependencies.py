@@ -1,6 +1,7 @@
 import json
 import sqlite3
 import unittest
+from unittest.mock import patch
 from datetime import timedelta
 from services.fabric import msc_autonomy_dependencies as d
 from services.fabric import msc_autonomy_tasks as t
@@ -79,6 +80,14 @@ class DependencyTests(unittest.TestCase):
         with sqlite3.connect(self.path) as peer:
             peer.execute("BEGIN")
             self.assertEqual(d.inspect(peer,t.load(peer,child["task_id"]),self.now),saved)
+    def test_failed_transition_rolls_back_manifest(self):
+        with patch.object(t,'transition',side_effect=ValueError('transition failed')):
+            with self.assertRaises(ValueError):self.declare()
+        self.assertIsNone(d.load(self.con,self.child))
+        self.assertEqual(t.load(self.con,self.child['task_id']),self.child)
+    def test_stale_child_cannot_bypass_manifest(self):
+        self.declare()
+        with self.assertRaises(PermissionError):self.ready(self.child)
     def test_duplicate_parent_denied(self):
         spec={"parent_task_id":self.parent["task_id"],"required_outcome":"LOCAL_REVIEW_RECORDED"}
         with self.assertRaises(ValueError):d.declare(self.con,self.child["task_id"],1,self.child["task_sha256"],[spec,spec],self.now,environ=self.e)

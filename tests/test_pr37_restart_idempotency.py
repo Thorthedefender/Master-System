@@ -93,6 +93,23 @@ class RestartTests(unittest.TestCase):
             con.execute("DELETE FROM cognitive_deferred_dependencies")
             with self.assertRaises(ValueError):reconcile_deferred(con,"c",{"receipt":r})
         finally:con.close()
+    def test_resealed_non_object_result_denied(self):
+        con=self.open()
+        try:
+            r=self.run_operation(con);r['result']=[];r['operation_sha256']=digest({k:v for k,v in r.items() if k!='operation_sha256'})
+            con.execute('UPDATE cognitive_decision_operations SET receipt_json=?',(json.dumps(r),))
+            with self.assertRaises(ValueError):lookup(con,self.binding)
+        finally:con.close()
+    def test_duplicate_dependency_rows_denied(self):
+        con=self.open()
+        try:
+            con.execute('CREATE TABLE cognitive_deferred_decisions(cycle_id TEXT,receipt_json TEXT,status TEXT)')
+            con.execute('CREATE TABLE cognitive_deferred_dependencies(cycle_id TEXT,dependency_sha256 TEXT,projection_sha256 TEXT)')
+            r={'cycle_id':'c','dependency_count':1,'dependency_index_sha256':digest({'key':'value'})};r['receipt_sha256']=digest(r)
+            con.execute('INSERT INTO cognitive_deferred_decisions VALUES(?,?,?)',('c',json.dumps(r),'waiting'))
+            con.executemany('INSERT INTO cognitive_deferred_dependencies VALUES(?,?,?)',[('c','key','value')]*2)
+            with self.assertRaises(ValueError):reconcile_deferred(con,'c',{'receipt':r})
+        finally:con.close()
     def test_action_conflict(self):
         con=self.open()
         try:

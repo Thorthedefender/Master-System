@@ -1231,3 +1231,15 @@ All five remain PARTIAL_VALIDATION_PENDING. Ledger counts: {"IMPLEMENTED_VALIDAT
 - Eight regression methods committed, unexecuted. Current local git ls-remote failed DNS (exit 128). No new production schema, no manual Actions, merge or deployment. Historical receipt compatibility, runtime integration and performance remain unverified. Direct HTTPS/LTE without VPN unchanged.
 
 All five remain PARTIAL_VALIDATION_PENDING. Ledger counts: {"IMPLEMENTED_VALIDATION_PENDING":118,"PARTIAL_VALIDATION_PENDING":66,"OPEN":316}. Next partial repairs: 168 Cancellation fence; 169 Pause and drain; 170 Emergency stop; 171 Emergency resume; 172 Task dependencies. Forward sequence paused after 184.
+
+
+## Five-item native repair batch — 168–172
+
+- PR37-168 `b5e40eb`, tests `2d73eb1`: exact typed cancellation revision, bounded unique ordered pending attempt identities, consistent reconciliation flag, retained lease/hold and pending-at-cancellation chronology checks. PARTIAL: no external worker stop or independent effects; equal timestamps cannot reconstruct all historical pending state if evidence was deleted.
+- PR37-169 `1e21505`, tests `47ed786`: retained dispatch uncertainty event prevents false drained status even without hold/lock rows; control revision exact type, clock regression check even after reopening, reserve one history slot for emergency escalation. PARTIAL: local drain only, no physical quiescence or worker signal.
+- PR37-170 `64c42c2`, tests `65a15d8`: atomic savepoint around emergency history/latch writes and read-back validation; failed latch write rolls back unit without discarding caller transaction. PARTIAL: local admission stop, not global MSC kill switch; independent durable storage and external send boundary unavailable.
+- PR37-171 `7025898`, tests `2bd4b57`: orphaned retained evidence blocks readiness; savepoint around resume insert and postcondition validation, preserving historical latch and stopped state on failure. PARTIAL: local review reopening only; no native worker readiness or external effect verification.
+- PR37-172 `01296ae`, tests `8ea77ec`: bounded exact parent manifest schema, atomic declaration and lifecycle pin, retained uncertainty/permanent failure event fence, current child receipt validation, depth-sensitive memoization. PARTIAL: independent verified outcomes unavailable; no background propagation; added history reads require load testing.
+- Six new regression methods committed, unexecuted. Local git ls-remote failed DNS (exit 128) this turn. No new production schema, no manual Actions, merge or deployment. Direct HTTPS/LTE without VPN unchanged. Existing historical compatibility, concurrency and performance require validation. Pause history capacity is intentionally reserved for one emergency escalation.
+
+All five remain PARTIAL_VALIDATION_PENDING. Ledger counts: {"IMPLEMENTED_VALIDATION_PENDING":118,"PARTIAL_VALIDATION_PENDING":66,"OPEN":316}. Next partial repairs: 173 Cross-run conflict locks; 174 Resource admission; 175 Active run deduplication; 176 Task expiry; 177 Recurring schedule revision. Forward sequence paused after 184.

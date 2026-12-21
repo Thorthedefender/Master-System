@@ -380,7 +380,14 @@ class CognitiveCycleEngine:
             if current_cache_grant() is None:
                 raise PermissionError("native_domain_current_reasoning_grant_required")
             entrypoint,grant=current_domain_scope()
+            from contextlib import closing
+            with closing(self._connect()) as con:
+                con.execute("BEGIN")
+                source_withdrawal.require_keys(con,[source_withdrawal.key("domain_input",domain_receipt["input_sha256"]),source_withdrawal.key("domain_grant",grant)])
             domain_receipt=native_domain.read(observations,explicit_scope(),self.db_path.parent,entrypoint,grant)
+            with closing(self._connect()) as con:
+                con.execute("BEGIN")
+                source_withdrawal.require_keys(con,source_withdrawal.domain_keys(domain_receipt))
         def recheck_domain():
             if domain_receipt["typed"]:
                 entrypoint,grant=current_domain_scope()

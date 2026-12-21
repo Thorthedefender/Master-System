@@ -82,7 +82,10 @@ def load(con,run_id):
     if row is None:
         raise PermissionError("autonomy_budget_missing")
     base=verified(row[1],"budget_sha256")
-    if (base["run_id"],base["cycle_id"])!=(run_id,row[0]):
+    if ((base["run_id"],base["cycle_id"])!=(run_id,row[0])
+        or base.get("physical_limits_verified") is not False
+        or any(type(base.get(k)) is not str or not HEX.fullmatch(base[k]) for k in ("binding_sha256","policy_sha256"))
+        or any(type(base.get(k)) is not str or not ID.fullmatch(base[k]) for k in ("run_id","cycle_id"))):
         raise ValueError("autonomy_budget_binding_mismatch")
     limits=vector(base["limits"],limits=True)
     opened=expiry(base["opened_at"]);deadline=expiry(base["expires_at"])
@@ -95,12 +98,15 @@ def load(con,run_id):
     for seq,key,raw in rows:
         r=verified(raw,"debit_sha256")
         at=expiry(r["charged_at"]);cost=vector(r["cost"])
-        if (seq!=len(attempts)+1 or r["sequence"]!=seq or r["attempt_id"]!=key or key in attempts
+        if (type(r.get("sequence")) is not int or type(key) is not str or not ID.fullmatch(key)
+            or type(r.get("action_sha256")) is not str or not HEX.fullmatch(r["action_sha256"])
+            or r.get("refundable") is not False or at+timedelta(milliseconds=cost["elapsed_ms"])>deadline
+            or seq!=len(attempts)+1 or r["sequence"]!=seq or r["attempt_id"]!=key or key in attempts
             or r["run_id"]!=run_id or r["budget_sha256"]!=base["budget_sha256"] or r["previous_sha256"]!=prior
             or at<last or at>=deadline or (r["parent_attempt_id"] is not None and r["parent_attempt_id"] not in attempts)):
             raise ValueError("autonomy_budget_debit_chain_invalid")
         used={k:used[k]+cost[k] for k in DIMENSIONS}
-        if r["cumulative"]!=used or any(used[k]>limits[k] for k in DIMENSIONS):
+        if vector(r["cumulative"])!=used or any(used[k]>limits[k] for k in DIMENSIONS):
             raise ValueError("autonomy_budget_debit_total_invalid")
         attempts[key]=r;prior=r["debit_sha256"];last=at
     return base,used,attempts,prior,last

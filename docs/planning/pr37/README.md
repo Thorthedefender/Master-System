@@ -1195,3 +1195,15 @@ All five remain PARTIAL_VALIDATION_PENDING. Ledger counts: {"IMPLEMENTED_VALIDAT
 - Nine new regression methods plus two acceptance scenarios committed, not executed. Actual local git ls-remote failed DNS (exit 128). No new production database schema, no manual Actions, merge or deployment. Historical receipt compatibility under stricter checks remains to be tested. Direct HTTPS/LTE no VPN unchanged.
 
 All five remain PARTIAL_VALIDATION_PENDING. Ledger counts: {"IMPLEMENTED_VALIDATION_PENDING":118,"PARTIAL_VALIDATION_PENDING":66,"OPEN":316}. Next partial repairs: 151 Autonomy modes; 152 Autonomy action allowlist; 153 Run budget envelope; 154 Durable run record; 155 Scheduler registry. Forward sequence paused after 184.
+
+
+## Five-item native repair batch — 151–155
+
+- PR37-151 `68c4cad`, tests `e3a369e`: enforce valid unique grant fingerprints, no same-mode history entries, monotonic transition timestamps strictly before expiry, exact retained expiry match to configured grant; missing/corrupt SQL state returns effective OFF. PARTIAL: no autonomous execution grant or dispatcher; bounded journal still needs archival.
+- PR37-152 `c0e5373`, tests `a70ea5c`: bounded string identity/pins before native resolution, exact integer step capability revision (not boolean), reject review authority claims and absent receipt identity. PARTIAL: classification only; actual authentication/lifecycle/source verification remains in native caller; no execution adapter.
+- PR37-153 `85a893a`, tests `be5ef5d`: reject resealed physical enforcement claims, malformed persisted bindings, refundable debits, boolean sequences, invalid action digests, per-attempt deadline overruns and non-integer cumulative totals. PARTIAL: declared logical precharge, not measured CPU/disk or worker enforcement.
+- PR37-154 `b4dd2ec`, tests `766dec4`: reject explicit authority/dispatch/scope expansion claims, OFF or invalid mode revision, terminal replay before close timestamp; recovery compares terminal time when available. Optional legacy admission flags remain backward-compatible if absent, with no dispatch authority. PARTIAL: no execution lease, independent effects or automatic recovery.
+- PR37-155 `7dc5d0e`, tests `132ea69`: bind schedule row to persisted config revision/definition, exact nomination count and causal due timestamps, reject boolean config pins, require every historical identity/tombstone to remain present and unchanged on reconciliation. PARTIAL: no live scheduler worker or dispatch; bounded history and complete host acceptance pending.
+- Thirteen regression methods added, unexecuted. Local git ls-remote failed DNS (exit 128); no checkout available. No new schema, no manual Actions, merge or deployment. Existing stored receipt compatibility and full native integration require validation. Direct HTTPS/LTE without VPN unchanged.
+
+All five remain PARTIAL_VALIDATION_PENDING. Ledger counts: 118 IMPLEMENTED_VALIDATION_PENDING, 66 PARTIAL_VALIDATION_PENDING, 316 OPEN. Next partial repairs: 158 Task lifecycle; 159 Task fairness; 160 Worker lease fencing; 161 Dispatch uncertainty; 162 Attempt receipt identity. Forward sequence paused after 184.

@@ -54,6 +54,16 @@ class BudgetTests(unittest.TestCase):
     def test_ledger_corruption_denied(self):
         self.open();self.charge("a");self.con.execute("UPDATE cognitive_autonomy_budget_debits SET receipt_json='{}'")
         with self.assertRaises(ValueError):b.load(self.con,"run")
+    def test_resealed_refundable_or_over_deadline_debit_denied(self):
+        self.open();original=self.charge('a')['receipt']
+        for change in ({'refundable':True},{'charged_at':(NOW+timedelta(milliseconds=950)).isoformat()},{'sequence':True}):
+            r={**original,**change};r['debit_sha256']=digest({k:v for k,v in r.items() if k!='debit_sha256'})
+            self.con.execute('UPDATE cognitive_autonomy_budget_debits SET receipt_json=?',(json.dumps(r),))
+            with self.assertRaises(ValueError):b.load(self.con,'run')
+    def test_resealed_physical_enforcement_claim_denied(self):
+        r=self.open();r['physical_limits_verified']=True;r['budget_sha256']=digest({k:v for k,v in r.items() if k!='budget_sha256'})
+        self.con.execute('UPDATE cognitive_autonomy_budgets SET receipt_json=?',(json.dumps(r),))
+        with self.assertRaises(ValueError):b.load(self.con,'run')
     def test_rollback_no_budget(self):
         self.open();self.charge("a");self.con.rollback()
         with self.assertRaises(PermissionError):b.load(self.con,"run")

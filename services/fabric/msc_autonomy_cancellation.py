@@ -10,7 +10,7 @@ from services.fabric import msc_autonomy_review_leases as leases
 from services.fabric import msc_autonomy_dispatch_uncertainty as uncertainty
 from services.fabric import msc_autonomy_scheduler as scheduler
 from services.fabric.msc_autonomy_modes import clock
-from services.fabric.msc_plan_approval import expiry
+from services.fabric.msc_plan_approval import expiry,HEX
 from services.fabric.msc_goal_normalization import digest
 
 SCHEMA="MSC-AUTONOMY-CANCELLATION-1.0"
@@ -21,7 +21,7 @@ def load(con,tid):
         return None
     r=json.loads(row[0]);task=tasks.load(con,tid)
     if (type(r) is not dict or r.get("schema")!=SCHEMA or r.get("task_id")!=tid
-        or r.get("task_sha256")!=task["task_sha256"] or r.get("task_revision")!=task["revision"]
+        or r.get("task_sha256")!=task["task_sha256"] or type(r.get("task_revision")) is not int or r.get("task_revision")!=task["revision"]
         or r.get("schedule_id")!=task["schedule_id"] or r.get("nomination_sha256")!=task["nomination_sha256"]
         or task["state"]!="CANCELLED" or r.get("recorded_at")!=task["changed_at"]
         or r.get("receipt_sha256")!=digest({k:v for k,v in r.items() if k!="receipt_sha256"})
@@ -29,6 +29,23 @@ def load(con,tid):
         or r.get("external_worker_stopped") is not False or r.get("execution_allowed") is not False
         or r.get("grants_authority") is not False):
         raise ValueError("autonomy_cancellation_receipt_invalid")
+    pending=r.get("pending_at_cancellation")
+    if (type(pending) is not list or len(pending)>attempts.MAX_ATTEMPTS
+        or any(type(r.get(k)) is not str or not HEX.fullmatch(r[k]) for k in ("previous_task_sha256",))
+        or any(r.get(k) is not None and (type(r[k]) is not str or not HEX.fullmatch(r[k])) for k in ("lease_sha256","hold_sha256_at_cancellation"))
+        or r.get("reconciliation_required_at_cancellation") is not bool(pending or r["hold_sha256_at_cancellation"])):
+        raise ValueError("autonomy_cancellation_snapshot_invalid")
+    seen=set();generations=[]
+    for item in pending:
+        if (type(item) is not dict or set(item)!={"attempt_id","start_sha256","generation"}
+            or type(item["generation"]) is not int or not 1<=item["generation"]<=tasks.MAX_EVENTS
+            or item["attempt_id"]!=attempts.identity(tid,item["generation"])
+            or type(item["start_sha256"]) is not str or not HEX.fullmatch(item["start_sha256"])
+            or item["attempt_id"] in seen):
+            raise ValueError("autonomy_cancellation_snapshot_invalid")
+        seen.add(item["attempt_id"]);generations.append(item["generation"])
+    if generations!=sorted(generations):
+        raise ValueError("autonomy_cancellation_snapshot_order_invalid")
     return r
 
 def require_not_cancelled(con,task):
@@ -86,9 +103,16 @@ def status(con,tid):
         if pair["ack"] is None:
             unresolved.append(aid)
     if r is not None:
+        lease=leases.load(con,tid)
+        if r["lease_sha256"]!=(lease["lease_sha256"] if lease else None):
+            raise ValueError("autonomy_cancellation_lease_evidence_missing")
+        if r["hold_sha256_at_cancellation"] is not None and (hold is None or hold["receipt_sha256"]!=r["hold_sha256_at_cancellation"]):
+            raise ValueError("autonomy_cancellation_hold_evidence_missing")
         for item in r["pending_at_cancellation"]:
             pair=attempts.load(con,item["attempt_id"])
-            if pair is None or pair["start"]["receipt_sha256"]!=item["start_sha256"]:
+            if (pair is None or (pair["start"]["task_id"],pair["start"]["generation"],pair["start"]["receipt_sha256"])!=(tid,item["generation"],item["start_sha256"])
+                or expiry(pair["start"]["recorded_at"])>expiry(r["recorded_at"])
+                or (pair["ack"] and expiry(pair["ack"]["recorded_at"])<expiry(r["recorded_at"]))):
                 raise ValueError("autonomy_cancellation_evidence_missing")
     return {"schema":SCHEMA,"task_id":tid,"task_sha256":task["task_sha256"],"receipt":r,
         "legacy_cancellation":r is None,"unresolved_attempt_ids":unresolved,

@@ -26,7 +26,7 @@ def load(con):
     for seq,raw in rows:
         r=json.loads(raw)
         if (type(r) is not dict or r.get("schema")!=SCHEMA or seq!=previous["revision"]+1
-            or r.get("revision")!=seq or r.get("previous_sha256")!=previous["control_sha256"]
+            or type(r.get("revision")) is not int or r.get("revision")!=seq or r.get("previous_sha256")!=previous["control_sha256"]
             or (previous["state"],r.get("state")) not in (("OPEN","PAUSED"),("OPEN","EMERGENCY_STOPPED"),("PAUSED","EMERGENCY_STOPPED"),("PAUSED","OPEN"),("EMERGENCY_STOPPED","OPEN"))
             or r.get("control_sha256")!=digest({k:v for k,v in r.items() if k!="control_sha256"})
             or r.get("execution_allowed") is not False or r.get("grants_authority") is not False
@@ -69,7 +69,7 @@ def pause(con,expected_revision,seconds,now):
     if type(expected_revision) is not int or type(seconds) is not int or not 0<=seconds<=MAX_DRAIN_SECONDS:
         raise ValueError("autonomy_pause_request_invalid")
     old=load(con)
-    if old["revision"]!=expected_revision or old["state"]!="OPEN" or old["revision"]>=MAX_HISTORY:
+    if old["revision"]!=expected_revision or old["state"]!="OPEN" or old["revision"]>=MAX_HISTORY-1:
         raise PermissionError("autonomy_pause_revision_or_state_changed")
     if old["revision"] and current<expiry(old["changed_at"]):
         raise PermissionError("autonomy_pause_clock_regressed")
@@ -91,7 +91,7 @@ def drain(con,now,*,after="",limit=8):
     scheduler.tx(con);current=clock(now);control=load(con)
     if type(after) is not str or (after and (len(after)!=64 or any(c not in "0123456789abcdef" for c in after))) or type(limit) is not int or not 1<=limit<=32:
         raise ValueError("autonomy_drain_page_invalid")
-    if control["state"]!="OPEN" and current<expiry(control["changed_at"]):
+    if control["revision"] and current<expiry(control["changed_at"]):
         raise PermissionError("autonomy_drain_clock_regressed")
     ids=con.execute("SELECT task_id FROM cognitive_autonomy_tasks ORDER BY task_id LIMIT ?",(tasks.MAX_TASKS+1,)).fetchall()
     if len(ids)>tasks.MAX_TASKS:
@@ -115,9 +115,15 @@ def drain(con,now,*,after="",limit=8):
                 pending.append(aid)
         if current<expiry(task["changed_at"]) or (hold and current<expiry(hold["reported_at"])):
             raise PermissionError("autonomy_drain_clock_regressed")
-        if task["state"]=="RESERVED" or pending or hold or lock:
+        retained_uncertainty=[]
+        for (raw,) in con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? ORDER BY revision",(tid,)):
+            event=tasks.verify(raw,"event_sha256")
+            if event["reason"]=="dispatch_uncertain":
+                retained_uncertainty.append(event["event_sha256"])
+        if task["state"]=="RESERVED" or pending or hold or lock or retained_uncertainty:
             unresolved.append({"task_id":tid,"state":task["state"],"task_sha256":task["task_sha256"],
                 "pending_attempt_ids":pending,"hold_sha256":hold["receipt_sha256"] if hold else None,
+                "uncertainty_event_sha256":retained_uncertainty,
                 "conflict_lock_sha256":lock["lock_sha256"] if lock else None})
     timed_out=control["state"]!="OPEN" and current>=expiry(control["drain_deadline"])
     state="OPEN" if control["state"]=="OPEN" else ("DRAINED_LOCAL" if not unresolved else ("HELD_UNRESOLVED" if timed_out else "DRAINING"))

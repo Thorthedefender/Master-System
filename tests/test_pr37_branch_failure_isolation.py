@@ -24,6 +24,12 @@ class IsolationTests(unittest.TestCase):
         self.assertFalse(r["automatic_retry_allowed"])
     def test_no_native_completion_invention(self):
         with self.assertRaises(PermissionError):classify(graph(),{"a":"verified_completed"})
+    def test_truthy_nonboolean_model_cannot_admit_completion(self):
+        for flag in (1,'true',[],None):
+            with self.assertRaises(ValueError):classify(graph(),{'a':'verified_completed'},isolated_model=flag)
+    def test_conflicting_conditional_projection_denied(self):
+        c={'evidence':{'plan_graph':graph(),'plan_branches':{'excluded_steps':['b'],'held_steps':['b']}}}
+        with self.assertRaises(ValueError):from_recovery(c,[])
     def test_completion_requires_prerequisites(self):
         with self.assertRaises(ValueError):classify(graph(),{"c":"verified_completed"},isolated_model=True)
     def test_cannot_exclude_required(self):

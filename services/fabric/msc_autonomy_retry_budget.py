@@ -22,7 +22,7 @@ def validate(con,sid,classifications,now):
     rows=con.execute("SELECT ordinal,attempt_id,receipt_json FROM cognitive_autonomy_retry_debits WHERE schedule_id=? ORDER BY ordinal LIMIT ?",(sid,LIMIT+1)).fetchall()
     if len(rows)>LIMIT or len(expected)!=len(classifications) or len(rows)!=len(expected):
         raise ValueError("autonomy_retry_budget_history_mismatch")
-    prior=digest([SCHEMA,binding]);at=None
+    prior=digest([SCHEMA,binding]);at=None;ordered=[]
     for i,(ordinal,aid,raw) in enumerate(rows,1):
         r=json.loads(raw);failure=expected.pop(aid,None)
         if failure is None or type(r) is not dict:
@@ -30,6 +30,7 @@ def validate(con,sid,classifications,now):
         task=tasks.load(con,failure["task_id"])
         if ({k:task[k] for k in binding}!=binding or failure["disposition"]!="LOCAL_TRANSIENT"
             or r.get("schema")!=SCHEMA or r.get("scope")!=binding
+            or any(type(r.get(k)) is not int for k in ("ordinal","generation","limit","remaining"))
             or (ordinal,r.get("ordinal"),r.get("attempt_id"))!=(i,i,aid)
             or r.get("classification_sha256")!=failure["receipt_sha256"]
             or r.get("task_id")!=task["task_id"] or r.get("generation")!=failure["generation"]
@@ -43,9 +44,9 @@ def validate(con,sid,classifications,now):
         changed=expiry(r["recorded_at"])
         if changed>current or (at is not None and changed<at):
             raise PermissionError("autonomy_retry_debit_clock_regressed")
-        prior=r["debit_sha256"];at=changed
+        prior=r["debit_sha256"];at=changed;ordered.append(aid)
     return {"used":len(rows),"remaining":LIMIT-len(rows),"head_sha256":prior,
-            "last_recorded_at":scheduler.stamp(at) if at else None}
+            "last_recorded_at":scheduler.stamp(at) if at else None,"ordered_attempt_ids":ordered}
 
 def debit(con,classification,now):
     scheduler.tx(con);current=clock(now)

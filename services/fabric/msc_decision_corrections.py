@@ -25,7 +25,10 @@ def read_receipt(row):
     if (receipt.get("schema")!=SCHEMA or receipt.get("previous_cycle_id")!=row[0]
         or receipt.get("current_cycle_id")!=row[1] or receipt.get("correction_sha256")!=row[2]
         or receipt.get("correction_sha256")!=digest({k:v for k,v in receipt.items() if k!="correction_sha256"})
-        or receipt.get("execution_allowed") is not False):
+        or receipt.get("execution_allowed") is not False or receipt.get("grants_authority") is not False
+        or receipt.get("fresh_review_required") is not True or receipt.get("previous_review_reusable") is not False
+        or type(receipt.get("previous_sequence")) is not int or type(receipt.get("current_sequence")) is not int
+        or not 0<receipt["previous_sequence"]<receipt["current_sequence"]):
         raise ValueError("decision_correction_receipt_mismatch")
     return receipt
 
@@ -37,7 +40,7 @@ def record(con,previous,new,review,reason,*,previous_sequence,new_sequence,now):
     old=verify_cycle_outcome(previous)
     fresh=verify_cycle_outcome(new)
     if (type(previous_sequence) is not int or type(new_sequence) is not int
-        or previous_sequence>=new_sequence or a["cycle_id"]==b["cycle_id"]
+        or not 0<previous_sequence<new_sequence or a["cycle_id"]==b["cycle_id"]
         or a["scope_sha256"]!=b["scope_sha256"] or a["objective_sha256"]!=b["objective_sha256"]
         or review["cycle_id"]!=b["cycle_id"] or review["revision_sha256"]!=b["revision_sha256"]
         or review["operator_review_attested"] is not True or review["execution_approval"] is not False):
@@ -46,6 +49,13 @@ def record(con,previous,new,review,reason,*,previous_sequence,new_sequence,now):
              "review_disposition_changed":old["outcome"]!=fresh["outcome"]}
     if not changes[reason]:
         raise ValueError("decision_correction_reason_unsupported")
+    incoming=con.execute("SELECT previous_cycle_id,current_cycle_id,correction_sha256,receipt_json FROM cognitive_decision_corrections WHERE current_cycle_id=?",(a["cycle_id"],)).fetchone()
+    if incoming:
+        parent=read_receipt(incoming)
+        if (parent["current_sequence"]!=previous_sequence or parent.get("current_revision_sha256")!=a["revision_sha256"]
+            or parent.get("current_native_evidence_sha256")!=ae or parent.get("current_outcome_sha256")!=old["receipt_sha256"]
+            or parent.get("scope_sha256")!=a["scope_sha256"] or parent.get("objective_sha256")!=a["objective_sha256"]):
+            raise ValueError("decision_correction_chain_binding_mismatch")
     prior=con.execute("SELECT previous_cycle_id,current_cycle_id,correction_sha256,receipt_json FROM cognitive_decision_corrections WHERE previous_cycle_id=? OR current_cycle_id=?",(a["cycle_id"],b["cycle_id"])).fetchall()
     binding={"previous_cycle_id":a["cycle_id"],"current_cycle_id":b["cycle_id"],
         "previous_revision_sha256":a["revision_sha256"],"current_revision_sha256":b["revision_sha256"],

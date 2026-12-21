@@ -65,6 +65,16 @@ class SourceDependencyTests(unittest.TestCase):
         self.assertIsNotNone(cache.shared_get("fixture"))
         cache.evict_shared()
         self.assertIsNone(cache.shared_get("fixture"))
+    def test_inflight_cache_publication_cannot_repopulate_after_eviction(self):
+        from services.fabric import msc_replay_cache as cache
+        cache.evict_shared()
+        self.addCleanup(cache.evict_shared)
+        old=cache.shared_epoch()
+        cache.evict_shared()
+        cache.shared_put("old",b'{"facts":{}}',epoch=old)
+        self.assertIsNone(cache.shared_get("old"))
+        cache.shared_put("new",b'{"facts":{}}',epoch=cache.shared_epoch())
+        self.assertIsNotNone(cache.shared_get("new"))
     def test_dependency_receipt_tamper_holds(self):
         engine,state,args=fixture()
         cycle={"goal":args["goal"],"memory_recall":args["memory"],"world_context":args["world"],

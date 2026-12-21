@@ -31,7 +31,9 @@ def inspect(con,sid,now):
     tasks.require_no_dispatch_hold(con,sid)
     rows=tasks.require_no_pending_attempt(con,sid)
     journal=budget.validate(con,sid,rows,current)
-    rows.sort(key=lambda r:(expiry(r["recorded_at"]),r["attempt_id"]))
+    # The debit chain is the authoritative causal order, including equal timestamps.
+    by_id={r["attempt_id"]:r for r in rows}
+    rows=[by_id[aid] for aid in journal["ordered_attempt_ids"]]
     count=len(rows);not_before=None;last_delay=None
     if any(expiry(r["recorded_at"])>current for r in rows):
         raise PermissionError("autonomy_retry_clock_regressed")

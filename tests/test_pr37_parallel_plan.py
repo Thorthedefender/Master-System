@@ -24,6 +24,17 @@ class ParallelTests(unittest.TestCase):
     def test_missing_claim_holds_dependents(self):
         g,a,b,r,s=fixture();del a[1]["a"]
         self.assertEqual(waves(g,a,b,r,s)[1],["a","c"])
+    def test_uncertain_exclusion_preserved_and_propagated(self):
+        g,a,b,r,s=fixture();b.update(held_steps=['a'],excluded_steps=['a'])
+        rows,held,_=waves(g,a,b,r,s)
+        self.assertEqual(held,['a','c']);self.assertEqual([x['step_ids'] for x in rows],[['b']])
+    def test_excluded_prerequisite_holds_descendant(self):
+        g,a,b,r,s=fixture();b['excluded_steps']=['a']
+        rows,held,_=waves(g,a,b,r,s)
+        self.assertEqual(held,['c']);self.assertEqual([x['step_ids'] for x in rows],[['b']])
+    def test_unknown_branch_binding_denied(self):
+        g,a,b,r,s=fixture();b['held_steps']=['unknown']
+        with self.assertRaises(ValueError):waves(g,a,b,r,s)
     def test_missing_envelope_holds_all(self):
         g,a,b,r,s=fixture()
         self.assertEqual(waves(g,a,b,None,s)[1],["a","b","c"])

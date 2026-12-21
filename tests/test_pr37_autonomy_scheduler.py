@@ -6,6 +6,7 @@ from datetime import timedelta
 from pathlib import Path
 from services.fabric import msc_autonomy_scheduler as s
 from services.fabric import msc_autonomy_modes as m
+from services.fabric.msc_goal_normalization import digest
 from tests.test_pr37_autonomy_modes import NOW,grant,change,env
 
 def definition(**kwargs):
@@ -61,6 +62,20 @@ class SchedulerTests(unittest.TestCase):
         r=self.nominate(now=now)
         self.assertEqual(r["sequence"],1)
         with self.assertRaises(PermissionError):self.nominate(now=now)
+    def test_deleted_registry_row_cannot_reset_schedule(self):
+        self.apply([definition()]);self.con.execute('DELETE FROM cognitive_autonomy_schedules')
+        with self.assertRaises(ValueError):self.apply([definition()],1)
+    def test_deleted_tombstone_cannot_reset_schedule(self):
+        self.apply([definition()]);self.apply([],1);self.con.execute('DELETE FROM cognitive_autonomy_schedules')
+        with self.assertRaises(ValueError):self.apply([definition()],2)
+    def test_resealed_definition_change_denied(self):
+        self.apply([definition()]);r=s.schedule_row(self.con,'schedule-one')[0]
+        r['definition']['interval_seconds']=120;r['schedule_sha256']=digest({k:v for k,v in r.items() if k!='schedule_sha256'})
+        self.con.execute('UPDATE cognitive_autonomy_schedules SET receipt_json=?',(json.dumps(r,sort_keys=True),))
+        with self.assertRaises(ValueError):s.schedule_row(self.con,'schedule-one')
+    def test_boolean_config_pin_denied(self):
+        self.apply([definition()]);pin=s.schedule_row(self.con,'schedule-one')[0]
+        with self.assertRaises(PermissionError):s.nominate(self.con,'schedule-one',True,pin['schedule_sha256'],NOW+timedelta(seconds=60),environ=self.policy(definition()))
     def test_corrupted_schedule_fails_closed(self):
         self.apply([definition()])
         self.con.execute("UPDATE cognitive_autonomy_schedules SET receipt_json='{}'")

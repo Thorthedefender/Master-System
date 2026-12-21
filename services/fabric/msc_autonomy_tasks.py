@@ -8,7 +8,7 @@ worker and verified completion adapter exist.
 import json
 from types import MappingProxyType
 from services.fabric.msc_goal_normalization import digest
-from services.fabric.msc_plan_approval import ID,expiry
+from services.fabric.msc_plan_approval import ID,HEX,expiry
 from services.fabric.msc_autonomy_modes import clock,status
 from services.fabric.msc_autonomy_allowlist import ALLOW
 from services.fabric import msc_autonomy_scheduler as scheduler
@@ -104,7 +104,20 @@ def load(con,task_id):
         or state not in LEGAL or type(revision) is not int or not 1<=revision<=MAX_EVENTS
         or task["native_worker_claimed"] is not False or task["actual_outcome_verified"] is not False):
         raise ValueError("autonomy_task_binding_invalid")
-    expiry(task["expires_at"])
+    created=expiry(task["created_at"]);deadline=expiry(task["expires_at"])
+    nomination=scheduler.historical_nomination(con,sid,seq)
+    cfg_row=con.execute("SELECT receipt_json FROM cognitive_autonomy_schedule_config WHERE revision=?",(nomination["config_revision"],)).fetchone()
+    if cfg_row is None:
+        raise ValueError("autonomy_task_config_missing")
+    cfg=scheduler.checked(cfg_row[0],"config_sha256")
+    definitions=[d for d in cfg["definitions"] if d["schedule_id"]==sid]
+    from datetime import timedelta
+    if (len(definitions)!=1 or not definitions[0]["enabled"] or task["config_revision"]!=nomination["config_revision"]
+        or task["config_sha256"]!=cfg["config_sha256"] or task["nomination_sha256"]!=nomination["nomination_sha256"]
+        or task["mode_sha256"]!=nomination["mode_sha256"] or any(task[k]!=definitions[0][k] for k in ("owner","project","action"))
+        or deadline!=expiry(nomination["nominated_at"])+timedelta(seconds=definitions[0]["interval_seconds"])
+        or not expiry(nomination["nominated_at"])<=created<deadline):
+        raise ValueError("autonomy_task_nomination_binding_invalid")
     events=con.execute("SELECT revision,receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? ORDER BY revision LIMIT 65",(task_id,)).fetchall()
     if len(events)!=revision:
         raise ValueError("autonomy_task_event_count_invalid")
@@ -112,7 +125,7 @@ def load(con,task_id):
     for expected,(rev,event_raw) in enumerate(events,1):
         e=verify(event_raw,"event_sha256")
         event_at=expiry(e["changed_at"])
-        if (rev!=expected or e["revision"]!=rev or e["task_id"]!=task_id
+        if (rev!=expected or type(e["revision"]) is not int or e["revision"]!=rev or e["task_id"]!=task_id
             or e["nomination_sha256"]!=task["nomination_sha256"]
             or e["previous_event_sha256"]!=prior or e["from_state"]!=prev_state
             or (at is not None and event_at<at)):
@@ -122,6 +135,8 @@ def load(con,task_id):
                 raise ValueError("autonomy_task_genesis_invalid")
         elif e["reason"] not in NATIVE_REASONS.get((prev_state,e["to_state"]),()):
             raise ValueError("autonomy_task_transition_invalid")
+        if (e["to_state"]=="EXPIRED" and event_at<deadline) or (e["to_state"] in ("QUEUED","RESERVED") and event_at>=deadline) or (rev==MAX_EVENTS and e["to_state"] not in TERMINAL):
+            raise ValueError("autonomy_task_event_deadline_or_budget_invalid")
         if e["reason"]=="dependency_declared":
             from services.fabric.msc_plan_approval import HEX
             if rev!=2 or dependency_pin is not None or type(e.get("dependency_sha256")) is not str or not HEX.fullmatch(e["dependency_sha256"]):
@@ -221,6 +236,10 @@ def materialize(con,nomination,now,*,environ=None):
 def require_no_dispatch_hold(con,sid):
     if con.execute("SELECT 1 FROM cognitive_autonomy_dispatch_holds WHERE schedule_id=? LIMIT 1",(sid,)).fetchone():
         raise PermissionError("autonomy_dispatch_reconciliation_required")
+    # A lost hold row cannot clear a schedule whose retained task event records uncertainty.
+    if con.execute("""SELECT 1 FROM cognitive_autonomy_task_events e JOIN cognitive_autonomy_tasks t ON t.task_id=e.task_id
+        WHERE t.schedule_id=? AND json_extract(e.receipt_json,'$.reason')='dispatch_uncertain' LIMIT 1""",(sid,)).fetchone():
+        raise PermissionError("autonomy_dispatch_reconciliation_required")
 
 def require_no_pending_attempt(con,sid):
     # Row existence alone cannot establish a valid acknowledgment.
@@ -244,12 +263,13 @@ def require_no_pending_attempt(con,sid):
             raise PermissionError("autonomy_attempt_reconciliation_required")
     transient=[]
     for aid,tid,generation,raw,ack_raw in rows:
-        start=attempts.verify(raw)
+        pair=attempts.load(con,aid)
+        start=pair["start"]
         if (start["attempt_id"],start["task_id"],start["schedule_id"],start["generation"])!=(aid,tid,sid,generation) or aid!=attempts.identity(tid,generation) or start["phase"]!="STARTED" or start["reason"]!="local_review_started":
             raise ValueError("autonomy_attempt_binding_invalid")
         if ack_raw is None:
             raise PermissionError("autonomy_attempt_reconciliation_required")
-        ack=attempts.verify(ack_raw)
+        ack=pair["ack"]
         if (ack["attempt_id"]!=aid or ack["start_sha256"]!=start["receipt_sha256"]
             or ack["phase"]!="ACKNOWLEDGED" or ack["reason"] not in attempts.ACKS
             or expiry(ack["recorded_at"])<expiry(start["recorded_at"])):

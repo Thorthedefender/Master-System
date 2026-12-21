@@ -1,4 +1,6 @@
 import sqlite3
+import json
+from services.fabric.msc_goal_normalization import digest
 import unittest
 from datetime import timedelta
 from services.fabric import msc_autonomy_dispatch_uncertainty as u
@@ -55,7 +57,17 @@ class UncertaintyTests(unittest.TestCase):
         self.con.execute("UPDATE cognitive_autonomy_dispatch_holds SET receipt_json='{}'")
         with self.assertRaises(ValueError):u.inventory(self.con)
         with self.assertRaises(PermissionError):t.require_no_dispatch_hold(self.con,self.task["schedule_id"])
+    def test_resealed_hold_phase_or_generation_denied(self):
+        original=self.report(self.claim())
+        for change in ({'phase':'CLEARED'},{'generation':True},{'nomination_sha256':'0'*64}):
+            r={**original,**change};r['receipt_sha256']=digest({k:v for k,v in r.items() if k!='receipt_sha256'})
+            self.con.execute('UPDATE cognitive_autonomy_dispatch_holds SET receipt_json=?',(json.dumps(r),))
+            with self.assertRaises(ValueError):u.load(self.con,self.task['task_id'])
+    def test_report_replay_clock_regression_denied(self):
+        r=self.claim();self.report(r,now=self.now+timedelta(seconds=1))
+        with self.assertRaises(PermissionError):self.report(r)
     def test_task_event_fences_even_if_hold_row_removed(self):
         r=self.claim();self.report(r);p=t.load(self.con,r["task"]["task_id"])
         self.con.execute("DELETE FROM cognitive_autonomy_dispatch_holds")
+        with self.assertRaises(PermissionError):t.require_no_dispatch_hold(self.con,self.task['schedule_id'])
         with self.assertRaises(PermissionError):self.transition("QUEUED","review_revalidated",p)

@@ -42,7 +42,7 @@ SKILLS_PAGE = integrated.master.WEB / "routes" / "master" / "skills" / "index.ht
 ATTENTION_STORE = AttentionFabricStore(owned_path(integrated.master.STATE_DIR, "server_attention_integrated", "attention-fabric.sqlite3"), integrated.FABRIC_STORE)
 CURIOSITY_STORE = CuriosityFabricStore(owned_path(integrated.master.STATE_DIR, "server_attention_integrated", "curiosity-fabric.sqlite3"), integrated.FABRIC_STORE)
 CONFLICT_STORE = ConflictResolutionStore(owned_path(integrated.master.STATE_DIR, "server_attention_integrated", "conflict-resolution.sqlite3"), integrated.FABRIC_STORE)
-DECISION_STORE = DecisionEvidenceStore(owned_path(integrated.master.STATE_DIR, "server_attention_integrated", "decision-evidence.sqlite3"), integrated.FABRIC_STORE)
+DECISION_STORE = DecisionEvidenceStore(owned_path(integrated.master.STATE_DIR, "server_attention_integrated", "decision-evidence.sqlite3"), integrated.FABRIC_STORE, cycle_engine=integrated.CYCLE_ENGINE)
 HOMEOSTASIS_STORE = HomeostasisResourceStore(owned_path(integrated.master.STATE_DIR, "server_attention_integrated", "homeostasis-resource.sqlite3"), integrated.FABRIC_STORE)
 SKILL_STORE = SkillSelectionStore(owned_path(integrated.master.STATE_DIR, "server_attention_integrated", "skill-selection.sqlite3"), integrated.MEMORY_STORE, integrated.FABRIC_STORE)
 COGNITIVE_RUNTIME = CognitiveRuntimeCoordinator(

@@ -16,7 +16,7 @@ from services.fabric.msc_plan_approval import expiry
 SCHEMA="MSC-AUTONOMY-RUN-1.0"
 POLICY="autonomy-review-run-v1"
 REASONS=frozenset({"review_closed","cancelled","corrected","superseded","rejected","expired",
-    "mode_changed","review_revoked","budget_policy_changed","clock_unverified"})
+    "mode_changed","review_revoked","budget_policy_changed","clock_unverified","admission_stopped"})
 DDL="""CREATE TABLE IF NOT EXISTS cognitive_autonomy_runs(
     run_id TEXT PRIMARY KEY REFERENCES cognitive_autonomy_budgets(run_id),
     cycle_id TEXT NOT NULL UNIQUE REFERENCES cognitive_cycles(cycle_id),
@@ -178,6 +178,46 @@ def recover(con,run_id,now,*,environ=None):
         "automatic_resume_allowed":False,"external_execution_recovered":False,
         "execution_allowed":False,"grants_authority":False}
 
+
+def stop_inventory(con,now):
+    """Pin every retained logical run; no physical-worker quiescence claim."""
+    budget.require_tx(con);current=modes.clock(now)
+    rows=con.execute("SELECT run_id FROM cognitive_autonomy_runs ORDER BY run_id LIMIT 1025").fetchall()
+    if len(rows)>1024:
+        raise ValueError("autonomy_stop_run_inventory_limit")
+    heads=[];active=[]
+    for (rid,) in rows:
+        run,cp,terminal,_=load(con,rid)
+        if current<expiry(terminal["closed_at"] if terminal else cp["last_charged_at"]):
+            raise PermissionError("autonomy_stop_run_clock_regressed")
+        heads.append([rid,run["run_sha256"],cp["checkpoint_sha256"],terminal["terminal_sha256"] if terminal else None])
+        if terminal is None:
+            active.append(rid)
+    if con.execute("SELECT 1 FROM cognitive_autonomy_budgets b LEFT JOIN cognitive_autonomy_runs r ON b.run_id=r.run_id WHERE r.run_id IS NULL LIMIT 1").fetchone():
+        raise ValueError("autonomy_stop_orphan_budget")
+    return {"active_count":len(active),"active_run_ids":active[:32],"more_active_runs":len(active)>32,
+            "run_heads_sha256":digest(heads),"external_workers_stopped_verified":False}
+
+def reconcile_stopped(con,now,*,after="",limit=32):
+    """Bounded local run settlement after a committed stop; never resumes work."""
+    from services.fabric import msc_autonomy_pause as admission
+    budget.require_tx(con);current=modes.clock(now)
+    control=admission.load(con)
+    if control["state"]=="OPEN" or current<expiry(control["changed_at"]):
+        raise PermissionError("autonomy_stop_reconciliation_denied")
+    if type(limit) is not int or not 1<=limit<=32 or type(after) is not str or len(after)>160:
+        raise ValueError("autonomy_stop_reconciliation_limit")
+    rows=con.execute("SELECT run_id FROM cognitive_autonomy_runs WHERE terminal_json IS NULL AND run_id>? ORDER BY run_id LIMIT ?",(after,limit+1)).fetchall()
+    closed=[];held=[]
+    for (rid,) in rows[:limit]:
+        try:
+            receipt=close(con,rid,"admission_stopped",current)
+            closed.append([rid,receipt["terminal_sha256"]])
+        except (ValueError,PermissionError,KeyError,TypeError,OverflowError,sqlite3.Error):
+            held.append(rid)
+    return {"control_sha256":control["control_sha256"],"closed":closed,"held":held,
+            "next_after":rows[limit-1][0] if len(rows)>limit else None,
+            "external_workers_stopped_verified":False,"execution_allowed":False,"grants_authority":False}
 
 def close_mode_mismatches(con,mode,now,*,after="",limit=32):
     """Close incompatible *local review runs*, not external workers.

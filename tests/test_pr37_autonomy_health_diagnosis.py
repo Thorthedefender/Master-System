@@ -69,3 +69,16 @@ class HealthDiagnosisTests(unittest.TestCase):
         self.assertFalse(stale["current_sample_verified"])
         self.assertFalse(stale["diagnosis_actionable"])
         self.assertEqual(stale["active"],fresh["active"])
+
+    def test_supplied_sample_is_not_native_measurement(self):
+        self.record(0);self.record(30)
+        current=self.now+timedelta(seconds=30)
+        result=h.inventory(self.con,current,environ=self.e)
+        self.assertTrue(result["current_sample_verified"])
+        self.assertFalse(result["current_native_measurement"])
+        self.assertEqual(result["measurement_source"],"supplied_sample")
+        self.assertEqual(result["currently_confirmed_metrics"],["disk_headroom"])
+        with patch.object(h.resources,"measure",return_value=self.bad):
+            native=h.record(self.con,self.now+timedelta(seconds=60),environ=self.e)
+        self.assertEqual(native["measurement_source"],"native_host")
+        self.assertTrue(h.inventory(self.con,self.now+timedelta(seconds=60),environ=self.e)["current_native_measurement"])

@@ -201,6 +201,7 @@ def validate_history_head(con,r,last):
                 or receipt.get("definition_sha256")!=digest(d)
                 or expiry(receipt["expires_at"])!=expiry(receipt["nominated_at"])+timedelta(seconds=d["interval_seconds"])))):
             raise ValueError("scheduler_history_config_changed")
+        missed_runs.verify_retained(d,receipt)
         if previous is not None and (seq!=previous["sequence"]+1
             or receipt.get("previous_nomination_sha256")!=previous["nomination_sha256"]
             or expiry(receipt["due_at"])<=expiry(previous["nominated_at"])

@@ -58,12 +58,31 @@ def require_idle(con,definition,now,*,environ=None,exclude_task_id=None,check_du
     rows=con.execute("SELECT task_id FROM cognitive_autonomy_tasks ORDER BY task_id LIMIT ?",(tasks.MAX_TASKS+1,)).fetchall()
     if len(rows)>tasks.MAX_TASKS:
         raise ValueError("autonomy_idle_task_registry_limit")
+    excluded=False
     for (tid,) in rows:
-        if tid==exclude_task_id:
-            continue
         task=tasks.load(con,tid)
+        if tid==exclude_task_id:
+            if (task["state"] in tasks.TERMINAL or (task["schedule_id"],task["owner"],task["project"],task["action"])!=
+                (definition["schedule_id"],definition["owner"],definition["project"],definition["action"])):
+                raise PermissionError("autonomy_idle_exclusion_invalid")
+            excluded=True
+            continue
         if task["state"] not in tasks.TERMINAL:
             raise PermissionError("autonomy_idle_work_present")
+    if exclude_task_id is not None and not excluded:
+        raise PermissionError("autonomy_idle_exclusion_invalid")
+    # Orphaned evidence is unresolved work, even if foreign keys were disabled
+    # by a legacy writer. Isolated fixtures need not install lease/run tables.
+    pairs=(("cognitive_autonomy_task_events","task_id","cognitive_autonomy_tasks","task_id"),
+        ("cognitive_autonomy_attempts","task_id","cognitive_autonomy_tasks","task_id"),
+        ("cognitive_autonomy_attempt_acks","attempt_id","cognitive_autonomy_attempts","attempt_id"),
+        ("cognitive_autonomy_retry_classifications","attempt_id","cognitive_autonomy_attempts","attempt_id"),
+        ("cognitive_autonomy_retry_debits","attempt_id","cognitive_autonomy_attempts","attempt_id"),
+        ("cognitive_autonomy_cancellations","task_id","cognitive_autonomy_tasks","task_id"),
+        ("cognitive_autonomy_dependencies","child_task_id","cognitive_autonomy_tasks","task_id"))
+    for table,key,parent,parent_key in pairs:
+        if con.execute(f"SELECT 1 FROM {table} e LEFT JOIN {parent} p ON e.{key}=p.{parent_key} WHERE p.{parent_key} IS NULL LIMIT 1").fetchone():
+            raise PermissionError("autonomy_idle_orphan_evidence")
     for table in ("cognitive_autonomy_conflict_locks","cognitive_autonomy_dispatch_holds"):
         if con.execute("SELECT 1 FROM "+table+" WHERE task_id!=? LIMIT 1",(exclude_task_id or "",)).fetchone():
             raise PermissionError("autonomy_idle_unresolved_work")
@@ -71,7 +90,7 @@ def require_idle(con,definition,now,*,environ=None,exclude_task_id=None,check_du
         ON a.attempt_id=k.attempt_id WHERE k.attempt_id IS NULL AND a.task_id!=? LIMIT 1""",(exclude_task_id or "",)).fetchone():
         raise PermissionError("autonomy_idle_unresolved_work")
     if con.execute("""SELECT 1 FROM cognitive_autonomy_task_events
-        WHERE json_extract(receipt_json,'$.reason')='dispatch_uncertain' LIMIT 1""").fetchone():
+        WHERE json_extract(receipt_json,'$.reason') IN ('dispatch_uncertain','retry_classification_hold') LIMIT 1""").fetchone():
         raise PermissionError("autonomy_idle_unresolved_work")
     from services.fabric import msc_autonomy_runs as runs
     if runs.stop_inventory(con,current)["active_count"]:
@@ -86,6 +105,11 @@ def require_idle(con,definition,now,*,environ=None,exclude_task_id=None,check_du
                 raise PermissionError("autonomy_idle_schedule_missing")
             if row[0]["config_sha256"]!=cfg["config_sha256"] or row[0]["definition"]!=other:
                 raise ValueError("autonomy_idle_schedule_binding_invalid")
+            last=row[1]
+            if (last and last.get("nomination_disposition","NOMINATED")=="NOMINATED"
+                and last["config_revision"]==cfg["revision"] and current<expiry(row[0]["next_due"])
+                and not con.execute("SELECT 1 FROM cognitive_autonomy_tasks WHERE task_id=?",(tasks.identity(last),)).fetchone()):
+                raise PermissionError("autonomy_idle_ordinary_nomination_pending")
             if current>=expiry(row[0]["next_due"]) and windows.assess(other,current)["allowed"]:
                 raise PermissionError("autonomy_idle_ordinary_due_work")
     return {"schema":SCHEMA,"grant_id":g["grant_id"],"grant_sha256":digest(g),"grant_expires_at":g["expires_at"],

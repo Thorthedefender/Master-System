@@ -70,3 +70,10 @@ class AutonomyModeTests(unittest.TestCase):
     def test_rollback_preserves_off(self):
         self.con.execute("BEGIN IMMEDIATE");change(self.con,grant());self.con.rollback()
         self.assertEqual(status(self.con,environ=env(grant()),now=NOW)["effective_mode"],"OFF")
+
+    def test_failed_mode_readback_preserves_off(self):
+        self.con.execute("BEGIN IMMEDIATE")
+        self.con.execute("CREATE TRIGGER corrupt_mode AFTER INSERT ON cognitive_autonomy_modes BEGIN UPDATE cognitive_autonomy_modes SET receipt_json='{}'; END")
+        with self.assertRaises(ValueError):change(self.con,grant())
+        self.assertEqual(status(self.con,environ=env(grant()),now=NOW)["effective_mode"],"OFF")
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_autonomy_modes").fetchone()[0],0)

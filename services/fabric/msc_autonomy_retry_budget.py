@@ -18,11 +18,34 @@ def scope(con,sid):
     d=row[0]["definition"]
     return {"schedule_id":sid,"owner":d["owner"],"project":d["project"],"action":d["action"]}
 
-def validate(con,sid,classifications,now):
+def validate(con,sid,classifications,now,*,pending_attempt_id=None):
     scheduler.tx(con);current=clock(now);binding=scope(con,sid)
     if type(classifications) is not list or len(classifications)>LIMIT:
         raise ValueError("autonomy_retry_budget_history_mismatch")
     expected={r["attempt_id"]:r for r in classifications}
+    # Independently enumerate retained transient acknowledgments. A caller
+    # cannot hide an acknowledged failure by supplying an empty list.
+    from services.fabric import msc_autonomy_attempts as attempts
+    from services.fabric import msc_autonomy_retry_classification as retry
+    candidates=con.execute("""SELECT a.attempt_id FROM cognitive_autonomy_attempts a
+        JOIN cognitive_autonomy_retry_classifications c ON a.attempt_id=c.attempt_id
+        WHERE a.schedule_id=? ORDER BY a.attempt_id LIMIT ?""",(sid,tasks.MAX_TASKS*attempts.MAX_ATTEMPTS+1)).fetchall()
+    if len(candidates)>tasks.MAX_TASKS*attempts.MAX_ATTEMPTS:
+        raise ValueError("autonomy_retry_budget_history_mismatch")
+    retained={}
+    for (aid,) in candidates:
+        pair=attempts.load(con,aid)
+        if pair["ack"] is None or pair["ack"]["reason"]!="local_failure_classified":
+            raise ValueError("autonomy_retry_budget_classification_unacknowledged")
+        failure=retry.load(con,pair["start"],pair["ack"])
+        if failure["disposition"]=="LOCAL_TRANSIENT":
+            retained[aid]=failure
+    if pending_attempt_id is not None:
+        if pending_attempt_id not in retained:
+            raise ValueError("autonomy_retry_budget_pending_failure_missing")
+        retained.pop(pending_attempt_id)
+    if retained!=expected:
+        raise ValueError("autonomy_retry_budget_history_mismatch")
     rows=con.execute("SELECT ordinal,attempt_id,receipt_json FROM cognitive_autonomy_retry_debits WHERE schedule_id=? ORDER BY ordinal LIMIT ?",(sid,LIMIT+1)).fetchall()
     if len(rows)>LIMIT or len(expected)!=len(classifications) or len(rows)!=len(expected):
         raise ValueError("autonomy_retry_budget_history_mismatch")
@@ -65,7 +88,7 @@ def debit(con,classification,now):
     existing=con.execute("SELECT 1 FROM cognitive_autonomy_retry_debits WHERE attempt_id=?",(aid,)).fetchone()
     if existing:
         return validate(con,sid,rows,current)
-    old=validate(con,sid,[r for r in rows if r["attempt_id"]!=aid],current)
+    old=validate(con,sid,[r for r in rows if r["attempt_id"]!=aid],current,pending_attempt_id=aid)
     if not old["remaining"]:
         raise PermissionError("autonomy_retry_budget_exhausted")
     if old["last_recorded_at"] and current<expiry(old["last_recorded_at"]):

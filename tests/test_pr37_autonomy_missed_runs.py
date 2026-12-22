@@ -66,3 +66,26 @@ class MissedRunTests(unittest.TestCase):
         self.assertEqual(result["skipped"][0]["skipped_slot_count"],3)
         self.assertFalse(result["task_created"])
         self.assertEqual(s.settle_missed(self.con,now,environ=self.policy(d))["skipped"],[])
+
+    def test_resealed_skip_cannot_be_reinterpreted_as_nomination(self):
+        import json
+        d=definition(missed_run_policy="skip_missed")
+        self.apply([d]);now=NOW+timedelta(seconds=180)
+        receipt=self.nominate(now=now,environ=self.policy(d))
+        receipt["nomination_disposition"]="NOMINATED"
+        receipt=s.seal({k:v for k,v in receipt.items() if k!="nomination_sha256"},"nomination_sha256")
+        head=s.schedule_row(self.con,"schedule-one")[0]
+        head["last_nomination_sha256"]=receipt["nomination_sha256"]
+        head=s.seal({k:v for k,v in head.items() if k!="schedule_sha256"},"schedule_sha256")
+        self.con.execute("UPDATE cognitive_autonomy_nomination_history SET receipt_json=?",(json.dumps(receipt,sort_keys=True),))
+        self.con.execute("UPDATE cognitive_autonomy_schedules SET last_nomination_json=?,receipt_json=?",
+            (json.dumps(receipt,sort_keys=True),json.dumps(head,sort_keys=True)))
+        with self.assertRaisesRegex(ValueError,"missed_receipt_mismatch"):
+            t.materialize(self.con,receipt,now,environ=self.policy(d))
+
+    def test_missed_receipt_rejects_boolean_integer_and_partial_fields(self):
+        d=definition();receipt={"due_at":s.stamp(NOW),"nominated_at":s.stamp(NOW),**m.assess(d,s.stamp(NOW),NOW)}
+        self.assertTrue(m.verify_retained(d,receipt))
+        with self.assertRaises(ValueError):m.verify_retained(d,{**receipt,"catch_up_count":False})
+        receipt.pop("skipped_slot_count")
+        with self.assertRaises(ValueError):m.verify_retained(d,receipt)

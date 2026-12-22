@@ -30,6 +30,9 @@ def persist(con,receipt,now):
     con.execute("INSERT INTO cognitive_decision_feedback_receipts VALUES(?,?,?,?,?,?,?)",
         (receipt["feedback_sha256"],receipt["cycle_id"],receipt["revision_sha256"],receipt["source_kind"],
          receipt["source_sha256"],json.dumps(receipt,sort_keys=True),now))
+    saved=con.execute("SELECT feedback_sha256,revision_sha256,receipt_json FROM cognitive_decision_feedback_receipts WHERE cycle_id=? AND source_kind=? AND source_sha256=?",(receipt["cycle_id"],receipt["source_kind"],receipt["source_sha256"])).fetchone()
+    if saved is None or saved[0]!=receipt["feedback_sha256"] or saved[1]!=receipt["revision_sha256"] or json.loads(saved[2])!=receipt:
+        raise ValueError("decision_feedback_write_postcondition")
     return receipt
 
 def base(cycle,kind,source):
@@ -58,7 +61,7 @@ def reported(con,cycle,feedback_id,score,now):
         "verified_outcome":None,"prediction_error":None,"adjustment_proposal":
         proposal("negative_unverified_report_requires_investigation") if score<0 else None},now)
 
-def observed(con,cycle,receipt,now):
+def observation_material(con,cycle,receipt):
     source=receipt.get("observation_sha256")
     if (receipt.get("schema")!=OBSERVATION_SCHEMA or type(source) is not str or source!=digest({k:v for k,v in receipt.items() if k!="observation_sha256"})
         or receipt.get("cycle_id")!=cycle["cycle_id"] or receipt.get("execution_confirmed") is not False
@@ -90,8 +93,50 @@ def observed(con,cycle,receipt,now):
     expected="diverged" if "diverged" in statuses else "unknown" if "unknown" in statuses else "matched_projection_only"
     if receipt["status"]!=expected:
         raise ValueError("decision_feedback_status_mismatch")
-    return persist(con,{**material,"step_id":receipt["step_id"],"target_count":len(statuses),
+    return {**material,"step_id":receipt["step_id"],"target_count":len(statuses),
         "matched_projection_count":statuses.count("matched_projection"),
         "diverged_projection_count":statuses.count("diverged"),"unknown_projection_count":statuses.count("unknown"),
         "observed_projection_status":expected,"verified_outcome":None,"prediction_error":None,
-        "adjustment_proposal":proposal("projection_discrepancy_requires_effect_reconciliation") if expected!="matched_projection_only" else None},now)
+        "adjustment_proposal":proposal("projection_discrepancy_requires_effect_reconciliation") if expected!="matched_projection_only" else None}
+
+
+def observed(con,cycle,receipt,now):
+    return persist(con,observation_material(con,cycle,receipt),now)
+
+
+def review_inventory(con,cycle):
+    """Redacted read-only evidence inventory. Recompute projection counts
+    from retained native observations rather than trusting feedback totals.
+    """
+    rev=verify_cycle_plan_revision(cycle)
+    rows=con.execute("""SELECT feedback_sha256,revision_sha256,source_kind,source_sha256,receipt_json
+        FROM cognitive_decision_feedback_receipts WHERE cycle_id=? ORDER BY feedback_sha256 LIMIT 129""",(cycle["cycle_id"],)).fetchall()
+    if len(rows)>128:
+        return {"status":"inventory_budget_exceeded","native_outcome_verified":False,"policy_changed":False}
+    counts={"caller_reports":0,"native_projection_observations":0,"review_adjustment_proposals":0}
+    for pin,revision,kind,source,raw in rows:
+        r=json.loads(raw)
+        if (r.get("feedback_sha256")!=pin or pin!=digest({k:v for k,v in r.items() if k!="feedback_sha256"})
+            or revision!=rev["revision_sha256"] or r.get("revision_sha256")!=revision or r.get("scope_sha256")!=rev["scope_sha256"]
+            or r.get("cycle_id")!=cycle["cycle_id"] or r.get("source_kind")!=kind or r.get("source_sha256")!=source
+            or any(r.get(k) is not False for k in ("native_effect_verified","policy_changed","learning_dispatched","automatic_adjustment_allowed","execution_allowed","grants_authority"))
+            or r.get("verified_outcome") is not None or r.get("prediction_error") is not None):
+            raise ValueError("decision_feedback_inventory_binding")
+        if kind=="native_projection_observation":
+            row=con.execute("SELECT receipt_json FROM cognitive_effect_divergences WHERE cycle_id=? AND step_id=? AND observation_sha256=?",(cycle["cycle_id"],r["step_id"],source)).fetchone()
+            if row is None or observation_material(con,cycle,json.loads(row[0]))!={k:v for k,v in r.items() if k!="feedback_sha256"}:
+                raise ValueError("decision_feedback_inventory_observation")
+            counts["native_projection_observations"]+=1
+        elif kind=="unverified_caller_report":
+            score=r["reported_score"]
+            if type(score) not in (int,float) or not -1<=score<=1 or not math.isfinite(score):
+                raise ValueError("decision_feedback_inventory_score")
+            expected={**base(cycle,kind,source),"reported_score":score,"observed_projection_status":None,
+                "verified_outcome":None,"prediction_error":None,"adjustment_proposal":proposal("negative_unverified_report_requires_investigation") if score<0 else None}
+            if expected!={k:v for k,v in r.items() if k!="feedback_sha256"}:
+                raise ValueError("decision_feedback_inventory_report")
+            counts["caller_reports"]+=1
+        else:
+            raise ValueError("decision_feedback_inventory_kind")
+        counts["review_adjustment_proposals"]+=int(r["adjustment_proposal"] is not None)
+    return {"status":"local_inventory_verified",**counts,"native_outcome_verified":False,"policy_changed":False}

@@ -1156,7 +1156,7 @@ class CognitiveCycleEngine:
                 raise PermissionError("plan_review_grant_changed")
             require_current_validity(stored,datetime.now(timezone.utc))
             receipt=plan_review_receipt(stored,current)
-            corrections.require_not_corrected(con,stored["cycle_id"])
+            corrections.require_current_chain(con,stored["cycle_id"])
             if not cancellation_recording or record:
                 cancellation.require_active(con,stored["cycle_id"])
             if record or not (pause_recording or cancellation_recording):
@@ -1433,7 +1433,7 @@ class CognitiveCycleEngine:
                     pin=revision_ledger.verify_registered(con,cycle)
                     if not pin["declared"] or pin["scope_admitted"] is not True:
                         result[cid]="not_applicable"
-                    elif corrections.verified_chain(con,cid):
+                    elif corrections.current_chain_status(con,cid)=="corrected":
                         result[cid]="corrected"
                     else:
                         result[cid]="denied" if rejections.matching(con,cycle) else "not_rejected"

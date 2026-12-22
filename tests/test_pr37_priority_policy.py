@@ -63,3 +63,17 @@ class PriorityPolicyTests(unittest.TestCase):
         with self.assertRaises(ValueError):fair_queue([m,m])
         item["metrics"]["review_priority"]["tier"]=4
         with self.assertRaises(ValueError):fair_queue([m])
+
+    def test_numeric_aliases_and_oversized_scores_denied(self):
+        r=row("bounded_plan",.5,hold=False)
+        r["metrics"]["review_priority"]["tier"]=True
+        with self.assertRaises(ValueError):ordered([r])
+        r=row("bounded_plan",10**1000)
+        with self.assertRaises(ValueError):ordered([r])
+
+    def test_duplicate_candidate_identity_across_matrices_denied(self):
+        from services.fabric.msc_priority_policy import fair_queue
+        a=row("evidence_first",.5)
+        with self.assertRaises(ValueError):ordered([a,a])
+        with self.assertRaises(ValueError):fair_queue([{"matrix_id":"a","candidates":[a]},
+            {"matrix_id":"b","candidates":[a]}])

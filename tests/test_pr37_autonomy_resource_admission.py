@@ -77,3 +77,8 @@ class ResourceTests(unittest.TestCase):
         self.release(claim)
         with self.assertRaisesRegex(PermissionError,"reservation_changed"):
             r.require_start_capacity(self.con,claim["task"],claim["lease"],self.now,sample=RESOURCE_SAMPLE)
+
+    def test_corrupt_retained_conflict_evidence_denies_capacity(self):
+        self.claim()
+        self.con.execute("UPDATE cognitive_autonomy_conflict_locks SET receipt_json='{}'")
+        with self.assertRaises(ValueError):r.occupied(self.con)

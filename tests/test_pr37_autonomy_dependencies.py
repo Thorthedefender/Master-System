@@ -91,3 +91,22 @@ class DependencyTests(unittest.TestCase):
     def test_duplicate_parent_denied(self):
         spec={"parent_task_id":self.parent["task_id"],"required_outcome":"LOCAL_REVIEW_RECORDED"}
         with self.assertRaises(ValueError):d.declare(self.con,self.child["task_id"],1,self.child["task_sha256"],[spec,spec],self.now,environ=self.e)
+
+    def test_progress_only_requeues_after_local_prerequisite(self):
+        child=self.declare()
+        first=d.progress(self.con,self.now,environ=self.e)
+        self.assertEqual(first["progressed"],[])
+        self.assertEqual(first["held"][0]["task_id"],child["task_id"])
+        self.complete_parent()
+        second=d.progress(self.con,self.now,environ=self.e)
+        self.assertEqual(second["progressed"][0]["task_id"],child["task_id"])
+        self.assertEqual(t.load(self.con,child["task_id"])["state"],"QUEUED")
+        self.assertFalse(second["worker_claimed"])
+        self.assertEqual(d.progress(self.con,self.now,environ=self.e)["progressed"],[])
+
+    def test_progress_never_substitutes_local_ack_for_verified_outcome(self):
+        child=self.declare("VERIFIED_OUTCOME")
+        self.complete_parent()
+        result=d.progress(self.con,self.now,environ=self.e)
+        self.assertEqual(result["progressed"],[])
+        self.assertEqual(t.load(self.con,child["task_id"]),child)

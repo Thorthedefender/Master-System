@@ -1,4 +1,5 @@
 """PR37-169: persistent pause and bounded, nonblocking local drain observation."""
+from services.fabric.msc_autonomy_atomic import atomic
 import json
 from datetime import timedelta
 from services.fabric.msc_autonomy_modes import clock
@@ -62,6 +63,7 @@ def require_open(con):
     if state!="OPEN":
         raise PermissionError("autonomy_admission_paused")
 
+@atomic
 def pause(con,expected_revision,seconds,now):
     """Trusted internal stop-only operation. No resume or execution capability."""
     from services.fabric import msc_autonomy_scheduler as scheduler
@@ -78,9 +80,11 @@ def pause(con,expected_revision,seconds,now):
         "automatic_resume":False,"execution_allowed":False,"grants_authority":False}
     r={**material,"control_sha256":digest(material)}
     con.execute("INSERT INTO cognitive_autonomy_admission_controls VALUES(?,?)",(r["revision"],json.dumps(r,sort_keys=True)))
+    if load(con)!=r:
+        raise ValueError("autonomy_pause_persistence_invalid")
     return r
 
-def drain(con,now,*,after="",limit=8):
+def drain(con,now,*,after="",limit=8,include_review_runs=False):
     """Report unresolved local reservations, attempts and effect holds; never wait."""
     from services.fabric import msc_autonomy_scheduler as scheduler
     from services.fabric import msc_autonomy_tasks as tasks
@@ -125,9 +129,16 @@ def drain(con,now,*,after="",limit=8):
                 "pending_attempt_ids":pending,"hold_sha256":hold["receipt_sha256"] if hold else None,
                 "uncertainty_event_sha256":retained_uncertainty,
                 "conflict_lock_sha256":lock["lock_sha256"] if lock else None})
+    run_inventory=None
+    if include_review_runs:
+        from services.fabric import msc_autonomy_runs as runs
+        run_inventory=runs.stop_inventory(con,current)
+    run_count=run_inventory["active_count"] if run_inventory is not None else 0
+    total_unresolved=len(unresolved)+run_count
     timed_out=control["state"]!="OPEN" and current>=expiry(control["drain_deadline"])
-    state="OPEN" if control["state"]=="OPEN" else ("DRAINED_LOCAL" if not unresolved else ("HELD_UNRESOLVED" if timed_out else "DRAINING"))
+    state="OPEN" if control["state"]=="OPEN" else ("DRAINED_LOCAL" if not total_unresolved else ("HELD_UNRESOLVED" if timed_out else "DRAINING"))
     page=[r for r in unresolved if r["task_id"]>after][:limit+1]
-    return {"control":control,"drain_state":state,"unresolved_count":len(unresolved),"entries":page[:limit],
+    return {"control":control,"drain_state":state,"unresolved_count":total_unresolved,"entries":page[:limit],
+        "review_run_inventory":run_inventory,
         "next_after":page[limit-1]["task_id"] if len(page)>limit else None,"deadline_elapsed":timed_out,
         "native_worker_quiescence_verified":False,"automatic_resume":False,"execution_allowed":False,"grants_authority":False}

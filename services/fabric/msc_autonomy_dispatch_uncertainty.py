@@ -3,6 +3,7 @@
 A report is not proof that an external send occurred. No dispatch, retry,
 clearance or completion authority is implemented.
 """
+from services.fabric.msc_autonomy_atomic import atomic
 import json
 import hmac
 from services.fabric import msc_autonomy_tasks as tasks
@@ -35,6 +36,8 @@ def load(con,tid):
         or r.get("held_task_state") not in ("QUEUED","RESERVED","HELD","CANCELLED","EXPIRED")
         or reported<expiry(lease["issued_at"])):
         raise ValueError("autonomy_dispatch_hold_binding_invalid")
+    if reported>expiry(task["changed_at"]) and r["held_task_state"]=="HELD" and r["held_task_sha256"]==task["task_sha256"] and task["reason"]=="dispatch_uncertain":
+        raise ValueError("autonomy_dispatch_hold_clock_binding")
     if r["held_task_sha256"]==task["task_sha256"] and r["held_task_state"]!=task["state"]:
         raise ValueError("autonomy_dispatch_hold_state_invalid")
     return r
@@ -48,6 +51,7 @@ def authenticate(con,tid,generation,holder,token):
         raise PermissionError("autonomy_dispatch_report_lease_denied")
     return lease
 
+@atomic
 def record_bound(con,task,lease,reason,now):
     """Trusted internal intake only; caller must authenticate or recover a stored attempt."""
     scheduler.tx(con);current=clock(now)
@@ -81,6 +85,8 @@ def record_bound(con,task,lease,reason,now):
         "retry_allowed":False,"execution_allowed":False,"grants_authority":False}
     receipt={**material,"receipt_sha256":digest(material)}
     con.execute("INSERT INTO cognitive_autonomy_dispatch_holds VALUES(?,?,?)",(tid,task["schedule_id"],json.dumps(receipt,sort_keys=True)))
+    if load(con,tid)!=receipt:
+        raise ValueError("autonomy_dispatch_hold_readback")
     return receipt
 
 def report(con,tid,generation,holder,token,reason,now):

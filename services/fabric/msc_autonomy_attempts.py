@@ -57,6 +57,10 @@ def load(con,aid):
         or (generation==lease["generation"] and ((r["task_revision"],r["task_sha256"],r["lease_sha256"])!=(lease["task_revision"],lease["task_sha256"],lease["lease_sha256"]) or at>=expiry(lease["expires_at"])))
         or (generation<lease["generation"] and r["task_revision"]>=lease["task_revision"])):
         raise ValueError("autonomy_attempt_reservation_binding_invalid")
+    count=con.execute("""SELECT COUNT(*) FROM cognitive_autonomy_task_events WHERE task_id=? AND revision<=?
+        AND json_extract(receipt_json,'$.to_state')='RESERVED'""",(tid,r["task_revision"])).fetchone()[0]
+    if count!=generation:
+        raise ValueError("autonomy_attempt_generation_history_invalid")
     if r["task_sha256"]!=tasks.at_revision(con,tid,r["task_revision"])["task_sha256"]:
         raise ValueError("autonomy_attempt_historical_task_pin_invalid")
     if "resource_recheck" in r:
@@ -65,6 +69,12 @@ def load(con,aid):
     row=con.execute("SELECT receipt_json FROM cognitive_autonomy_attempt_acks WHERE attempt_id=?",(aid,)).fetchone()
     ack=verify(row[0]) if row else None
     if ack is not None:
+        if ("classification_sha256" in ack)!=(ack["reason"]=="local_failure_classified"):
+            raise ValueError("autonomy_attempt_ack_classification_pin_invalid")
+        if ack["reason"] in ("review_recorded","abandoned_before_dispatch"):
+            successor=con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? AND revision=?",(tid,r["task_revision"]+1)).fetchone()
+            if successor and expiry(ack["recorded_at"])>expiry(tasks.verify(successor[0],"event_sha256")["changed_at"]):
+                raise ValueError("autonomy_attempt_ack_after_reservation_end")
         if ack["reason"]!="local_failure_classified" and con.execute("SELECT 1 FROM cognitive_autonomy_retry_classifications WHERE attempt_id=?",(aid,)).fetchone():
             raise ValueError("autonomy_attempt_orphan_classification")
         if (ack["attempt_id"]!=aid or ack["start_sha256"]!=r["receipt_sha256"] or ack["phase"]!="ACKNOWLEDGED"

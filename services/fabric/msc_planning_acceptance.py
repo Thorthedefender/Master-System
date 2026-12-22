@@ -22,6 +22,7 @@ from services.fabric import msc_completion_aggregation as completion, msc_decisi
 from services.fabric import msc_decision_idempotency as operations, msc_local_postconditions as postconditions
 from services.fabric import msc_decision_rejections as rejections, msc_decision_corrections as corrections
 from services.fabric import msc_decision_timeline as timeline
+from services.fabric import msc_decision_outcome_journal as outcome_journal
 from services.fabric import msc_source_withdrawal as withdrawal
 from services.fabric import msc_decision_feedback as feedback
 from services.fabric.msc_world_model import WorldModelStore
@@ -34,7 +35,8 @@ CASES=("graph_and_candidate_hold","grant_and_local_postcondition","pause_resume_
        "selective_replan","deferred_review_wake","restart_uncertainty_and_no_retry",
        "cancel_fences_and_queue_cleanup","synthetic_completion_boundary","rollback_atomicity",
        "redacted_timeline_hold","revoked_grant_denial","database_integrity",
-       "native_world_target_snapshot","withdrawal_timeline_fence","feedback_quarantine_inventory","atomic_pause_write_failure")
+       "native_world_target_snapshot","withdrawal_timeline_fence","feedback_quarantine_inventory","atomic_pause_write_failure",
+       "native_rejection_publication_fence")
 
 def require(condition):
     if condition is not True:
@@ -86,15 +88,18 @@ def connect(path):
 
 def init(path,cycles):
     with connect(path) as con:
-        con.executescript("""CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY);
+        con.executescript("""CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY,result_json TEXT NOT NULL);
         CREATE TABLE cognitive_plan_supersessions(previous_cycle_id TEXT PRIMARY KEY,current_cycle_id TEXT UNIQUE,
             supersession_sha256 TEXT UNIQUE,receipt_json TEXT,created_at TEXT);""")
         for ddl in (approval.DDL,approval.REVOCATIONS_DDL,deferred.DDL,rejections.DDL,corrections.DDL,checkpoints.DDL,
-                    reservations.DDL,operations.DDL,postconditions.DDL,cancellation.DDL,pause.DDL,withdrawal.DDL,feedback.DDL):
+                    reservations.DDL,operations.DDL,postconditions.DDL,cancellation.DDL,pause.DDL,withdrawal.DDL,feedback.DDL,
+                    revisions.DDL,outcome_journal.DDL):
             con.executescript(ddl)
-        con.executemany("INSERT INTO cognitive_cycles VALUES(?)",[(c["cycle_id"],) for c in cycles])
+        con.executemany("INSERT INTO cognitive_cycles VALUES(?,?)",[(c["cycle_id"],json.dumps(c,sort_keys=True)) for c in cycles])
         for c in cycles:
             withdrawal.register(con,c["cycle_id"],withdrawal.manifest(c["evidence"]["source_dependencies"]))
+            revisions.register(con,c)
+            outcome_journal.append_original(con,c)
     con.close()
 
 def authorize(c,now=NOW):
@@ -282,6 +287,27 @@ def run():
                 con.execute("DROP TRIGGER fail_pause")
             transaction(work)
         stage(CASES[15],pause_failure_case)
+        def rejection_case():
+            denied=fixture("denied")
+            retry=fixture("retry")
+            changed=fixture("changed",True)
+            rejection_path=Path(tmp)/"rejection.sqlite3"
+            init(rejection_path,[denied])
+            review,*_=authorize(denied)
+            from contextlib import closing
+            with closing(connect(rejection_path)) as db:
+                with db:
+                    db.execute("BEGIN IMMEDIATE")
+                    approval.store_or_check(db,review,record=True,now=NOW)
+                    rejections.record(db,denied,review,"owner_review_denial",NOW)
+            with closing(connect(rejection_path)) as db:
+                db.execute("BEGIN IMMEDIATE")
+                require(denies(lambda:rejections.require_candidate_admission(db,retry)))
+                rejections.require_candidate_admission(db,changed)
+                require(outcome_journal.read(db,"denied",denied)["current_review_outcome"]=="denied")
+                require(db.execute("SELECT COUNT(*) FROM cognitive_cycles").fetchone()[0]==1)
+                db.rollback()
+        stage(CASES[16],rejection_case)
         con.close()
     passed=len(results)==len(CASES) and all(r["passed"] for r in results)
     return {"schema":SCHEMA,"cases":results,"local_synthetic_gate_passed":passed,

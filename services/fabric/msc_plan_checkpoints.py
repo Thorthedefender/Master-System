@@ -62,6 +62,8 @@ def load(con,cycle):
     if not rows:
         if con.execute("SELECT 1 FROM cognitive_checkpoint_uncertainties WHERE cycle_id=? LIMIT 1",(cycle["cycle_id"],)).fetchone():
             raise ValueError("plan_checkpoint_orphan_uncertainty")
+        if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cognitive_effect_divergences'").fetchone() and con.execute("SELECT 1 FROM cognitive_effect_divergences WHERE cycle_id=? LIMIT 1",(cycle["cycle_id"],)).fetchone():
+            raise ValueError("plan_checkpoint_orphan_divergence")
         return None
     saved={}
     for key,revision,raw in rows:

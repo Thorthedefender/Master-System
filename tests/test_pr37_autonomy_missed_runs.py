@@ -58,3 +58,11 @@ class MissedRunTests(unittest.TestCase):
         self.apply([definition()]);r=self.nominate(now=NOW+timedelta(seconds=180))
         self.apply([definition(missed_run_policy="skip_missed")],1,NOW+timedelta(seconds=181))
         self.assertEqual(s.historical_nomination(self.con,"schedule-one",1),r)
+
+    def test_skip_sweep_consumes_only_configured_missed_slots(self):
+        d=definition(missed_run_policy="skip_missed")
+        self.apply([d]);now=NOW+timedelta(seconds=180)
+        result=s.settle_missed(self.con,now,environ=self.policy(d))
+        self.assertEqual(result["skipped"][0]["skipped_slot_count"],3)
+        self.assertFalse(result["task_created"])
+        self.assertEqual(s.settle_missed(self.con,now,environ=self.policy(d))["skipped"],[])

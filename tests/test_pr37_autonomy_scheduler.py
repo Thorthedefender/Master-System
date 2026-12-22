@@ -103,3 +103,22 @@ class SchedulerTests(unittest.TestCase):
         receipt["nomination_sha256"]=digest({k:v for k,v in receipt.items() if k!="nomination_sha256"})
         self.con.execute("UPDATE cognitive_autonomy_nomination_history SET receipt_json=? WHERE sequence=2",(json.dumps(receipt),))
         with self.assertRaises(ValueError):s.schedule_row(self.con,"schedule-one")
+
+    def test_middle_nomination_resealed_config_pin_denied(self):
+        self.apply([definition()])
+        for sec in (60,120):
+            self.nominate(now=NOW+timedelta(seconds=sec))
+        # Reseal the complete chain and head, leaving the original config intact.
+        first,second=[json.loads(raw) for (raw,) in self.con.execute(
+            "SELECT receipt_json FROM cognitive_autonomy_nomination_history ORDER BY sequence")]
+        first["definition_sha256"]="0"*64
+        first=s.seal({k:v for k,v in first.items() if k!="nomination_sha256"},"nomination_sha256")
+        second["previous_nomination_sha256"]=first["nomination_sha256"]
+        second=s.seal({k:v for k,v in second.items() if k!="nomination_sha256"},"nomination_sha256")
+        head=json.loads(self.con.execute("SELECT receipt_json FROM cognitive_autonomy_schedules").fetchone()[0])
+        head["last_nomination_sha256"]=second["nomination_sha256"]
+        head=s.seal({k:v for k,v in head.items() if k!="schedule_sha256"},"schedule_sha256")
+        for row in (first,second):
+            self.con.execute("UPDATE cognitive_autonomy_nomination_history SET receipt_json=? WHERE sequence=?",(json.dumps(row),row["sequence"]))
+        self.con.execute("UPDATE cognitive_autonomy_schedules SET receipt_json=?,last_nomination_json=?",(json.dumps(head),json.dumps(second)))
+        with self.assertRaisesRegex(ValueError,"history_config_changed"):s.schedule_row(self.con,"schedule-one")

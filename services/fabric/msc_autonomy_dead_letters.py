@@ -29,6 +29,7 @@ REQUIREMENTS={
     "lease_window_elapsed":"explicit_lease_recovery",
     "held":"review_hold_reason_and_current_authority",
     "dependency_unresolved":"verify_required_parent_outcomes",
+    "retained_conflict_lock":"reconcile_retained_target_lock",
     "failed":"independent_failure_review",
     "cancelled":"new_explicit_authorization",
     "expired":"fresh_authorized_task_window",
@@ -63,6 +64,12 @@ def inspect_task(con,tid,now,*,schedule_cache=None):
         if current<expiry(hold["reported_at"]):
             raise PermissionError("autonomy_dead_letter_clock_regressed")
         reasons.add("dispatch_uncertain");failure_codes.add(hold["reason"]);evidence.append(hold["receipt_sha256"])
+    from services.fabric import msc_autonomy_conflict_locks as conflicts
+    lock=conflicts.load(con,tid)
+    if lock is not None and current<expiry(lock["acquired_at"]):
+        raise PermissionError("autonomy_dead_letter_clock_regressed")
+    if lock is not None and state!="RESERVED":
+        reasons.add("retained_conflict_lock");evidence.append(lock["lock_sha256"])
     lease=leases.load(con,tid)
     if lease is not None and current<expiry(lease["issued_at"]):
         raise PermissionError("autonomy_dead_letter_clock_regressed")
@@ -129,6 +136,17 @@ def page(con,now,*,after="",limit=8):
     if type(after) is not str or (after and (len(after)!=64 or any(c not in "0123456789abcdef" for c in after))) or type(limit) is not int or not 1<=limit<=32:
         raise ValueError("autonomy_dead_letter_page_invalid")
     ids=con.execute("SELECT task_id FROM cognitive_autonomy_tasks WHERE task_id>? ORDER BY task_id LIMIT ?",(after,limit+1)).fetchall()
+    # An orphan cannot be represented by a task page; fail closed instead of
+    # returning a deceptively empty inventory.
+    for table,key,parent,parent_key in (
+        ("cognitive_autonomy_attempts","task_id","cognitive_autonomy_tasks","task_id"),
+        ("cognitive_autonomy_attempt_acks","attempt_id","cognitive_autonomy_attempts","attempt_id"),
+        ("cognitive_autonomy_retry_classifications","attempt_id","cognitive_autonomy_attempts","attempt_id"),
+        ("cognitive_autonomy_retry_debits","attempt_id","cognitive_autonomy_attempts","attempt_id"),
+        ("cognitive_autonomy_dispatch_holds","task_id","cognitive_autonomy_tasks","task_id"),
+        ("cognitive_autonomy_conflict_locks","task_id","cognitive_autonomy_tasks","task_id")):
+        if con.execute(f"SELECT 1 FROM {table} e LEFT JOIN {parent} p ON e.{key}=p.{parent_key} WHERE p.{parent_key} IS NULL LIMIT 1").fetchone():
+            raise ValueError("autonomy_dead_letter_orphan_evidence")
     cache={};entries=[]
     for (tid,) in ids[:limit]:
         entry=inspect_task(con,tid,current,schedule_cache=cache)

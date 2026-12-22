@@ -93,3 +93,10 @@ class DeadLetterTests(unittest.TestCase):
     def test_invalid_page_inputs(self):
         for kw in ({"limit":True},{"limit":33},{"after":"bad"}):
             with self.assertRaises(ValueError):self.page(**kw)
+
+    def test_cancelled_pending_attempt_reports_retained_lock(self):
+        l=self.claim();self.start(l)
+        self.transition("CANCELLED","operator_cancelled",l["task"])
+        entry=self.page()["entries"][0]
+        self.assertIn("retained_conflict_lock",entry["reasons"])
+        self.assertIn("reconcile_retained_target_lock",entry["recovery_prerequisites"])

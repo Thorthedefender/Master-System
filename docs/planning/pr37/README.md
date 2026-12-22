@@ -162,7 +162,7 @@ Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 11
 | PR37-123 | IMPLEMENTED_VALIDATION_PENDING | Decision validity window |
 | PR37-124 | PARTIAL_VALIDATION_PENDING | Deferred decision queue |
 | PR37-125 | IMPLEMENTED_VALIDATION_PENDING | Decision rejection receipts |
-| PR37-126 | PARTIAL_VALIDATION_PENDING | Decision correction chain |
+| PR37-126 | IMPLEMENTED_VALIDATION_PENDING | Decision correction chain |
 | PR37-127 | PARTIAL_VALIDATION_PENDING | Plan checkpoints |
 | PR37-128 | IMPLEMENTED_VALIDATION_PENDING | Conditional branch rules |
 | PR37-129 | PARTIAL_VALIDATION_PENDING | Compensation registry |
@@ -1434,3 +1434,15 @@ Counts: {"IMPLEMENTED_VALIDATION_PENDING":118,"PARTIAL_VALIDATION_PENDING":66,"O
 - PR37-125 promoted to IMPLEMENTED_VALIDATION_PENDING for its original exact native scoped rejection criterion. Ordinary undeclared/unscoped legacy diagnostics remain outside this contract and non-authorizing. General semantic equivalence, external operation-denial adapters and cross-project isolation are not implemented; actual external execution remains blocked by the other partial execution transactions. Internal reasoning pulses/stage records may precede the final denial hold; no new completed candidate is published. No production schema changes, manual Actions, merge or deployment. Master/Lab separation and direct HTTPS/LTE without VPN preserved. Forward transaction 185 remains paused.
 
 Counts: {"IMPLEMENTED_VALIDATION_PENDING":119,"PARTIAL_VALIDATION_PENDING":65,"OPEN":316}.
+
+
+## Functional completion pass — PR37-126 Decision correction chain
+
+- `1c16276`, `8a68b21`, `a85a535`: native correction invalidates the bounded transitive reverse wake closure (including already-superseded bridges) inside the existing savepoint. Wake receipts remain unchanged; malformed matching wake receipts, cycles, more than 128 dependent identities or more than 32 correction links hold. Historical direct-only receipts are preserved; a surviving transitive stale dependency makes the chain unavailable rather than silently certifying it. No automatic historical cleanup was added.
+- `6cca5c7`, `b098d02`: native correction validates root ancestry and each original registered core revision, causal sequence, native evidence, immutable outcome and retained historical review receipt before/after recording. Current replacement grant, validity, source and scope are rechecked. Prior logical reservation release remains in the caller transaction. Terminal ancestry is rechecked at native review admission; old corrected revisions are denied. Historical grants are not reactivated.
+- `291c4c3`, `1e86518`, `dd1d509`, `5cd2ae4`: corrected candidates excluded from completed-result reuse and executive review queue, immutable matrix history preserved, timeline reports verified correction link count without certifying terminal currency. Cross-store matrix overlay is observational, not distributed atomicity.
+- `bcfe832`, `1c1edd1`, `222f387`, `acf8064`: ten new regression methods (eight correction module, one timeline, one matrix). `2a0e636`, `d812919`: isolated planning acceptance expanded to 18 scenarios with real revision/outcome registration, authenticated synthetic review receipts, transitive wake invalidation, two-link correction and missing historical review denial.
+- Local targeted correction module suite passed 20/20 (0.027s), exact module blob `839bea1d481b4f2395c3f65ff97d907d3caa896d` and exact test blob `1c1785ca02bc248f37ea7cab97f9f43c26390201` verified with git hash-object. In-memory SQLite and mocked native revision/outcome/journal dependencies, canonical digest reproduced. Timeline, matrix, full planning acceptance and production integration not executed; GitHub DNS blocked full checkout.
+- IMPLEMENTED_VALIDATION_PENDING for original native scoped criterion: supersede incorrect candidate disposition while retaining audit. This does not certify external executed-effect correction, arbitrary cross-store invalidation or automatic remediation of legacy direct-only stale queues. Bounds chosen conservatively; large chains/closures require maintenance rather than silently truncating. No production schema changes, manual Actions, merge or deployment. Direct HTTPS/LTE without VPN and Master/Lab boundary unchanged. Forward transaction 185 remains paused; next scoped repair PR37-127 Plan checkpoints.
+
+Counts: {"IMPLEMENTED_VALIDATION_PENDING":120,"PARTIAL_VALIDATION_PENDING":64,"OPEN":316}.

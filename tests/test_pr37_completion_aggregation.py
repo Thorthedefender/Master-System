@@ -63,3 +63,26 @@ class CompletionTests(unittest.TestCase):
             self.assertEqual([x["reason"] for x in result["rollup"]["exceptions"]],["uncertain","dependency_held","unverified"])
             self.assertFalse(result["rollup"]["parent_completion_verified"])
             with self.assertRaises(ValueError):current_review(c,{**state,"revision_sha256":"other"})
+
+    def test_current_rollup_includes_parallel_and_deadline_holds(self):
+        from unittest.mock import patch
+        from services.fabric.msc_completion_aggregation import current_review
+        from services.fabric.msc_goal_normalization import digest
+        g,t,n,b=fixture()
+        c={"cycle_id":"c","evidence":{"plan_graph":g,"goal_decomposition":t,"normalized_goal":n,"plan_branches":b}}
+        base={"cycle_id":"c","revision_sha256":"r","review_receipt_sha256":"review","execution_allowed":False,"grants_authority":False}
+        isolation={**base,"native_probe_held_steps":[]}
+        isolation["native_isolation_sha256"]=digest(isolation)
+        parallel={**base,"isolation_sha256":isolation["native_isolation_sha256"],"held_steps":["c"],"parallel_dispatch_allowed":False}
+        parallel["native_parallel_sha256"]=digest(parallel)
+        deadline={**base,"native_parallel_sha256":parallel["native_parallel_sha256"],"completion_guaranteed":False,
+            "rows":[{"step_id":"a","status":"deadline_elapsed"}],"miss_risk_steps":["a"]}
+        deadline["live_deadline_sha256"]=digest(deadline)
+        with patch("services.fabric.msc_plan_revision.verify_cycle_plan_revision",return_value={"revision_sha256":"r"}):
+            r=current_review(c,None,isolation,parallel=parallel,deadline=deadline)
+            self.assertEqual(r["live_review_blockers"],[{"step_id":"a","reasons":["deadline_review_risk"]},{"step_id":"c","reasons":["parallel_review_hold"]}])
+            self.assertEqual([x["reason"] for x in r["rollup"]["exceptions"]],["uncertain","dependency_held","uncertain"])
+            self.assertFalse(r["rollup"]["parent_completion_verified"])
+            changed={**deadline,"miss_risk_steps":[]}
+            changed["live_deadline_sha256"]=digest({k:v for k,v in changed.items() if k!="live_deadline_sha256"})
+            with self.assertRaises(ValueError):current_review(c,None,isolation,parallel=parallel,deadline=changed)

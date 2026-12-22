@@ -47,6 +47,7 @@ def assess(con,cycle,review,request,*,environ=None,now=None,entrypoint="server_i
     cap,revision,method,route,effect=precheck(request)
     from services.fabric import msc_autonomy_pause as admission
     admission.require_open(con)
+    control=admission.load(con)
     mode=status(con,environ=environ,now=now)
     if (mode["effective_mode"] not in MODES or request["action"] not in ALLOW[mode["effective_mode"]]
         or mode["revision"]!=request["mode_revision"] or mode.get("mode_sha256")!=request["mode_sha256"]):
@@ -83,6 +84,6 @@ def assess(con,cycle,review,request,*,environ=None,now=None,entrypoint="server_i
         "claim_allowed":False,"invocation_allowed":False,"execution_allowed":False,
         "native_dispatch_adapter_available":False,"scope_expansion_allowed":False,"grants_authority":False}
     admission.require_open(con)
-    if status(con,environ=environ,now=now)!=mode or REGISTRY.resolve(cap,entrypoint,revision=revision)!=native:
+    if admission.load(con)!=control or status(con,environ=environ,now=now)!=mode or REGISTRY.resolve(cap,entrypoint,revision=revision)!=native:
         raise PermissionError("autonomy_action_admission_changed")
     return {**result,"admission_sha256":digest(result)}

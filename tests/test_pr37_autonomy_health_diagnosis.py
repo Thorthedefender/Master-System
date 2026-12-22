@@ -60,3 +60,12 @@ class HealthDiagnosisTests(unittest.TestCase):
         self.assertEqual(len(out["events"]),3)
         self.assertFalse(out["execution_allowed"])
         self.assertEqual(len(h.inventory(self.con)["active"]),3)
+
+    def test_stale_diagnosis_is_not_current_evidence(self):
+        self.record(0);self.record(30)
+        fresh=h.inventory(self.con,self.now+timedelta(seconds=30),environ=self.e)
+        stale=h.inventory(self.con,self.now+timedelta(seconds=151),environ=self.e)
+        self.assertTrue(fresh["current_sample_verified"])
+        self.assertFalse(stale["current_sample_verified"])
+        self.assertFalse(stale["diagnosis_actionable"])
+        self.assertEqual(stale["active"],fresh["active"])

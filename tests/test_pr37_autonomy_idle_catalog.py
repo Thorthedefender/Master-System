@@ -74,3 +74,13 @@ class IdleCatalogTests(unittest.TestCase):
         other=definition(schedule_id="other",action="inspect_feature_matrix")
         changed={**self.e,s.ENV:json.dumps([self.d,other])}
         with self.assertRaises(PermissionError):i.require_idle(self.con,self.d,self.now,environ=changed)
+
+    def test_unmaterialized_ordinary_nomination_blocks_idle(self):
+        other=definition(schedule_id="ordinary",action="inspect_feature_matrix")
+        s.reconcile(self.con,1,NOW,environ=self.policy(self.d,other))
+        e={**self.policy(self.d,other),i.ENV:json.dumps([self.gi])}
+        head=s.schedule_row(self.con,"ordinary")[0]
+        s.nominate(self.con,"ordinary",2,head["schedule_sha256"],self.now,environ=e)
+        with self.assertRaisesRegex(PermissionError,"ordinary_nomination_pending"):
+            i.require_idle(self.con,self.d,self.now,environ=e)
+        self.assertIsNone(i.preview(self.con,self.now,environ=e)["selected"])

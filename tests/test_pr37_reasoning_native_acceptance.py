@@ -77,3 +77,15 @@ class NativeAcceptanceTests(unittest.TestCase):
             with self.subTest(case=case["id"]):
                 checks,_=a.run_case(case,"core")
                 self.assertTrue(all(checks.values()),checks)
+
+    def test_imperfect_baseline_cannot_certify_latency(self):
+        from copy import deepcopy
+        from services.fabric import msc_reasoning_native_acceptance as n
+        baseline=report()
+        candidate=deepcopy(baseline)
+        row=baseline["rows"][0]
+        for sample in row["samples"]:sample["checks"]["local_correctness"]=False
+        baseline["rows"][0]=n.summarize(row["id"],row["negative"],row["samples"])
+        result=n.compare(baseline,candidate)
+        self.assertFalse(result["native_gate_passed"])
+        self.assertIn(row["id"],result["baseline_incomplete_cases"])

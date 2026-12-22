@@ -92,6 +92,7 @@ def claim(con,tid,revision,task_sha,holder,seconds,now,*,environ=None,resource_s
                 (tid,generation,json.dumps(receipt,sort_keys=True)))
     if load(con,tid)!=receipt or tasks.load(con,tid)!=reserved:
         raise ValueError("autonomy_lease_claim_readback")
+    tasks.require_current(con,reserved,current,environ)
     return {"lease":receipt,"token":token,"task":reserved,"execution_allowed":False}
 
 def current_lease(con,tid,generation,holder,token,now,*,environ=None,new_work=True):

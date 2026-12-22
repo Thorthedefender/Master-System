@@ -9,7 +9,7 @@ from services.fabric import msc_autonomy_dispatch_uncertainty as uncertainty
 from services.fabric import msc_autonomy_preauthorized_recovery as recovery
 from services.fabric import msc_autonomy_scheduler as scheduler
 from services.fabric.msc_autonomy_modes import clock
-from services.fabric.msc_plan_approval import expiry,ID
+from services.fabric.msc_plan_approval import expiry,ID,unique
 from services.fabric.msc_goal_normalization import digest
 
 SCHEMA="MSC-AUTONOMY-OUTCOME-VERIFICATION-1.0"
@@ -28,7 +28,7 @@ def assess_task(con,tid,now):
     rows=con.execute("SELECT attempt_id FROM cognitive_autonomy_attempts WHERE task_id=? ORDER BY generation LIMIT ?",(tid,attempts.MAX_ATTEMPTS+1)).fetchall()
     if len(rows)>attempts.MAX_ATTEMPTS:
         raise ValueError("autonomy_outcome_attempt_limit")
-    evidence=[];pending=False;reviewed=False
+    evidence=[];pending=False;reviewed=False;classified_uncertain=False;permanent_failure=False
     for (aid,) in rows:
         pair=attempts.load(con,aid)
         if pair is None:
@@ -38,13 +38,27 @@ def assess_task(con,tid,now):
             raise PermissionError("autonomy_outcome_clock_regressed")
         pending|=ack is None
         reviewed|=ack is not None and ack["reason"]=="review_recorded"
-        evidence.append([aid,start["receipt_sha256"],ack["receipt_sha256"] if ack else None])
+        classification=None
+        if ack and ack["reason"]=="local_failure_classified":
+            from services.fabric import msc_autonomy_retry_classification as retry
+            classification=retry.load(con,start,ack)
+            classified_uncertain|=classification["disposition"]=="RECONCILE"
+            permanent_failure|=classification["disposition"]=="PERMANENT_HOLD"
+        if ack and ack["reason"] in ("dispatch_uncertain","lease_expired"):
+            classified_uncertain=True
+        evidence.append([aid,start["receipt_sha256"],ack["receipt_sha256"] if ack else None,
+            classification["receipt_sha256"] if classification else None])
     hold=uncertainty.load(con,tid)
     lock=conflicts.load(con,tid)
-    retained_uncertainty=any(tasks.verify(raw,"event_sha256")["reason"]=="dispatch_uncertain"
-        for (raw,) in con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? ORDER BY revision",(tid,)))
+    reasons={tasks.verify(raw,"event_sha256")["reason"]
+        for (raw,) in con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? ORDER BY revision",(tid,))}
+    retained_uncertainty="dispatch_uncertain" in reasons
+    permanent_failure|="retry_classification_hold" in reasons
+    if "preauthorized_recovery_hold" in reasons:
+        recovery.validate_budget_history(con)
     proofs=inventory(con,tid,current)
-    reason=("uncertain_effect" if hold or retained_uncertainty else "attempt_pending" if pending else
+    reason=("uncertain_effect" if hold or retained_uncertainty or classified_uncertain else "attempt_pending" if pending else
+        "permanent_failure_hold" if permanent_failure else
         "terminal_without_verified_success" if task["state"] in tasks.TERMINAL else
         "deadline_elapsed" if current>=expiry(task["expires_at"]) else
         "review_ack_is_not_outcome" if reviewed else "native_outcome_verifier_unavailable")
@@ -53,7 +67,8 @@ def assess_task(con,tid,now):
         "hold_sha256":hold["receipt_sha256"] if hold else None,"lock_sha256":lock["lock_sha256"] if lock else None,
         "task_success_verified":False,"external_effect_verified":False,"verified_task_noop":False,
         "transport_status_used_as_proof":False,"execution_allowed":False,"grants_authority":False,
-        "retained_uncertainty":retained_uncertainty,"local_proofs":proofs}
+        "retained_uncertainty":retained_uncertainty,"classified_uncertainty":classified_uncertain,
+        "permanent_failure_hold":permanent_failure,"local_proofs":proofs}
     return {**material,"assessment_sha256":digest(material)}
 
 def recovery_evidence(con,task,rec):
@@ -125,7 +140,10 @@ def load(con,pid):
     row=con.execute("SELECT task_id,grant_id,proof_kind,receipt_json FROM cognitive_autonomy_outcome_proofs WHERE proof_id=?",(pid,)).fetchone()
     if row is None:
         return None
-    tid,gid,kind,raw=row;r=json.loads(raw)
+    tid,gid,kind,raw=row
+    if len(raw)>65536:
+        raise ValueError("autonomy_outcome_proof_limit")
+    r=json.loads(raw,object_pairs_hook=unique)
     expected,task,rec=backing(con,gid,kind)
     if (tid!=task["task_id"] or pid!=digest([SCHEMA,gid,kind]) or type(r) is not dict
         or r.get("proof_id")!=pid or r.get("proof_sha256")!=digest({k:v for k,v in r.items() if k!="proof_sha256"})
@@ -159,6 +177,7 @@ def inventory(con,tid,now):
 @atomic
 def verify_local(con,grant_id,kind,now):
     scheduler.tx(con);current=clock(now)
+    recovery.validate_budget_history(con)
     material,task,rec=backing(con,grant_id,kind)
     if current<expiry(task["changed_at"]) or current<expiry(rec["recorded_at"]):
         raise PermissionError("autonomy_outcome_clock_regressed")

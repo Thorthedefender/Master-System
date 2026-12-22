@@ -11,6 +11,17 @@ SCHEMA="MSC-SELECTIVE-REPLAN-1.0"
 
 def dependency_material(cycle):
     source=cycle["evidence"]["source_dependencies"]
+    dependencies=source["dependencies"]
+    if type(dependencies) is not list or len(dependencies)>30:
+        raise ValueError("selective_replan_dependency_inventory")
+    keys=[(d["lane"],d["reference"]) for d in dependencies]
+    if len(keys)!=len(set(keys)):
+        raise ValueError("selective_replan_duplicate_dependency")
+    if "world_context" in cycle:
+        entities=cycle["world_context"]["relevant_entities"]
+        expected={(d["reference"],d["projection_sha256"]) for d in dependencies if d["lane"]=="world"}
+        if len(entities)>10 or len(entities)!=len(expected) or {(r["entity_id"],digest(r)) for r in entities}!=expected:
+            raise ValueError("selective_replan_world_dependency_mismatch")
     material={k:source[k] for k in ("dependencies","world_revision","rule_revision")}
     # Domain evidence is a separate native dependency lane. Ignore no
     # revision/grant change just because the memory/world index is unchanged.

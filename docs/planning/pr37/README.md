@@ -1490,3 +1490,33 @@ Next scoped repairs:
 | PR37-144 | PARTIAL_VALIDATION_PENDING | Planning fairness |
 | PR37-145 | PARTIAL_VALIDATION_PENDING | Decision feedback |
 | PR37-149 | PARTIAL_VALIDATION_PENDING | Decision timeline UI |
+
+
+## Continued functional repair batch — PR37-141, 142, 144, 145, 149–154
+
+- 141 (`3b3d3c5`): transitive cancellation follows verified retained wake edges including superseded bridges; verifies reservation release pin, revision and status on creation/replay; rejects regressed replay clock. Historical cancellation receipts with incomplete cleanup fail closed rather than being silently rewritten. PARTIAL: no external worker cancellation or independently complete effect inventory.
+- 142 (`e6092a9`): duplicate pause requires current checkpoint equality; resume rejects completed/authority/retry claims. PARTIAL: local review reopening only, no physical worker pause/resume or independent effect reconciliation.
+- 144 (`b158617`): rejects cross-batch native causal sequence reuse and invalid last-served history. The JSON lookup limits returned rows, not total scan cost; sustained-load performance requires testing. PARTIAL: no authenticated multi-project isolation or service guarantee.
+- 145 (`b51d8af`): feedback now revalidates the original checkpoint and exact intended effect contract with the native observation verifier, rejecting resealed substituted targets. PARTIAL: no independent outcome or approved policy-adjustment adapter.
+- 149 (`c974a8a`): one SQLite read snapshot across local timeline lifecycle/evidence reads; preserves caller transaction ownership; exact configured grant expiry and schema, nonempty bounded graph. PARTIAL: no live provider revalidation, independent effect evidence or browser runtime acceptance.
+- 150 (`8b8782f`): isolated acceptance matrix 18→20 cases; actual native local deferred wake/cancellation chain across restart and atomic failed finalizer rollback of review/operation/postcondition. PARTIAL: full engine/HTTP/browser/native execution acceptance not performed.
+- 151 (`81c0281`): reserve last mode history slot for OFF; exhausted non-OFF history is effective OFF. PARTIAL: no archival/rotation procedure or autonomous execution grant.
+- 152 (`79cda36`): verify exact native descriptor identity/revision/lifecycle/layer; include descriptor digest in admission receipt. PARTIAL: classification only; no invocation or dispatch adapter.
+- 153 (`d768fe1`, `6418116`): linked debit requires current run checkpoint and nonterminal lifecycle; atomically advances linked run checkpoint in debit savepoint, including direct internal pinned call. PARTIAL: logical accounting only; not physical CPU/disk/time enforcement or a worker authorization boundary.
+- 154 (`2e6bbc6`, `58aea07`): local cancellation/pause/correction/supersession fences at internal run open/charge, validates persisted run policy/mode, consumes atomically advanced checkpoint. Existing isolated legacy fixtures without lifecycle tables remain supported. PARTIAL: no independent effects, execution lease or automatic recovery.
+- Regression coverage: 14 new methods, two additional acceptance scenarios, existing fixture adjustments. Test commits `0a20905`, `53097ef`, `633a2f9`, `82a4aa5`, `62fa7d4`, `b91ed13`, `44aebac`, `8678795`, `c4c3e90`, `d3cce9b`, `81d8a21`, `3400ad6`.
+- Local git ls-remote failed DNS. Three isolated SQLite SQL smoke checks passed: cross-batch sequence lookup with malformed JSON guard; WAL snapshot consistency across concurrent commit; stale checkpoint rolls back debit and matching checkpoint commits both. These checks used minimal local schemas and the new SQL shapes, NOT the repository Python modules. All new repository regression methods and full acceptance matrix remain unexecuted. No schema changes, manual Actions, merge or deployment. Direct HTTPS/LTE without VPN and Master/Lab separation unchanged.
+- All ten remain PARTIAL_VALIDATION_PENDING; forward implementation after 184 remains paused.
+
+Counts: {"IMPLEMENTED_VALIDATION_PENDING":120,"PARTIAL_VALIDATION_PENDING":69,"OPEN":316}.
+Next scoped repairs:
+| PR37-155 | PARTIAL_VALIDATION_PENDING | Scheduler registry |
+| PR37-158 | PARTIAL_VALIDATION_PENDING | Task lifecycle |
+| PR37-159 | PARTIAL_VALIDATION_PENDING | Task fairness |
+| PR37-160 | PARTIAL_VALIDATION_PENDING | Worker lease fencing |
+| PR37-161 | PARTIAL_VALIDATION_PENDING | Dispatch uncertainty |
+| PR37-162 | PARTIAL_VALIDATION_PENDING | Attempt receipt identity |
+| PR37-163 | PARTIAL_VALIDATION_PENDING | Retry classification |
+| PR37-164 | PARTIAL_VALIDATION_PENDING | Backoff and jitter |
+| PR37-165 | PARTIAL_VALIDATION_PENDING | Retry budget preservation |
+| PR37-166 | PARTIAL_VALIDATION_PENDING | Dead-letter inventory |

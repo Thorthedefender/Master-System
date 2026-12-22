@@ -134,8 +134,8 @@ class LiveFeasibilityTests(unittest.TestCase):
 
     def test_policy_change_during_probe_denies_result(self):
         original=live.probe_world
-        def changed(engine,inputs):
-            result=original(engine,inputs)
+        def changed(engine,inputs,**kwargs):
+            result=original(engine,inputs,**kwargs)
             os.environ[live.ENV]="[]"
             return result
         with patch.object(live,"probe_world",side_effect=changed):
@@ -155,3 +155,24 @@ class LiveFeasibilityTests(unittest.TestCase):
         self.assertIn("cumulative_cpu_demand_exceeds_sampled_headroom",blockers)
         self.assertIn("cumulative_disk_demand_exceeds_sampled_headroom",blockers)
         self.assertIn("positive_cpu_with_zero_elapsed_budget",live.cumulative_headroom(sample,0,[{**demand,"elapsed_ms":0}]))
+
+    def test_subscription_read_probe_and_missing_next_event(self):
+        self.world.observe(kind="sensor",name="Fixture evidence",state={},entity_id="fixture")
+        result=live.probe_world(self.engine,{},capability="world.subscription")
+        self.assertEqual((result["subscription_cursor"],result["subscription_head"]),(0,1))
+        self.assertTrue(result["subscription_next_event_checked"])
+        grant={**self.step_grant,"capability_id":"world.subscription","inputs":{}}
+        self.assertEqual(live.policy(self.environment([grant])),[grant])
+        with sqlite3.connect(self.world.db_path) as con:
+            con.execute("DELETE FROM world_subscription_feed")
+        with self.assertRaises(ValueError):
+            live.probe_world(self.engine,{},capability="world.subscription")
+
+    def test_concurrent_review_overhead_counts_each_plan(self):
+        sample={"cpu_capacity_milli":2000,"cpu_load_milli":0,
+            "memory_available_bytes":live.host.MIN_MEMORY+live.host.MEMORY_PER_REVIEW,
+            "disk_free_bytes":2**30}
+        zero=vector(0)
+        self.assertEqual(live.cumulative_headroom(sample,0,[zero]),[])
+        self.assertIn("cumulative_review_memory_overhead_exceeds_sampled_headroom",
+                      live.cumulative_headroom(sample,0,[zero,zero]))

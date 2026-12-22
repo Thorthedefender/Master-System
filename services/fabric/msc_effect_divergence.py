@@ -106,14 +106,14 @@ def inspect(con,engine,cycle,step_id,review,now):
     con.execute("SAVEPOINT effect_divergence_inspection")
     try:
         receipt=_inspect(con,engine,cycle,step_id,review,now)
+        saved=con.execute("SELECT revision_sha256,receipt_json FROM cognitive_effect_divergences WHERE cycle_id=? AND step_id=? AND observation_sha256=?",(cycle["cycle_id"],step_id,receipt["observation_sha256"])).fetchone()
+        if saved is None or saved[0]!=receipt["revision_sha256"] or json.loads(saved[1])!=receipt:
+            raise ValueError("effect_divergence_postcondition")
     except BaseException:
         con.execute("ROLLBACK TO effect_divergence_inspection")
         con.execute("RELEASE effect_divergence_inspection")
         raise
     con.execute("RELEASE effect_divergence_inspection")
-    saved=con.execute("SELECT revision_sha256,receipt_json FROM cognitive_effect_divergences WHERE cycle_id=? AND step_id=? AND observation_sha256=?",(cycle["cycle_id"],step_id,receipt["observation_sha256"])).fetchone()
-    if saved is None or saved[0]!=rev["revision_sha256"] or json.loads(saved[1])!=receipt:
-        raise ValueError("effect_divergence_postcondition")
     return receipt
 
 def _inspect(con,engine,cycle,step_id,review,now):

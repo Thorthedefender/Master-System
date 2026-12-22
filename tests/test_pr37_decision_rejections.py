@@ -192,6 +192,10 @@ class NativeRejectionPublicationTests(unittest.TestCase):
             logic=LogicRuleStore(root/"logic.sqlite3")
             memory=MemoryFabricStore(root/"memory.sqlite3",fabric)
             world=WorldModelStore(root/"world.sqlite3",fabric,memory)
+            memory.encode(kind="semantic",subject="Fixture evidence",content="Review fixture evidence",
+                          source_kind="fixture",source_ref="fixture-memory")
+            world.observe(kind="sensor",name="Fixture evidence",state={"ready":True},
+                          source_kind="fixture",source_ref="fixture-world")
             engine=CognitiveCycleEngine(root/"cycles.sqlite3",fabric,logic,memory,world)
             token="test-scope-"+"s"*40
             review_token="test-review-"+"r"*40
@@ -281,3 +285,14 @@ class NativeRejectionPublicationTests(unittest.TestCase):
             self.assertEqual(rows["a"]["candidates"],before["a"]["candidates"])
             self.assertEqual(after["bounded_review_queue"]["corrected_matrices_excluded"],1)
             self.assertEqual({r["matrix_id"] for r in after["bounded_review_queue"]["selected"]},{rows["b"]["matrix_id"]})
+
+    def test_matrix_without_core_is_diagnostic_only(self):
+        import tempfile
+        from pathlib import Path
+        from services.fabric.msc_decision_matrix import DecisionEvidenceStore
+        with tempfile.TemporaryDirectory() as directory:
+            store=DecisionEvidenceStore(Path(directory)/"matrix.sqlite3")
+            store.build({"cycle_id":"a","goal":"Review fixture","candidate_plan":["Review"],"confidence":0.5})
+            result=store.state()
+            self.assertEqual(result["recent"][0]["current_decision_status"],"not_checked")
+            self.assertEqual(result["bounded_review_queue"]["selected"],[])

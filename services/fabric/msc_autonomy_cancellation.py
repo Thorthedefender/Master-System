@@ -29,6 +29,8 @@ def load(con,tid):
         or r.get("external_worker_stopped") is not False or r.get("execution_allowed") is not False
         or r.get("grants_authority") is not False):
         raise ValueError("autonomy_cancellation_receipt_invalid")
+    if task["revision"]<2 or tasks.at_revision(con,tid,task["revision"]-1)["task_sha256"]!=r.get("previous_task_sha256"):
+        raise ValueError("autonomy_cancellation_previous_task_mismatch")
     pending=r.get("pending_at_cancellation")
     if (type(pending) is not list or len(pending)>attempts.MAX_ATTEMPTS
         or any(type(r.get(k)) is not str or not HEX.fullmatch(r[k]) for k in ("previous_task_sha256",))
@@ -86,6 +88,8 @@ def record_transition(con,before,after,now):
         "execution_allowed":False,"grants_authority":False}
     r={**material,"receipt_sha256":digest(material)}
     con.execute("INSERT INTO cognitive_autonomy_cancellations VALUES(?,?)",(tid,json.dumps(r,sort_keys=True)))
+    if load(con,tid)!=r:
+        raise ValueError("autonomy_cancellation_persistence_invalid")
     return r
 
 def status(con,tid):
@@ -108,6 +112,12 @@ def status(con,tid):
             raise ValueError("autonomy_cancellation_lease_evidence_missing")
         if r["hold_sha256_at_cancellation"] is not None and (hold is None or hold["receipt_sha256"]!=r["hold_sha256_at_cancellation"]):
             raise ValueError("autonomy_cancellation_hold_evidence_missing")
+        recorded=expiry(r["recorded_at"])
+        pinned={item["attempt_id"] for item in r["pending_at_cancellation"]}
+        for (aid,) in ids:
+            pair=attempts.load(con,aid)
+            if expiry(pair["start"]["recorded_at"])<recorded and (pair["ack"] is None or expiry(pair["ack"]["recorded_at"])>recorded) and aid not in pinned:
+                raise ValueError("autonomy_cancellation_pending_evidence_omitted")
         for item in r["pending_at_cancellation"]:
             pair=attempts.load(con,item["attempt_id"])
             if (pair is None or (pair["start"]["task_id"],pair["start"]["generation"],pair["start"]["receipt_sha256"])!=(tid,item["generation"],item["start_sha256"])

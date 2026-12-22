@@ -76,3 +76,19 @@ class HorizonTests(unittest.TestCase):
             budget=ReviewBudget({"cycle_id":"c"},0,clock=lambda:next(clock))
             budget.check("first")
             with self.assertRaisesRegex(ValueError,"clock_regressed"):budget.check("next")
+
+    def test_real_expired_budget_stops_sql_snapshot_before_connect(self):
+        import tempfile,time
+        from pathlib import Path
+        from types import SimpleNamespace
+        from services.fabric.msc_world_model import WorldModelStore
+        from services.fabric.msc_live_plan_feasibility import probe_world
+        from services.fabric.msc_live_plan_impact import snapshot
+        with tempfile.TemporaryDirectory() as folder:
+            world=WorldModelStore(Path(folder)/"world.sqlite3")
+            engine=SimpleNamespace(world=world)
+            with self.assertRaisesRegex(ValueError,"review_budget_exhausted"):
+                probe_world(engine,{"limit":1},review_deadline=time.monotonic()-1)
+            with self.assertRaisesRegex(ValueError,"review_budget_exhausted"):
+                with snapshot(engine,time.monotonic()-1):
+                    self.fail("over-budget snapshot opened")

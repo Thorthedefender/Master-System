@@ -45,10 +45,7 @@ def precheck(request):
 def assess(con,cycle,review,request,*,environ=None,now=None,entrypoint="server_integrated"):
     cap,revision,method,route,effect=precheck(request)
     from services.fabric import msc_autonomy_pause as admission
-    # The native engine also checks this before opening or charging a run.
-    # Keep the lower-level classifier usable in isolated contract fixtures.
-    if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cognitive_autonomy_admission_control'").fetchone():
-        admission.require_open(con)
+    admission.require_open(con)
     mode=status(con,environ=environ,now=now)
     if (mode["effective_mode"] not in MODES or request["action"] not in ALLOW[mode["effective_mode"]]
         or mode["revision"]!=request["mode_revision"] or mode.get("mode_sha256")!=request["mode_sha256"]):

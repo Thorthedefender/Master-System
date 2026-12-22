@@ -2,7 +2,7 @@ import sqlite3
 import unittest
 from datetime import datetime,timezone
 from unittest.mock import patch
-from services.fabric.msc_compensation_registry import DDL,register,isolated_effect_match
+from services.fabric.msc_compensation_registry import DDL,EVIDENCE_DDL,register,isolated_effect_match
 
 NOW=datetime(2026,1,1,tzinfo=timezone.utc)
 class CompensationTests(unittest.TestCase):
@@ -10,6 +10,7 @@ class CompensationTests(unittest.TestCase):
         self.con=sqlite3.connect(":memory:");self.addCleanup(self.con.close)
         self.con.execute("CREATE TABLE cognitive_plan_checkpoints(cycle_id TEXT,step_id TEXT,PRIMARY KEY(cycle_id,step_id))")
         self.con.executescript(DDL)
+        self.con.execute(EVIDENCE_DDL)
         self.c={"cycle_id":"c"};self.rev={"declared":True,"scope_admitted":True,"revision_sha256":"r","scope_sha256":"s"}
         self.review={"cycle_id":"c","revision_sha256":"r","operator_review_attested":True,"execution_approval":False,"receipt_sha256":"review"}
         self.rollback={"steps":[{"step_id":"a","compensation_capability_id":None,"compensation_revision":None,"compensation_catalog_matched":False,"status":"compensation_missing"}]}
@@ -94,6 +95,15 @@ class CompensationTests(unittest.TestCase):
         r=native_rehearsal_review(self.c,"a",self.review,registration,impact)
         self.assertTrue(r["isolated_committed_compensation_passed"])
         self.assertFalse(r["committed_effect_compensation_verified"])
+        from services.fabric.msc_compensation_registry import retain_committed_rehearsal
+        self.con.execute("BEGIN IMMEDIATE")
+        first=retain_committed_rehearsal(self.con,self.c,"a",self.review,registration,impact,NOW)
+        self.assertTrue(first["created"])
+        self.assertFalse(retain_committed_rehearsal(self.con,self.c,"a",self.review,registration,impact,NOW)["created"])
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_compensation_rehearsals").fetchone()[0],1)
+        self.con.execute("UPDATE cognitive_compensation_rehearsals SET receipt_json='{}'")
+        with self.assertRaisesRegex(ValueError,"history_changed"):
+            retain_committed_rehearsal(self.con,self.c,"a",self.review,registration,impact,NOW)
         committed["live_committed_effect_compensation_verified"]=True;seal()
         with self.assertRaisesRegex(ValueError,"committed_rehearsal_binding"):
             native_rehearsal_review(self.c,"a",self.review,registration,impact)

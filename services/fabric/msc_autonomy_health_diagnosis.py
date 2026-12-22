@@ -9,7 +9,7 @@ from services.fabric import msc_autonomy_resource_admission as resources
 from services.fabric import msc_autonomy_pause as pause
 from services.fabric import msc_autonomy_scheduler as scheduler
 from services.fabric.msc_autonomy_modes import clock,status
-from services.fabric.msc_plan_approval import expiry
+from services.fabric.msc_plan_approval import expiry,HEX,unique
 from services.fabric.msc_goal_normalization import digest
 
 SCHEMA="MSC-AUTONOMY-HEALTH-DIAGNOSIS-1.0"
@@ -18,6 +18,7 @@ MAX_SAMPLE_GAP=120
 COOLDOWN_SECONDS=300
 MAX_SAMPLES=2048
 METRICS=("cpu_headroom","memory_headroom","disk_headroom")
+RECEIPT_FIELDS={"schema","sequence","previous_sha256","observed_at","sample","mode_sha256","control_sha256","state","events","execution_allowed","grants_authority","remediation_performed","worker_claimed","sample_sha256"}
 # Bad below lower bound; recovered at or above upper bound.
 THRESHOLDS={"cpu_headroom":(250,500),"memory_headroom":(256*resources.MIB,384*resources.MIB),
             "disk_headroom":(512*resources.MIB,768*resources.MIB)}
@@ -59,8 +60,12 @@ def load(con):
         raise ValueError("autonomy_health_registry_limit")
     previous=None;state=initial()
     for seq,raw in rows:
-        r=json.loads(raw)
-        if (type(r) is not dict or r.get("schema")!=SCHEMA or seq!=(previous["sequence"]+1 if previous else 1)
+        if len(raw)>65536:
+            raise ValueError("autonomy_health_receipt_limit")
+        r=json.loads(raw,object_pairs_hook=unique)
+        if (type(r) is not dict or set(r) not in (RECEIPT_FIELDS,RECEIPT_FIELDS|{"measurement_source"}) or r.get("schema")!=SCHEMA
+            or r.get("measurement_source","legacy_unspecified") not in ("native_host","supplied_sample","legacy_unspecified")
+            or any(type(r.get(k)) is not str or not HEX.fullmatch(r[k]) for k in ("mode_sha256","control_sha256")) or seq!=(previous["sequence"]+1 if previous else 1)
             or type(r.get("sequence")) is not int or r.get("sequence")!=seq or r.get("previous_sha256")!=(previous["sample_sha256"] if previous else None)
             or r.get("sample_sha256")!=digest({k:v for k,v in r.items() if k!="sample_sha256"})
             or any(r.get(k) is not False for k in ("execution_allowed","grants_authority","remediation_performed","worker_claimed"))):
@@ -82,6 +87,8 @@ def record(con,now,*,environ=None,sample=None):
     if mode["effective_mode"]=="OFF":
         raise PermissionError("autonomy_health_mode_denied")
     control=pause.load(con)
+    if control["revision"] and current<expiry(control["changed_at"]):
+        raise PermissionError("autonomy_health_clock_regressed")
     old=load(con)
     seq=old["sequence"]+1 if old else 1
     delta=current-expiry(old["observed_at"]) if old else None
@@ -94,6 +101,7 @@ def record(con,now,*,environ=None,sample=None):
                          old is not None and (old["mode_sha256"],old["control_sha256"])!=(mode["mode_sha256"],control["control_sha256"]))
     material={"schema":SCHEMA,"sequence":seq,"previous_sha256":old["sample_sha256"] if old else None,
         "observed_at":scheduler.stamp(current),"sample":dict(actual),"mode_sha256":mode["mode_sha256"],"control_sha256":control["control_sha256"],
+        "measurement_source":"native_host" if sample is None else "supplied_sample",
         "state":state,"events":events,"execution_allowed":False,"grants_authority":False,
         "remediation_performed":False,"worker_claimed":False}
     r={**material,"sample_sha256":digest(material)}
@@ -113,6 +121,9 @@ def inventory(con,now=None,*,environ=None):
             and mode["effective_mode"]!="OFF" and control["state"]=="OPEN"
             and (r["mode_sha256"],r["control_sha256"])==(mode.get("mode_sha256"),control["control_sha256"]))
         freshness={"current_sample_verified":fresh,"latest_observed_at":r["observed_at"] if r else None,
+            "measurement_source":r.get("measurement_source","legacy_unspecified") if r else None,
+            "current_native_measurement":bool(fresh and r.get("measurement_source")=="native_host"),
+            "currently_confirmed_metrics":[k for k,v in state.items() if fresh and v["active_diagnosis_id"] and v["bad_streak"]>=2],
             "diagnosis_actionable":False,"sample_status":"current" if fresh else "stale_or_unavailable"}
     return {**freshness,"schema":SCHEMA,"latest_sample_sha256":r["sample_sha256"] if r else None,
         "active":[{"metric":k,"diagnosis_id":v["active_diagnosis_id"],"opened_at":v["opened_at"],

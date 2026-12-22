@@ -178,7 +178,37 @@ def owner_authorize(headers,body,*,environ=None,now=None):
         raise PermissionError("goal_arbitration_owner_grant_denied")
     return matches[0]
 
+def lock_origin(con,resource_key,lock):
+    rows=con.execute("SELECT receipt_json FROM cognitive_goal_arbitration_decisions WHERE cycle_id=? AND resource_key=? LIMIT 33",
+        (lock[0],resource_key)).fetchall()
+    if len(rows)>32:
+        raise ValueError("goal_arbitration_lock_origin_budget")
+    origins=[json.loads(row[0]) for row in rows]
+    matches=[r for r in origins if r.get("choice_sha256")==lock[3]]
+    if len(matches)!=1:
+        raise ValueError("goal_arbitration_lock_origin_missing")
+    origin=matches[0]
+    if (origin.get("resource_key")!=resource_key or origin.get("cycle_id")!=lock[0]
+        or origin.get("preferred_goal_id")!=lock[1] or origin.get("expires_at")!=lock[2]
+        or origin.get("grants_authority") is not False or origin.get("external_execution_allowed") is not False
+        or origin.get("choice_sha256")!=digest({k:v for k,v in origin.items() if k!="choice_sha256"})):
+        raise ValueError("goal_arbitration_lock_origin_changed")
+    return origin
+
 def record_owner_choice(con,cycle_id,arbitration,body,grant,now):
+    if not con.in_transaction:
+        raise ValueError("goal_arbitration_transaction_required")
+    con.execute("SAVEPOINT goal_arbitration_choice")
+    try:
+        result=_record_owner_choice(con,cycle_id,arbitration,body,grant,now)
+    except BaseException:
+        con.execute("ROLLBACK TO goal_arbitration_choice")
+        con.execute("RELEASE goal_arbitration_choice")
+        raise
+    con.execute("RELEASE goal_arbitration_choice")
+    return result
+
+def _record_owner_choice(con,cycle_id,arbitration,body,grant,now):
     """Same-Core-DB concurrency fence. A declared resource is not a real host lock."""
     if not con.in_transaction:
         raise ValueError("goal_arbitration_transaction_required")
@@ -209,6 +239,11 @@ def record_owner_choice(con,cycle_id,arbitration,body,grant,now):
     if existing:
         if json.loads(existing[0])!=receipt:
             raise PermissionError("goal_arbitration_already_decided")
+        if resource_key is not None:
+            lock=con.execute("SELECT cycle_id,preferred_goal_id,expires_at,receipt_sha256 FROM cognitive_goal_resource_locks WHERE resource_key=?",(resource_key,)).fetchone()
+            if lock is None or lock[0]!=cycle_id or lock[1]!=body["preferred_goal_id"] or expiry(lock[2])<=now:
+                raise PermissionError("goal_arbitration_current_lock_missing")
+            lock_origin(con,resource_key,lock)
         return receipt
     if resource_key is not None:
         lock=con.execute("SELECT cycle_id,preferred_goal_id,expires_at,receipt_sha256 FROM cognitive_goal_resource_locks WHERE resource_key=?",
@@ -216,20 +251,14 @@ def record_owner_choice(con,cycle_id,arbitration,body,grant,now):
         if lock is not None and expiry(lock[2])<=now:
             # Retire only the confirmed expired advisory lock, with a durable
             # tombstone. No active lock is ever preempted.
-            prior=con.execute("SELECT receipt_json FROM cognitive_goal_arbitration_decisions WHERE cycle_id=? AND resource_key=?",
-                (lock[0],resource_key)).fetchone()
-            if prior is None:
-                raise ValueError("goal_arbitration_expired_lock_origin_missing")
-            origin=json.loads(prior[0])
-            if (origin.get("choice_sha256")!=lock[3] or origin.get("resource_key")!=resource_key
-                or origin.get("expires_at")!=lock[2] or origin.get("choice_sha256")!=digest({k:v for k,v in origin.items() if k!="choice_sha256"})):
-                raise ValueError("goal_arbitration_expired_lock_origin_changed")
+            lock_origin(con,resource_key,lock)
             con.execute("INSERT INTO cognitive_goal_resource_lock_expirations VALUES(?,?,?,?)",
                 (resource_key,lock[3],lock[0],now.astimezone(timezone.utc).isoformat()))
             con.execute("DELETE FROM cognitive_goal_resource_locks WHERE resource_key=? AND receipt_sha256=?",
                 (resource_key,lock[3]))
             lock=None
         if lock is not None:
+            lock_origin(con,resource_key,lock)
             if lock[0]!=cycle_id or lock[1]!=body["preferred_goal_id"]:
                 raise PermissionError("goal_arbitration_resource_busy")
         elif con.execute("SELECT COUNT(*) FROM cognitive_goal_resource_locks").fetchone()[0]>=MAX_LOCKS:

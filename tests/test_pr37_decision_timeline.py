@@ -53,3 +53,14 @@ class TimelineTests(unittest.TestCase):
         self.c["evidence"]["plan_graph"]["declared"]=False
         self.assertEqual(self.project()["status"],"no_explicit_plan")
         self.assertFalse(self.project()["actual_outcome_verified"])
+
+    def test_local_withdrawal_status_does_not_claim_live_revalidation(self):
+        from services.fabric import msc_source_withdrawal as withdrawal
+        from services.fabric.msc_context_manifest import ContextHold
+        self.c["evidence"]["source_dependencies"]={"dependencies":[],"world_revision":None,"rule_revision":"r"}
+        with patch.object(withdrawal,"verify_cycle_registry",side_effect=ContextHold(["native_source_explicitly_withdrawn"])):
+            r=self.project()
+        self.assertEqual(r["status"],"source_withdrawn")
+        self.assertEqual(r["local_source_withdrawal_status"],"withdrawn")
+        self.assertFalse(r["current_source_revalidated"])
+        self.assertFalse(r["execution_allowed"])

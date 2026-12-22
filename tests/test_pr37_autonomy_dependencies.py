@@ -110,3 +110,15 @@ class DependencyTests(unittest.TestCase):
         result=d.progress(self.con,self.now,environ=self.e)
         self.assertEqual(result["progressed"],[])
         self.assertEqual(t.load(self.con,child["task_id"]),child)
+
+    def test_missing_older_ack_blocks_latest_parent_review(self):
+        child=self.declare()
+        first=self.claim(self.parent);start=self.start(first);self.ack(first,start)
+        queued=self.release(first)
+        second=self.claim(queued);latest=self.start(second);self.ack(second,latest)
+        self.release(second)
+        self.assertTrue(self.ready(child)["all_satisfied"])
+        self.con.execute("DELETE FROM cognitive_autonomy_attempt_acks WHERE attempt_id=?",(start["attempt_id"],))
+        result=self.ready(child)
+        self.assertFalse(result["all_satisfied"])
+        self.assertEqual(result["prerequisites"][0]["status"],"PARENT_EFFECT_UNCERTAIN")

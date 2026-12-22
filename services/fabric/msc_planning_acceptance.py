@@ -166,10 +166,12 @@ def run():
             transaction(work)
         stage(CASES[2],pause_case)
         def replan_case():
-            r=replan.checked(con,old,new)
-            require(r["changed_steps"]==["c"])
-            require(r["fresh_review_required"] is True)
-            require(r["automatic_retry_allowed"] is False)
+            def work():
+                r=replan.checked(con,old,new)
+                require(r["changed_steps"]==["c"])
+                require(r["fresh_review_required"] is True)
+                require(r["automatic_retry_allowed"] is False)
+            transaction(work)
         stage(CASES[3],replan_case)
         def deferred_case():
             def work():
@@ -192,8 +194,8 @@ def run():
             require(r["reconciliation_held_steps"]==["a","b","c"])
             require(r["verified_completed_steps"]==[])
             require(r["automatic_retry_allowed"] is False)
-            require(denies(lambda:replan.checked(con,old,new)))
             def paused_work():
+                require(denies(lambda:replan.checked(con,old,new)))
                 p=pause.pause(con,old,rev,NOW)
                 require(denies(lambda:pause.resume(con,old,rev,p["pause_sha256"],NOW)))
             transaction(paused_work)

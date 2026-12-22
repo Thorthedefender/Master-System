@@ -60,6 +60,8 @@ def load(con,cycle):
     rows=con.execute("SELECT step_id,revision_sha256,receipt_json FROM cognitive_plan_checkpoints WHERE cycle_id=? LIMIT 33",
         (cycle["cycle_id"],)).fetchall()
     if not rows:
+        if con.execute("SELECT 1 FROM cognitive_checkpoint_uncertainties WHERE cycle_id=? LIMIT 1",(cycle["cycle_id"],)).fetchone():
+            raise ValueError("plan_checkpoint_orphan_uncertainty")
         return None
     saved={}
     for key,revision,raw in rows:
@@ -72,6 +74,17 @@ def load(con,cycle):
     return expected
 
 def initialize(con,cycle,now):
+    con.execute("SAVEPOINT checkpoint_initialize")
+    try:
+        result=_initialize(con,cycle,now)
+    except BaseException:
+        con.execute("ROLLBACK TO checkpoint_initialize")
+        con.execute("RELEASE checkpoint_initialize")
+        raise
+    con.execute("RELEASE checkpoint_initialize")
+    return result
+
+def _initialize(con,cycle,now):
     expected=baseline(cycle)
     stored=load(con,cycle)
     if stored is None:
@@ -114,6 +127,22 @@ def recovery(con,cycle):
         if key not in base or key in held or receipt!=uncertainty_receipt(base[key]):
             raise ValueError("plan_checkpoint_uncertainty_mismatch")
         held[key]=receipt
+    # A retained native divergence must never lose its uncertainty fence.
+    # Older isolated fixtures may not install the divergence table.
+    if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cognitive_effect_divergences'").fetchone():
+        reports=con.execute("SELECT step_id,revision_sha256,observation_sha256,receipt_json FROM cognitive_effect_divergences WHERE cycle_id=? LIMIT 129",(cycle["cycle_id"],)).fetchall()
+        if len(reports)>128:
+            raise ValueError("checkpoint_divergence_inventory_budget")
+        for key,revision,pin,raw in reports:
+            r=json.loads(raw)
+            if (key not in base or revision!=base[key]["revision_sha256"] or r.get("cycle_id")!=cycle["cycle_id"]
+                or r.get("step_id")!=key or r.get("revision_sha256")!=revision or r.get("checkpoint_sha256")!=base[key]["checkpoint_sha256"]
+                or r.get("observation_sha256")!=pin or pin!=digest({k:v for k,v in r.items() if k!="observation_sha256"})
+                or r.get("execution_allowed") is not False or r.get("postcondition_verified") is not False
+                or r.get("status") not in ("unknown","diverged","matched_projection_only")):
+                raise ValueError("checkpoint_divergence_binding_changed")
+            if r["status"]!="matched_projection_only" and key not in held:
+                raise ValueError("checkpoint_divergence_uncertainty_missing")
     affected=set(held)
     for row in rows:
         if affected.intersection(row["depends_on"]):

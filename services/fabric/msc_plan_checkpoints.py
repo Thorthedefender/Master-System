@@ -169,6 +169,8 @@ def initialize(con,cycle,now):
     con.execute("SAVEPOINT checkpoint_initialize")
     try:
         result=_initialize(con,cycle,now)
+        if load(con,cycle) is None or recovery(con,cycle)!=result:
+            raise ValueError("plan_checkpoint_initialization_postcondition")
     except BaseException:
         con.execute("ROLLBACK TO checkpoint_initialize")
         con.execute("RELEASE checkpoint_initialize")

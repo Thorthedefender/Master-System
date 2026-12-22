@@ -39,7 +39,7 @@ class TimelineTests(unittest.TestCase):
         self.assertEqual(self.project(),unavailable())
     def test_revoked_grant_not_counted_as_current(self):
         grant={'grant_id':'g','expires_at':(NOW+timedelta(minutes=1)).isoformat()}
-        r={'grant_id':'g','cycle_id':'c','revision_sha256':'r','scope_sha256':'s','operator_review_attested':True,'execution_approval':False,'execution_allowed':False,'grants_authority':False,'grant_fingerprint':digest(grant)};r['receipt_sha256']=digest(r)
+        r={'schema':'MSC-PLAN-REVIEW-1.0','expires_at':grant['expires_at'],'grant_id':'g','cycle_id':'c','revision_sha256':'r','scope_sha256':'s','operator_review_attested':True,'execution_approval':False,'execution_allowed':False,'grants_authority':False,'grant_fingerprint':digest(grant)};r['receipt_sha256']=digest(r)
         self.con.execute('INSERT INTO cognitive_plan_review_approvals VALUES(?,?,?,?)',('g','c','r',json.dumps(r)))
         with patch('services.fabric.msc_decision_timeline.policy',return_value=[grant]):
             self.assertEqual(self.project()['configured_unexpired_review_count'],1)
@@ -73,3 +73,22 @@ class TimelineTests(unittest.TestCase):
             self.assertFalse(r["correction_terminal_current_verified"])
         with patch("services.fabric.msc_decision_timeline.corrections.verified_chain",side_effect=ValueError("corrupt")):
             self.assertEqual(self.project(),unavailable())
+
+    def test_timeline_owns_read_snapshot_only_when_needed(self):
+        self.assertFalse(self.con.in_transaction)
+        self.assertTrue(self.project()["local_snapshot_atomic"])
+        self.assertFalse(self.con.in_transaction)
+        self.con.execute("BEGIN IMMEDIATE")
+        self.assertTrue(self.project()["local_snapshot_atomic"])
+        self.assertTrue(self.con.in_transaction)
+        self.con.rollback()
+
+    def test_resealed_grant_expiry_not_counted(self):
+        grant={"grant_id":"g","expires_at":(NOW+timedelta(minutes=5)).isoformat()}
+        r={"schema":"MSC-PLAN-REVIEW-1.0","grant_id":"g","cycle_id":"c","revision_sha256":"r","scope_sha256":"s",
+            "operator_review_attested":True,"execution_approval":False,"execution_allowed":False,"grants_authority":False,
+            "grant_fingerprint":digest(grant),"expires_at":(NOW+timedelta(minutes=10)).isoformat()}
+        r["receipt_sha256"]=digest(r)
+        self.con.execute("INSERT INTO cognitive_plan_review_approvals VALUES(?,?,?,?)",("g","c","r",json.dumps(r)))
+        with patch("services.fabric.msc_decision_timeline.policy",return_value=[grant]):
+            self.assertEqual(self.project()["configured_unexpired_review_count"],0)

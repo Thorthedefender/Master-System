@@ -172,10 +172,14 @@ def retain_committed_rehearsal(con,cycle,step_id,review,registration,impact,now)
         if registered is None or json.loads(registered[0])!=reg:
             raise ValueError("compensation_rehearsal_registry_missing")
         # Validate all retained bounded history, not just today's matching key.
-        history=con.execute("SELECT registry_sha256,rehearsal_sha256,receipt_json FROM cognitive_compensation_rehearsals WHERE cycle_id=? AND step_id=? LIMIT ?",(*key[:2],MAX_REHEARSALS+1)).fetchall()
+        history=con.execute("SELECT registry_sha256,rehearsal_sha256,receipt_json,created_at FROM cognitive_compensation_rehearsals WHERE cycle_id=? AND step_id=? LIMIT ?",(*key[:2],MAX_REHEARSALS+1)).fetchall()
         if len(history)>MAX_REHEARSALS:
             raise ValueError("compensation_rehearsal_history_budget")
-        for registry_pin,rehearsal_pin,raw in history:
+        from services.fabric.msc_plan_timing import instant
+        at=instant(now.isoformat())
+        for registry_pin,rehearsal_pin,raw,created_at in history:
+            if instant(created_at)>at:
+                raise PermissionError("compensation_rehearsal_clock_regressed")
             h=json.loads(raw)
             if (registry_pin!=reg["registry_sha256"] or h.get("registry_sha256")!=registry_pin
                 or h.get("cycle_id")!=key[0] or h.get("step_id")!=key[1]
@@ -185,7 +189,7 @@ def retain_committed_rehearsal(con,cycle,step_id,review,registration,impact,now)
                 or rehearsal_pin!=digest({k:v for k,v in h["rehearsal"].items() if k!="rehearsal_sha256"})
                 or any(h.get(k) is not False for k in ("live_effect_verified","execution_allowed","grants_authority"))):
                 raise ValueError("compensation_rehearsal_history_changed")
-        query="SELECT registry_sha256,receipt_json FROM cognitive_compensation_rehearsals WHERE cycle_id=? AND step_id=? AND rehearsal_sha256=?"
+        query="SELECT registry_sha256,receipt_json,created_at FROM cognitive_compensation_rehearsals WHERE cycle_id=? AND step_id=? AND rehearsal_sha256=?"
         prior=con.execute(query,key).fetchone()
         if prior is None:
             if con.execute("SELECT COUNT(*) FROM cognitive_compensation_rehearsals WHERE cycle_id=? AND step_id=?",key[:2]).fetchone()[0]>=MAX_REHEARSALS:
@@ -193,7 +197,7 @@ def retain_committed_rehearsal(con,cycle,step_id,review,registration,impact,now)
             con.execute("INSERT INTO cognitive_compensation_rehearsals VALUES(?,?,?,?,?,?)",
                 (*key[:2],reg["registry_sha256"],key[2],json.dumps(receipt,sort_keys=True),now.isoformat()))
         saved=con.execute(query,key).fetchone()
-        if saved is None or saved[0]!=reg["registry_sha256"] or json.loads(saved[1])!=receipt:
+        if saved is None or saved[0]!=reg["registry_sha256"] or json.loads(saved[1])!=receipt or instant(saved[2])!=(at if prior is None else instant(prior[2])):
             raise ValueError("compensation_rehearsal_history_changed")
     except BaseException:
         con.execute("ROLLBACK TO compensation_rehearsal_history")

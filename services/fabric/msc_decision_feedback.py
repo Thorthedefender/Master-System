@@ -1,7 +1,8 @@
 """PR37-145: immutable decision feedback and review-only adjustment proposals."""
 import json
 import math
-from services.fabric.msc_effect_divergence import SCHEMA as OBSERVATION_SCHEMA,HEX
+from services.fabric.msc_effect_divergence import SCHEMA as OBSERVATION_SCHEMA,HEX,verify_observation
+from services.fabric.msc_plan_checkpoints import load as load_checkpoints
 from services.fabric.msc_goal_normalization import digest
 from services.fabric.msc_plan_revision import verify_cycle_plan_revision
 
@@ -89,6 +90,13 @@ def observation_material(con,cycle,receipt):
         (cycle["cycle_id"],receipt["step_id"],source)).fetchone()
     if row is None or json.loads(row[0])!=receipt:
         raise ValueError("decision_feedback_observation_missing")
+    # A resealed observation is not evidence of the original intended effect.
+    # Reuse the native checkpoint verifier and immutable target contract.
+    checkpoints=load_checkpoints(con,cycle)
+    bases=[b for b in (checkpoints or []) if b["step_id"]==receipt["step_id"]]
+    if len(bases)!=1:
+        raise ValueError("decision_feedback_checkpoint_missing")
+    verify_observation(cycle,bases[0],receipt)
     targets=receipt["targets"]
     if type(targets) is not list or not 1<=len(targets)<=10:
         raise ValueError("decision_feedback_target_status_invalid")

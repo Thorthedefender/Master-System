@@ -261,3 +261,23 @@ class NativeRejectionPublicationTests(unittest.TestCase):
             held=store.state()
             self.assertEqual(held["bounded_review_queue"]["selected"],[])
             self.assertEqual(len(held["recent"]),3)
+
+    def test_matrix_excludes_corrected_without_rewriting_history(self):
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from services.fabric.msc_decision_matrix import DecisionEvidenceStore
+        with tempfile.TemporaryDirectory() as directory:
+            statuses={"a":"not_rejected","b":"not_rejected"}
+            core=SimpleNamespace(decision_rejection_inventory=lambda ids:statuses)
+            store=DecisionEvidenceStore(Path(directory)/"decisions.sqlite3",cycle_engine=core)
+            for cid in ("a","b"):
+                store.build({"cycle_id":cid,"goal":"Review fixture","candidate_plan":["Review"],"confidence":0.5})
+            before={m["cycle_id"]:m for m in store.state()["recent"]}
+            statuses["a"]="corrected"
+            after=store.state()
+            rows={m["cycle_id"]:m for m in after["recent"]}
+            self.assertEqual(rows["a"]["current_decision_status"],"corrected")
+            self.assertEqual(rows["a"]["candidates"],before["a"]["candidates"])
+            self.assertEqual(after["bounded_review_queue"]["corrected_matrices_excluded"],1)
+            self.assertEqual({r["matrix_id"] for r in after["bounded_review_queue"]["selected"]},{rows["b"]["matrix_id"]})

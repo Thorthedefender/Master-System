@@ -169,6 +169,10 @@ def committed_rehearse(source,revision,inputs,footprint):
         history_ok=(original is not None and list(original)==effect["event_row"] and compensation is not None
             and compensation["event_type"]=="COMPENSATE_OBSERVE" and compensation["subject_ref"]==eid
             and json.loads(compensation["payload_json"])=={"original_event_id":effect["event_id"],"effect_sha256":digest(effect)})
+        from services.fabric.msc_world_subscription import position
+        feed=[tuple(r) for r in con.execute("SELECT sequence,event_id,event_type FROM world_subscription_feed ORDER BY sequence")]
+        feed_ok=(feed==[(1,effect["event_id"],"OBSERVE"),(2,compensation_id,"COMPENSATE_OBSERVE")]
+                 and position(con)==(0,2) and con.execute("SELECT COUNT(*) FROM world_subscription_receipt").fetchone()[0]==0)
         compensated=snapshot(con)
         try:
             compensate_isolated(world,effect,effect["after_revision"])
@@ -178,9 +182,9 @@ def committed_rehearse(source,revision,inputs,footprint):
             "footprint_sha256":digest(footprint),"target_identity_sha256":digest(eid),
             "forward_revision":effect["after_revision"],"compensation_revision":after,
             "isolated_forward_commit_verified":True,"isolated_target_restored":restored_ok,
-            "isolated_original_event_preserved":history_ok,"stale_revision_rejected":stale,
+            "isolated_original_event_preserved":history_ok,"isolated_subscription_history_preserved":feed_ok,"stale_revision_rejected":stale,
             "unrelated_effect_rejected":wrong,"replay_rejected":replay,
-            "isolated_committed_compensation_passed":all((restored_ok,history_ok,stale,wrong,replay)),
+            "isolated_committed_compensation_passed":all((restored_ok,history_ok,feed_ok,stale,wrong,replay)),
             "live_committed_effect_compensation_verified":False,"external_effects_reversed":False,
             "live_mutation_performed":False,"execution_allowed":False,"grants_authority":False}
         return {**material,"rehearsal_sha256":digest(material)}

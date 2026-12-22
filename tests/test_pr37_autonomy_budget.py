@@ -67,3 +67,12 @@ class BudgetTests(unittest.TestCase):
     def test_rollback_no_budget(self):
         self.open();self.charge("a");self.con.rollback()
         with self.assertRaises(PermissionError):b.load(self.con,"run")
+
+    def test_corrupt_debit_write_rolls_back_only_debit(self):
+        self.open()
+        self.con.execute("CREATE TRIGGER corrupt_debit AFTER INSERT ON cognitive_autonomy_budget_debits BEGIN UPDATE cognitive_autonomy_budget_debits SET receipt_json='{}'; END")
+        with self.assertRaises(ValueError):self.charge("a")
+        self.assertEqual(b.load(self.con,"run")[2],{})
+        self.assertTrue(self.con.in_transaction)
+        self.con.execute("DROP TRIGGER corrupt_debit")
+        self.assertTrue(self.charge("a")["new_debit"])

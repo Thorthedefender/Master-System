@@ -60,3 +60,23 @@ class CheckpointsTests(unittest.TestCase):
         self.assertEqual(reconciliation_model(True,"unknown")["model_state"],"uncertain")
         for result in ("applied","not_applied","unknown"):
             self.assertFalse(reconciliation_model(True,result)["retry_allowed"])
+
+    def test_initialization_failure_does_not_leave_partial_baseline(self):
+        self.con.execute("CREATE TRIGGER fail_checkpoint BEFORE INSERT ON cognitive_plan_checkpoints WHEN NEW.step_id='b' BEGIN SELECT RAISE(ABORT,'failed'); END")
+        with self.assertRaises(sqlite3.IntegrityError):initialize(self.con,self.c,NOW)
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_plan_checkpoints").fetchone()[0],0)
+
+    def test_retained_divergence_prevents_deleted_uncertainty_from_disappearing(self):
+        from services.fabric.msc_effect_divergence import DDL as divergence_ddl
+        from services.fabric.msc_goal_normalization import digest
+        self.con.execute(divergence_ddl)
+        state=initialize(self.con,self.c,NOW)
+        base=state["checkpoints"][0]
+        report_uncertain(self.con,self.c,"a",NOW)
+        r={"cycle_id":"a","step_id":"a","revision_sha256":"rev","checkpoint_sha256":base["checkpoint_sha256"],
+            "status":"diverged","execution_allowed":False,"postcondition_verified":False}
+        r["observation_sha256"]=digest(r)
+        self.con.execute("INSERT INTO cognitive_effect_divergences VALUES(?,?,?,?,?,?)",("a","a","rev",r["observation_sha256"],json.dumps(r),NOW.isoformat()))
+        self.assertEqual(recovery(self.con,self.c)["reconciliation_held_steps"],["a","b"])
+        self.con.execute("DELETE FROM cognitive_checkpoint_uncertainties")
+        with self.assertRaises(ValueError):recovery(self.con,self.c)

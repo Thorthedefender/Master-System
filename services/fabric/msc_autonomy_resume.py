@@ -42,10 +42,16 @@ def preview(con,now,*,environ=None,include_review_runs=False):
     task_heads=[]
     for (tid,) in ids:
         task=tasks.load(con,tid)
-        dependencies.load(con,task)
+        manifest=dependencies.load(con,task)
+        if manifest:
+            for spec in manifest["parents"]:
+                parent=dependencies.bind_parent(con,task,spec["parent_task_id"])
+                if parent["nomination_sha256"]!=spec["nomination_sha256"]:
+                    raise ValueError("autonomy_resume_dependency_binding_invalid")
         task_heads.append([tid,task["task_sha256"]])
     # Refuse orphaned evidence rather than treating a missing task/attempt as quiescence.
     for table,key,parent,parent_key in (
+        ("cognitive_autonomy_task_events","task_id","cognitive_autonomy_tasks","task_id"),
         ("cognitive_autonomy_attempts","task_id","cognitive_autonomy_tasks","task_id"),
         ("cognitive_autonomy_attempt_acks","attempt_id","cognitive_autonomy_attempts","attempt_id"),
         ("cognitive_autonomy_retry_classifications","attempt_id","cognitive_autonomy_attempts","attempt_id"),
@@ -60,13 +66,13 @@ def preview(con,now,*,environ=None,include_review_runs=False):
     # Drain already validates attempt receipts, cancellation evidence and holds.
     # Pin all retained local evidence, not just the first displayed drain page.
     evidence=[]
-    for table,key in (("cognitive_autonomy_attempts","attempt_id"),("cognitive_autonomy_attempt_acks","attempt_id"),
+    for table,key in (("cognitive_autonomy_task_events","task_id"),("cognitive_autonomy_attempts","attempt_id"),("cognitive_autonomy_attempt_acks","attempt_id"),
                       ("cognitive_autonomy_dispatch_holds","task_id"),("cognitive_autonomy_retry_debits","attempt_id"),
                       ("cognitive_autonomy_retry_classifications","attempt_id"),("cognitive_autonomy_cancellations","task_id"),
                       ("cognitive_autonomy_dependencies","child_task_id"),("cognitive_autonomy_conflict_locks","task_id"),
                       ("cognitive_autonomy_review_leases","task_id")):
-        rows=con.execute("SELECT "+key+",receipt_json FROM "+table+" ORDER BY "+key+" LIMIT 32769").fetchall()
-        if len(rows)>32768:
+        rows=con.execute("SELECT "+key+",receipt_json FROM "+table+" ORDER BY "+key+",receipt_json LIMIT 32769").fetchall()
+        if len(rows)>32768 or sum(len(raw) for _,raw in rows)>32*1024*1024:
             raise ValueError("autonomy_resume_evidence_limit")
         evidence.append([table,digest(rows)])
     # Validate retry journal wherever no permanent/uncertain blocker exists.
@@ -83,7 +89,7 @@ def preview(con,now,*,environ=None,include_review_runs=False):
             if str(exc) not in ("autonomy_dispatch_reconciliation_required","autonomy_attempt_reconciliation_required","autonomy_retry_classification_hold"):
                 raise
             blockers.append("retained_schedule_hold")
-    material={**({"review_run_inventory":drain["review_run_inventory"]} if include_review_runs else {}),"schema":SCHEMA,"control_revision":control["revision"],"control_sha256":control["control_sha256"],
+    material={**({"review_run_inventory":drain["review_run_inventory"]} if drain["review_run_inventory"] is not None else {}),"schema":SCHEMA,"control_revision":control["revision"],"control_sha256":control["control_sha256"],
         "config_sha256":cfg["config_sha256"],"mode_sha256":mode.get("mode_sha256"),"mode":mode["effective_mode"],
         "task_heads_sha256":digest(task_heads),"schedule_heads_sha256":digest(schedule_heads),"evidence_sha256":digest(evidence),
         "unresolved_count":drain["unresolved_count"],"blockers":sorted(set(blockers)),

@@ -13,6 +13,8 @@ CAP_SECONDS=30
 MAX_TRANSIENT_FAILURES=budget.LIMIT
 
 def delay(schedule_id,attempt_id,ordinal):
+    if any(type(v) is not str or not 1<=len(v)<=160 for v in (schedule_id,attempt_id)):
+        raise ValueError("autonomy_retry_identity_invalid")
     if type(ordinal) is not int or not 1<=ordinal<=MAX_TRANSIENT_FAILURES:
         raise ValueError("autonomy_retry_ordinal_invalid")
     base=min(CAP_SECONDS,BASE_SECONDS*2**(ordinal-1))

@@ -130,3 +130,26 @@ class GoalArbitrationTests(unittest.TestCase):
             con.execute("DELETE FROM cognitive_goal_resource_locks")
             with self.assertRaises(PermissionError):
                 record_owner_choice(con,"cycle-a",a,body,grant,now)
+
+    def test_missing_unexpired_lock_does_not_open_resource_to_other_cycle(self):
+        import sqlite3
+        from datetime import datetime,timezone,timedelta
+        from services.fabric.msc_goal_arbitration import DDL,record_owner_choice
+        now=datetime(2026,1,1,tzinfo=timezone.utc)
+        a=run(fixture())
+        conflict=next(v for v in a["conflicts"] if v["kind"]=="exclusive_resource_contention")
+        def args(cid):
+            body={"cycle_id":cid,"arbitration_sha256":a["arbitration_sha256"],
+                  "conflict_id":conflict["conflict_id"],"preferred_goal_id":"a"}
+            return body,{**body,"grant_id":"grant-"+cid,"operator":"owner",
+                         "expires_at":(now+timedelta(minutes=5)).isoformat()}
+        with sqlite3.connect(":memory:") as con:
+            con.execute("CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY)")
+            con.executescript(DDL)
+            con.executemany("INSERT INTO cognitive_cycles VALUES(?)",[("a",),("b",)])
+            body,grant=args("a")
+            record_owner_choice(con,"a",a,body,grant,now)
+            con.execute("DELETE FROM cognitive_goal_resource_locks")
+            body,grant=args("b")
+            with self.assertRaisesRegex(PermissionError,"goal_arbitration_unexpired_lock_missing"):
+                record_owner_choice(con,"b",a,body,grant,now)

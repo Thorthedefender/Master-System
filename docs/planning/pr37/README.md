@@ -1508,15 +1508,15 @@ Next scoped repairs:
 - Local git ls-remote failed DNS. Three isolated SQLite SQL smoke checks passed: cross-batch sequence lookup with malformed JSON guard; WAL snapshot consistency across concurrent commit; stale checkpoint rolls back debit and matching checkpoint commits both. These checks used minimal local schemas and the new SQL shapes, NOT the repository Python modules. All new repository regression methods and full acceptance matrix remain unexecuted. No schema changes, manual Actions, merge or deployment. Direct HTTPS/LTE without VPN and Master/Lab separation unchanged.
 - All ten remain PARTIAL_VALIDATION_PENDING; forward implementation after 184 remains paused.
 
-Counts: {"IMPLEMENTED_VALIDATION_PENDING":120,"PARTIAL_VALIDATION_PENDING":69,"OPEN":316}.
+Counts (unique transaction IDs, authoritative first ledger row): {"IMPLEMENTED_VALIDATION_PENDING":120,"PARTIAL_VALIDATION_PENDING":64,"OPEN":316}.
 Next scoped repairs:
-| PR37-155 | PARTIAL_VALIDATION_PENDING | Scheduler registry |
-| PR37-158 | PARTIAL_VALIDATION_PENDING | Task lifecycle |
-| PR37-159 | PARTIAL_VALIDATION_PENDING | Task fairness |
-| PR37-160 | PARTIAL_VALIDATION_PENDING | Worker lease fencing |
-| PR37-161 | PARTIAL_VALIDATION_PENDING | Dispatch uncertainty |
-| PR37-162 | PARTIAL_VALIDATION_PENDING | Attempt receipt identity |
-| PR37-163 | PARTIAL_VALIDATION_PENDING | Retry classification |
-| PR37-164 | PARTIAL_VALIDATION_PENDING | Backoff and jitter |
-| PR37-165 | PARTIAL_VALIDATION_PENDING | Retry budget preservation |
-| PR37-166 | PARTIAL_VALIDATION_PENDING | Dead-letter inventory |
+- PR37-155: Scheduler registry
+- PR37-158: Task lifecycle
+- PR37-159: Task fairness
+- PR37-160: Worker lease fencing
+- PR37-161: Dispatch uncertainty
+- PR37-162: Attempt receipt identity
+- PR37-163: Retry classification
+- PR37-164: Backoff and jitter
+- PR37-165: Retry budget preservation
+- PR37-166: Dead-letter inventory

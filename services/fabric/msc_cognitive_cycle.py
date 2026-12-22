@@ -1871,7 +1871,19 @@ class CognitiveCycleEngine:
         """Internal exact operator mode transition; not a plan grant."""
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
-            return autonomy_modes.transition(con,headers,body)
+            receipt=autonomy_modes.transition(con,headers,body)
+            now=datetime.now(timezone.utc)
+            autonomy_runs.close_mode_mismatches(con,autonomy_modes.status(con,now=now),now)
+            return receipt
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def reconcile_autonomy_mode_runs(self):
+        """Trusted internal local cleanup; no dispatch or authority expansion."""
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            now=datetime.now(timezone.utc)
+            return autonomy_runs.close_mode_mismatches(con,autonomy_modes.status(con,now=now),now)
 
     def _autonomy_admission(self,con,headers,body,request,review):
         row=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(review["cycle_id"],)).fetchone()

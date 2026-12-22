@@ -84,7 +84,8 @@ def record(con,binding,result,now):
     con.execute("INSERT INTO cognitive_decision_operations VALUES(?,?,?,?,?,?,?)",
         (binding["key_sha256"],binding["action"],binding["scope_sha256"],binding["payload_sha256"],
          binding["cycle_id"],json.dumps(receipt,sort_keys=True),now.isoformat()))
-    if lookup(con,binding)!=receipt:
+    saved=con.execute(SELECT,(binding["key_sha256"],)).fetchone()
+    if saved is None or clock(saved[5])!=clock(now) or lookup(con,binding)!=receipt:
         raise ValueError("decision_operation_write_postcondition")
     return receipt
 

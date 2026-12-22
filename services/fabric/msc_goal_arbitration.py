@@ -254,8 +254,9 @@ def _record_owner_choice(con,cycle_id,arbitration,body,grant,now):
             lock_origin(con,resource_key,lock)
             con.execute("INSERT INTO cognitive_goal_resource_lock_expirations VALUES(?,?,?,?)",
                 (resource_key,lock[3],lock[0],now.astimezone(timezone.utc).isoformat()))
-            con.execute("DELETE FROM cognitive_goal_resource_locks WHERE resource_key=? AND receipt_sha256=?",
-                (resource_key,lock[3]))
+            if con.execute("DELETE FROM cognitive_goal_resource_locks WHERE resource_key=? AND receipt_sha256=?",
+                (resource_key,lock[3])).rowcount!=1:
+                raise ValueError("goal_arbitration_expired_lock_changed")
             lock=None
         if lock is not None:
             lock_origin(con,resource_key,lock)
@@ -268,4 +269,12 @@ def _record_owner_choice(con,cycle_id,arbitration,body,grant,now):
                 (resource_key,cycle_id,body["preferred_goal_id"],material["expires_at"],receipt["choice_sha256"]))
     con.execute("INSERT INTO cognitive_goal_arbitration_decisions VALUES(?,?,?,?)",
         (cycle_id,conflict["conflict_id"],resource_key,json.dumps(receipt,sort_keys=True)))
+    saved=con.execute("SELECT receipt_json FROM cognitive_goal_arbitration_decisions WHERE cycle_id=? AND conflict_id=?",(cycle_id,conflict["conflict_id"])).fetchone()
+    if saved is None or json.loads(saved[0])!=receipt:
+        raise ValueError("goal_arbitration_choice_postcondition")
+    if resource_key is not None:
+        lock=con.execute("SELECT cycle_id,preferred_goal_id,expires_at,receipt_sha256 FROM cognitive_goal_resource_locks WHERE resource_key=?",(resource_key,)).fetchone()
+        if lock is None or lock[0]!=cycle_id or lock[1]!=body["preferred_goal_id"] or expiry(lock[2])<=now:
+            raise ValueError("goal_arbitration_lock_postcondition")
+        lock_origin(con,resource_key,lock)
     return receipt

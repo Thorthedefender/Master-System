@@ -157,3 +157,14 @@ class NativeImpactTests(unittest.TestCase):
         for grants in ([grant,grant],[{**grant,"inputs":{**self.inputs,"expected_revision":True}}],
                        [{**grant,"inputs":{**self.inputs,"name":" Sensor alpha"}}]):
             with self.assertRaises(PermissionError):impact.policy({impact.ENV:json.dumps(grants)})
+
+    def test_final_return_rechecks_policy_and_expiry(self):
+        con,cycle,review,now,grant,static=self.review_fixture()
+        with patch.dict(os.environ,{impact.ENV:json.dumps([grant])}),patch.object(impact,"verify_cycle_impact",return_value=static):
+            result=impact.inspect(con,self.engine,cycle,review,now)
+            impact.recheck_return(result,datetime.now(timezone.utc))
+            with self.assertRaises(PermissionError):
+                impact.recheck_return(result,impact.expiry(grant["expires_at"]))
+            os.environ[impact.ENV]="[]"
+            with self.assertRaises(PermissionError):
+                impact.recheck_return(result,datetime.now(timezone.utc))

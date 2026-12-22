@@ -13,7 +13,7 @@ class TimelineTests(unittest.TestCase):
         self.con.executescript("""CREATE TABLE cognitive_decision_corrections(previous_cycle_id,current_cycle_id,correction_sha256,receipt_json);
         CREATE TABLE cognitive_plan_supersessions(previous_cycle_id,current_cycle_id,supersession_sha256,receipt_json);
         CREATE TABLE cognitive_plan_review_approvals(grant_id,cycle_id,revision_sha256,receipt_json);
-        CREATE TABLE cognitive_plan_review_revocations(grant_id);
+        CREATE TABLE cognitive_plan_review_revocations(grant_id,cycle_id,revision_sha256,receipt_json,revoked_at);
         CREATE TABLE cognitive_deferred_decisions(cycle_id,status,receipt_json);""")
         self.c={"cycle_id":"c","evidence":{"plan_graph":{"declared":True,"order":["private-a","private-b"],
             "required_closure":["private-a"],"steps":[{"id":"private-a","depends_on":[]},{"id":"private-b","depends_on":["private-a"]}]}}}
@@ -43,7 +43,8 @@ class TimelineTests(unittest.TestCase):
         self.con.execute('INSERT INTO cognitive_plan_review_approvals VALUES(?,?,?,?)',('g','c','r',json.dumps(r)))
         with patch('services.fabric.msc_decision_timeline.policy',return_value=[grant]):
             self.assertEqual(self.project()['configured_unexpired_review_count'],1)
-            self.con.execute("INSERT INTO cognitive_plan_review_revocations VALUES('g')")
+            from services.fabric.msc_plan_approval import revoke
+            revoke(self.con,r,NOW)
             self.assertEqual(self.project()['configured_unexpired_review_count'],0)
             self.assertEqual(self.project()['revoked_review_count'],1)
     def test_missing_table_returns_unavailable(self):

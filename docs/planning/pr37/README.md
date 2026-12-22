@@ -1716,3 +1716,65 @@ Completed the next 23 previously unvisited functional repair targets (162–184)
 Validation: **1047/1047 retrieved PR37 regression methods passed** (9.980 seconds), Python compileall succeeded; eight new explicit regression methods covering corrupt/orphan evidence, actual Master SQLite Row stop/resume, cancellation holds, maintenance boundaries, resource vectors, provenance, and baseline acceptance. Expanded existing suite with 32 additional PR37 test modules and two missing snapshot dependencies fetched at prior head and blob-verified; these unmodified files were not recommitted. All **37 changed source/test files** were committed and their returned blob SHAs matched locally verified bytes. This is a retrieved source snapshot, not a clean repository checkout, full official CI, live deployment test, external worker validation, physical quota enforcement or measured production acceptance.
 
 All 30 remain PARTIAL_VALIDATION_PENDING because the larger functional/native/external and/or official acceptance gates remain unsatisfied. Counts unchanged: **120 IMPLEMENTED_VALIDATION_PENDING / 64 PARTIAL_VALIDATION_PENDING / 316 OPEN** (500). No new schema migration or public routes, no manual Actions dispatch, merge, deployment, or live system mutation. Existing approval boundaries, Master/Lab separation, direct HTTPS/LTE without VPN preserved. Forward transaction 185 remains paused. All 64 remaining partials have now been revisited on this functional pass; continue the next earlier remaining partial at **PR37-114 (Outcome taxonomy)**.
+
+
+### Further partial repair batch — 50 transactions from 114 through 177
+
+All 50 were revisited in numeric order, skipping already implemented entries. This is additional functional hardening, not transaction acceptance or proof of external dispatch. Native review-only behavior and local SQLite failure boundaries remain authoritative.
+
+| Transaction | Source commit | Repair / affected source in `services/fabric/` |
+|---|---|---|
+| 114 | `46e2c369` | `msc_decision_outcome_journal.py` — Savepoint protects original outcome publication/readback. |
+| 116 | `87b02b74` | `msc_goal_arbitration.py` — Reject replay where the resource lock expires before the retained choice. |
+| 117 | `5b7b4db4` | `msc_plan_preferences.py` — Validate attestation chronology and exact retained insertion timestamp. |
+| 120 | `73d02a15` | `msc_plan_rollback.py` — Bound CAS inputs and stale probes at integer limits. |
+| 121 | `9de55db1` | `msc_decision_scope.py` — Validate native relevant-entity inventory size and uniqueness on live recheck. |
+| 122 | `0603f581` | `msc_execution_preconditions.py` — Probe native sqlite_master correctly with sqlite3.Row. |
+| 124 | `09c27598` | `msc_deferred_decisions.py` — Validate expiry receipt and dependency index; roll back sweep on stale/corrupt entry. |
+| 127 | `46fb2a8c` | `msc_plan_checkpoints.py` — Independently re-read initialized baseline and recovery before releasing savepoint. |
+| 129 | `6ffac173` | `msc_compensation_registry.py` — Rehearsal history chronology and exact creation metadata readback. |
+| 130 | `185d72a5` | `msc_branch_failure_isolation.py` — Reject malformed or oversized native uncertainty inventory before classification. |
+| 131 | `849ec3d0` | `msc_parallel_plan.py` — Bind waves to the exact feasibility receipt used by isolation. |
+| 132 | `cdda00c5` | `msc_resource_reservations.py` — Verify reservation creation time and unchanged capacity policy. |
+| 133 | `df15c864` | `msc_deadline_feasibility.py` — Reject conflicting capacity evidence between deadline and wave reviews. |
+| 134 | `83dd0356` | `msc_planning_horizon.py` — Prevent finishing a review under a changed horizon receipt. |
+| 135 | `c2f9ec40` | `msc_selective_replanning.py` — Validate bounded, unique source dependencies and current retained world projection pins. |
+| 136 | `a5a52f59` | `msc_effect_divergence.py` — Check retained divergence creation chronology in the inspection savepoint. |
+| 138 | `83ef2ba4` | `msc_decision_idempotency.py` — Require exact durable operation creation time at initial write before restart replay. |
+| 139 | `e1480ac1` | `msc_local_postconditions.py` — Independently check native postcondition without allowing another adoption. |
+| 140 | `0341b7c6` | `msc_completion_aggregation.py` — Bind completion parallel report to exact isolation impact receipt. |
+| 141 | `8d278c0e` | `msc_plan_cancellation.py` — Explicitly bind new cancellation to exact linked terminal or explicit absence; reject late terminal evidence, retain legacy missing-field handling. |
+| 142 | `2b895798` | `msc_plan_pause.py` — Revalidate checkpoint digest inside pause/resume savepoint. |
+| 144 | `efdd1b27` | `msc_planning_fairness.py` — Verify nomination creation timestamp; update stale fixture fields. |
+| 145 | `945841c1` | `msc_decision_feedback.py` — Validate timestamps when scanning persisted feedback. |
+| 149 | `dadf9bc0` | `msc_decision_timeline.py` — Reject sealed timeline inputs that claim authority. |
+| 150 | `e40f16c0` | `msc_planning_acceptance.py` — Run isolated acceptance using native durable SQLite connection with Row results. |
+| 151 | `2bb2356b` | `msc_autonomy_modes.py` — Enforce exact historical mode receipt fields. |
+| 152 | `739161d5` | `msc_autonomy_allowlist.py` — Fence local admission-control snapshot through allowlist inspection. |
+| 153 | `2a5d5880` | `msc_autonomy_budget.py` — Revalidate configured budget policy after debit/checkpoint write. |
+| 154 | `d36ca52c` | `msc_autonomy_runs.py` — Recheck admission and lifecycle after opening/charging a local run. |
+| 155 | `eb3d3c39` | `msc_autonomy_scheduler.py` — Fence admission-control revision across nomination write. |
+| 158 | `565236c9` | `msc_autonomy_tasks.py` — Revalidate mode, dependency and lock fences after transition. |
+| 159 | `c9eaabfd` | `msc_autonomy_task_fairness.py` — Cross-check occupied IDs with independently validated resource evidence. |
+| 160 | `27690faf` | `msc_autonomy_review_leases.py` — Verify actual conflict lock before returning lease capability. |
+| 161 | `049123a9` | `msc_autonomy_dispatch_uncertainty.py` — Bind duplicate uncertainty report to latest retained task and lease. |
+| 162 | `2179ba92` | `msc_autonomy_attempts.py` — Reject resealed starts after reservation end; recheck lease/admission after writing start. |
+| 163 | `03bd3d80` | `msc_autonomy_retry_classification.py` — Revalidate exact live lease after transient debit. |
+| 164 | `1923a7f5` | `msc_autonomy_retry_backoff.py` — Reject malformed/unbounded seed identity. |
+| 165 | `3b5f0e7b` | `msc_autonomy_retry_budget.py` — Check saved debit head and ordinal/remaining counters. |
+| 166 | `5e1b046b` | `msc_autonomy_dead_letters.py` — Reject over-capacity registry rather than implying complete inventory. |
+| 167 | `96d77379` | `msc_autonomy_scoped_replay.py` — Re-authorize duplicate request and refresh preview before returning receipt. |
+| 168 | `3e358bd0` | `msc_autonomy_cancellation.py` — Reject attempts whose start follows cancellation time. |
+| 169 | `5636dac8` | `msc_autonomy_pause.py` — Fence drain clock against retained lock acquisition. |
+| 170 | `edf827ea` | `msc_autonomy_emergency_stop.py` — Verify actual admission-denial path inside protective latch savepoint. |
+| 171 | `59d2325f` | `msc_autonomy_resume.py` — Re-read drain evidence in final resume write and roll back on new unresolved work. |
+| 172 | `a13296bd` | `msc_autonomy_dependencies.py` — Validate held task receipt before filtering reason; page scans rather than trusting JSON index. |
+| 173 | `14e172c0` | `msc_autonomy_conflict_locks.py` — Validate all bounded retained locks, including corrupted resource keys. |
+| 174 | `d1e79a5a` | `msc_autonomy_resource_admission.py` — Fence measured logical capacity against retained task, lock and hold times. |
+| 175 | `d36ca52c` | `msc_autonomy_runs.py` — Reject duplicate preexisting active canonical binding keys. |
+| 176 | `3eb004b5` | `msc_autonomy_task_expiry.py` — Verify exact terminal task and retained lock chronology after settlement. |
+| 177 | `eb3d3c39` | `msc_autonomy_scheduler.py` — CAS prior immutable schedule row during revision reconcile. |
+
+**Validation:** 1,234/1,234 local retrieved PR37 test methods passed (12.414 seconds) in 91 discovered modules; compileall succeeded. The 20-case isolated planning acceptance matrix used the native durable SQLite Row/WAL/foreign-key connection. Added 15 targeted regressions in `tests/test_pr37_partial_repair_batch50.py` (head `877565c6cc048ea34227a6e9cfef19cd85bf7857`) including real savepoint/trigger failure, historical start timing, corrupted lock index, exact cancellation terminal pin, schedule CAS and fail-closed resume. Corrected stale fixture assumptions in `test_pr37_adversarial_plans.py` and `test_pr37_decision_outcomes.py`. One PR36-native-integration-dependent test module was excluded locally because its identity service dependency closure was not present in this retrieved snapshot; no repository test was removed. This is not official full CI or complete clean-checkout validation. No verified external completion, production worker quiescence, physical capacity reservation, native dispatch or live Tower acceptance. No new schema migration or public endpoint. All 51 distinct changed source/test paths were uploaded with matching verified Git blob SHAs; final source/test head `877565c6cc048ea34227a6e9cfef19cd85bf7857`. No manual Actions dispatch, merge, deployment or live system mutation; approval/authority gates and Master/Lab separation unchanged.
+
+**Ledger counts remain: 120 implemented (validation pending), 64 partial (validation pending), 316 open.** All 50 remain PARTIAL_VALIDATION_PENDING due to outstanding broader native/external acceptance requirements; forward transaction 185 remains paused. Next remaining partial in this pass: **PR37-178 — Missed-run policy**.

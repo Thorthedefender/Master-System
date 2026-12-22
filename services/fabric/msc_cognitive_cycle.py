@@ -1433,6 +1433,8 @@ class CognitiveCycleEngine:
                     pin=revision_ledger.verify_registered(con,cycle)
                     if not pin["declared"] or pin["scope_admitted"] is not True:
                         result[cid]="not_applicable"
+                    elif corrections.verified_chain(con,cid):
+                        result[cid]="corrected"
                     else:
                         result[cid]="denied" if rejections.matching(con,cycle) else "not_rejected"
                 except (ValueError,TypeError,KeyError,AttributeError,PermissionError,OverflowError,sqlite3.Error):
@@ -1509,15 +1511,22 @@ class CognitiveCycleEngine:
             revision_ledger.verify_registered(con,previous)
             revision_ledger.verify_registered(con,new)
             replanning.checked(con,previous,new)
+            recheck_live_scope(self,new)
+            root=corrections.chain_root(con,previous["cycle_id"])
+            corrections.verified_chain(con,root)
             receipt=corrections.record(con,previous,new,review,reason,
                 previous_sequence=sequences[0],new_sequence=sequences[1],now=now)
             reservations.release(con,previous["cycle_id"],"corrected",now)
+            chain=corrections.verified_chain(con,root)
+            if not chain or chain[-1]!=receipt:
+                raise ValueError("decision_correction_chain_postcondition")
+            verify_current_cycle(self,new)
+            recheck_live_scope(self,new)
             finished=datetime.now(timezone.utc)
             if plan_review_receipt(new,authorize_plan_review(headers,body,now=finished))!=review:
                 raise PermissionError("decision_correction_grant_changed")
             require_current_validity(new,finished)
             store_or_check_plan_review(con,review,record=False,now=finished)
-            verify_current_cycle(self,new)
             corrections.verify_invalidations(con,receipt)
             return receipt
 

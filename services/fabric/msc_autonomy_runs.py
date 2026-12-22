@@ -36,6 +36,9 @@ def verify(raw,key):
         raise ValueError("autonomy_run_receipt_invalid")
     return r
 
+def active_key(material,revision_material):
+    return digest(["MSC-AUTONOMY-ACTIVE-KEY-1.0",material["project"],material["scope_sha256"],material["objective_sha256"],revision_material])
+
 def binding(cycle,admission):
     pin=verify_cycle_plan_revision(cycle)
     material={"cycle_id":cycle["cycle_id"],"objective_sha256":digest(cycle["goal"]),
@@ -60,8 +63,8 @@ def binding(cycle,admission):
         raise PermissionError("autonomy_run_binding_denied")
     # Canonical material rather than fuzzy similarity or volatile cycle IDs.
     revision_material={k:pin.get(k) for k in sorted(set(MATERIAL.values())|{"alternatives_sha256","expected_effects_sha256","objective_sha256"})}
-    material["active_key_sha256"]=digest(["MSC-AUTONOMY-ACTIVE-KEY-1.0",material["project"],
-        material["scope_sha256"],material["objective_sha256"],revision_material])
+    material["active_revision_material"]=revision_material
+    material["active_key_sha256"]=active_key(material,revision_material)
     return material
 
 def require_local_admission(con):
@@ -85,6 +88,8 @@ def require_local_lifecycle(con,cycle_id):
 
 def matches_binding(cycle,admission,run):
     current=binding(cycle,admission)
+    if "active_revision_material" not in run["binding"]:
+        current.pop("active_revision_material")
     if "active_key_sha256" not in run["binding"]:
         current.pop("active_key_sha256")
     return current==run["binding"]
@@ -122,6 +127,13 @@ def load(con,run_id):
         or run["budget_sha256"]!=base["budget_sha256"] or run["opened_at"]!=base["opened_at"]
         or cp!=checkpoint(run,base,used,attempts,head,last)):
         raise ValueError("autonomy_run_checkpoint_mismatch")
+    material=run["binding"]
+    if "active_revision_material" in material:
+        revision_material=material["active_revision_material"]
+        if (type(revision_material) is not dict
+            or set(revision_material)!=set(MATERIAL.values())|{"alternatives_sha256","expected_effects_sha256","objective_sha256"}
+            or material.get("active_key_sha256")!=active_key(material,revision_material)):
+            raise ValueError("autonomy_active_run_key_invalid")
     terminal=None
     if row[3] is not None:
         terminal=verify(row[3],"terminal_sha256")

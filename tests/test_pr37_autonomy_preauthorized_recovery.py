@@ -79,3 +79,12 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(r.validate_budget_history(self.con),[])
         self.con.execute("DROP TRIGGER reject_recovery")
         self.assertTrue(self.apply(pin,env)["new_recovery"])
+
+    def test_resealed_recovery_lease_pin_cannot_change(self):
+        from services.fabric.msc_goal_normalization import digest
+        claim,pin,env=self.prepared();receipt=self.apply(pin,env)["receipt"]
+        receipt["lease_sha256"]="0"*64
+        receipt["receipt_sha256"]=digest({k:v for k,v in receipt.items() if k!="receipt_sha256"})
+        self.con.execute("UPDATE cognitive_autonomy_recovery_receipts SET receipt_json=?",(json.dumps(receipt,sort_keys=True),))
+        with self.assertRaisesRegex(ValueError,"lease_binding_invalid"):
+            r.load(self.con,"recovery-one")

@@ -64,6 +64,12 @@ def binding(cycle,admission):
         material["scope_sha256"],material["objective_sha256"],revision_material])
     return material
 
+def require_local_admission(con):
+    from services.fabric import msc_autonomy_pause as admission
+    # Legacy isolated run stores do not install the autonomy control tables.
+    if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name IN ('cognitive_autonomy_admission_controls','cognitive_autonomy_emergency_latch') LIMIT 1").fetchone():
+        admission.require_open(con)
+
 def require_local_lifecycle(con,cycle_id):
     # Defense in depth for direct internal run helpers, in addition to the
     # authenticated engine entrypoint. Legacy isolated fixtures lack these tables.
@@ -129,6 +135,7 @@ def load(con,run_id):
 @atomic
 def open_run(con,run_id,cycle,admission,limits,expires_at,now,*,environ=None):
     budget.require_tx(con)
+    require_local_admission(con)
     require_local_lifecycle(con,cycle["cycle_id"])
     material=binding(cycle,admission)
     require_unique_active(con,material)
@@ -147,6 +154,7 @@ def open_run(con,run_id,cycle,admission,limits,expires_at,now,*,environ=None):
 @atomic
 def charge(con,run_id,cycle,admission,attempt_id,parent_attempt_id,cost,now,*,environ=None):
     budget.require_tx(con)
+    require_local_admission(con)
     run,cp,terminal,base=load(con,run_id)
     if terminal is not None or not matches_binding(cycle,admission,run):
         raise PermissionError("autonomy_run_terminal_or_binding_changed")

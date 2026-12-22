@@ -4,7 +4,7 @@ from services.fabric.msc_goal_normalization import digest
 import unittest
 from datetime import datetime,timezone
 from unittest.mock import patch
-from services.fabric.msc_decision_rejections import DDL,identity,record,require_not_rejected
+from services.fabric.msc_decision_rejections import DDL,identity,record,require_not_rejected,require_candidate_admission
 from services.fabric.msc_decision_outcome_journal import DDL as JOURNAL_DDL,read as outcome_history
 
 NOW=datetime(2026,1,1,tzinfo=timezone.utc)
@@ -18,7 +18,7 @@ class RejectionTests(unittest.TestCase):
     def setUp(self):
         self.con=sqlite3.connect(":memory:")
         self.addCleanup(self.con.close)
-        self.con.execute("CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY)")
+        self.con.execute("CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY,result_json TEXT)")
         self.con.execute("CREATE TABLE cognitive_deferred_decisions(cycle_id TEXT,status TEXT,wake_json TEXT)")
         self.con.executescript(DDL)
         self.con.execute(JOURNAL_DDL)
@@ -29,6 +29,9 @@ class RejectionTests(unittest.TestCase):
         p=patch("services.fabric.msc_decision_outcome_journal.verify_cycle_outcome",side_effect=lambda c:{"outcome":"deferred",**c["evidence"]["decision_outcome"]})
         p.start();self.addCleanup(p.stop)
         self.c,self.review=fixture("a")
+        self.con.execute("INSERT INTO cognitive_cycles VALUES(?,?)",("a",json.dumps(self.c)))
+        p=patch("services.fabric.msc_plan_revision.verify_registered",side_effect=lambda con,c:c["evidence"]["plan_revision"])
+        p.start();self.addCleanup(p.stop)
     def reject(self):
         return record(self.con,self.c,self.review,"insufficient_evidence",NOW)
     def test_same_graph_and_native_evidence_denied_across_new_cycle(self):
@@ -93,13 +96,12 @@ class RejectionTests(unittest.TestCase):
         self.assertEqual(self.con.execute("SELECT status FROM cognitive_deferred_decisions WHERE cycle_id='a'").fetchone()[0],"waiting")
 
     def test_renamed_unique_graph_steps_do_not_bypass_rejection(self):
-        self.con.execute("ALTER TABLE cognitive_cycles ADD COLUMN result_json TEXT")
         def graph(a,b):
             return {"declared":True,"entry_steps":[a],"steps":[
                 {"id":a,"capability_id":"world.state","depends_on":[]},
                 {"id":b,"capability_id":"world.observe","depends_on":[a]}]}
         self.c["evidence"]["plan_graph"]=graph("a","b")
-        self.con.execute("INSERT INTO cognitive_cycles VALUES(?,?)",("a",json.dumps(self.c)))
+        self.con.execute("UPDATE cognitive_cycles SET result_json=? WHERE cycle_id=?", (json.dumps(self.c),"a"))
         self.reject()
         new,_=fixture("b",graph="renamed")
         new["evidence"]["plan_graph"]=graph("x","y")
@@ -107,3 +109,36 @@ class RejectionTests(unittest.TestCase):
             with self.assertRaises(PermissionError):require_not_rejected(self.con,new)
             new["evidence"]["plan_graph"]["steps"][1]["depends_on"]=[]
             require_not_rejected(self.con,new)
+
+    def test_publication_gate_requires_snapshot_and_denies_new_cycle(self):
+        self.reject()
+        new,_=fixture("b")
+        with self.assertRaisesRegex(PermissionError,"decision_rejected_unchanged_native_evidence"):
+            require_candidate_admission(self.con,new)
+        changed,_=fixture("b","new")
+        require_candidate_admission(self.con,changed)
+        self.con.commit()
+        with self.assertRaises(RuntimeError):require_candidate_admission(self.con,changed)
+
+    def test_undeclared_and_unscoped_diagnostics_not_review_admission(self):
+        self.reject()
+        for field in ("declared","scope_admitted"):
+            new,_=fixture("b")
+            new["evidence"]["plan_revision"][field]=False
+            require_candidate_admission(self.con,new)
+
+    def test_exact_denial_requires_original_immutable_evidence(self):
+        self.reject()
+        self.con.execute("DELETE FROM cognitive_cycles WHERE cycle_id='a'")
+        with self.assertRaises(ValueError):require_candidate_admission(self.con,fixture("b")[0])
+
+    def test_exact_denial_requires_retained_journal(self):
+        self.reject()
+        self.con.execute("DELETE FROM cognitive_decision_outcome_journal WHERE event_no=1")
+        with self.assertRaises(ValueError):require_candidate_admission(self.con,fixture("b")[0])
+
+    def test_exact_denial_detects_original_projection_change(self):
+        self.reject()
+        changed,_=fixture("a","changed")
+        self.con.execute("UPDATE cognitive_cycles SET result_json=? WHERE cycle_id='a'",(json.dumps(changed),))
+        with self.assertRaises(ValueError):require_candidate_admission(self.con,fixture("b")[0])

@@ -12,7 +12,8 @@ DDL="""CREATE TABLE IF NOT EXISTS cognitive_decision_rejections(
     proposal_sha256 TEXT NOT NULL, native_evidence_sha256 TEXT NOT NULL, receipt_json TEXT NOT NULL,
     created_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_decision_rejection_fingerprint
-    ON cognitive_decision_rejections(proposal_sha256,native_evidence_sha256);"""
+    ON cognitive_decision_rejections(proposal_sha256,native_evidence_sha256);
+CREATE INDEX IF NOT EXISTS idx_decision_rejection_native_evidence ON cognitive_decision_rejections(native_evidence_sha256,cycle_id);"""
 
 def identity(cycle):
     revision=verify_cycle_plan_revision(cycle)
@@ -47,18 +48,71 @@ def validate_row(row):
         raise ValueError("decision_rejection_receipt_mismatch")
     return receipt
 
+def structural_identity(cycle):
+    """Exact labeled DAG equivalence under step-ID renaming only.
+    Ambiguous duplicate labels cannot establish equivalence.
+    """
+    graph=cycle["evidence"].get("plan_graph")
+    if type(graph) is not dict or graph.get("declared") is not True:
+        return None
+    steps=graph["steps"]
+    if type(steps) is not list or not 1<=len(steps)<=32:
+        raise ValueError("rejection_structural_graph_budget")
+    labels={r["id"]:digest({k:v for k,v in r.items() if k not in ("id","depends_on")}) for r in steps}
+    if len(labels)!=len(steps) or len(set(labels.values()))!=len(steps):
+        return None
+    return digest({"entries":sorted(labels[k] for k in graph["entry_steps"]),
+        "nodes":sorted([[labels[r["id"]],sorted(labels[k] for k in r["depends_on"])] for r in steps])})
+
 def matching(con,cycle):
-    _,proposal,native=identity(cycle)
+    revision,proposal,native=identity(cycle)
     row=con.execute("""SELECT rejection_sha256,proposal_sha256,native_evidence_sha256,receipt_json,cycle_id
         FROM cognitive_decision_rejections WHERE proposal_sha256=? AND native_evidence_sha256=?
         ORDER BY rejection_sha256 LIMIT 1""",(proposal,native)).fetchone()
-    return validate_row(row) if row else None
+    if row:
+        return validate_row(row)
+    shape=structural_identity(cycle)
+    if shape is None:
+        return None
+    # Bounded lookup of unchanged native evidence, followed by immutable
+    # original-cycle verification. Do not claim general semantic equivalence.
+    rows=con.execute("""SELECT rejection_sha256,proposal_sha256,native_evidence_sha256,receipt_json,cycle_id
+        FROM cognitive_decision_rejections WHERE native_evidence_sha256=? ORDER BY cycle_id LIMIT 65""",(native,)).fetchall()
+    if len(rows)>64:
+        raise PermissionError("decision_rejection_equivalence_budget_exceeded")
+    from services.fabric.msc_plan_revision import verify_registered
+    for prior in rows:
+        receipt=validate_row(prior)
+        core=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(prior[4],)).fetchone()
+        if core is None:
+            raise ValueError("decision_rejection_original_missing")
+        original=json.loads(core[0])
+        old=verify_registered(con,original)
+        _,old_proposal,old_native=identity(original)
+        if old_proposal!=prior[1] or old_native!=native or old["revision_sha256"]!=receipt["revision_sha256"]:
+            raise ValueError("decision_rejection_original_changed")
+        if (old["scope_sha256"],old["objective_sha256"])==(revision["scope_sha256"],revision["objective_sha256"]) and structural_identity(original)==shape:
+            return receipt
+    return None
 
 def require_not_rejected(con,cycle):
     if matching(con,cycle) is not None:
         raise PermissionError("decision_rejected_unchanged_native_evidence")
 
 def record(con,cycle,review,reason,now):
+    if not con.in_transaction:
+        raise RuntimeError("decision_rejection_transaction_required")
+    con.execute("SAVEPOINT decision_rejection")
+    try:
+        receipt=_record(con,cycle,review,reason,now)
+    except BaseException:
+        con.execute("ROLLBACK TO decision_rejection")
+        con.execute("RELEASE decision_rejection")
+        raise
+    con.execute("RELEASE decision_rejection")
+    return receipt
+
+def _record(con,cycle,review,reason,now):
     if type(reason) is not str or reason not in REASONS:
         raise ValueError("invalid_decision_rejection_reason")
     revision,proposal,native=identity(cycle)

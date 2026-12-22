@@ -139,3 +139,11 @@ class CheckpointsTests(unittest.TestCase):
                 self.assertEqual(recovery(reopened,self.c)["reconciliation_held_steps"],["a","b"])
                 reopened.execute("DELETE FROM cognitive_checkpoint_uncertainties")
                 with self.assertRaises(ValueError):recovery(reopened,self.c)
+
+    def test_timestamp_tampering_detected_against_retained_journal(self):
+        from datetime import timedelta
+        initialize(self.con,self.c,NOW)
+        report_uncertain(self.con,self.c,"b",NOW+timedelta(seconds=1))
+        self.con.execute("UPDATE cognitive_checkpoint_uncertainties SET created_at=?",(NOW.isoformat(),))
+        with self.assertRaisesRegex(ValueError,"journal_uncertainty_changed"):
+            recovery(self.con,self.c)

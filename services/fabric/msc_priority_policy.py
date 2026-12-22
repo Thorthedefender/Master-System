@@ -91,6 +91,8 @@ def fair_queue(matrices,*,after_matrix=None,limit=16):
         if entries:
             groups[matrix["matrix_id"]]=entries
     ordered_ids=sorted(groups)
+    if after_matrix is not None and after_matrix not in ids:
+        raise ValueError("review_fair_queue_cursor_not_retained")
     if after_matrix is not None and after_matrix in ordered_ids:
         i=ordered_ids.index(after_matrix)
         ordered_ids=ordered_ids[i+1:]+ordered_ids[:i+1]

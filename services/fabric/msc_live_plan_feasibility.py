@@ -109,8 +109,10 @@ def resource_check(con,cycle,revision,review,graph,now):
     if demand["effect_count"]!=0:
         blockers.append("read_preflight_effect_budget_nonzero")
     reservation=None
+    capacity_sha=None
     try:
         capacity=reservations.policy()
+        capacity_sha=digest(capacity)
         active=con.execute(reservations.SELECT+" WHERE status='active' ORDER BY cycle_id LIMIT ?",(reservations.MAX_ACTIVE+1,)).fetchall()
         if len(active)>reservations.MAX_ACTIVE:
             raise ValueError("reservation_count_exceeded")
@@ -136,6 +138,7 @@ def resource_check(con,cycle,revision,review,graph,now):
     except (PermissionError,ValueError,TypeError,KeyError,sqlite3.Error):
         blockers.append("logical_capacity_unverified")
         reservation=None
+        capacity_sha=None
     sample=None
     active_reviews=None
     try:
@@ -154,7 +157,7 @@ def resource_check(con,cycle,revision,review,graph,now):
         sample=None
         blockers.append("host_capacity_measurement_unavailable")
     return {"blockers":sorted(set(blockers)),"sample":sample,"active_autonomy_reviews":active_reviews,
-            "reservation_sha256":reservation}
+            "reservation_sha256":reservation,"capacity_policy_sha256":capacity_sha}
 
 def inspect(con,engine,cycle,review,now):
     """Caller owns the native transaction and freshly authenticated review."""
@@ -223,6 +226,8 @@ def inspect(con,engine,cycle,review,now):
             result["blockers"]=sorted(set(result["blockers"])|{"preflight_time_budget_exhausted"})
     if finished<now or finished>=expiry(review["expires_at"]) or policy()!=grants:
         raise PermissionError("step_preflight_grant_or_clock_changed")
+    if resources and resources.get("capacity_policy_sha256") is not None and digest(reservations.policy())!=resources["capacity_policy_sha256"]:
+        raise PermissionError("step_preflight_capacity_policy_changed")
     for key,result in results.items():
         if result["step_preflight_grant_verified"] and match(grants,cycle,revision,review,steps[key],finished) is None:
             raise PermissionError("step_preflight_grant_expired")

@@ -1060,16 +1060,17 @@ class CognitiveCycleEngine:
             receipt=supersede_plans(*stored_cycles,reason)
             if sequences[0]>=sequences[1]:
                 raise ValueError("plan_revision_order_invalid")
-            existing=con.execute("SELECT receipt_json FROM cognitive_plan_supersessions WHERE previous_cycle_id=? OR current_cycle_id=?",
+            existing=con.execute("SELECT previous_cycle_id,current_cycle_id,supersession_sha256,receipt_json FROM cognitive_plan_supersessions WHERE previous_cycle_id=? OR current_cycle_id=?",
                 (receipt["previous_cycle_id"],receipt["current_cycle_id"])).fetchall()
             if existing:
                 if len(existing)!=1:
                     raise ValueError("plan_supersession_conflict")
                 saved=json.loads(existing[0]["receipt_json"])
                 prior={k:v for k,v in saved.items() if k!="selective_replan"}
-                if prior!=receipt:
+                if (prior!=receipt or (existing[0]["previous_cycle_id"],existing[0]["current_cycle_id"],existing[0]["supersession_sha256"])
+                    !=(receipt["previous_cycle_id"],receipt["current_cycle_id"],receipt["supersession_sha256"])):
                     raise ValueError("plan_supersession_conflict")
-                if "selective_replan" in saved and saved["selective_replan"]["replan_sha256"]!=checkpoints.digest({k:v for k,v in saved["selective_replan"].items() if k!="replan_sha256"}):
+                if "selective_replan" in saved and saved["selective_replan"]!=replanning.checked(con,*stored_cycles):
                     raise ValueError("selective_replan_receipt_mismatch")
                 return saved
             verify_current_cycle(self,stored_cycles[1])

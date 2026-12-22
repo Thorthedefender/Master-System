@@ -85,3 +85,14 @@ class TaskTests(unittest.TestCase):
         self.assertEqual(t.load(self.con,self.task["task_id"]),self.task)
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_autonomy_conflict_locks").fetchone()[0],0)
         self.assertTrue(self.con.in_transaction)
+
+    def test_materialization_replay_cannot_regress_task_clock(self):
+        self.transition("CANCELLED","operator_cancelled",now=self.now+timedelta(seconds=1))
+        with self.assertRaisesRegex(PermissionError,"clock_regressed"):
+            t.materialize(self.con,self.nom,self.now)
+
+    def test_explicit_policy_revocation_blocks_new_materialization(self):
+        self.con.execute("DELETE FROM cognitive_autonomy_task_events")
+        self.con.execute("DELETE FROM cognitive_autonomy_tasks")
+        with self.assertRaises(PermissionError):t.materialize(self.con,self.nom,self.now,environ={})
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_autonomy_tasks").fetchone()[0],0)

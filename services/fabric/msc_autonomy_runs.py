@@ -181,6 +181,7 @@ def recover(con,run_id,now,*,environ=None):
         "execution_allowed":False,"grants_authority":False}
 
 
+@atomic
 def expire_active(con,now,*,after="",limit=32):
     """Explicit bounded cleanup of expired logical runs, retaining their debits."""
     budget.require_tx(con);current=modes.clock(now)

@@ -203,7 +203,7 @@ def observe_footprint(con,revision,world,inputs,goal,target_ids):
         "expected_external_effects":["in_memory_freshness_update"]+(["fabric_sensor_fusion_pulse"] if world.fabric is not None else []),
         "cross_store_effect_count_verified":False,"full_route_executed":False,"project_isolation_verified":False}
 
-def inspect(con,engine,cycle,review,now):
+def inspect(con,engine,cycle,review,now,*,compensation_step_id=None):
     if not con.in_transaction or not isinstance(now,datetime) or now.tzinfo is None or now.utcoffset() is None:
         raise PermissionError("impact_preview_transaction_or_clock_required")
     rev=verify_cycle_plan_revision(cycle)
@@ -265,6 +265,14 @@ def inspect(con,engine,cycle,review,now):
                                     result["blockers"].append("isolated_native_transaction_rollback_failed")
                             except (ValueError,TypeError,KeyError,sqlite3.Error,RuntimeError):
                                 result["blockers"].append("isolated_native_transaction_rollback_unavailable")
+                        if step["capability_id"]=="world.observe" and key==compensation_step_id:
+                            from services.fabric.msc_native_rollback_rehearsal import committed_rehearse
+                            try:
+                                result["isolated_committed_compensation"]=committed_rehearse(world_con,revision,inputs,result["native_footprint"])
+                                if not result["isolated_committed_compensation"]["isolated_committed_compensation_passed"]:
+                                    result["blockers"].append("isolated_committed_compensation_failed")
+                            except (ValueError,TypeError,KeyError,sqlite3.Error,RuntimeError,PermissionError):
+                                result["blockers"].append("isolated_committed_compensation_unavailable")
                         if result["native_footprint"].get("selected_identity_inventory_exact") is False:
                             result["blockers"].append("native_read_selection_boundary_ambiguous")
                     except (ValueError,TypeError,KeyError,PermissionError,sqlite3.Error,OverflowError,RecursionError,RuntimeError):
@@ -274,6 +282,8 @@ def inspect(con,engine,cycle,review,now):
             for key in matched_grants:
                 results[key]["native_footprint"]=None
                 results[key]["native_footprint_available"]=False
+                results[key].pop("isolated_transaction_rollback",None)
+                results[key].pop("isolated_committed_compensation",None)
                 results[key]["blockers"].append("native_impact_snapshot_unavailable_or_changed")
     finished=datetime.now(timezone.utc)
     if finished<now or finished>=expiry(review["expires_at"]) or policy()!=grants:

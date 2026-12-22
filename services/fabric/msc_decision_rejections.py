@@ -64,12 +64,68 @@ def structural_identity(cycle):
     return digest({"entries":sorted(labels[k] for k in graph["entry_steps"]),
         "nodes":sorted([[labels[r["id"]],sorted(labels[k] for k in r["depends_on"])] for r in steps])})
 
+MAX_EQUIVALENCE_SEARCH=4096
+
+def graph_signature(cycle):
+    graph=cycle["evidence"].get("plan_graph")
+    if type(graph) is not dict or graph.get("declared") is not True:
+        return None
+    rows=graph["steps"]
+    if type(rows) is not list or not 1<=len(rows)<=32:
+        raise ValueError("rejection_structural_graph_budget")
+    labels={r["id"]:digest({k:v for k,v in r.items() if k not in ("id","depends_on")}) for r in rows}
+    parents={r["id"]:set(r["depends_on"]) for r in rows}
+    entries=set(graph["entry_steps"])
+    if (len(labels)!=len(rows) or not entries<=labels.keys()
+        or any(not ds<=labels.keys() for ds in parents.values())):
+        raise ValueError("rejection_structural_graph_invalid")
+    children={k:set() for k in labels}
+    for k,ds in parents.items():
+        for d in ds:
+            children[d].add(k)
+    signatures={k:(labels[k],k in entries,tuple(sorted(labels[d] for d in parents[k])),
+        tuple(sorted(labels[d] for d in children[k]))) for k in labels}
+    return signatures,parents
+
+def equivalent_graph(left,right,budget):
+    """Exact labeled DAG isomorphism, including repeated labels.
+
+    Search is bounded across the entire lookup. Exhaustion is a review hold,
+    never a declaration that the denied graph is different.
+    """
+    a=graph_signature(left);b=graph_signature(right)
+    if a is None or b is None:
+        return False
+    sa,pa=a;sb,pb=b
+    if sorted(sa.values())!=sorted(sb.values()):
+        return False
+    options={k:sorted(j for j in sb if sb[j]==sig) for k,sig in sa.items()}
+    order=sorted(sa,key=lambda k:(len(options[k]),k))
+    mapping={};used=set()
+    def visit(index):
+        if index==len(order):
+            return True
+        k=order[index]
+        for j in options[k]:
+            budget[0]-=1
+            if budget[0]<0:
+                raise PermissionError("decision_rejection_equivalence_search_exhausted")
+            if j in used or any((old in pa[k])!=(new in pb[j]) or (k in pa[old])!=(j in pb[new])
+                                for old,new in mapping.items()):
+                continue
+            mapping[k]=j;used.add(j)
+            if visit(index+1):
+                return True
+            del mapping[k];used.remove(j)
+        return False
+    return visit(0)
+
 def verified_original(con,row):
     """Revalidate the retained denial and its original immutable native candidate."""
     from services.fabric.msc_plan_revision import verify_registered
     receipt=validate_row(row)
     core=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(row[4],)).fetchone()
-    if core is None or type(core[0]) is not str or len(core[0])>4*1024*1024:
+    if core is None or type(core[0]) is not str or len(core[0])>8*1024*1024:
         raise ValueError("decision_rejection_original_missing_or_oversized")
     original=json.loads(core[0])
     old=verify_registered(con,original)
@@ -90,9 +146,10 @@ def matching(con,cycle):
         ORDER BY rejection_sha256 LIMIT 1""",(proposal,native)).fetchone()
     if row:
         return verified_original(con,row)[0]
-    shape=structural_identity(cycle)
-    if shape is None:
+    if graph_signature(cycle) is None:
         return None
+    shape=structural_identity(cycle)
+    budget=[MAX_EQUIVALENCE_SEARCH]
     # Bounded lookup of unchanged native evidence, followed by immutable
     # original-cycle verification. Do not claim general semantic equivalence.
     rows=con.execute("""SELECT rejection_sha256,proposal_sha256,native_evidence_sha256,receipt_json,cycle_id
@@ -101,7 +158,11 @@ def matching(con,cycle):
         raise PermissionError("decision_rejection_equivalence_budget_exceeded")
     for prior in rows:
         receipt,original,old=verified_original(con,prior)
-        if (old["scope_sha256"],old["objective_sha256"])==(revision["scope_sha256"],revision["objective_sha256"]) and structural_identity(original)==shape:
+        if (old["scope_sha256"],old["objective_sha256"])!=(revision["scope_sha256"],revision["objective_sha256"]):
+            continue
+        old_shape=structural_identity(original)
+        if (shape is not None and old_shape is not None and shape==old_shape) or (
+            (shape is None or old_shape is None) and equivalent_graph(cycle,original,budget)):
             return receipt
     return None
 

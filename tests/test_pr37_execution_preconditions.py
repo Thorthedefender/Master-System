@@ -89,3 +89,24 @@ class PreconditionsTests(unittest.TestCase):
                     side_effect=[None,None,ContextHold(["retained_world_revision_changed"])]))
                 with self.assertRaises(ContextHold):
                     check_same_store_fence(con,SimpleNamespace(),c,review,datetime.now(timezone.utc))
+
+    def test_actual_core_schemas_not_unrelated_sqlite_files(self):
+        import tempfile,sqlite3
+        from pathlib import Path
+        from services.fabric.msc_cognitive_cycle import CognitiveCycleEngine
+        from services.fabric.msc_extended_fabrics import ExpandedCognitiveFabricStore
+        from services.fabric.msc_logic_rules import LogicRuleStore
+        from services.fabric.msc_memory_fabric import MemoryFabricStore
+        from services.fabric.msc_world_model import WorldModelStore
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            fabric=ExpandedCognitiveFabricStore(root/"fabric.db")
+            memory=MemoryFabricStore(root/"memory.db",fabric)
+            logic=LogicRuleStore(root/"logic.db")
+            world=WorldModelStore(root/"world.db",fabric,memory)
+            engine=CognitiveCycleEngine(root/"brain.db",fabric,logic,memory,world)
+            self.assertTrue(all(core_health(engine).values()),core_health(engine))
+            with sqlite3.connect(root/"wrong.db") as con:
+                con.execute("CREATE TABLE unrelated(id INTEGER)")
+            engine.world=SimpleNamespace(db_path=root/"wrong.db")
+            self.assertFalse(core_health(engine)["world_model"])

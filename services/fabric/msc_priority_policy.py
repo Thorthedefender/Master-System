@@ -28,25 +28,34 @@ def priority(candidate_type,review_state,*,safety_hold,explicit_objective):
 
 def order_key(row):
     score=row["review_score"]
-    if type(score) not in (int,float) or not math.isfinite(score) or not 0<=score<=1:
+    if type(score) not in (int,float) or not 0<=score<=1 or not math.isfinite(score):
         raise ValueError("invalid_review_priority_score")
     ctype,state=row["candidate_type"],row["review_state"]
+    if ctype not in TYPES or state not in STATES or type(row["candidate_id"]) is not str or not 1<=len(row["candidate_id"])<=160 or type(row["metrics"]) is not dict:
+        raise ValueError("invalid_review_priority_candidate")
     receipt=row["metrics"].get("review_priority")
     if receipt is None:
         # Historical rows have no policy receipt. Preserve score ordering but
         # never place a blocked row above an eligible review.
         return (4 if state=="blocked" else 3,-score,ctype,row["candidate_id"])
+    if type(receipt) is not dict or not {"safety_hold","explicit_objective"}<=set(receipt):
+        raise ValueError("review_priority_receipt_mismatch")
     expected=priority(ctype,state,safety_hold=receipt["safety_hold"],
                       explicit_objective=receipt["explicit_objective"])
-    if receipt!=expected:
+    if (type(receipt) is not dict or type(receipt.get("tier")) is not int
+        or any(type(receipt.get(k)) is not bool for k in ("safety_hold","explicit_objective","owner_identity_verified","execution_allowed","grants_authority"))
+        or receipt!=expected):
         raise ValueError("review_priority_receipt_mismatch")
     # Stable native candidate type before random persistence ID.
     return (receipt["tier"],-score,ctype,row["candidate_id"])
 
 def ordered(rows):
-    if len(rows)>16:
+    if type(rows) is not list or len(rows)>16:
         raise ValueError("review_priority_candidate_budget")
-    return sorted(rows,key=order_key)
+    ranked=sorted(rows,key=order_key)
+    if len({r["candidate_id"] for r in ranked})!=len(ranked):
+        raise ValueError("duplicate_review_priority_candidate")
+    return ranked
 
 QUEUE_SCHEMA="MSC-REVIEW-FAIR-QUEUE-1.0"
 MAX_MATRICES=32
@@ -64,15 +73,18 @@ def fair_queue(matrices,*,after_matrix=None,limit=16):
         raise ValueError("review_fair_queue_limit")
     if after_matrix is not None and (type(after_matrix) is not str or len(after_matrix)>160):
         raise ValueError("invalid_review_fair_queue_cursor")
-    groups={};ids=set();total=0
+    groups={};ids=set();candidate_ids=set();total=0
     for matrix in matrices:
         if (type(matrix) is not dict or type(matrix.get("matrix_id")) is not str
-            or len(matrix["matrix_id"])>160 or matrix["matrix_id"] in ids
+            or not 1<=len(matrix["matrix_id"])<=160 or matrix["matrix_id"] in ids
             or type(matrix.get("candidates")) is not list
             or len(matrix["candidates"])>4):
             raise ValueError("invalid_review_fair_queue_matrix")
         ids.add(matrix["matrix_id"])
         entries=ordered(matrix["candidates"])
+        if any(r["candidate_id"] in candidate_ids for r in entries):
+            raise ValueError("duplicate_review_priority_candidate")
+        candidate_ids.update(r["candidate_id"] for r in entries)
         total+=len(entries)
         if total>MAX_QUEUE:
             raise ValueError("review_fair_queue_candidate_budget")
@@ -97,6 +109,6 @@ def fair_queue(matrices,*,after_matrix=None,limit=16):
     return {"schema":QUEUE_SCHEMA,"selected":result,"total_native_candidates":total,
         "returned":len(result),"truncated":len(result)<total,
         "next_after_matrix":result[-1]["matrix_id"] if result else after_matrix,
-        "fairness_scope":"bounded_recent_native_matrices","cross_project_guarantee":False,
+        "fairness_scope":"bounded_recent_native_matrices","diagnostic_only":True,"durable_progress_cursor":False,"cross_project_guarantee":False,
         "owner_objective_authenticated":False,"progress_guaranteed":False,
         "safety_tiers_preserved":True,"execution_allowed":False,"grants_authority":False}

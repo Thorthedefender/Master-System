@@ -59,6 +59,17 @@ def expire(con,now,limit=MAX_SWEEP):
 def enqueue(con,cycle,review,now):
     if not con.in_transaction:
         raise RuntimeError("deferred_enqueue_transaction_required")
+    con.execute("SAVEPOINT deferred_enqueue")
+    try:
+        result=_enqueue(con,cycle,review,now)
+    except BaseException:
+        con.execute("ROLLBACK TO deferred_enqueue")
+        con.execute("RELEASE deferred_enqueue")
+        raise
+    con.execute("RELEASE deferred_enqueue")
+    return result
+
+def _enqueue(con,cycle,review,now):
     revision=verify_cycle_plan_revision(cycle)
     validity=verify_cycle_validity(cycle)
     if not current(validity,now)["within_window"] or cycle["evidence"]["decision_outcome"]["outcome"]!="deferred":
@@ -79,10 +90,11 @@ def enqueue(con,cycle,review,now):
         "execution_allowed":False,"grants_authority":False}
     receipt["receipt_sha256"]=digest(receipt)
     expire(con,now)
-    existing=con.execute("SELECT receipt_json,status FROM cognitive_deferred_decisions WHERE cycle_id=?",(cycle["cycle_id"],)).fetchone()
+    existing=con.execute("SELECT receipt_json,status,revision_sha256,scope_sha256,objective_sha256,expires_at,wake_json FROM cognitive_deferred_decisions WHERE cycle_id=?",(cycle["cycle_id"],)).fetchone()
     if existing:
         verify_dependency_index(con,receipt)
-        if json.loads(existing[0])!=receipt:
+        if (json.loads(existing[0])!=receipt or existing[2:6]!=(receipt["revision_sha256"],receipt["scope_sha256"],receipt["objective_sha256"],receipt["expires_at"])
+            or (existing[1]=="waiting" and existing[6] is not None)):
             raise PermissionError("deferred_candidate_binding_changed")
         return {"receipt":receipt,"status":existing[1],"created":False}
     count=con.execute("SELECT COUNT(*) FROM cognitive_deferred_decisions WHERE status='waiting'").fetchone()[0]
@@ -93,6 +105,10 @@ def enqueue(con,cycle,review,now):
          receipt["expires_at"],json.dumps(receipt,sort_keys=True),now.isoformat()))
     con.executemany("INSERT INTO cognitive_deferred_dependencies VALUES(?,?,?)",
         [(receipt["cycle_id"],key,value) for key,value in sorted(deps.items())])
+    saved=con.execute("SELECT revision_sha256,scope_sha256,objective_sha256,expires_at,status,receipt_json,wake_json FROM cognitive_deferred_decisions WHERE cycle_id=?",(receipt["cycle_id"],)).fetchone()
+    if saved is None or saved[:5]!=(receipt["revision_sha256"],receipt["scope_sha256"],receipt["objective_sha256"],receipt["expires_at"],"waiting") or json.loads(saved[5])!=receipt or saved[6] is not None:
+        raise ValueError("deferred_enqueue_postcondition")
+    verify_dependency_index(con,receipt)
     return {"receipt":receipt,"status":"waiting","created":True}
 
 def verify_dependency_index(con,receipt):
@@ -259,9 +275,13 @@ def _native_wake_batch(con,new_cycle,review,now,*,after="",limit=MAX_EVENT_PAGE)
             or receipt.get("grants_authority") is not False or receipt.get("prerequisites_resolved_verified") is not False
             or receipt.get("fresh_operator_review_required") is not True):
             raise ValueError("deferred_native_wake_event_changed")
+        if "page_limit" in receipt and receipt["page_limit"]!=limit:
+            raise PermissionError("deferred_native_wake_page_limit_changed")
         results=receipt.get("results")
-        if type(results) is not list or len(results)>MAX_EVENT_PAGE or receipt.get("candidate_count")!=len(results):
+        if type(results) is not list or len(results)>limit or receipt.get("candidate_count")!=len(results):
             raise ValueError("deferred_native_wake_event_results_changed")
+        if any(type(item) is not dict or set(item)!={"cycle_id","status","wake_sha256"} or item["status"] not in ("review_requested","expired","superseded","waiting") for item in results) or len({item["cycle_id"] for item in results})!=len(results):
+            raise ValueError("deferred_native_wake_event_inventory")
         for item in results:
             if item["status"]=="review_requested":
                 from services.fabric import msc_plan_cancellation as cancellations
@@ -288,7 +308,7 @@ def _native_wake_batch(con,new_cycle,review,now,*,after="",limit=MAX_EVENT_PAGE)
             "wake_sha256":result.get("wake_sha256")})
     material={"schema":"MSC-DEFERRED-NATIVE-WAKE-EVENT-1.0",
         "new_cycle_id":new_cycle["cycle_id"],"new_revision_sha256":rev["revision_sha256"],
-        "review_receipt_sha256":review["receipt_sha256"],"after_cycle_id":after,
+        "review_receipt_sha256":review["receipt_sha256"],"after_cycle_id":after,"page_limit":limit,
         "candidate_count":len(status),"results":status,"next_after":matched["next_after"],
         "source_projection_changed":matched["source_projection_changed"],
         "prerequisites_resolved_verified":False,"fresh_operator_review_required":True,
@@ -296,4 +316,7 @@ def _native_wake_batch(con,new_cycle,review,now,*,after="",limit=MAX_EVENT_PAGE)
     receipt={**material,"wake_event_sha256":digest(material)}
     con.execute("INSERT INTO cognitive_deferred_native_wake_events VALUES(?,?,?,?,?)",
         (new_cycle["cycle_id"],after,review["receipt_sha256"],json.dumps(receipt,sort_keys=True),now.isoformat()))
+    saved=con.execute("SELECT review_receipt_sha256,event_json FROM cognitive_deferred_native_wake_events WHERE new_cycle_id=? AND after_cycle_id=?",(new_cycle["cycle_id"],after)).fetchone()
+    if saved is None or saved[0]!=review["receipt_sha256"] or json.loads(saved[1])!=receipt:
+        raise ValueError("deferred_native_wake_event_postcondition")
     return {**receipt,"duplicate":False}

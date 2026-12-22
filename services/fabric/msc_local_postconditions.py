@@ -101,6 +101,8 @@ def no_op(expected,observed,*,native_effect_receipt_available=False):
 
 def require_verified(con,binding,cycle,review,now):
     receipt=check(con,binding,cycle,review,now)
+    if check(con,binding,cycle,review,now,allow_adoption=False)!=receipt:
+        raise ValueError("local_postcondition_readback_changed")
     if receipt.get("local_postcondition_verified") is not True:
         raise ValueError("local_postcondition_unverified")
     return receipt

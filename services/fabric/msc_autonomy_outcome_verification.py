@@ -197,6 +197,8 @@ def verify_local(con,grant_id,kind,now):
     r={**material,"proof_sha256":digest(material)}
     con.execute("INSERT INTO cognitive_autonomy_outcome_proofs VALUES(?,?,?,?,?)",
         (pid,task["task_id"],grant_id,kind,json.dumps(r,sort_keys=True)))
-    if load(con,pid)!=r:
+    if load(con,pid)!=r or tasks.load(con,task["task_id"])!=task or recovery.load(con,grant_id)!=rec:
         raise ValueError("autonomy_outcome_proof_readback_failed")
+    if kind=="local_hold_noop" and not current_hold(con,task,rec):
+        raise ValueError("autonomy_outcome_noop_readback_changed")
     return r

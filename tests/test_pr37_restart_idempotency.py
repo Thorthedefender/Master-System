@@ -116,3 +116,22 @@ class RestartTests(unittest.TestCase):
             self.run_operation(con)
             with self.assertRaises(PermissionError):lookup(con,bind(KEY,"defer_decision",REVIEW,{}))
         finally:con.close()
+
+    def test_orphan_postcondition_blocks_recreating_operation_after_restart(self):
+        from services.fabric.msc_local_postconditions import DDL as POST
+        con=self.open()
+        try:
+            con.execute(POST)
+            # Model a damaged legacy database without FK enforcement.
+            con.execute("CREATE TABLE IF NOT EXISTS orphan_fixture(key TEXT)")
+            con.commit()
+            con.execute("PRAGMA foreign_keys=OFF")
+            con.execute("BEGIN IMMEDIATE")
+            con.execute("INSERT INTO cognitive_local_postconditions VALUES(?,?,?,?)",(self.binding["key_sha256"],"missing","{}",NOW.isoformat()))
+            con.commit()
+        finally:con.close()
+        con=self.open()
+        try:
+            with self.assertRaises(ValueError):self.run_operation(con)
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM local_effects").fetchone()[0],0)
+        finally:con.close()

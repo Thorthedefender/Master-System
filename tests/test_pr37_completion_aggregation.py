@@ -50,3 +50,16 @@ class CompletionTests(unittest.TestCase):
     def test_missing_hierarchy_parent_rejected(self):
         g,t,n,b=fixture();t["nodes"][0]["parent"]="missing"
         with self.assertRaises(ValueError):aggregate(g,t,n,b)
+
+    def test_current_review_rollup_preserves_native_uncertainty(self):
+        from unittest.mock import patch
+        from services.fabric.msc_completion_aggregation import current_review
+        g,t,n,b=fixture()
+        c={"cycle_id":"c","evidence":{"plan_graph":g,"goal_decomposition":t,"normalized_goal":n,"plan_branches":b}}
+        state={"cycle_id":"c","revision_sha256":"r","execution_allowed":False,"grants_authority":False,
+            "verified_completed_steps":[],"uncertainties":[{"step_id":"a"}],"reconciliation_held_steps":["a","b"]}
+        with patch("services.fabric.msc_plan_revision.verify_cycle_plan_revision",return_value={"revision_sha256":"r"}):
+            result=current_review(c,state)
+            self.assertEqual([x["reason"] for x in result["rollup"]["exceptions"]],["uncertain","dependency_held","unverified"])
+            self.assertFalse(result["rollup"]["parent_completion_verified"])
+            with self.assertRaises(ValueError):current_review(c,{**state,"revision_sha256":"other"})

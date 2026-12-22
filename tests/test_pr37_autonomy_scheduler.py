@@ -80,3 +80,16 @@ class SchedulerTests(unittest.TestCase):
         self.apply([definition()])
         self.con.execute("UPDATE cognitive_autonomy_schedules SET receipt_json='{}'")
         with self.assertRaises(ValueError):s.schedule_row(self.con,"schedule-one")
+
+    def test_failed_nomination_archive_preserves_due_slot(self):
+        self.apply([definition()])
+        before=s.schedule_row(self.con,"schedule-one")
+        self.con.execute("CREATE TRIGGER reject_archive BEFORE INSERT ON cognitive_autonomy_nomination_history BEGIN SELECT RAISE(ABORT,'fixture'); END")
+        with self.assertRaises(sqlite3.IntegrityError):self.nominate()
+        self.assertEqual(s.schedule_row(self.con,"schedule-one"),before)
+        self.assertTrue(self.con.in_transaction)
+
+    def test_failed_registry_write_preserves_config(self):
+        self.con.execute("CREATE TRIGGER reject_schedule BEFORE INSERT ON cognitive_autonomy_schedules BEGIN SELECT RAISE(ABORT,'fixture'); END")
+        with self.assertRaises(sqlite3.IntegrityError):self.apply([definition()])
+        self.assertEqual(s.config(self.con)["revision"],0)

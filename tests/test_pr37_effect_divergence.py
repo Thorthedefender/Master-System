@@ -41,7 +41,7 @@ class DivergenceTests(unittest.TestCase):
         with sqlite3.connect(":memory:") as con:
             con.execute("CREATE TABLE cognitive_plan_checkpoints(cycle_id TEXT,step_id TEXT,PRIMARY KEY(cycle_id,step_id))")
             con.execute(DDL);con.execute('BEGIN IMMEDIATE')
-            with patch("services.fabric.msc_effect_divergence.verify_cycle_plan_revision",return_value=rev),patch("services.fabric.msc_effect_divergence.load",return_value=[{"step_id":"a","checkpoint_sha256":"base"}]),patch("services.fabric.msc_effect_divergence.native_observations",return_value=({"one":J},2)),patch("services.fabric.msc_effect_divergence.report_uncertain") as hold:
+            with patch("services.fabric.msc_effect_divergence.verify_cycle_plan_revision",return_value=rev),patch("services.fabric.msc_effect_divergence.load",return_value=[{"step_id":"a","checkpoint_sha256":"base"}]),patch("services.fabric.msc_effect_divergence.native_observations",return_value=({"one":J},2)),patch("services.fabric.msc_effect_divergence.initialize"),patch("services.fabric.msc_effect_divergence.report_uncertain") as hold:
                 a=inspect(con,None,c,"a",review,NOW);b=inspect(con,None,c,"a",review,NOW)
                 self.assertEqual(a,b)
                 self.assertEqual(con.execute("SELECT COUNT(*) FROM cognitive_effect_divergences").fetchone()[0],1)

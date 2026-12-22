@@ -26,13 +26,41 @@ def read_receipt(row):
         or receipt.get("current_cycle_id")!=row[1] or receipt.get("correction_sha256")!=row[2]
         or receipt.get("correction_sha256")!=digest({k:v for k,v in receipt.items() if k!="correction_sha256"})
         or receipt.get("execution_allowed") is not False or receipt.get("grants_authority") is not False
+        or receipt.get("original_outcome_rewritten") is not False or receipt.get("original_rejection_erased") is not False
+        or receipt.get("reason") not in REASONS or receipt.get("reason") not in receipt.get("changed_material",[])
         or receipt.get("fresh_review_required") is not True or receipt.get("previous_review_reusable") is not False
         or type(receipt.get("previous_sequence")) is not int or type(receipt.get("current_sequence")) is not int
         or not 0<receipt["previous_sequence"]<receipt["current_sequence"]):
         raise ValueError("decision_correction_receipt_mismatch")
     return receipt
 
+def verify_invalidations(con,receipt):
+    ids=receipt["invalidated_deferred_cycle_ids"]
+    if type(ids) is not list or len(ids)>MAX_DEPENDENTS or ids!=sorted(set(ids)):
+        raise ValueError("decision_correction_invalidated_inventory")
+    for cid in ids:
+        row=con.execute("SELECT status FROM cognitive_deferred_decisions WHERE cycle_id=?",(cid,)).fetchone()
+        if row is None or row[0]!="superseded":
+            raise ValueError("decision_correction_invalidation_missing")
+    if con.execute("""SELECT 1 FROM cognitive_deferred_decisions WHERE status IN ('waiting','review_requested')
+        AND (cycle_id=? OR ("""+WAKE_TARGET+""")=?) LIMIT 1""",(receipt["previous_cycle_id"],receipt["previous_cycle_id"])).fetchone():
+        raise ValueError("decision_correction_new_stale_dependency")
+
 def record(con,previous,new,review,reason,*,previous_sequence,new_sequence,now):
+    if not con.in_transaction:
+        raise RuntimeError("decision_correction_transaction_required")
+    con.execute("SAVEPOINT decision_correction")
+    try:
+        result=_record(con,previous,new,review,reason,previous_sequence=previous_sequence,new_sequence=new_sequence,now=now)
+        verify_invalidations(con,result)
+    except BaseException:
+        con.execute("ROLLBACK TO decision_correction")
+        con.execute("RELEASE decision_correction")
+        raise
+    con.execute("RELEASE decision_correction")
+    return result
+
+def _record(con,previous,new,review,reason,*,previous_sequence,new_sequence,now):
     if type(reason) is not str or reason not in REASONS:
         raise ValueError("invalid_decision_correction_reason")
     a,_,ae=identity(previous)
@@ -90,5 +118,6 @@ def record(con,previous,new,review,reason,*,previous_sequence,new_sequence,now):
     con.execute("INSERT INTO cognitive_decision_corrections VALUES(?,?,?,?,?)",
         (a["cycle_id"],b["cycle_id"],receipt["correction_sha256"],json.dumps(receipt,sort_keys=True),now.isoformat()))
     for cid in invalidated:
-        con.execute("UPDATE cognitive_deferred_decisions SET status='superseded' WHERE cycle_id=? AND status IN ('waiting','review_requested')",(cid,))
+        if con.execute("UPDATE cognitive_deferred_decisions SET status='superseded' WHERE cycle_id=? AND status IN ('waiting','review_requested')",(cid,)).rowcount!=1:
+            raise ValueError("decision_correction_invalidation_conflict")
     return receipt

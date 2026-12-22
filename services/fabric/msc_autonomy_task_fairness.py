@@ -20,7 +20,10 @@ def occupied_tasks(con):
 def require_capacity(con,task):
     # Shared by direct internal transitions and fair selection.
     occupied=occupied_tasks(con)
-    if len(occupied)>tasks.MAX_TASKS:
+    registered={r[0] for r in con.execute("SELECT task_id FROM cognitive_autonomy_tasks LIMIT ?",(tasks.MAX_TASKS+1,))}
+    if not occupied<=registered:
+        raise ValueError("autonomy_fairness_orphan_capacity")
+    if len(registered)>tasks.MAX_TASKS or len(occupied)>tasks.MAX_TASKS:
         raise ValueError("autonomy_fairness_registry_limit")
     if task["task_id"] in occupied:
         raise PermissionError("autonomy_fairness_retained_capacity")

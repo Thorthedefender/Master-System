@@ -85,3 +85,15 @@ class RetryClassificationTests(unittest.TestCase):
             (json.dumps(a.seal(material),sort_keys=True),p["attempt_id"]))
         with self.assertRaises(ValueError):a.load(self.con,p["attempt_id"])
         with self.assertRaises(ValueError):t.require_no_pending_attempt(self.con,p["schedule_id"])
+
+    def test_resealed_transient_after_lease_expiry_denied(self):
+        claim=self.claim(seconds=1);start=self.start(claim)
+        failure=self.report(claim,start,"local_store_busy")
+        ack=a.load(self.con,start["attempt_id"])["ack"]
+        failure["recorded_at"]=(self.now+timedelta(seconds=1)).isoformat()
+        failure["receipt_sha256"]=digest({k:v for k,v in failure.items() if k!="receipt_sha256"})
+        ack.update(recorded_at=failure["recorded_at"],classification_sha256=failure["receipt_sha256"])
+        ack=a.seal({k:v for k,v in ack.items() if k!="receipt_sha256"})
+        self.con.execute("UPDATE cognitive_autonomy_retry_classifications SET receipt_json=?",(json.dumps(failure),))
+        self.con.execute("UPDATE cognitive_autonomy_attempt_acks SET receipt_json=?",(json.dumps(ack),))
+        with self.assertRaisesRegex(ValueError,"outside_reservation"):a.load(self.con,start["attempt_id"])

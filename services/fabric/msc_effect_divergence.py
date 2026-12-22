@@ -58,7 +58,7 @@ def projection(row):
     return digest({k:v for k,v in row.items() if k not in ("freshness","temporal")})
 
 def compare(expected,observed):
-    if type(expected) is not dict or not expected or type(observed) is not dict:
+    if type(expected) is not dict or not 1<=len(expected)<=10 or type(observed) is not dict:
         raise ValueError("expected_effect_missing")
     if not set(observed)<=set(expected) or any(type(k) is not str or not k for k in expected):
         raise ValueError("effect_observation_target_mismatch")
@@ -100,12 +100,47 @@ def native_observations(engine,cycle,expected):
             records[key]=projection(row)
     return records,revision
 
-def inspect(con,engine,cycle,step_id,review,now):
+def verify_observation(cycle,base,receipt):
+    """Recompute the discrepancy from the immutable intended target set.
+    Used on restart, not just when a new observation is written.
+    """
+    expected=parse(cycle["observations"],cycle["evidence"]["plan_graph"]).get(base["step_id"])
+    if not expected or type(receipt) is not dict:
+        raise ValueError("effect_observation_expected_missing")
+    targets=receipt.get("targets")
+    if type(targets) is not list or len(targets)!=len(expected):
+        raise ValueError("effect_observation_inventory_invalid")
+    keys={digest(k):k for k in expected}
+    observed={};seen=set()
+    for row in targets:
+        if type(row) is not dict or row.get("target_sha256") not in keys or row["target_sha256"] in seen:
+            raise ValueError("effect_observation_target_invalid")
+        seen.add(row["target_sha256"])
+        if row.get("observed_projection_sha256") is not None:
+            observed[keys[row["target_sha256"]]]=row["observed_projection_sha256"]
+    revision=receipt.get("world_revision")
+    if (receipt.get("schema")!=SCHEMA or receipt.get("cycle_id")!=cycle["cycle_id"]
+        or receipt.get("step_id")!=base["step_id"] or receipt.get("revision_sha256")!=base["revision_sha256"]
+        or receipt.get("checkpoint_sha256")!=base["checkpoint_sha256"]
+        or receipt.get("observation_sha256")!=digest({k:v for k,v in receipt.items() if k!="observation_sha256"})
+        or (revision is not None and (type(revision) is not int or revision<0))
+        or receipt.get("native_snapshot_available") is not (revision is not None)
+        or (revision is None and observed)
+        or receipt.get("independent_effect_adapter_available") is not False
+        or receipt.get("automatic_progression_allowed") is not False
+        or any(receipt.get(k)!=v or (type(v) is bool and receipt.get(k) is not v) for k,v in compare(expected,observed).items())):
+        raise ValueError("effect_observation_receipt_invalid")
+    if "source_revalidation_passed" in receipt:
+        if type(receipt["source_revalidation_passed"]) is not bool or (not receipt["source_revalidation_passed"] and (observed or revision is not None)):
+            raise ValueError("effect_observation_source_fence_invalid")
+    return receipt
+
+def inspect(con,engine,cycle,step_id,review,now,*,source_current=True):
     if not con.in_transaction:
         raise RuntimeError("effect_divergence_transaction_required")
     con.execute("SAVEPOINT effect_divergence_inspection")
     try:
-        receipt=_inspect(con,engine,cycle,step_id,review,now)
+        receipt=_inspect(con,engine,cycle,step_id,review,now,source_current=source_current)
         saved=con.execute("SELECT revision_sha256,receipt_json FROM cognitive_effect_divergences WHERE cycle_id=? AND step_id=? AND observation_sha256=?",(cycle["cycle_id"],step_id,receipt["observation_sha256"])).fetchone()
         if saved is None or saved[0]!=receipt["revision_sha256"] or json.loads(saved[1])!=receipt:
             raise ValueError("effect_divergence_postcondition")
@@ -116,7 +151,9 @@ def inspect(con,engine,cycle,step_id,review,now):
     con.execute("RELEASE effect_divergence_inspection")
     return receipt
 
-def _inspect(con,engine,cycle,step_id,review,now):
+def _inspect(con,engine,cycle,step_id,review,now,*,source_current=True):
+    if type(source_current) is not bool:
+        raise ValueError("effect_observation_source_fence_invalid")
     rev=verify_cycle_plan_revision(cycle)
     if (review["cycle_id"]!=cycle["cycle_id"] or review["revision_sha256"]!=rev["revision_sha256"]
         or review["operator_review_attested"] is not True or review["execution_approval"] is not False
@@ -127,7 +164,9 @@ def _inspect(con,engine,cycle,step_id,review,now):
     base=[r for r in load(con,cycle) or [] if r["step_id"]==step_id]
     if not expected or len(base)!=1:
         raise ValueError("effect_divergence_checkpoint_missing")
-    observed,world_revision=native_observations(engine,cycle,expected)
+    # A stale or withdrawn source may still be recorded as uncertainty, but
+    # must never be read again or disclosed through this diagnostic path.
+    observed,world_revision=native_observations(engine,cycle,expected) if source_current else ({},None)
     if world_revision is None and observed:
         raise ValueError("effect_observation_revision_missing")
     if world_revision is not None and (type(world_revision) is not int or world_revision<0):
@@ -138,6 +177,8 @@ def _inspect(con,engine,cycle,step_id,review,now):
         "review_receipt_sha256":review["receipt_sha256"],"world_revision":world_revision,
         "native_snapshot_available":world_revision is not None,
         **comparison,"independent_effect_adapter_available":False,"automatic_progression_allowed":False}
+    if not source_current:
+        receipt["source_revalidation_passed"]=False
     receipt["observation_sha256"]=digest(receipt)
     # Adopt any historical checkpoint baseline before inserting a new divergence.
     # Otherwise adoption would see a new divergence without its uncertainty fence.

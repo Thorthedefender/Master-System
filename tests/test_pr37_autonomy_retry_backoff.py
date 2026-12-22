@@ -86,3 +86,16 @@ class BackoffTests(unittest.TestCase):
         q=t.materialize(self.con,nom,self.now)
         self.assertNotEqual(q["task_id"],self.task["task_id"])
         self.assertEqual(self.status()["transient_failure_count"],1)
+
+    def test_native_due_inventory_excludes_backoff_until_boundary(self):
+        from services.fabric import msc_autonomy_due_inventory as due
+        self.con.execute(due.DDL)
+        self.now+=timedelta(seconds=59)
+        self.failure();timing=self.status()
+        self.now+=timedelta(seconds=1)
+        p=due.page(self.con,0,self.now,environ=self.e,check_retry=True)
+        self.assertEqual(p["items"],[])
+        self.now=expiry(timing["not_before"])
+        p=due.page(self.con,1,self.now,environ=self.e,check_retry=True)
+        self.assertEqual(p["items"][0]["schedule_id"],self.task["schedule_id"])
+        self.assertTrue(p["items"][0]["retry_timing"]["local_review_eligible"])

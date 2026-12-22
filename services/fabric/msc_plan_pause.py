@@ -34,7 +34,7 @@ def latest(con,cycle_id):
     for n,row in enumerate(rows,1):
         generation,revision,raw,resume_raw=row
         p=verify(json.loads(raw),"pause_sha256")
-        if (generation!=n or p["generation"]!=n or p["cycle_id"]!=cycle_id
+        if (type(p["generation"]) is not int or generation!=n or p["generation"]!=n or p["cycle_id"]!=cycle_id
             or p["revision_sha256"]!=revision or p["previous_resume_sha256"]!=previous
             or p.get("status")!="paused" or p.get("external_worker_pause_verified") is not False
             or (previous_binding is not None and previous_binding!=(revision,p["scope_sha256"]))):
@@ -48,7 +48,7 @@ def latest(con,cycle_id):
         r=None
         if resume_raw is not None:
             r=verify(json.loads(resume_raw),"resume_sha256")
-            if (r["pause_sha256"]!=p["pause_sha256"] or r["generation"]!=n or r["cycle_id"]!=cycle_id
+            if (type(r["generation"]) is not int or r["pause_sha256"]!=p["pause_sha256"] or r["generation"]!=n or r["cycle_id"]!=cycle_id
                 or r["revision_sha256"]!=revision or r["status"]!="review_resumed"
                 or r.get("external_execution_resumed") is not False or r.get("checkpoint_sha256")!=p["checkpoint_sha256"]
                 or ids or instant(r["resumed_at"])<paused_at):
@@ -74,7 +74,29 @@ def binding(cycle,review):
         raise PermissionError("plan_pause_binding_denied")
     return rev
 
+def atomic_transition(con,cycle,apply,*,resume=False):
+    if not con.in_transaction:
+        raise RuntimeError("plan_pause_transaction_required")
+    con.execute("SAVEPOINT plan_pause_transition")
+    try:
+        receipt=apply()
+        p,r=latest(con,cycle["cycle_id"])
+        if (r if resume else p)!=receipt:
+            raise ValueError("plan_pause_write_postcondition")
+    except BaseException:
+        con.execute("ROLLBACK TO plan_pause_transition")
+        con.execute("RELEASE plan_pause_transition")
+        raise
+    con.execute("RELEASE plan_pause_transition")
+    return receipt
+
 def pause(con,cycle,review,now):
+    return atomic_transition(con,cycle,lambda:_pause(con,cycle,review,now))
+
+def resume(con,cycle,review,expected_pause_sha256,now):
+    return atomic_transition(con,cycle,lambda:_resume(con,cycle,review,expected_pause_sha256,now),resume=True)
+
+def _pause(con,cycle,review,now):
     if not con.in_transaction:
         raise RuntimeError("plan_pause_transaction_required")
     require_not_cancelled(con,cycle["cycle_id"])
@@ -103,7 +125,7 @@ def pause(con,cycle,review,now):
         (cycle["cycle_id"],n,rev["revision_sha256"],json.dumps(receipt,sort_keys=True)))
     return receipt
 
-def resume(con,cycle,review,expected_pause_sha256,now):
+def _resume(con,cycle,review,expected_pause_sha256,now):
     """Caller must freshly authorize exact grant and revalidate native sources.
     Reopening review never resumes external execution.
     """

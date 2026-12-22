@@ -74,3 +74,11 @@ class ConflictTests(unittest.TestCase):
         self.con.execute("DELETE FROM cognitive_autonomy_dispatch_holds")
         self.con.execute("DELETE FROM cognitive_autonomy_conflict_locks")
         with self.assertRaises(PermissionError):c.require_available(self.con,self.task)
+
+    def test_forged_settlement_cannot_release_live_lock(self):
+        claim=self.claim();before=claim["task"];lock=c.load(self.con,before["task_id"])
+        fake={**before,"revision":before["revision"]+1,"state":"QUEUED","reason":"reservation_released"}
+        with self.assertRaisesRegex(ValueError,"settlement_transition_invalid"):
+            c.settle(self.con,before,fake,"reservation_released")
+        self.assertEqual(c.load(self.con,before["task_id"]),lock)
+        self.assertEqual(t.load(self.con,before["task_id"]),before)

@@ -120,6 +120,7 @@ def charge(con,run_id,binding,attempt_id,parent_attempt_id,cost,action_sha256,no
     require_tx(con)
     current=clock(now)
     base,used,attempts,prior,last=load(con,run_id)
+    linked=None
     if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cognitive_autonomy_runs'").fetchone():
         row=con.execute("SELECT run_id FROM cognitive_autonomy_runs WHERE run_id=? OR cycle_id=?",(run_id,base["cycle_id"])).fetchone()
         if row is not None:
@@ -127,6 +128,8 @@ def charge(con,run_id,binding,attempt_id,parent_attempt_id,cost,action_sha256,no
             run,cp,terminal,_=runs.load(con,row[0])
             if row[0]!=run_id or terminal is not None or linked_checkpoint_sha256!=cp["checkpoint_sha256"]:
                 raise PermissionError("autonomy_budget_linked_run_checkpoint_required")
+            runs.require_local_lifecycle(con,base["cycle_id"])
+            linked=(run,cp)
     if (binding!=base["binding_sha256"] or digest(policy(environ))!=base["policy_sha256"]):
         raise PermissionError("autonomy_budget_binding_or_policy_changed")
     if current<last or current>=expiry(base["expires_at"]):
@@ -154,4 +157,14 @@ def charge(con,run_id,binding,attempt_id,parent_attempt_id,cost,action_sha256,no
     _,saved_total,saved_attempts,saved_head,_=load(con,run_id)
     if saved_total!=total or saved_attempts.get(attempt_id)!=r or saved_head!=r["debit_sha256"]:
         raise ValueError("autonomy_budget_debit_readback")
+    if linked is not None:
+        # The linked checkpoint advances inside the debit savepoint itself.
+        # Even a direct internal call with a current pin cannot split the ledger.
+        run,cp=linked
+        next_cp=runs.checkpoint(run,*load(con,run_id))
+        if con.execute("UPDATE cognitive_autonomy_runs SET checkpoint_json=? WHERE run_id=? AND terminal_json IS NULL AND checkpoint_json=?",
+            (json.dumps(next_cp,sort_keys=True),run_id,json.dumps(cp,sort_keys=True))).rowcount!=1:
+            raise ValueError("autonomy_budget_linked_checkpoint_conflict")
+        if runs.load(con,run_id)[1]!=next_cp:
+            raise ValueError("autonomy_budget_linked_checkpoint_readback")
     return {"receipt":r,"new_debit":True,"work_may_start":False}

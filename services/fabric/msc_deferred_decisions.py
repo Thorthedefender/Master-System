@@ -51,9 +51,22 @@ def expire(con,now,limit=MAX_SWEEP):
     # All stored timestamps are normalized UTC ISO with fixed microsecond width.
     from datetime import timezone
     stamp=now.astimezone(timezone.utc).isoformat(timespec="microseconds")
-    rows=con.execute("SELECT cycle_id FROM cognitive_deferred_decisions WHERE status='waiting' AND expires_at<=? ORDER BY expires_at,cycle_id LIMIT ?",(stamp,limit)).fetchall()
-    for row in rows:
-        con.execute("UPDATE cognitive_deferred_decisions SET status='expired' WHERE cycle_id=? AND status='waiting'",(row[0],))
+    rows=con.execute("SELECT cycle_id,expires_at,receipt_json FROM cognitive_deferred_decisions WHERE status='waiting' AND expires_at<=? ORDER BY expires_at,cycle_id LIMIT ?",(stamp,limit)).fetchall()
+    con.execute("SAVEPOINT deferred_expiry")
+    try:
+        for cid,expires,raw in rows:
+            receipt=json.loads(raw)
+            if (receipt.get("cycle_id")!=cid or receipt.get("expires_at")!=expires
+                or receipt.get("receipt_sha256")!=digest({k:v for k,v in receipt.items() if k!="receipt_sha256"})):
+                raise ValueError("deferred_expiry_binding_changed")
+            verify_dependency_index(con,receipt)
+            if con.execute("UPDATE cognitive_deferred_decisions SET status='expired' WHERE cycle_id=? AND status='waiting'",(cid,)).rowcount!=1:
+                raise ValueError("deferred_expiry_conflict")
+    except BaseException:
+        con.execute("ROLLBACK TO deferred_expiry")
+        con.execute("RELEASE deferred_expiry")
+        raise
+    con.execute("RELEASE deferred_expiry")
     return len(rows)
 
 def enqueue(con,cycle,review,now):

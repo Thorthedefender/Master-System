@@ -54,3 +54,19 @@ class DivergenceTests(unittest.TestCase):
     def test_inspection_requires_transaction(self):
         with sqlite3.connect(':memory:') as con:
             with self.assertRaises(RuntimeError):inspect(con,None,{},'a',{},NOW)
+
+    def test_exact_target_snapshot_not_limited_by_salience(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from services.fabric.msc_world_model import WorldModelStore
+        with TemporaryDirectory() as folder:
+            world=WorldModelStore(Path(folder)/"world.sqlite")
+            world.observe(kind="sensor",name="Target",entity_id="target",state={"ready":True},salience=0.1)
+            world.observe(kind="sensor",name="Other",entity_id="other",state={"ready":True},salience=0.9)
+            self.assertNotEqual(world.state(limit=1)["entities"][0]["entity_id"],"target")
+            with sqlite3.connect(world.db_path) as con:before=list(con.iterdump())
+            result=world.targeted_entities(["target","missing"])
+            self.assertEqual([r["entity_id"] for r in result["entities"]],["target"])
+            self.assertIn("freshness",result["entities"][0])
+            self.assertIn("temporal",result["entities"][0])
+            with sqlite3.connect(world.db_path) as con:self.assertEqual(before,list(con.iterdump()))

@@ -17,12 +17,12 @@ ENV="MSC_MASTER_AUTONOMY_RESUME_GRANTS"
 SCHEMA="MSC-AUTONOMY-RESUME-PREVIEW-1.0"
 FIELDS={"grant_id","operator","token_sha256","expected_revision","preview_sha256","expires_at"}
 
-def preview(con,now,*,environ=None):
+def preview(con,now,*,environ=None,include_review_runs=False):
     scheduler.tx(con);current=clock(now)
     control=admission.load(con)
     if control["state"] not in ("PAUSED","EMERGENCY_STOPPED"):
         raise PermissionError("autonomy_resume_not_stopped")
-    drain=admission.drain(con,current)
+    drain=admission.drain(con,current,include_review_runs=include_review_runs)
     cfg=scheduler.config(con);desired=scheduler.policy(environ)
     mode=status(con,environ=environ,now=current)
     blockers=[]
@@ -83,7 +83,7 @@ def preview(con,now,*,environ=None):
             if str(exc) not in ("autonomy_dispatch_reconciliation_required","autonomy_attempt_reconciliation_required","autonomy_retry_classification_hold"):
                 raise
             blockers.append("retained_schedule_hold")
-    material={"schema":SCHEMA,"control_revision":control["revision"],"control_sha256":control["control_sha256"],
+    material={**({"review_run_inventory":drain["review_run_inventory"]} if include_review_runs else {}),"schema":SCHEMA,"control_revision":control["revision"],"control_sha256":control["control_sha256"],
         "config_sha256":cfg["config_sha256"],"mode_sha256":mode.get("mode_sha256"),"mode":mode["effective_mode"],
         "task_heads_sha256":digest(task_heads),"schedule_heads_sha256":digest(schedule_heads),"evidence_sha256":digest(evidence),
         "unresolved_count":drain["unresolved_count"],"blockers":sorted(set(blockers)),
@@ -116,7 +116,7 @@ def policy(environ):
     except (ValueError,TypeError,KeyError,OverflowError,RecursionError):
         raise PermissionError("autonomy_resume_policy_invalid") from None
 
-def resume(con,revision,pin,token,now,*,environ=None):
+def resume(con,revision,pin,token,now,*,environ=None,include_review_runs=False):
     scheduler.tx(con);current=clock(now)
     if type(revision) is not int or type(pin) is not str or not HEX.fullmatch(pin):
         raise ValueError("autonomy_resume_request_invalid")
@@ -128,7 +128,7 @@ def resume(con,revision,pin,token,now,*,environ=None):
             and (g["expected_revision"],g["preview_sha256"])==(revision,pin)]
     if len(grants)!=1:
         raise PermissionError("autonomy_resume_grant_denied")
-    g=grants[0];p=preview(con,current,environ=environ)
+    g=grants[0];p=preview(con,current,environ=environ,include_review_runs=include_review_runs)
     if (p["control_revision"],p["preview_sha256"])!=(revision,pin) or not p["local_resume_ready"]:
         raise PermissionError("autonomy_resume_readiness_denied")
     material={"schema":admission.SCHEMA,"revision":revision+1,"state":"OPEN","previous_sha256":p["control_sha256"],

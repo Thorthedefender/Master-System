@@ -40,7 +40,7 @@ def parse(observations,graph):
 def conflicts(left,right):
     return (left["writes"] & (right["reads"]|right["writes"])) | (right["writes"] & left["reads"])
 
-def waves(graph,access,branches,resources,scoped):
+def waves(graph,access,branches,resources,scoped,*,wave_admitted=None):
     steps={r["id"]:r for r in graph["steps"]}
     order=graph["order"]
     if (type(order) is not list or len(order)>32 or len(order)!=len(set(order))
@@ -81,7 +81,7 @@ def waves(graph,access,branches,resources,scoped):
                 held.add(key)
                 continue
             # Unknown, empty or excessive resource estimates cannot occupy a wave.
-            if aggregate([key],*resources)["review_hold"]:
+            if aggregate([key],*resources)["review_hold"] or (wave_admitted is not None and not wave_admitted([key])):
                 held.add(key)
                 continue
             if len(batch)>=max_parallel:
@@ -92,7 +92,7 @@ def waves(graph,access,branches,resources,scoped):
                 collisions.extend({"first":other,"second":key,"key_digests":sorted(digest(k) for k in keys)}
                                   for other,keys in overlaps)
                 continue
-            if aggregate([*batch,key],*resources)["review_hold"]:
+            if aggregate([*batch,key],*resources)["review_hold"] or (wave_admitted is not None and not wave_admitted([*batch,key])):
                 continue
             batch.append(key)
         if not batch:
@@ -105,7 +105,7 @@ def waves(graph,access,branches,resources,scoped):
         done.update(batch)
     return result,sorted(held),collisions
 
-def native_review_waves(cycle,review,impact,*,isolation=None):
+def native_review_waves(cycle,review,impact,*,isolation=None,feasibility=None):
     """Use actual authorized native table footprints, conservatively treating
     every mutation as conflicting with all reads/writes in the same table.
     No lock or worker dispatch is acquired.
@@ -163,11 +163,31 @@ def native_review_waves(cycle,review,impact,*,isolation=None):
         # must not appear in a later review wave, even if its impact probe passed.
         held_now={r["step_id"] for r in rows if r["state"] in ("failed","uncertain","dependency_held")}
         branches={**branches,"held_steps":sorted(set(branches["held_steps"])|held_now)}
+    resources=resource_contract(cycle["observations"],graph)
+    wave_admitted=None
+    sampled=None
+    if feasibility is not None:
+        if (feasibility.get("live_feasibility_sha256")!=digest({k:v for k,v in feasibility.items() if k!="live_feasibility_sha256"})
+            or feasibility.get("cycle_id")!=cycle["cycle_id"] or feasibility.get("revision_sha256")!=rev["revision_sha256"]
+            or feasibility.get("review_receipt_sha256")!=review["receipt_sha256"] or feasibility.get("execution_allowed") is not False
+            or feasibility.get("grants_authority") is not False):
+            raise ValueError("native_parallel_feasibility_binding")
+        check=feasibility.get("resource_check") or {}
+        sampled=check.get("sampled_wave_capacity") if not check.get("blockers") else None
+        def wave_admitted(ids):
+            from fractions import Fraction
+            if sampled is None or resources is None:
+                return False
+            demands=[resources[1][k] for k in ids]
+            return (not any(d["cpu_ms"] and not d["elapsed_ms"] for d in demands)
+                and sum((Fraction(d["cpu_ms"]*1000,d["elapsed_ms"]) for d in demands if d["elapsed_ms"]),Fraction(0))<=sampled["cpu_milli"]
+                and sum(d["disk_bytes"] for d in demands)<=sampled["disk_bytes"])
     groups,held,collisions=waves(graph,(declared[0],claims) if declared else None,branches,
-        resource_contract(cycle["observations"],graph),rev["scope_admitted"])
+        resources,rev["scope_admitted"],wave_admitted=wave_admitted)
     material={"schema":"MSC-NATIVE-PARALLEL-REVIEW-1.0","cycle_id":cycle["cycle_id"],"revision_sha256":rev["revision_sha256"],
         "impact_sha256":impact["live_impact_sha256"],"isolation_sha256":isolation["native_isolation_sha256"] if isolation else None,
         "review_receipt_sha256":review["receipt_sha256"],"review_waves":groups,"held_steps":held,"serialized_conflicts":collisions,
+        "sampled_wave_capacity":sampled,"sampled_wave_capacity_checked":feasibility is not None,"feasibility_sha256":feasibility["live_feasibility_sha256"] if feasibility else None,
         "native_table_footprints_used":True,"physical_locks_acquired":False,"parallel_dispatch_allowed":False,
         "execution_allowed":False,"grants_authority":False}
     return {**material,"native_parallel_sha256":digest(material)}

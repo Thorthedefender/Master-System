@@ -74,7 +74,7 @@ def load(con):
         if delta is not None and delta<timedelta(seconds=MIN_SAMPLE_SECONDS):
             raise ValueError("autonomy_health_sample_cadence_invalid")
         state,events=advance(state,r["sample"],seq,at,delta is None or delta>timedelta(seconds=MAX_SAMPLE_GAP),
-                             previous is not None and (previous["mode_sha256"],previous["control_sha256"])!=(r["mode_sha256"],r["control_sha256"]))
+                             previous is not None and (previous["mode_sha256"],previous["control_sha256"],previous.get("measurement_source","legacy_unspecified"))!=(r["mode_sha256"],r["control_sha256"],r.get("measurement_source","legacy_unspecified")))
         if (r["state"],r["events"])!=(state,events):
             raise ValueError("autonomy_health_state_mismatch")
         previous=r
@@ -97,11 +97,12 @@ def record(con,now,*,environ=None,sample=None):
     if seq>MAX_SAMPLES:
         raise PermissionError("autonomy_health_registry_capacity")
     actual=resources.measure(con) if sample is None else sample
+    source="native_host" if sample is None else "supplied_sample"
     state,events=advance(old["state"] if old else initial(),actual,seq,current,delta is None or delta>timedelta(seconds=MAX_SAMPLE_GAP),
-                         old is not None and (old["mode_sha256"],old["control_sha256"])!=(mode["mode_sha256"],control["control_sha256"]))
+                         old is not None and (old["mode_sha256"],old["control_sha256"],old.get("measurement_source","legacy_unspecified"))!=(mode["mode_sha256"],control["control_sha256"],source))
     material={"schema":SCHEMA,"sequence":seq,"previous_sha256":old["sample_sha256"] if old else None,
         "observed_at":scheduler.stamp(current),"sample":dict(actual),"mode_sha256":mode["mode_sha256"],"control_sha256":control["control_sha256"],
-        "measurement_source":"native_host" if sample is None else "supplied_sample",
+        "measurement_source":source,
         "state":state,"events":events,"execution_allowed":False,"grants_authority":False,
         "remediation_performed":False,"worker_claimed":False}
     r={**material,"sample_sha256":digest(material)}

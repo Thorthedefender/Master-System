@@ -81,4 +81,9 @@ class HealthDiagnosisTests(unittest.TestCase):
         with patch.object(h.resources,"measure",return_value=self.bad):
             native=h.record(self.con,self.now+timedelta(seconds=60),environ=self.e)
         self.assertEqual(native["measurement_source"],"native_host")
-        self.assertTrue(h.inventory(self.con,self.now+timedelta(seconds=60),environ=self.e)["current_native_measurement"])
+        current=h.inventory(self.con,self.now+timedelta(seconds=60),environ=self.e)
+        self.assertTrue(current["current_native_measurement"])
+        self.assertEqual(current["currently_confirmed_metrics"],[])
+        with patch.object(h.resources,"measure",return_value=self.bad):
+            h.record(self.con,self.now+timedelta(seconds=90),environ=self.e)
+        self.assertEqual(h.inventory(self.con,self.now+timedelta(seconds=90),environ=self.e)["currently_confirmed_metrics"],["disk_headroom"])

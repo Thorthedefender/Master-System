@@ -64,13 +64,32 @@ def structural_identity(cycle):
     return digest({"entries":sorted(labels[k] for k in graph["entry_steps"]),
         "nodes":sorted([[labels[r["id"]],sorted(labels[k] for k in r["depends_on"])] for r in steps])})
 
+def verified_original(con,row):
+    """Revalidate the retained denial and its original immutable native candidate."""
+    from services.fabric.msc_plan_revision import verify_registered
+    receipt=validate_row(row)
+    core=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(row[4],)).fetchone()
+    if core is None or type(core[0]) is not str or len(core[0])>4*1024*1024:
+        raise ValueError("decision_rejection_original_missing_or_oversized")
+    original=json.loads(core[0])
+    old=verify_registered(con,original)
+    _,old_proposal,old_native=identity(original)
+    if (original["cycle_id"]!=row[4] or old_proposal!=row[1] or old_native!=row[2]
+        or old["revision_sha256"]!=receipt["revision_sha256"]
+        or verify_cycle_outcome(original)["receipt_sha256"]!=receipt["original_outcome_sha256"]):
+        raise ValueError("decision_rejection_original_changed")
+    history=outcome_journal.read(con,row[4],original)
+    if history.get("current_review_outcome")!="denied":
+        raise ValueError("decision_rejection_denial_missing")
+    return receipt,original,old
+
 def matching(con,cycle):
     revision,proposal,native=identity(cycle)
     row=con.execute("""SELECT rejection_sha256,proposal_sha256,native_evidence_sha256,receipt_json,cycle_id
         FROM cognitive_decision_rejections WHERE proposal_sha256=? AND native_evidence_sha256=?
         ORDER BY rejection_sha256 LIMIT 1""",(proposal,native)).fetchone()
     if row:
-        return validate_row(row)
+        return verified_original(con,row)[0]
     shape=structural_identity(cycle)
     if shape is None:
         return None
@@ -80,20 +99,25 @@ def matching(con,cycle):
         FROM cognitive_decision_rejections WHERE native_evidence_sha256=? ORDER BY cycle_id LIMIT 65""",(native,)).fetchall()
     if len(rows)>64:
         raise PermissionError("decision_rejection_equivalence_budget_exceeded")
-    from services.fabric.msc_plan_revision import verify_registered
     for prior in rows:
-        receipt=validate_row(prior)
-        core=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(prior[4],)).fetchone()
-        if core is None:
-            raise ValueError("decision_rejection_original_missing")
-        original=json.loads(core[0])
-        old=verify_registered(con,original)
-        _,old_proposal,old_native=identity(original)
-        if old_proposal!=prior[1] or old_native!=native or old["revision_sha256"]!=receipt["revision_sha256"]:
-            raise ValueError("decision_rejection_original_changed")
+        receipt,original,old=verified_original(con,prior)
         if (old["scope_sha256"],old["objective_sha256"])==(revision["scope_sha256"],revision["objective_sha256"]) and structural_identity(original)==shape:
             return receipt
     return None
+
+def require_candidate_admission(con,cycle):
+    """Fence candidate publication, not merely subsequent review operations.
+
+    Only explicitly scoped declared plans have rejection identities. Ordinary
+    reasoning and legacy unscoped diagnostics remain outside that contract.
+    The caller holds the native disposition write transaction or a read snapshot
+    when validating a retained result for reuse.
+    """
+    if not con.in_transaction:
+        raise RuntimeError("decision_rejection_transaction_required")
+    revision=verify_cycle_plan_revision(cycle)
+    if revision["declared"] and revision["scope_admitted"] is True:
+        require_not_rejected(con,cycle)
 
 def require_not_rejected(con,cycle):
     if matching(con,cycle) is not None:

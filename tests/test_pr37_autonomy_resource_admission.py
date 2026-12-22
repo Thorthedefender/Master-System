@@ -71,3 +71,9 @@ class ResourceTests(unittest.TestCase):
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_autonomy_attempts").fetchone()[0],0)
         with patch.object(r,"measure",return_value=RESOURCE_SAMPLE):
             self.assertEqual(attempts.start(*args,environ=self.e,recheck_resources=True)["phase"],"STARTED")
+
+    def test_released_reservation_cannot_be_reused_for_resource_recheck(self):
+        claim=self.claim()
+        self.release(claim)
+        with self.assertRaisesRegex(PermissionError,"reservation_changed"):
+            r.require_start_capacity(self.con,claim["task"],claim["lease"],self.now,sample=RESOURCE_SAMPLE)

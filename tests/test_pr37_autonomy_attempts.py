@@ -84,3 +84,11 @@ class AttemptTests(unittest.TestCase):
         self.assertEqual(t.load(self.con,p["task_id"]),r["task"])
         self.assertIsNone(u.load(self.con,p["task_id"]))
         self.assertIsNone(a.load(self.con,p["attempt_id"])["ack"])
+
+    def test_resealed_ack_after_reservation_end_denied(self):
+        claim=self.claim();start=self.start(claim);ack=self.ack(claim,start)
+        self.release(claim)
+        ack["recorded_at"]=(self.now+timedelta(seconds=1)).isoformat()
+        ack=a.seal({k:v for k,v in ack.items() if k!="receipt_sha256"})
+        self.con.execute("UPDATE cognitive_autonomy_attempt_acks SET receipt_json=?",(json.dumps(ack),))
+        with self.assertRaisesRegex(ValueError,"ack_after_reservation_end"):a.load(self.con,start["attempt_id"])

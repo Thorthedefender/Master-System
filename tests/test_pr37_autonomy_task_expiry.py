@@ -73,3 +73,19 @@ class TaskExpiryTests(unittest.TestCase):
         revised={**self.e,s.ENV:json.dumps([definition(interval_seconds=120)])}
         s.reconcile(self.con,1,self.now,environ=revised)
         with self.assertRaises(PermissionError):t.materialize(self.con,nomination,self.now)
+
+    def test_failed_pending_reconciliation_rolls_back_expiry(self):
+        from unittest.mock import patch
+        l=self.claim();self.start(l);self.elapsed()
+        with patch.object(a,"recover",side_effect=ValueError("failed recovery")):
+            with self.assertRaises(ValueError):self.settle(l["task"])
+        self.assertEqual(t.load(self.con,self.task["task_id"]),l["task"])
+        self.assertIsNotNone(c.load(self.con,self.task["task_id"]))
+        self.assertTrue(self.con.in_transaction)
+
+    def test_sweep_reconciles_previously_expired_pending_attempt(self):
+        l=self.claim();attempt=self.start(l);self.elapsed()
+        t.transition(self.con,l["task"]["task_id"],l["task"]["revision"],l["task"]["task_sha256"],"EXPIRED","schedule_window_expired",self.now)
+        result=e.sweep(self.con,self.now)
+        self.assertEqual(len(result["settled"]),1)
+        self.assertEqual(a.load(self.con,attempt["attempt_id"])["ack"]["reason"],"lease_expired")

@@ -53,11 +53,22 @@ def load(con,start,ack):
         raise ValueError("autonomy_retry_classification_invalid")
     if expiry(r["recorded_at"])<expiry(start["recorded_at"]):
         raise ValueError("autonomy_retry_classification_clock")
+    if r["disposition"]=="LOCAL_TRANSIENT":
+        task=tasks.load(con,start["task_id"])
+        lease=leases.load(con,start["task_id"])
+        at=expiry(r["recorded_at"])
+        successor=con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? AND revision=?",
+            (start["task_id"],start["task_revision"]+1)).fetchone()
+        if (at>=expiry(task["expires_at"]) or lease is None
+            or (lease["generation"]==start["generation"] and at>=expiry(lease["expires_at"]))
+            or (successor and at>expiry(tasks.verify(successor[0],"event_sha256")["changed_at"]))):
+            raise ValueError("autonomy_retry_classification_outside_reservation")
     if r["disposition"]=="RECONCILE":
         hold=uncertainty.load(con,start["task_id"])
         if (hold is None or r["hold_sha256"]!=hold["receipt_sha256"] or ack["hold_sha256"]!=r["hold_sha256"]
             or (hold["generation"],hold["lease_sha256"])!=(start["generation"],start["lease_sha256"])
-            or expiry(hold["reported_at"])>expiry(r["recorded_at"])):
+            or expiry(hold["reported_at"])>expiry(r["recorded_at"])
+            or hold["reason"]!=(r["code"] if r["code"] in uncertainty.REASONS else "acknowledgment_missing")):
             raise ValueError("autonomy_retry_hold_missing")
     elif r["hold_sha256"] is not None or ack["hold_sha256"] is not None:
         raise ValueError("autonomy_retry_unexpected_hold")
@@ -104,7 +115,7 @@ def _record(con,tid,generation,holder,token,expected_start_sha256,code,now,*,env
         hold=uncertainty.load(con,tid)
         if hold is None:
             hold=uncertainty.record_bound(con,tasks.load(con,tid),lease,code if code in uncertainty.REASONS else "acknowledgment_missing",current)
-        elif hold["lease_sha256"]!=lease["lease_sha256"]:
+        elif hold["lease_sha256"]!=lease["lease_sha256"] or hold["reason"]!=(code if code in uncertainty.REASONS else "acknowledgment_missing"):
             raise PermissionError("autonomy_retry_hold_lease_mismatch")
     else:
         # A denial may itself be caused by revocation. Accept the latest token

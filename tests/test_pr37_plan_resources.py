@@ -78,3 +78,9 @@ class ResourceTests(unittest.TestCase):
         r=run(fixture())
         self.assertEqual(r["variants"][0]["pressure"]["peak_utilization_exact"],"6/5")
         self.assertTrue(r["review_hold"])
+
+    def test_aggregate_rejects_duplicate_step_and_invalid_vector(self):
+        from services.fabric.msc_plan_resources import aggregate,DIMENSIONS
+        vector={k:1 for k in DIMENSIONS}
+        with self.assertRaises(ValueError):aggregate(["a","a"],vector,{"a":vector})
+        with self.assertRaises(ValueError):aggregate(["a"],vector,{"a":{**vector,"disk_bytes":-1}})

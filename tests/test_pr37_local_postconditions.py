@@ -55,3 +55,15 @@ class PostconditionTests(unittest.TestCase):
         self.con.execute("CREATE TRIGGER corrupt_post AFTER INSERT ON cognitive_local_postconditions BEGIN UPDATE cognitive_local_postconditions SET receipt_json='{}'; END")
         with self.assertRaises(ValueError):self.check()
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_local_postconditions").fetchone()[0],0)
+
+    def test_postcondition_timestamp_cannot_precede_operation_or_be_future(self):
+        from datetime import timedelta
+        record(self.con,self.b,self.review,NOW);self.check()
+        for stamp in (NOW-timedelta(seconds=1),NOW+timedelta(seconds=1)):
+            self.con.execute("UPDATE cognitive_local_postconditions SET created_at=?",(stamp.isoformat(),))
+            with self.assertRaises(ValueError):self.check()
+
+    def test_backing_review_must_match_exact_receipt(self):
+        record(self.con,self.b,self.review,NOW)
+        with patch("services.fabric.msc_local_postconditions.store_or_check",return_value={**self.review,"receipt_sha256":"different"}):
+            with self.assertRaises(PermissionError):self.check()

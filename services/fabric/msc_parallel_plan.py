@@ -146,10 +146,16 @@ def native_review_waves(cycle,review,impact,*,isolation=None):
     if isolation is not None:
         if (isolation.get("native_isolation_sha256")!=digest({k:v for k,v in isolation.items() if k!="native_isolation_sha256"})
             or isolation.get("cycle_id")!=cycle["cycle_id"] or isolation.get("revision_sha256")!=rev["revision_sha256"]
-            or isolation.get("impact_sha256")!=impact["live_impact_sha256"] or isolation.get("execution_allowed") is not False
+            or isolation.get("impact_sha256")!=impact["live_impact_sha256"] or isolation.get("review_receipt_sha256")!=review["receipt_sha256"]
+            or isolation.get("execution_allowed") is not False
             or isolation.get("grants_authority") is not False):
             raise ValueError("native_parallel_isolation_binding")
         classified=isolation["isolation"]
+        if (classified.get("isolation_sha256")!=digest({k:v for k,v in classified.items() if k!="isolation_sha256"})
+            or classified.get("graph_sha256")!=graph.get("graph_sha256") or classified.get("isolated_model") is not False
+            or classified.get("native_completion_verified") is not False or classified.get("execution_allowed") is not False
+            or classified.get("grants_authority") is not False):
+            raise ValueError("native_parallel_classification_binding")
         rows=classified["steps"]
         if len(rows)!=len(graph["order"]) or {r["step_id"] for r in rows}!=set(graph["order"]):
             raise ValueError("native_parallel_isolation_inventory")

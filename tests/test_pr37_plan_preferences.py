@@ -95,3 +95,35 @@ class PreferenceTests(unittest.TestCase):
                                ({"Authorization":"Bearer "+"Z"*40},now)):
             with self.assertRaises(PermissionError):
                 owner_authorize(headers,body,environ={OWNER_ENV:json.dumps([grant])},now=stamp)
+
+    def test_durable_history_current_preference_overrides_prior_owner_attestation(self):
+        import sqlite3,json
+        from datetime import datetime,timezone,timedelta
+        from services.fabric.msc_plan_preferences import DDL,attest,history
+        from services.fabric import msc_plan_revision as ledger
+        from services.fabric.msc_plan_graph import validate
+        now=datetime(2026,1,1,tzinfo=timezone.utc)
+        def candidate(cid,prefer):
+            o=fixture();o["plan_preferences"]["current"][0]["prefer"]=prefer
+            c={"cycle_id":cid,"runtime_context":{"run_id":"run-"+cid,"project":"legacy-shared","principal":"owner","policy_revision":"v1"},
+                "goal":"Assess evidence","observations":o,"constraints":[],"context_manifest":{"scope_admission_checked":True},
+                "candidate_plan":[],"evidence":{"plan_graph":validate("Assess evidence",o,[],True),"plan_alternatives":{},
+                    "plan_feasibility":{},"plan_preferences":run(o)}}
+            c["evidence"]["plan_revision"]=ledger.snapshot(c)
+            grant={"cycle_id":cid,"revision_sha256":c["evidence"]["plan_revision"]["revision_sha256"],
+                "pref_sha256":c["evidence"]["plan_preferences"]["preference_sha256"],"grant_id":"grant-"+cid,
+                "owner":"owner","token_sha256":"a"*64,"expires_at":(now+timedelta(minutes=5)).isoformat()}
+            return c,grant
+        old,old_grant=candidate("old",True);new,new_grant=candidate("new",False)
+        with sqlite3.connect(":memory:") as con:
+            con.execute("CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY,result_json TEXT)")
+            con.execute(DDL);con.execute(ledger.DDL)
+            for c in (old,new):
+                con.execute("INSERT INTO cognitive_cycles VALUES(?,?)",(c["cycle_id"],json.dumps(c)))
+                ledger.register(con,c)
+            attest(con,old,old_grant,now)
+            report=history(con,new,new_grant,now+timedelta(seconds=1))
+            self.assertEqual(report["current_override_step_ids"],["c"])
+            self.assertEqual(report["historical_suggestions"],[])
+            self.assertFalse(report["historical_automatically_applied"])
+            self.assertEqual(history(con,new,{**new_grant,"owner":"other"},now)["current_override_step_ids"],[])

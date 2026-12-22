@@ -110,4 +110,7 @@ def debit(con,classification,now):
         "limit":LIMIT,"remaining":old["remaining"]-1,"execution_allowed":False,"grants_authority":False}
     r={**material,"debit_sha256":digest(material)}
     con.execute("INSERT INTO cognitive_autonomy_retry_debits VALUES(?,?,?,?)",(sid,r["ordinal"],aid,json.dumps(r,sort_keys=True)))
-    return validate(con,sid,rows,current)
+    saved=validate(con,sid,rows,current)
+    if saved["head_sha256"]!=r["debit_sha256"] or saved["used"]!=r["ordinal"] or saved["remaining"]!=r["remaining"]:
+        raise ValueError("autonomy_retry_debit_readback")
+    return saved

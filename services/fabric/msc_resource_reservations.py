@@ -282,6 +282,6 @@ def _reserve(con,cycle,review,now,*,environ=None,require_host_headroom=False):
     con.execute("INSERT INTO cognitive_resource_reservations VALUES(?,?,?,'active',?,NULL,?)",
         (receipt["cycle_id"],receipt["revision_sha256"],receipt["expires_at"],json.dumps(receipt,sort_keys=True),stamp(now)))
     saved=con.execute(SELECT+" WHERE cycle_id=?",(cycle["cycle_id"],)).fetchone()
-    if saved is None or saved[3]!="active" or verify(saved)!=receipt:
+    if saved is None or saved[3]!="active" or verify(saved)!=receipt or saved[6]!=stamp(now) or policy(environ)!=capacity:
         raise ValueError("reservation_admission_postcondition")
     return {"receipt":receipt,"status":"active","created":True,"execution_allowed":False}

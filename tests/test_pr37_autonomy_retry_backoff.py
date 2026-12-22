@@ -99,3 +99,11 @@ class BackoffTests(unittest.TestCase):
         p=due.page(self.con,1,self.now,environ=self.e,check_retry=True)
         self.assertEqual(p["items"][0]["schedule_id"],self.task["schedule_id"])
         self.assertTrue(p["items"][0]["retry_timing"]["local_review_eligible"])
+
+    def test_next_nomination_boundary_respects_due_and_backoff(self):
+        self.now+=timedelta(seconds=59)
+        self.failure()
+        result=self.status()
+        self.assertEqual(result["earliest_next_nomination_at"],result["not_before"])
+        self.assertFalse(result["automatic_retry"])
+        self.assertFalse(result["execution_allowed"])

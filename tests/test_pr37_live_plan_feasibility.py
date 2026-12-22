@@ -146,3 +146,12 @@ class LiveFeasibilityTests(unittest.TestCase):
         with patch.object(live,"probe_world") as probe:
             with self.assertRaises(PermissionError):self.inspect([self.step_grant])
             probe.assert_not_called()
+
+    def test_individually_fitting_demands_exceed_cumulative_host_headroom(self):
+        sample={"cpu_capacity_milli":2000,"cpu_load_milli":0,"memory_available_bytes":2**30,"disk_free_bytes":2**30}
+        demand={"cpu_ms":1000,"elapsed_ms":1000,"disk_bytes":250*2**20,"effect_count":0}
+        self.assertEqual(live.cumulative_headroom(sample,0,[demand]),[])
+        blockers=live.cumulative_headroom(sample,0,[demand,demand])
+        self.assertIn("cumulative_cpu_demand_exceeds_sampled_headroom",blockers)
+        self.assertIn("cumulative_disk_demand_exceeds_sampled_headroom",blockers)
+        self.assertIn("positive_cpu_with_zero_elapsed_budget",live.cumulative_headroom(sample,0,[{**demand,"elapsed_ms":0}]))

@@ -1578,3 +1578,20 @@ Remaining later scoped repairs:
 - PR37-182: Health-triggered diagnosis
 - PR37-183: Preauthorized recovery automation
 - PR37-184: Task success validation
+
+
+## Final repair sweep batch — PR37-177–184
+
+- 177 (`c12ee7b`): direct schedule reads verify disabled tombstones against the most recent historical definition, reject shortened retained nomination deadlines, and bound/strictly parse receipts. PARTIAL: no recurring background coordinator or independently authenticated project scheduling.
+- 178 (`145d02b`, `21e990c`): recompute all missed-slot decision fields from the historical policy and timestamps, including exact types, on native history reads. PARTIAL: explicit nomination/settlement only, no autonomous missed-run coordinator. Legacy receipts with no config pin and no missed fields remain unverified; config-pinned receipts missing missed fields fail closed and require migration review if any exist.
+- 179 (`bcb2065`): cap short leases at every whole-second timezone boundary and explicit microsecond exception, validating policy once. PARTIAL: local lease gating only; no physical worker stop or live timezone deployment acceptance.
+- 180 (`e85a26e`): reject unrelated task exclusion, orphaned lifecycle evidence, retained permanent-failure events and ordinary nominations awaiting materialization. PARTIAL: local catalog admission only; no continuous idle worker or host-wide idle guarantee.
+- 181 (`14fb59d`): persist and revalidate exact discovery attempt and acknowledgment provenance; distinct manual and discovery proposal identities; reject terminal and unresolved evidence. PARTIAL: bounded catalog suggestions, no semantic discovery engine or independently verified findings.
+- 182 (`3c15d15`, `74bb109`): distinguish native versus supplied samples, strict bounded receipts, control clock checks, reset confirmation streaks across provenance changes, expose current confirmed metrics. PARTIAL: local resource samples only; no continuous diagnosis worker or independent remediation. Native label describes measurement path, not independent attestation.
+- 183 (`3cbf7b5`): strict recovery receipt shape, exact retained reservation generation and current lease expiry checks, all-history replay clock fence. PARTIAL: local preauthorized hold only; no actual external remediation or historical lease journal.
+- 184 (`da7b4fb`): explicitly classify permanent failure and uncertain effects; validate recovery budget history before new proofs and when assessing a recovered task. PARTIAL: independently corroborated local hold only, no actual native task success or external effect adapter.
+- Eleven new repository regression methods and one extended existing method committed across `2faa16e`, `56569fe`, `7e97c11`, `47c6cc4`, `68e3b75`, `143db9a`, `ddc89f3`, `2e4f8ee`, `82ea861`, `e566939`, `d4f2926`. Not executed as repository tests: git ls-remote failed DNS (exit 128).
+- Ten isolated tests passed (0.002s) using exact fetched module bytes, verified git blobs `0f60c6ad47c876ef269013490b9d9c6dc3361c0d` and `74aa0c414715da04cdf2090a75c235a80e99bd35`, dependency shims, and local IANA tzdata. Tested skipped decision tampering, year-long coalescing, exact interval boundary, boolean/partial receipt rejection, legacy handling, Monrovia second-aligned offset, DST forward/backward, microsecond exception and closed/unrestricted lease behavior. Not full repository integration.
+- All eight remain PARTIAL_VALIDATION_PENDING. No schema changes, manual Actions, merge or deployment. Direct HTTPS/LTE without VPN and Master/Lab separation unchanged.
+
+Repair sweep through 184 complete; completion gate is not satisfied. Authoritative totals: 120 IMPLEMENTED_VALIDATION_PENDING, 64 PARTIAL_VALIDATION_PENDING, 316 OPEN (500). Do not advance to 185 until remaining partial scope is completed; prioritize actual native integration and validation, not repeated review-only hardening. Earliest remaining partial is 096.

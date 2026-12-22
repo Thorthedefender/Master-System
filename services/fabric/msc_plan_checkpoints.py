@@ -89,7 +89,10 @@ def journal(con,cycle,rows):
     if rows is None or len(events)>33:
         raise ValueError("checkpoint_journal_orphan_or_budget")
     expected={r["step_id"]:uncertainty_receipt(r) for r in rows}
-    previous=None;stamp=None;held={};origin=None
+    previous=None;stamp=None;held={};origin=None;recorded={};events_legacy=set()
+    baseline_times=con.execute("SELECT created_at FROM cognitive_plan_checkpoints WHERE cycle_id=? LIMIT 33",(cid,)).fetchall()
+    if len(baseline_times)!=len(rows):
+        raise ValueError("checkpoint_journal_baseline_time_inventory")
     fields={"schema","cycle_id","event_no","previous_sha256","kind","material","recorded_at","execution_allowed","grants_authority","event_sha256"}
     for n,(seq,raw) in enumerate(events):
         if type(raw) is not str or len(raw)>65536:
@@ -111,16 +114,25 @@ def journal(con,cycle,rows):
                 or any(v!=expected[k] for k,v in m["uncertainties"].items())
                 or (r["kind"]=="initialized" and m["uncertainties"])):
                 raise ValueError("checkpoint_journal_baseline_changed")
-            held=dict(m["uncertainties"]);origin=r["kind"]
+            held=dict(m["uncertainties"]);origin=r["kind"];events_legacy=set(held)
+            times=[instant(x[0]) for x in baseline_times]
+            if any(v>t for v in times) or (origin=="initialized" and any(v!=t for v in times)):
+                raise ValueError("checkpoint_journal_baseline_time_changed")
+            for key in held:
+                recorded[key]=t
         else:
             if (r["kind"]!="uncertainty_reported" or type(m) is not dict
                 or m.get("step_id") not in expected or m["step_id"] in held or m!=expected[m["step_id"]]):
                 raise ValueError("checkpoint_journal_uncertainty_changed")
             held[m["step_id"]]=m
+            recorded[m["step_id"]]=t
         previous=r["event_sha256"];stamp=t
     actual={}
-    for key,raw in con.execute("SELECT step_id,receipt_json FROM cognitive_checkpoint_uncertainties WHERE cycle_id=? LIMIT 33",(cid,)):
-        if key in actual or key not in expected or json.loads(raw)!=expected[key]:
+    for key,raw,created in con.execute("SELECT step_id,receipt_json,created_at FROM cognitive_checkpoint_uncertainties WHERE cycle_id=? LIMIT 33",(cid,)):
+        if key in actual or key not in expected or json.loads(raw)!=expected[key] or key not in recorded:
+            raise ValueError("checkpoint_journal_uncertainty_changed")
+        actual_time=instant(created)
+        if actual_time>recorded[key] or (not (origin=="legacy_adopted" and key in events_legacy) and actual_time!=recorded[key]):
             raise ValueError("checkpoint_journal_uncertainty_changed")
         actual[key]=expected[key]
     if actual!=held:

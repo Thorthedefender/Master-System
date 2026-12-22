@@ -53,3 +53,18 @@ class ReplanningTests(unittest.TestCase):
             result=assess(c,fresh)
         self.assertTrue(result["global_input_or_source_change"])
         self.assertEqual(result["affected_steps"],["a","b","c"])
+
+    def test_checkpoint_hold_inventory_must_include_every_descendant(self):
+        a={"declared":True,"scope_admitted":True,"cycle_id":"old","revision_sha256":"r","scope_sha256":"s","objective_sha256":"o"}
+        b={**a,"cycle_id":"new","revision_sha256":"n"}
+        c={"evidence":{"plan_graph":graph(),"source_dependencies":{"dependencies":[],"world_revision":1,"rule_revision":"r"}},"observations":{},"constraints":[]}
+        state={"cycle_id":"old","revision_sha256":"r","execution_allowed":False,"grants_authority":False,
+            "automatic_retry_allowed":False,"verified_completed_steps":[],"uncertainties":[{"step_id":"a"}],"reconciliation_held_steps":["a"]}
+        with patch("services.fabric.msc_selective_replanning.verify_cycle_plan_revision",side_effect=[a,b]):
+            with self.assertRaises(ValueError):assess(c,c,state)
+        with patch("services.fabric.msc_selective_replanning.verify_cycle_plan_revision",side_effect=[a,b]):
+            self.assertTrue(assess(c,c,{**state,"reconciliation_held_steps":["a","b"]})["review_hold"])
+
+    def test_replan_rejects_duplicate_protected_and_nonboolean_change(self):
+        with self.assertRaises(ValueError):compare(graph(),graph(),global_change=False,protected=["a","a"])
+        with self.assertRaises(ValueError):compare(graph(),graph(),global_change=1)

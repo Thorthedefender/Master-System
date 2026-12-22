@@ -82,4 +82,7 @@ def assess(con,cycle,review,request,*,environ=None,now=None,entrypoint="server_i
         "disposition":"allowlisted_review_only","action_allowlisted":True,
         "claim_allowed":False,"invocation_allowed":False,"execution_allowed":False,
         "native_dispatch_adapter_available":False,"scope_expansion_allowed":False,"grants_authority":False}
+    admission.require_open(con)
+    if status(con,environ=environ,now=now)!=mode or REGISTRY.resolve(cap,entrypoint,revision=revision)!=native:
+        raise PermissionError("autonomy_action_admission_changed")
     return {**result,"admission_sha256":digest(result)}

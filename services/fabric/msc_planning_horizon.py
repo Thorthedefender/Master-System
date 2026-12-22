@@ -77,6 +77,25 @@ def verify_cycle_horizon(cycle):
         raise ValueError("planning_horizon_receipt_mismatch")
     return expected
 
+def live_budget(cycle,elapsed_ns):
+    """Measure actual elapsed native review time separately from the
+    declared plan execution horizon. Never reinterpret one as the other.
+    """
+    if type(elapsed_ns) is not int or elapsed_ns<0:
+        raise ValueError("planning_review_elapsed_invalid")
+    receipt=verify_cycle_horizon(cycle)
+    if not receipt["declared"]:
+        return None
+    elapsed_ms=(elapsed_ns+999999)//1000000
+    over=elapsed_ms>receipt["limits"]["max_elapsed_ms"]
+    material={"schema":"MSC-LIVE-PLANNING-REVIEW-BUDGET-1.0","cycle_id":cycle["cycle_id"],
+        "horizon_sha256":receipt["horizon_sha256"],"measured_review_elapsed_ms":elapsed_ms,
+        "review_elapsed_limit_ms":receipt["limits"]["max_elapsed_ms"],"review_elapsed_limit_exceeded":over,
+        "review_hold":over or receipt["review_hold"],"actual_review_runtime_measured":True,
+        "actual_execution_runtime_verified":False,"automatic_continuation_allowed":False,
+        "execution_allowed":False,"grants_authority":False}
+    return {**material,"live_budget_sha256":digest(material)}
+
 def expansion(previous,current):
     """Require a fresh reviewed revision rather than silently widening a checkpoint."""
     a,b=verify_cycle_horizon(previous),verify_cycle_horizon(current)

@@ -103,8 +103,10 @@ def snapshot(engine,deadline):
         con.row_factory=sqlite3.Row
         con.execute("PRAGMA query_only=ON")
         con.set_progress_handler(lambda: int(time.monotonic()>=deadline),1000)
+        before_version=con.execute("PRAGMA data_version").fetchone()[0]
         con.execute("BEGIN")
         revision=world._snapshot_revision(con)
+        schema_version=con.execute("PRAGMA schema_version").fetchone()[0]
         yield con,revision,world
         after=path.stat()
         if (before.st_dev,before.st_ino)!=(after.st_dev,after.st_ino) or time.monotonic()>=deadline:
@@ -112,8 +114,9 @@ def snapshot(engine,deadline):
         con.rollback()
         # A second read after releasing the pinned snapshot detects committed
         # world changes during enumeration. It is not a lock on future writes.
-        if world._snapshot_revision(con)!=revision:
-            raise ValueError("impact_world_revision_changed")
+        if (world._snapshot_revision(con)!=revision or con.execute("PRAGMA schema_version").fetchone()[0]!=schema_version
+            or con.execute("PRAGMA data_version").fetchone()[0]!=before_version):
+            raise ValueError("impact_world_revision_or_schema_changed")
 
 def read_footprint(con,inputs):
     inputs_valid("world.state",inputs)
@@ -293,3 +296,13 @@ def inspect(con,engine,cycle,review,now):
         "cross_store_atomic":False,"execution_allowed":False,"grants_authority":False,
         "project_isolation_verified":False,"review_hold":True}
     return {**material,"live_impact_sha256":digest(material)}
+
+
+def recheck_return(receipt,now):
+    """Recheck the preview policy after the outer source revalidation."""
+    grants=policy()
+    if digest(grants)!=receipt["impact_policy_sha256"] or now<expiry(receipt["finished_at"]):
+        raise PermissionError("impact_preview_policy_or_clock_changed")
+    current={digest(g) for g in grants if now<expiry(g["expires_at"])}
+    if any(r["grant_sha256"] is not None and r["grant_sha256"] not in current for r in receipt["steps"]):
+        raise PermissionError("impact_preview_grant_expired")

@@ -80,3 +80,21 @@ class ResumeTests(unittest.TestCase):
         self.stop();pin=r.preview(self.con,self.now,environ=self.e);env=self.resume_grant(pin)
         self.apply(pin,env)
         with self.assertRaises(PermissionError):self.apply(pin,env)
+
+    def test_native_resume_pins_review_run_inventory(self):
+        from services.fabric import msc_autonomy_runs as runs
+        self.stop()
+        active={"active_count":1,"active_run_ids":["run"],"more_active_runs":False,"run_heads_sha256":"a"*64,"external_workers_stopped_verified":False}
+        with patch.object(runs,"stop_inventory",return_value=active):
+            pin=r.preview(self.con,self.now,environ=self.e,include_review_runs=True)
+            self.assertFalse(pin["local_resume_ready"])
+            self.assertIn("unresolved_local_work",pin["blockers"])
+        closed={**active,"active_count":0,"active_run_ids":[],"run_heads_sha256":"b"*64}
+        with patch.object(runs,"stop_inventory",return_value=closed):
+            fresh=r.preview(self.con,self.now,environ=self.e,include_review_runs=True)
+            self.assertTrue(fresh["local_resume_ready"])
+            self.assertNotEqual(fresh["preview_sha256"],pin["preview_sha256"])
+            with self.assertRaises(PermissionError):
+                r.resume(self.con,pin["control_revision"],pin["preview_sha256"],TOKEN,self.now,environ=self.resume_grant(pin),include_review_runs=True)
+            result=r.resume(self.con,fresh["control_revision"],fresh["preview_sha256"],TOKEN,self.now,environ=self.resume_grant(fresh),include_review_runs=True)
+            self.assertEqual(result["state"],"OPEN")

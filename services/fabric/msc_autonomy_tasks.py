@@ -159,6 +159,21 @@ def load(con,task_id):
         raise ValueError("autonomy_dependency_task_pin_invalid")
     return task
 
+def at_revision(con,tid,revision):
+    """Reconstruct a validated historical task pin from immutable lifecycle events."""
+    task=load(con,tid)
+    if type(revision) is not int or not 1<=revision<=task["revision"]:
+        raise ValueError("autonomy_task_historical_revision_invalid")
+    material={k:v for k,v in task.items() if k not in ("task_sha256","revision","state","reason","changed_at","last_event_sha256","dependency_sha256")}
+    for (raw,) in con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? AND revision<=? ORDER BY revision",(tid,revision)):
+        e=verify(raw,"event_sha256")
+        if "dependency_sha256" in e:
+            material["dependency_sha256"]=e["dependency_sha256"]
+        material.update(revision=e["revision"],state=e["to_state"],reason=e["reason"],changed_at=e["changed_at"],last_event_sha256=e["event_sha256"])
+    if material.get("revision")!=revision:
+        raise ValueError("autonomy_task_historical_event_missing")
+    return seal(material,"task_sha256")
+
 def event(task,revision,target,reason,now,previous,*,dependency_sha256=None,recovery_grant_sha256=None):
     material={"schema":SCHEMA,"task_id":task["task_id"],"nomination_sha256":task["nomination_sha256"],
         "revision":revision,"from_state":task["state"] if previous else None,"to_state":target,

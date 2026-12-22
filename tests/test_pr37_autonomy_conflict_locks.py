@@ -57,3 +57,20 @@ class ConflictTests(unittest.TestCase):
         leases.recover(self.con,old["task_id"],old["revision"],old["task_sha256"],self.now,environ=self.e)
         self.assertIsNone(c.load(self.con,old["task_id"]))
         self.assertEqual(self.claim(new)["task"]["state"],"RESERVED")
+
+    def test_resealed_historical_reservation_pin_denied(self):
+        import json
+        from services.fabric.msc_goal_normalization import digest
+        l=self.claim();r=c.load(self.con,l["task"]["task_id"])
+        r["reservation_task_sha256"]="0"*64
+        r["lock_sha256"]=digest({k:v for k,v in r.items() if k!="lock_sha256"})
+        self.con.execute("UPDATE cognitive_autonomy_conflict_locks SET receipt_json=?",(json.dumps(r),))
+        with self.assertRaises(ValueError):c.load(self.con,l["task"]["task_id"])
+
+    def test_retained_uncertainty_event_blocks_target_after_rows_deleted(self):
+        from services.fabric import msc_autonomy_dispatch_uncertainty as u
+        l=self.claim()
+        u.report(self.con,l["task"]["task_id"],l["lease"]["generation"],"review-one",l["token"],"transport_timeout",self.now)
+        self.con.execute("DELETE FROM cognitive_autonomy_dispatch_holds")
+        self.con.execute("DELETE FROM cognitive_autonomy_conflict_locks")
+        with self.assertRaises(PermissionError):c.require_available(self.con,self.task)

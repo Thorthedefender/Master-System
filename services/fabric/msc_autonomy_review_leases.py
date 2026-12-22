@@ -93,6 +93,8 @@ def claim(con,tid,revision,task_sha,holder,seconds,now,*,environ=None,resource_s
     if load(con,tid)!=receipt or tasks.load(con,tid)!=reserved:
         raise ValueError("autonomy_lease_claim_readback")
     tasks.require_current(con,reserved,current,environ)
+    from services.fabric import msc_autonomy_conflict_locks as conflicts
+    conflicts.require_fenced(con,reserved)
     latest=scheduler.schedule_row(con,task["schedule_id"])
     if latest is None or latest[0]["schedule_sha256"]!=schedule[0]["schedule_sha256"]:
         raise PermissionError("autonomy_lease_schedule_changed")

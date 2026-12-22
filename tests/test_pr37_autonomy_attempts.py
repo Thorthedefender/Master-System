@@ -92,3 +92,9 @@ class AttemptTests(unittest.TestCase):
         ack=a.seal({k:v for k,v in ack.items() if k!="receipt_sha256"})
         self.con.execute("UPDATE cognitive_autonomy_attempt_acks SET receipt_json=?",(json.dumps(ack),))
         with self.assertRaisesRegex(ValueError,"ack_after_reservation_end"):a.load(self.con,start["attempt_id"])
+
+    def test_orphan_ack_cannot_become_unused_attempt_identity(self):
+        r=self.claim();started=self.start(r);self.ack(r,started)
+        self.con.execute("PRAGMA defer_foreign_keys=ON")
+        self.con.execute("DELETE FROM cognitive_autonomy_attempts WHERE attempt_id=?",(started["attempt_id"],))
+        with self.assertRaises(ValueError):a.load(self.con,started["attempt_id"])

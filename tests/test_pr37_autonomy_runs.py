@@ -105,3 +105,24 @@ class RunTests(unittest.TestCase):
         with self.assertRaises(ValueError):self.charge("a")
         self.assertEqual(r.load(self.con,"run")[1],opened["checkpoint"])
         self.assertEqual(b.load(self.con,"run")[2],{})
+
+    def test_stopped_run_reconciliation_closes_without_refund_or_dispatch(self):
+        from services.fabric import msc_autonomy_pause as pause
+        for ddl in pause.DDL.split(";"):
+            if ddl.strip():self.con.execute(ddl)
+        self.open();self.charge("a")
+        self.assertEqual(r.stop_inventory(self.con,NOW)["active_count"],1)
+        with self.assertRaises(PermissionError):r.reconcile_stopped(self.con,NOW)
+        pause.pause(self.con,0,0,NOW)
+        result=r.reconcile_stopped(self.con,NOW)
+        self.assertEqual(len(result["closed"]),1)
+        self.assertFalse(result["external_workers_stopped_verified"])
+        self.assertEqual(r.load(self.con,"run")[2]["reason"],"admission_stopped")
+        self.assertEqual(b.load(self.con,"run")[1],COST)
+        self.assertEqual(r.stop_inventory(self.con,NOW)["active_count"],0)
+        self.assertEqual(r.reconcile_stopped(self.con,NOW)["closed"],[])
+
+    def test_stop_inventory_rejects_orphan_budget(self):
+        from tests.test_pr37_autonomy_budget import BIND
+        b.open_budget(self.con,"run","c",BIND,LIMIT,NOW+timedelta(seconds=5),NOW,environ=ENV)
+        with self.assertRaises(ValueError):r.stop_inventory(self.con,NOW)

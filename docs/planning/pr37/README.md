@@ -161,7 +161,7 @@ Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 11
 | PR37-122 | PARTIAL_VALIDATION_PENDING | Execution preconditions |
 | PR37-123 | IMPLEMENTED_VALIDATION_PENDING | Decision validity window |
 | PR37-124 | PARTIAL_VALIDATION_PENDING | Deferred decision queue |
-| PR37-125 | PARTIAL_VALIDATION_PENDING | Decision rejection receipts |
+| PR37-125 | IMPLEMENTED_VALIDATION_PENDING | Decision rejection receipts |
 | PR37-126 | PARTIAL_VALIDATION_PENDING | Decision correction chain |
 | PR37-127 | PARTIAL_VALIDATION_PENDING | Plan checkpoints |
 | PR37-128 | IMPLEMENTED_VALIDATION_PENDING | Conditional branch rules |
@@ -1422,3 +1422,15 @@ Counts: {"IMPLEMENTED_VALIDATION_PENDING":118,"PARTIAL_VALIDATION_PENDING":66,"O
 - First repair sweep through submitted transaction 184 is now recorded. Forward implementation 185–500 remains paused. Next work must address the outstanding functional integration gaps rather than mark partial transactions complete based on additional checks. No schema/public route changes, manual Actions, merge or deployment. Master/Lab separation and direct HTTPS/LTE without VPN unchanged.
 
 Counts: {"IMPLEMENTED_VALIDATION_PENDING":118,"PARTIAL_VALIDATION_PENDING":66,"OPEN":316}.
+
+
+## Functional completion pass — PR37-125 Decision rejection receipts
+
+- `b0a1fd6`, `201f9ae`, `c868f73`: exact and equivalent rejection matches now revalidate the original registered native core, evidence, outcome and durable denial journal. Native completed candidate publication checks the rejection fence inside its existing write transaction before completed-cycle insertion; unchanged scoped proposals produce a typed context hold. Completed-result cache validation checks the same fence in a consistent core read snapshot.
+- `8201ab5`: bounded exact labeled graph equivalence now covers repeated labels under step-ID renaming. Shared 4,096 search attempts across up to 64 prior rows; exhaustion holds. No claim of arbitrary semantic equivalence.
+- `fb12ba0`, `10b8380`, `b5f8812`: production executive decision matrix state now uses current core rejection inventory, excludes denied/unavailable matrices from the diagnostic queue and preserves immutable historical candidates. Cross-store snapshot is observational; actual review admission rechecks the core.
+- `4122b5c`, `177f485`, `570550c`: nine new regression methods, including authenticated native denial/restart/reproposal and matrix queue/history behavior. `2886e0b`, `17851ee`: planning acceptance fixture now registers original revisions/outcomes and adds denial publication case (17 total). Full committed tests and acceptance suite not executed.
+- Seven isolated checks passed (7/7, 0.033s) on exact rejection module blob `a7cb1fd99bfb99d8066328901a783410be03326e`, verified by git hash-object; mocked revision/outcome/journal dependencies, in-memory SQLite, 100 randomized graph-pair comparisons against brute-force permutations and 100 renamed graphs. Git checkout blocked by DNS. These are not full integration validation.
+- PR37-125 promoted to IMPLEMENTED_VALIDATION_PENDING for its original exact native scoped rejection criterion. Ordinary undeclared/unscoped legacy diagnostics remain outside this contract and non-authorizing. General semantic equivalence, external operation-denial adapters and cross-project isolation are not implemented; actual external execution remains blocked by the other partial execution transactions. Internal reasoning pulses/stage records may precede the final denial hold; no new completed candidate is published. No production schema changes, manual Actions, merge or deployment. Master/Lab separation and direct HTTPS/LTE without VPN preserved. Forward transaction 185 remains paused.
+
+Counts: {"IMPLEMENTED_VALIDATION_PENDING":119,"PARTIAL_VALIDATION_PENDING":65,"OPEN":316}.

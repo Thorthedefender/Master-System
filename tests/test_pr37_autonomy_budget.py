@@ -92,3 +92,11 @@ class BudgetTests(unittest.TestCase):
             with self.assertRaises(PermissionError):
                 b.charge(self.con,"run",BIND,"b",None,COST,ACTION,NOW,environ=ENV,linked_checkpoint_sha256="checkpoint")
         self.assertEqual(b.load(self.con,"run")[1],{k:0 for k in COST})
+
+    def test_remaining_envelope_tracks_debits_and_wall(self):
+        self.open();self.charge("one")
+        remaining=b.remaining(self.con,"run",NOW+timedelta(milliseconds=800))
+        self.assertEqual(remaining["logical_remaining"]["steps"],2)
+        self.assertEqual(remaining["logical_remaining"]["elapsed_ms"],200)
+        self.assertFalse(remaining["physical_usage_verified"])
+        self.assertEqual(b.remaining(self.con,"run",NOW+timedelta(seconds=1))["logical_remaining"]["steps"],0)

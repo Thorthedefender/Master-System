@@ -56,8 +56,10 @@ def settle(con,tid,revision,task_sha,now):
             raise PermissionError("autonomy_expiry_clock_regressed")
         if pair["ack"] is None:
             pending.append(aid)
-    if pending and lease is None:
-        raise ValueError("autonomy_expiry_pending_lease_missing")
+    if pending:
+        # Any still-pending historical generation after settlement is not
+        # recoverable under the latest token; hold rather than certify expiry.
+        raise ValueError("autonomy_expiry_pending_generation_unresolved")
     if hold and current<expiry(hold["reported_at"]):
         raise PermissionError("autonomy_expiry_clock_regressed")
     return {"schema":SCHEMA,"task":tasks.load(con,tid),"unresolved_attempt_ids":pending,

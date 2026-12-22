@@ -67,3 +67,13 @@ class FairnessTests(unittest.TestCase):
         result=f.inspect(self.con,self.now,environ=self.e)
         self.assertEqual(result["reserved_count"],0)
         self.assertEqual(result["occupied_capacity_count"],1)
+
+    def test_direct_transition_cannot_bypass_owner_capacity(self):
+        self.reserve()
+        self.now+=timedelta(seconds=60)
+        pin=s.schedule_row(self.con,self.task["schedule_id"])[0]
+        nom=s.nominate(self.con,self.task["schedule_id"],1,pin["schedule_sha256"],self.now,environ=self.e)
+        other=t.materialize(self.con,nom,self.now,environ=self.e)
+        with self.assertRaisesRegex(PermissionError,"fairness_capacity_exhausted"):
+            self.transition("RESERVED","review_reservation",other)
+        self.assertEqual(t.load(self.con,other["task_id"]),other)

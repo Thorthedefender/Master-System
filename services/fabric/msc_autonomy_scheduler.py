@@ -99,14 +99,22 @@ def config(con):
     rows=con.execute("SELECT revision,receipt_json FROM cognitive_autonomy_schedule_config ORDER BY revision LIMIT 257").fetchall()
     if len(rows)>MAX_REVISIONS:
         raise ValueError("scheduler_config_history_limit")
+    identities={};jobs={}
     for seq,raw in rows:
         r=checked(raw,"config_sha256")
-        if (seq!=previous["revision"]+1 or r["revision"]!=seq or r["previous_sha256"]!=previous["config_sha256"]
+        if (seq!=previous["revision"]+1 or type(r["revision"]) is not int or r["revision"]!=seq or r["previous_sha256"]!=previous["config_sha256"]
             or r["definitions"]!=validate_rows(r["definitions"]) or r["policy_sha256"]!=digest(r["definitions"])):
             raise ValueError("scheduler_config_chain_invalid")
         if previous["revision"] and expiry(r["changed_at"])<expiry(previous["changed_at"]):
             raise ValueError("scheduler_config_clock_regressed")
         expiry(r["changed_at"])
+        for d in r["definitions"]:
+            sid=d["schedule_id"];job=job_key(d);identity=(d["owner"],job)
+            if identities.get(sid,identity)!=identity or jobs.get(job,sid)!=sid:
+                raise ValueError("scheduler_historical_identity_changed")
+            identities[sid]=identity;jobs[job]=sid
+        if len(identities)>MAX_SCHEDULES:
+            raise ValueError("scheduler_historical_registry_capacity")
         previous=r
     return previous
 
@@ -155,7 +163,7 @@ def validate_history_head(con,r,last):
         or n!=r["nomination_count"]-floor+1 or n>MAX_RETAINED_NOMINATIONS
         or (lo,hi)!=(floor,r["nomination_count"])):
         raise ValueError("scheduler_nomination_history_gap")
-    previous=None
+    previous=None;configs={}
     for seq,raw in con.execute("SELECT sequence,receipt_json FROM cognitive_autonomy_nomination_history WHERE schedule_id=? ORDER BY sequence",(sid,)):
         receipt=checked(raw,"nomination_sha256")
         if (type(receipt.get("sequence")) is not int or receipt["sequence"]!=seq
@@ -164,6 +172,24 @@ def validate_history_head(con,r,last):
             or receipt.get("worker_claimed") is not False or receipt.get("dispatch_performed") is not False
             or expiry(receipt["due_at"])>expiry(receipt["nominated_at"])):
             raise ValueError("scheduler_nomination_history_binding_invalid")
+        revision=receipt.get("config_revision")
+        if type(revision) is not int or not 1<=revision<=r["config_revision"]:
+            raise ValueError("scheduler_nomination_history_config_invalid")
+        if revision not in configs:
+            row=con.execute("SELECT receipt_json FROM cognitive_autonomy_schedule_config WHERE revision=?",(revision,)).fetchone()
+            if row is None:
+                raise ValueError("scheduler_history_config_missing")
+            cfg=checked(row[0],"config_sha256")
+            definitions=[d for d in cfg["definitions"] if d["schedule_id"]==sid]
+            if cfg["revision"]!=revision or len(definitions)!=1 or not definitions[0]["enabled"]:
+                raise ValueError("scheduler_history_config_changed")
+            configs[revision]=(cfg,definitions[0])
+        cfg,d=configs[revision]
+        if (expiry(receipt["nominated_at"])<expiry(cfg["changed_at"])
+            or ("config_sha256" in receipt and (receipt["config_sha256"]!=cfg["config_sha256"]
+                or receipt.get("definition_sha256")!=digest(d)
+                or expiry(receipt["expires_at"])!=expiry(receipt["nominated_at"])+timedelta(seconds=d["interval_seconds"])))):
+            raise ValueError("scheduler_history_config_changed")
         if previous is not None and (seq!=previous["sequence"]+1
             or receipt.get("previous_nomination_sha256")!=previous["nomination_sha256"]
             or expiry(receipt["due_at"])<=expiry(previous["nominated_at"])

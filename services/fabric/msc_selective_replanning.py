@@ -46,6 +46,12 @@ def compare(old_graph,new_graph,*,global_change,protected=()):
     changed={k for k in old.keys()&new.keys() if old[k]!=new[k]}
     # A change in mandatory membership changes the review obligations even
     # when a retained step's declaration is byte-for-byte unchanged.
+    for graph,steps in ((old_graph,old),(new_graph,new)):
+        required=graph.get("required_closure",[])
+        if type(required) is not list or len(required)!=len(set(required)) or not set(required)<=set(steps):
+            raise ValueError("replan_required_closure_invalid")
+        if any(not set(steps[k]["depends_on"])<=set(required) for k in required):
+            raise ValueError("replan_required_closure_incomplete")
     membership=set(old_graph.get("required_closure",[]))^set(new_graph.get("required_closure",[]))
     changed.update(membership & old.keys() & new.keys())
     seeds=removed|added|changed

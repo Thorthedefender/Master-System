@@ -118,7 +118,9 @@ def status(con,tid):
         pinned={item["attempt_id"] for item in r["pending_at_cancellation"]}
         for (aid,) in ids:
             pair=attempts.load(con,aid)
-            if expiry(pair["start"]["recorded_at"])<=recorded and (pair["ack"] is None or expiry(pair["ack"]["recorded_at"])>recorded) and aid not in pinned:
+            if expiry(pair["start"]["recorded_at"])>recorded:
+                raise ValueError("autonomy_cancellation_attempt_started_after_terminal")
+            if (pair["ack"] is None or expiry(pair["ack"]["recorded_at"])>recorded) and aid not in pinned:
                 raise ValueError("autonomy_cancellation_pending_evidence_omitted")
         for item in r["pending_at_cancellation"]:
             pair=attempts.load(con,item["attempt_id"])

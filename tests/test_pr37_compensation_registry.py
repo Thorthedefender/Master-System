@@ -49,3 +49,21 @@ class CompensationTests(unittest.TestCase):
         self.assertFalse(isolated_effect_match(effect,effect,2)["execution_allowed"])
         with self.assertRaises(ValueError):isolated_effect_match(effect,effect,0)
         with self.assertRaises(ValueError):isolated_effect_match(effect,{**effect,'effect_revision':0},2)
+
+    def test_native_rehearsal_is_not_committed_compensation(self):
+        from services.fabric.msc_compensation_registry import native_rehearsal_review
+        from services.fabric.msc_goal_normalization import digest
+        registration=self.record()
+        footprint={"effect":"potential_mutation"}
+        rehearsal={"footprint_sha256":digest(footprint),"live_mutation_performed":False,
+            "committed_effect_compensation_verified":False,"isolated_transaction_rollback_passed":True}
+        rehearsal["rehearsal_sha256"]=digest(rehearsal)
+        impact={"cycle_id":"c","revision_sha256":"r","review_receipt_sha256":"review","execution_allowed":False,
+            "mutation_performed":False,"steps":[{"step_id":"a","native_footprint_available":True,"native_footprint":footprint,"isolated_transaction_rollback":rehearsal}]}
+        impact["live_impact_sha256"]=digest(impact)
+        result=native_rehearsal_review(self.c,"a",self.review,registration,impact)
+        self.assertTrue(result["isolated_native_rollback_passed"])
+        self.assertFalse(result["committed_effect_compensation_verified"])
+        impact["steps"][0]["native_footprint"]={"effect":"read_only"}
+        impact["live_impact_sha256"]=digest({k:v for k,v in impact.items() if k!="live_impact_sha256"})
+        with self.assertRaises(ValueError):native_rehearsal_review(self.c,"a",self.review,registration,impact)
